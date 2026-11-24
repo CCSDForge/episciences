@@ -35,7 +35,7 @@ abstract class TcaRepositoryTestCase extends TestCase
     private ?Zend_Db_Adapter_Abstract $db = null;
     private ?SubmissionRepository $submissions = null;
     private ?WebhookEventRepository $events = null;
-    private DateTimeImmutable $now;
+    private ?DateTimeImmutable $now = null;
     /** Makes the webhook bodies of this run unique, whatever the database already holds. */
     private string $nonce = '';
 
@@ -113,13 +113,13 @@ abstract class TcaRepositoryTestCase extends TestCase
 
         $record = $this->repo()->get($id);
         self::assertSame(SubmissionState::COMPLETE, $record->state);
-        self::assertTrue($record->state->isFinal());
+        self::assertContains($record->state, SubmissionState::finalStates());
         self::assertSame('sub-1', $record->submissionId);
         self::assertSame(15.5, $record->overallMatchPercentage);
         self::assertSame(12.0, $record->internetMatchPercentage);
         self::assertNull($record->submittedWorksMatchPercentage);
         self::assertSame(193, $record->topSourceLargestMatchedWordCount);
-        self::assertSame('Revue « test » – été', $record->topMatches[0]['name']);
+        self::assertSame('Revue « test » – été', $record->topMatches[0]->name);
         self::assertSame('2017-11-06 19:14:45', $record->timeGenerated?->format('Y-m-d H:i:s'));
         self::assertSame(['pdf-1', 'tca/report.pdf'], [$record->pdfId, $record->pdfPath]);
         self::assertEquals($record, $this->repo()->findBySubmissionId('sub-1'));
@@ -404,6 +404,16 @@ abstract class TcaRepositoryTestCase extends TestCase
         $this->repo()->forErasure(1, 1);
     }
 
+    public function testAnUnusualTurnitinErrorCodeStillEndsTheCheck(): void
+    {
+        $id = (int)$this->repo()->create(self::id(1), self::id(1), 1, 42, 7)?->id;
+
+        self::assertTrue($this->repo()->markError($id, str_repeat('VERY_LONG_', 6) . "é\n"));
+        self::assertSame(substr(str_repeat('VERY_LONG_', 6), 0, 40), $this->repo()->get($id)->errorCode);
+        self::assertSame('UNKNOWN', SubmissionRepository::storableErrorCode('ééé'));
+        self::assertSame('CANNOT_EXTRACT_TEXT', SubmissionRepository::storableErrorCode('CANNOT_EXTRACT_TEXT'));
+    }
+
     public function testGetFailsOnAnUnknownId(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -437,8 +447,15 @@ abstract class TcaRepositoryTestCase extends TestCase
         $again = $this->events()->record('SUBMISSION_COMPLETE', 'sub-1', $body);
         self::assertSame([$first->id, false, true], [$again->id, $again->isNew, $again->needsDispatch()]);
 
+        // Re-sent while its message waits in the queue (the 201 got lost): acknowledged only
+        $this->events()->markQueued($first->id);
+        $queued = $this->events()->record('SUBMISSION_COMPLETE', 'sub-1', $body);
+        self::assertSame([WebhookEventStatus::QUEUED, false], [$queued->status, $queued->needsDispatch()]);
+
         // Re-sent after it was handled: acknowledged only
         $this->events()->markProcessed($first->id);
+        $this->events()->markQueued($first->id);
+        self::assertSame(WebhookEventStatus::PROCESSED, $this->events()->record('SUBMISSION_COMPLETE', 'sub-1', $body)->status, 'markQueued() never goes back');
         $handled = $this->events()->record('SUBMISSION_COMPLETE', 'sub-1', $body);
         self::assertSame([false, WebhookEventStatus::PROCESSED, false], [$handled->isNew, $handled->status, $handled->needsDispatch()]);
     }

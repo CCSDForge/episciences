@@ -9,8 +9,10 @@ namespace Episciences\Tca\Repository;
  */
 enum WebhookEventStatus: string
 {
-    /** Stored and handed to the queue. */
+    /** Stored, not handed to the queue yet (or the queue failed): a re-sent copy is queued. */
     case RECEIVED = 'RECEIVED';
+    /** Handed to the queue, waiting for the worker: a re-sent copy is only acknowledged. */
+    case QUEUED = 'QUEUED';
     /** Handled by the worker. */
     case PROCESSED = 'PROCESSED';
     /** Event type not consumed by the integration (unknown or not subscribed): logged and acknowledged only. */

@@ -1193,7 +1193,7 @@ CREATE TABLE `tca_webhook_events` (
   `submission_id` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT 'Turnitin submission id, when the payload has one',
   `body_sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256 of the raw body: deduplication key',
   `payload` json NOT NULL COMMENT 'Webhook body (normalized by MySQL)',
-  `status` varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'RECEIVED, PROCESSED, IGNORED, FAILED',
+  `status` varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'RECEIVED, QUEUED, PROCESSED, IGNORED, FAILED',
   `received_at` datetime NOT NULL,
   `processed_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),

@@ -36,6 +36,7 @@ use Zend_Db_Table_Abstract;
 class SubmissionRepository
 {
     public const string TABLE = 'tca_submissions';
+    public const int ERROR_CODE_MAX_LENGTH = 40;
     private const string PAPERS_TABLE = 'PAPERS';
     private const int LAST_ERROR_MAX_LENGTH = 255;
 
@@ -249,8 +250,8 @@ class SubmissionRepository
      */
     public function markError(int $id, string $errorCode): bool
     {
-        return $this->transition($id, $this->openStates(), SubmissionState::ERROR, [
-            'error_code' => $errorCode,
+        return $this->transition($id, SubmissionState::openStates(), SubmissionState::ERROR, [
+            'error_code' => self::storableErrorCode($errorCode),
             'failed_step' => null,
             'last_error' => null,
         ]);
@@ -430,7 +431,7 @@ class SubmissionRepository
      */
     public function markPurged(int $id): bool
     {
-        return $this->transition($id, [...$this->openStates(), SubmissionState::COMPLETE, SubmissionState::ERROR], SubmissionState::PURGED, [
+        return $this->transition($id, [...SubmissionState::openStates(), SubmissionState::COMPLETE, SubmissionState::ERROR], SubmissionState::PURGED, [
             'owner_uid' => null,
             'submitter_uid' => null,
             'failed_step' => null,
@@ -444,6 +445,17 @@ class SubmissionRepository
             'pdf_path' => null,
             'purged_at' => $this->now(),
         ]);
+    }
+
+    /**
+     * An error code as the ascii column of 40 characters holds it: Turnitin may add longer or odd codes, which must
+     * never prevent the check from ending.
+     */
+    public static function storableErrorCode(string $errorCode): string
+    {
+        $code = substr((string)preg_replace('/[^A-Za-z0-9_.-]/', '', $errorCode), 0, self::ERROR_CODE_MAX_LENGTH);
+
+        return $code !== '' ? $code : 'UNKNOWN';
     }
 
     /**
@@ -533,12 +545,6 @@ class SubmissionRepository
     private function ago(DateInterval $interval): string
     {
         return (string)UtcDateTime::format(($this->clock)()->sub($interval));
-    }
-
-    /** @return list<SubmissionState> states from which a check can still end in error */
-    private function openStates(): array
-    {
-        return [...SubmissionState::runningStates(), SubmissionState::FAILED, SubmissionState::STALLED];
     }
 
     private function db(): Zend_Db_Adapter_Abstract

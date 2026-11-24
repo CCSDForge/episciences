@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace unit\library\Episciences\Tca\Repository;
 
 use Episciences\Tca\Repository\SubmissionState;
-use Zend_Db_Adapter_Abstract;
+use Zend_Db_Adapter_Pdo_Sqlite;
 use Zend_Db_Exception;
 
 /**
@@ -21,7 +21,7 @@ use Zend_Db_Exception;
  */
 final class SqliteTcaRepositoryTest extends TcaRepositoryTestCase
 {
-    protected function createAdapter(): Zend_Db_Adapter_Abstract
+    protected function createAdapter(): Zend_Db_Adapter_Pdo_Sqlite
     {
         return TcaTestDatabase::create();
     }

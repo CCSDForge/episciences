@@ -43,16 +43,23 @@ enum SubmissionState: string
      * Final states: nothing will happen to the check any more, and a new check of the version may be started.
      * Must match the generated column open_docid of the migration.
      * FAILED and STALLED are not final: they are resumed with tca:retry, which does not bill a new submission.
+     *
+     * @return list<self>
      */
-    public function isFinal(): bool
-    {
-        return in_array($this, self::finalStates(), true);
-    }
-
-    /** @return list<self> */
     public static function finalStates(): array
     {
         return [self::COMPLETE, self::ERROR, self::PURGED];
+    }
+
+    /**
+     * Open states: running or blocked, the complement of finalStates(). At most one check of a version is open
+     * (generated column open_docid of the migration).
+     *
+     * @return list<self>
+     */
+    public static function openStates(): array
+    {
+        return [...self::runningStates(), self::FAILED, self::STALLED];
     }
 
     /** @return list<self> states in which the worker or Turnitin still has something to do */

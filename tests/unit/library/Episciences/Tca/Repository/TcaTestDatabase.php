@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Tca\Repository;
 
+use Episciences\Tca\Repository\SubmissionState;
 use Zend_Db_Adapter_Pdo_Sqlite;
 
 /**
@@ -51,7 +52,9 @@ final class TcaTestDatabase
                 purged_at TEXT
             )'
         );
-        $db->query("CREATE UNIQUE INDEX uniq_open_docid ON tca_submissions (docid) WHERE status NOT IN ('COMPLETE', 'ERROR', 'PURGED')");
+        // The partial index stands for the generated column open_docid of the migration, built from the same states
+        $finalStates = implode(', ', array_map(static fn(string $state): string => "'" . $state . "'", SubmissionState::values(SubmissionState::finalStates())));
+        $db->query(sprintf('CREATE UNIQUE INDEX uniq_open_docid ON tca_submissions (docid) WHERE status NOT IN (%s)', $finalStates));
 
         $db->query(
             'CREATE TABLE tca_webhook_events (

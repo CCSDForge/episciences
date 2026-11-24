@@ -8,7 +8,6 @@ use Episciences\Tca\Repository\SubmissionRepository;
 use Episciences\Tca\Repository\WebhookEventRepository;
 use unit\library\Episciences\Tca\Repository\TcaRepositoryTestCase;
 use unit\library\Episciences\Tca\Repository\TcaTestDatabase;
-use Zend_Db_Adapter_Abstract;
 use Zend_Db_Adapter_Pdo_Mysql;
 use Zend_Db_Exception;
 use Zend_Db_Table_Abstract;
@@ -25,7 +24,7 @@ use Zend_Db_Table_Abstract;
  */
 final class MysqlTcaRepositoryTest extends TcaRepositoryTestCase
 {
-    protected function createAdapter(): Zend_Db_Adapter_Abstract
+    protected function createAdapter(): Zend_Db_Adapter_Pdo_Mysql
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 

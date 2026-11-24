@@ -6,7 +6,8 @@ namespace Episciences\Tca\Repository;
 
 use DateTimeImmutable;
 use Episciences\Tca\Dto\Payload;
-use JsonException;
+use Episciences\Tca\Dto\TopMatch;
+use InvalidArgumentException;
 
 /**
  * A row of tca_submissions.
@@ -14,7 +15,7 @@ use JsonException;
 final readonly class SubmissionRecord
 {
     /**
-     * @param list<array<string, mixed>> $topMatches
+     * @param list<TopMatch> $topMatches
      */
     public function __construct(
         public int $id,
@@ -93,7 +94,11 @@ final readonly class SubmissionRecord
             && in_array($this->state, [SubmissionState::FAILED, SubmissionState::STALLED], true);
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * The top matches stored by SubmissionRepository::saveReport() (TopMatch::toArray()); none when unreadable.
+     *
+     * @return list<TopMatch>
+     */
     private static function decodeTopMatches(?string $json): array
     {
         if ($json === null || $json === '') {
@@ -101,11 +106,9 @@ final readonly class SubmissionRecord
         }
 
         try {
-            $matches = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
+            return array_map(TopMatch::fromPayload(...), Payload::fromJson($json)->items());
+        } catch (InvalidArgumentException) {
             return [];
         }
-
-        return is_array($matches) ? array_values(array_filter($matches, is_array(...))) : [];
     }
 }

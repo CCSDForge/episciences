@@ -7,7 +7,6 @@ namespace Episciences\Tca\Repository;
 use Closure;
 use DateTimeImmutable;
 use InvalidArgumentException;
-use JsonException;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Exception;
 use Zend_Db_Table_Abstract;
@@ -57,10 +56,8 @@ class WebhookEventRepository
      */
     public function record(string $eventType, ?string $submissionId, string $rawBody): RecordedWebhookEvent
     {
-        try {
-            json_decode($rawBody, false, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException $e) {
-            throw new InvalidArgumentException('The webhook body is not JSON: ' . $e->getMessage(), 0, $e);
+        if (!json_validate($rawBody)) {
+            throw new InvalidArgumentException('The webhook body is not JSON: ' . json_last_error_msg());
         }
 
         $db = $this->db();
@@ -86,6 +83,15 @@ class WebhookEventRepository
         }
 
         return new RecordedWebhookEvent((int)$db->lastInsertId(self::TABLE, 'id'), true, WebhookEventStatus::RECEIVED);
+    }
+
+    /** Handed to the queue: a re-sent copy no longer needs to be queued (RecordedWebhookEvent::needsDispatch()). */
+    public function markQueued(int $id): void
+    {
+        $this->db()->update(self::TABLE, ['status' => WebhookEventStatus::QUEUED->value], [
+            'id = ?' => $id,
+            'status = ?' => WebhookEventStatus::RECEIVED->value,
+        ]);
     }
 
     public function markProcessed(int $id): void
