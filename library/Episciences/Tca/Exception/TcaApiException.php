@@ -33,5 +33,9 @@ abstract class TcaApiException extends RuntimeException
     /**
      * True when trying the same call again later may succeed: the message is then retried by Messenger (spec §4.8).
      */
-    abstract public function isRetryable(): bool;
+    /** Whether the same call may succeed later; final by default. */
+    public function isRetryable(): bool
+    {
+        return false;
+    }
 }

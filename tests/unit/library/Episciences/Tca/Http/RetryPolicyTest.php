@@ -65,6 +65,10 @@ final class RetryPolicyTest extends TestCase
 
         self::assertSame(600.0, $policy->delay(1, new Response(429, ['Retry-After' => '86400']), $now));
         self::assertSame(0.0, $policy->delay(1, new Response(429, ['Retry-After' => 'Tue, 24 Nov 2026 09:00:00 GMT']), $now));
+        self::assertTrue($policy->waitsBeyondMaxDelay(new Response(503, ['Retry-After' => '601']), $now));
+        self::assertTrue($policy->waitsBeyondMaxDelay(new Response(503, ['Retry-After' => 'Tue, 24 Nov 2026 11:00:00 GMT']), $now));
+        self::assertFalse($policy->waitsBeyondMaxDelay(new Response(503, ['Retry-After' => '600']), $now));
+        self::assertFalse($policy->waitsBeyondMaxDelay(new Response(503), $now));
     }
 
     public function testAnInvalidRetryAfterFallsBackToTheBackoff(): void

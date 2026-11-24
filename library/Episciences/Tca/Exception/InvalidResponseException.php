@@ -12,9 +12,4 @@ namespace Episciences\Tca\Exception;
  */
 final class InvalidResponseException extends TcaApiException
 {
-    #[\Override]
-    public function isRetryable(): bool
-    {
-        return false;
-    }
 }

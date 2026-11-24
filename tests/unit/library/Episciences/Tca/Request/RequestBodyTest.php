@@ -139,7 +139,7 @@ final class RequestBodyTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new SimilarityRequest(submissionAutoExcludes: array_map('strval', range(1, 10_001)));
+        new SimilarityRequest(submissionAutoExcludes: array_map(strval(...), range(1, 10_001)));
     }
 
     public function testRequiresARepository(): void

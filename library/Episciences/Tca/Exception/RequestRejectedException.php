@@ -12,9 +12,4 @@ namespace Episciences\Tca\Exception;
  */
 class RequestRejectedException extends TcaApiException
 {
-    #[\Override]
-    public function isRetryable(): bool
-    {
-        return false;
-    }
 }

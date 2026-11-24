@@ -29,7 +29,7 @@ final class TcaServicesTest extends TestCase
 
         self::assertInstanceOf(Logger::class, $logger);
         self::assertSame('tca', $logger->getName());
-        $processors = array_values(array_filter($logger->getProcessors(), static fn($p): bool => $p instanceof RedactionProcessor));
+        $processors = array_values(array_filter($logger->getProcessors(), static fn(callable $p): bool => $p instanceof RedactionProcessor));
         self::assertCount(1, $processors);
 
         $record = $processors[0](new LogRecord(new DateTimeImmutable(), 'tca', Level::Info, self::$tcaApiKey . ' VHVybml0' . 'aW4yMDE4'));

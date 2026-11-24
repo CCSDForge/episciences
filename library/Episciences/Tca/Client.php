@@ -60,10 +60,8 @@ final readonly class Client
     public const int UPLOAD_TIMEOUT = 900;
     public const int DOWNLOAD_TIMEOUT = 600;
 
-    /** Longest part of an error body copied to the logs, for debugging only. */
-    private const int ERROR_BODY_MAX_LENGTH = 300;
     /** Turnitin ids are UUIDs; anything else must not reach a URL path ("..", "/", "?"). */
-    private const string ID_PATTERN = '/^[A-Za-z0-9_-]{1,128}$/';
+    private const string ID_PATTERN = '/^[A-Za-z0-9_-]{1,128}\z/';
     private const string PDF_MAGIC = '%PDF-';
 
     public function __construct(
@@ -172,7 +170,8 @@ final readonly class Client
             }
 
             if (pathinfo($file->fileName, PATHINFO_EXTENSION) === '') {
-                throw new InvalidArgumentException(sprintf('The manuscript file name "%s" has no extension.', $file->fileName));
+                // The name itself stays out of the message: it often holds the author's name
+                throw new InvalidArgumentException('The manuscript file name has no extension.');
             }
 
             if ($file->stream->isSeekable()) {
@@ -260,7 +259,8 @@ final readonly class Client
     }
 
     /**
-     * POST /submissions/{id}/viewer-url: signed URL of the Turnitin viewer, valid less than a minute.
+     * POST /submissions/{id}/viewer-url: signed URL of the Turnitin viewer, valid less than a minute. In the scope of
+     * Lot 1 (spec §4.0, §4.5.2); its caller, the "view the report" button, comes with Lot 2.
      *
      * The URL embeds a bearer token: it is returned once to the caller and never logged, stored or put in an error
      * message (spec §4.5.2).
@@ -497,14 +497,7 @@ final readonly class Client
         $status = $response->getStatusCode();
         $message = sprintf('%s: HTTP %d', $endpoint, $status);
 
-        // The body is a debug message: logged (and redacted there), never parsed nor put in the exception
-        $this->logger->warning('Turnitin error response', [
-            'endpoint' => $endpoint,
-            'submission_id' => $submissionId,
-            'http_status' => $status,
-            'error_body' => $this->errorExcerpt($response),
-        ]);
-
+        // The body is a debug message: logged with the call (RequestLogMiddleware), never parsed nor put in the exception
         if ($status === 451) {
             $this->logger->error('Turnitin requires the EULA (HTTP 451): not expected under the Crossref agreement, check tenant.require_eula', [
                 'endpoint' => $endpoint,
@@ -524,19 +517,6 @@ final readonly class Client
             451 => new EulaRequiredException($message, $endpoint, $status, $submissionId),
             default => new RequestRejectedException($message, $endpoint, $status, $submissionId),
         };
-    }
-
-    private function errorExcerpt(ResponseInterface $response): string
-    {
-        $body = $response->getBody();
-
-        if ($body->isSeekable()) {
-            $body->rewind();
-        }
-
-        $excerpt = mb_strcut($body->read(self::ERROR_BODY_MAX_LENGTH * 2), 0, self::ERROR_BODY_MAX_LENGTH, 'UTF-8');
-
-        return trim(preg_replace('/\s+/', ' ', $excerpt) ?? '');
     }
 
     /**

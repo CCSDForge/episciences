@@ -14,9 +14,4 @@ namespace Episciences\Tca\Exception;
  */
 final class OutcomeUnknownException extends TcaApiException
 {
-    #[\Override]
-    public function isRetryable(): bool
-    {
-        return false;
-    }
 }

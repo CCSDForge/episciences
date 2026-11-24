@@ -23,6 +23,9 @@ final readonly class RequestLogMiddleware
 {
     private const string TURNITIN_HEADER_PREFIX = 'x-turnitin-';
 
+    /** Longest part of an error body copied to the logs, for debugging only. */
+    private const int ERROR_BODY_MAX_LENGTH = 300;
+
     public function __construct(private LoggerInterface $logger)
     {
     }
@@ -42,8 +45,12 @@ final readonly class RequestLogMiddleware
                         'turnitin_headers' => $this->turnitinHeaders($response),
                     ];
 
-                    $level = $response->getStatusCode() >= 400 ? 'warning' : 'info';
-                    $this->logger->log($level, 'Turnitin call', $context);
+                    if ($response->getStatusCode() >= 400) {
+                        // A debug message: logged (and redacted by the logger), never parsed nor put in an exception
+                        $this->logger->warning('Turnitin call', $context + ['error_body' => $this->errorExcerpt($response)]);
+                    } else {
+                        $this->logger->info('Turnitin call', $context);
+                    }
 
                     return $response;
                 },
@@ -69,6 +76,22 @@ final readonly class RequestLogMiddleware
             'path' => $request->getUri()->getPath(),
             'duration_ms' => (int)round((hrtime(true) - $start) / 1_000_000),
         ];
+    }
+
+    /** The start of an error body, on one line; the body is left readable for the caller. */
+    private function errorExcerpt(ResponseInterface $response): string
+    {
+        $body = $response->getBody();
+
+        if (!$body->isSeekable()) {
+            return '';
+        }
+
+        $body->rewind();
+        $excerpt = mb_strcut($body->read(self::ERROR_BODY_MAX_LENGTH * 2), 0, self::ERROR_BODY_MAX_LENGTH, 'UTF-8');
+        $body->rewind();
+
+        return trim(preg_replace('/\s+/', ' ', $excerpt) ?? '');
     }
 
     /** @return array<string, string> */

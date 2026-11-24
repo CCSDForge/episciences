@@ -95,6 +95,28 @@ final class RedactionProcessorTest extends TestCase
         self::assertSame('Bearer [REDACTED]', $this->process('x', ['value' => $value])->context['value']);
     }
 
+    public function testRedactsObjectsOfTheContext(): void
+    {
+        $serializable = new class implements \JsonSerializable {
+            /** @return array<string, mixed> */
+            public function jsonSerialize(): array
+            {
+                return ['email' => 'ada@example.org', 'id' => 7];
+            }
+        };
+        $plain = new class {
+            public string $email = 'ada@example.org';
+        };
+        $date = new \DateTimeImmutable('2026-11-24');
+
+        $context = $this->process('x', ['owner' => $serializable, 'editor' => $plain, 'at' => $date])->context;
+
+        self::assertSame(['email' => '[REDACTED]', 'id' => 7], $context['owner']);
+        self::assertStringStartsWith('[object class@anonymous', $context['editor']);
+        self::assertStringNotContainsString('ada@', (string)json_encode($context));
+        self::assertSame($date, $context['at']);
+    }
+
     public function testLeavesTheRestUntouched(): void
     {
         $context = ['endpoint' => 'GET /submissions/{id}', 'http_status' => 200, 'submission_id' => 's1', 'ok' => true];

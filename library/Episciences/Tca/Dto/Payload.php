@@ -57,11 +57,6 @@ final readonly class Payload
         return $this->data;
     }
 
-    public function has(string $key): bool
-    {
-        return array_key_exists($key, $this->data) && $this->data[$key] !== null;
-    }
-
     /**
      * @throws InvalidArgumentException the field is missing or is not a non-empty string
      */

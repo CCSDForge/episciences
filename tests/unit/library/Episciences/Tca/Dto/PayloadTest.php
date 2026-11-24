@@ -134,15 +134,6 @@ final class PayloadTest extends TestCase
         self::assertSame('b', $items[1]->requiredString('id'));
     }
 
-    public function testHasIgnoresNullValues(): void
-    {
-        $payload = new Payload(['a' => null, 'b' => 0]);
-
-        self::assertFalse($payload->has('a'));
-        self::assertTrue($payload->has('b'));
-        self::assertFalse($payload->has('c'));
-    }
-
     public function testBooleansAreStrict(): void
     {
         $payload = new Payload(['yes' => true, 'one' => 1]);

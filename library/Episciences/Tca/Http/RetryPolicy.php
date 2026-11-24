@@ -95,8 +95,19 @@ final readonly class RetryPolicy
     }
 
     /**
-     * Seconds to wait before the next attempt: 10 s × 2^(attempt-1), plus up to 25 % of random jitter so that workers
-     * retrying together do not hit Turnitin at the same second, capped at 10 min. Never less than the spec delay.
+     * Turnitin asks to wait longer than this process waits between two attempts (maintenance window): retrying sooner
+     * would fail again. The call is not retried here; the caller's error is transient, and the Messenger retries,
+     * spread over 8 hours, take over.
+     */
+    public function waitsBeyondMaxDelay(ResponseInterface $response, ?DateTimeImmutable $now = null): bool
+    {
+        return ($this->retryAfter($response, $now ?? new DateTimeImmutable()) ?? 0.0) > $this->maxDelay;
+    }
+
+    /**
+     * Seconds to wait before the next attempt: Retry-After when Turnitin sends it (spec §4.8: it wins; see
+     * waitsBeyondMaxDelay() above 10 min), otherwise 10 s × 2^(attempt-1), plus up to 25 % of random jitter so that
+     * workers retrying together do not hit Turnitin at the same second, capped at 10 min.
      *
      * @param int $attempt number of the attempt that just failed, from 1
      */

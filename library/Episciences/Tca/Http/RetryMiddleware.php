@@ -64,6 +64,14 @@ final readonly class RetryMiddleware
                     return $response;
                 }
 
+                if ($this->policy->waitsBeyondMaxDelay($response)) {
+                    $this->log('info', 'Turnitin asks to wait longer than the retry window: left to the queue retries', $options, $attempt, $status, null, [
+                        'retry_after' => $response->getHeaderLine('Retry-After'),
+                    ]);
+
+                    return $response;
+                }
+
                 return $this->retry($handler, $request, $options, $attempt, $this->policy->delay($attempt, $response), $status, null);
             },
             function (mixed $reason) use ($handler, $request, $options, $attempt, $idempotent): PromiseInterface {

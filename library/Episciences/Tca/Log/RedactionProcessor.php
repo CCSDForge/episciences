@@ -6,8 +6,11 @@ namespace Episciences\Tca\Log;
 
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
+use DateTimeInterface;
+use JsonSerializable;
 use Stringable;
 use Throwable;
+use UnitEnum;
 
 /**
  * Removes secrets and personal data from every Turnitin log record before it is written (spec §4.10).
@@ -17,8 +20,10 @@ use Throwable;
  *   and the email, given_name and family_name of the group_context owners);
  * - in every string, message included: the configured secrets, "Bearer <token>", JWT-like tokens, and the value of
  *   token-like URL parameters (the viewer URL carries its bearer token in one, whatever its format);
- * - exceptions and other objects of the context: turned into redacted text, since Monolog would otherwise write their
- *   message (which may quote a URL or a response) as is.
+ * - exceptions and stringable objects of the context: turned into redacted text, since Monolog would otherwise write
+ *   their message (which may quote a URL or a response) as is; JSON-serializable objects: their data, redacted; any
+ *   other object (whose public properties Monolog would write as they are): its class name only. Dates and enums are
+ *   kept.
  *
  * Monolog 3 processors receive and return a LogRecord, not an array.
  */
@@ -91,6 +96,10 @@ final readonly class RedactionProcessor implements ProcessorInterface
             is_string($value) => $this->redactString($value),
             $value instanceof Throwable => $this->redactThrowable($value),
             $value instanceof Stringable => $this->redactString((string)$value),
+            $value instanceof JsonSerializable => $this->redactValue($value->jsonSerialize()),
+            $value instanceof DateTimeInterface, $value instanceof UnitEnum => $value,
+            // The formatter would write its public properties as they are: only its class is logged
+            is_object($value) => '[object ' . $value::class . ']',
             default => $value,
         };
     }

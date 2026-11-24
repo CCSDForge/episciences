@@ -30,11 +30,13 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\NoSeekStream;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\Utils;
 use InvalidArgumentException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use Monolog\Level;
 use Monolog\LogRecord;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
@@ -229,17 +231,34 @@ final class ClientTest extends TestCase
         self::assertTrue($this->logs()->hasInfoThatContains('retrying'));
     }
 
-    public function testHonoursRetryAfterUpToTenMinutes(): void
+    public function testHonoursRetryAfter(): void
     {
         $client = $this->client([
             new Response(429, ['Retry-After' => '3']),
-            new Response(503, ['Retry-After' => '86400']),
+            new Response(503, ['Retry-After' => '600']),
             new Response(200, [], '{"id":"s1","status":"COMPLETE"}'),
         ]);
 
         $client->getSubmission('s1');
 
         self::assertSame([3.0, 600.0], $this->sleeps);
+    }
+
+    public function testARetryAfterBeyondTenMinutesIsLeftToTheQueueRetries(): void
+    {
+        // A maintenance window: retrying within 10 minutes would fail again
+        $client = $this->client([new Response(503, ['Retry-After' => '3600'])]);
+
+        try {
+            $client->getSubmission('s1');
+            self::fail('The outage must be reported.');
+        } catch (TransientApiException $e) {
+            self::assertTrue($e->isRetryable(), 'Messenger retries it within its 8-hour window');
+        }
+
+        self::assertSame([], $this->sleeps);
+        self::assertCount(1, $this->sent);
+        self::assertTrue($this->logs()->hasInfoThatContains('left to the queue retries'));
     }
 
     public function testGivesUpAfterFiveAttempts(): void
@@ -373,7 +392,10 @@ final class ClientTest extends TestCase
             self::assertSame('POST /submissions: HTTP 400', $e->getMessage());
         }
 
-        self::assertStringContainsString('rejected', $this->recordContaining('Turnitin error response')->context['error_body']);
+        $record = $this->recordContaining('Turnitin call');
+        self::assertSame(400, $record->context['http_status']);
+        self::assertStringContainsString('rejected', $record->context['error_body']);
+        self::assertSame(['Turnitin call'], array_map(static fn(LogRecord $r): string => $r->message, array_values(array_filter($this->logs()->getRecords(), static fn(LogRecord $r): bool => $r->level === Level::Warning))), 'one log line for the failed call');
     }
 
     public function testMapsNotFound(): void
@@ -634,7 +656,7 @@ final class ClientTest extends TestCase
         $this->logs = new TestHandler();
         $logger = new Logger('tca', [$this->logs], $redacted ? [new RedactionProcessor([self::$tcaApiKey])] : []);
 
-        $recorder = function (RequestInterface $request, array $options) {
+        $recorder = function (RequestInterface $request, array $options): PromiseInterface {
             $body = $request->getBody();
             $this->sent[] = $request;
             $this->sentPositions[] = $body->tell();
