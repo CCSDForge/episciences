@@ -67,6 +67,10 @@ require_once __DIR__ . '/ProcessInboxNotificationsCommand.php';
 // Turnitin (TCA) manuscript acquisition diagnostic
 require_once __DIR__ . '/ManuscriptProbeCommand.php';
 
+// Turnitin (TCA) integration commands
+require_once __DIR__ . '/Command/AbstractTcaCommand.php';
+require_once __DIR__ . '/TcaHealthCommand.php';
+
 // Journal provisioning commands
 require_once __DIR__ . '/CreateJournalCommand.php';
 require_once __DIR__ . '/SeedJournalDemoCommand.php';
@@ -164,6 +168,9 @@ $application->addCommand(new ProcessInboxNotificationsCommand());
 
 // Turnitin (TCA) manuscript acquisition diagnostic
 $application->addCommand(new ManuscriptProbeCommand());
+
+// Turnitin (TCA) integration commands
+$application->addCommand(new TcaHealthCommand());
 
 // Journal provisioning commands
 $application->addCommand(new CreateJournalCommand());

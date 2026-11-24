@@ -65,6 +65,7 @@ php scripts/console.php <command> --help
 | [`episciences:queue`](#episciencesqueue) | Inspect and manage one Messenger queue |
 | [`next:revalidate-cache`](#nextrevalidate-cache) | Immediately trigger (or enqueue) Next.js cache revalidation for a journal and one or more tags |
 | [`episciences:manuscript:probe`](#episciencesmanuscriptprobe) | Resolve and download the manuscript of a paper version, as it will be submitted to Turnitin (diagnostic) |
+| [`tca:health`](#tcahealth) | Check the Turnitin (TCA) credentials and the features covered by the license |
 | [`notify:process-inbox`](#notifyprocess-inbox) | Process inbound COAR Notify notifications from repository inboxes (e.g. HAL) |
 | [`translations:update`](#translationsupdate) | Update translation strings in a PHP array file from a YAML config |
 
@@ -1580,6 +1581,29 @@ php scripts/console.php episciences:manuscript:probe <docid> [--save=<path>] [-v
 Exit codes: `0` a manuscript was found, `1` no analysable manuscript or the
 repository failed (the message says whether a retry may succeed), `2` invalid
 arguments.
+
+### `tca:health`
+
+Checks the Turnitin Core API credentials and what the license of the tenant covers.
+Calls `GET /api/v1/features-enabled`, refreshes its 24-hour cache, then lists the
+licensed search repositories and exclusion options. Turnitin silently ignores the
+options a license does not cover instead of rejecting the request: the command
+reports every configured option (the five search repositories and the default
+exclusions `exclude_preprints`, `exclude_bibliography`, `exclude_quotes`,
+`exclude_small_matches`) that the license does not cover, and checks that
+`tenant.require_eula` is `false`, as agreed under Crossref Similarity Check.
+
+The tenant URL, API key and webhook signing secret are read from the `TCA` section
+of `config/pwd.json` (`BASE_URL`, `API_KEY`, `WEBHOOK_SECRET`). Every call is logged
+to `tca-<date>.log`, with the API key, the signing secret and personal data masked.
+
+```bash
+php scripts/console.php tca:health
+```
+
+Exit codes: `0` the credentials are valid and every configured option is licensed,
+`1` configuration error, Turnitin unreachable or refusing the key, EULA required, or
+an option not covered by the license. Suitable for monitoring.
 
 ---
 
