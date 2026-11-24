@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace unit\library\Episciences\Mail;
+
+use Episciences\Mail\HtmlBody;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * @covers \Episciences\Mail\HtmlBody
+ */
+final class HtmlBodyTest extends TestCase
+{
+    public function testADefaultTemplateIsPlainText(): void
+    {
+        // the default templates hold inline tags only
+        self::assertFalse(HtmlBody::isHtml("Dear %%RECIPIENT_SCREEN_NAME%%,\n<a href=\"%%PAPER_URL%%\"><i>title</i></a>"));
+    }
+
+    public function testATemplateSavedByTheEditorIsHtml(): void
+    {
+        self::assertTrue(HtmlBody::isHtml("<p>Dear,</p>\n<ul>\n<li>item</li>\n</ul>"));
+        self::assertTrue(HtmlBody::isHtml('line 1<br>line 2'));
+        self::assertTrue(HtmlBody::isHtml('<OL><LI>item</LI></OL>'));
+    }
+
+    public function testAnInlineTagStartingLikeABlockTagIsNotHtml(): void
+    {
+        self::assertFalse(HtmlBody::isHtml('<pre-formatted> <option> <path>'));
+    }
+
+    public function testToHtmlConvertsTheLineBreaksOfAPlainText(): void
+    {
+        self::assertSame("line 1<br />\nline 2", HtmlBody::toHtml("line 1\nline 2"));
+    }
+
+    public function testToHtmlLeavesAnHtmlTextAsIs(): void
+    {
+        $html = "<p>Dear,</p>\n<ul>\n<li>item</li>\n</ul>";
+
+        self::assertSame($html, HtmlBody::toHtml($html));
+    }
+
+    public function testRenderAPlainTextTemplate(): void
+    {
+        self::assertSame(
+            'Dear Alice,<br /><br />Your article #12',
+            HtmlBody::render("Dear %%NAME%%,\n\nYour article #%%ID%%", ['%%NAME%%' => 'Alice', '%%ID%%' => 12])
+        );
+    }
+
+    public function testRenderACustomisedTemplateKeepsItsLists(): void
+    {
+        self::assertSame(
+            '<p>Dear Alice,</p><ul><li>sources</li><li>figures</li></ul>',
+            HtmlBody::render("<p>Dear %%NAME%%,</p>\n<ul>\n<li>sources</li>\n<li>figures</li>\n</ul>", ['%%NAME%%' => 'Alice'])
+        );
+    }
+
+    public function testRenderACustomisedTemplateConvertsTheLineBreaksOfAPlainTextValue(): void
+    {
+        self::assertSame(
+            '<p>line 1<br />line 2</p><p><b>report</b></p>',
+            HtmlBody::render(
+                "<p>%%MESSAGE%%</p>\n%%RATINGS%%",
+                ['%%MESSAGE%%' => "line 1\nline 2", '%%RATINGS%%' => "<p><b>report</b></p>"]
+            )
+        );
+    }
+
+    public function testRenderTurnsANullValueIntoAnEmptyText(): void
+    {
+        self::assertSame('<p>Dear ,</p>', HtmlBody::render('<p>Dear %%NAME%%,</p>', ['%%NAME%%' => null]));
+        self::assertSame('Dear ,', HtmlBody::render('Dear %%NAME%%,', ['%%NAME%%' => null]));
+    }
+}

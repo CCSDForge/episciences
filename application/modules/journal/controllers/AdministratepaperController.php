@@ -8,6 +8,7 @@ use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 use Psr\Log\LogLevel;
+use Episciences\Mail\HtmlBody;
 
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
@@ -1423,7 +1424,7 @@ class AdministratepaperController extends PaperDefaultController
             'recipient' => $oReviewer->getFullName() . ' <' . $oReviewer->getEmail() . '>',
             'deadline' => date('Y-m-d', strtotime($oAssignment->getDeadline())),
             'subject' => $subject,
-            'body' => nl2br($body)
+            'body' => HtmlBody::toHtml($body)
         ];
         $form->setDefaults($defaults);
 
@@ -3412,7 +3413,7 @@ class AdministratepaperController extends PaperDefaultController
             $defaults = [
                 'recipient' => $oReviewer->getFullName() . ' <' . $oReviewer->getEmail() . '>',
                 'subject' => $subject,
-                'body' => nl2br($body)
+                'body' => HtmlBody::toHtml($body)
             ];
 
             $form->setDefaults($defaults);
