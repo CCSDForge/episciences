@@ -44,6 +44,8 @@ final class TcaServicesTest extends TestCase
         self::assertSame($services->featureDiscovery(), $services->featureDiscovery());
         self::assertSame($services->logger(), $services->logger());
         self::assertSame(self::$tcaApiKey, $services->config()->apiKey);
+        self::assertSame($services->submissions(), $services->submissions());
+        self::assertSame($services->webhookEvents(), $services->webhookEvents());
     }
 
     public function testTheServicesUseTheInjectedHandler(): void

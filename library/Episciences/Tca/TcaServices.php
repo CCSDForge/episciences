@@ -8,10 +8,13 @@ use Episciences\Log\LoggerFactory;
 use Episciences\Tca\Config\TcaConfig;
 use Episciences\Tca\Http\RetryPolicy;
 use Episciences\Tca\Log\RedactionProcessor;
+use Episciences\Tca\Repository\SubmissionRepository;
+use Episciences\Tca\Repository\WebhookEventRepository;
 use InvalidArgumentException;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Zend_Db_Adapter_Abstract;
 
 /**
  * The Turnitin services of the platform, built once from the configuration.
@@ -28,18 +31,22 @@ final class TcaServices
 
     private ?Client $client = null;
     private ?FeatureDiscovery $featureDiscovery = null;
+    private ?SubmissionRepository $submissions = null;
+    private ?WebhookEventRepository $webhookEvents = null;
 
     /**
      * @param LoggerInterface|null $logger defaults to the rotating TCA log, with the configured secrets masked
      * @param callable|null $handler Guzzle handler, replaced by a MockHandler in tests
      * @param CacheItemPoolInterface|null $cache defaults to the application file cache
+     * @param Zend_Db_Adapter_Abstract|null $db defaults to the application database
      */
     public function __construct(
         private readonly TcaConfig $config,
         private ?LoggerInterface $logger = null,
         private readonly mixed $handler = null,
         private readonly ?RetryPolicy $retryPolicy = null,
-        private readonly ?CacheItemPoolInterface $cache = null
+        private readonly ?CacheItemPoolInterface $cache = null,
+        private readonly ?Zend_Db_Adapter_Abstract $db = null
     ) {
     }
 
@@ -85,6 +92,16 @@ final class TcaServices
             $this->cache ?? new FilesystemAdapter(self::CACHE_NAMESPACE, FeatureDiscovery::CACHE_TTL, $this->cacheDirectory()),
             $this->logger()
         );
+    }
+
+    public function submissions(): SubmissionRepository
+    {
+        return $this->submissions ??= new SubmissionRepository($this->db);
+    }
+
+    public function webhookEvents(): WebhookEventRepository
+    {
+        return $this->webhookEvents ??= new WebhookEventRepository($this->db);
     }
 
     private function cacheDirectory(): ?string
