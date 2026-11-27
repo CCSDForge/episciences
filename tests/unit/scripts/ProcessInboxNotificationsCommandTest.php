@@ -328,41 +328,125 @@ class ProcessInboxNotificationsCommandTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // Outdated notifications (already superseded, not a genuine failure)
+    // Notifications excluded from future runs: outdated or unsolicited (anticipated version)
     // -------------------------------------------------------------------------
 
-    public function testResolveSubmissionApplyFlagsOutdatedWhenVersionCannotBeReplaced(): void
+    public function testResolveSubmissionApplyFlagsOutdatedWhenTheVersionAlreadyExists(): void
     {
-        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'resolveSubmissionApply');
-        $method->setAccessible(true);
-
-        $result = $method->invoke(
-            $this->command,
+        $result = $this->resolveSubmissionApply(
             2,
-            ['message' => 'This version [v2] of the document already exists in journal.', 'canBeReplaced' => false],
-            $this->logger,
-            'urn:uuid:outdated-test'
+            ['message' => 'This version v2 of the document already exists in journal.', 'canBeReplaced' => false, 'oldVersion' => 2.0],
+            2.0
         );
 
         $this->assertFalse($result);
-        $this->assertTrue($this->isOutdatedFlag());
+        $this->assertSame(Notification::STATUS_OUTDATED, $this->excludedStatus());
     }
 
-    public function testResolveSubmissionApplyDoesNotFlagOutdatedOnUnexpectedStatus(): void
+    public function testResolveSubmissionApplyExcludesANewerVersionTheJournalHasNotAskedFor(): void
     {
-        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'resolveSubmissionApply');
-        $method->setAccessible(true);
-
-        $result = $method->invoke($this->command, 99, [], $this->logger, 'urn:uuid:unexpected-status');
+        $result = $this->resolveSubmissionApply(
+            2,
+            ['message' => 'The publication process of this article is in progress.', 'canBeReplaced' => false, 'oldVersion' => 1.0, 'oldDocId' => 19103, 'oldPaperStatus' => 19],
+            2.0
+        );
 
         $this->assertFalse($result);
-        $this->assertFalse($this->isOutdatedFlag());
+        $this->assertSame(Notification::STATUS_UNSOLICITED, $this->excludedStatus());
     }
 
-    private function isOutdatedFlag(): bool
+    public function testResolveSubmissionApplyAppliesANewVersionTheJournalIsWaitingFor(): void
     {
-        $property = new \ReflectionProperty(ProcessInboxNotificationsCommand::class, 'isOutdatedNotification');
-        $property->setAccessible(true);
+        $result = $this->resolveSubmissionApply(
+            2,
+            ['message' => '*** New version ***', 'canBeReplaced' => false, 'oldVersion' => 1.0, ProcessInboxNotificationsCommand::PAPER_CONTEXT => new \Episciences_Paper()],
+            2.0
+        );
+
+        $this->assertTrue($result);
+        $this->assertNull($this->excludedStatus());
+    }
+
+    public function testResolveSubmissionApplyDoesNotExcludeOnUnexpectedStatus(): void
+    {
+        $this->assertFalse($this->resolveSubmissionApply(99, [], 1.0));
+        $this->assertNull($this->excludedStatus());
+    }
+
+    public function testAnticipatedVersionOfAClosedPaperNotifiesNobody(): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->expects($this->never())->method('getRvid');
+
+        $this->handleAnticipatedVersion($journal, ['oldDocId' => 12, 'oldPaperStatus' => \Episciences_Paper::STATUS_PUBLISHED], false);
+
+        $this->assertTrue($this->testHandler->hasInfoThatContains('nobody is notified'));
+    }
+
+    public function testAnticipatedVersionIsOnlyAnnouncedInDryRun(): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->expects($this->never())->method('getRvid');
+
+        $this->handleAnticipatedVersion($journal, ['oldDocId' => 12, 'oldPaperStatus' => \Episciences_Paper::STATUS_CE_AUTHOR_SOURCES_DEPOSED], true);
+
+        $this->assertTrue($this->testHandler->hasInfoThatContains('[Dry-run]'));
+        $this->assertTrue($this->testHandler->hasInfoThatContains('is newer than paper #12 (status 19)'));
+    }
+
+    public function testExcludeNotificationStoresTheUnsolicitedStatus(): void
+    {
+        $repository = $this->createMock(\Episciences\Notify\NotificationsRepository::class);
+        $repository->expects($this->once())->method('updateStatus')->with('urn:uuid:unsolicited', Notification::STATUS_UNSOLICITED);
+
+        $this->excludeNotification($repository, 'urn:uuid:unsolicited', Notification::STATUS_UNSOLICITED, false);
+
+        $this->assertTrue($this->testHandler->hasInfoThatContains('unsolicited (version not requested by the journal)'));
+    }
+
+    public function testExcludeNotificationWritesNothingInDryRun(): void
+    {
+        $repository = $this->createMock(\Episciences\Notify\NotificationsRepository::class);
+        $repository->expects($this->never())->method('updateStatus');
+
+        $this->excludeNotification($repository, 'urn:uuid:outdated', Notification::STATUS_OUTDATED, true);
+
+        $this->assertTrue($this->testHandler->hasInfoThatContains('outdated (already superseded)'));
+    }
+
+    public function testJournalPaperUrl(): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->method('getCode')->willReturn('asrm');
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'journalPaperUrl');
+        $url    = $method->invoke($this->command, $journal, 'administratepaper', 19103);
+
+        $this->assertMatchesRegularExpression('#^https?://asrm\.[^/]+/administratepaper/view\?id=19103$#', $url);
+    }
+
+    private function resolveSubmissionApply(int $status, array $newVerErrors, float $requestedVersion): bool
+    {
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'resolveSubmissionApply');
+
+        return $method->invoke($this->command, $status, $newVerErrors, $requestedVersion, $this->logger, 'urn:uuid:test');
+    }
+
+    private function handleAnticipatedVersion(\Episciences_Review $journal, array $newVerErrors, bool $isDryRun): void
+    {
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'handleAnticipatedVersion');
+        $method->invoke($this->command, $journal, $newVerErrors, 'https://hal.science/hal-00000001v2', $this->logger, $isDryRun, 'urn:uuid:test');
+    }
+
+    private function excludeNotification(\Episciences\Notify\NotificationsRepository $repository, string $notifId, int $status, bool $isDryRun): void
+    {
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'excludeNotification');
+        $method->invoke($this->command, $repository, $notifId, $status, $this->logger, $isDryRun);
+    }
+
+    private function excludedStatus(): ?int
+    {
+        $property = new \ReflectionProperty(ProcessInboxNotificationsCommand::class, 'excludedStatus');
 
         return $property->getValue($this->command);
     }
