@@ -177,7 +177,7 @@ test.describe('Mail recipients', () => {
         mailpit,
     }) => {
         test.setTimeout(180000);
-        const docid = await submitArxivPaper(authorPage, { arxivId: '1512.03385' });
+        const docid = await submitArxivPaper(authorPage, { arxivId: '1409.4842' });
 
         await test.step('the paper has a reviewer', async () => {
             await inviteKnownReviewer(adminPage, docid, 'e2e_reviewer');
