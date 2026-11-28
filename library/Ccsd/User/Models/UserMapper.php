@@ -412,6 +412,20 @@ class Ccsd_User_Models_UserMapper {
     }
 
     /**
+     * Login of an account, read from the database without any cache
+     * @return ?string null when the account does not exist
+     */
+    public function findUsername(int $uid): ?string
+    {
+        $table = $this->getDbTable();
+        $select = $table->select()->from($table, ['USERNAME'])->where('UID = ?', $uid);
+
+        $row = $table->fetchRow($select);
+
+        return $row === null ? null : (string)$row->USERNAME;
+    }
+
+    /**
      * Current e-mail address of an account, read from the database without any cache
      * @return ?string null when the account does not exist
      */

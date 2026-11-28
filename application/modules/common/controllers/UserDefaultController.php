@@ -13,7 +13,9 @@ use Episciences\User\EmailChangeMailer;
 use Episciences\User\EmailChangeService;
 use Episciences\User\EmailChangeStatus;
 use Episciences\User\EmailPolicy;
+use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\ImpersonationPolicy;
+use Episciences\User\PasswordChangeMailer;
 use Episciences\User\ProfileCompletionReturn;
 use Episciences\User\SuLogger;
 use Episciences\User\Token\AccountToken;
@@ -1637,6 +1639,11 @@ class UserDefaultController extends Zend_Controller_Action
             $form->getElement('PASSWORD')?->setLabel('Mot de passe');
         }
         $form->setDefault('token', $token);
+        $username = $this->findUsername($accountToken->uid);
+        if ($username !== null) {
+            $form->setAccount($username, $accountToken->email);
+        }
+        $this->view->username = $username;
 
         if ($request->isPost() && $form->isValid($request->getPost())) {
 
@@ -1771,6 +1778,7 @@ class UserDefaultController extends Zend_Controller_Action
 
         if ($accountToken->purpose !== TokenPurpose::ACCOUNT_SETUP) {
             $this->revokeLinksOfUpdatedAccount($accountToken->uid, ...self::REVOKED_ON_PASSWORD_CHANGE);
+            $this->notifyPasswordChanged($accountToken->uid);
             return true;
         }
 
@@ -1816,8 +1824,50 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         $this->revokeLinksOfUpdatedAccount($uid, ...self::REVOKED_ON_PASSWORD_CHANGE);
+        $this->notifyPasswordChanged($uid);
 
         return true;
+    }
+
+    /**
+     * Login of an account, null when it cannot be read
+     */
+    protected function findUsername(int $uid): ?string
+    {
+        try {
+            return $this->getUserMapper()->findUsername($uid);
+        } catch (Zend_Db_Exception $e) {
+            trigger_error($e->getMessage(), E_USER_WARNING);
+            return null;
+        }
+    }
+
+    /**
+     * Tells the account owner, at the address of the account, that its password has been changed. The password is
+     * changed anyway: a failure is only logged.
+     */
+    protected function notifyPasswordChanged(int $uid): void
+    {
+        try {
+            Episciences_User::forgetStaticCache($uid);
+            $account = new Episciences_User();
+            $account->findWithCAS($uid);
+
+            // findWithCAS() returns null for an unknown account (despite its PHPDoc): check what was loaded instead
+            $notified = (int)$account->getUid() === $uid && (string)$account->getEmail() !== ''
+                && (new PasswordChangeMailer(
+                    $this->supportEmail(),
+                    APPLICATION_URL . $this->view->url(['controller' => 'user', 'action' => 'lostpassword'], null, true)
+                ))
+                    ->notifyChanged($account, SuLogger::requestContext($this->getRequest())['ipAddress']);
+        } catch (Exception $e) {
+            trigger_error($e->getMessage(), E_USER_WARNING);
+            $notified = false;
+        }
+
+        if (!$notified) {
+            trigger_error(sprintf('Password change of account %d: the account address could not be notified', $uid), E_USER_WARNING);
+        }
     }
 
     /**
@@ -2089,6 +2139,10 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         $form = new Ccsd_User_Form_Accountchangepassword();
+        $identity = Episciences_Auth::getInstance()->getIdentity();
+        if ($identity instanceof Ccsd_User_Models_User) {
+            $form->setAccount($identity->getUsername(), $identity->getEmail());
+        }
         $form->setAction($this->view->url());
         $form->setActions(true)->createSubmitButton('submit', [
             'label' => 'Changer le mot de passe',
@@ -2103,9 +2157,16 @@ class UserDefaultController extends Zend_Controller_Action
             $testPreviousPassword = $userMapper->findByUsernamePassword(Episciences_Auth::getInstance()->getIdentity()
                 ->getUsername(), $form->getValue('PREVIOUS_PASSWORD'));
 
-            if ($testPreviousPassword === null) {
+            // the error is shown on the field it is about (WCAG 3.3.1)
+            $fieldError = match (true) {
+                $testPreviousPassword === null => [NewPasswordFields::PREVIOUS_PASSWORD, "Votre ancien mot de passe n'est pas correct."],
+                $form->getValue('PASSWORD') === $form->getValue('PREVIOUS_PASSWORD') => [NewPasswordFields::PASSWORD, 'Le nouveau mot de passe doit être différent du mot de passe actuel.'],
+                default => null,
+            };
 
-                $this->view->resultMessage = $this->view->message("Votre ancien mot de passe n'est pas correct.", 'danger');
+            if ($fieldError !== null) {
+                $form->getElement($fieldError[0])?->addError($this->view->translate($fieldError[1]));
+                NewPasswordFields::flagErrors($form);
                 $this->view->form = $form;
                 $this->render('changepassword');
                 return;
@@ -2803,14 +2864,9 @@ class UserDefaultController extends Zend_Controller_Action
 
     protected function getEmailChangeService(): EmailChangeService
     {
-        $journal = defined('RVID') && RVID > 0 ? Episciences_ReviewsManager::find(RVID) : false;
-        $journalSupport = $journal instanceof Episciences_Review
-            ? $journal->getSetting(Episciences_Review::SETTING_CONTACT_TECH_SUPPORT_EMAIL)
-            : null;
-
         return new EmailChangeService(
             $this->getAccountTokenRepository(),
-            new EmailChangeMailer(EmailChangeMailer::resolveSupportEmail($journalSupport, EPISCIENCES_SUPPORT)),
+            new EmailChangeMailer($this->supportEmail()),
             new EmailChangeAccounts(),
             fn(string $action, string $token): string => APPLICATION_URL . $this->view->url([
                     'controller' => 'user',
@@ -2818,6 +2874,20 @@ class UserDefaultController extends Zend_Controller_Action
                     'token' => $token,
                 ], null, true)
         );
+    }
+
+    /**
+     * Address given in the account notices to report a change that was not made by the account owner: the technical
+     * support of the journal when set, the platform one otherwise
+     */
+    private function supportEmail(): string
+    {
+        $journal = defined('RVID') && RVID > 0 ? Episciences_ReviewsManager::find(RVID) : false;
+        $journalSupport = $journal instanceof Episciences_Review
+            ? $journal->getSetting(Episciences_Review::SETTING_CONTACT_TECH_SUPPORT_EMAIL)
+            : null;
+
+        return EmailChangeMailer::resolveSupportEmail($journalSupport, EPISCIENCES_SUPPORT);
     }
 
     /**

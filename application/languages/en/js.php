@@ -360,4 +360,6 @@ return [
 
     // File upload
     "Le téléversement du fichier a échoué. Veuillez le retirer et réessayer." => 'The file upload failed. Please remove it and try again.',
+    // Password fields
+    "Afficher le mot de passe" => "Show Password",
 ];

@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\Validate\EmailAvailability;
 
 /**
@@ -38,6 +39,20 @@ class Ccsd_User_Form_Accountcreate extends Ccsd_Form
             );
             $email->addValidator($validator);
         }
+
+        // the password cannot be the login nor the e-mail address submitted with it
+        NewPasswordFields::configure($this);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function isValid($data): bool
+    {
+        $valid = parent::isValid($data);
+        NewPasswordFields::flagErrors($this);
+
+        return $valid;
     }
 }
 

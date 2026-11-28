@@ -546,6 +546,64 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
         self::assertNotNull($this->tokens->find($otherAccount, TokenPurpose::EMAIL_CHANGE));
     }
 
+    public function testThePasswordPageNamesTheAccountAndRefusesItsIdentifiersAsPassword(): void
+    {
+        $this->userMapper->method('findUsername')->willReturn('jdoe');
+        $request = $this->controller->getRequest();
+        self::assertInstanceOf(Zend_Controller_Request_HttpTestCase::class, $request);
+        $request->setParam('token', $this->issue(TokenPurpose::PASSWORD_RESET));
+
+        $this->controller->resetpasswordAction();
+
+        self::assertSame('jdoe', $this->controller->view->username);
+        $form = $this->controller->view->form;
+        self::assertInstanceOf(\Ccsd_User_Form_Accountresetpassword::class, $form);
+        self::assertSame('jdoe', $form->getElement(\Ccsd_User_Form_Accountresetpassword::USERNAME)?->getValue());
+        $password = $form->getElement('PASSWORD');
+        self::assertNotNull($password);
+        self::assertFalse($password->isValid('JDOE', ['PASSWORD' => 'JDOE']), 'the login is refused, whatever its case');
+        self::assertFalse($password->isValid(self::EMAIL . ' ', []), 'the e-mail address is refused');
+        self::assertTrue($password->isValid(self::PASSWORD, []));
+    }
+
+    public function testTheAccountIsToldThatItsPasswordWasResetWithALink(): void
+    {
+        $this->userMapper->method('savePassword')->willReturn(1);
+
+        self::assertTrue($this->controller->resetPassword($this->issue(TokenPurpose::PASSWORD_RESET), self::PASSWORD));
+
+        self::assertSame([self::UID], $this->controller->passwordChangeNotices);
+    }
+
+    public function testTheFirstPasswordOfASetupLinkIsNotReportedAsAChange(): void
+    {
+        $this->userMapper->method('savePassword')->willReturn(1);
+        $this->userMapper->method('isActive')->willReturn(false);
+
+        self::assertTrue($this->controller->resetPassword($this->issue(TokenPurpose::ACCOUNT_SETUP), self::PASSWORD));
+
+        self::assertSame([], $this->controller->passwordChangeNotices);
+    }
+
+    public function testTheAccountIsToldThatItsPasswordWasChangedFromTheProfile(): void
+    {
+        $this->userMapper->method('savePassword')->willReturn(1);
+
+        self::assertTrue($this->controller->changePassword(self::UID, self::PASSWORD));
+
+        self::assertSame([self::UID], $this->controller->passwordChangeNotices);
+    }
+
+    public function testAPasswordThatWasNotChangedIsNotReported(): void
+    {
+        $this->userMapper->method('savePassword')->willReturn(0);
+
+        self::assertFalse($this->controller->resetPassword($this->issue(TokenPurpose::PASSWORD_RESET), self::PASSWORD));
+        self::assertFalse($this->controller->changePassword(self::UID, self::PASSWORD));
+
+        self::assertSame([], $this->controller->passwordChangeNotices);
+    }
+
     public function testPasswordLinkOfAnAccountThatNoLongerExistsReportsAFailure(): void
     {
         $token = $this->issue(TokenPurpose::PASSWORD_RESET);
@@ -807,6 +865,8 @@ final class AccountTokenTestController extends \UserDefaultController
     public array $episciencesUids = [];
     /** Thrown by the e-mail stubs when set */
     public ?\Exception $mailFailure = null;
+    /** @var list<int> UIDs of the accounts told that their password has been changed */
+    public array $passwordChangeNotices = [];
 
     protected function getAccountTokenRepository(): AccountTokenRepository
     {
@@ -845,6 +905,11 @@ final class AccountTokenTestController extends \UserDefaultController
         }
 
         $this->sentMails[] = [$type, $user];
+    }
+
+    protected function notifyPasswordChanged(int $uid): void
+    {
+        $this->passwordChangeNotices[] = $uid;
     }
 
     protected function sendLostLoginEmail(Episciences_User $user, array $userLogins): void
