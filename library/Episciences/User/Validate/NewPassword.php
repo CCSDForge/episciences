@@ -12,20 +12,22 @@ use Zend_Translate_Adapter;
 use Zend_Validate_Interface;
 
 /**
- * New password of an account (see PasswordPolicy): long enough, not too long, and neither the login nor the e-mail
- * address of the account. The identifiers are the ones given to the constructor (known account) and, on account
- * creation, the USERNAME and EMAIL fields of the submitted form.
+ * New password of an account (see PasswordPolicy): long enough, not too long, without the login nor the e-mail
+ * address of the account, and hard enough to guess. The identifiers are the ones given to the constructor (known
+ * account) and, on account creation, the USERNAME and EMAIL fields of the submitted form.
  */
 final class NewPassword implements Zend_Validate_Interface
 {
     public const TOO_SHORT = 'passwordTooShort';
     public const TOO_LONG = 'passwordTooLong';
-    public const IS_AN_IDENTIFIER = 'passwordIsAnIdentifier';
+    public const CONTAINS_PERSONAL_WORD = 'passwordContainsPersonalWord';
+    public const TOO_GUESSABLE = 'passwordTooGuessable';
 
     private const MESSAGES = [
         self::TOO_SHORT => 'Le mot de passe doit contenir au moins %d caractères.',
         self::TOO_LONG => 'Le mot de passe ne doit pas dépasser %d caractères.',
-        self::IS_AN_IDENTIFIER => "Le mot de passe ne doit pas être votre nom d'utilisateur ni votre adresse e-mail.",
+        self::CONTAINS_PERSONAL_WORD => "Le mot de passe ne doit contenir ni votre nom d'utilisateur, ni votre adresse e-mail, ni le nom du site.",
+        self::TOO_GUESSABLE => 'Ce mot de passe est trop facile à deviner. Allongez-le, par exemple avec des mots peu courants : les majuscules, chiffres et symboles placés au début ou à la fin aident peu.',
     ];
 
     /** Form fields holding identifiers of the account being created */
@@ -62,8 +64,15 @@ final class NewPassword implements Zend_Validate_Interface
             $this->fail(self::TOO_LONG, PasswordPolicy::MAX_LENGTH);
         }
 
-        if (PasswordPolicy::isAnIdentifier($password, [...$this->identifiers, ...self::contextIdentifiers($context)])) {
-            $this->fail(self::IS_AN_IDENTIFIER);
+        $identifiers = [...$this->identifiers, ...self::contextIdentifiers($context)];
+
+        if (PasswordPolicy::containsPersonalWord($password, $identifiers)) {
+            $this->fail(self::CONTAINS_PERSONAL_WORD);
+        }
+
+        // one message at a time: the estimate is only worth giving for a password that meets the other rules
+        if ($this->messages === [] && PasswordPolicy::score($password, $identifiers) < PasswordPolicy::MIN_SCORE) {
+            $this->fail(self::TOO_GUESSABLE);
         }
 
         return $this->messages === [];

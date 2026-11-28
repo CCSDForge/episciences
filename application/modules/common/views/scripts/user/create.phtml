@@ -33,6 +33,7 @@ if ($this->form) {
         // Queued in <head> with the layout's webpack entries, so the shared runtime chunk is loaded only once
         $this->getHelper('webpackAssets')->queueScript('altcha');
     }
+    $this->getHelper('webpackAssets')->queueScript('password-strength');
 
     echo $this->form;
 }

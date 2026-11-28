@@ -2856,11 +2856,12 @@ return array(
     "Au moins %d caractères. Une phrase de plusieurs mots est facile à retenir." => "At least %d characters. A phrase of several words is easy to remember.",
     "Le mot de passe doit contenir au moins %d caractères." => "The password must contain at least %d characters.",
     "Le mot de passe ne doit pas dépasser %d caractères." => "The password must not exceed %d characters.",
-    "Le mot de passe ne doit pas être votre nom d'utilisateur ni votre adresse e-mail." => "The password must not be your username or your e-mail address.",
     "Le nouveau mot de passe doit être différent du mot de passe actuel." => "The new password must be different from the current password.",
     "Ce lien ne fonctionne plus : il a expiré, il a déjà été utilisé, ou un lien plus récent a été envoyé." => "This link no longer works: it has expired, it has already been used, or a more recent link has been sent.",
     "Demandez un nouveau lien : il sera envoyé à l'adresse e-mail de votre compte." => "Request a new link: it will be sent to the e-mail address of your account.",
     "Choisissez un nouveau mot de passe pour votre compte." => "Choose a new password for your account.",
     "Nom d'utilisateur :" => "Username:",
     "Se connecter" => "Sign in",
+    "Le mot de passe ne doit contenir ni votre nom d'utilisateur, ni votre adresse e-mail, ni le nom du site." => "The password must not contain your username, your e-mail address or the site name.",
+    "Ce mot de passe est trop facile à deviner. Allongez-le, par exemple avec des mots peu courants : les majuscules, chiffres et symboles placés au début ou à la fin aident peu." => "This password is too easy to guess. Make it longer, for example with uncommon words: capitals, digits and symbols at the start or the end help little.",
 );

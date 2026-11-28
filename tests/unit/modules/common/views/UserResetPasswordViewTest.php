@@ -26,6 +26,7 @@ final class UserResetPasswordViewTest extends TestCase
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts');
         $view->addHelperPath('ZendX/JQuery/View/Helper', 'ZendX_JQuery_View_Helper');
+        $view->addHelperPath('Episciences/View/Helper', 'Episciences_View_Helper');
         $view->assign($vars);
 
         $document = new DOMDocument();

@@ -68,6 +68,19 @@ final class NewPasswordFormsTest extends TestCase
         $this->single($xpath, '//*[@id="PASSWORD_VERIFY-help"]');
     }
 
+    public function testTheStrengthMeterGetsTheRulesOfTheServerAndTheAccountIdentifiers(): void
+    {
+        $password = $this->single($this->xpath($this->resetForm()), '//input[@name="PASSWORD"]');
+
+        self::assertSame([
+            'minLength' => PasswordPolicy::MIN_LENGTH,
+            'minScore' => PasswordPolicy::MIN_SCORE,
+            'scoredLength' => PasswordPolicy::SCORED_LENGTH,
+            'siteName' => PasswordPolicy::SITE_NAME,
+        ], json_decode($password->getAttribute('data-password-rules'), true));
+        self::assertSame(['jdoe', 'jdoe@example.org'], json_decode($password->getAttribute('data-password-identifiers'), true));
+    }
+
     public function testTheResetFormGivesTheLoginToPasswordManagersWithoutShowingAField(): void
     {
         $xpath = $this->xpath($this->resetForm());
@@ -121,6 +134,7 @@ final class NewPasswordFormsTest extends TestCase
         $password = $form->getElement('PASSWORD');
         self::assertNotNull($password);
         self::assertFalse($password->isValid('jdoe@example.org', []));
+        self::assertFalse($password->isValid('Password2024!!', []), 'too easy to guess');
         self::assertTrue($password->isValid(self::GOOD_PASSWORD, []));
     }
 
