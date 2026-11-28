@@ -455,34 +455,40 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
     /**
      * @param array<string, mixed> $vars
+     * @return array{html: string, pageTitle: string}
      */
-    private function renderPasswordPage(array $vars): string
+    private function renderPasswordPage(array $vars): array
     {
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts/');
         $view->assign($vars);
 
-        return $view->render('user/resetpassword.phtml');
+        $html = $view->render('user/resetpassword.phtml');
+
+        return [
+            'html' => $html,
+            'pageTitle' => (string)$view->layout()->pageTitle,
+        ];
     }
 
     public function testActivationPageSaysTheAccountIsActivatedWithThePasswordChosen(): void
     {
-        $html = $this->renderPasswordPage(['activatesAccount' => true]);
-        self::assertStringContainsString('Activation de votre compte', $html);
-        self::assertStringContainsString("Choisissez le mot de passe de votre compte pour l'activer.", $html);
+        $page = $this->renderPasswordPage(['activatesAccount' => true]);
+        self::assertSame('Activation de votre compte', $page['pageTitle']);
+        self::assertStringContainsString("Choisissez le mot de passe de votre compte pour l'activer.", $page['html']);
 
         $done = $this->renderPasswordPage(['activatesAccount' => true, 'resultMessage' => Ccsd_User_Models_User::ACCOUNT_RESET_PASSWORD_SUCCESS]);
-        self::assertStringContainsString('Votre compte est activé : vous pouvez vous connecter avec ce mot de passe.', $done);
-        self::assertStringNotContainsString('Choisissez le mot de passe', $done);
+        self::assertStringContainsString('Votre compte est activé : vous pouvez vous connecter avec ce mot de passe.', $done['html']);
+        self::assertStringNotContainsString('Choisissez le mot de passe', $done['html']);
     }
 
     public function testPasswordPageOfALostPasswordIsUnchanged(): void
     {
-        $html = $this->renderPasswordPage(['activatesAccount' => false, 'resultMessage' => Ccsd_User_Models_User::ACCOUNT_RESET_PASSWORD_SUCCESS]);
+        $page = $this->renderPasswordPage(['activatesAccount' => false, 'resultMessage' => Ccsd_User_Models_User::ACCOUNT_RESET_PASSWORD_SUCCESS]);
 
-        self::assertStringContainsString('Changement de votre mot de passe', $html);
-        self::assertStringContainsString('Votre mot de passe a bien été changé', $html);
-        self::assertStringNotContainsString('Activation de votre compte', $html);
+        self::assertSame('Changement de votre mot de passe', $page['pageTitle']);
+        self::assertStringContainsString('Votre mot de passe a bien été changé', $page['html']);
+        self::assertStringNotContainsString('Activation de votre compte', $page['html']);
     }
 
     public function testActivationTokenCannotSetAPassword(): void

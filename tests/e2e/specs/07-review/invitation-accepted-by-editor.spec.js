@@ -1,6 +1,6 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
 const { toAppPath } = require('../../helpers/app-url');
-const { E2E_PASSWORD } = require('../../helpers/login');
+const { E2E_NEW_PASSWORD } = require('../../helpers/login');
 const {
     submitArxivPaper,
     openPaperManagement,
@@ -184,8 +184,8 @@ test.describe('Reviewer invitation accepted by the editor of the paper', () => {
             await test.step('the reviewer chooses the password of the new account from the email', async () => {
                 const email = await mailpit.waitForEmail({ to: invitedEmail, subjectContains: ['Password reset request'] });
                 await page.goto(linkPath(mailpit, email, '/user/resetpassword/'));
-                await page.locator('input[name="PASSWORD"]').fill(E2E_PASSWORD);
-                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_PASSWORD);
+                await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
+                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_NEW_PASSWORD);
                 await page.locator('form:has(input[name="PASSWORD_VERIFY"]) [type="submit"]').click();
                 await expect(page.locator('.alert-success')).toBeVisible();
             });
@@ -201,7 +201,7 @@ test.describe('Reviewer invitation accepted by the editor of the paper', () => {
                 const loginForm = page.locator('form#loginform, form#credential');
                 await expect(loginForm).toBeVisible();
                 await loginForm.locator('input#username, input[name="username"]').fill(expectedLogin);
-                await loginForm.locator('input#password, input[name="password"]').fill(E2E_PASSWORD);
+                await loginForm.locator('input#password, input[name="password"]').fill(E2E_NEW_PASSWORD);
                 await loginForm.locator('button[type="submit"], input[type="submit"]').first().click();
 
                 await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));

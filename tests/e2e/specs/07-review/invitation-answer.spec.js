@@ -1,6 +1,6 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
 const { toAppPath } = require('../../helpers/app-url');
-const { E2E_PASSWORD } = require('../../helpers/login');
+const { E2E_PASSWORD, E2E_NEW_PASSWORD } = require('../../helpers/login');
 const { runPhp } = require('../../helpers/app-cli');
 const {
     submitArxivPaper,
@@ -79,11 +79,12 @@ async function newLoggedOutContext(browser, baseURL) {
  * Fills the login form the invitee was sent to.
  * @param {import('@playwright/test').Page} page
  * @param {string} username
+ * @param {string} [password]
  */
-async function signIn(page, username) {
+async function signIn(page, username, password = E2E_PASSWORD) {
     const loginForm = page.locator('form#loginform, form#credential');
     await loginForm.locator('input#username, input[name="username"]').fill(username);
-    await loginForm.locator('input#password, input[name="password"]').fill(E2E_PASSWORD);
+    await loginForm.locator('input#password, input[name="password"]').fill(password);
     await loginForm.locator('button[type="submit"], input[type="submit"]').first().click();
 }
 
@@ -584,8 +585,8 @@ test.describe('Reviewer invitation answer', () => {
                 const accountForm = page.locator('#accept_form');
                 await expect(accountForm).toBeVisible();
                 await accountForm.locator('#USERNAME').fill(username);
-                await accountForm.locator('#PASSWORD').fill(E2E_PASSWORD);
-                await accountForm.locator('#PASSWORD_VERIFY').fill(E2E_PASSWORD);
+                await accountForm.locator('#PASSWORD').fill(E2E_NEW_PASSWORD);
+                await accountForm.locator('#PASSWORD_VERIFY').fill(E2E_NEW_PASSWORD);
                 await accountForm.locator('#FIRSTNAME').fill('E2E');
                 await accountForm.locator('#LASTNAME').fill(`Createdreviewer${suffix}`);
                 await accountForm.locator('[name="submitaccept"]').click();
@@ -601,7 +602,7 @@ test.describe('Reviewer invitation answer', () => {
                 await page.goto(`paper/rating/id/${docid}`);
 
                 // The rating page displays the login form to a visitor who is not signed in
-                await signIn(page, username);
+                await signIn(page, username, E2E_NEW_PASSWORD);
                 await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
                 await expect(page.locator('form#rating-grid')).toBeVisible();
             });
@@ -729,8 +730,8 @@ test.describe('Reviewer invitation answer', () => {
                 expect(resetUrl).toBeTruthy();
 
                 await page.goto(toAppPath(resetUrl));
-                await page.locator('input[name="PASSWORD"]').fill(E2E_PASSWORD);
-                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_PASSWORD);
+                await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
+                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_NEW_PASSWORD);
                 await page.locator('form:has(input[name="PASSWORD_VERIFY"]) [type="submit"]').click();
                 await expect(page.locator('.alert-success').first()).toBeVisible();
             });
@@ -739,7 +740,7 @@ test.describe('Reviewer invitation answer', () => {
                 await page.goto(invitationPath);
                 await page.locator('#accept-button').click();
                 await expect(page).toHaveURL(/user\/login/);
-                await signIn(page, username);
+                await signIn(page, username, E2E_NEW_PASSWORD);
 
                 // The account has no Episciences profile yet: it is completed first, then the invitation is back
                 await expect(page).toHaveURL(/user\/edit/);
@@ -813,8 +814,8 @@ test.describe('Reviewer invitation answer', () => {
 
                 await page.goto(toAppPath(activationUrl));
                 await expect(page.getByRole('heading', { name: 'Account activation' })).toBeVisible();
-                await page.locator('input[name="PASSWORD"]').fill(E2E_PASSWORD);
-                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_PASSWORD);
+                await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
+                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_NEW_PASSWORD);
                 await page.getByRole('button', { name: 'Activate my account' }).click();
                 await expect(page.getByText('Your account is activated: you can sign in with this password.')).toBeVisible();
             });
@@ -825,7 +826,7 @@ test.describe('Reviewer invitation answer', () => {
 
                 await page.locator('#accept-button').click();
                 await expect(page).toHaveURL(/user\/login/);
-                await signIn(page, username);
+                await signIn(page, username, E2E_NEW_PASSWORD);
 
                 // The account has no Episciences profile yet: it is completed first, then the invitation is back
                 await expect(page).toHaveURL(/user\/edit/);
