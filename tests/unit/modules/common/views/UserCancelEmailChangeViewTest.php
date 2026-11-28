@@ -70,4 +70,24 @@ final class UserCancelEmailChangeViewTest extends TestCase
             self::assertStringNotContainsString('<form', $html);
         }
     }
+
+    public function testAFailedCancellationIsReported(): void
+    {
+        $html = $this->render(['status' => 'FAILED']);
+
+        self::assertStringContainsString('alert-danger', $html);
+        self::assertStringContainsString('pas pu être annulée', $html);
+        self::assertStringNotContainsString('<form', $html);
+    }
+
+    public function testAnExpiredFormAsksToClickAgain(): void
+    {
+        $form = new Zend_Form();
+        $form->addElement('submit', 'confirm', ['label' => 'Annuler le changement']);
+
+        $html = $this->render(['validLink' => true, 'formExpired' => true, 'form' => $form]);
+
+        self::assertStringContainsString('alert-warning', $html);
+        self::assertStringContainsString('<form', $html);
+    }
 }

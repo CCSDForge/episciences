@@ -3,7 +3,7 @@
         <?= $this->escape($this->translate("Modification de l'adresse e-mail d'un autre compte utilisateur")) ?>
         <?= $this->escape($this->translate("Le changement est immédiat ; l'ancienne et la nouvelle adresse en sont prévenues.")) ?>
     </div>
-<?php elseif (!$this->isNotAllowedToChangeEmail) : ?>
+<?php elseif ($this->confirmationRequired === true && !$this->isNotAllowedToChangeEmail) : ?>
     <div class="alert alert-info" role="note"><i class="fas fa-info-circle" aria-hidden="true"></i>&nbsp;
         <?= $this->escape($this->translate("Un lien de confirmation sera envoyé à la nouvelle adresse : l'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé. Votre adresse actuelle sera prévenue de la demande.")) ?>
     </div>
