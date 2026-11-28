@@ -188,6 +188,41 @@ final class EmailChangeServiceTest extends TestCase
         self::assertSame(EmailChangeStatus::LINK_SENT, $this->service()->request($this->account(), self::NEW, null));
     }
 
+    public function testAFailedRequestDoesNotRevokeTheLinkOfALaterRequest(): void
+    {
+        $laterToken = null;
+        $mailer = new EmailChangeMailer('support@example.org', function () use (&$laterToken): bool {
+            // a later request sends its own link while this one is still waiting for its mail to be sent
+            $laterToken = $this->tokens()->issue(self::UID, 'later@example.org', TokenPurpose::EMAIL_CHANGE);
+            return false;
+        });
+        $service = new EmailChangeService($this->tokens(), $mailer, $this->accounts(), static fn(string $action, string $token): string => $token);
+
+        self::assertSame(EmailChangeStatus::FAILED, $service->request($this->account(), self::NEW, null));
+        self::assertTrue($service->isValidLink($laterToken));
+    }
+
+    public function testAChangeLinkIsNotKeptWithoutItsCancellationLink(): void
+    {
+        $this->tokens = new class($this->db, fn(): DateTimeImmutable => $this->now) extends AccountTokenRepository {
+            public function issue(int $uid, string $email, TokenPurpose $purpose): string
+            {
+                if ($purpose === TokenPurpose::EMAIL_CHANGE_CANCEL) {
+                    throw new \Zend_Db_Exception('DB write error');
+                }
+                return parent::issue($uid, $email, $purpose);
+            }
+        };
+
+        try {
+            $this->service()->request($this->account(), self::NEW, null);
+            self::fail('the database error is reported');
+        } catch (\Zend_Db_Exception) {
+            self::assertSame([], $this->db?->fetchCol('SELECT id FROM user_token'));
+            self::assertSame([], $this->sent);
+        }
+    }
+
     public function testAFailedRequestNoticeDoesNotCancelTheLink(): void
     {
         $this->failingTypes = [Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGE_REQUESTED];
@@ -309,6 +344,46 @@ final class EmailChangeServiceTest extends TestCase
         self::assertSame(self::NEW, $this->accounts()->emailOf(self::UID));
     }
 
+    public function testACancelBeforeTheConfirmationAppliesWins(): void
+    {
+        $token = $this->requestLink();
+        $cancelStatus = null;
+        // the cancellation runs once the confirmation link is consumed, before the address is applied
+        $this->accounts()->onLoad = function () use (&$cancelStatus): void {
+            $this->accounts()->onLoad = null;
+            $cancelStatus = $this->service()->cancel($this->lastCancelToken);
+        };
+
+        $confirmation = $this->service()->confirm($token);
+
+        self::assertSame(EmailChangeStatus::CANCELLED, $cancelStatus);
+        self::assertSame(EmailChangeStatus::INVALID_LINK, $confirmation->status);
+        self::assertSame(self::CURRENT, $this->accounts()->emailOf(self::UID));
+        self::assertFalse($this->service()->isValidLink($token));
+        self::assertSame([], $this->sent);
+    }
+
+    public function testAFailedConfirmationKeepsTheCancellationLinkUsable(): void
+    {
+        $token = $this->requestLink();
+        $this->accounts()->add(7, self::NEW);
+
+        self::assertSame(EmailChangeStatus::ADDRESS_TAKEN, $this->service()->confirm($token)->status);
+        self::assertTrue($this->service()->isValidCancelLink($this->lastCancelToken));
+        self::assertSame(EmailChangeStatus::CANCELLED, $this->service()->cancel($this->lastCancelToken));
+        self::assertFalse($this->service()->isValidLink($token));
+    }
+
+    public function testAThrowingSaveKeepsTheCancellationLinkUsable(): void
+    {
+        $token = $this->requestLink();
+        $this->accounts()->saveThrows = new \Zend_Db_Exception('DB write error');
+
+        $this->service()->confirm($token);
+
+        self::assertTrue($this->service()->isValidCancelLink($this->lastCancelToken));
+    }
+
     public function testALinkOfADeletedAccountIsRefused(): void
     {
         $token = $this->requestLink();
@@ -333,6 +408,20 @@ final class EmailChangeServiceTest extends TestCase
         self::assertFalse($this->service()->isValidLink($token));
         self::assertSame(EmailChangeStatus::INVALID_LINK, $this->service()->confirm($token)->status);
         self::assertSame(self::CURRENT, $this->accounts()->emailOf(self::UID));
+    }
+
+    public function testACancellationThatCannotRevokeTheChangeKeepsItsLinkUsable(): void
+    {
+        $this->requestLink();
+        $this->tokens = new class($this->db, fn(): DateTimeImmutable => $this->now) extends AccountTokenRepository {
+            public function revokeAll(int $uid, TokenPurpose ...$purposes): void
+            {
+                throw new \Zend_Db_Exception('DB write error');
+            }
+        };
+
+        self::assertSame(EmailChangeStatus::FAILED, $this->service()->cancel($this->lastCancelToken));
+        self::assertTrue($this->service()->isValidCancelLink($this->lastCancelToken));
     }
 
     public function testTheCancellationLinkWorksOnlyOnce(): void

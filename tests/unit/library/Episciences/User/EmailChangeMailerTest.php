@@ -9,8 +9,11 @@ use Episciences\User\EmailChangeMailer;
 use Episciences_Mail_Tags;
 use Episciences_Mail_TemplatesManager;
 use Episciences_User;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Zend_Exception;
+use Zend_Registry;
 
 /**
  * E-mails of an e-mail address change: each one goes to the right address, on behalf of the account,
@@ -136,21 +139,23 @@ final class EmailChangeMailerTest extends TestCase
     public function testASendingErrorIsReportedAsNotSent(): void
     {
         $this->sendFailure = new Zend_Exception('SMTP down');
-        $warnings = [];
-        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-            $warnings[] = $message;
-            return true;
-        }, E_USER_WARNING);
+        $handler = new TestHandler();
+        $hadLogger = Zend_Registry::isRegistered('appLogger');
+        $previousLogger = $hadLogger ? Zend_Registry::get('appLogger') : null;
+        Zend_Registry::set('appLogger', new Logger('test', [$handler]));
 
         try {
             $sent = $this->mailer()->sendConfirmationLink($this->account(), self::NEW, 'https://example.org/x', 3600);
         } finally {
-            restore_error_handler();
+            if ($hadLogger) {
+                Zend_Registry::set('appLogger', $previousLogger);
+            } else {
+                Zend_Registry::getInstance()->offsetUnset('appLogger');
+            }
         }
 
         self::assertFalse($sent);
-        self::assertCount(1, $warnings);
-        self::assertStringContainsString('SMTP down', $warnings[0]);
+        self::assertTrue($handler->hasWarningThatContains('SMTP down'));
     }
 
     public function testTheJournalSupportAddressIsPreferredWhenValid(): void

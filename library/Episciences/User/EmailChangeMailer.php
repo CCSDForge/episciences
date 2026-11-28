@@ -6,6 +6,7 @@ namespace Episciences\User;
 
 use Closure;
 use DateTimeImmutable;
+use Episciences\AppRegistry;
 use Episciences_Mail_Send;
 use Episciences_Mail_Tags;
 use Episciences_Mail_TemplatesManager;
@@ -167,7 +168,7 @@ class EmailChangeMailer
         try {
             return ($this->send)($recipient, $type, $tags);
         } catch (Zend_Exception $e) {
-            trigger_error(sprintf('E-mail change notice %s not sent: %s', $type, $e->getMessage()), E_USER_WARNING);
+            AppRegistry::getMonoLogger()?->warning(sprintf('E-mail change notice %s not sent: %s', $type, $e->getMessage()));
             return false;
         }
     }

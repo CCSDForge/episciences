@@ -2574,6 +2574,8 @@ return array(
     "Ce lien n'existe pas, a expiré ou a déjà été utilisé." => 'This link does not exist, has expired or has already been used.',
     'Cette adresse e-mail est déjà utilisée par un autre compte.' => 'This e-mail address is already used by another account.',
     "L'adresse e-mail n'a pas pu être changée. Merci de réessayer plus tard." => 'The e-mail address could not be changed. Please try again later.',
+    "La demande n'a pas pu être annulée. Merci de réessayer plus tard." => 'The request could not be cancelled. Please try again later.',
+    'Cette page est restée ouverte trop longtemps. Merci de cliquer à nouveau sur le bouton.' => 'This page stayed open too long. Please click the button again.',
     "Dans un premier temps, vous devriez procéder à la fusion de tous vos comptes." => "As a first step, you should proceed to merge all your accounts.",
     "Merci de contacter" => 'Please contact',
     "le support technique" => 'the support',

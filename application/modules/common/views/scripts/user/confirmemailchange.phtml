@@ -26,6 +26,11 @@ $outcome = $this->status !== null
         <a class="btn btn-default" href="<?= $this->escape($changePageUrl) ?>"><?= $this->escape($this->translate('Demander un nouveau lien')) ?></a>
     <?php endif; ?>
 <?php else : ?>
+    <?php if (!empty($this->formExpired)) : ?>
+        <div class="alert alert-warning" role="alert">
+            <?= $this->escape($this->translate('Cette page est restée ouverte trop longtemps. Merci de cliquer à nouveau sur le bouton.')) ?>
+        </div>
+    <?php endif; ?>
     <p>
         <?= $this->escape($this->translate('Nouvelle adresse e-mail :')) ?>
         <strong><?= $this->escape((string)$this->pendingAddress) ?></strong>

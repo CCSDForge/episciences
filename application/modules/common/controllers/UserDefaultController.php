@@ -2,6 +2,7 @@
 
 use Ccsd\Auth\AdapterFactory;
 use Episciences\Altcha\ChallengeHelper;
+use Episciences\AppRegistry;
 use Episciences\Maintenance\ReadOnlyMode;
 use Episciences\Security\AccessLog;
 use Episciences\Trait\LocaleByCookieTrait;
@@ -33,6 +34,8 @@ class UserDefaultController extends Zend_Controller_Action
     private const IMAGE_SVG_XML = 'image/svg+xml';
     // User images may be SVG served from the application origin: forbid any active content
     private const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    /** Seconds an e-mail change link page can stay open before its button is clicked (anti-CSRF token lifetime) */
+    private const EMAIL_CHANGE_FORM_TIMEOUT = 3600;
     /** Tokens accepted by the password reset page */
     private const PASSWORD_TOKEN_PURPOSES = [TokenPurpose::PASSWORD_RESET, TokenPurpose::ACCOUNT_SETUP];
     /**
@@ -2669,7 +2672,7 @@ class UserDefaultController extends Zend_Controller_Action
         try {
             $status = $this->getEmailChangeService()->request($account, $newEmail, $client['ipAddress']);
         } catch (Zend_Db_Exception $e) {
-            trigger_error(sprintf('E-mail change of account %d: %s', (int)$account->getUid(), $e->getMessage()), E_USER_WARNING);
+            AppRegistry::getMonoLogger()?->warning(sprintf('E-mail change of account %d: %s', (int)$account->getUid(), $e->getMessage()));
             $status = EmailChangeStatus::FAILED;
         }
 
@@ -2706,11 +2709,19 @@ class UserDefaultController extends Zend_Controller_Action
         if (!$request->isPost() || !$form->isValid($request->getPost())) {
             $this->view->pendingAddress = $service->pendingAddress($token);
             $this->view->validLink = $this->view->pendingAddress !== null;
+            $this->view->formExpired = $request->isPost();
             $this->view->form = $form;
             return;
         }
 
-        $confirmation = $service->confirm($token);
+        try {
+            $confirmation = $service->confirm($token);
+        } catch (Zend_Db_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('E-mail change confirmation failed: ' . $e->getMessage());
+            $this->view->status = EmailChangeStatus::FAILED->name;
+            return;
+        }
+
         $this->view->status = $confirmation->status->name;
 
         if ($confirmation->status === EmailChangeStatus::CHANGED && $confirmation->uid === (int)Episciences_Auth::getUid()) {
@@ -2719,14 +2730,23 @@ class UserDefaultController extends Zend_Controller_Action
     }
 
     /**
-     * Own account changed: refresh the session from a fresh read, not the stale request-level cache
+     * Own account changed: refresh the session from a fresh read of the account
      */
     protected function refreshIdentity(int $uid): void
+    {
+        Episciences_Auth::updateIdentity($this->freshAccount($uid));
+    }
+
+    /**
+     * Account read again from the databases, not from the request-level cache, which holds the former values
+     */
+    protected function freshAccount(int $uid): Episciences_User
     {
         Episciences_User::forgetStaticCache($uid);
         $fresh = new Episciences_User();
         $fresh->findWithCAS($uid);
-        Episciences_Auth::updateIdentity($fresh);
+
+        return $fresh;
     }
 
     /**
@@ -2745,11 +2765,19 @@ class UserDefaultController extends Zend_Controller_Action
 
         if (!$request->isPost() || !$form->isValid($request->getPost())) {
             $this->view->validLink = $service->isValidCancelLink($token);
+            $this->view->formExpired = $request->isPost();
             $this->view->form = $form;
             return;
         }
 
-        $this->view->status = $service->cancel($token)->name;
+        try {
+            $status = $service->cancel($token);
+        } catch (Zend_Db_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('E-mail change cancellation failed: ' . $e->getMessage());
+            $status = EmailChangeStatus::FAILED;
+        }
+
+        $this->view->status = $status->name;
         $this->view->isLogged = Episciences_Auth::isLogged();
     }
 
@@ -2761,7 +2789,8 @@ class UserDefaultController extends Zend_Controller_Action
         $form = new Zend_Form();
         $form->setMethod('post');
         $form->addElement('hidden', 'token', ['value' => $token, 'decorators' => ['ViewHelper']]);
-        $form->addElement('hash', 'csrf_token', ['salt' => $salt, 'decorators' => ['ViewHelper']]);
+        // the page may stay open a while before the button is clicked (the default is 5 minutes)
+        $form->addElement('hash', 'csrf_token', ['salt' => $salt, 'timeout' => self::EMAIL_CHANGE_FORM_TIMEOUT, 'decorators' => ['ViewHelper']]);
         $form->addElement('submit', 'confirm', [
             'label' => $label,
             'class' => 'btn btn-primary',

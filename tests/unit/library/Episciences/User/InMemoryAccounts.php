@@ -21,6 +21,8 @@ final class InMemoryAccounts extends EmailChangeAccounts
     public ?Zend_Db_Exception $saveThrows = null;
     /** @var ?Closure(Episciences_User): void */
     public ?Closure $onBeforeSave = null;
+    /** @var ?Closure(int): void */
+    public ?Closure $onLoad = null;
 
     public function add(int $uid, string $email): void
     {
@@ -39,6 +41,9 @@ final class InMemoryAccounts extends EmailChangeAccounts
 
     public function load(int $uid): ?Episciences_User
     {
+        if ($this->onLoad !== null) {
+            ($this->onLoad)($uid);
+        }
         if ($this->loadThrows !== null) {
             throw $this->loadThrows;
         }

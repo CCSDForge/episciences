@@ -6,6 +6,7 @@
 $messages = [
     'CANCELLED' => ['success', "La demande de changement d'adresse e-mail a été annulée : l'adresse de votre compte reste inchangée."],
     'INVALID_LINK' => ['danger', "Ce lien n'existe pas, a expiré ou a déjà été utilisé."],
+    'FAILED' => ['danger', "La demande n'a pas pu être annulée. Merci de réessayer plus tard."],
 ];
 $outcome = $this->status !== null
     ? ($messages[$this->status] ?? $messages['INVALID_LINK'])
@@ -26,6 +27,11 @@ $outcome = $this->status !== null
         <?php endif; ?>
     <?php endif; ?>
 <?php else : ?>
+    <?php if (!empty($this->formExpired)) : ?>
+        <div class="alert alert-warning" role="alert">
+            <?= $this->escape($this->translate('Cette page est restée ouverte trop longtemps. Merci de cliquer à nouveau sur le bouton.')) ?>
+        </div>
+    <?php endif; ?>
     <p><?= $this->escape($this->translate("Annulez si vous n'êtes pas à l'origine de cette demande : le lien envoyé à la nouvelle adresse ne fonctionnera plus et l'adresse de votre compte restera inchangée.")) ?></p>
     <?php
     $this->form->setAction('/user/cancelemailchange');

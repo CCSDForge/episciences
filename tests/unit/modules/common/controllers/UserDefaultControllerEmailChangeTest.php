@@ -46,6 +46,7 @@ final class UserDefaultControllerEmailChangeTest extends ControllerTestCase
         $this->tokens = new AccountTokenRepository(UserTokenTestDatabase::create(), static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-28 10:00:00'));
         $this->accounts = new InMemoryAccounts();
         $this->accounts->add(self::OWNER_UID, self::CURRENT);
+        EmailChangeTestController::$accounts = $this->accounts;
         EmailChangeTestController::$service = new EmailChangeService(
             $this->tokens,
             new EmailChangeMailer('support@example.org', function (Episciences_User $recipient): bool {
@@ -68,6 +69,7 @@ final class UserDefaultControllerEmailChangeTest extends ControllerTestCase
         EmailChangeTestController::$service = null;
         EmailChangeTestController::$lastView = null;
         EmailChangeTestController::$refreshedUid = null;
+        EmailChangeTestController::$accounts = null;
         $viewRenderer = Zend_Controller_Action_HelperBroker::getStaticHelper('ViewRenderer');
         if ($viewRenderer instanceof Zend_Controller_Action_Helper_ViewRenderer) {
             $viewRenderer->view = $this->previousView;
@@ -77,6 +79,8 @@ final class UserDefaultControllerEmailChangeTest extends ControllerTestCase
     private function linkToken(): string
     {
         self::assertNotNull($this->tokens);
+        // a change link always comes with the cancellation link sent to the current address (see EmailChangeService::request())
+        $this->tokens->issue(self::OWNER_UID, self::CURRENT, \Episciences\User\Token\TokenPurpose::EMAIL_CHANGE_CANCEL);
         return $this->tokens->issue(self::OWNER_UID, self::NEW, \Episciences\User\Token\TokenPurpose::EMAIL_CHANGE);
     }
 
@@ -218,6 +222,29 @@ final class UserDefaultControllerEmailChangeTest extends ControllerTestCase
 
         self::assertSame('CHANGED', $this->lastView()->status);
         self::assertSame(self::OWNER_UID, EmailChangeTestController::$refreshedUid);
+        self::assertSame(self::NEW, \Episciences_Auth::getEmail());
+    }
+
+    public function testASessionOfAnotherAccountIsNotRefreshed(): void
+    {
+        $this->logInAs(['member'], 7);
+        $fields = $this->openLink($this->linkToken());
+
+        $this->dispatch(EmailChangeTestController::class, 'confirmemailchange', $this->postRequest($fields + ['confirm' => '1']));
+
+        self::assertSame('CHANGED', $this->lastView()->status);
+        self::assertNull(EmailChangeTestController::$refreshedUid);
+    }
+
+    public function testAPageLeftOpenTooLongAsksToClickAgain(): void
+    {
+        $fields = $this->openLink($this->linkToken());
+        $fields['csrf_token'] = 'expired';
+
+        $this->dispatch(EmailChangeTestController::class, 'confirmemailchange', $this->postRequest($fields + ['confirm' => '1']));
+
+        self::assertTrue($this->lastView()->formExpired);
+        self::assertSame(self::CURRENT, $this->emailOfOwner());
     }
 }
 
@@ -229,6 +256,7 @@ final class EmailChangeTestController extends \UserDefaultController
     public static ?EmailChangeService $service = null;
     public static ?Zend_View $lastView = null;
     public static ?int $refreshedUid = null;
+    public static ?InMemoryAccounts $accounts = null;
 
     public function init(): void
     {
@@ -241,8 +269,14 @@ final class EmailChangeTestController extends \UserDefaultController
         return self::$service ?? throw new \LogicException('no e-mail change service');
     }
 
-    protected function refreshIdentity(int $uid): void
+    /**
+     * The account as read again after the change: the accounts of the test hold the new address
+     */
+    protected function freshAccount(int $uid): Episciences_User
     {
         self::$refreshedUid = $uid;
+        $fresh = self::$accounts?->load($uid);
+
+        return $fresh ?? throw new \LogicException('no account ' . $uid);
     }
 }

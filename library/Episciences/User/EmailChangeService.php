@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Episciences\User;
 
 use Closure;
+use Episciences\AppRegistry;
+use Episciences\User\Token\AccountToken;
 use Episciences\User\Token\AccountTokenRepository;
 use Episciences\User\Token\TokenPurpose;
 use Episciences_User;
@@ -57,18 +59,27 @@ class EmailChangeService
         }
 
         $token = $this->tokens->issue($uid, $newEmail, TokenPurpose::EMAIL_CHANGE);
-        // the current address can cancel the change, e.g. when the request was not made by the account owner
-        $cancelToken = $this->tokens->issue($uid, (string)$account->getEmail(), TokenPurpose::EMAIL_CHANGE_CANCEL);
+
+        try {
+            // the current address can cancel the change, e.g. when the request was not made by the account owner
+            $cancelToken = $this->tokens->issue($uid, (string)$account->getEmail(), TokenPurpose::EMAIL_CHANGE_CANCEL);
+        } catch (Zend_Db_Exception $e) {
+            // a change that cannot be cancelled must not be confirmed, nor delay a new request
+            $this->tokens->revoke($token);
+            throw $e;
+        }
+
         $validity = TokenPurpose::EMAIL_CHANGE->ttlSeconds();
 
         if (!$this->mailer->sendConfirmationLink($account, $newEmail, ($this->linkUrl)(self::CONFIRM_ACTION, $token), $validity)) {
-            // a link nobody received must not stay usable, and must not delay a new request
-            $this->tokens->revokeAll($uid, TokenPurpose::EMAIL_CHANGE, TokenPurpose::EMAIL_CHANGE_CANCEL);
+            // a link nobody received must not stay usable, and must not delay a new request; only the links of this
+            // request are revoked, a later request may have sent its own in the meantime
+            $this->tokens->revoke($token, $cancelToken);
             return EmailChangeStatus::FAILED;
         }
 
         if (!$this->mailer->notifyRequested($account, $newEmail, $requestIp, ($this->linkUrl)(self::CANCEL_ACTION, $cancelToken))) {
-            trigger_error(sprintf('E-mail change of account %d: the current address could not be notified', $uid), E_USER_WARNING);
+            self::warn(sprintf('E-mail change of account %d: the current address could not be notified', $uid));
         }
 
         return EmailChangeStatus::LINK_SENT;
@@ -100,9 +111,12 @@ class EmailChangeService
 
     /**
      * Cancels the pending change of a cancellation link, which can be used only once: the confirmation link sent to
-     * the new address no longer works
+     * the new address no longer works.
+     *
+     * The cancellation link is the token that a confirmation claims before applying the new address (see confirm()):
+     * whichever of the two requests deletes it first wins, so a cancellation never reports CANCELLED for a change
+     * that is applied.
      * @param mixed $token the token taken from the request
-     * @throws Zend_Db_Exception
      */
     public function cancel(mixed $token): EmailChangeStatus
     {
@@ -112,7 +126,13 @@ class EmailChangeService
             return EmailChangeStatus::INVALID_LINK;
         }
 
-        $this->tokens->revokeAll($cancelToken->uid, TokenPurpose::EMAIL_CHANGE);
+        try {
+            $this->tokens->revokeAll($cancelToken->uid, TokenPurpose::EMAIL_CHANGE);
+        } catch (Zend_Db_Exception $e) {
+            self::warn(sprintf('E-mail change of account %d: the change could not be cancelled: %s', $cancelToken->uid, $e->getMessage()));
+            $this->restoreLink((string)$token, $cancelToken);
+            return EmailChangeStatus::FAILED;
+        }
 
         return EmailChangeStatus::CANCELLED;
     }
@@ -120,7 +140,6 @@ class EmailChangeService
     /**
      * Applies the new address of a confirmation link, which can be used only once
      * @param mixed $token the token taken from the request
-     * @throws Zend_Db_Exception
      */
     public function confirm(mixed $token): EmailChangeConfirmation
     {
@@ -135,8 +154,8 @@ class EmailChangeService
         try {
             $account = $this->accounts->load($uid);
         } catch (Zend_Db_Exception $e) {
-            $this->tokens->restore((string)$token, $accountToken);
-            trigger_error(sprintf('E-mail change of account %d: account could not be loaded: %s', $uid, $e->getMessage()), E_USER_WARNING);
+            self::warn(sprintf('E-mail change of account %d: account could not be loaded: %s', $uid, $e->getMessage()));
+            $this->restoreLink((string)$token, $accountToken);
             return new EmailChangeConfirmation(EmailChangeStatus::FAILED, $uid);
         }
 
@@ -144,39 +163,72 @@ class EmailChangeService
             return new EmailChangeConfirmation(EmailChangeStatus::INVALID_LINK);
         }
 
-        $newEmail = $accountToken->email;
-        $formerEmail = (string)$account->getEmail();
-
-        if (EmailPolicy::isSameAddress($newEmail, $formerEmail)) {
+        if (EmailPolicy::isSameAddress($accountToken->email, (string)$account->getEmail())) {
             $this->revokeAccountLinks($uid);
             return new EmailChangeConfirmation(EmailChangeStatus::CHANGED, $uid);
         }
 
-        // Revoke the cancellation link before saving so a concurrent cancel() cannot report CANCELLED
-        // while this confirmation is applying the new address.
-        $this->tokens->revokeAll($uid, TokenPurpose::EMAIL_CHANGE_CANCEL);
+        return new EmailChangeConfirmation($this->applyUncancelled($account, (string)$token, $accountToken), $uid);
+    }
+
+    /**
+     * Applies the new address unless the change has been cancelled: the cancellation link is claimed first, and put
+     * back with the confirmation link when the address cannot be applied.
+     */
+    private function applyUncancelled(Episciences_User $account, string $token, AccountToken $accountToken): EmailChangeStatus
+    {
+        $uid = $accountToken->uid;
+        $newEmail = $accountToken->email;
+        $formerEmail = (string)$account->getEmail();
+
+        try {
+            $cancelLinks = $this->tokens->claimAll($uid, TokenPurpose::EMAIL_CHANGE_CANCEL);
+        } catch (Zend_Db_Exception $e) {
+            self::warn(sprintf('E-mail change of account %d: the cancellation link could not be revoked: %s', $uid, $e->getMessage()));
+            $this->restoreLink($token, $accountToken);
+            return EmailChangeStatus::FAILED;
+        }
+
+        if ($cancelLinks === []) {
+            // cancelled in the meantime, from the current address: the confirmation link stays revoked
+            return EmailChangeStatus::INVALID_LINK;
+        }
 
         try {
             $status = $this->apply($account, $newEmail);
         } catch (Zend_Db_Exception $e) {
-            $this->tokens->restore((string)$token, $accountToken);
-            trigger_error(sprintf('E-mail change of account %d: account could not be saved: %s', $uid, $e->getMessage()), E_USER_WARNING);
-            return new EmailChangeConfirmation(EmailChangeStatus::FAILED, $uid);
+            self::warn(sprintf('E-mail change of account %d: account could not be saved: %s', $uid, $e->getMessage()));
+            $status = EmailChangeStatus::FAILED;
         }
 
         if ($status !== EmailChangeStatus::CHANGED) {
-            // the link can be used again once the problem is solved
-            $this->tokens->restore((string)$token, $accountToken);
-            return new EmailChangeConfirmation($status, $uid);
+            // both links can be used again once the problem is solved
+            $this->restoreLink($token, $accountToken, $cancelLinks);
+            return $status;
         }
 
         $this->revokeAccountLinks($uid);
 
         if (!$this->mailer->notifyChanged($account, $formerEmail, $newEmail)) {
-            trigger_error(sprintf('E-mail change of account %d: the former address could not be notified', $uid), E_USER_WARNING);
+            self::warn(sprintf('E-mail change of account %d: the former address could not be notified', $uid));
         }
 
-        return new EmailChangeConfirmation(EmailChangeStatus::CHANGED, $uid);
+        return EmailChangeStatus::CHANGED;
+    }
+
+    /**
+     * Puts back a consumed link (and claimed cancellation links) after a failure. A failure is only logged: the link
+     * then stops working, and a new change can be requested.
+     * @param list<array<string, mixed>> $cancelLinks
+     */
+    private function restoreLink(string $token, AccountToken $accountToken, array $cancelLinks = []): void
+    {
+        try {
+            $this->tokens->restore($token, $accountToken);
+            $this->tokens->putBack($cancelLinks);
+        } catch (Zend_Db_Exception $e) {
+            self::warn(sprintf('E-mail change of account %d: a link could not be restored: %s', $accountToken->uid, $e->getMessage()));
+        }
     }
 
     /**
@@ -185,7 +237,7 @@ class EmailChangeService
     public function notifyChangedByAdministrator(Episciences_User $account, string $formerEmail, string $newEmail): void
     {
         if (!$this->mailer->notifyChangedByAdministrator($account, $formerEmail, $newEmail)) {
-            trigger_error(sprintf('E-mail change of account %d: a notice could not be sent', (int)$account->getUid()), E_USER_WARNING);
+            self::warn(sprintf('E-mail change of account %d: a notice could not be sent', (int)$account->getUid()));
         }
     }
 
@@ -209,7 +261,12 @@ class EmailChangeService
         try {
             $this->tokens->revokeAll($uid, ...TokenPurpose::cases());
         } catch (Zend_Db_Exception $e) {
-            trigger_error(sprintf('Account links of account %d could not be revoked: %s', $uid, $e->getMessage()), E_USER_WARNING);
+            self::warn(sprintf('Account links of account %d could not be revoked: %s', $uid, $e->getMessage()));
         }
+    }
+
+    private static function warn(string $message): void
+    {
+        AppRegistry::getMonoLogger()?->warning($message);
     }
 }
