@@ -14,8 +14,11 @@ use Zend_Validate_EmailAddress;
  * - the JSON structure is validated, as well as every address and the number of recipients;
  * - a recipient is only kept as a known user (uid) when the account belongs to the journal and has this address;
  *   an address typed by hand is resolved to the matching account of the journal;
- * - when the mail is about a paper, an author and a reviewer of the paper cannot both be in To or Cc
- *   (it would disclose the identity of one to the other).
+ * - when the mail is about a paper, a reviewer of the paper cannot be in To or Cc while one of its authors is a
+ *   recipient, in any field: every recipient, Bcc included, sees the To and Cc of the mail (one message is sent,
+ *   only its Bcc header is removed). A reviewer in Bcc stays possible: nobody sees the Bcc recipients.
+ *   Checked whoever the sender is. Participants are recognized by their account and by their address (an address
+ *   shared by several accounts is not resolved to an account).
  */
 final class RecipientListValidator
 {
@@ -29,7 +32,9 @@ final class RecipientListValidator
     public const ERROR_INVALID_LIST = 'La liste des destinataires est invalide.';
     public const ERROR_INVALID_EMAIL = 'Adresse e-mail invalide : %s';
     public const ERROR_TOO_MANY = 'Trop de destinataires (%d au maximum).';
-    public const ERROR_ANONYMITY = 'Un relecteur et un auteur de cet article ne peuvent pas être destinataires ensemble en À ou Cc : placez le ou les relecteurs en Cci.';
+    public const ERROR_ANONYMITY = "Un relecteur de cet article ne peut pas être en À ou Cc quand un de ses auteurs est destinataire, même en Cci : placez le ou les relecteurs en Cci.";
+    /** Same refusal, for a sender who may not know the reviewers of the paper: it does not tell who they are */
+    public const ERROR_ANONYMITY_UNDISCLOSED = "Ces destinataires ne peuvent pas recevoir ensemble ce message sur cet article, même en Cci : placez en Cci les destinataires autres que les auteurs.";
 
     private const AUTHOR_ROLES = [Episciences_Acl::ROLE_AUTHOR, Episciences_Acl::ROLE_CO_AUTHOR];
 
@@ -43,9 +48,10 @@ final class RecipientListValidator
      * @param array<string, mixed> $post
      * @param bool $strict the main recipient (To) is required
      * @param ?int $paperId paper the mail is about, if any
+     * @param bool $mayKnowReviewers the sender may know the reviewers of the paper: the refusal may name them
      * @return array{recipients: array{to: list<array{key: string, value: string, uid: ?int}>, cc: list<array{key: string, value: string, uid: ?int}>, bcc: list<array{key: string, value: string, uid: ?int}>}, errors: list<array{message: string, argument: string|int|null}>, isDetectedErrors: bool}
      */
-    public function validate(array $post, bool $strict = true, ?int $paperId = null): array
+    public function validate(array $post, bool $strict = true, ?int $paperId = null, bool $mayKnowReviewers = true): array
     {
         $recipients = ['to' => [], 'cc' => [], 'bcc' => []];
         $errors = [];
@@ -67,7 +73,7 @@ final class RecipientListValidator
             $recipients = $this->resolveUsers($recipients);
 
             if ($paperId !== null && $this->isAnonymityBroken($recipients, $paperId)) {
-                $errors[] = self::error(self::ERROR_ANONYMITY);
+                $errors[] = self::error($mayKnowReviewers ? self::ERROR_ANONYMITY : self::ERROR_ANONYMITY_UNDISCLOSED);
             }
         }
 
@@ -211,40 +217,65 @@ final class RecipientListValidator
     }
 
     /**
+     * A reviewer of the paper is in To or Cc, and another recipient, in any field, is one of its authors (a Bcc
+     * recipient sees the To and Cc of the mail)
+     *
      * @param array{to: list<array{key: string, value: string, uid: ?int}>, cc: list<array{key: string, value: string, uid: ?int}>, bcc: list<array{key: string, value: string, uid: ?int}>} $recipients
      */
     private function isAnonymityBroken(array $recipients, int $paperId): bool
     {
         $paperRoles = $this->directory->paperRoles($this->rvid, $paperId, true);
-        $hasAuthor = false;
-        $hasReviewer = false;
-        $visible = array_merge($recipients['to'], $recipients['cc']);
+        [$authorEmails, $reviewerEmails] = $this->participantEmails($paperRoles, $paperId);
+        $authors = [];
+        $visibleReviewers = [];
 
-        foreach ($visible as $recipient) {
-            $role = $recipient['uid'] !== null ? ($paperRoles[$recipient['uid']] ?? null) : null;
-            $hasAuthor = $hasAuthor || in_array($role, self::AUTHOR_ROLES, true);
-            $hasReviewer = $hasReviewer || $role === Episciences_Acl::ROLE_REVIEWER;
-        }
+        foreach ($recipients as $field => $list) {
+            foreach ($list as $index => $recipient) {
+                $role = $recipient['uid'] !== null ? ($paperRoles[$recipient['uid']] ?? null) : null;
+                $email = self::emailOf($recipient['value']);
+                $position = $field . ':' . $index;
 
-        if (!$hasAuthor) {
-            // No author: the reviewers may be visible to each other and to the editors
-            return false;
-        }
+                if (in_array($role, self::AUTHOR_ROLES, true) || in_array($email, $authorEmails, true)) {
+                    $authors[] = $position;
+                }
 
-        if ($hasReviewer) {
-            return true;
-        }
+                $isReviewer = $role === Episciences_Acl::ROLE_REVIEWER || in_array($email, $reviewerEmails, true);
 
-        // Reviewers invited without an account are only known by their address
-        $temporaryReviewers = $this->directory->temporaryReviewerEmails($this->rvid, $paperId);
-
-        foreach ($visible as $recipient) {
-            if (in_array(self::emailOf($recipient['value']), $temporaryReviewers, true)) {
-                return true;
+                if ($isReviewer && $field !== 'bcc') {
+                    $visibleReviewers[] = $position;
+                }
             }
         }
 
-        return false;
+        // One recipient only, author and reviewer at once (a shared mailbox): nobody else learns anything
+        $isSameSingleRecipient = count($authors) === 1 && $authors === $visibleReviewers;
+
+        return $authors !== [] && $visibleReviewers !== [] && !$isSameSingleRecipient;
+    }
+
+    /**
+     * Addresses of the authors and of the reviewers of the paper (accounts, and reviewers invited without account)
+     *
+     * @param array<int, string> $paperRoles UID => role in the paper
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private function participantEmails(array $paperRoles, int $paperId): array
+    {
+        $emailsByUid = $this->directory->accountEmails(array_keys($paperRoles));
+        $authorEmails = [];
+        $reviewerEmails = $this->directory->temporaryReviewerEmails($this->rvid, $paperId);
+
+        foreach ($paperRoles as $uid => $role) {
+            $email = $emailsByUid[$uid] ?? '';
+
+            if ($email !== '' && in_array($role, self::AUTHOR_ROLES, true)) {
+                $authorEmails[] = $email;
+            } elseif ($email !== '' && $role === Episciences_Acl::ROLE_REVIEWER) {
+                $reviewerEmails[] = $email;
+            }
+        }
+
+        return [$authorEmails, $reviewerEmails];
     }
 
     /**

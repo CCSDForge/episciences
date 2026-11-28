@@ -771,95 +771,113 @@
             return true;
         }
 
+        /* Keys of the input: each handler returns true when it used the key (its default action is then
+           prevented) */
+
+        function onArrowDown() {
+            if (!isOpen() && input.value.trim().length < MIN_QUERY_LENGTH) {
+                openBrowse();
+                return true;
+            }
+            if (!results.length) {
+                return false;
+            }
+            open();
+            setActive(activeIndex + 1);
+            return true;
+        }
+
+        function onArrowUp() {
+            if (!isOpen() || !results.length) {
+                return false;
+            }
+            setActive(activeIndex <= 0 ? 0 : activeIndex - 1);
+            return true;
+        }
+
+        function onHomeOrEnd(event) {
+            if (!isOpen() || activeIndex < 0) {
+                return false;
+            }
+            setActive(event.key === 'Home' ? 0 : results.length - 1);
+            return true;
+        }
+
+        function onEnter() {
+            if (isOpen() && activeIndex >= 0) {
+                selectIndex(activeIndex);
+                return true;
+            }
+            if (isOpen() && mode === 'search' && results.length === 1) {
+                // A single suggestion: Enter chooses it
+                selectIndex(0);
+                return true;
+            }
+            return onSeparator();
+        }
+
+        function onTab() {
+            // The focus is never trapped: the typed text is only added
+            if (isOpen() && mode === 'search' && activeIndex >= 0) {
+                selectIndex(activeIndex);
+            } else {
+                commitTypedAddresses();
+            }
+            return false;
+        }
+
+        function onSeparator() {
+            if (input.value.trim() === '') {
+                return false;
+            }
+            commitFreeText(input.value);
+            return true;
+        }
+
+        function onEscape(event) {
+            if (isOpen()) {
+                cancelPending();
+                close();
+            } else if (input.value !== '') {
+                input.value = '';
+                clearError();
+            } else {
+                return false;
+            }
+            // The modal showing the form must not close
+            event.stopPropagation();
+            return true;
+        }
+
+        function onBackspace() {
+            if (input.value !== '' || !options.onBackspaceEmpty) {
+                return false;
+            }
+            options.onBackspaceEmpty();
+            return true;
+        }
+
+        const keyHandlers = new Map([
+            ['ArrowDown', onArrowDown],
+            ['ArrowUp', onArrowUp],
+            ['Home', onHomeOrEnd],
+            ['End', onHomeOrEnd],
+            ['Enter', onEnter],
+            ['Tab', onTab],
+            [',', onSeparator],
+            [';', onSeparator],
+            ['Escape', onEscape],
+            ['Backspace', onBackspace],
+        ]);
+
         function onKeyDown(event) {
             // Keys of an input method composition (e.g. Enter choosing a character) belong to it
             if (event.isComposing || event.keyCode === 229) {
                 return;
             }
-            const hasText = input.value.trim() !== '';
-
-            switch (event.key) {
-                case 'ArrowDown':
-                    if (
-                        !isOpen() &&
-                        input.value.trim().length < MIN_QUERY_LENGTH
-                    ) {
-                        event.preventDefault();
-                        openBrowse();
-                    } else if (results.length) {
-                        event.preventDefault();
-                        open();
-                        setActive(activeIndex + 1);
-                    }
-                    break;
-                case 'ArrowUp':
-                    if (isOpen() && results.length) {
-                        event.preventDefault();
-                        setActive(activeIndex <= 0 ? 0 : activeIndex - 1);
-                    }
-                    break;
-                case 'Home':
-                case 'End':
-                    if (isOpen() && activeIndex >= 0) {
-                        event.preventDefault();
-                        setActive(
-                            event.key === 'Home' ? 0 : results.length - 1
-                        );
-                    }
-                    break;
-                case 'Enter':
-                    if (isOpen() && activeIndex >= 0) {
-                        event.preventDefault();
-                        selectIndex(activeIndex);
-                    } else if (
-                        isOpen() &&
-                        mode === 'search' &&
-                        results.length === 1
-                    ) {
-                        // A single suggestion: Enter chooses it
-                        event.preventDefault();
-                        selectIndex(0);
-                    } else if (hasText) {
-                        event.preventDefault();
-                        commitFreeText(input.value);
-                    }
-                    break;
-                case 'Tab':
-                    // The focus is never trapped: the typed text is only added
-                    if (isOpen() && mode === 'search' && activeIndex >= 0) {
-                        selectIndex(activeIndex);
-                    } else {
-                        commitTypedAddresses();
-                    }
-                    break;
-                case ',':
-                case ';':
-                    if (hasText) {
-                        event.preventDefault();
-                        commitFreeText(input.value);
-                    }
-                    break;
-                case 'Escape':
-                    if (isOpen()) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        cancelPending();
-                        close();
-                    } else if (input.value !== '') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        input.value = '';
-                        clearError();
-                    }
-                    break;
-                case 'Backspace':
-                    if (input.value === '' && options.onBackspaceEmpty) {
-                        event.preventDefault();
-                        options.onBackspaceEmpty();
-                    }
-                    break;
-                default:
-                    break;
+            const handler = keyHandlers.get(event.key);
+            if (handler && handler(event)) {
+                event.preventDefault();
             }
         }
 

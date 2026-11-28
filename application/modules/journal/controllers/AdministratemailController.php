@@ -9,6 +9,7 @@ use Episciences\Mail\RecipientScope;
 use Episciences\Mail\RecipientSearchAudit;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\Mail\RecipientSuggestions;
+use Episciences\Mail\SenderRoles;
 use Episciences\Security\AccessLog;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 
@@ -720,7 +721,7 @@ class AdministratemailController extends Zend_Controller_Action
      */
     private function recipientAccessPolicy(Zend_Db_Adapter_Abstract $db): RecipientAccessPolicy
     {
-        $roles = self::strictRoles();
+        $roles = SenderRoles::current();
 
         // Refused before anything is loaded
         if (array_intersect(RecipientAccessPolicy::ALLOWED_ROLES, $roles) === []) {
@@ -796,25 +797,6 @@ class AdministratemailController extends Zend_Controller_Action
         }
 
         return $recipient;
-    }
-
-    /**
-     * Roles of the logged user in the current journal, without the administrator cascade
-     * @return list<string>
-     */
-    private static function strictRoles(): array
-    {
-        $checks = [
-            Episciences_Acl::ROLE_ROOT => Episciences_Auth::isRoot(),
-            Episciences_Acl::ROLE_CHIEF_EDITOR => Episciences_Auth::isChiefEditor(RVID, true),
-            Episciences_Acl::ROLE_ADMIN => Episciences_Auth::isAdministrator(RVID, true),
-            Episciences_Acl::ROLE_SECRETARY => Episciences_Auth::isSecretary(RVID, true),
-            Episciences_Acl::ROLE_EDITOR => Episciences_Auth::isEditor(RVID, true),
-            Episciences_Acl::ROLE_GUEST_EDITOR => Episciences_Auth::isGuestEditor(RVID, true),
-            Episciences_Acl::ROLE_COPY_EDITOR => Episciences_Auth::isCopyEditor(),
-        ];
-
-        return array_keys(array_filter($checks));
     }
 
     /**
@@ -1062,10 +1044,10 @@ class AdministratemailController extends Zend_Controller_Action
      */
     private function checkRecipients(Zend_Db_Adapter_Abstract $db, array $post, ?RecipientScope $scope, bool $strict = true): array
     {
-        // The anonymity check tells who the reviewers of the paper are: only for the users allowed to know them
-        $paperId = $scope !== null && $scope->withContextReviewers ? $scope->contextPaperId : null;
-
-        return (new RecipientListValidator(new RecipientSearchService($db), (int)RVID))->validate($post, $strict, $paperId);
+        // The anonymity of the reviewers is checked for every sender; the refusal only names the reviewers to the
+        // users allowed to know them
+        return (new RecipientListValidator(new RecipientSearchService($db), (int)RVID))
+            ->validate($post, $strict, $scope?->contextPaperId, $scope !== null && $scope->withContextReviewers);
     }
 
     /**

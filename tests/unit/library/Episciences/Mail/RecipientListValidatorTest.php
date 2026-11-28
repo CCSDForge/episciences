@@ -24,20 +24,34 @@ final class RecipientListValidatorTest extends TestCase
 
     private const PAPER_ROLES = [1 => 'author', 2 => 'reviewer', 3 => 'editor'];
 
-    private static function validator(): RecipientListValidator
+    /**
+     * @param list<string> $sharedEmails addresses of several accounts of the journal: never resolved to an account
+     */
+    private static function validator(array $sharedEmails = []): RecipientListValidator
     {
-        $directory = new class (self::ACCOUNTS, self::PAPER_ROLES) implements RecipientDirectory {
+        $directory = new class (self::ACCOUNTS, self::PAPER_ROLES, $sharedEmails) implements RecipientDirectory {
             /**
              * @param array<int, string> $accounts
              * @param array<int, string> $paperRoles
+             * @param list<string> $sharedEmails
              */
-            public function __construct(private readonly array $accounts, private readonly array $paperRoles)
-            {
+            public function __construct(
+                private readonly array $accounts,
+                private readonly array $paperRoles,
+                private readonly array $sharedEmails
+            ) {
             }
 
             public function resolveEmails(int $rvid, array $emails): array
             {
-                return array_intersect_key(array_flip($this->accounts), array_flip($emails));
+                $resolved = array_intersect_key(array_flip($this->accounts), array_flip($emails));
+
+                return array_diff_key($resolved, array_flip($this->sharedEmails));
+            }
+
+            public function accountEmails(array $uids): array
+            {
+                return array_intersect_key($this->accounts, array_flip($uids));
             }
 
             public function reviewUserEmails(int $rvid, array $uids): array
@@ -228,6 +242,98 @@ final class RecipientListValidatorTest extends TestCase
         $result = self::validator()->validate([
             'hidden_to' => self::json([['key' => 'b', 'value' => 'invited@example.org']]),
             'hidden_cc' => self::json([['key' => 'c', 'value' => 'editor@example.org']]),
+        ], true, self::PAPERID);
+
+        self::assertFalse($result['isDetectedErrors']);
+    }
+
+    public function testAuthorWhoseAddressIsSharedBySeveralAccountsIsStillRecognized(): void
+    {
+        $result = self::validator(['author@example.org'])->validate([
+            'hidden_to' => self::json([['key' => 'a', 'value' => 'author@example.org']]),
+            'hidden_cc' => self::json([['key' => 'b', 'value' => 'reviewer@example.org', 'uid' => 2]]),
+        ], true, self::PAPERID);
+
+        self::assertNull($result['recipients']['to'][0]['uid'], 'an ambiguous address is not resolved to an account');
+        self::assertSame([RecipientListValidator::ERROR_ANONYMITY], self::messages($result));
+    }
+
+    public function testReviewerWhoseAddressIsSharedBySeveralAccountsIsStillRecognized(): void
+    {
+        $result = self::validator(['reviewer@example.org'])->validate([
+            'hidden_to' => self::json([['key' => 'a', 'value' => 'author@example.org']]),
+            'hidden_cc' => self::json([['key' => 'b', 'value' => 'Reviewer <reviewer@example.org>']]),
+        ], true, self::PAPERID);
+
+        self::assertSame([RecipientListValidator::ERROR_ANONYMITY], self::messages($result));
+    }
+
+    public function testRefusalDoesNotNameTheReviewersToASenderWhoMayNotKnowThem(): void
+    {
+        $result = self::validator()->validate([
+            'hidden_to' => self::json([['key' => 'a', 'value' => 'author@example.org']]),
+            'hidden_cc' => self::json([['key' => 'b', 'value' => 'reviewer@example.org']]),
+        ], true, self::PAPERID, false);
+
+        self::assertSame([RecipientListValidator::ERROR_ANONYMITY_UNDISCLOSED], self::messages($result));
+    }
+
+    public function testSenderWhoMayNotKnowTheReviewersCanWriteToTheAuthorAndTheEditors(): void
+    {
+        $result = self::validator()->validate([
+            'hidden_to' => self::json([['key' => 'a', 'value' => 'author@example.org']]),
+            'hidden_cc' => self::json([['key' => 'c', 'value' => 'editor@example.org']]),
+        ], true, self::PAPERID, false);
+
+        self::assertFalse($result['isDetectedErrors']);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function authorInBccProvider(): array
+    {
+        return [
+            'reviewer in To' => ['hidden_to', 'hidden_bcc'],
+            'reviewer in Cc' => ['hidden_cc', 'hidden_bcc'],
+        ];
+    }
+
+    /**
+     * A Bcc recipient sees the To and Cc of the mail
+     * @dataProvider authorInBccProvider
+     */
+    public function testAuthorInBccWouldSeeAVisibleReviewer(string $reviewerField, string $authorField): void
+    {
+        $post = [
+            $reviewerField => self::json([['key' => 'b', 'value' => 'reviewer@example.org']]),
+            $authorField => self::json([['key' => 'a', 'value' => 'author@example.org']]),
+        ];
+        $post['hidden_to'] ??= self::json([['key' => 'c', 'value' => 'editor@example.org']]);
+
+        $result = self::validator()->validate($post, true, self::PAPERID);
+
+        self::assertSame([RecipientListValidator::ERROR_ANONYMITY], self::messages($result));
+    }
+
+    public function testInvitedReviewerInToIsNotSeenByAnAuthorInBcc(): void
+    {
+        $result = self::validator()->validate([
+            'hidden_to' => self::json([['key' => 'b', 'value' => 'invited@example.org']]),
+            'hidden_bcc' => self::json([['key' => 'a', 'value' => 'Au Thor <AUTHOR@example.org>']]),
+        ], true, self::PAPERID);
+
+        self::assertSame([RecipientListValidator::ERROR_ANONYMITY], self::messages($result));
+    }
+
+    public function testAuthorAndReviewerBothInBccDoNotSeeEachOther(): void
+    {
+        $result = self::validator()->validate([
+            'hidden_to' => self::json([['key' => 'c', 'value' => 'editor@example.org']]),
+            'hidden_bcc' => self::json([
+                ['key' => 'a', 'value' => 'author@example.org'],
+                ['key' => 'b', 'value' => 'reviewer@example.org'],
+            ]),
         ], true, self::PAPERID);
 
         self::assertFalse($result['isDetectedErrors']);

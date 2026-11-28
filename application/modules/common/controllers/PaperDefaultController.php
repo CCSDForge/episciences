@@ -1,8 +1,10 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Mail\RecipientAccessPolicy;
 use Episciences\Mail\RecipientListValidator;
 use Episciences\Mail\RecipientSearchService;
+use Episciences\Mail\SenderRoles;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
 use Episciences\Trait\Tools;
@@ -225,7 +227,7 @@ class PaperDefaultController extends DefaultController
                 'hidden_to' => $toJson($valid([(string)$to->getEmail()])),
                 'hidden_cc' => $toJson($valid($cc)),
                 'hidden_bcc' => $toJson($valid($bcc)),
-            ], false, (int)$paper->getPaperid());
+            ], false, (int)$paper->getPaperid(), $this->senderMayKnowReviewers($paper));
 
         if ($result['isDetectedErrors']) {
             AppRegistry::getMonoLogger()?->warning(sprintf(
@@ -236,6 +238,14 @@ class PaperDefaultController extends DefaultController
         }
 
         return $result['errors'];
+    }
+
+    /**
+     * The refusal of a mail may name the reviewers of the paper only to a sender allowed to know them
+     */
+    protected function senderMayKnowReviewers(Episciences_Paper $paper): bool
+    {
+        return RecipientAccessPolicy::mayKnowReviewers(SenderRoles::current((int)$paper->getRvid()));
     }
 
     /**

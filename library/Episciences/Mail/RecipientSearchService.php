@@ -251,6 +251,31 @@ final class RecipientSearchService implements RecipientDirectory
     }
 
     /**
+     * @param list<int> $uids
+     * @return array<int, string> UID => lower-cased email
+     */
+    public function accountEmails(array $uids): array
+    {
+        $uids = array_values(array_unique(array_filter($uids, static fn(int $uid): bool => $uid > 0)));
+
+        if ($uids === []) {
+            return [];
+        }
+
+        $select = $this->db->select()
+            ->from(['u' => T_USERS], ['UID', 'EMAIL'])
+            ->where('u.UID IN (?)', $uids);
+
+        $emails = [];
+
+        foreach ($this->db->fetchAll($select) as $row) {
+            $emails[(int)$row['UID']] = mb_strtolower(trim((string)$row['EMAIL']));
+        }
+
+        return $emails;
+    }
+
+    /**
      * Role of each participant of a paper (all versions), the most significant role first.
      * Editors, copy editors and reviewers are only kept while their assignment is active (or pending
      * for reviewers): assignments are never updated, the latest row of each one tells its status.

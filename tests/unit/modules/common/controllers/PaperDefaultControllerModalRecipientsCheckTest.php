@@ -57,7 +57,7 @@ final class PaperDefaultControllerModalRecipientsCheckTest extends TestCase
      * @param list<string> $bcc
      * @return list<array{message: string, argument: string|int|null}>
      */
-    private function errors(string $to, array $cc, array $bcc = []): array
+    private function errors(string $to, array $cc, array $bcc = [], ?PaperDefaultController $controller = null): array
     {
         $user = new Episciences_User();
         $user->setEmail($to);
@@ -68,7 +68,7 @@ final class PaperDefaultControllerModalRecipientsCheckTest extends TestCase
 
         $method = new ReflectionMethod(PaperDefaultController::class, 'otherRecipientsErrors');
 
-        return $method->invoke($this->controller, $user, $paper, $cc, $bcc);
+        return $method->invoke($controller ?? $this->controller, $user, $paper, $cc, $bcc);
     }
 
     private function givenAuthorAndReviewer(): void
@@ -111,6 +111,13 @@ final class PaperDefaultControllerModalRecipientsCheckTest extends TestCase
         self::assertFalse($this->isRefused('author@example.org', [], ['reviewer@example.org']));
     }
 
+    public function testAuthorInBccOfAMailToTheReviewerIsRefused(): void
+    {
+        $this->givenAuthorAndReviewer();
+
+        self::assertTrue($this->isRefused('reviewer@example.org', [], ['author@example.org']));
+    }
+
     public function testTooManyRecipientsAreRefused(): void
     {
         $bcc = array_map(static fn(int $i): string => 'user' . $i . '@example.org', range(1, RecipientListValidator::MAX_TOTAL));
@@ -121,5 +128,26 @@ final class PaperDefaultControllerModalRecipientsCheckTest extends TestCase
     public function testInvalidAddressesAreSkippedNotRefused(): void
     {
         self::assertFalse($this->isRefused('author@example.org', ['not an address', 'editor@example.org']));
+    }
+
+    public function testRefusalDoesNotNameTheReviewersToACopyEditor(): void
+    {
+        $this->givenAuthorAndReviewer();
+        $copyEditorController = (new ReflectionClass(CopyEditorPaperDefaultController::class))->newInstanceWithoutConstructor();
+
+        $errors = $this->errors('author@example.org', ['reviewer@example.org'], [], $copyEditorController);
+
+        self::assertSame([RecipientListValidator::ERROR_ANONYMITY_UNDISCLOSED], array_column($errors, 'message'));
+    }
+}
+
+/**
+ * Sender who may not know the reviewers of the paper (copy editor)
+ */
+final class CopyEditorPaperDefaultController extends PaperDefaultController
+{
+    protected function senderMayKnowReviewers(Episciences_Paper $paper): bool
+    {
+        return false;
     }
 }

@@ -2833,5 +2833,6 @@ return array(
     "Le message a été envoyé au destinataire principal seulement : les copies (Cc, Cci) n'ont pas été envoyées." => "The message was sent to the main recipient only: the copies (Cc, Bcc) were not sent.",
     "Adresse e-mail invalide : %s" => "Invalid email address: %s",
     "Trop de destinataires (%d au maximum)." => "Too many recipients (%d at most).",
-    "Un relecteur et un auteur de cet article ne peuvent pas être destinataires ensemble en À ou Cc : placez le ou les relecteurs en Cci." => "A reviewer and an author of this paper cannot both be recipients in To or Cc: put the reviewers in Bcc.",
+    "Un relecteur de cet article ne peut pas être en À ou Cc quand un de ses auteurs est destinataire, même en Cci : placez le ou les relecteurs en Cci." => "A reviewer of this paper cannot be in To or Cc when one of its authors is a recipient, even in Bcc: put the reviewers in Bcc.",
+    "Ces destinataires ne peuvent pas recevoir ensemble ce message sur cet article, même en Cci : placez en Cci les destinataires autres que les auteurs." => "These recipients cannot receive this message on this paper together, even in Bcc: put the recipients other than the authors in Bcc.",
 );

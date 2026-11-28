@@ -1,4 +1,4 @@
-/* global EpMailCombobox, ajaxRequest, getLoader, tinyMCE, $modal_button */
+/* global EpMailCombobox, ajaxRequest, getLoader, tinyMCE, $modal_button, message, refreshPaperHistory */
 var $modal_box;
 var in_modal;
 
@@ -196,41 +196,92 @@ function epUpdateListLabel(container) {
     );
 }
 
+/** Delay before a live region created on the fly is filled: screen readers miss a message set at creation */
+const EP_LIVE_REGION_DELAY_MS = 100;
+
+/**
+ * Live region of the page (fields without combobox, e.g. the disabled To): created in advance by
+ * epInitRecipientFields(), so that it is known to screen readers before its first message
+ * @returns {{region: HTMLElement, isNew: boolean}}
+ */
+function epPageLiveRegion() {
+    const existing = document.getElementById('ep-mail-live');
+    if (existing) {
+        return { region: existing, isNew: false };
+    }
+    const region = document.createElement('div');
+    region.id = 'ep-mail-live';
+    region.className = 'sr-only';
+    region.setAttribute('role', 'status');
+    region.setAttribute('aria-live', 'polite');
+    document.body.appendChild(region);
+    return { region, isNew: true };
+}
+
 /** Live region of a field (created by the combobox), or of the page */
 function epAnnounce(formEl, target, message) {
     const input = epRecipientInput(formEl, target);
-    let region = input ? document.getElementById(input.id + '-status') : null;
-    if (!region) {
-        region = document.getElementById('ep-mail-live');
+    const fieldRegion = input
+        ? document.getElementById(input.id + '-status')
+        : null;
+    if (fieldRegion) {
+        fieldRegion.textContent = message;
+        return;
     }
-    if (!region) {
-        region = document.createElement('div');
-        region.id = 'ep-mail-live';
-        region.className = 'sr-only';
-        region.setAttribute('role', 'status');
-        region.setAttribute('aria-live', 'polite');
-        document.body.appendChild(region);
+    const { region, isNew } = epPageLiveRegion();
+    if (!isNew) {
+        region.textContent = message;
+        return;
     }
-    region.textContent = message;
+    setTimeout(() => {
+        region.textContent = message;
+    }, EP_LIVE_REGION_DELAY_MS);
+}
+
+/**
+ * Fixed To of a form (field without recipients list, e.g. the disabled "To" of the modals): its recipients in
+ * hidden_to, else its plain value
+ */
+function epFixedToCount(formEl) {
+    if (!formEl || epTagsContainer(formEl, 'to')) {
+        return 0;
+    }
+    const fromHidden = epReadRecipients(
+        formEl.querySelector('input[name="hidden_to"]')
+    ).length;
+    if (fromHidden) {
+        return fromHidden;
+    }
+    const toInput = epRecipientInput(formEl, 'to');
+    return toInput && (toInput.value || '').trim() !== '' ? 1 : 0;
+}
+
+/** Recipients of a form, as counted by the server: the lists, and the fixed To */
+function epRecipientCount(formEl) {
+    const scope = formEl || document;
+    return (
+        scope.querySelectorAll('.recipient-tags .recipient-tag').length +
+        epFixedToCount(formEl)
+    );
 }
 
 /**
  * Limits checked when the mail is sent (Episciences\Mail\RecipientListValidator, data-max-* of the list):
  * message when the field, or the form, cannot take another recipient, '' otherwise
+ * @param {boolean} [isExceededOnly] message only when the limits are already exceeded (not just reached)
  */
-function epRecipientLimitError(formEl, container) {
+function epRecipientLimitError(formEl, container, isExceededOnly) {
     const max = Number(container.dataset.maxRecipients) || 0;
     const maxTotal = Number(container.dataset.maxTotal) || 0;
     const tooMany = epT('Trop de destinataires (%d au maximum).');
-    if (max && container.querySelectorAll('.recipient-tag').length >= max) {
+    const margin = isExceededOnly ? 1 : 0;
+    if (
+        max &&
+        container.querySelectorAll('.recipient-tag').length >= max + margin
+    ) {
         return epFormat(tooMany, max);
     }
-    const scope = formEl || document;
-    if (
-        maxTotal &&
-        scope.querySelectorAll('.recipient-tags .recipient-tag').length >=
-            maxTotal
-    ) {
+    if (maxTotal && epRecipientCount(formEl) >= maxTotal + margin) {
         return epFormat(tooMany, maxTotal);
     }
     return '';
@@ -439,7 +490,8 @@ function epRecipientForm(target, options) {
  * @param {string} target to, cc, bcc
  * @param {Object|string} recipient known user or typed address
  * @param {string} type 'known' for a user of the journal, anything else for a typed address
- * @param {{silent?: boolean, form?: HTMLFormElement}} [options] form: the mail form of the recipient
+ * @param {{silent?: boolean, form?: HTMLFormElement, ignoreLimit?: boolean}} [options] form: the mail form of the
+ *     recipient; ignoreLimit: recipients given back by the server, shown even above the limits
  * @returns {string} id of the tag ('' when the field has no recipients list)
  */
 function addRecipient(target, recipient, type, options) {
@@ -476,7 +528,11 @@ function addRecipient(target, recipient, type, options) {
         return existing.tag.id;
     }
 
-    const limitError = epRecipientLimitError(scope, container);
+    // Recipients given back by the server are all shown, even above the limits: the user chooses whom to remove
+    const limitError =
+        options && options.ignoreLimit
+            ? ''
+            : epRecipientLimitError(scope, container);
     if (limitError) {
         epShowLimitError(container, limitError);
         return '';
@@ -545,6 +601,11 @@ function removeRecipient(tagOrJquery, options) {
 
     tag.remove();
     epClearLimitErrors(formEl);
+    // Still above the limits (recipients given back by the server): the reason stays shown
+    const exceeded = epRecipientLimitError(formEl, container, true);
+    if (exceeded) {
+        epShowLimitError(container, exceeded);
+    }
     epUpdateListLabel(container);
     epSyncCopyCheckbox(formEl, target, recipient, false);
     epCheckAnonymity(formEl);
@@ -592,45 +653,68 @@ function epRemoveRecipientByEmail(formEl, email) {
     }
 }
 
-/**
- * An author and a reviewer of the paper in To/Cc would learn the identity of each other:
- * warning with a button moving the reviewers to Bcc. The server refuses such a mail.
- */
-function epCheckAnonymity(formEl) {
-    if (!formEl) {
-        return false;
-    }
-    const visibleTags = ['to', 'cc']
+/** Tags of the given lists of a form (to, cc, bcc) */
+function epTagsOf(formEl, targets) {
+    return targets
         .map(target => epTagsContainer(formEl, target))
         .filter(Boolean)
         .flatMap(container =>
             Array.from(container.querySelectorAll('.recipient-tag'))
         );
-    const toInput = epRecipientInput(formEl, 'to');
-    // This form only: other mail forms of the page have their own hidden_to
-    const plainTo = formEl.querySelector('input[name="hidden_to"]');
-    const roles = visibleTags.map(tag => tag.dataset.paperRole || '');
+}
 
+/** Roles in the paper of the recipients of the given lists of a form */
+function epTagRoles(formEl, targets) {
+    return epTagsOf(formEl, targets).map(tag => tag.dataset.paperRole || '');
+}
+
+/** Roles in the paper of the fixed To recipient (disabled plain field), who cannot be moved */
+function epFixedToRoles(formEl) {
+    const roles = [];
+    const toInput = epRecipientInput(formEl, 'to');
     if (toInput && toInput.dataset.paperRole) {
         roles.push(toInput.dataset.paperRole);
     }
-    epReadRecipients(plainTo).forEach(r =>
-        roles.push((r && r.paperRole) || '')
-    );
+    if (!epTagsContainer(formEl, 'to')) {
+        // This form only: other mail forms of the page have their own hidden_to
+        epReadRecipients(
+            formEl.querySelector('input[name="hidden_to"]')
+        ).forEach(r => roles.push((r && r.paperRole) || ''));
+    }
+    return roles;
+}
 
+/**
+ * A reviewer of the paper in To/Cc would be seen by an author of the paper receiving the mail, even in Bcc
+ * (every recipient sees the To and Cc of the mail): warning with a button resolving it. The server refuses such
+ * a mail (Episciences\Mail\RecipientListValidator). A reviewer in Bcc is seen by nobody.
+ * - usually, the reviewers are moved to Bcc;
+ * - when the fixed To is a reviewer, it cannot move: the authors are removed from the recipients.
+ */
+function epCheckAnonymity(formEl) {
+    if (!formEl) {
+        return false;
+    }
+    const fixedToRoles = epFixedToRoles(formEl);
+    const visibleRoles = epTagRoles(formEl, ['to', 'cc']).concat(fixedToRoles);
+    const allRoles = visibleRoles.concat(epTagRoles(formEl, ['bcc']));
     const isBroken =
-        roles.some(role => EP_AUTHOR_ROLES.includes(role)) &&
-        roles.includes(EP_REVIEWER_ROLE);
+        visibleRoles.includes(EP_REVIEWER_ROLE) &&
+        allRoles.some(role => EP_AUTHOR_ROLES.includes(role));
 
     let warning = formEl.querySelector('.ep-anonymity-warning');
+    const mode = fixedToRoles.includes(EP_REVIEWER_ROLE)
+        ? 'remove-authors'
+        : 'move-reviewers';
+    if (warning && (!isBroken || warning.dataset.mode !== mode)) {
+        warning.remove();
+        warning = null;
+    }
     if (!isBroken) {
-        if (warning) {
-            warning.remove();
-        }
         return false;
     }
     if (!warning) {
-        warning = epBuildAnonymityWarning(formEl);
+        warning = epBuildAnonymityWarning(formEl, mode);
         const ccContainer = epTagsContainer(formEl, 'cc');
         const anchor = ccContainer ? ccContainer.closest('.form-group') : null;
         if (anchor) {
@@ -653,9 +737,7 @@ function epCheckLargeMailing(formEl) {
     if (!threshold) {
         return;
     }
-    const count = formEl.querySelectorAll(
-        '.recipient-tags .recipient-tag'
-    ).length;
+    const count = epRecipientCount(formEl);
     let warning = formEl.querySelector('.ep-large-mailing-warning');
     if (count <= threshold) {
         if (warning) {
@@ -684,10 +766,16 @@ function epCheckLargeMailing(formEl) {
     }
 }
 
-function epBuildAnonymityWarning(formEl) {
+/**
+ * @param {HTMLFormElement} formEl
+ * @param {string} mode 'move-reviewers' (to Bcc) or 'remove-authors' (the fixed To is a reviewer)
+ */
+function epBuildAnonymityWarning(formEl, mode) {
+    const isRemovingAuthors = mode === 'remove-authors';
     const warning = document.createElement('div');
     warning.className = 'alert alert-warning ep-anonymity-warning';
     warning.setAttribute('role', 'alert');
+    warning.dataset.mode = mode;
 
     // Focused when a sending is refused (see epOnSubmitAttempt)
     warning.tabIndex = -1;
@@ -695,54 +783,73 @@ function epBuildAnonymityWarning(formEl) {
     const text = document.createElement('p');
     text.textContent =
         epT(
-            "Un relecteur et un auteur de l'article sont destinataires en À ou Cc : leur identité serait révélée l'un à l'autre."
+            "Un relecteur de l'article est en À ou Cc alors qu'un de ses auteurs est destinataire : même en Cci, l'auteur verrait le relecteur."
         ) +
         ' ' +
         epT(
-            "Le message ne peut pas être envoyé tant qu'ils restent en À ou Cc."
+            isRemovingAuthors
+                ? 'Le relecteur destinataire de ce message ne peut pas être retiré : retirez les auteurs des destinataires.'
+                : 'Le message ne peut pas être envoyé tant que les relecteurs restent en À ou Cc.'
         );
     warning.appendChild(text);
 
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn btn-default btn-sm';
-    button.textContent = epT('Déplacer les relecteurs en Cci');
-    button.addEventListener('click', () => epMoveReviewersToBcc(formEl));
+    button.textContent = isRemovingAuthors
+        ? epT('Retirer les auteurs des destinataires')
+        : epT('Déplacer les relecteurs en Cci');
+    button.addEventListener('click', () =>
+        isRemovingAuthors
+            ? epRemoveVisibleAuthors(formEl)
+            : epMoveReviewersToBcc(formEl)
+    );
     warning.appendChild(button);
 
     return warning;
 }
 
+/** Tags of the given roles in the given lists of a form */
+function epTagsWithRoles(formEl, targets, roles) {
+    return epTagsOf(formEl, targets).filter(tag =>
+        roles.includes(tag.dataset.paperRole || '')
+    );
+}
+
 function epMoveReviewersToBcc(formEl) {
     const bccInput = epRecipientInput(formEl, 'bcc');
-    ['to', 'cc'].forEach(target => {
-        const container = epTagsContainer(formEl, target);
-        if (!container) {
-            return;
-        }
-        container
-            .querySelectorAll(
-                '.recipient-tag[data-paper-role="' + EP_REVIEWER_ROLE + '"]'
-            )
-            .forEach(tag => {
-                const recipient = {
-                    uid: tag.dataset.uid,
-                    fullname: tag.querySelector('.recipient-name').textContent,
-                    mail: tag.dataset.email,
-                    paperRole: tag.dataset.paperRole,
-                };
-                removeRecipient(tag, { silent: true });
-                addRecipient(
-                    'bcc',
-                    recipient,
-                    recipient.uid ? 'known' : 'manual',
-                    { silent: true, form: formEl }
-                );
-            });
+    epTagsWithRoles(formEl, ['to', 'cc'], [EP_REVIEWER_ROLE]).forEach(tag => {
+        const recipient = {
+            uid: tag.dataset.uid,
+            fullname: tag.querySelector('.recipient-name').textContent,
+            mail: tag.dataset.email,
+            paperRole: tag.dataset.paperRole,
+        };
+        removeRecipient(tag, { silent: true });
+        addRecipient('bcc', recipient, recipient.uid ? 'known' : 'manual', {
+            silent: true,
+            form: formEl,
+        });
     });
     epAnnounce(formEl, 'bcc', epT('Les relecteurs ont été déplacés en Cci.'));
     if (bccInput) {
         bccInput.focus();
+    }
+}
+
+/** The fixed To is a reviewer: the authors are removed from every field (in Bcc, they would see the To) */
+function epRemoveVisibleAuthors(formEl) {
+    const ccInput = epRecipientInput(formEl, 'cc');
+    epTagsWithRoles(formEl, ['to', 'cc', 'bcc'], EP_AUTHOR_ROLES).forEach(tag =>
+        removeRecipient(tag, { silent: true })
+    );
+    epAnnounce(
+        formEl,
+        'cc',
+        epT('Les auteurs ont été retirés des destinataires.')
+    );
+    if (ccInput) {
+        ccInput.focus();
     }
 }
 
@@ -772,24 +879,31 @@ function epOnTagKeyDown(event) {
         event.preventDefault();
         removeRecipient(tag, { moveFocus: true });
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        const sibling =
-            event.key === 'ArrowLeft'
-                ? tag.previousElementSibling
-                : tag.nextElementSibling;
-        if (sibling && sibling.querySelector('.remove-recipient')) {
-            event.preventDefault();
-            sibling.querySelector('.remove-recipient').focus();
-        } else if (event.key === 'ArrowRight') {
-            const container = tag.parentElement;
-            const input = epRecipientInput(
-                container.closest('form'),
-                container.dataset.recipientTarget
-            );
-            if (input) {
-                event.preventDefault();
-                input.focus();
-            }
-        }
+        epMoveTagFocus(event, tag);
+    }
+}
+
+/** ArrowLeft / ArrowRight between the tags of a list; ArrowRight on the last one goes to the input */
+function epMoveTagFocus(event, tag) {
+    const sibling =
+        event.key === 'ArrowLeft'
+            ? tag.previousElementSibling
+            : tag.nextElementSibling;
+    const siblingButton = sibling
+        ? sibling.querySelector('.remove-recipient')
+        : null;
+    const container = tag.parentElement;
+    const next =
+        siblingButton ||
+        (event.key === 'ArrowRight'
+            ? epRecipientInput(
+                  container.closest('form'),
+                  container.dataset.recipientTarget
+              )
+            : null);
+    if (next) {
+        event.preventDefault();
+        next.focus();
     }
 }
 
@@ -808,6 +922,7 @@ function epOnTagClick(event) {
  * @param {(Document|HTMLElement)} [scope]
  */
 function epInitRecipientFields(scope) {
+    epPageLiveRegion();
     if (typeof EpMailCombobox === 'undefined') {
         return;
     }
@@ -867,32 +982,38 @@ function initPaperModalRecipientTagsFromHidden() {
                 return;
             }
             epWriteRecipients(hidden, []);
-            recipients.forEach(r => {
-                if (!r || !r.value) {
-                    return;
-                }
-                if (r.uid) {
-                    const typed = epNormalizeRecipient(r.value, 'manual');
-                    addRecipient(
-                        target,
-                        {
-                            uid: r.uid,
-                            fullname: typed.name,
-                            mail: typed.mail,
-                            paperRole: r.paperRole,
-                        },
-                        'known',
-                        { silent: true, form }
-                    );
-                } else {
-                    addRecipient(target, r.value, 'manual', {
-                        silent: true,
-                        form,
-                    });
-                }
-            });
+            recipients.forEach(r => epRestoreRecipient(form, target, r));
+            // Above the limits (the server refused the mail): every recipient is shown, with the reason
+            const limitError = epRecipientLimitError(form, container, true);
+            if (limitError) {
+                epShowLimitError(container, limitError);
+            }
         });
     });
+}
+
+/** A recipient of the hidden_* JSON as a tag, a known user staying known */
+function epRestoreRecipient(form, target, r) {
+    if (!r || !r.value) {
+        return;
+    }
+    const options = { silent: true, form, ignoreLimit: true };
+    if (!r.uid) {
+        addRecipient(target, r.value, 'manual', options);
+        return;
+    }
+    const typed = epNormalizeRecipient(r.value, 'manual');
+    addRecipient(
+        target,
+        {
+            uid: r.uid,
+            fullname: typed.name,
+            mail: typed.mail,
+            paperRole: r.paperRole,
+        },
+        'known',
+        options
+    );
 }
 
 /**
@@ -946,6 +1067,9 @@ if (typeof $ === 'function') {
 function updateModalButton(step) {
     $modal_button.off('click');
     if (step === 'send_mail') {
+        // A new mail form owns the shared button: a mail still being sent no longer changes it
+        epActiveSend = null;
+        $modal_button.prop('disabled', false);
         $modal_button.on('click', () =>
             epSendModalMail(document.getElementById('send_form'))
         );
@@ -1023,14 +1147,47 @@ function epFormQuery(form) {
     return params.toString();
 }
 
+/** Sending in progress that owns the shared button of the modal (see epSendModalMail) */
+let epActiveSend = null;
+
+/**
+ * A mail sent after its form left the modal (another content is shown): it is no longer the modal content, so
+ * it neither closes the modal nor changes its button; the sender is still told the result
+ */
+function epNotifyDetachedSend(docId, isSent, text) {
+    if (typeof message === 'function') {
+        message(
+            text ||
+                (isSent
+                    ? epT('Votre e-mail a bien été envoyé.')
+                    : epT("Votre message n'a pas pu être envoyé :")),
+            isSent ? 'alert-success' : 'alert-danger'
+        );
+    }
+    if (isSent && docId && typeof refreshPaperHistory === 'function') {
+        refreshPaperHistory(docId);
+    }
+}
+
+/** The shared button is given back when this sending still owns it */
+function epReleaseSend(token) {
+    if (epActiveSend !== token) {
+        return;
+    }
+    epActiveSend = null;
+    $modal_button.prop('disabled', false);
+}
+
 /**
  * Sends the mail of the modal. The form is only hidden while sending: when the mail is refused, it is shown
  * again with the error above it, as typed. When it is sent, the form dispatches "ep:mail-sent" (detail.message:
  * text of the server message), the modal closing itself (see administratemail/send.js).
+ * The answer of a sending whose form is no longer in the page (the modal shows another content) only tells the
+ * result: the modal and its shared button belong to the new content.
  * @param {HTMLFormElement} form
  */
 function epSendModalMail(form) {
-    if (!form) {
+    if (!form || (epActiveSend && epActiveSend.form === form)) {
         return;
     }
     tinyMCE.triggerSave();
@@ -1039,26 +1196,40 @@ function epSendModalMail(form) {
     loader.innerHTML = getLoader();
     form.hidden = true;
     form.insertAdjacentElement('afterend', loader);
+    const token = { form };
+    epActiveSend = token;
     $modal_button.prop('disabled', true);
 
     const request = ajaxRequest('/administratemail/send', epFormQuery(form));
     request.done(function (result) {
         localStorage.removeItem('mailContent' + docId);
         loader.remove();
-        // The button of the modal is shared with the other modals of the page
-        $modal_button.prop('disabled', false);
+        epReleaseSend(token);
+        const text = epServerMessage(result).title;
+        if (!form.isConnected) {
+            epNotifyDetachedSend(docId, true, text);
+            return;
+        }
         form.dispatchEvent(
             new CustomEvent('ep:mail-sent', {
                 bubbles: true,
-                detail: { message: epServerMessage(result).title },
+                detail: { message: text },
             })
         );
     });
     // Refused: the typed text and the recipients stay in the form
     request.fail(function (xhr) {
         loader.remove();
+        epReleaseSend(token);
+        if (!form.isConnected) {
+            epNotifyDetachedSend(
+                docId,
+                false,
+                epServerMessage(xhr.responseText).title
+            );
+            return;
+        }
         form.hidden = false;
-        $modal_button.prop('disabled', false);
         epShowSendError(form, xhr.responseText);
     });
 }

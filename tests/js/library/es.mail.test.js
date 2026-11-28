@@ -60,9 +60,14 @@ describe('es.mail recipients list', () => {
     });
 
     test('a known user becomes a tag with a real remove button and is stored with its uid', () => {
+        jest.useFakeTimers();
         setUp();
 
         const id = mail.addRecipient('cc', ADA, 'known');
+        // The live region of the page, created on the fly, gets its message once known to screen readers
+        expect(document.getElementById('ep-mail-live').textContent).toBe('');
+        jest.advanceTimersByTime(100);
+        jest.useRealTimers();
 
         const tag = document.getElementById(id);
         expect(tag.tagName).toBe('LI');
@@ -85,6 +90,18 @@ describe('es.mail recipients list', () => {
         expect(document.getElementById('ep-mail-live').textContent).toBe(
             'Ada Lovelace ajouté aux destinataires (Cc).'
         );
+    });
+
+    test('the live region of the page exists, empty, before its first message', () => {
+        setUp();
+
+        mail.epInitRecipientFields(document);
+
+        const region = document.getElementById('ep-mail-live');
+        expect(region.getAttribute('role')).toBe('status');
+        expect(region.textContent).toBe('');
+        mail.epAnnounce(null, 'nowhere', 'Hello');
+        expect(region.textContent).toBe('Hello');
     });
 
     test('a typed address is stored as typed, without uid (resolved by the server)', () => {
@@ -332,6 +349,50 @@ describe('es.mail recipients list', () => {
             expect(form.querySelector('.ep-large-mailing-warning')).toBeNull();
         });
 
+        test('the fixed "To" of a form counts in the recipients in all, as on the server', () => {
+            document.body.innerHTML = `
+                <form id="f">
+                    <input type="text" id="f-to" name="to" disabled value="Au Thor <au@example.org>">
+                    ${field('f', 'cc')}
+                    ${field('f', 'bcc')}
+                </form>`;
+            mail.addRecipient('cc', 'b@example.org', 'manual');
+            mail.addRecipient('cc', 'c@example.org', 'manual');
+
+            mail.addRecipient('bcc', 'd@example.org', 'manual');
+
+            expect(tags('bcc')).toHaveLength(0);
+            expect(
+                document.getElementById('f-bcc-tags-limit').textContent
+            ).toContain('(3 au maximum)');
+        });
+
+        test('recipients given back by the server above the limits are all shown, with the reason', () => {
+            setUp();
+            document.getElementById('f-hidden_cc').value = JSON.stringify(
+                ['a', 'b', 'c'].map((name, i) => ({
+                    key: 'k' + i,
+                    value: name + '@example.org',
+                    uid: null,
+                }))
+            );
+
+            mail.initPaperModalRecipientTagsFromHidden();
+
+            expect(tags('cc').map(tag => tag.dataset.email)).toEqual([
+                'a@example.org',
+                'b@example.org',
+                'c@example.org',
+            ]);
+            expect(hidden('cc')).toHaveLength(3);
+            expect(document.getElementById('f-cc-tags-limit').textContent).toBe(
+                'Trop de destinataires (2 au maximum).'
+            );
+
+            mail.removeRecipient(tags('cc')[0]);
+            expect(document.getElementById('f-cc-tags-limit')).toBeNull();
+        });
+
         test('the form takes no more recipients than allowed in all', () => {
             setUp();
             mail.addRecipient('to', 'a@example.org', 'manual');
@@ -471,6 +532,60 @@ describe('es.mail recipients list', () => {
             ).toBe('Service unavailable');
         });
 
+        test('a second click while the mail is being sent sends nothing more', () => {
+            const form = sendForm();
+
+            mail.epSendModalMail(form);
+            mail.epSendModalMail(form);
+
+            expect(global.ajaxRequest).toHaveBeenCalledTimes(1);
+        });
+
+        test('a mail sent after its form left the modal only tells the result', () => {
+            global.message = jest.fn();
+            const form = sendForm();
+            const listener = jest.fn();
+            form.addEventListener('ep:mail-sent', listener);
+            mail.epSendModalMail(form);
+            // The modal now shows another content
+            document.body.innerHTML = '<form id="other"></form>';
+
+            request.done('<strong>Votre e-mail a bien été envoyé.</strong>');
+
+            expect(listener).not.toHaveBeenCalled();
+            expect(global.message).toHaveBeenCalledWith(
+                'Votre e-mail a bien été envoyé.',
+                'alert-success'
+            );
+            delete global.message;
+        });
+
+        test('the answer of a former mail does not give back the button while the next one is being sent', () => {
+            global.message = jest.fn();
+            const first = sendForm();
+            mail.epSendModalMail(first);
+            const firstRequest = request;
+            request = {};
+            const second = sendForm();
+            mail.epSendModalMail(second);
+            global.$modal_button.prop.mockClear();
+
+            firstRequest.fail({ responseText: 'Service unavailable' });
+            firstRequest.done(
+                '<strong>Votre e-mail a bien été envoyé.</strong>'
+            );
+
+            expect(global.$modal_button.prop).not.toHaveBeenCalled();
+            expect(second.hidden).toBe(true);
+
+            request.done('<strong>Votre e-mail a bien été envoyé.</strong>');
+            expect(global.$modal_button.prop).toHaveBeenCalledWith(
+                'disabled',
+                false
+            );
+            delete global.message;
+        });
+
         test('a sent mail is announced by the form, with the message of the server', () => {
             const form = sendForm();
             const listener = jest.fn();
@@ -533,6 +648,20 @@ describe('es.mail recipients list', () => {
             expect(form.querySelector('.ep-anonymity-warning')).toBeNull();
         });
 
+        test('an author in Bcc would see a reviewer in To/Cc: the warning is raised', () => {
+            const form = setUp();
+            mail.addRecipient('bcc', AUTHOR, 'known');
+            expect(form.querySelector('.ep-anonymity-warning')).toBeNull();
+
+            mail.addRecipient('cc', REVIEWER, 'known');
+            expect(form.querySelector('.ep-anonymity-warning')).not.toBeNull();
+
+            // Both in Bcc: nobody sees the other
+            form.querySelector('.ep-anonymity-warning button').click();
+            expect(tags('bcc').map(tag => tag.dataset.uid)).toEqual(['8', '9']);
+            expect(form.querySelector('.ep-anonymity-warning')).toBeNull();
+        });
+
         test('the mail is not sent while the warning is shown: the warning gets the focus', () => {
             const form = setUp();
             const submit = document.createElement('button');
@@ -585,6 +714,65 @@ describe('es.mail recipients list', () => {
             expect(document.activeElement).toBe(
                 form.querySelector('.ep-anonymity-warning')
             );
+        });
+
+        test('when the fixed "To" is a reviewer, the warning button removes the authors', () => {
+            document.body.innerHTML = `
+                <form id="f">
+                    <input type="text" id="f-to" name="to" disabled value="Rev Iewer <rev@example.org>">
+                    <input type="hidden" name="hidden_to">
+                    ${field('f', 'cc')}
+                    ${field('f', 'bcc')}
+                </form>`;
+            const form = document.getElementById('f');
+            form.querySelector('input[name="hidden_to"]').value =
+                JSON.stringify([
+                    {
+                        key: 'k',
+                        value: 'Rev Iewer <rev@example.org>',
+                        uid: '9',
+                        paperRole: 'reviewer',
+                    },
+                ]);
+
+            mail.addRecipient('cc', AUTHOR, 'known');
+            mail.addRecipient('cc', ADA, 'known');
+            const warning = form.querySelector('.ep-anonymity-warning');
+            const button = warning.querySelector('button');
+            expect(button.textContent).toBe(
+                'Retirer les auteurs des destinataires'
+            );
+
+            button.click();
+
+            expect(tags('cc').map(tag => tag.dataset.uid)).toEqual(['1']);
+            expect(tags('bcc')).toHaveLength(0);
+            expect(form.querySelector('.ep-anonymity-warning')).toBeNull();
+            expect(document.activeElement).toBe(
+                document.getElementById('f-cc')
+            );
+        });
+
+        test('when the fixed "To" is a reviewer, an author in Bcc is removed too', () => {
+            document.body.innerHTML = `
+                <form id="f">
+                    <input type="text" id="f-to" name="to" disabled data-paper-role="reviewer" value="Rev Iewer <rev@example.org>">
+                    ${field('f', 'cc')}
+                    ${field('f', 'bcc')}
+                </form>`;
+            const form = document.getElementById('f');
+
+            mail.addRecipient('bcc', AUTHOR, 'known');
+            mail.addRecipient('bcc', ADA, 'known');
+            const button = form.querySelector('.ep-anonymity-warning button');
+            expect(button.textContent).toBe(
+                'Retirer les auteurs des destinataires'
+            );
+
+            button.click();
+
+            expect(tags('bcc').map(tag => tag.dataset.uid)).toEqual(['1']);
+            expect(form.querySelector('.ep-anonymity-warning')).toBeNull();
         });
 
         test('the warning button moves the reviewers to Bcc', () => {

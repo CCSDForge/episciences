@@ -60,8 +60,7 @@ final class RecipientAccessPolicy
         }
 
         $contextPaperId = $docId === null ? null : $this->contextPaperId($docId);
-        // Copy editors do not manage the peer review: they do not need to know who the reviewers are
-        $withReviewers = !$this->hasOnlyCopyEditorAccess();
+        $withReviewers = self::mayKnowReviewers($this->roles);
 
         if ($this->hasFullAccess() || ($this->isEditor() && !$this->isEditorRestricted())) {
             return new RecipientScope(RecipientScope::ALL_REVIEW_USERS, [], $contextPaperId, $withReviewers);
@@ -74,6 +73,19 @@ final class RecipientAccessPolicy
         }
 
         return new RecipientScope(RecipientScope::STAFF_AND_PAPERS, $paperIds, $contextPaperId, $withReviewers);
+    }
+
+    /**
+     * Copy editors do not manage the peer review: unless they have another editorial role, they do not need to
+     * know who the reviewers are
+     *
+     * @param list<string> $roles strict roles of the sender in the current journal
+     */
+    public static function mayKnowReviewers(array $roles): bool
+    {
+        $reviewManagers = array_merge(self::FULL_ACCESS_ROLES, [Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_GUEST_EDITOR]);
+
+        return array_intersect($reviewManagers, $roles) !== [] || !in_array(Episciences_Acl::ROLE_COPY_EDITOR, $roles, true);
     }
 
     /**
@@ -142,14 +154,6 @@ final class RecipientAccessPolicy
     private function isEditor(): bool
     {
         return $this->hasRole(Episciences_Acl::ROLE_EDITOR);
-    }
-
-    private function hasOnlyCopyEditorAccess(): bool
-    {
-        return $this->hasRole(Episciences_Acl::ROLE_COPY_EDITOR)
-            && !$this->hasFullAccess()
-            && !$this->isEditor()
-            && !$this->hasRole(Episciences_Acl::ROLE_GUEST_EDITOR);
     }
 
     private function hasRole(string $role): bool

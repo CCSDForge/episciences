@@ -22,6 +22,13 @@ interface RecipientDirectory
     public function reviewUserEmails(int $rvid, array $uids): array;
 
     /**
+     * Email address of the given accounts, whatever their journals (participants of a paper)
+     * @param list<int> $uids
+     * @return array<int, string> UID => lower-cased email
+     */
+    public function accountEmails(array $uids): array;
+
+    /**
      * @return array<int, string> UID => role in the paper (author, coauthor, editor, copyeditor, reviewer)
      */
     public function paperRoles(int $rvid, int $paperId, bool $withReviewers): array;

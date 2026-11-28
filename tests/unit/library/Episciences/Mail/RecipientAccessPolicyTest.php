@@ -258,4 +258,28 @@ final class RecipientAccessPolicyTest extends TestCase
 
         self::policy([Episciences_Acl::ROLE_SECRETARY])->scope(0);
     }
+
+    /**
+     * @return array<string, array{list<string>, bool}>
+     */
+    public static function reviewersKnowledgeProvider(): array
+    {
+        return [
+            'copy editor' => [[Episciences_Acl::ROLE_COPY_EDITOR], false],
+            'copy editor and editor' => [[Episciences_Acl::ROLE_COPY_EDITOR, Episciences_Acl::ROLE_EDITOR], true],
+            'copy editor and guest editor' => [[Episciences_Acl::ROLE_COPY_EDITOR, Episciences_Acl::ROLE_GUEST_EDITOR], true],
+            'copy editor and secretary' => [[Episciences_Acl::ROLE_COPY_EDITOR, Episciences_Acl::ROLE_SECRETARY], true],
+            'editor' => [[Episciences_Acl::ROLE_EDITOR], true],
+            'guest editor' => [[Episciences_Acl::ROLE_GUEST_EDITOR], true],
+        ];
+    }
+
+    /**
+     * @param list<string> $roles
+     * @dataProvider reviewersKnowledgeProvider
+     */
+    public function testOnlyCopyEditorsWithoutOtherEditorialRoleMayNotKnowTheReviewers(array $roles, bool $expected): void
+    {
+        self::assertSame($expected, RecipientAccessPolicy::mayKnowReviewers($roles));
+    }
 }

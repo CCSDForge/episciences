@@ -275,6 +275,21 @@ final class RecipientSearchServiceTest extends TestCase
         self::assertSame([], $this->queries);
     }
 
+    public function testAccountEmailsGivesTheLowerCasedAddressOfEachAccount(): void
+    {
+        $emails = $this->service([[['UID' => '1', 'EMAIL' => 'Ada@Example.org '], ['UID' => '2', 'EMAIL' => 'bob@example.org']]])
+            ->accountEmails([1, 2, 2, 0]);
+
+        self::assertSame([1 => 'ada@example.org', 2 => 'bob@example.org'], $emails);
+        self::assertStringContainsString('u.UID IN (1, 2)', $this->lastQuery());
+    }
+
+    public function testAccountEmailsWithoutAccountDoesNotQuery(): void
+    {
+        self::assertSame([], $this->service()->accountEmails([0, -1]));
+        self::assertSame([], $this->queries);
+    }
+
     public function testTemporaryReviewerEmailsAreTheCurrentInvitationsWithoutAccount(): void
     {
         $emails = $this->service([], [['Invited@Example.org ', 'invited@example.org', 'other@example.org']])
