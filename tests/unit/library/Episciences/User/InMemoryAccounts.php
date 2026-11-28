@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace unit\library\Episciences\User;
+
+use Episciences\User\EmailChangeAccounts;
+use Episciences_User;
+
+/**
+ * Accounts kept in memory: UID => e-mail address
+ */
+final class InMemoryAccounts extends EmailChangeAccounts
+{
+    /** @var array<int, string> */
+    private array $emails = [];
+    public bool $saveFails = false;
+
+    public function add(int $uid, string $email): void
+    {
+        $this->emails[$uid] = $email;
+    }
+
+    public function remove(int $uid): void
+    {
+        unset($this->emails[$uid]);
+    }
+
+    public function emailOf(int $uid): ?string
+    {
+        return $this->emails[$uid] ?? null;
+    }
+
+    public function load(int $uid): ?Episciences_User
+    {
+        return isset($this->emails[$uid]) ? new Episciences_User(['UID' => $uid, 'EMAIL' => $this->emails[$uid]]) : null;
+    }
+
+    public function save(Episciences_User $account): bool
+    {
+        if ($this->saveFails) {
+            return false;
+        }
+        $this->emails[(int)$account->getUid()] = (string)$account->getEmail();
+        return true;
+    }
+
+    public function isTakenByAnotherAccount(string $email, int $uid): bool
+    {
+        foreach ($this->emails as $otherUid => $otherEmail) {
+            if ($otherUid !== $uid && strcasecmp($otherEmail, $email) === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

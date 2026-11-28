@@ -96,6 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Predefined pages: title field is now read-only (disabled) in the menu editor.
 - Predefined pages: visibility selection is now disabled (always public).
 - [#1538](https://github.com/CCSDForge/episciences/pull/1538): Journal administration menu: the users list ("Users") is now under "Manage the journal > Journal" instead of the two-level "Users > List" submenu; the `/administrate/users` submenu page is removed. Access rights are unchanged.
+- E-mail address change: the account owner now confirms the new address from a single-use link sent to it (valid 24 hours by default, `USER_TOKEN.EMAIL_CHANGE_TTL` in `pwd.json`; the mail gives the configured validity); the current address is notified of the request (with its date and IP address) and the former one once it is confirmed. A change made by a root on another account stays immediate and notifies both addresses. The notices give the journal technical support address, or the platform one. Five new mail templates, in French and English, sent in the language of the account: run `src/mysql/2026-11-28-insert-email-change-mail-templates.sql`. The profile page shows the address as text with an "Edit" button instead of a read-only field, and the change page has an empty field with its current address shown, errors linked to the field and a button saying what happens.
 
 ### Fixed
 

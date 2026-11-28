@@ -15,6 +15,18 @@ return [
     "user_lost_password_tpl_name" => "Mot de passe perdu",
     "user_lost_password_mail_subject" => "%%REVIEW_CODE%% - Changement du mot de passe de votre compte",
 
+    // Changement d'adresse e-mail
+    "user_email_change_confirmation_tpl_name" => "Changement d'adresse e-mail - Confirmation de la nouvelle adresse",
+    "user_email_change_confirmation_mail_subject" => "%%REVIEW_CODE%% - Confirmez votre nouvelle adresse e-mail",
+    "user_email_change_requested_tpl_name" => "Changement d'adresse e-mail - Avis de demande",
+    "user_email_change_requested_mail_subject" => "%%REVIEW_CODE%% - Demande de changement de l'adresse e-mail de votre compte",
+    "user_email_changed_tpl_name" => "Changement d'adresse e-mail - Avis de changement",
+    "user_email_changed_mail_subject" => "%%REVIEW_CODE%% - L'adresse e-mail de votre compte a été changée",
+    "user_email_changed_by_administrator_tpl_name" => "Changement d'adresse e-mail par un administrateur - Ancienne adresse",
+    "user_email_changed_by_administrator_mail_subject" => "%%REVIEW_CODE%% - L'adresse e-mail de votre compte a été changée",
+    "user_email_changed_new_address_tpl_name" => "Changement d'adresse e-mail par un administrateur - Nouvelle adresse",
+    "user_email_changed_new_address_mail_subject" => "%%REVIEW_CODE%% - Nouvelle adresse e-mail de votre compte",
+
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
     "paper_submission_tpl_group" => "Article - soumission",

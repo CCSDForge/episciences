@@ -7,6 +7,10 @@ use Episciences\Security\AccessLog;
 use Episciences\Trait\LocaleByCookieTrait;
 use Episciences\User\AccountActivationMailer;
 use Episciences\User\AccountMutationPolicy;
+use Episciences\User\EmailChangeAccounts;
+use Episciences\User\EmailChangeMailer;
+use Episciences\User\EmailChangeService;
+use Episciences\User\EmailChangeStatus;
 use Episciences\User\EmailPolicy;
 use Episciences\User\ImpersonationPolicy;
 use Episciences\User\ProfileCompletionReturn;
@@ -1098,7 +1102,7 @@ class UserDefaultController extends Zend_Controller_Action
                 return;
             }
 
-            if ($form->isValid($post)) {
+            if ($form->isValid(self::withStoredEmail($post, (string)$oldEmail))) {
 
                 $values = $form->getValues();
                 $values['ccsd']['USERNAME'] = $userDefaults['USERNAME'];  //otherwise the username is removed from the identity: in modification it is not used in save() method.
@@ -1197,6 +1201,23 @@ class UserDefaultController extends Zend_Controller_Action
         $updatedUserValues['UID'] = $uid;
 
         return $updatedUserValues;
+    }
+
+    /**
+     * The email is display-only in the profile form (changed on a dedicated page) and is not posted:
+     * put the stored address back so that the form redisplayed after a validation error still shows it.
+     * A posted value is overwritten, never trusted.
+     *
+     * @param array<string, mixed> $post
+     * @return array<string, mixed>
+     */
+    private static function withStoredEmail(array $post, string $storedEmail): array
+    {
+        $ccsd = is_array($post['ccsd'] ?? null) ? $post['ccsd'] : [];
+        $ccsd['EMAIL'] = $storedEmail;
+        $post['ccsd'] = $ccsd;
+
+        return $post;
     }
 
     /**
@@ -1450,14 +1471,20 @@ class UserDefaultController extends Zend_Controller_Action
 
         $form = new Ccsd_User_Form_AccountEditEmail(['excludeUid' => $targetUid]);
 
+        // the account owner confirms the new address from a link; a root changing another account does not
+        $confirmationRequired = $targetUid === (int)Episciences_Auth::getUid();
+
         $form->setAction($this->view->url());
         $form->setActions(true)->createSubmitButton('submit', [
-            'label' => 'Confirmer la modification',
+            'label' => $confirmationRequired ? 'Envoyer le lien de confirmation' : "Changer l'adresse e-mail",
             'class' => 'btn btn-primary'
         ]);
 
-        $form->setDefault('EMAIL', $target->getEmail());
+        // the field takes the new address: the current one is shown above it
         $form->setDefault('USER_UID', $target->getUid());
+        $this->view->confirmationRequired = $confirmationRequired;
+        $this->view->currentEmail = (string)$target->getEmail();
+        $this->view->cancelUrl = '/user/edit' . ($confirmationRequired ? '' : '/userid/' . $targetUid);
 
         $this->processChangeEmail($request, $form, $target);
 
@@ -2563,6 +2590,14 @@ class UserDefaultController extends Zend_Controller_Action
             return;
         }
 
+        // The account owner must confirm the new address; a root changing another account does not
+        if ($targetUid === $self) {
+            if ($this->requestEmailChange($target, $newEmail)) {
+                $this->redirectToForward($fController, $fAction, $targetUid, $self);
+            }
+            return;
+        }
+
         $target->setEmail($newEmail);
 
         if (!$target->save()) {
@@ -2571,17 +2606,119 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         $this->revokeAccountLinks((int)$targetUid);
-
-        if ($targetUid === $self) {
-            // Modifying your own account: refresh the session from a fresh read, not the stale request-level cache.
-            Episciences_User::forgetStaticCache($targetUid);
-            $fresh = new Episciences_User();
-            $fresh->findWithCAS($targetUid);
-            Episciences_Auth::updateIdentity($fresh);
-        }
+        $this->getEmailChangeService()->notifyChangedByAdministrator($target, $currentEmail, $newEmail);
 
         $this->flashChangeEmailMessage(self::SUCCESS, Ccsd_User_Models_User::ACCOUNT_RESET_EMAIL_SUCCESS);
         $this->redirectToForward($fController, $fAction, $targetUid, $self);
+    }
+
+    /**
+     * Sends the confirmation link of a new address requested by the account owner; the address is not changed yet
+     * @return bool whether the link was sent
+     */
+    protected function requestEmailChange(Episciences_User $account, string $newEmail): bool
+    {
+        $client = SuLogger::requestContext($this->getRequest());
+
+        try {
+            $status = $this->getEmailChangeService()->request($account, $newEmail, $client['ipAddress']);
+        } catch (Zend_Db_Exception $e) {
+            trigger_error(sprintf('E-mail change of account %d: %s', (int)$account->getUid(), $e->getMessage()), E_USER_WARNING);
+            $status = EmailChangeStatus::FAILED;
+        }
+
+        if ($status === EmailChangeStatus::LINK_SENT) {
+            $message = sprintf(
+                $this->view->translate("Un lien de confirmation a été envoyé à %s. L'adresse de votre compte ne changera qu'une fois ce lien ouvert."),
+                $newEmail
+            );
+            $this->_helper->FlashMessenger->setNamespace(self::SUCCESS)->addMessage($message);
+            return true;
+        }
+
+        $this->flashChangeEmailMessage(self::ERROR, $status === EmailChangeStatus::TOO_SOON
+            ? "Un lien de confirmation vient d'être envoyé. Merci de patienter une minute avant d'en demander un nouveau."
+            : Ccsd_User_Models_User::ACCOUNT_RESET_EMAIL_FAILURE);
+
+        return false;
+    }
+
+    /**
+     * Confirmation of a new e-mail address, from the link sent to it. Opening the link shows a button: the change
+     * is applied on submission only, so that a mail client or a scanner opening the link does not apply it.
+     */
+    public function confirmemailchangeAction(): void
+    {
+        $this->sendTokenPageHeaders();
+
+        $request = $this->getRequest();
+        // On submission the token comes back in the form
+        $token = $request->isPost() ? $request->getPost('token') : $request->getParam('token');
+        $service = $this->getEmailChangeService();
+        $form = self::emailChangeConfirmationForm(is_string($token) ? $token : '');
+
+        if (!$request->isPost() || !$form->isValid($request->getPost())) {
+            $this->view->pendingAddress = $service->pendingAddress($token);
+            $this->view->validLink = $this->view->pendingAddress !== null;
+            $this->view->form = $form;
+            return;
+        }
+
+        $confirmation = $service->confirm($token);
+        $this->view->status = $confirmation->status->name;
+
+        if ($confirmation->status === EmailChangeStatus::CHANGED && $confirmation->uid === (int)Episciences_Auth::getUid()) {
+            $this->refreshIdentity($confirmation->uid);
+        }
+    }
+
+    /**
+     * Own account changed: refresh the session from a fresh read, not the stale request-level cache
+     */
+    protected function refreshIdentity(int $uid): void
+    {
+        Episciences_User::forgetStaticCache($uid);
+        $fresh = new Episciences_User();
+        $fresh->findWithCAS($uid);
+        Episciences_Auth::updateIdentity($fresh);
+    }
+
+    /**
+     * Button confirming a new e-mail address, with the link token and an anti-CSRF token
+     */
+    private static function emailChangeConfirmationForm(string $token): Zend_Form
+    {
+        $form = new Zend_Form();
+        $form->setMethod('post');
+        $form->addElement('hidden', 'token', ['value' => $token, 'decorators' => ['ViewHelper']]);
+        $form->addElement('hash', 'csrf_token', ['salt' => 'confirm-email-change', 'decorators' => ['ViewHelper']]);
+        $form->addElement('submit', 'confirm', [
+            'label' => 'Confirmer la nouvelle adresse',
+            'class' => 'btn btn-primary',
+            'decorators' => ['ViewHelper'],
+        ]);
+        $form->setDecorators(['FormElements', 'Form']);
+
+        return $form;
+    }
+
+    protected function getEmailChangeService(): EmailChangeService
+    {
+        $journal = defined('RVID') && RVID > 0 ? Episciences_ReviewsManager::find(RVID) : false;
+        $journalSupport = $journal instanceof Episciences_Review
+            ? $journal->getSetting(Episciences_Review::SETTING_CONTACT_TECH_SUPPORT_EMAIL)
+            : null;
+
+        return new EmailChangeService(
+            $this->getAccountTokenRepository(),
+            new EmailChangeMailer(EmailChangeMailer::resolveSupportEmail($journalSupport, EPISCIENCES_SUPPORT)),
+            new EmailChangeAccounts(),
+            fn(string $token): string => APPLICATION_URL . $this->view->url([
+                    'controller' => 'user',
+                    'action' => 'confirmemailchange',
+                    'token' => $token,
+                ], null, true)
+        );
     }
 
     /**

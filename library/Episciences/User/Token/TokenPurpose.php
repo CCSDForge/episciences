@@ -21,6 +21,9 @@ enum TokenPurpose: string
     /** First password of an account created on someone's behalf (reviewer account created by an editor) */
     case ACCOUNT_SETUP = 'ACCOUNT_SETUP';
 
+    /** Confirmation of a new e-mail address: the token e-mail is the new address, not the current one */
+    case EMAIL_CHANGE = 'EMAIL_CHANGE';
+
     public function ttlSeconds(): int
     {
         $constantName = $this->ttlConstantName();
@@ -53,6 +56,7 @@ enum TokenPurpose: string
             self::PASSWORD_RESET => 3600,
             self::ACCOUNT_ACTIVATION => 7 * 86400,
             self::ACCOUNT_SETUP => 14 * 86400,
+            self::EMAIL_CHANGE => 86400,
         };
     }
 
