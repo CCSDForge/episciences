@@ -517,6 +517,33 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
         self::assertNotNull($this->tokens->find($otherAccount, TokenPurpose::PASSWORD_RESET));
     }
 
+    /**
+     * The notice of an e-mail change request advises to change the password if the request was not made by the
+     * account owner: doing so must stop the pending change
+     */
+    public function testPasswordResetCancelsAPendingEmailChange(): void
+    {
+        $emailChange = $this->tokens->issue(self::UID, 'new@example.org', TokenPurpose::EMAIL_CHANGE);
+        $reset = $this->issue(TokenPurpose::PASSWORD_RESET);
+        $this->userMapper->method('savePassword')->willReturn(1);
+
+        self::assertTrue($this->controller->resetPassword($reset, self::PASSWORD));
+
+        self::assertNull($this->tokens->find($emailChange, TokenPurpose::EMAIL_CHANGE));
+    }
+
+    public function testPasswordChangedFromTheProfileCancelsAPendingEmailChange(): void
+    {
+        $emailChange = $this->tokens->issue(self::UID, 'new@example.org', TokenPurpose::EMAIL_CHANGE);
+        $otherAccount = $this->tokens->issue(self::UID + 1, 'other@example.org', TokenPurpose::EMAIL_CHANGE);
+        $this->userMapper->expects(self::once())->method('savePassword')->willReturn(1);
+
+        self::assertTrue($this->controller->changePassword(self::UID, self::PASSWORD));
+
+        self::assertNull($this->tokens->find($emailChange, TokenPurpose::EMAIL_CHANGE));
+        self::assertNotNull($this->tokens->find($otherAccount, TokenPurpose::EMAIL_CHANGE));
+    }
+
     public function testPasswordLinkOfAnAccountThatNoLongerExistsReportsAFailure(): void
     {
         $token = $this->issue(TokenPurpose::PASSWORD_RESET);

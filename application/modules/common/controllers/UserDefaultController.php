@@ -35,6 +35,11 @@ class UserDefaultController extends Zend_Controller_Action
     private const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
     /** Tokens accepted by the password reset page */
     private const PASSWORD_TOKEN_PURPOSES = [TokenPurpose::PASSWORD_RESET, TokenPurpose::ACCOUNT_SETUP];
+    /**
+     * Links revoked when the password changes: the password links, now useless, and a pending e-mail change, which
+     * the notice to the current address advises to stop by changing the password
+     */
+    private const REVOKED_ON_PASSWORD_CHANGE = [TokenPurpose::PASSWORD_RESET, TokenPurpose::ACCOUNT_SETUP, TokenPurpose::EMAIL_CHANGE];
     private const ACCOUNT_ACTIVATED_MESSAGE = "Votre compte est activé. Si vous ne connaissez pas votre mot de passe, utilisez la procédure « Mot de passe oublié »";
 
     private ?AccountTokenRepository $accountTokenRepository = null;
@@ -1721,7 +1726,7 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         if ($accountToken->purpose !== TokenPurpose::ACCOUNT_SETUP) {
-            $this->revokeLinksOfUpdatedAccount($accountToken->uid, ...self::PASSWORD_TOKEN_PURPOSES);
+            $this->revokeLinksOfUpdatedAccount($accountToken->uid, ...self::REVOKED_ON_PASSWORD_CHANGE);
             return true;
         }
 
@@ -1733,7 +1738,7 @@ class UserDefaultController extends Zend_Controller_Action
             return false;
         }
 
-        $this->revokeLinksOfUpdatedAccount($accountToken->uid, TokenPurpose::ACCOUNT_ACTIVATION, ...self::PASSWORD_TOKEN_PURPOSES);
+        $this->revokeLinksOfUpdatedAccount($accountToken->uid, TokenPurpose::ACCOUNT_ACTIVATION, ...self::REVOKED_ON_PASSWORD_CHANGE);
 
         return true;
     }
@@ -1756,7 +1761,7 @@ class UserDefaultController extends Zend_Controller_Action
     }
 
     /**
-     * Sets the password of an account and revokes its password links, which are now useless
+     * Sets the password of an account and revokes its password links, which are now useless, and a pending e-mail change
      * @return bool false when no account was updated
      * @throws Zend_Db_Exception
      */
@@ -1766,7 +1771,7 @@ class UserDefaultController extends Zend_Controller_Action
             return false;
         }
 
-        $this->revokeLinksOfUpdatedAccount($uid, ...self::PASSWORD_TOKEN_PURPOSES);
+        $this->revokeLinksOfUpdatedAccount($uid, ...self::REVOKED_ON_PASSWORD_CHANGE);
 
         return true;
     }
