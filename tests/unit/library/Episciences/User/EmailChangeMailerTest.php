@@ -22,7 +22,7 @@ final class EmailChangeMailerTest extends TestCase
     private const NEW = 'new@example.org';
     private const SUPPORT = 'support@journal.example.org';
 
-    /** @var list<array{email: string, type: string, tags: array<string, string>, langueid: ?string}> */
+    /** @var list<array{email: string, type: string, tags: array<string, string>, langueid: ?string, screenName: string, username: string}> */
     private array $sent = [];
     private bool $sendResult = true;
     private ?Zend_Exception $sendFailure = null;
@@ -35,7 +35,14 @@ final class EmailChangeMailerTest extends TestCase
                 if ($this->sendFailure !== null) {
                     throw $this->sendFailure;
                 }
-                $this->sent[] = ['email' => (string)$recipient->getEmail(), 'type' => $type, 'tags' => $tags, 'langueid' => $recipient->getLangueid()];
+                $this->sent[] = [
+                    'email' => (string)$recipient->getEmail(),
+                    'type' => $type,
+                    'tags' => $tags,
+                    'langueid' => $recipient->getLangueid(),
+                    'screenName' => $recipient->getScreenName(),
+                    'username' => (string)$recipient->getUsername(),
+                ];
                 return $this->sendResult;
             },
             static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-28 14:05:00', new \DateTimeZone('UTC'))
@@ -179,5 +186,20 @@ final class EmailChangeMailerTest extends TestCase
     public function testTheLinkValidityIsWrittenInTheLanguageOfTheAccount(int $seconds, string $locale, string $expected): void
     {
         self::assertSame($expected, EmailChangeMailer::formatDuration($seconds, $locale));
+    }
+
+    public function testEntityEncodedMarkupInScreenNameRemainsPlainTextAfterSenderDecoding(): void
+    {
+        $account = $this->account();
+        $account->setScreenName('&lt;a href="https://evil.example"&gt;Click&lt;/a&gt;');
+        $storedScreenName = $account->getScreenName();
+
+        $this->mailer()->sendConfirmationLink($account, self::NEW, 'https://example.org/confirm', 3600);
+
+        $decodedBySender = htmlspecialchars_decode($this->sent[0]['screenName']);
+        self::assertStringNotContainsString('<a ', $decodedBySender);
+        self::assertStringNotContainsString('</a>', $decodedBySender);
+        // The original account instance is untouched
+        self::assertSame($storedScreenName, $account->getScreenName());
     }
 }

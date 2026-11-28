@@ -1,5 +1,5 @@
 -- Mail templates for the e-mail address change of an account.
--- user_email_change_confirmation: link sent to the new address, which must be opened to apply the change.
+-- user_email_change_confirmation: link sent to the new address, which must be opened and confirmed to apply the change.
 -- user_email_change_requested: notice sent to the current address when a change is requested.
 -- user_email_changed: notice sent to the former address once the change is confirmed.
 -- user_email_changed_by_administrator: notice sent to the former address when an administrator changed it.

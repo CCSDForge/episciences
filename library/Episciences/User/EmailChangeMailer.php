@@ -139,7 +139,10 @@ class EmailChangeMailer
     }
 
     /**
-     * Sends to the given address on behalf of the account (name, username, language), without changing the account
+     * Sends to the given address on behalf of the account (name, username, language), without changing the account.
+     * Account-controlled display values are double-escaped so that Sender::send()'s htmlspecialchars_decode()
+     * on the HTML body never turns entity-encoded markup into live HTML.
+     *
      * @param array<string, string> $tags
      */
     private function sendTo(Episciences_User $account, string $email, string $type, array $tags): bool
@@ -147,11 +150,32 @@ class EmailChangeMailer
         $recipient = clone $account;
         $recipient->setEmail($email);
 
+        $screenName = $recipient->getScreenName();
+        if ($screenName === '') {
+            $recipient->setScreenName();
+            $screenName = $recipient->getScreenName();
+        }
+        if ($screenName !== '') {
+            $recipient->setScreenName(self::escapeForDecodedHtmlBody($screenName));
+        }
+
+        $username = (string)$recipient->getUsername();
+        if ($username !== '') {
+            $recipient->setUsername(self::escapeForDecodedHtmlBody($username));
+        }
+
         try {
             return ($this->send)($recipient, $type, $tags);
         } catch (Zend_Exception $e) {
             trigger_error(sprintf('E-mail change notice %s not sent: %s', $type, $e->getMessage()), E_USER_WARNING);
             return false;
         }
+    }
+
+    private static function escapeForDecodedHtmlBody(string $value): string
+    {
+        $escaped = htmlspecialchars($value, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        return htmlspecialchars($escaped, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

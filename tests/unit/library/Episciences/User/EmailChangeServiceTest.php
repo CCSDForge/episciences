@@ -270,6 +270,45 @@ final class EmailChangeServiceTest extends TestCase
         self::assertSame([], $this->sent);
     }
 
+    public function testAThrowingLoadKeepsTheLinkUsable(): void
+    {
+        $token = $this->requestLink();
+        $this->accounts()->loadThrows = new \Zend_Db_Exception('DB read error');
+
+        $confirmation = $this->withoutWarnings(fn() => $this->service()->confirm($token));
+
+        self::assertSame(EmailChangeStatus::FAILED, $confirmation->status);
+        self::assertTrue($this->service()->isValidLink($token));
+        self::assertSame([], $this->sent);
+    }
+
+    public function testAThrowingSaveKeepsTheLinkUsable(): void
+    {
+        $token = $this->requestLink();
+        $this->accounts()->saveThrows = new \Zend_Db_Exception('DB write error');
+
+        $confirmation = $this->withoutWarnings(fn() => $this->service()->confirm($token));
+
+        self::assertSame(EmailChangeStatus::FAILED, $confirmation->status);
+        self::assertTrue($this->service()->isValidLink($token));
+        self::assertSame([], $this->sent);
+    }
+
+    public function testAConcurrentCancelDuringConfirmCannotReportCancelled(): void
+    {
+        $token = $this->requestLink();
+        $cancelStatusDuringSave = null;
+        $this->accounts()->onBeforeSave = function () use (&$cancelStatusDuringSave): void {
+            $cancelStatusDuringSave = $this->service()->cancel($this->lastCancelToken);
+        };
+
+        $confirmation = $this->service()->confirm($token);
+
+        self::assertSame(EmailChangeStatus::CHANGED, $confirmation->status);
+        self::assertSame(EmailChangeStatus::INVALID_LINK, $cancelStatusDuringSave);
+        self::assertSame(self::NEW, $this->accounts()->emailOf(self::UID));
+    }
+
     public function testALinkOfADeletedAccountIsRefused(): void
     {
         $token = $this->requestLink();

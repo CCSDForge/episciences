@@ -2549,8 +2549,8 @@ return array(
 
     'Modifier mon courriel' => 'Change my email address',
     "Modifier l'adresse e-mail" => 'Edit email address',
-    "Un lien de confirmation sera envoyé à la nouvelle adresse : l'adresse de votre compte ne changera qu'une fois ce lien ouvert. Votre adresse actuelle sera prévenue de la demande." => 'A confirmation link will be sent to the new address: the address of your account will only change once this link is opened. Your current address will be notified of the request.',
-    "Un lien de confirmation a été envoyé à %s. L'adresse de votre compte ne changera qu'une fois ce lien ouvert." => 'A confirmation link has been sent to %s. The address of your account will only change once this link is opened.',
+    "Un lien de confirmation sera envoyé à la nouvelle adresse : l'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé. Votre adresse actuelle sera prévenue de la demande." => 'A confirmation link will be sent to the new address: the address of your account will only change once this link is opened and confirmed. Your current address will be notified of the request.',
+    "Un lien de confirmation a été envoyé à %s. L'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé." => 'A confirmation link has been sent to %s. The address of your account will only change once this link is opened and confirmed.',
     "Un lien de confirmation vient d'être envoyé. Merci de patienter une minute avant d'en demander un nouveau." => 'A confirmation link has just been sent. Please wait a minute before requesting a new one.',
     'Confirmation de votre nouvelle adresse e-mail' => 'Confirmation of your new e-mail address',
     'Confirmez pour que cette adresse devienne celle de votre compte.' => 'Confirm to make this address the one of your account.',

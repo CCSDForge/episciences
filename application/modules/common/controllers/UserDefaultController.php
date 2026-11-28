@@ -1073,25 +1073,18 @@ class UserDefaultController extends Zend_Controller_Action
         $editUrlParams = self::editUrlParams($userId, $currentUid);
 
         $user = new Episciences_User();
+        $accountData = $this->loadProfileAccountForEdit($userId, $user);
 
-        // Données par défaut du compte CAS
-        $ccsdUserMapper = new Ccsd_User_Models_UserMapper();
-
-        $casUserDefaults = $ccsdUserMapper->find($userId, $user);
-
-        $oldEmail = $user->getEmail();
-
-        if (!$casUserDefaults) {
+        if ($accountData === null) {
             $this->_helper->FlashMessenger->setNamespace('danger')->addMessage('No user');
             $this->_helper->redirector('list', 'user');
+            return;
         }
 
-        // Données par défaut du compte local (Episciences)
-        $localUserDefaults = $user->find($userId);
-
-        $userDefaults = $casUserDefaults->toArray();
-        $userDefaults = array_merge($userDefaults, $localUserDefaults);
-        $form = new Episciences_User_Form_Edit(['UID' => $userId]);
+        $oldEmail = $accountData['email'];
+        $localUserDefaults = $accountData['local'];
+        $userDefaults = array_merge($accountData['cas'], $localUserDefaults);
+        $form = $this->createProfileEditForm($userId);
         $form->setAction($this->view->url($editUrlParams));
         $form->setActions(true)->createSubmitButton('submit', [
             'label' => 'Enregistrer les modifications',
@@ -1141,7 +1134,7 @@ class UserDefaultController extends Zend_Controller_Action
 
                 $subform = $form->getSubForm('ccsd');
 
-                if ($subform->PHOTO->isUploaded()) {
+                if ($subform->PHOTO !== null && $subform->PHOTO->isUploaded()) {
 
                     $photoFileName = $subform->PHOTO->getFileName();
 
@@ -1160,7 +1153,7 @@ class UserDefaultController extends Zend_Controller_Action
 
                 $user->setEmail($oldEmail);
 
-                if (!$user->save()) {
+                if (!$this->saveEditedProfile($user)) {
                     $this->view->resultMessage = Ccsd_User_Models_User::ACCOUNT_EDIT_FAILURE;
                     $this->view->form = $form;
                     $this->render('edit');
@@ -1169,10 +1162,7 @@ class UserDefaultController extends Zend_Controller_Action
 
                 // Si on modifie son propre compte, on met à jour le cookie de la locale
                 if (Episciences_Auth::getUid() === $user->getUid()) {
-                    $user->find(Episciences_Auth::getUid()); // Modification de l'affiliations: mettre à jour les infos.
-                    //$user->setUsername(Episciences_Auth::getUsername()); //sinon le username est supprimé de l'identité : en modification il n'est pas utilisé dans la méthode save()
-                    Episciences_Auth::setIdentity($user);
-                    $this->setLocaleCookie(Episciences_Auth::getLangueid());
+                    $this->refreshOwnProfileSession($user);
                 }
 
                 $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Les modifications sont sauvegardées.');
@@ -1198,6 +1188,45 @@ class UserDefaultController extends Zend_Controller_Action
 
 
     /**
+     * Loads the CAS and local profile data for editAction(), or null when the CAS account does not exist.
+     *
+     * @return ?array{cas: array<string, mixed>, local: array<string, mixed>, email: ?string}
+     * @throws Zend_Db_Statement_Exception
+     */
+    protected function loadProfileAccountForEdit(int $userId, Episciences_User $user): ?array
+    {
+        $ccsdUserMapper = new Ccsd_User_Models_UserMapper();
+        $casUserDefaults = $ccsdUserMapper->find($userId, $user);
+
+        if (!$casUserDefaults) {
+            return null;
+        }
+
+        return [
+            'cas' => $casUserDefaults->toArray(),
+            'local' => $user->find($userId),
+            'email' => $user->getEmail(),
+        ];
+    }
+
+    protected function createProfileEditForm(int $userId): Episciences_User_Form_Edit
+    {
+        return new Episciences_User_Form_Edit(['UID' => $userId]);
+    }
+
+    protected function saveEditedProfile(Episciences_User $user): bool
+    {
+        return (bool)$user->save();
+    }
+
+    protected function refreshOwnProfileSession(Episciences_User $user): void
+    {
+        $user->find(Episciences_Auth::getUid()); // Modification de l'affiliations: mettre à jour les infos.
+        Episciences_Auth::setIdentity($user);
+        $this->setLocaleCookie(Episciences_Auth::getLangueid());
+    }
+
+    /**
      * Values saved by the profile form, always bound to the account being edited: the UID
      * posted with the form is ignored.
      *
@@ -1216,16 +1245,23 @@ class UserDefaultController extends Zend_Controller_Action
     /**
      * The email is display-only in the profile form (changed on a dedicated page) and is not posted:
      * put the stored address back so that the form redisplayed after a validation error still shows it.
-     * A posted value is overwritten, never trusted.
+     * The profile subform renders flat field names (not ccsd[...]), so do not add a "ccsd" key when
+     * none was posted — Zend_Form::isValid() would otherwise pass only $post['ccsd'] to the subform
+     * and drop every other flat field (FIRSTNAME, LASTNAME, UID, ...).
+     * Any posted value (flat or under ccsd) is overwritten, never trusted.
      *
      * @param array<string, mixed> $post
      * @return array<string, mixed>
      */
     private static function withStoredEmail(array $post, string $storedEmail): array
     {
-        $ccsd = is_array($post['ccsd'] ?? null) ? $post['ccsd'] : [];
-        $ccsd['EMAIL'] = $storedEmail;
-        $post['ccsd'] = $ccsd;
+        $post['EMAIL'] = $storedEmail;
+
+        if (is_array($post['ccsd'] ?? null)) {
+            $post['ccsd']['EMAIL'] = $storedEmail;
+        } elseif (array_key_exists('ccsd', $post)) {
+            unset($post['ccsd']);
+        }
 
         return $post;
     }
@@ -2639,7 +2675,7 @@ class UserDefaultController extends Zend_Controller_Action
 
         if ($status === EmailChangeStatus::LINK_SENT) {
             $message = sprintf(
-                $this->view->translate("Un lien de confirmation a été envoyé à %s. L'adresse de votre compte ne changera qu'une fois ce lien ouvert."),
+                $this->view->translate("Un lien de confirmation a été envoyé à %s. L'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé."),
                 $newEmail
             );
             $this->_helper->FlashMessenger->setNamespace(self::SUCCESS)->addMessage($message);
@@ -2714,6 +2750,7 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         $this->view->status = $service->cancel($token)->name;
+        $this->view->isLogged = Episciences_Auth::isLogged();
     }
 
     /**

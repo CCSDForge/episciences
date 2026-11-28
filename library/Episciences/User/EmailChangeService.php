@@ -125,21 +125,44 @@ class EmailChangeService
     public function confirm(mixed $token): EmailChangeConfirmation
     {
         $accountToken = $this->tokens->consume($token, TokenPurpose::EMAIL_CHANGE);
-        $account = $accountToken === null ? null : $this->accounts->load($accountToken->uid);
 
-        if ($accountToken === null || $account === null) {
+        if ($accountToken === null) {
             return new EmailChangeConfirmation(EmailChangeStatus::INVALID_LINK);
         }
 
         $uid = $accountToken->uid;
+
+        try {
+            $account = $this->accounts->load($uid);
+        } catch (Zend_Db_Exception $e) {
+            $this->tokens->restore((string)$token, $accountToken);
+            trigger_error(sprintf('E-mail change of account %d: account could not be loaded: %s', $uid, $e->getMessage()), E_USER_WARNING);
+            return new EmailChangeConfirmation(EmailChangeStatus::FAILED, $uid);
+        }
+
+        if ($account === null) {
+            return new EmailChangeConfirmation(EmailChangeStatus::INVALID_LINK);
+        }
+
         $newEmail = $accountToken->email;
         $formerEmail = (string)$account->getEmail();
 
         if (EmailPolicy::isSameAddress($newEmail, $formerEmail)) {
+            $this->revokeAccountLinks($uid);
             return new EmailChangeConfirmation(EmailChangeStatus::CHANGED, $uid);
         }
 
-        $status = $this->apply($account, $newEmail);
+        // Revoke the cancellation link before saving so a concurrent cancel() cannot report CANCELLED
+        // while this confirmation is applying the new address.
+        $this->tokens->revokeAll($uid, TokenPurpose::EMAIL_CHANGE_CANCEL);
+
+        try {
+            $status = $this->apply($account, $newEmail);
+        } catch (Zend_Db_Exception $e) {
+            $this->tokens->restore((string)$token, $accountToken);
+            trigger_error(sprintf('E-mail change of account %d: account could not be saved: %s', $uid, $e->getMessage()), E_USER_WARNING);
+            return new EmailChangeConfirmation(EmailChangeStatus::FAILED, $uid);
+        }
 
         if ($status !== EmailChangeStatus::CHANGED) {
             // the link can be used again once the problem is solved

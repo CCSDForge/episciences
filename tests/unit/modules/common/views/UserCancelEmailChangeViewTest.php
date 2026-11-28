@@ -38,13 +38,25 @@ final class UserCancelEmailChangeViewTest extends TestCase
         self::assertStringNotContainsString('alert', $html);
     }
 
-    public function testACancelledChangeSuggestsResettingThePassword(): void
+    public function testACancelledChangeSuggestsResettingThePasswordForAGuest(): void
     {
-        $html = $this->render(['status' => 'CANCELLED']);
+        $html = $this->render(['status' => 'CANCELLED', 'isLogged' => false]);
 
         self::assertStringContainsString('alert-success', $html);
         self::assertStringContainsString('role="status"', $html);
         self::assertStringContainsString('href="/user/lostpassword"', $html);
+        self::assertStringNotContainsString('href="/user/changepassword"', $html);
+        self::assertStringNotContainsString('<form', $html);
+    }
+
+    public function testACancelledChangeSuggestsChangingThePasswordForALoggedInUser(): void
+    {
+        $html = $this->render(['status' => 'CANCELLED', 'isLogged' => true]);
+
+        self::assertStringContainsString('alert-success', $html);
+        self::assertStringContainsString('role="status"', $html);
+        self::assertStringContainsString('href="/user/changepassword"', $html);
+        self::assertStringNotContainsString('href="/user/lostpassword"', $html);
         self::assertStringNotContainsString('<form', $html);
     }
 

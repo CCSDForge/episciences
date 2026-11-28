@@ -5,7 +5,7 @@
     </div>
 <?php elseif (!$this->isNotAllowedToChangeEmail) : ?>
     <div class="alert alert-info" role="note"><i class="fas fa-info-circle" aria-hidden="true"></i>&nbsp;
-        <?= $this->escape($this->translate("Un lien de confirmation sera envoyé à la nouvelle adresse : l'adresse de votre compte ne changera qu'une fois ce lien ouvert. Votre adresse actuelle sera prévenue de la demande.")) ?>
+        <?= $this->escape($this->translate("Un lien de confirmation sera envoyé à la nouvelle adresse : l'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé. Votre adresse actuelle sera prévenue de la demande.")) ?>
     </div>
 <?php endif; ?>
 

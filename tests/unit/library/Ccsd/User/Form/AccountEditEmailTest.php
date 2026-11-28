@@ -8,6 +8,7 @@ use Ccsd_User_Form_AccountEditEmail;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
+use Episciences\User\Validate\EmailAvailability;
 use PHPUnit\Framework\TestCase;
 use Zend_View;
 
@@ -23,6 +24,12 @@ final class AccountEditEmailTest extends TestCase
     private function renderField(?array $posted): DOMXPath
     {
         $form = new Ccsd_User_Form_AccountEditEmail(['excludeUid' => 1]);
+        $email = $form->getElement('EMAIL');
+        if ($email !== null) {
+            // Avoid database lookups during unit tests while keeping EmailAddress and StringLength validators
+            $email->removeValidator(EmailAvailability::class);
+            $email->addValidator(new EmailAvailability(1, 'Address already taken.', static fn(): array => []));
+        }
         $form->setView(new Zend_View());
         if ($posted !== null) {
             $form->isValid($posted);
