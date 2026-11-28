@@ -7,6 +7,7 @@ use Episciences\Mail\RecipientSearchService;
 use Episciences\Mail\SenderRoles;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
+use Episciences\Security\AccessLog;
 use Episciences\Trait\Tools;
 
 require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.php';
@@ -222,12 +223,22 @@ class PaperDefaultController extends DefaultController
             static fn(string $email): bool => $validator->isValid($email)
         ));
 
+        $mayKnowReviewers = $this->senderMayKnowReviewers($paper);
         $result = (new RecipientListValidator(new RecipientSearchService(Zend_Db_Table_Abstract::getDefaultAdapter()), (int)$paper->getRvid()))
             ->validate([
                 'hidden_to' => $toJson($valid([(string)$to->getEmail()])),
                 'hidden_cc' => $toJson($valid($cc)),
                 'hidden_bcc' => $toJson($valid($bcc)),
-            ], false, (int)$paper->getPaperid(), $this->senderMayKnowReviewers($paper));
+            ], false, (int)$paper->getPaperid(), $mayKnowReviewers);
+
+        if (RecipientListValidator::isAnonymityRefused($result['errors'])) {
+            // The sender (uid, roles) is added by the security log; the addresses are not logged
+            AccessLog::denied(AccessLog::MAIL_RECIPIENTS_REFUSED, AccessLog::REASON_REVIEWER_ANONYMITY, [
+                'docid' => (int)$paper->getDocid(),
+                'paperid' => (int)$paper->getPaperid(),
+                'reviewers_named' => $mayKnowReviewers,
+            ]);
+        }
 
         if ($result['isDetectedErrors']) {
             AppRegistry::getMonoLogger()?->warning(sprintf(

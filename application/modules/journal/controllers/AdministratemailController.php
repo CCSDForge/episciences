@@ -1046,8 +1046,19 @@ class AdministratemailController extends Zend_Controller_Action
     {
         // The anonymity of the reviewers is checked for every sender; the refusal only names the reviewers to the
         // users allowed to know them
-        return (new RecipientListValidator(new RecipientSearchService($db), (int)RVID))
-            ->validate($post, $strict, $scope?->contextPaperId, $scope !== null && $scope->withContextReviewers);
+        $mayKnowReviewers = $scope !== null && $scope->withContextReviewers;
+        $result = (new RecipientListValidator(new RecipientSearchService($db), (int)RVID))
+            ->validate($post, $strict, $scope?->contextPaperId, $mayKnowReviewers);
+
+        if (RecipientListValidator::isAnonymityRefused($result['errors'])) {
+            // The sender (uid, roles) is added by the security log; the addresses are not logged
+            AccessLog::denied(AccessLog::MAIL_RECIPIENTS_REFUSED, AccessLog::REASON_REVIEWER_ANONYMITY, [
+                'paperid' => $scope?->contextPaperId,
+                'reviewers_named' => $mayKnowReviewers,
+            ]);
+        }
+
+        return $result;
     }
 
     /**

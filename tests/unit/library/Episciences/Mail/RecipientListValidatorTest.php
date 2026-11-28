@@ -338,4 +338,16 @@ final class RecipientListValidatorTest extends TestCase
 
         self::assertFalse($result['isDetectedErrors']);
     }
+
+    public function testAnonymityRefusalsAreRecognized(): void
+    {
+        $refused = self::validator()->validate([
+            'hidden_to' => self::json([['key' => 'a', 'value' => 'author@example.org']]),
+            'hidden_cc' => self::json([['key' => 'b', 'value' => 'reviewer@example.org']]),
+        ], true, self::PAPERID, false);
+        $tooMany = self::validator()->validate([]);
+
+        self::assertTrue(RecipientListValidator::isAnonymityRefused($refused['errors']));
+        self::assertFalse(RecipientListValidator::isAnonymityRefused($tooMany['errors']));
+    }
 }

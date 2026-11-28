@@ -93,6 +93,17 @@ final class RecipientListValidator
     }
 
     /**
+     * The recipients were refused because a reviewer of the paper would be seen by an author
+     * @param list<array{message: string, argument: string|int|null}> $errors errors of validate()
+     */
+    public static function isAnonymityRefused(array $errors): bool
+    {
+        $messages = array_column($errors, 'message');
+
+        return in_array(self::ERROR_ANONYMITY, $messages, true) || in_array(self::ERROR_ANONYMITY_UNDISCLOSED, $messages, true);
+    }
+
+    /**
      * Email address of a posted recipient ("Name <email>", "<email>" or "email", possibly HTML-encoded)
      */
     public static function emailOf(string $value): string

@@ -11,6 +11,7 @@ use PaperDefaultController;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\support\RecordingDbAdapter;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Table_Abstract;
@@ -23,6 +24,8 @@ require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultControl
  */
 final class PaperDefaultControllerModalRecipientsCheckTest extends TestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const RVID = 3;
     private const PAPERID = 90;
 
@@ -118,6 +121,28 @@ final class PaperDefaultControllerModalRecipientsCheckTest extends TestCase
         self::assertTrue($this->isRefused('reviewer@example.org', [], ['author@example.org']));
     }
 
+    public function testAnonymityRefusalIsLoggedWithoutTheAddresses(): void
+    {
+        $this->givenAuthorAndReviewer();
+
+        $this->errors('author@example.org', ['reviewer@example.org']);
+
+        self::assertSame(
+            [['mail_recipients_refused', 'reviewer_anonymity', 12, self::PAPERID, true]],
+            $this->loggedEvents('reason', 'docid', 'paperid', 'reviewers_named')
+        );
+        self::assertStringNotContainsString('example.org', json_encode($this->securityLogRecords()[0]->context, JSON_THROW_ON_ERROR));
+    }
+
+    public function testOtherRefusalsAreNotLoggedAsAnonymityRefusals(): void
+    {
+        $bcc = array_map(static fn(int $i): string => 'user' . $i . '@example.org', range(1, RecipientListValidator::MAX_TOTAL));
+
+        $this->errors('author@example.org', [], $bcc);
+
+        self::assertSame([], $this->loggedEvents());
+    }
+
     public function testTooManyRecipientsAreRefused(): void
     {
         $bcc = array_map(static fn(int $i): string => 'user' . $i . '@example.org', range(1, RecipientListValidator::MAX_TOTAL));
@@ -138,6 +163,7 @@ final class PaperDefaultControllerModalRecipientsCheckTest extends TestCase
         $errors = $this->errors('author@example.org', ['reviewer@example.org'], [], $copyEditorController);
 
         self::assertSame([RecipientListValidator::ERROR_ANONYMITY_UNDISCLOSED], array_column($errors, 'message'));
+        self::assertSame([['mail_recipients_refused', false]], $this->loggedEvents('reviewers_named'));
     }
 }
 
