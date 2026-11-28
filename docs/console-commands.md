@@ -118,7 +118,7 @@ link token only). Their lifetimes are set in `config/pwd.json`, `USER_TOKEN` sec
 | `PASSWORD_RESET_TTL` | `3600` (1 hour) | Lost password |
 | `ACCOUNT_ACTIVATION_TTL` | `604800` (7 days) | Activation of a self-registered account |
 | `ACCOUNT_SETUP_TTL` | `1209600` (14 days) | First password of a reviewer account created by an editor |
-| `EMAIL_CHANGE_TTL` | `86400` (1 day) | Confirmation of a new e-mail address, sent to that address |
+| `EMAIL_CHANGE_TTL` | `86400` (1 day) | Confirmation of a new e-mail address, sent to that address, and cancellation link sent to the current address |
 
 ### `user:purge-expired-tokens`
 

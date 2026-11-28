@@ -68,7 +68,7 @@ final class EmailChangeMailerTest extends TestCase
 
     public function testTheRequestNoticeGoesToTheCurrentAddressWithTheDateAndIp(): void
     {
-        self::assertTrue($this->mailer()->notifyRequested($this->account(), self::NEW, '203.0.113.7'));
+        self::assertTrue($this->mailer()->notifyRequested($this->account(), self::NEW, '203.0.113.7', 'https://example.org/user/cancelemailchange/token/c'));
 
         self::assertSame(self::CURRENT, $this->sent[0]['email']);
         self::assertSame(Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGE_REQUESTED, $this->sent[0]['type']);
@@ -77,13 +77,14 @@ final class EmailChangeMailerTest extends TestCase
             Episciences_Mail_Tags::TAG_ACTION_DATE => '2026-11-28',
             Episciences_Mail_Tags::TAG_ACTION_TIME => '14:05 UTC',
             Episciences_Mail_Tags::TAG_REQUEST_IP => '203.0.113.7',
+            Episciences_Mail_Tags::TAG_CANCEL_LINK => 'https://example.org/user/cancelemailchange/token/c',
             Episciences_Mail_Tags::TAG_SUPPORT_EMAIL => self::SUPPORT,
         ], $this->sent[0]['tags']);
     }
 
     public function testAnUnknownIpIsShownAsADash(): void
     {
-        $this->mailer()->notifyRequested($this->account(), self::NEW, null);
+        $this->mailer()->notifyRequested($this->account(), self::NEW, null, 'https://example.org/c');
 
         self::assertSame('-', $this->sent[0]['tags'][Episciences_Mail_Tags::TAG_REQUEST_IP]);
     }

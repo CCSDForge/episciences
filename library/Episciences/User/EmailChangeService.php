@@ -22,19 +22,26 @@ class EmailChangeService
     /** A new link is not sent within this delay after the previous one */
     public const RESEND_DELAY_SECONDS = 60;
 
-    /** @var Closure(string): string */
-    private Closure $confirmationUrl;
+    /** Page of a confirmation link */
+    public const CONFIRM_ACTION = 'confirmemailchange';
+
+    /** Page of a cancellation link */
+    public const CANCEL_ACTION = 'cancelemailchange';
+
+    /** @var Closure(string, string): string */
+    private Closure $linkUrl;
 
     /**
-     * @param Closure(string): string $confirmationUrl absolute URL of the confirmation page for a link token
+     * @param Closure(string, string): string $linkUrl absolute URL of a link page (CONFIRM_ACTION or CANCEL_ACTION)
+     *                                                 for a link token
      */
     public function __construct(
         private readonly AccountTokenRepository $tokens,
         private readonly EmailChangeMailer $mailer,
         private readonly EmailChangeAccounts $accounts,
-        Closure $confirmationUrl
+        Closure $linkUrl
     ) {
-        $this->confirmationUrl = $confirmationUrl;
+        $this->linkUrl = $linkUrl;
     }
 
     /**
@@ -50,16 +57,17 @@ class EmailChangeService
         }
 
         $token = $this->tokens->issue($uid, $newEmail, TokenPurpose::EMAIL_CHANGE);
-
+        // the current address can cancel the change, e.g. when the request was not made by the account owner
+        $cancelToken = $this->tokens->issue($uid, (string)$account->getEmail(), TokenPurpose::EMAIL_CHANGE_CANCEL);
         $validity = TokenPurpose::EMAIL_CHANGE->ttlSeconds();
 
-        if (!$this->mailer->sendConfirmationLink($account, $newEmail, ($this->confirmationUrl)($token), $validity)) {
+        if (!$this->mailer->sendConfirmationLink($account, $newEmail, ($this->linkUrl)(self::CONFIRM_ACTION, $token), $validity)) {
             // a link nobody received must not stay usable, and must not delay a new request
-            $this->tokens->revokeAll($uid, TokenPurpose::EMAIL_CHANGE);
+            $this->tokens->revokeAll($uid, TokenPurpose::EMAIL_CHANGE, TokenPurpose::EMAIL_CHANGE_CANCEL);
             return EmailChangeStatus::FAILED;
         }
 
-        if (!$this->mailer->notifyRequested($account, $newEmail, $requestIp)) {
+        if (!$this->mailer->notifyRequested($account, $newEmail, $requestIp, ($this->linkUrl)(self::CANCEL_ACTION, $cancelToken))) {
             trigger_error(sprintf('E-mail change of account %d: the current address could not be notified', $uid), E_USER_WARNING);
         }
 
@@ -80,6 +88,33 @@ class EmailChangeService
     public function pendingAddress(mixed $token): ?string
     {
         return $this->tokens->find($token, TokenPurpose::EMAIL_CHANGE)?->email;
+    }
+
+    /**
+     * Whether a cancellation link can still be used, without using it
+     */
+    public function isValidCancelLink(mixed $token): bool
+    {
+        return $this->tokens->find($token, TokenPurpose::EMAIL_CHANGE_CANCEL) !== null;
+    }
+
+    /**
+     * Cancels the pending change of a cancellation link, which can be used only once: the confirmation link sent to
+     * the new address no longer works
+     * @param mixed $token the token taken from the request
+     * @throws Zend_Db_Exception
+     */
+    public function cancel(mixed $token): EmailChangeStatus
+    {
+        $cancelToken = $this->tokens->consume($token, TokenPurpose::EMAIL_CHANGE_CANCEL);
+
+        if ($cancelToken === null) {
+            return EmailChangeStatus::INVALID_LINK;
+        }
+
+        $this->tokens->revokeAll($cancelToken->uid, TokenPurpose::EMAIL_CHANGE);
+
+        return EmailChangeStatus::CANCELLED;
     }
 
     /**

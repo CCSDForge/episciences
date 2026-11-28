@@ -524,12 +524,14 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     public function testPasswordResetCancelsAPendingEmailChange(): void
     {
         $emailChange = $this->tokens->issue(self::UID, 'new@example.org', TokenPurpose::EMAIL_CHANGE);
+        $cancel = $this->tokens->issue(self::UID, self::EMAIL, TokenPurpose::EMAIL_CHANGE_CANCEL);
         $reset = $this->issue(TokenPurpose::PASSWORD_RESET);
         $this->userMapper->method('savePassword')->willReturn(1);
 
         self::assertTrue($this->controller->resetPassword($reset, self::PASSWORD));
 
         self::assertNull($this->tokens->find($emailChange, TokenPurpose::EMAIL_CHANGE));
+        self::assertNull($this->tokens->find($cancel, TokenPurpose::EMAIL_CHANGE_CANCEL));
     }
 
     public function testPasswordChangedFromTheProfileCancelsAPendingEmailChange(): void

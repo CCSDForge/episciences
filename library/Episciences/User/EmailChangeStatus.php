@@ -26,4 +26,7 @@ enum EmailChangeStatus
 
     /** Confirmation: another account has taken the new address in the meantime */
     case ADDRESS_TAKEN;
+
+    /** Cancellation: the pending change was cancelled from the current address */
+    case CANCELLED;
 }

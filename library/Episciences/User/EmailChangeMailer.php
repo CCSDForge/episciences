@@ -88,9 +88,10 @@ class EmailChangeMailer
     }
 
     /**
-     * Notice to the current address that a change was requested, with the date and the IP address of the request
+     * Notice to the current address that a change was requested, with the date and the IP address of the request,
+     * and a link to cancel it
      */
-    public function notifyRequested(Episciences_User $account, string $newEmail, ?string $requestIp): bool
+    public function notifyRequested(Episciences_User $account, string $newEmail, ?string $requestIp, string $cancelUrl): bool
     {
         $now = ($this->clock)();
 
@@ -99,6 +100,7 @@ class EmailChangeMailer
             Episciences_Mail_Tags::TAG_ACTION_DATE => $now->format('Y-m-d'),
             Episciences_Mail_Tags::TAG_ACTION_TIME => $now->format('H:i T'),
             Episciences_Mail_Tags::TAG_REQUEST_IP => $requestIp ?? '-',
+            Episciences_Mail_Tags::TAG_CANCEL_LINK => $cancelUrl,
             Episciences_Mail_Tags::TAG_SUPPORT_EMAIL => $this->supportEmail,
         ]);
     }

@@ -42,6 +42,8 @@ final class EmailChangeServiceTest extends TestCase
     private array $failingTypes = [];
     /** Link token of the last confirmation URL */
     private ?string $lastToken = null;
+    /** Link token of the last cancellation URL */
+    private ?string $lastCancelToken = null;
 
     protected function setUp(): void
     {
@@ -67,9 +69,13 @@ final class EmailChangeServiceTest extends TestCase
             $this->tokens(),
             $mailer,
             $this->accounts(),
-            function (string $token): string {
-                $this->lastToken = $token;
-                return 'https://example.org/user/confirmemailchange/token/' . $token;
+            function (string $action, string $token): string {
+                if ($action === EmailChangeService::CANCEL_ACTION) {
+                    $this->lastCancelToken = $token;
+                } else {
+                    $this->lastToken = $token;
+                }
+                return 'https://example.org/user/' . $action . '/token/' . $token;
             }
         );
     }
@@ -172,6 +178,8 @@ final class EmailChangeServiceTest extends TestCase
 
         self::assertSame(EmailChangeStatus::FAILED, $this->service()->request($this->account(), self::NEW, null));
         self::assertSame(EmailChangeStatus::INVALID_LINK, $this->service()->confirm($this->lastToken)->status);
+        // no cancellation link either: no request is pending
+        self::assertSame([], $this->db?->fetchCol("SELECT id FROM user_token WHERE purpose = 'EMAIL_CHANGE_CANCEL'"));
         // the current address is not told about a link that was not sent
         self::assertSame([self::NEW . ' ' . Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGE_CONFIRMATION], array_slice($this->sentMails(), 0, 1));
         self::assertCount(1, $this->sent);
@@ -268,6 +276,59 @@ final class EmailChangeServiceTest extends TestCase
         $this->accounts()->remove(self::UID);
 
         self::assertSame(EmailChangeStatus::INVALID_LINK, $this->service()->confirm($token)->status);
+    }
+
+    // ------------------------------------------------------------- cancellation
+
+    public function testTheCurrentAddressCanCancelTheChange(): void
+    {
+        $token = $this->requestLink();
+        self::assertNotNull($this->lastCancelToken);
+        $cancelToken = $this->tokens()->find($this->lastCancelToken, TokenPurpose::EMAIL_CHANGE_CANCEL);
+        self::assertNotNull($cancelToken);
+        self::assertSame(self::CURRENT, $cancelToken->email);
+
+        self::assertTrue($this->service()->isValidCancelLink($this->lastCancelToken));
+        self::assertSame(EmailChangeStatus::CANCELLED, $this->service()->cancel($this->lastCancelToken));
+
+        self::assertFalse($this->service()->isValidLink($token));
+        self::assertSame(EmailChangeStatus::INVALID_LINK, $this->service()->confirm($token)->status);
+        self::assertSame(self::CURRENT, $this->accounts()->emailOf(self::UID));
+    }
+
+    public function testTheCancellationLinkWorksOnlyOnce(): void
+    {
+        $this->requestLink();
+        $this->service()->cancel($this->lastCancelToken);
+
+        self::assertFalse($this->service()->isValidCancelLink($this->lastCancelToken));
+        self::assertSame(EmailChangeStatus::INVALID_LINK, $this->service()->cancel($this->lastCancelToken));
+    }
+
+    public function testTheCancellationLinkNoLongerWorksOnceTheChangeIsConfirmed(): void
+    {
+        $token = $this->requestLink();
+        $this->service()->confirm($token);
+
+        self::assertSame(EmailChangeStatus::INVALID_LINK, $this->service()->cancel($this->lastCancelToken));
+        self::assertSame(self::NEW, $this->accounts()->emailOf(self::UID));
+    }
+
+    public function testTheCancellationLinkExpiresWithTheChangeLink(): void
+    {
+        $this->requestLink();
+        $this->now = $this->now->modify('+1 day +1 second');
+
+        self::assertFalse($this->service()->isValidCancelLink($this->lastCancelToken));
+    }
+
+    public function testACancellationLinkDoesNotConfirmAndAConfirmationLinkDoesNotCancel(): void
+    {
+        $token = $this->requestLink();
+
+        self::assertSame(EmailChangeStatus::INVALID_LINK, $this->service()->confirm($this->lastCancelToken)->status);
+        self::assertSame(EmailChangeStatus::INVALID_LINK, $this->service()->cancel($token));
+        self::assertTrue($this->service()->isValidLink($token));
     }
 
     // ------------------------------------------------------------ administrator

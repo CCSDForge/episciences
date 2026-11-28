@@ -24,6 +24,9 @@ enum TokenPurpose: string
     /** Confirmation of a new e-mail address: the token e-mail is the new address, not the current one */
     case EMAIL_CHANGE = 'EMAIL_CHANGE';
 
+    /** Cancellation of a pending e-mail change, sent to the current address: valid as long as the change link */
+    case EMAIL_CHANGE_CANCEL = 'EMAIL_CHANGE_CANCEL';
+
     public function ttlSeconds(): int
     {
         $constantName = $this->ttlConstantName();
@@ -56,12 +59,15 @@ enum TokenPurpose: string
             self::PASSWORD_RESET => 3600,
             self::ACCOUNT_ACTIVATION => 7 * 86400,
             self::ACCOUNT_SETUP => 14 * 86400,
-            self::EMAIL_CHANGE => 86400,
+            self::EMAIL_CHANGE, self::EMAIL_CHANGE_CANCEL => 86400,
         };
     }
 
     public function ttlConstantName(): string
     {
-        return 'USER_TOKEN_' . $this->value . '_TTL';
+        // a cancellation link lives as long as the change link it cancels
+        $configured = $this === self::EMAIL_CHANGE_CANCEL ? self::EMAIL_CHANGE : $this;
+
+        return 'USER_TOKEN_' . $configured->value . '_TTL';
     }
 }

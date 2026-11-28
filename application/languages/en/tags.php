@@ -27,6 +27,7 @@ return array(
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_REQUEST_IP] => "IP address the request was made from",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_SUPPORT_EMAIL] => "technical support e-mail of the journal (otherwise, the platform one)",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_LINK_VALIDITY] => "validity of the link (e.g. 24 hours)",
+    Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_CANCEL_LINK] => "link to cancel the request",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_ALL_REVIEW_RESOURCES_LINK] => "link to journal's resources(e . g . https://dmtcs.episciences.org/website/public)",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_ANSWER] => "text of the answer to a request for modifications",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_ARTICLE_ID] => 'article ID',

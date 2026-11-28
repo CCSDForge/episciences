@@ -1011,6 +1011,7 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_ACTION_DATE,
         Episciences_Mail_Tags::TAG_ACTION_TIME,
         Episciences_Mail_Tags::TAG_REQUEST_IP,
+        Episciences_Mail_Tags::TAG_CANCEL_LINK,
         Episciences_Mail_Tags::TAG_SUPPORT_EMAIL,
     ];
     public const user_email_changed_tags = [

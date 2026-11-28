@@ -39,7 +39,12 @@ class UserDefaultController extends Zend_Controller_Action
      * Links revoked when the password changes: the password links, now useless, and a pending e-mail change, which
      * the notice to the current address advises to stop by changing the password
      */
-    private const REVOKED_ON_PASSWORD_CHANGE = [TokenPurpose::PASSWORD_RESET, TokenPurpose::ACCOUNT_SETUP, TokenPurpose::EMAIL_CHANGE];
+    private const REVOKED_ON_PASSWORD_CHANGE = [
+        TokenPurpose::PASSWORD_RESET,
+        TokenPurpose::ACCOUNT_SETUP,
+        TokenPurpose::EMAIL_CHANGE,
+        TokenPurpose::EMAIL_CHANGE_CANCEL,
+    ];
     private const ACCOUNT_ACTIVATED_MESSAGE = "Votre compte est activé. Si vous ne connaissez pas votre mot de passe, utilisez la procédure « Mot de passe oublié »";
 
     private ?AccountTokenRepository $accountTokenRepository = null;
@@ -2660,7 +2665,7 @@ class UserDefaultController extends Zend_Controller_Action
         // On submission the token comes back in the form
         $token = $request->isPost() ? $request->getPost('token') : $request->getParam('token');
         $service = $this->getEmailChangeService();
-        $form = self::emailChangeConfirmationForm(is_string($token) ? $token : '');
+        $form = self::emailChangeLinkForm(is_string($token) ? $token : '', 'confirm-email-change', 'Confirmer la nouvelle adresse');
 
         if (!$request->isPost() || !$form->isValid($request->getPost())) {
             $this->view->pendingAddress = $service->pendingAddress($token);
@@ -2689,16 +2694,39 @@ class UserDefaultController extends Zend_Controller_Action
     }
 
     /**
-     * Button confirming a new e-mail address, with the link token and an anti-CSRF token
+     * Cancellation of a pending e-mail change, from the link sent to the current address. As for the confirmation,
+     * opening the link shows a button and the change is cancelled on submission only.
      */
-    private static function emailChangeConfirmationForm(string $token): Zend_Form
+    public function cancelemailchangeAction(): void
+    {
+        $this->sendTokenPageHeaders();
+
+        $request = $this->getRequest();
+        // On submission the token comes back in the form
+        $token = $request->isPost() ? $request->getPost('token') : $request->getParam('token');
+        $service = $this->getEmailChangeService();
+        $form = self::emailChangeLinkForm(is_string($token) ? $token : '', 'cancel-email-change', 'Annuler le changement');
+
+        if (!$request->isPost() || !$form->isValid($request->getPost())) {
+            $this->view->validLink = $service->isValidCancelLink($token);
+            $this->view->form = $form;
+            return;
+        }
+
+        $this->view->status = $service->cancel($token)->name;
+    }
+
+    /**
+     * Button of an e-mail change link page, with the link token and an anti-CSRF token
+     */
+    private static function emailChangeLinkForm(string $token, string $salt, string $label): Zend_Form
     {
         $form = new Zend_Form();
         $form->setMethod('post');
         $form->addElement('hidden', 'token', ['value' => $token, 'decorators' => ['ViewHelper']]);
-        $form->addElement('hash', 'csrf_token', ['salt' => 'confirm-email-change', 'decorators' => ['ViewHelper']]);
+        $form->addElement('hash', 'csrf_token', ['salt' => $salt, 'decorators' => ['ViewHelper']]);
         $form->addElement('submit', 'confirm', [
-            'label' => 'Confirmer la nouvelle adresse',
+            'label' => $label,
             'class' => 'btn btn-primary',
             'decorators' => ['ViewHelper'],
         ]);
@@ -2718,9 +2746,9 @@ class UserDefaultController extends Zend_Controller_Action
             $this->getAccountTokenRepository(),
             new EmailChangeMailer(EmailChangeMailer::resolveSupportEmail($journalSupport, EPISCIENCES_SUPPORT)),
             new EmailChangeAccounts(),
-            fn(string $token): string => APPLICATION_URL . $this->view->url([
+            fn(string $action, string $token): string => APPLICATION_URL . $this->view->url([
                     'controller' => 'user',
-                    'action' => 'confirmemailchange',
+                    'action' => $action,
                     'token' => $token,
                 ], null, true)
         );

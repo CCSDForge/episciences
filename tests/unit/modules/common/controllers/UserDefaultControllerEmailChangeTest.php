@@ -53,7 +53,7 @@ final class UserDefaultControllerEmailChangeTest extends ControllerTestCase
                 return true;
             }),
             $this->accounts,
-            static fn(string $token): string => 'https://example.org/user/confirmemailchange/token/' . $token
+            static fn(string $action, string $token): string => 'https://example.org/user/' . $action . '/token/' . $token
         );
 
         // the controller needs a view; the previous one is put back for the other tests
@@ -150,6 +150,62 @@ final class UserDefaultControllerEmailChangeTest extends ControllerTestCase
 
         self::assertNull($this->lastView()->status);
         self::assertSame(self::CURRENT, $this->emailOfOwner());
+    }
+
+    /**
+     * @return array<string, string> posted fields of the cancellation page of $token
+     */
+    private function openCancelLink(string $token): array
+    {
+        $result = $this->dispatch(EmailChangeTestController::class, 'cancelemailchange', $this->getRequest([], ['token' => $token]));
+        self::assertSame('no-store', $result->header('Cache-Control'));
+
+        $form = $this->lastView()->form;
+        self::assertInstanceOf(Zend_Form::class, $form);
+        $form->render(new Zend_View());
+
+        return [
+            'token' => (string)$form->getElement('token')?->getValue(),
+            'csrf_token' => (string)$form->getElement('csrf_token')?->getValue(),
+        ];
+    }
+
+    public function testTheCancellationLinkCancelsThePendingChangeOnSubmission(): void
+    {
+        self::assertNotNull($this->tokens);
+        $changeToken = $this->linkToken();
+        $cancelToken = $this->tokens->issue(self::OWNER_UID, self::CURRENT, \Episciences\User\Token\TokenPurpose::EMAIL_CHANGE_CANCEL);
+
+        $fields = $this->openCancelLink($cancelToken);
+        self::assertTrue($this->lastView()->validLink);
+        // opening the link alone cancels nothing
+        self::assertNotNull($this->tokens->find($changeToken, \Episciences\User\Token\TokenPurpose::EMAIL_CHANGE));
+
+        $this->dispatch(EmailChangeTestController::class, 'cancelemailchange', $this->postRequest($fields + ['confirm' => '1']));
+
+        self::assertSame('CANCELLED', $this->lastView()->status);
+        self::assertNull($this->tokens->find($changeToken, \Episciences\User\Token\TokenPurpose::EMAIL_CHANGE));
+        self::assertSame(self::CURRENT, $this->emailOfOwner());
+    }
+
+    public function testACancellationWithoutTheFormTokenCancelsNothing(): void
+    {
+        self::assertNotNull($this->tokens);
+        $changeToken = $this->linkToken();
+        $fields = $this->openCancelLink($this->tokens->issue(self::OWNER_UID, self::CURRENT, \Episciences\User\Token\TokenPurpose::EMAIL_CHANGE_CANCEL));
+        $fields['csrf_token'] = 'forged';
+
+        $this->dispatch(EmailChangeTestController::class, 'cancelemailchange', $this->postRequest($fields + ['confirm' => '1']));
+
+        self::assertNull($this->lastView()->status);
+        self::assertNotNull($this->tokens->find($changeToken, \Episciences\User\Token\TokenPurpose::EMAIL_CHANGE));
+    }
+
+    public function testAnInvalidCancellationLinkIsReported(): void
+    {
+        $this->openCancelLink(str_repeat('b', 64));
+
+        self::assertFalse($this->lastView()->validLink);
     }
 
     public function testTheLoggedOwnerSessionGetsTheNewAddress(): void
