@@ -10,6 +10,8 @@ class Episciences_Mail extends Zend_Mail
     /** Tags whose values must never be stored in the mail log (readable by journal staff) */
     private const LOG_REDACTED_TAGS = [
         Episciences_Mail_Tags::TAG_TOKEN_VALIDATION_LINK,
+        Episciences_Mail_Tags::TAG_CANCEL_LINK,
+        Episciences_Mail_Tags::TAG_REQUEST_IP,
         Episciences_Mail_Tags::TAG_MAIL_ACCOUNT_USERNAME_LIST,
         Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
         Episciences_Mail_Tags::TAG_INVITATION_URL,

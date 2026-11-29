@@ -819,6 +819,20 @@ final class Episciences_MailTest extends TestCase
         self::assertStringNotContainsString('secret2', $logged);
     }
 
+    public function testLoggableBodyMasksEmailChangeCancelLinkAndRequestIp(): void
+    {
+        $this->mail->setRawBody(sprintf('%s %s', Episciences_Mail_Tags::TAG_CANCEL_LINK, Episciences_Mail_Tags::TAG_REQUEST_IP));
+        $this->mail->addTag(Episciences_Mail_Tags::TAG_CANCEL_LINK, 'https://example.org/user/cancelemailchange/token/secret3');
+        $this->mail->addTag(Episciences_Mail_Tags::TAG_REQUEST_IP, '203.0.113.7');
+
+        $method = new ReflectionMethod(Episciences_Mail::class, 'getLoggableBody');
+        $method->setAccessible(true);
+        $logged = $method->invoke($this->mail);
+
+        self::assertStringNotContainsString('secret3', $logged);
+        self::assertStringNotContainsString('203.0.113.7', $logged);
+    }
+
     public function testLogDataContentIsMasked(): void
     {
         $url = 'https://example.org/user/reset/token/abc123';
