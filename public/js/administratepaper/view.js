@@ -374,6 +374,31 @@ function searchLogs() {
         .hide();
 }
 
+/**
+ * "See profile" item of a context menu: the URLs come from the server (data-profile-url,
+ * data-profile-card, built by the router and given only when the visitor may see the profile).
+ * The link opens the profile dialog (public/js/user/profile-dialog.js).
+ * @param {HTMLElement} button
+ * @returns {string}
+ */
+function profileMenuItem(button) {
+    const profileUrl = button.dataset.profileUrl;
+    if (!profileUrl) {
+        return '';
+    }
+
+    return (
+        '<li><a href="' +
+        htmlEntities(profileUrl) +
+        '" data-profile-dialog data-profile-card="' +
+        htmlEntities(button.dataset.profileCard || '') +
+        '" aria-haspopup="dialog">' +
+        '<span class="glyphicon glyphicon-user" style="margin-right: 5px" aria-hidden="true"></span> ' +
+        htmlEntities(translate('Voir le profil')) +
+        '</a></li>'
+    );
+}
+
 function getReviewerMenu(button) {
     let docid = $(button).data('docid');
     let uid = $(button).data('uid');
@@ -397,13 +422,7 @@ function getReviewerMenu(button) {
     let content = '<ul class="context-menu">';
 
     if (!tmp) {
-        content += '<li>';
-        content += '<a href="/user/view/userid/' + uid + '" target="_blank">';
-        content +=
-            '<span class="glyphicon glyphicon-user" style="margin-right: 5px"></span> ' +
-            translate('Voir le profil');
-        content += '</a>';
-        content += '</li>';
+        content += profileMenuItem(button);
     }
 
     if (uid !== byUid) {
@@ -595,13 +614,7 @@ function getUserMenu(button) {
 
     let content = '<ul class="context-menu">';
 
-    content += '<li>';
-    content += '<a href="/user/view/userid/' + uid + '" target="_blank">';
-    content +=
-        '<span class="glyphicon glyphicon-user" style="margin-right: 5px"></span> ' +
-        translate('Voir le profil');
-    content += '</a>';
-    content += '</li>';
+    content += profileMenuItem(button);
 
     content += '<li>';
     content +=
@@ -1499,6 +1512,7 @@ if (typeof module !== 'undefined' && module.exports) {
         updateDoiDisplay,
         DOI_PATTERN,
         removeCoAuthor,
+        profileMenuItem,
     };
 }
 

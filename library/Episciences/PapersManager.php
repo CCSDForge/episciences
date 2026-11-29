@@ -4707,7 +4707,9 @@ class Episciences_PapersManager
             'username' => $reviewer->getUsername(),
             'email' => $reviewer->getEmail(),
             'hasRoles' => !$isTmpUser && $reviewer->hasRoles($reviewer->getUid(), $rvId),
-            'isCasUserValid' => (bool)$reviewer->getValid()
+            'isCasUserValid' => (bool)$reviewer->getValid(),
+            // Public identifier of the profile link; a temporary reviewer has no account
+            'uuid' => $isTmpUser ? null : $reviewer->getUuid(),
         ];
 
     }

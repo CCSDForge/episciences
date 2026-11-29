@@ -1,0 +1,62 @@
+<?php
+/**
+ * Profile card loaded in the dialog of public/js/user/profile-dialog.js: an HTML fragment, without
+ * layout and without script. The heading (data-profile-card-title) names the dialog.
+ *
+ * Bootstrap media object: the photo on the left, the details in their own column on its right
+ * (no grid row, whose negative margins would overflow the dialog).
+ *
+ * @var array<string, mixed> $user see UserDefaultController::profileData()
+ */
+$user = $this->user;
+$roles = $user['ROLES'][RVID] ?? [];
+if (count($roles) > 1) {
+    // "member" says nothing next to another role
+    $roles = array_values(array_diff($roles, [Episciences_Acl::ROLE_MEMBER]));
+}
+$photoUrl = $this->profileLink()->photoUrl($user['uuid'] ?? null, Ccsd_User_Models_User::IMG_NAME_LARGE);
+?>
+<div class="profile-card">
+    <h2 class="h4" data-profile-card-title><?= $this->escape($user['SCREEN_NAME']) ?></h2>
+    <div class="media">
+        <div class="media-left">
+            <img src="<?= $this->escape($photoUrl) ?>" class="profile-card-photo" alt=""/>
+        </div>
+        <div class="media-body">
+            <?php if (!empty($user['orcid'])) : ?>
+                <p class="profile-card-orcid">
+                    <?= $this->partial('user/user_orcid.phtml', ['orcid' => $user['orcid']]) ?>
+                    <small><?= $this->escape($user['orcid']) ?></small>
+                </p>
+            <?php endif; ?>
+
+            <?php if ($roles) : ?>
+                <ul class="list-inline profile-card-roles">
+                    <?php foreach ($roles as $role) : ?>
+                        <li><span class="label role-<?= $this->escape($role) ?>"><?= Episciences_Acl::getRoleLabelHtml($role) ?></span></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+
+            <?= $this->partial('user/user_affiliations.phtml', ['affiliations' => $user['affiliations'] ?? []]) ?>
+
+            <div class="profile-card-links">
+                <?= $this->partial('user/user_additional_profile_informations.phtml', ['webSites' => $user['web_sites'] ?? [], 'socialMedias' => (array)($user['social_medias'] ?? [])]) ?>
+            </div>
+
+            <?php if (!empty($user['editorSections'])) : ?>
+                <p class="profile-card-sections">
+                    <small><?= $this->escape($this->translate(['Rédacteur de la rubrique : ', 'Rédacteur des rubriques : ', count($user['editorSections'])])) ?></small>
+                    <?php
+                    $sectionLinks = [];
+                    /** @var Episciences_Section $section */
+                    foreach ($user['editorSections'] as $section) {
+                        $sectionLinks[] = '<a href="' . $this->escape($this->url(['controller' => 'section', 'action' => 'view', 'id' => $section->getSid()], null, true)) . '">' . $this->escape($section->getNameKey()) . '</a>';
+                    }
+                    ?>
+                    <small><?= implode(' ; ', $sectionLinks) ?></small>
+                </p>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>

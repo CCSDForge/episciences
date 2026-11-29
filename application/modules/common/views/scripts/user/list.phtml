@@ -110,9 +110,7 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
 
                 </td>
                 <td style="text-align:right;">
-                    <a href="/user/view?userid=<?php echo $user['uid']; ?>"><span data-toggle="tooltip"
-                                                                                  title="<?php echo $this->translate("Voir ce compte."); ?>"
-                                                                                  class="fa-regular fa-address-card"></span></a>&nbsp;
+                    <?= $this->profileLink()->button((int)$user['uid'], $user['uuid'] ?? null, (string)$user['SCREEN_NAME'], 'btn btn-link btn-xs') ?>&nbsp;
                     <?php if (Episciences_Auth::isSecretary()) : ?>
                         <?php if ($user['uid'] == Episciences_Auth::getUid()) : ?>
                             <span style="cursor: pointer" data-toggle="tooltip"

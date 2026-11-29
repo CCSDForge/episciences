@@ -68,6 +68,8 @@ global.locale = 'en';
 global.author = '';
 global.paper_ratings = '';
 global.isRequiredRevisionDeadline = false;
+global.htmlEntities = str =>
+    String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // ---------------------------------------------------------------------------
 // Load the module under test
@@ -78,6 +80,7 @@ const {
     updateDoiDisplay,
     DOI_PATTERN,
     removeCoAuthor,
+    profileMenuItem,
 } = require('../../../public/js/administratepaper/view');
 
 // ---------------------------------------------------------------------------
@@ -307,5 +310,45 @@ describe('removeCoAuthor', () => {
         global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
 
         await expect(removeCoAuthor(12, 34, 5)).resolves.toBeUndefined();
+    });
+});
+
+// ---------------------------------------------------------------------------
+// profileMenuItem
+// ---------------------------------------------------------------------------
+
+describe('profileMenuItem', () => {
+    function button(attributes) {
+        const element = document.createElement('button');
+        Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
+        return element;
+    }
+
+    test('no item when the server gave no profile URL (profile not visible)', () => {
+        expect(profileMenuItem(button({ 'data-uid': '42' }))).toBe('');
+    });
+
+    test('the item opens the profile dialog with the URLs built by the server', () => {
+        const container = document.createElement('ul');
+        container.innerHTML = profileMenuItem(
+            button({
+                'data-profile-url': '/rvcode/user/view/uuid/0f8fad5b-d9cb-469f-a165-70867728950e',
+                'data-profile-card': '/rvcode/user/card/uuid/0f8fad5b-d9cb-469f-a165-70867728950e',
+            })
+        );
+
+        const link = container.querySelector('a');
+        expect(link.getAttribute('href')).toBe('/rvcode/user/view/uuid/0f8fad5b-d9cb-469f-a165-70867728950e');
+        expect(link.dataset.profileCard).toBe('/rvcode/user/card/uuid/0f8fad5b-d9cb-469f-a165-70867728950e');
+        expect(link.hasAttribute('data-profile-dialog')).toBe(true);
+        expect(link.hasAttribute('target')).toBe(false);
+        expect(link.textContent.trim()).toBe('Voir le profil');
+    });
+
+    test('the URLs are escaped', () => {
+        const html = profileMenuItem(button({ 'data-profile-url': '/x" onmouseover="alert(1)' }));
+
+        expect(html).not.toContain('" onmouseover');
+        expect(html).toContain('&quot;');
     });
 });
