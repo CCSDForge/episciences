@@ -3,8 +3,9 @@
  *
  * The estimate is zxcvbn, bundled here with its dictionaries: nothing about the password leaves the browser.
  * The dictionaries are loaded from this site the first time a password field is used, so that the page itself stays
- * light. They are the ones the server uses (zxcvbn-php: common passwords, English words and names, keyboard
- * patterns), so that both judge alike whatever the language of the user; the advice is in the language of the page.
+ * light. They are English and language-neutral ones, whatever the language of the user; the advice is in the language
+ * of the page. This estimate (zxcvbn-ts) is close to the one of the server (zxcvbn-php) but not identical, as their
+ * word lists differ: the meter only guides, the server decides (Episciences\User\PasswordPolicy).
  */
 const meter = require('../public/js/user/password-strength-meter.js');
 
@@ -21,16 +22,21 @@ function loadFactory() {
         import('@zxcvbn-ts/language-en'),
         // the French advice only, not the French dictionaries
         french ? import('@zxcvbn-ts/language-fr/dist/translations.mjs') : null,
-    ]).then(function ([core, common, en, frTranslations]) {
-        return new core.ZxcvbnFactory({
-            dictionary: { ...common.dictionary, ...en.dictionary },
-            graphs: common.adjacencyGraphs,
-            translations: frTranslations
-                ? frTranslations.default
-                : en.translations,
-            useLevenshteinDistance: true,
+    ])
+        .then(function ([core, common, en, frTranslations]) {
+            return new core.ZxcvbnFactory({
+                dictionary: { ...common.dictionary, ...en.dictionary },
+                graphs: common.adjacencyGraphs,
+                translations: frTranslations
+                    ? frTranslations.default
+                    : en.translations,
+            });
+        })
+        .catch(function (error) {
+            // a failed load (network, assets replaced by a deployment) is tried again on the next keystroke
+            factory = null;
+            throw error;
         });
-    });
 
     return factory;
 }

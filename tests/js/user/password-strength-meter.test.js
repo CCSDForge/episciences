@@ -39,9 +39,10 @@ function renderForm(identifiers = ['jdupont', 'jean.dupont@example.org']) {
 }
 
 async function type(id, value) {
-    const input = document.getElementById(id);
+    const input =
+        document.getElementById(id) ?? document.querySelector(`[name="${id}"]`);
     input.value = value;
-    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
     jest.advanceTimersByTime(200);
     await Promise.resolve();
     await Promise.resolve();
@@ -201,6 +202,72 @@ describe('password strength meter', function () {
         expect(
             document.getElementById('PASSWORD-strength-level').textContent
         ).toBe('');
+    });
+
+    test('the guessable words are those of the server, with the site name', async function () {
+        await type('PASSWORD', 'a long enough password');
+
+        expect(estimated[0].userInputs).toEqual(
+            expect.arrayContaining([
+                'episciences',
+                'jeandupont',
+                'jean',
+                'dupont',
+                'example',
+            ])
+        );
+        expect(estimated[0].userInputs).not.toContain(
+            'jean.dupont@example.org'
+        );
+    });
+
+    test('an emptied field cancels the pending announce of the previous password', async function () {
+        const live = document.querySelector(
+            '.password-strength [aria-live="polite"]'
+        );
+        await type('PASSWORD', 'le chat mange 3 pommes');
+        await type('PASSWORD', '');
+
+        jest.advanceTimersByTime(1200);
+
+        expect(live.textContent).toBe('');
+    });
+
+    test('an estimator that fails to load leaves the form usable', async function () {
+        const failing = jest.fn(() => Promise.reject(new Error('chunk')));
+        const unhandled = jest.fn();
+        process.on('unhandledRejection', unhandled);
+        document.body.innerHTML = `
+            <form>
+                <input type="password" id="PASSWORD" name="PASSWORD"
+                    data-password-rules='${JSON.stringify(RULES)}'>
+            </form>`;
+        meter.init(document, failing);
+
+        await type('PASSWORD', 'le chat mange 3 pommes');
+        await new Promise(resolve =>
+            jest.requireActual('timers').setImmediate(resolve)
+        );
+        process.off('unhandledRejection', unhandled);
+
+        expect(failing).toHaveBeenCalled();
+        expect(unhandled).not.toHaveBeenCalled();
+    });
+
+    test('on account creation, a login typed after the password is checked again', async function () {
+        renderForm([]);
+        document
+            .querySelector('form')
+            .insertAdjacentHTML(
+                'afterbegin',
+                '<input name="USERNAME" value="">'
+            );
+        await type('PASSWORD', 'zorglub and 3 green apples');
+        expect(ruleState('personal')).toBe('met');
+
+        await type('USERNAME', 'zorglub');
+
+        expect(ruleState('personal')).toBe('missed');
     });
 
     test('adds a single meter when initialised twice', function () {

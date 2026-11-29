@@ -8,7 +8,16 @@
 (function () {
     'use strict';
 
-    const translate = window.translate ?? (text => text);
+    /**
+     * Looked up at each call: /js/translation.php is added by the layout, after the scripts of the view
+     * @param {string} text
+     * @returns {string}
+     */
+    function translate(text) {
+        return typeof window.translate === 'function'
+            ? window.translate(text)
+            : text;
+    }
 
     /**
      * @param {HTMLInputElement} input
@@ -75,11 +84,33 @@
     function hideOnSubmit(form) {
         form.addEventListener('submit', function () {
             form.querySelectorAll('input[data-password-toggle]').forEach(
-                function (input) {
-                    input.type = 'password';
-                }
+                input => hide(form, input)
             );
         });
+    }
+
+    /**
+     * Hides a password and resets its button, which must follow in case another listener cancels the submission
+     * @param {HTMLFormElement} form
+     * @param {HTMLInputElement} input
+     */
+    function hide(form, input) {
+        input.type = 'password';
+        const button = Array.from(
+            form.querySelectorAll('button[aria-controls]')
+        ).find(
+            candidate =>
+                input.id !== '' &&
+                candidate.getAttribute('aria-controls') === input.id
+        );
+        if (!button) {
+            return;
+        }
+        button.setAttribute('aria-pressed', 'false');
+        const icon = button.querySelector('.glyphicon');
+        if (icon) {
+            icon.className = 'glyphicon glyphicon-eye-open';
+        }
     }
 
     function init(root) {

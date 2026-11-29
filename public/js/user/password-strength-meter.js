@@ -12,7 +12,16 @@
 (function () {
     'use strict';
 
-    const translate = window.translate ?? (text => text);
+    /**
+     * Looked up at each call: /js/translation.php is added by the layout, after the scripts of the view
+     * @param {string} text
+     * @returns {string}
+     */
+    function translate(text) {
+        return typeof window.translate === 'function'
+            ? window.translate(text)
+            : text;
+    }
 
     /** Delay before the result is told to screen readers: not at every key */
     const ANNOUNCE_DELAY = 1200;
@@ -75,22 +84,23 @@
     }
 
     /**
-     * Words given to the estimate as guessable: the identifiers and their parts
+     * Words given to the estimate as guessable: the personal words and the parts of the identifiers
+     * (as PasswordPolicy::guessableWords())
      * @param {string[]} identifiers
+     * @param {string} siteName
      * @returns {string[]}
      */
-    function guessableWords(identifiers) {
-        const words = [];
+    function guessableWords(identifiers, siteName) {
+        const words = personalWords(identifiers, siteName);
         identifiers.forEach(function (identifier) {
             const value = String(identifier).trim().toLowerCase();
-            words.push(value);
             value.split(/[^\p{L}\p{N}]+/u).forEach(function (part) {
                 if (Array.from(part).length >= 3) {
                     words.push(part);
                 }
             });
         });
-        return words;
+        return Array.from(new Set(words));
     }
 
     /**
@@ -373,17 +383,22 @@
             const current = ++sequence;
 
             if (password === '') {
+                // the result of the previous password must not be told once the field is empty
+                clearTimeout(announceTimer);
+                lastAnnounce = '';
+                parts.live.textContent = '';
                 renderEmpty(parts);
                 return;
             }
 
             const identifiers = identifiersOf(input);
-            const words = personalWords(identifiers, rules.siteName || '');
+            const siteName = rules.siteName || '';
+            const words = personalWords(identifiers, siteName);
             const scored = Array.from(password)
                 .slice(0, rules.scoredLength)
                 .join('');
 
-            estimate(scored, guessableWords(identifiers)).then(
+            estimate(scored, guessableWords(identifiers, siteName)).then(
                 function (result) {
                     // a later keystroke has its own estimate
                     if (current === sequence && input.value === password) {
@@ -396,13 +411,37 @@
                             )
                         );
                     }
+                },
+                function () {
+                    // the estimator could not be loaded: the server still checks the password on submission
                 }
             );
         }
 
-        input.addEventListener('input', function () {
+        function scheduleUpdate() {
             clearTimeout(estimateTimer);
             estimateTimer = setTimeout(update, ESTIMATE_DELAY);
+        }
+
+        input.addEventListener('input', scheduleUpdate);
+        watchIdentifiers(input, scheduleUpdate);
+    }
+
+    /**
+     * On account creation, the login and the e-mail address typed after the password change its personal words
+     * @param {HTMLInputElement} input
+     * @param {function(): void} scheduleUpdate
+     */
+    function watchIdentifiers(input, scheduleUpdate) {
+        // listened on the form: the fields may be added after the meter
+        input.form?.addEventListener('input', function (event) {
+            const name = event.target?.name;
+            if (
+                (name === 'USERNAME' || name === 'EMAIL') &&
+                input.value !== ''
+            ) {
+                scheduleUpdate();
+            }
         });
     }
 

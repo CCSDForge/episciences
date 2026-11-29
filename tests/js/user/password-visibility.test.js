@@ -65,9 +65,49 @@ describe('password visibility toggle', function () {
         expect(input.type).toBe('password');
     });
 
+    test('the button follows when the form is sent, even if the submission is cancelled', function () {
+        const button = document.querySelector(
+            'button[aria-controls="PASSWORD"]'
+        );
+        button.click();
+        const form = document.getElementById('reset');
+        form.addEventListener('submit', event => event.preventDefault());
+
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+
+        expect(document.getElementById('PASSWORD').type).toBe('password');
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+        expect(button.querySelector('.glyphicon').className).toBe(
+            'glyphicon glyphicon-eye-open'
+        );
+    });
+
     test('adds a single button when initialised twice', function () {
         init(document);
 
         expect(document.querySelectorAll('button')).toHaveLength(2);
+    });
+});
+
+describe('password visibility toggle, translations loaded after the script', function () {
+    test('the button is named in the language of the page', function () {
+        const translate = global.translate;
+        delete global.translate;
+        let lateInit;
+        jest.isolateModules(function () {
+            lateInit =
+                require('../../../public/js/user/password-visibility.js').init;
+        });
+        global.translate = translate;
+        document.body.innerHTML =
+            '<form><input type="password" id="LATE" data-password-toggle="1"></form>';
+
+        lateInit(document);
+
+        expect(
+            document
+                .querySelector('button[aria-controls="LATE"]')
+                .getAttribute('aria-label')
+        ).toBe('Show Password');
     });
 });
