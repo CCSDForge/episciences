@@ -10,6 +10,9 @@ use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
+use Zend_Controller_Front;
+use Zend_Controller_Request_Http;
 use Zend_View;
 
 /**
@@ -18,6 +21,29 @@ use Zend_View;
  */
 final class UserResetPasswordViewTest extends TestCase
 {
+    private bool $requestWasSet = false;
+
+    protected function setUp(): void
+    {
+        // The url() view helper needs a router holding the default route
+        $front = Zend_Controller_Front::getInstance();
+        if ($front->getRequest() === null) {
+            $front->setRequest(new Zend_Controller_Request_Http('http://localhost/'));
+            $this->requestWasSet = true;
+        }
+        $router = $front->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->requestWasSet) {
+            (new ReflectionProperty(Zend_Controller_Front::class, '_request'))->setValue(Zend_Controller_Front::getInstance(), null);
+        }
+    }
+
     /**
      * @param array<string, mixed> $vars
      */
