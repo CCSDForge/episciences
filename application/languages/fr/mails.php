@@ -27,6 +27,10 @@ return [
     "user_email_changed_new_address_tpl_name" => "Changement d'adresse e-mail par un administrateur - Nouvelle adresse",
     "user_email_changed_new_address_mail_subject" => "%%REVIEW_CODE%% - Nouvelle adresse e-mail de votre compte",
 
+    // Changement de mot de passe
+    "user_password_changed_tpl_name" => "Changement de mot de passe - Avis de changement",
+    "user_password_changed_mail_subject" => "%%REVIEW_CODE%% - Le mot de passe de votre compte a été changé",
+
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
     "paper_submission_tpl_group" => "Article - soumission",

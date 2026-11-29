@@ -86,6 +86,9 @@
 
         <?php
         if ($this->user_form && $canCreateAccount) {
+            // show/hide buttons and live strength meter of the password, as on the account creation page
+            $this->jQuery()->addJavascriptFile('/js/user/password-visibility.js');
+            $this->getHelper('webpackAssets')->queueScript('password-strength');
             echo $this->user_form;
         }
         ?>

@@ -29,6 +29,10 @@ return [
     "user_email_changed_new_address_tpl_name" => "E-mail address change by an administrator - New address",
     "user_email_changed_new_address_mail_subject" => "%%REVIEW_CODE%% - New e-mail address of your account",
 
+    // Password change
+    "user_password_changed_tpl_name" => "Password change - Change notice",
+    "user_password_changed_mail_subject" => "%%REVIEW_CODE%% - The password of your account has been changed",
+
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
     "paper_submission_tpl_group" => "Paper - submission",

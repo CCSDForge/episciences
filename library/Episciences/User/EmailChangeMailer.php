@@ -141,29 +141,14 @@ class EmailChangeMailer
 
     /**
      * Sends to the given address on behalf of the account (name, username, language), without changing the account.
-     * Account-controlled display values are double-escaped so that Sender::send()'s htmlspecialchars_decode()
-     * on the HTML body never turns entity-encoded markup into live HTML.
+     * The display values of the account are escaped for the HTML body (see MailRecipient).
      *
      * @param array<string, string> $tags
      */
     private function sendTo(Episciences_User $account, string $email, string $type, array $tags): bool
     {
-        $recipient = clone $account;
+        $recipient = MailRecipient::of($account);
         $recipient->setEmail($email);
-
-        $screenName = $recipient->getScreenName();
-        if ($screenName === '') {
-            $recipient->setScreenName();
-            $screenName = $recipient->getScreenName();
-        }
-        if ($screenName !== '') {
-            $recipient->setScreenName(self::escapeForDecodedHtmlBody($screenName));
-        }
-
-        $username = (string)$recipient->getUsername();
-        if ($username !== '') {
-            $recipient->setUsername(self::escapeForDecodedHtmlBody($username));
-        }
 
         try {
             return ($this->send)($recipient, $type, $tags);
@@ -171,12 +156,5 @@ class EmailChangeMailer
             AppRegistry::getMonoLogger()?->warning(sprintf('E-mail change notice %s not sent: %s', $type, $e->getMessage()));
             return false;
         }
-    }
-
-    private static function escapeForDecodedHtmlBody(string $value): string
-    {
-        $escaped = htmlspecialchars($value, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-        return htmlspecialchars($escaped, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

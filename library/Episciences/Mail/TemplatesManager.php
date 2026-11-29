@@ -15,6 +15,7 @@ class Episciences_Mail_TemplatesManager
     public const TYPE_USER_EMAIL_CHANGED = 'user_email_changed';
     public const TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR = 'user_email_changed_by_administrator';
     public const TYPE_USER_EMAIL_CHANGED_NEW_ADDRESS = 'user_email_changed_new_address';
+    public const TYPE_USER_PASSWORD_CHANGED = 'user_password_changed';
     public const TYPE_PAPER_ACCEPTED_TMP_VERSION = 'paper_accepted_tmp_version';
     public const TYPE_PAPER_ACCEPTED_TMP_VERSION_MANAGERS_COPY = 'paper_accepted_tmp_version_managers_copy';
     public const TYPE_PAPER_ACCEPTED = 'paper_accepted';
@@ -1022,6 +1023,17 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_NEW_EMAIL,
         Episciences_Mail_Tags::TAG_SUPPORT_EMAIL,
     ];
+    public const user_password_changed_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+        Episciences_Mail_Tags::TAG_ACTION_DATE,
+        Episciences_Mail_Tags::TAG_ACTION_TIME,
+        Episciences_Mail_Tags::TAG_REQUEST_IP,
+        Episciences_Mail_Tags::TAG_LOST_PASSWORD_LINK,
+        Episciences_Mail_Tags::TAG_SUPPORT_EMAIL,
+    ];
     public const user_lost_password_tags = [
         Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
         Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
@@ -1673,6 +1685,7 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_USER_EMAIL_CHANGED => [self::DESCRIPTION => "avis de changement d'adresse e-mail confirmé", self::RECIPIENT => "l'ancienne adresse e-mail du compte"],
         self::TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR => [self::DESCRIPTION => "avis de changement d'adresse e-mail par un administrateur", self::RECIPIENT => "l'ancienne adresse e-mail du compte"],
         self::TYPE_USER_EMAIL_CHANGED_NEW_ADDRESS => [self::DESCRIPTION => "avis de changement d'adresse e-mail par un administrateur", self::RECIPIENT => "la nouvelle adresse e-mail du compte"],
+        self::TYPE_USER_PASSWORD_CHANGED => [self::DESCRIPTION => "avis de changement du mot de passe", self::RECIPIENT => "l'adresse e-mail du compte"],
         self::TYPE_PAPER_ACCEPTED_TMP_VERSION => [self::DESCRIPTION => "confirmation de l'acceptation de la version temporaire de l'article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
         self::TYPE_PAPER_ACCEPTED_TMP_VERSION_MANAGERS_COPY => [self::DESCRIPTION => "notification informant le comité éditorial de l'acceptation de la version temporaire de l'article", self::RECIPIENT => self::MANAGERS_RECEP_EXP],
         self::TYPE_PAPER_ACCEPTED => [self::DESCRIPTION => "confirmation de l'acceptation de l'article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
@@ -1864,6 +1877,7 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_USER_EMAIL_CHANGED,
         self::TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR,
         self::TYPE_USER_EMAIL_CHANGED_NEW_ADDRESS,
+        self::TYPE_USER_PASSWORD_CHANGED,
         self::TYPE_INBOX_PAPER_SUBMISSION_AUTHOR_COPY,
         self::TYPE_REMINDER_SUBMITTED_ARTICLE_EDITOR_VERSION,
         self::TYPE_REMINDER_SUBMITTED_ARTICLE_EDITOR_VERSION,
@@ -2237,6 +2251,7 @@ class Episciences_Mail_TemplatesManager
             self::TYPE_USER_EMAIL_CHANGED => self::user_email_changed_tags,
             self::TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR => self::user_email_changed_tags,
             self::TYPE_USER_EMAIL_CHANGED_NEW_ADDRESS => self::user_email_changed_tags,
+            self::TYPE_USER_PASSWORD_CHANGED => self::user_password_changed_tags,
             self::TYPE_PAPER_ABANDON_PUBLICATION_AUTHOR_COPY => self::paper_abandon_publication_author_copy_tags,
             self::TYPE_PAPER_ABANDON_PUBLICATION_BY_AUTHOR_AUTHOR_COPY => self::paper_abandon_publication_author_copy_tags,
             self::TYPE_PAPER_ABANDON_PUBLICATION_EDITOR_COPY => self::paper_abandon_publication_editor_copy_tags,

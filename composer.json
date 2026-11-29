@@ -55,7 +55,8 @@
     "symfony/yaml": "^7.4",
     "symfony/intl": "^7.4",
     "symfony/dotenv": "^7.4",
-    "symfony/mime": "^7.4"
+    "symfony/mime": "^7.4",
+    "bjeavons/zxcvbn-php": "^1.4"
   },
   "require-dev": {
     "fakerphp/faker": "^1.23",
