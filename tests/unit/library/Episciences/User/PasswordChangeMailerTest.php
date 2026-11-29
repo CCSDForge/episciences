@@ -9,8 +9,11 @@ use Episciences\User\PasswordChangeMailer;
 use Episciences_Mail_Tags;
 use Episciences_Mail_TemplatesManager;
 use Episciences_User;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Zend_Exception;
+use Zend_Registry;
 
 /**
  * Notice of a password change, sent to the address of the account
@@ -20,7 +23,7 @@ final class PasswordChangeMailerTest extends TestCase
     private const SUPPORT = 'support@journal.example.org';
     private const LOST_PASSWORD = 'https://journal.example.org/user/lostpassword';
 
-    /** @var list<array{email: string, type: string, tags: array<string, string>}> */
+    /** @var list<array{email: string, type: string, tags: array<string, string>, screenName: string, username: string}> */
     private array $sent = [];
     private ?Zend_Exception $sendFailure = null;
 
@@ -33,7 +36,13 @@ final class PasswordChangeMailerTest extends TestCase
                 if ($this->sendFailure !== null) {
                     throw $this->sendFailure;
                 }
-                $this->sent[] = ['email' => (string)$recipient->getEmail(), 'type' => $type, 'tags' => $tags];
+                $this->sent[] = [
+                    'email' => (string)$recipient->getEmail(),
+                    'type' => $type,
+                    'tags' => $tags,
+                    'screenName' => $recipient->getScreenName(),
+                    'username' => (string)$recipient->getUsername(),
+                ];
                 return true;
             },
             static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-28 14:05:00', new \DateTimeZone('UTC'))
@@ -61,6 +70,22 @@ final class PasswordChangeMailerTest extends TestCase
         ], $this->sent[0]['tags']);
     }
 
+    public function testTheDisplayValuesOfTheAccountStayTextOnceTheHtmlBodyIsDecoded(): void
+    {
+        $account = $this->account();
+        $account->setScreenName('&lt;a href="https://evil.example"&gt;x&lt;/a&gt;');
+        $account->setUsername('<b>someone</b>');
+
+        $this->mailer()->notifyChanged($account, '192.0.2.10');
+
+        // Sender::send() runs htmlspecialchars_decode() on the HTML body
+        $screenName = htmlspecialchars_decode($this->sent[0]['screenName']);
+        self::assertStringNotContainsString('<', $screenName);
+        self::assertStringContainsString('&amp;lt;a href=', $screenName, 'shown as the text stored in the account');
+        self::assertSame('&lt;b&gt;someone&lt;/b&gt;', htmlspecialchars_decode($this->sent[0]['username']));
+        self::assertSame('<b>someone</b>', $account->getUsername(), 'the account itself is not changed');
+    }
+
     public function testAnUnknownIpAddressIsShownAsADash(): void
     {
         $this->mailer()->notifyChanged($this->account(), null);
@@ -71,21 +96,23 @@ final class PasswordChangeMailerTest extends TestCase
     public function testASendingFailureIsReportedWithoutStoppingTheChange(): void
     {
         $this->sendFailure = new Zend_Exception('SMTP unavailable');
-        $warnings = [];
-        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-            $warnings[] = $message;
-            return true;
-        }, E_USER_WARNING);
+        $handler = new TestHandler();
+        $hadLogger = Zend_Registry::isRegistered('appLogger');
+        $previousLogger = $hadLogger ? Zend_Registry::get('appLogger') : null;
+        Zend_Registry::set('appLogger', new Logger('test', [$handler]));
 
         try {
             $sent = $this->mailer()->notifyChanged($this->account(), '192.0.2.10');
         } finally {
-            restore_error_handler();
+            if ($hadLogger) {
+                Zend_Registry::set('appLogger', $previousLogger);
+            } else {
+                Zend_Registry::getInstance()->offsetUnset('appLogger');
+            }
         }
 
         self::assertFalse($sent);
-        self::assertCount(1, $warnings);
-        self::assertStringContainsString('SMTP unavailable', $warnings[0]);
+        self::assertTrue($handler->hasWarningThatContains('SMTP unavailable'));
     }
 
     public function testTheTemplateIsAnAutomaticUserTemplateWithItsTags(): void

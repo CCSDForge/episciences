@@ -6,6 +6,7 @@ namespace Episciences\User;
 
 use Closure;
 use DateTimeImmutable;
+use Episciences\AppRegistry;
 use Episciences_Mail_Send;
 use Episciences_Mail_Tags;
 use Episciences_Mail_TemplatesManager;
@@ -59,9 +60,9 @@ class PasswordChangeMailer
         ];
 
         try {
-            return ($this->send)($account, Episciences_Mail_TemplatesManager::TYPE_USER_PASSWORD_CHANGED, $tags);
+            return ($this->send)(MailRecipient::of($account), Episciences_Mail_TemplatesManager::TYPE_USER_PASSWORD_CHANGED, $tags);
         } catch (Zend_Exception $e) {
-            trigger_error(sprintf('Password change notice of account %d not sent: %s', (int)$account->getUid(), $e->getMessage()), E_USER_WARNING);
+            AppRegistry::getMonoLogger()?->warning(sprintf('Password change notice of account %d not sent: %s', (int)$account->getUid(), $e->getMessage()));
             return false;
         }
     }
