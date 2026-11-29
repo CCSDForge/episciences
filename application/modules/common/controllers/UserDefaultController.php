@@ -1,7 +1,6 @@
 <?php
 
 use Ccsd\Auth\AdapterFactory;
-use Episciences\AppRegistry;
 use Episciences\Altcha\ChallengeHelper;
 use Episciences\AppRegistry;
 use Episciences\Maintenance\ReadOnlyMode;
