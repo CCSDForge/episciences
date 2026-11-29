@@ -49,7 +49,7 @@
 <div class="page">
     <div class="content content-first">
         <div class="report-details">
-            Created at 2026-11-22 05:30:42        , with PHPMetrics 2.11.0 (<a href="https://twitter.com/Halleck45">Jean-François Lépine</a>).
+            Created at 2026-11-29 06:00:54        , with PHPMetrics 2.11.0 (<a href="https://twitter.com/Halleck45">Jean-François Lépine</a>).
         </div>
 
         
@@ -93,7 +93,7 @@
                             <path d="M0 0h24v24H0z" fill="none">
                             <path d="M20 8h-2.81c-.45-.78-1.07-1.45-1.82-1.96L17 4.41 15.59 3l-2.17 2.17C12.96 5.06 12.49 5 12 5c-.49 0-.96.06-1.41.17L8.41 3 7 4.41l1.62 1.63C7.88 6.55 7.26 7.22 6.81 8H4v2h2.09c-.05.33-.09.66-.09 1v1H4v2h2v1c0 .34.04.67.09 1H4v2h2.81c1.04 1.79 2.97 3 5.19 3s4.15-1.21 5.19-3H20v-2h-2.09c.05-.33.09-.66.09-1v-1h2v-2h-2v-1c0-.34-.04-.67-.09-1H20V8zm-6 8h-4v-2h4v2zm0-4h-4v-2h4v2z">
                         </svg>
-                        Violations (622)
+                        Violations (799)
                     </a>
                 </li>
                                     <li>
@@ -253,30 +253,52 @@
             "Episciences\\Tools",
             "Episciences\\Paper",
             "Episciences\\MonoLog",
+            "Episciences\\Maintenance",
             "Episciences",
             "Ccsd\\Auth\\Adapter",
-            "Episciences\\Http",
+            "Episciences\\Security",
+            "Episciences\\Controller\\Plugin",
+            "Episciences\\Form\\Validate",
+            "Episciences\\common",
             "Episciences\\Upload",
+            "Episciences\\Messenger\\Bus",
+            "Episciences\\Solr\\Indexing\\Enqueue",
             "Episciences\\MailingList",
             "Episciences\\Altcha",
-            "Episciences\\Trait",
+            "Episciences\\Submit",
             "Episciences\\Paper\\Files",
             "Ccsd\\Xml",
+            "Episciences\\Files",
+            "Episciences\\Volume\\Import",
+            "Episciences\\Section\\Import",
             "Episciences\\Paper\\Visits",
             "Episciences\\Signposting",
+            "Episciences\\Paper\\Delete",
+            "Episciences\\Mail",
+            "Episciences\\Paper\\Spdx",
             "Episciences\\Api",
+            "Episciences\\User",
+            "Episciences\\View\\Helper",
+            "Episciences\\User\\Validate",
+            "Episciences\\Reviewer",
+            "Episciences\\Next",
+            "Episciences\\Http",
             "Episciences\\Repositories",
-            "Episciences\\Files",
+            "Episciences\\Paper\\Funding",
+            "Episciences\\Paper\\GraphicalAbstract",
             "Ccsd",
-            "Psr\\Http\\Message",
+            "Episciences\\User\\Token",
+            "Psr\\Log",
             "GuzzleHttp",
-            "Laminas\\Feed\\Writer",
+            "Psr\\Http\\Message",
             "Defuse\\Crypto",
             "Ccsd\\Auth",
             "AltchaOrg\\Altcha",
             "AltchaOrg\\Altcha\\Algorithm",
-            "Laravolt\\Avatar",
-            "Symfony\\Component\\Mime"
+            "Episciences\\Translation",
+            "Episciences\\Notify",
+            "Episciences\\Paper\\Record",
+            "Episciences\\Paper\\Import"
         ]
     },
     {
@@ -287,11 +309,19 @@
             "global",
             "Laminas\\Feed\\Writer",
             "Episciences\\Upload",
+            "Episciences\\Messenger\\Bus",
             "Episciences\\Altcha",
             "Ccsd\\Xml",
             "Episciences",
+            "Episciences\\View\\Helper",
+            "Episciences\\Maintenance",
             "Episciences\\MailingList",
-            "Episciences\\Trait"
+            "Episciences\\Log",
+            "Episciences\\Next",
+            "Episciences\\Security",
+            "Episciences\\Submit",
+            "Episciences\\User",
+            "Episciences\\User\\Validate"
         ]
     },
     {
@@ -303,13 +333,17 @@
             "Episciences\\Files",
             "Episciences\\Notify",
             "GuzzleHttp",
+            "Episciences\\Repositories",
+            "Episciences\\Paper\\Spdx",
             "Symfony\\Component\\Cache\\Adapter",
-            "Episciences\\Paper\\Visits",
-            "Episciences\\Trait",
+            "Episciences\\Paper\\GraphicalAbstract",
+            "Episciences\\Maintenance",
+            "Episciences\\Submit",
+            "Seboettg\\CiteProc",
             "Episciences\\MailingList",
             "Episciences\\Tools",
             "Symfony\\Component\\Intl",
-            "Episciences\\Repositories",
+            "Episciences\\Paper\\Funding",
             "Smalot\\PdfParser",
             "Ccsd\\Auth\\Adapter",
             "Monolog",
@@ -317,8 +351,10 @@
             "Psr\\Cache",
             "Episciences\\Api",
             "Episciences\\Http",
+            "Episciences\\Paper\\Visits",
             "Episciences\\Upload",
-            "Ccsd\\Xml"
+            "Ccsd\\Xml",
+            "Episciences\\Messenger\\Bus"
         ]
     },
     {
@@ -327,36 +363,75 @@
         "relations": []
     },
     {
+        "name": "Episciences\\Maintenance",
+        "size": 3000,
+        "relations": [
+            "Episciences",
+            "global",
+            "Episciences\\Tools",
+            "Episciences\\Submit",
+            "Episciences\\Messenger\\Bus",
+            "Ccsd\\Xml",
+            "Episciences\\Solr\\Indexing\\Enqueue",
+            "Episciences\\Upload",
+            "Episciences\\Repositories",
+            "Episciences\\Section",
+            "Episciences\\User",
+            "Episciences\\Next",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences\\common",
+            "Episciences\\Form\\Validate",
+            "Episciences\\Signposting",
+            "Symfony\\Component\\Cache\\Adapter",
+            "Episciences\\Paper",
+            "Psr\\Cache",
+            "Episciences\\Api",
+            "Psr\\Log",
+            "GuzzleHttp",
+            "Monolog",
+            "Monolog\\Handler"
+        ]
+    },
+    {
         "name": "Episciences",
         "size": 3000,
         "relations": [
             "global",
-            "PHPMailer\\PHPMailer",
-            "Html2Text",
-            "Episciences\\Tools",
-            "Ccsd\\Auth\\Adapter",
-            "Episciences\\Trait",
-            "Episciences\\Upload",
-            "Episciences\\Altcha",
-            "Ccsd\\Xml",
-            "Episciences\\Http",
-            "Psr\\Cache",
-            "Symfony\\Component\\Cache\\Adapter",
-            "Episciences\\Api",
-            "Episciences\\Paper\\Visits",
+            "Episciences\\Form\\Validate",
+            "Episciences\\Paper\\Spdx",
             "Episciences\\Paper",
-            "Episciences\\Repositories",
+            "Episciences\\Paper\\Delete",
+            "Episciences\\Maintenance",
+            "Ccsd\\Xml",
+            "Episciences\\Submit",
+            "Symfony\\Component\\Cache\\Adapter",
+            "Episciences\\Tools",
+            "Episciences\\Next",
             "Symfony\\Component\\Serializer\\Normalizer",
             "Symfony\\Component\\Serializer\\Encoder",
             "Symfony\\Component\\Serializer",
+            "Episciences\\Paper\\Funding",
             "Episciences\\MailingList",
             "Symfony\\Component\\Intl",
+            "Episciences\\User",
+            "Episciences\\Messenger\\Bus",
+            "Episciences\\common",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences\\Paper\\GraphicalAbstract",
+            "Episciences\\Paper\\Import",
+            "Episciences\\Upload",
+            "Episciences\\Http",
+            "Episciences\\Section\\Import",
+            "Episciences\\View\\Helper",
             "Episciences\\Classification",
+            "Episciences\\Paper\\Visits",
+            "Psr\\Cache",
+            "Episciences\\Api",
+            "Episciences\\User\\Token",
+            "Episciences\\Controller\\Plugin",
+            "Episciences\\Security",
             "Episciences\\Signposting",
-            "Psr\\Log",
             "GuzzleHttp",
-            "Monolog",
-            "Monolog\\Handler",
             "Defuse\\Crypto",
             "League\\CommonMark",
             "League\\HTMLToMarkdown",
@@ -365,9 +440,6 @@
             "Solarium",
             "Solarium\\Core\\Client\\Adapter",
             "Symfony\\Component\\EventDispatcher",
-            "Solarium\\QueryType\\Update\\Query",
-            "Solarium\\QueryType\\Update",
-            "Episciences\\Files",
             "GeoIp2\\Database"
         ]
     },
@@ -377,36 +449,91 @@
         "relations": [
             "global",
             "Episciences",
-            "Episciences\\Trait",
-            "Monolog",
-            "Monolog\\Handler",
-            "Monolog\\Formatter",
+            "Episciences\\Submit",
+            "Episciences\\Log",
+            "Symfony\\Component\\Intl",
+            "Episciences\\User\\Validate",
             "Ccsd\\Xml",
-            "Episciences\\Http",
             "Episciences\\Api"
         ]
     },
     {
-        "name": "Episciences\\Http",
+        "name": "Episciences\\Security",
         "size": 3000,
         "relations": [
-            "GuzzleHttp\\Exception",
+            "Psr\\Log",
+            "Monolog\\Formatter",
+            "Episciences\\Log",
             "global",
-            "Psr\\Http\\Message",
+            "Episciences\\User",
             "Episciences",
-            "Episciences\\MailingList",
-            "Ccsd\\Auth\\Adapter",
+            "Episciences\\Submit",
+            "Episciences\\Maintenance"
+        ]
+    },
+    {
+        "name": "Episciences\\Controller\\Plugin",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\Security",
+            "Episciences",
+            "Episciences\\Maintenance",
             "Episciences\\Api",
-            "Symfony\\Component\\Cache\\Adapter",
-            "Episciences\\Paper",
-            "GuzzleHttp",
-            "Ccsd\\Xml",
-            "Episciences\\Tools",
-            "Episciences\\Files",
-            "Episciences\\Trait",
+            "PHPMailer\\PHPMailer",
             "Html2Text",
+            "Episciences\\Tools",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences\\Submit",
+            "Episciences\\View\\Helper",
+            "Episciences\\Reviewer",
+            "Episciences\\Mail",
             "Episciences\\Upload",
-            "Episciences\\Repositories"
+            "Episciences\\Altcha",
+            "Episciences\\common",
+            "Ccsd\\Xml"
+        ]
+    },
+    {
+        "name": "Episciences\\Form\\Validate",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\Upload",
+            "Symfony\\Component\\Mime",
+            "Episciences",
+            "Ccsd\\Xml",
+            "Episciences\\MailingList",
+            "Episciences\\Maintenance",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences\\Altcha",
+            "Episciences\\Reviewer",
+            "Episciences\\Paper\\Delete",
+            "Episciences\\User",
+            "Episciences\\Paper\\Visits",
+            "Episciences\\Submit",
+            "Episciences\\Tools"
+        ]
+    },
+    {
+        "name": "Episciences\\common",
+        "size": 3000,
+        "relations": [
+            "Episciences",
+            "Ccsd\\Auth\\Adapter",
+            "global",
+            "Episciences\\Upload",
+            "Ccsd\\Xml",
+            "Episciences\\Api",
+            "Episciences\\Maintenance",
+            "Episciences\\Tools",
+            "Episciences\\Next",
+            "Episciences\\Submit",
+            "Html2Text",
+            "Episciences\\Controller\\Plugin",
+            "Episciences\\Security",
+            "Episciences\\Repositories",
+            "GuzzleHttp"
         ]
     },
     {
@@ -414,15 +541,75 @@
         "size": 3000,
         "relations": [
             "global",
+            "Episciences\\Form\\Validate",
+            "Episciences\\Messenger\\Bus",
             "Episciences\\Altcha",
-            "Episciences\\Trait",
+            "Episciences\\Submit",
             "Episciences",
             "Episciences\\Tools",
             "Ccsd\\Xml",
+            "Episciences\\Maintenance",
             "Ccsd\\Auth\\Adapter",
+            "Episciences\\View\\Helper",
+            "Episciences\\Paper\\Spdx",
             "Episciences\\MailingList",
             "Defuse\\Crypto",
             "Episciences\\Paper\\Visits"
+        ]
+    },
+    {
+        "name": "Episciences\\Messenger\\Bus",
+        "size": 3000,
+        "relations": [
+            "Symfony\\Component\\Messenger",
+            "Symfony\\Component\\Messenger\\Bridge\\Doctrine\\Transport",
+            "Episciences\\Messenger",
+            "Symfony\\Component\\Messenger\\Transport\\Sender",
+            "Symfony\\Component\\Messenger\\Middleware",
+            "Symfony\\Component\\Messenger\\Handler",
+            "Episciences\\Tools",
+            "global",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences",
+            "Episciences\\Maintenance",
+            "Episciences\\Altcha",
+            "Episciences\\Form\\Validate",
+            "Episciences\\Api",
+            "Episciences\\common",
+            "Ccsd\\Xml",
+            "Episciences\\Repositories",
+            "Episciences\\Paper\\Record",
+            "Episciences\\View\\Helper",
+            "Episciences\\Paper",
+            "Episciences\\Paper\\Visits",
+            "Episciences\\Paper\\Funding",
+            "Episciences\\Paper\\GraphicalAbstract",
+            "Episciences\\Upload",
+            "Episciences\\Mail",
+            "Episciences\\User",
+            "Episciences\\MailingList",
+            "GuzzleHttp",
+            "Episciences\\Repositories\\HAL",
+            "Episciences\\Paper\\Import",
+            "Episciences\\Solr\\Indexing\\Enqueue",
+            "Episciences\\Submit",
+            "Episciences\\Files",
+            "Episciences\\Next",
+            "Episciences\\Paper\\Spdx",
+            "Laravolt\\Avatar"
+        ]
+    },
+    {
+        "name": "Episciences\\Solr\\Indexing\\Enqueue",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Messenger\\Enqueue",
+            "Episciences\\Solr\\Indexing\\Messenger\\Message",
+            "Doctrine\\DBAL\\Schema",
+            "Episciences",
+            "global",
+            "Episciences\\Messenger\\Dbal",
+            "Episciences\\Solr\\Indexing\\Messenger"
         ]
     },
     {
@@ -431,13 +618,18 @@
         "relations": [
             "global",
             "Episciences",
+            "Episciences\\Maintenance",
             "Episciences\\Tools",
-            "Episciences\\Trait",
+            "Episciences\\Submit",
             "Episciences\\Altcha",
             "Episciences\\Upload",
             "Ccsd\\Auth\\Adapter",
+            "Episciences\\User",
+            "Episciences\\Log",
             "Episciences\\Http",
-            "Episciences\\Paper"
+            "Episciences\\Next",
+            "Episciences\\common",
+            "Episciences\\Section\\Import"
         ]
     },
     {
@@ -449,18 +641,21 @@
             "Psr\\Cache",
             "Symfony\\Component\\Cache\\Adapter",
             "global",
-            "Episciences\\Trait",
-            "Episciences"
+            "Episciences\\Submit",
+            "Episciences",
+            "Episciences\\User",
+            "Episciences\\Maintenance"
         ]
     },
     {
-        "name": "Episciences\\Trait",
+        "name": "Episciences\\Submit",
         "size": 3000,
         "relations": [
-            "Episciences",
-            "Episciences\\Tools",
-            "Episciences\\Notify",
+            "Episciences\\Repositories",
+            "Episciences\\Maintenance",
             "global",
+            "Episciences",
+            "Episciences\\Messenger\\Bus",
             "Episciences\\Api",
             "Psr\\Log",
             "GuzzleHttp",
@@ -469,18 +664,15 @@
             "Ccsd\\Xml",
             "Episciences\\Upload",
             "Ramsey\\Uuid",
+            "Episciences\\Tools",
+            "Episciences\\Next",
             "Episciences\\Paper\\Visits"
         ]
     },
     {
         "name": "Episciences\\Paper\\Files",
         "size": 3000,
-        "relations": [
-            "Episciences",
-            "Episciences\\Paper",
-            "Seboettg\\CiteProc",
-            "global"
-        ]
+        "relations": []
     },
     {
         "name": "Ccsd\\Xml",
@@ -489,37 +681,89 @@
             "global",
             "Zend\\Db\\Adapter",
             "Episciences",
+            "Episciences\\Paper\\Spdx",
             "Symfony\\Component\\Filesystem",
             "Symfony\\Component\\Console\\Command",
             "Symfony\\Component\\Console\\Input",
             "Symfony\\Component\\Console\\Output",
             "Symfony\\Component\\Console\\Style",
             "GuzzleHttp",
-            "scripts",
-            "Episciences\\Tools",
-            "Episciences\\Http",
-            "Episciences\\Upload",
-            "Episciences\\Altcha",
-            "Episciences\\Trait",
-            "Ccsd\\Auth\\Adapter",
+            "Episciences\\Messenger\\Transport",
+            "Symfony\\Component\\Messenger\\Retry",
+            "Symfony\\Component\\EventDispatcher",
+            "Episciences\\Messenger\\Enqueue",
+            "Doctrine\\DBAL",
+            "Episciences\\Solr\\Indexing\\Messenger",
             "Symfony\\Component\\Cache\\Adapter",
+            "Episciences\\Solr\\Indexing\\Client",
+            "Episciences\\Solr\\Indexing\\Messenger\\Handler",
+            "Episciences\\Solr\\Indexing\\Enqueue",
+            "Episciences\\Solr\\Indexing\\Messenger\\Message",
+            "Episciences\\Next\\Messenger",
+            "Episciences\\Next\\Enqueue",
+            "Episciences\\Next\\Messenger\\Message",
+            "Episciences\\User",
+            "scripts",
+            "Episciences\\Submit",
+            "Ccsd\\Auth\\Adapter",
             "Monolog",
             "Monolog\\Handler",
             "Episciences\\Paper",
             "Episciences\\Notify",
-            "Episciences\\Repositories",
+            "Episciences\\Tools",
+            "Episciences\\Upload",
+            "Episciences\\Mail",
+            "Episciences\\Messenger\\Bus",
             "Episciences\\Api",
+            "Episciences\\Altcha",
+            "Episciences\\User\\Validate",
+            "Episciences\\Reviewer",
+            "Episciences\\View\\Helper",
+            "Episciences\\Maintenance",
+            "Episciences\\Paper\\GraphicalAbstract",
+            "Episciences\\Console",
+            "Episciences\\Translation",
             "Symfony\\Component\\Dotenv",
-            "Episciences\\Paper\\Visits",
+            "Episciences\\Paper\\Delete",
+            "scripts\\Command",
+            "Episciences\\Form\\Validate",
             "Psr\\Http\\Message",
+            "Episciences\\User\\Token",
+            "Episciences\\Volume\\Import",
             "Faker",
-            "Monolog\\Formatter",
-            "Symfony\\Component\\Console\\Helper",
-            "Ramsey\\Uuid",
-            "Solarium",
-            "Solarium\\Core\\Client\\Adapter",
-            "Symfony\\Component\\EventDispatcher",
-            "Psr\\Log"
+            "Episciences\\Log",
+            "Episciences\\Messenger\\Dbal",
+            "Episciences\\Messenger\\Worker",
+            "Symfony\\Component\\Messenger\\EventListener",
+            "Symfony\\Component\\Messenger",
+            "Episciences\\Next"
+        ]
+    },
+    {
+        "name": "Episciences\\Files",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Ccsd\\Xml",
+            "Episciences"
+        ]
+    },
+    {
+        "name": "Episciences\\Volume\\Import",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Tools",
+            "global"
+        ]
+    },
+    {
+        "name": "Episciences\\Section\\Import",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Messenger\\Bus",
+            "global",
+            "Episciences\\Volume\\Import",
+            "Episciences\\Next"
         ]
     },
     {
@@ -527,14 +771,17 @@
         "size": 3000,
         "relations": [
             "global",
-            "Episciences\\Paper",
+            "Episciences\\Paper\\Delete",
             "Ccsd\\Auth\\Adapter",
             "Episciences",
+            "Episciences\\Paper",
+            "Episciences\\Paper\\GraphicalAbstract",
             "Episciences\\Notify",
             "Monolog",
             "Monolog\\Handler",
             "Psr\\Cache",
-            "Symfony\\Component\\Cache\\Adapter"
+            "Symfony\\Component\\Cache\\Adapter",
+            "Episciences\\Maintenance"
         ]
     },
     {
@@ -545,55 +792,198 @@
         ]
     },
     {
+        "name": "Episciences\\Paper\\Delete",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences",
+            "Episciences\\Upload",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences\\common",
+            "Episciences\\Paper",
+            "Episciences\\Api",
+            "Episciences\\Submit"
+        ]
+    },
+    {
+        "name": "Episciences\\Mail",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\Controller\\Plugin",
+            "Episciences",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences\\Tools",
+            "Episciences\\common",
+            "Episciences\\Submit",
+            "Ccsd\\Xml"
+        ]
+    },
+    {
+        "name": "Episciences\\Paper\\Spdx",
+        "size": 3000,
+        "relations": [
+            "Episciences\\common",
+            "global",
+            "Episciences"
+        ]
+    },
+    {
         "name": "Episciences\\Api",
         "size": 3000,
         "relations": [
             "GuzzleHttp",
             "Psr\\Log",
             "Psr\\Http\\Message",
-            "global",
-            "Episciences",
+            "Episciences\\Maintenance",
             "Psr\\Cache",
+            "Episciences\\Log",
+            "Symfony\\Component\\Cache\\Adapter",
             "Monolog",
             "Monolog\\Handler",
-            "Symfony\\Component\\Cache\\Adapter",
             "Episciences\\Paper\\Visits",
+            "Episciences\\Paper\\GraphicalAbstract",
+            "Episciences",
             "Episciences\\Paper",
-            "Episciences\\Files",
+            "global",
+            "Episciences\\Mail",
+            "Episciences\\Next",
             "Ccsd\\Auth",
-            "Episciences\\Trait",
+            "Episciences\\Security",
+            "Episciences\\Submit",
+            "Episciences\\User",
+            "Ccsd\\Auth\\Adapter"
+        ]
+    },
+    {
+        "name": "Episciences\\User",
+        "size": 3000,
+        "relations": [
+            "global",
+            "geertw\\IpAnonymizer",
+            "Episciences\\User\\Token",
+            "Episciences\\Submit",
+            "Episciences\\Mail",
             "Ccsd\\Auth\\Adapter",
-            "Monolog\\Formatter"
+            "Psr\\Cache",
+            "Symfony\\Component\\Cache\\Adapter",
+            "Episciences\\User\\Validate",
+            "Episciences\\Api",
+            "Episciences\\Tools"
+        ]
+    },
+    {
+        "name": "Episciences\\View\\Helper",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences",
+            "Ccsd\\Xml",
+            "Episciences\\Paper\\Funding",
+            "Episciences\\Form\\Validate"
+        ]
+    },
+    {
+        "name": "Episciences\\User\\Validate",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\User",
+            "Episciences\\Tools",
+            "Episciences\\Form\\Validate",
+            "Episciences\\Reviewer",
+            "Episciences\\Submit"
+        ]
+    },
+    {
+        "name": "Episciences\\Reviewer",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\User\\Validate",
+            "Episciences\\Submit"
+        ]
+    },
+    {
+        "name": "Episciences\\Next",
+        "size": 3000,
+        "relations": [
+            "Episciences",
+            "Episciences\\Next\\Enqueue",
+            "global",
+            "Episciences\\Messenger\\Dbal",
+            "Episciences\\Next\\Messenger",
+            "Episciences\\Messenger\\Enqueue",
+            "League\\HTMLToMarkdown",
+            "League\\HTMLToMarkdown\\Converter"
+        ]
+    },
+    {
+        "name": "Episciences\\Http",
+        "size": 3000,
+        "relations": [
+            "GuzzleHttp\\Exception",
+            "global",
+            "Psr\\Http\\Message",
+            "Episciences\\Maintenance",
+            "Episciences\\MailingList",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences\\common",
+            "Episciences",
+            "Episciences\\Api",
+            "Symfony\\Component\\Cache\\Adapter",
+            "Episciences\\Paper",
+            "GuzzleHttp",
+            "Ccsd\\Xml"
         ]
     },
     {
         "name": "Episciences\\Repositories",
         "size": 3000,
         "relations": [
-            "Episciences",
             "Ccsd\\Xml",
-            "Episciences\\Paper",
-            "Ccsd\\Auth\\Adapter",
+            "Episciences\\Paper\\Funding",
+            "Episciences\\Maintenance",
+            "Episciences",
+            "Episciences\\Paper\\GraphicalAbstract",
+            "Episciences\\View\\Helper",
+            "Episciences\\Messenger\\Bus",
             "global",
+            "Episciences\\Paper\\Visits",
+            "Ccsd\\Auth\\Adapter",
             "Symfony\\Component\\Intl",
             "Episciences\\Tools",
-            "GuzzleHttp",
-            "geertw\\IpAnonymizer",
-            "Episciences\\Upload",
-            "Episciences\\Trait",
-            "Episciences\\Paper\\Files"
+            "GuzzleHttp"
         ]
     },
     {
-        "name": "Episciences\\Files",
+        "name": "Episciences\\Paper\\Funding",
+        "size": 3000,
+        "relations": [
+            "Episciences",
+            "Episciences\\Submit",
+            "global",
+            "Episciences\\Paper",
+            "Episciences\\Maintenance",
+            "Episciences\\View\\Helper",
+            "geertw\\IpAnonymizer",
+            "Episciences\\Upload",
+            "Episciences\\Security",
+            "Episciences\\User"
+        ]
+    },
+    {
+        "name": "Episciences\\Paper\\GraphicalAbstract",
         "size": 3000,
         "relations": [
             "global",
-            "Ccsd\\Xml",
+            "Episciences\\Form\\Validate",
+            "Symfony\\Component\\Mime",
             "Episciences",
-            "Ccsd\\Auth\\Adapter",
-            "League\\HTMLToMarkdown",
-            "League\\HTMLToMarkdown\\Converter"
+            "Episciences\\Paper\\Visits",
+            "Episciences\\Notify",
+            "Episciences\\common",
+            "Episciences\\Paper"
         ]
     },
     {
@@ -608,7 +998,14 @@
         ]
     },
     {
-        "name": "Psr\\Http\\Message",
+        "name": "Episciences\\User\\Token",
+        "size": 3000,
+        "relations": [
+            "global"
+        ]
+    },
+    {
+        "name": "Psr\\Log",
         "size": 3000,
         "relations": []
     },
@@ -618,7 +1015,7 @@
         "relations": []
     },
     {
-        "name": "Laminas\\Feed\\Writer",
+        "name": "Psr\\Http\\Message",
         "size": 3000,
         "relations": []
     },
@@ -646,6 +1043,177 @@
         "relations": []
     },
     {
+        "name": "Episciences\\Translation",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\View\\Helper",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences"
+        ]
+    },
+    {
+        "name": "Episciences\\Notify",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Monolog",
+            "Episciences\\Log",
+            "coarnotify\\http",
+            "Episciences\\Upload",
+            "Episciences",
+            "Ramsey\\Uuid",
+            "coarnotify\\patterns\\announce_endorsement",
+            "coarnotify\\core\\notify",
+            "Episciences\\Maintenance",
+            "coarnotify\\client",
+            "Psr\\Cache",
+            "Symfony\\Component\\Cache\\Adapter",
+            "GuzzleHttp"
+        ]
+    },
+    {
+        "name": "Episciences\\Paper\\Record",
+        "size": 3000,
+        "relations": [
+            "global"
+        ]
+    },
+    {
+        "name": "Episciences\\Paper\\Import",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Messenger\\Bus",
+            "global",
+            "Episciences",
+            "Episciences\\Http",
+            "Episciences\\Upload",
+            "Episciences\\Altcha",
+            "Episciences\\Solr\\Indexing\\Enqueue",
+            "Episciences\\MailingList",
+            "Episciences\\Maintenance",
+            "Episciences\\Tools",
+            "GuzzleHttp",
+            "Ccsd\\Xml",
+            "Episciences\\Paper"
+        ]
+    },
+    {
+        "name": "Episciences\\Messenger\\Enqueue",
+        "size": 3000,
+        "relations": [
+            "Symfony\\Component\\Messenger",
+            "Doctrine\\DBAL",
+            "Episciences\\Messenger\\Transport",
+            "Episciences\\Messenger\\Bus",
+            "Doctrine\\DBAL\\Schema"
+        ]
+    },
+    {
+        "name": "Symfony\\Component\\Messenger",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Doctrine\\DBAL",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Messenger\\Transport",
+        "size": 3000,
+        "relations": [
+            "Symfony\\Component\\Messenger\\Bridge\\Doctrine\\Transport",
+            "Doctrine\\DBAL",
+            "Symfony\\Component\\Messenger\\Transport\\Serialization"
+        ]
+    },
+    {
+        "name": "Doctrine\\DBAL\\Schema",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Messenger\\Worker",
+        "size": 3000,
+        "relations": [
+            "Symfony\\Component\\EventDispatcher",
+            "Symfony\\Component\\Messenger\\Bridge\\Doctrine\\Transport",
+            "Symfony\\Component\\Messenger\\Retry",
+            "Episciences\\Messenger",
+            "Symfony\\Component\\Messenger\\EventListener"
+        ]
+    },
+    {
+        "name": "Symfony\\Component\\EventDispatcher",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Symfony\\Component\\Messenger\\Bridge\\Doctrine\\Transport",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Symfony\\Component\\Messenger\\Retry",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Messenger",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Psr\\Container"
+        ]
+    },
+    {
+        "name": "Symfony\\Component\\Messenger\\EventListener",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Symfony\\Component\\Messenger\\Transport\\Serialization",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Messenger\\Dbal",
+        "size": 3000,
+        "relations": [
+            "Doctrine\\DBAL",
+            "global"
+        ]
+    },
+    {
+        "name": "Psr\\Container",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Symfony\\Component\\Messenger\\Transport\\Sender",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Symfony\\Component\\Messenger\\Middleware",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Symfony\\Component\\Messenger\\Handler",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Repositories\\HAL",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Paper",
+            "global"
+        ]
+    },
+    {
         "name": "Laravolt\\Avatar",
         "size": 3000,
         "relations": []
@@ -656,12 +1224,22 @@
         "relations": []
     },
     {
-        "name": "Psr\\Log",
+        "name": "Episciences\\Log",
+        "size": 3000,
+        "relations": [
+            "Monolog",
+            "Monolog\\Handler",
+            "Monolog\\Formatter",
+            "global"
+        ]
+    },
+    {
+        "name": "Psr\\Cache",
         "size": 3000,
         "relations": []
     },
     {
-        "name": "Psr\\Cache",
+        "name": "Symfony\\Component\\Cache\\Adapter",
         "size": 3000,
         "relations": []
     },
@@ -672,26 +1250,6 @@
     },
     {
         "name": "Monolog\\Handler",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "Symfony\\Component\\Cache\\Adapter",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "Monolog\\Formatter",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "PHPMailer\\PHPMailer",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "Html2Text",
         "size": 3000,
         "relations": []
     },
@@ -755,51 +1313,17 @@
         "relations": []
     },
     {
-        "name": "Symfony\\Component\\EventDispatcher",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "Solarium\\QueryType\\Update\\Query",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "Solarium\\QueryType\\Update",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "GeoIp2\\Database",
         "size": 3000,
         "relations": []
     },
     {
-        "name": "League\\HTMLToMarkdown\\Converter",
+        "name": "PHPMailer\\PHPMailer",
         "size": 3000,
         "relations": []
     },
     {
-        "name": "Episciences\\Notify",
-        "size": 3000,
-        "relations": [
-            "global",
-            "Monolog",
-            "Monolog\\Handler",
-            "Monolog\\Formatter",
-            "coarnotify\\http",
-            "Episciences\\Upload",
-            "Episciences",
-            "Ramsey\\Uuid",
-            "coarnotify\\patterns\\announce_endorsement",
-            "coarnotify\\core\\notify",
-            "coarnotify\\client",
-            "Symfony\\Component\\Cache\\Adapter",
-            "GuzzleHttp"
-        ]
-    },
-    {
-        "name": "GuzzleHttp\\Exception",
+        "name": "Html2Text",
         "size": 3000,
         "relations": []
     },
@@ -809,18 +1333,161 @@
         "relations": []
     },
     {
+        "name": "Laminas\\Feed\\Writer",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Next\\Enqueue",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Messenger\\Enqueue",
+            "Doctrine\\DBAL\\Schema",
+            "Episciences\\Next\\Messenger\\Message"
+        ]
+    },
+    {
+        "name": "Episciences\\Next\\Messenger\\Message",
+        "size": 3000,
+        "relations": [
+            "global"
+        ]
+    },
+    {
+        "name": "Episciences\\Next\\Messenger",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Messenger\\Transport",
+            "Symfony\\Component\\Messenger\\Retry",
+            "Episciences\\Next\\Messenger\\Handler",
+            "GuzzleHttp"
+        ]
+    },
+    {
+        "name": "Episciences\\Next\\Messenger\\Handler",
+        "size": 3000,
+        "relations": [
+            "GuzzleHttp",
+            "Episciences\\Next\\Messenger",
+            "Episciences\\Next\\Messenger\\Message",
+            "global",
+            "Symfony\\Component\\Messenger\\Exception"
+        ]
+    },
+    {
+        "name": "Symfony\\Component\\Messenger\\Exception",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "League\\HTMLToMarkdown\\Converter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Trait",
+        "size": 3000,
+        "relations": [
+            "Episciences",
+            "Episciences\\Maintenance",
+            "Episciences\\Tools",
+            "Episciences\\Notify",
+            "Episciences\\View\\Helper",
+            "Episciences\\Solr\\Indexing\\Enqueue"
+        ]
+    },
+    {
+        "name": "Episciences\\Solr\\Indexing\\Model",
+        "size": 3000,
+        "relations": [
+            "Ccsd\\Auth\\Adapter",
+            "Solarium\\QueryType\\Update\\Query"
+        ]
+    },
+    {
+        "name": "Solarium\\QueryType\\Update\\Query",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Solr\\Indexing\\Messenger\\Message",
+        "size": 3000,
+        "relations": [
+            "global"
+        ]
+    },
+    {
+        "name": "Episciences\\Solr\\Indexing\\Messenger",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Messenger\\Transport",
+            "Symfony\\Component\\Messenger\\Retry"
+        ]
+    },
+    {
+        "name": "Episciences\\Solr\\Indexing\\Messenger\\Handler",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Solr\\Indexing\\Client",
+            "Episciences\\Solr\\Indexing\\Messenger\\Message",
+            "Episciences\\Solr\\Indexing\\Build",
+            "global",
+            "Symfony\\Component\\Messenger\\Exception",
+            "Solarium\\QueryType\\Update\\Query"
+        ]
+    },
+    {
+        "name": "Episciences\\Solr\\Indexing\\Client",
+        "size": 3000,
+        "relations": [
+            "Solarium",
+            "Episciences"
+        ]
+    },
+    {
+        "name": "Episciences\\Solr\\Indexing\\Build",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\Solr\\Indexing\\Model",
+            "Episciences",
+            "Psr\\Cache",
+            "Episciences\\Upload",
+            "Episciences\\Tools",
+            "Episciences\\Section\\Import",
+            "Episciences\\Maintenance",
+            "Episciences\\MailingList",
+            "Episciences\\Paper",
+            "Ccsd\\Auth\\Adapter",
+            "Ccsd\\Xml"
+        ]
+    },
+    {
+        "name": "GuzzleHttp\\Exception",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "Episciences\\Repositories\\Zenodo",
         "size": 3000,
         "relations": [
             "Episciences\\Repositories",
+            "Episciences\\Paper\\Funding",
+            "Episciences\\Maintenance",
             "Episciences",
             "Ccsd\\Xml",
-            "global",
-            "Episciences\\Paper",
+            "Episciences\\Messenger\\Bus",
+            "Episciences\\Paper\\GraphicalAbstract",
             "Episciences\\Paper\\Visits",
             "GuzzleHttp",
+            "global",
             "Symfony\\Component\\Intl"
         ]
+    },
+    {
+        "name": "Seboettg\\CiteProc",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "Smalot\\PdfParser",
@@ -828,9 +1495,110 @@
         "relations": []
     },
     {
-        "name": "Seboettg\\CiteProc",
+        "name": "Episciences\\Paper\\Export\\Csv",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\MailingList",
+            "Episciences\\Maintenance",
+            "Episciences\\Paper\\Import",
+            "Episciences"
+        ]
+    },
+    {
+        "name": "Episciences\\Section",
+        "size": 3000,
+        "relations": [
+            "global"
+        ]
+    },
+    {
+        "name": "Episciences\\Journal\\Demo",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Journal\\Provisioning",
+            "global",
+            "Episciences\\Paper\\Import",
+            "Episciences\\MailingList"
+        ]
+    },
+    {
+        "name": "Episciences\\Journal\\Provisioning",
+        "size": 3000,
+        "relations": [
+            "Episciences\\Submit",
+            "global",
+            "Symfony\\Component\\Console\\Input",
+            "Symfony\\Component\\Console\\Style",
+            "Episciences\\Tools",
+            "Episciences\\Upload",
+            "Ccsd\\Auth\\Adapter",
+            "Episciences",
+            "Episciences\\Api",
+            "Episciences\\Next"
+        ]
+    },
+    {
+        "name": "Symfony\\Component\\Console\\Input",
         "size": 3000,
         "relations": []
+    },
+    {
+        "name": "Symfony\\Component\\Console\\Style",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Tca\\Contract",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Psr\\Http\\Message"
+        ]
+    },
+    {
+        "name": "Episciences\\Tca\\Manuscript",
+        "size": 3000,
+        "relations": [
+            "global",
+            "Episciences\\Tca\\Contract",
+            "GuzzleHttp",
+            "Psr\\Log",
+            "Episciences\\Http",
+            "Episciences\\Log",
+            "Episciences",
+            "Episciences\\Upload",
+            "GuzzleHttp\\Psr7",
+            "Psr\\Http\\Message",
+            "Symfony\\Component\\Mime",
+            "Episciences\\Paper\\Funding",
+            "Episciences\\Tools"
+        ]
+    },
+    {
+        "name": "GuzzleHttp\\Psr7",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Monolog\\Formatter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "Episciences\\Console",
+        "size": 3000,
+        "relations": [
+            "Monolog\\Handler",
+            "Monolog",
+            "Episciences",
+            "Symfony\\Component\\Cache\\Adapter",
+            "global",
+            "GuzzleHttp",
+            "Psr\\Cache",
+            "Episciences\\Paper\\GraphicalAbstract",
+            "Episciences\\Paper\\Visits"
+        ]
     },
     {
         "name": "coarnotify\\http",
@@ -893,17 +1661,7 @@
         "relations": []
     },
     {
-        "name": "Symfony\\Component\\Console\\Input",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "Symfony\\Component\\Console\\Output",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "Symfony\\Component\\Console\\Style",
         "size": 3000,
         "relations": []
     },
@@ -912,9 +1670,9 @@
         "size": 3000,
         "relations": [
             "Ccsd\\Xml",
-            "Monolog",
+            "Episciences\\Log",
             "Monolog\\Handler",
-            "Monolog\\Formatter",
+            "Monolog",
             "Episciences\\Tools",
             "Symfony\\Component\\Console\\Command",
             "Symfony\\Component\\Console\\Input",
@@ -923,26 +1681,105 @@
             "GuzzleHttp",
             "global",
             "Episciences\\Paper",
+            "Episciences\\Console",
             "Episciences\\Api",
             "Episciences\\Upload",
-            "Episciences\\Paper\\Visits",
+            "Episciences\\Form\\Validate",
+            "Episciences\\Paper\\Spdx",
             "Symfony\\Component\\Cache\\Adapter",
+            "Episciences\\Paper\\Import",
             "Episciences",
+            "Episciences\\Notify",
+            "Episciences\\Solr\\Indexing\\Enqueue",
+            "Episciences\\Translation",
             "League\\HTMLToMarkdown",
-            "Episciences\\Trait",
+            "Episciences\\Submit",
             "Ccsd\\Auth\\Adapter",
             "Ramsey\\Uuid",
+            "Psr\\Log",
+            "Episciences\\Mail",
+            "Episciences\\Messenger\\Bus",
+            "Episciences\\Paper\\GraphicalAbstract",
+            "Episciences\\Altcha",
+            "Episciences\\User",
+            "Episciences\\User\\Validate",
+            "Episciences\\Reviewer",
+            "Episciences\\View\\Helper",
+            "Episciences\\Maintenance",
+            "Episciences\\Repositories",
+            "Episciences\\Solr\\Indexing\\Client",
+            "Episciences\\Solr\\Indexing\\Messenger\\Handler",
+            "Episciences\\Solr\\Indexing\\Messenger\\Message",
+            "Episciences\\Journal\\Provisioning",
+            "Episciences\\User\\Token",
+            "scripts\\Command",
             "Faker",
-            "Episciences\\Files",
+            "Monolog\\Formatter",
             "Symfony\\Component\\Yaml",
+            "Episciences\\Paper\\Record",
+            "Episciences\\Paper\\Visits",
             "geertw\\IpAnonymizer",
-            "GeoIp2\\Database"
+            "GeoIp2\\Database",
+            "Episciences\\Journal\\Demo",
+            "Episciences\\Section\\Import"
         ]
     },
     {
         "name": "Symfony\\Component\\Dotenv",
         "size": 3000,
         "relations": []
+    },
+    {
+        "name": "scripts\\Command",
+        "size": 3000,
+        "relations": [
+            "Symfony\\Component\\Console\\Command",
+            "Symfony\\Component\\Console\\Input",
+            "Symfony\\Component\\Console\\Output",
+            "Symfony\\Component\\Console\\Style",
+            "Ccsd\\Auth\\Adapter",
+            "Symfony\\Component\\Console\\Helper",
+            "global",
+            "Episciences\\Paper",
+            "Monolog",
+            "Monolog\\Handler",
+            "Monolog\\Formatter",
+            "Psr\\Log",
+            "Episciences\\Console",
+            "Episciences\\Tools",
+            "Episciences\\Api",
+            "Episciences\\Submit",
+            "Episciences\\Translation",
+            "Episciences\\Log",
+            "Episciences\\Solr\\Indexing\\Build",
+            "Symfony\\Component\\Cache\\Adapter",
+            "scripts",
+            "Episciences",
+            "Episciences\\Paper\\Visits",
+            "Episciences\\MailingList",
+            "Episciences\\Http",
+            "Episciences\\Maintenance",
+            "Ramsey\\Uuid",
+            "Solarium",
+            "Solarium\\Core\\Client\\Adapter",
+            "Symfony\\Component\\EventDispatcher",
+            "Psr\\Http\\Message",
+            "GuzzleHttp\\Psr7",
+            "Episciences\\Tca\\Contract",
+            "Episciences\\Tca\\Manuscript",
+            "Ccsd\\Xml",
+            "Episciences\\Messenger\\Dbal",
+            "Episciences\\Messenger\\Transport",
+            "Symfony\\Component\\Messenger\\Bridge\\Doctrine\\Transport",
+            "Episciences\\Messenger\\Enqueue",
+            "Doctrine\\DBAL",
+            "Doctrine\\DBAL\\Schema",
+            "Episciences\\Messenger\\Bus",
+            "GuzzleHttp",
+            "Episciences\\Journal\\Provisioning",
+            "Episciences\\Paper\\Import",
+            "Episciences\\Paper\\Export\\Csv"
+        ]
     },
     {
         "name": "Faker",

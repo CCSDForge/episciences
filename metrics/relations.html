@@ -49,7 +49,7 @@
 <div class="page">
     <div class="content content-first">
         <div class="report-details">
-            Created at 2026-11-22 05:30:42        , with PHPMetrics 2.11.0 (<a href="https://twitter.com/Halleck45">Jean-François Lépine</a>).
+            Created at 2026-11-29 06:00:54        , with PHPMetrics 2.11.0 (<a href="https://twitter.com/Halleck45">Jean-François Lépine</a>).
         </div>
 
         
@@ -93,7 +93,7 @@
                             <path d="M0 0h24v24H0z" fill="none">
                             <path d="M20 8h-2.81c-.45-.78-1.07-1.45-1.82-1.96L17 4.41 15.59 3l-2.17 2.17C12.96 5.06 12.49 5 12 5c-.49 0-.96.06-1.41.17L8.41 3 7 4.41l1.62 1.63C7.88 6.55 7.26 7.22 6.81 8H4v2h2.09c-.05.33-.09.66-.09 1v1H4v2h2v1c0 .34.04.67.09 1H4v2h2.81c1.04 1.79 2.97 3 5.19 3s4.15-1.21 5.19-3H20v-2h-2.09c.05-.33.09-.66.09-1v-1h2v-2h-2v-1c0-.34-.04-.67-.09-1H20V8zm-6 8h-4v-2h4v2zm0-4h-4v-2h4v2z">
                         </svg>
-                        Violations (622)
+                        Violations (799)
                     </a>
                 </li>
                                     <li>
@@ -267,6 +267,7 @@
             "\\Zend_View_Helper_Doctype",
             "\\Episciences_Acl",
             "\\Zend_Config_Json",
+            "\\Episciences\\Maintenance\\ReadOnlyMode",
             "\\Episciences_Auth",
             "\\Zend_Config",
             "\\Ccsd_Navigation",
@@ -365,6 +366,16 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Maintenance\\ReadOnlyMode",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\AppRegistry",
+            "\\DateTimeImmutable",
+            "\\DateTimeZone",
+            "\\IntlDateFormatter"
+        ]
+    },
+    {
         "name": "\\Episciences_Auth",
         "size": 3000,
         "relations": []
@@ -409,12 +420,18 @@
         "relations": [
             "\\Zend_Controller_Action",
             "\\Episciences_ReviewsManager",
+            "\\Episciences\\Form\\Validate\\DeadlineUnit",
             "\\Episciences_Website_Navigation_Page_EditorialStaff",
             "\\Episciences_Review"
         ]
     },
     {
         "name": "\\Zend_Controller_Action",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Form\\Validate\\DeadlineUnit",
         "size": 3000,
         "relations": []
     },
@@ -436,8 +453,13 @@
         "size": 3000,
         "relations": [
             "\\Zend_Controller_Action",
-            "\\Episciences_ReviewsManager"
+            "\\Episciences_Tools"
         ]
+    },
+    {
+        "name": "\\Episciences_Tools",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\SectionController",
@@ -445,7 +467,10 @@
         "relations": [
             "\\Zend_Controller_Action",
             "\\Episciences_SectionsManager",
+            "\\Episciences_Csrf_Helper",
             "\\Episciences_Section",
+            "\\Episciences_PapersManager",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
             "\\Episciences_VolumesAndSectionsManager",
             "\\Episciences_Volume"
         ]
@@ -456,7 +481,22 @@
         "relations": []
     },
     {
+        "name": "\\Episciences_Csrf_Helper",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Section",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_PapersManager",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
         "size": 3000,
         "relations": []
     },
@@ -464,7 +504,8 @@
         "name": "\\Episciences_VolumesAndSectionsManager",
         "size": 3000,
         "relations": [
-            "\\Zend_Db_Table_Abstract"
+            "\\Zend_Db_Table_Abstract",
+            "\\Episciences\\Next\\RevalidationService"
         ]
     },
     {
@@ -478,12 +519,27 @@
         "relations": [
             "\\Zend_Controller_Action",
             "\\Episciences_Auth",
+            "\\Episciences\\Security\\AccessLog",
             "\\Episciences\\MailingList\\Manager",
             "\\Episciences_Csrf_Helper",
             "\\Episciences\\MailingList\\MailingList",
             "\\Episciences_Acl",
             "\\Episciences_UsersManager",
             "\\Episciences_User"
+        ]
+    },
+    {
+        "name": "\\Episciences\\Security\\AccessLog",
+        "size": 3000,
+        "relations": [
+            "\\Psr\\Log\\LoggerInterface",
+            "\\Monolog\\Formatter\\JsonFormatter",
+            "\\Episciences\\Log\\LoggerFactory",
+            "\\Zend_Controller_Front",
+            "\\Episciences\\User\\SuLogger",
+            "\\Episciences_Auth",
+            "\\Zend_Controller_Request_Abstract",
+            "\\Episciences\\Security\\ParamRedactor"
         ]
     },
     {
@@ -495,11 +551,6 @@
             "\\OverflowException",
             "\\RuntimeException"
         ]
-    },
-    {
-        "name": "\\Episciences_Csrf_Helper",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\Episciences\\MailingList\\MailingList",
@@ -529,9 +580,12 @@
         "size": 3000,
         "relations": [
             "\\UserDefaultController",
+            "\\Episciences_ReviewsManager",
             "\\Episciences_Auth",
+            "\\Episciences_PapersManager",
             "\\Episciences_Editor",
-            "\\Episciences_PapersManager"
+            "\\Episciences_CopyEditor",
+            "\\Episciences_Reviewer"
         ]
     },
     {
@@ -543,10 +597,16 @@
             "\\Ccsd_User_Models_UserMapper",
             "\\Episciences_Auth",
             "\\Episciences_Editor",
-            "\\Zend_Session",
             "\\Zend_Registry",
+            "\\Episciences\\User\\SuLogger",
+            "\\Episciences\\User\\ImpersonationPolicy",
+            "\\Zend_Session",
+            "\\Episciences\\Maintenance\\ReadOnlyMode",
+            "\\Zend_Controller_Request_Http",
+            "\\Episciences_Csrf_Helper",
             "\\Episciences_Auth_Adapter_LmLDAP_Protocol_Cas",
             "\\Ccsd\\Auth\\AdapterFactory",
+            "\\Episciences\\Security\\AccessLog",
             "\\Ccsd_User_Form_Login",
             "\\Zend_Exception",
             "\\Ccsd_Auth_Adapter_Cas",
@@ -556,13 +616,12 @@
             "\\Ccsd_Form",
             "\\Zend_Form_Element_Hidden",
             "\\Episciences_User_Form_Create",
-            "\\Ccsd_User_Models_UserTokens",
-            "\\Ccsd_User_Models_UserTokensMapper",
-            "\\Episciences_Mail_Send",
+            "\\Episciences\\User\\EmailPolicy",
             "\\Zend_Validate_EmailAddress",
+            "\\Episciences\\User\\AccountMutationPolicy",
             "\\Episciences_User_Form_Edit",
+            "\\Episciences\\User\\ProfileCompletionReturn",
             "\\Zend_Controller_Request_Abstract",
-            "\\Episciences_Csrf_Helper",
             "\\Episciences\\Altcha\\ChallengeHelper",
             "\\Zend_Form",
             "\\Episciences_Form_Decorator_CustomHtmlTag",
@@ -574,22 +633,25 @@
             "\\AltchaOrg\\Altcha\\Algorithm\\Argon2id",
             "\\AltchaOrg\\Altcha\\VerifySolutionOptions",
             "\\Ccsd_User_Form_Accountlostpassword",
-            "\\Episciences_Mail_Template",
-            "\\Episciences_Mail",
             "\\Ccsd_User_Form_AccountEditEmail",
             "\\Ccsd_User_Form_Accountlostlogin",
-            "\\Episciences_Tools",
             "\\Ccsd_User_Form_Accountresetpassword",
+            "\\Episciences\\User\\Token\\AccountToken",
             "\\Ccsd_User_Models_User",
+            "\\Episciences\\User\\Token\\TokenPurpose",
+            "\\Episciences\\User\\Token\\AccountTokenRepository",
+            "\\Episciences\\User\\AccountActivationMailer",
+            "\\Episciences_Mail_Template",
+            "\\Episciences_Mail",
+            "\\Episciences_Tools",
             "\\Ccsd_User_Form_Accountchangepassword",
-            "\\Zend_Json",
             "\\Episciences_User_UserMapper",
+            "\\Zend_Json",
             "\\Episciences_Acl",
             "\\Zend_Form_Element_MultiCheckbox",
             "\\Zend_Form_Element_Button",
             "\\Episciences_UserManager",
             "\\Episciences_View_Helper_GetAvatar",
-            "\\Zend_Controller_Request_Http",
             "\\Episciences_User_Form_ApiResetPassword",
             "\\Zend_Db_Table_Abstract"
         ]
@@ -600,7 +662,17 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_PapersManager",
+        "name": "\\Episciences_CopyEditor",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_User",
+            "\\Episciences_User_AssignmentsManager",
+            "\\Episciences_SectionsManager",
+            "\\Episciences_PapersManager"
+        ]
+    },
+    {
+        "name": "\\Episciences_Reviewer",
         "size": 3000,
         "relations": []
     },
@@ -609,6 +681,7 @@
         "size": 3000,
         "relations": [
             "\\DefaultController",
+            "\\Episciences\\Security\\AccessLog",
             "\\Episciences\\Upload\\SafeFileName",
             "\\Episciences_PapersManager",
             "\\Episciences\\Paper\\Files\\DocumentFilePolicy",
@@ -620,12 +693,14 @@
             "\\RuntimeException",
             "\\Episciences_CommentsManager",
             "\\Episciences_Rating_Report",
+            "\\Episciences_Rating_Report_Access",
             "\\Episciences_Tools",
             "\\Episciences_Csrf_Helper",
             "\\Zend_Json",
             "\\Zend_File_Transfer_Adapter_Http",
             "\\Episciences_Form_Validate_MimeType",
-            "\\Ccsd_Tools"
+            "\\Ccsd_Tools",
+            "\\Episciences\\Files\\UploadedFileToken"
         ]
     },
     {
@@ -635,8 +710,9 @@
             "\\Zend_Controller_Action",
             "\\Episciences_Tools",
             "\\Episciences_Paper",
-            "\\Episciences_PapersManager",
             "\\Episciences_Auth",
+            "\\Episciences\\Security\\AccessLog",
+            "\\Episciences_PapersManager",
             "\\Zend_Registry",
             "\\static",
             "\\Episciences_Submit",
@@ -650,7 +726,8 @@
             "\\GuzzleHttp\\HandlerStack",
             "\\Episciences\\Http\\PublicAddressGuard",
             "\\GuzzleHttp\\Client",
-            "\\Zend_Form"
+            "\\Zend_Form",
+            "\\Episciences\\Upload\\SafeFileName"
         ]
     },
     {
@@ -689,9 +766,13 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_Tools",
+        "name": "\\Episciences_Rating_Report_Access",
         "size": 3000,
-        "relations": []
+        "relations": [
+            "\\Episciences_Paper",
+            "\\Episciences_Rating_Report",
+            "\\Episciences_Review"
+        ]
     },
     {
         "name": "\\Zend_Json",
@@ -706,15 +787,19 @@
     {
         "name": "\\Episciences_Form_Validate_MimeType",
         "size": 3000,
-        "relations": [
-            "\\Zend_Validate_Abstract",
-            "\\Symfony\\Component\\Mime\\FileBinaryMimeTypeGuesser"
-        ]
+        "relations": []
     },
     {
         "name": "\\Ccsd_Tools",
         "size": 3000,
         "relations": []
+    },
+    {
+        "name": "\\Episciences\\Files\\UploadedFileToken",
+        "size": 3000,
+        "relations": [
+            "\\LogicException"
+        ]
     },
     {
         "name": "\\NewsController",
@@ -750,8 +835,15 @@
         "name": "\\IndexController",
         "size": 3000,
         "relations": [
-            "\\Zend_Controller_Action"
+            "\\Zend_Controller_Action",
+            "\\Zend_Layout",
+            "\\Zend_Registry"
         ]
+    },
+    {
+        "name": "\\Zend_Layout",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\VolumeController",
@@ -761,6 +853,7 @@
             "\\Episciences_ReviewsManager",
             "\\Episciences_VolumesManager",
             "\\Episciences_Review",
+            "\\Episciences_Csrf_Helper",
             "\\Episciences_Volume",
             "\\Episciences_Volume_DoiQueue",
             "\\Episciences_Volume_DoiQueueManager",
@@ -768,8 +861,11 @@
             "\\Episciences_VolumesAndSectionsManager",
             "\\Episciences_Auth",
             "\\Zend_File_Transfer_Adapter_Http",
+            "\\Episciences\\Upload\\UploadChecker",
             "\\Zend_Json",
-            "\\Episciences_Tools"
+            "\\Episciences_Tools",
+            "\\Episciences_PapersManager",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing"
         ]
     },
     {
@@ -793,6 +889,11 @@
     },
     {
         "name": "\\Zend_Controller_Request_Http",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Upload\\UploadChecker",
         "size": 3000,
         "relations": []
     },
@@ -919,13 +1020,15 @@
             "\\Episciences_Paper_DoiQueueManager",
             "\\Zend_Registry",
             "\\Episciences_CommentsManager",
+            "\\Episciences\\Paper\\RevisionRequests",
             "\\Episciences_UsersManager",
             "\\Episciences_EditorsManager",
             "\\Zend_Json",
+            "\\review",
+            "\\Episciences\\Mail\\RecipientSuggestions",
             "\\Episciences_Review",
             "\\Episciences_Paper_CitationsManager",
             "\\Episciences_Paper_AuthorEditorCommunicationService",
-            "\\review",
             "\\Episciences_Comment",
             "\\Episciences_Rating_Manager",
             "\\Episciences_Mail_Template",
@@ -934,36 +1037,44 @@
             "\\Episciences_TmpUsersManager",
             "\\Episciences_Reviewer",
             "\\Episciences_View_Helper_Log",
-            "\\Zend_Session_Namespace",
+            "\\Episciences_Csrf_Helper",
+            "\\Episciences\\AppRegistry",
             "\\Episciences_User_Tmp",
             "\\Episciences_User_Invitation",
+            "\\Episciences\\Reviewer\\InvitationToken",
             "\\Episciences_Mail",
             "\\papersManager",
             "\\Episciences_Mail_Send",
             "\\Episciences_Submit",
             "\\Zend_Json_Encoder",
             "\\Episciences_Volume_PapersManager",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
+            "\\Episciences\\Next\\RevalidationService",
             "\\Episciences_Volume_Paper",
-            "\\Ccsd_Search_Solr_Indexer",
             "\\Episciences_Paper_Logger",
             "\\Episciences_User_InvitationsManager",
             "\\Episciences_Rating_Report",
             "\\Episciences_Rating_ReportManager",
             "\\Episciences_Reviewer_AliasManager",
             "\\Episciences_Reviewer_AccountResolver",
-            "\\Episciences_Csrf_Helper",
             "\\Episciences_Paper_Log",
             "\\Episciences_UserManager",
             "\\Zend_Controller_Request_Http",
             "\\Ccsd_Log",
+            "\\Episciences\\Paper\\Spdx\\LicenseCodeManager",
+            "\\Episciences\\Paper\\Spdx\\LicenseManager",
+            "\\Episciences\\Paper\\Spdx\\LicenseSpdxResolver",
+            "\\Episciences_Paper_LicenceManager",
+            "\\Episciences\\Paper\\Spdx\\LicenseCode",
             "\\DateTime",
             "\\Episciences_View_Helper_Date",
             "\\Ccsd_Tools_String",
-            "\\Episciences_Repositories",
-            "\\Episciences_Oai_Client",
+            "\\Episciences\\Paper\\RepositoryVersionsService",
             "\\Episciences_Repositories_Common",
+            "\\Episciences_Repositories",
             "\\Ccsd_User_Models_UserMapper",
-            "\\Episciences_User_Assignment"
+            "\\Episciences_User_Assignment",
+            "\\RuntimeException"
         ]
     },
     {
@@ -979,22 +1090,27 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_CopyEditor",
-        "size": 3000,
-        "relations": [
-            "\\Episciences_User",
-            "\\Episciences_User_AssignmentsManager",
-            "\\Episciences_SectionsManager",
-            "\\Episciences_PapersManager"
-        ]
-    },
-    {
         "name": "\\Episciences_Paper_DoiQueueManager",
         "size": 3000,
         "relations": []
     },
     {
+        "name": "\\Episciences\\Paper\\RevisionRequests",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_EditorsManager",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\review",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Mail\\RecipientSuggestions",
         "size": 3000,
         "relations": []
     },
@@ -1005,11 +1121,6 @@
     },
     {
         "name": "\\Episciences_Paper_AuthorEditorCommunicationService",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\review",
         "size": 3000,
         "relations": []
     },
@@ -1028,6 +1139,7 @@
             "\\Zend_Registry",
             "\\Episciences_Auth",
             "\\Episciences_Tools",
+            "\\Episciences_Form_Validate_MimeType",
             "\\Episciences_Paper",
             "\\Episciences_Rating_Grid"
         ]
@@ -1053,17 +1165,7 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_Reviewer",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "\\Episciences_View_Helper_Log",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Zend_Session_Namespace",
         "size": 3000,
         "relations": []
     },
@@ -1078,6 +1180,11 @@
     },
     {
         "name": "\\Episciences_User_Invitation",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Reviewer\\InvitationToken",
         "size": 3000,
         "relations": []
     },
@@ -1107,17 +1214,17 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Next\\RevalidationService",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Volume_Paper",
         "size": 3000,
         "relations": [
             "\\Zend_Db_Table_Abstract",
             "\\Zend_Exception"
         ]
-    },
-    {
-        "name": "\\Ccsd_Search_Solr_Indexer",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\Episciences_Paper_Logger",
@@ -1151,12 +1258,14 @@
         "relations": [
             "\\Ccsd_User_Models_UserMapper",
             "\\Episciences_Reviewer",
+            "\\RuntimeException",
+            "\\Episciences\\User\\EmailPolicy",
+            "\\Episciences\\User\\EmailAlreadyInUseException",
             "\\Episciences_User_Assignment",
             "\\Episciences_TmpUsersManager",
-            "\\Ccsd_User_Models_UserTokens",
-            "\\Ccsd_User_Models_UserTokensMapper",
+            "\\Episciences\\User\\Token\\AccountTokenRepository",
             "\\Episciences_Mail_Template",
-            "\\Zend_Controller_Front",
+            "\\Zend_Controller_Action_HelperBroker",
             "\\Episciences_Mail",
             "\\Ccsd_Tools"
         ]
@@ -1180,6 +1289,31 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Paper\\Spdx\\LicenseCodeManager",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Spdx\\LicenseManager",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Spdx\\LicenseSpdxResolver",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Paper_LicenceManager",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Spdx\\LicenseCode",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\DateTime",
         "size": 3000,
         "relations": []
@@ -1195,20 +1329,24 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_Repositories",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Episciences_Oai_Client",
+        "name": "\\Episciences\\Paper\\RepositoryVersionsService",
         "size": 3000,
         "relations": [
-            "\\Ccsd_Oai_Client",
-            "\\Episciences\\AppRegistry"
+            "\\Episciences_Oai_Client",
+            "\\Episciences_Submit",
+            "\\Episciences_Paper",
+            "\\Episciences_Repositories",
+            "\\DOMDocument",
+            "\\DOMXPath"
         ]
     },
     {
         "name": "\\Episciences_Repositories_Common",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Repositories",
         "size": 3000,
         "relations": []
     },
@@ -1226,7 +1364,8 @@
         "name": "\\ErrorController",
         "size": 3000,
         "relations": [
-            "\\ErrorDefaultController"
+            "\\ErrorDefaultController",
+            "\\Zend_Layout"
         ]
     },
     {
@@ -1234,10 +1373,12 @@
         "size": 3000,
         "relations": [
             "\\Zend_Controller_Action",
+            "\\Episciences\\Security\\ParamRedactor",
             "\\Zend_Json",
             "\\Episciences_Tools",
             "\\Zend_Registry",
-            "\\Zend_Db_Table"
+            "\\Zend_Db_Table",
+            "\\Episciences\\Maintenance\\ReadOnlyMode"
         ]
     },
     {
@@ -1306,17 +1447,28 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstractRepository",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Submit\\SubmittedRecord",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Repositories_Common",
+            "\\Episciences_Repositories",
+            "\\Zend_Session_Namespace",
+            "\\Episciences\\AppRegistry",
+            "\\Episciences_Submit"
+        ]
+    },
+    {
         "name": "\\Episciences_Paper_DatasetsManager",
         "size": 3000,
         "relations": []
     },
     {
         "name": "\\Episciences_Paper_FilesManager",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Episciences_Paper_LicenceManager",
         "size": 3000,
         "relations": []
     },
@@ -1390,7 +1542,8 @@
         "name": "\\PartialDefaultController",
         "size": 3000,
         "relations": [
-            "\\Zend_Controller_Action"
+            "\\Zend_Controller_Action",
+            "\\Zend_Controller_Request_Abstract"
         ]
     },
     {
@@ -1398,23 +1551,76 @@
         "size": 3000,
         "relations": [
             "\\PaperDefaultController",
-            "\\Episciences_User_InvitationsManager",
-            "\\Episciences_User_AssignmentsManager",
             "\\Episciences_Auth",
             "\\Episciences_TmpUsersManager",
+            "\\Episciences_Csrf_Helper",
             "\\Episciences_PapersManager",
             "\\Episciences_CommentsManager",
-            "\\Episciences_Paper",
+            "\\Episciences_User_InvitationsManager",
+            "\\Episciences_User_AssignmentsManager",
+            "\\Episciences\\Security\\AccessLog",
             "\\Episciences_User_Invitation",
             "\\Episciences_User_Assignment",
+            "\\Zend_Controller_Request_Http",
+            "\\Zend_Db_Table_Abstract",
+            "\\Zend_Db_Expr",
+            "\\Episciences\\Reviewer\\InvitationToken",
+            "\\Episciences_Paper",
+            "\\Zend_Form",
+            "\\Episciences\\Reviewer\\InvitedAccountState",
+            "\\Ccsd_User_Models_UserMapper",
+            "\\Episciences\\User\\EmailPolicy",
+            "\\Episciences\\User\\ActivationLinkOutcome",
+            "\\Episciences\\User\\Token\\AccountTokenRepository",
+            "\\Episciences_User",
+            "\\Episciences\\User\\AccountActivationMailer",
             "\\Episciences_User_InvitationAnswer",
             "\\Episciences_User_Tmp",
-            "\\Episciences_User",
             "\\Episciences_UsersManager",
             "\\Episciences_Reviewer",
-            "\\Zend_Controller_Request_Http",
+            "\\RuntimeException",
             "\\Episciences_ReviewersManager",
             "\\Zend_Session_Namespace"
+        ]
+    },
+    {
+        "name": "\\Zend_Db_Expr",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Zend_Form",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Reviewer\\InvitedAccountState",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\EmailPolicy",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\ActivationLinkOutcome",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\Token\\AccountTokenRepository",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\AccountActivationMailer",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\User\\Token\\AccountTokenRepository",
+            "\\Episciences_User",
+            "\\Episciences\\User\\Token\\TokenPurpose",
+            "\\Episciences_Mail_Send"
         ]
     },
     {
@@ -1426,6 +1632,11 @@
         ]
     },
     {
+        "name": "\\Zend_Session_Namespace",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\StatsController",
         "size": 3000,
         "relations": [
@@ -1433,12 +1644,29 @@
             "\\Zend_Registry",
             "\\Episciences_Tools",
             "\\Episciences_Repositories",
+            "\\Zend_Session_Namespace",
+            "\\Episciences_Auth",
+            "\\Zend_Db_Table_Abstract",
+            "\\Episciences_Paper",
+            "\\Zend_Db_Expr",
+            "\\Episciences_PapersManager",
+            "\\Episciences\\Api\\DelegatedTokenClient",
+            "\\Psr\\Log\\NullLogger",
+            "\\GuzzleHttp\\Client",
             "\\Psr\\Http\\Message\\StreamInterface",
-            "\\GuzzleHttp\\Client"
+            "\\Throwable"
         ]
     },
     {
-        "name": "\\Psr\\Http\\Message\\StreamInterface",
+        "name": "\\Episciences\\Api\\DelegatedTokenClient",
+        "size": 3000,
+        "relations": [
+            "\\GuzzleHttp\\Client",
+            "\\Psr\\Log\\LoggerInterface"
+        ]
+    },
+    {
+        "name": "\\Psr\\Log\\NullLogger",
         "size": 3000,
         "relations": []
     },
@@ -1448,10 +1676,87 @@
         "relations": []
     },
     {
+        "name": "\\Psr\\Http\\Message\\StreamInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Throwable",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\BrowseController",
         "size": 3000,
         "relations": [
-            "\\Zend_Controller_Action"
+            "\\Zend_Controller_Action",
+            "\\Headers",
+            "\\Zend_Config_Json",
+            "\\Zend_Registry",
+            "\\Episciences_Search_Solr_Search",
+            "\\Ccsd_Search_Solr",
+            "\\Ccsd_Search_Solr_Search",
+            "\\Episciences_Settings",
+            "\\Episciences_ReviewsManager",
+            "\\Episciences_Website_Navigation_Page_BrowseByVolume",
+            "\\Episciences_Volume",
+            "\\Episciences_VolumesManager",
+            "\\Episciences_Website_Navigation_Page_BrowseSpecialIssues",
+            "\\Episciences_Website_Navigation_Page_BrowseRegularIssues",
+            "\\Episciences_Website_Navigation_Page_BrowseLatest",
+            "\\Episciences_Website_Navigation_Page_AcceptedPapersList",
+            "\\Episciences_PapersManager",
+            "\\Episciences_Paper",
+            "\\Episciences_Auth"
+        ]
+    },
+    {
+        "name": "\\Headers",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Search_Solr_Search",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Website_Navigation_Page_BrowseByVolume",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Website_Navigation_Page",
+            "\\Episciences_Website_Navigation_NavigationManager"
+        ]
+    },
+    {
+        "name": "\\Episciences_Website_Navigation_Page_BrowseSpecialIssues",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Website_Navigation_Page_BrowseVolumes"
+        ]
+    },
+    {
+        "name": "\\Episciences_Website_Navigation_Page_BrowseRegularIssues",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Website_Navigation_Page_BrowseVolumes"
+        ]
+    },
+    {
+        "name": "\\Episciences_Website_Navigation_Page_BrowseLatest",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Website_Navigation_Page",
+            "\\Episciences_Tools",
+            "\\Episciences_Website_Navigation_NavigationManager"
+        ]
+    },
+    {
+        "name": "\\Episciences_Website_Navigation_Page_AcceptedPapersList",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Website_Navigation_Page",
+            "\\Episciences_Website_Navigation_NavigationManager"
         ]
     },
     {
@@ -1459,16 +1764,8 @@
         "size": 3000,
         "relations": [
             "\\Zend_Controller_Action",
-            "\\Episciences_Website_Navigation_Page_Rss",
-            "\\Episciences_Rss"
-        ]
-    },
-    {
-        "name": "\\Episciences_Website_Navigation_Page_Rss",
-        "size": 3000,
-        "relations": [
-            "\\Episciences_Website_Navigation_Page",
-            "\\Episciences_Website_Navigation_NavigationManager"
+            "\\Episciences_Rss",
+            "\\Episciences_Website_Navigation_Page_Rss"
         ]
     },
     {
@@ -1482,6 +1779,14 @@
         ]
     },
     {
+        "name": "\\Episciences_Website_Navigation_Page_Rss",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Website_Navigation_Page",
+            "\\Episciences_Website_Navigation_NavigationManager"
+        ]
+    },
+    {
         "name": "\\GridController",
         "size": 3000,
         "relations": [
@@ -1490,6 +1795,7 @@
             "\\Zend_Registry",
             "\\Episciences_Rating_Report",
             "\\Episciences_Rating_Manager",
+            "\\Episciences_Csrf_Helper",
             "\\Episciences_Rating_Grid",
             "\\Episciences_Rating_Criterion",
             "\\Ccsd_Tools"
@@ -1545,23 +1851,17 @@
             "\\Episciences_User",
             "\\Episciences_CommentsManager",
             "\\Episciences\\AppRegistry",
-            "\\Episciences_Paper"
+            "\\Episciences_Paper",
+            "\\Episciences\\Security\\AccessLog",
+            "\\Episciences\\Upload\\SafeFileName"
         ]
     },
     {
         "name": "\\FeedController",
         "size": 3000,
         "relations": [
-            "\\Zend_Controller_Action",
-            "\\Zend_Registry",
-            "\\Laminas\\Feed\\Writer\\Feed",
-            "\\GuzzleHttp\\Client"
+            "\\Zend_Controller_Action"
         ]
-    },
-    {
-        "name": "\\Laminas\\Feed\\Writer\\Feed",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\SubmitController",
@@ -1576,9 +1876,10 @@
             "\\Episciences_Auth",
             "\\Episciences_PapersManager",
             "\\Zend_Form",
-            "\\Episciences_Paper",
+            "\\Episciences_Csrf_Helper",
+            "\\Episciences\\Submit\\SubmittedRecord",
+            "\\Episciences\\AppRegistry",
             "\\Zend_Json",
-            "\\Episciences_Repositories_Common",
             "\\Ccsd_Tools",
             "\\Episciences_ReviewsManager",
             "\\Zend_Db_Table_Abstract",
@@ -1592,28 +1893,45 @@
         "relations": []
     },
     {
-        "name": "\\Zend_Form",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "\\AdministrategraphabstractController",
         "size": 3000,
         "relations": [
             "\\Zend_Controller_Action",
+            "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstractRepository",
+            "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstractValidator",
+            "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstract",
+            "\\Episciences\\AppRegistry",
             "\\Episciences_Csrf_Helper",
+            "\\Episciences_PapersManager",
+            "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstractPolicy",
+            "\\Zend_Controller_Request_Http",
             "\\Zend_File_Transfer_Adapter_Http",
-            "\\Zend_Db_Table_Abstract",
-            "\\RuntimeException",
-            "\\finfo",
-            "\\Episciences_Auth",
-            "\\Episciences_PapersManager"
+            "\\RuntimeException"
         ]
     },
     {
-        "name": "\\finfo",
+        "name": "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstractValidator",
+        "size": 3000,
+        "relations": [
+            "\\Zend_Validate_File_Size",
+            "\\Zend_Validate_File_Extension",
+            "\\Episciences_Form_Validate_MimeType",
+            "\\Symfony\\Component\\Mime\\FileBinaryMimeTypeGuesser",
+            "\\Symfony\\Component\\Mime\\MimeTypes"
+        ]
+    },
+    {
+        "name": "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstract",
         "size": 3000,
         "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstractPolicy",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Paper",
+            "\\Episciences_Auth"
+        ]
     },
     {
         "name": "\\WebsiteController",
@@ -1630,13 +1948,20 @@
             "\\Zend_Session_Namespace",
             "\\Episciences_Translation_Plugin",
             "\\Ccsd_Website_Common",
+            "\\Episciences_Csrf_Helper",
             "\\Zend_Registry",
             "\\Episciences_Website_Style",
             "\\Episciences_Website_Header",
             "\\RuntimeException",
+            "\\Episciences\\Upload\\UploadChecker",
+            "\\Episciences\\Upload\\PublicFileStore",
             "\\Ccsd_File",
-            "\\Episciences_Website_Navigation",
             "\\Episciences_Auth",
+            "\\Episciences\\Security\\AccessLog",
+            "\\Episciences_Website_Navigation",
+            "\\Episciences_Website_Navigation_Page_File",
+            "\\Episciences_Website_Navigation_Page_Predefined",
+            "\\Episciences_Page_Manager",
             "\\Episciences_News",
             "\\Episciences_JournalNews"
         ]
@@ -1649,9 +1974,10 @@
             "\\Episciences_Auth",
             "\\Zend_Registry",
             "\\Episciences_Mail_TemplatesManager",
+            "\\Episciences_Csrf_Helper",
+            "\\Episciences\\Security\\AccessLog",
             "\\Episciences_Mail_Template",
             "\\Episciences_Tools",
-            "\\Zend_Exception",
             "\\Ccsd_Tools",
             "\\Episciences_ReviewsManager",
             "\\Episciences_Mail",
@@ -1659,24 +1985,21 @@
             "\\Episciences_User",
             "\\Episciences_User_Tmp",
             "\\Zend_Json",
-            "\\Zend_Validate_EmailAddress",
+            "\\Episciences_Review",
+            "\\Episciences\\Mail\\RecipientSuggestions",
             "\\Episciences_PapersManager",
             "\\Ccsd_Log",
+            "\\Zend_Validate_EmailAddress",
             "\\Episciences_UsersManager",
             "\\Episciences_Mail_RemindersManager",
             "\\Episciences_Mail_Reminder",
-            "\\review",
-            "\\Episciences_Review",
-            "\\Episciences_Editor"
+            "\\Zend_Controller_Request_Http",
+            "\\Episciences_Editor",
+            "\\Zend_Db_Table_Abstract"
         ]
     },
     {
         "name": "\\Episciences_Mail_TemplatesManager",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Zend_Exception",
         "size": 3000,
         "relations": []
     },
@@ -1721,6 +2044,7 @@
             "\\Zend_Registry",
             "\\Episciences_Website_Navigation_Page_Custom",
             "\\Episciences_Auth",
+            "\\Episciences_Csrf_Helper",
             "\\Episciences_Website_Navigation",
             "\\Episciences_Tools",
             "\\Episciences_Page",
@@ -1733,12 +2057,11 @@
         "name": "\\ExportController",
         "size": 3000,
         "relations": [
-            "\\Zend_Controller_Action",
+            "\\DefaultController",
             "\\Episciences\\Paper\\Export",
+            "\\Episciences_Paper",
             "\\Episciences_PapersManager",
             "\\Zend_Controller_Request_Http",
-            "\\Episciences_Paper",
-            "\\Episciences_Auth",
             "\\DOMDocument"
         ]
     },
@@ -1769,8 +2092,12 @@
         "size": 3000,
         "relations": [
             "\\Episciences_Website_Navigation_Page",
+            "\\Zend_Registry",
+            "\\Episciences_Website_Navigation_Page_Predefined",
             "\\RuntimeException",
-            "\\Ccsd_Form"
+            "\\Ccsd_Form",
+            "\\Episciences_Csrf_Helper",
+            "\\Episciences_Page_Manager"
         ]
     },
     {
@@ -1780,11 +2107,11 @@
             "\\Ccsd_Website_Navigation",
             "\\Ccsd_Lang_Reader",
             "\\Episciences_Website_Navigation_Page_Index",
+            "\\Episciences_Page_Manager",
             "\\row",
+            "\\Episciences_ReviewsManager",
             "\\Ccsd_Lang_Writer",
             "\\Episciences_Website_Navigation_Page",
-            "\\Episciences_ReviewsManager",
-            "\\Episciences_Page_Manager",
             "\\Episciences_Auth",
             "\\Episciences_Page",
             "\\RuntimeException",
@@ -1800,15 +2127,6 @@
         "name": "\\Episciences_Page_Manager",
         "size": 3000,
         "relations": []
-    },
-    {
-        "name": "\\Episciences_Website_Navigation_Page_BrowseLatest",
-        "size": 3000,
-        "relations": [
-            "\\Episciences_Website_Navigation_Page",
-            "\\Episciences_Tools",
-            "\\Episciences_Website_Navigation_NavigationManager"
-        ]
     },
     {
         "name": "\\Episciences_News",
@@ -1833,20 +2151,29 @@
     {
         "name": "\\Episciences\\Http\\PublicAddressGuard",
         "size": 3000,
-        "relations": [
-            "\\Closure",
-            "\\Psr\\Http\\Message\\UriInterface",
-            "\\Episciences\\Http\\RefusedAddressException"
-        ]
+        "relations": []
+    },
+    {
+        "name": "\\Zend_Controller_Request_Abstract",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\SuLogger",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\ImpersonationPolicy",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Episciences_Auth_Adapter_LmLDAP_Protocol_Cas",
         "size": 3000,
         "relations": [
             "\\Ccsd_Auth_Adapter_CasAbstract",
-            "\\Monolog\\Logger",
-            "\\Monolog\\Handler\\RotatingFileHandler",
-            "\\Monolog\\Formatter\\LineFormatter",
+            "\\Episciences\\Log\\LoggerFactory",
             "\\phpCAS"
         ]
     },
@@ -1868,13 +2195,16 @@
         ]
     },
     {
+        "name": "\\Zend_Exception",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Ccsd_Auth_Adapter_Cas",
         "size": 3000,
         "relations": [
             "\\Ccsd_Auth_Adapter_CasAbstract",
-            "\\Monolog\\Logger",
-            "\\Monolog\\Handler\\RotatingFileHandler",
-            "\\Monolog\\Formatter\\LineFormatter",
+            "\\Episciences\\Log\\LoggerFactory",
             "\\phpCAS"
         ]
     },
@@ -1906,20 +2236,9 @@
         ]
     },
     {
-        "name": "\\Ccsd_User_Models_UserTokens",
+        "name": "\\Episciences\\User\\AccountMutationPolicy",
         "size": 3000,
-        "relations": [
-            "\\InvalidArgumentException"
-        ]
-    },
-    {
-        "name": "\\Ccsd_User_Models_UserTokensMapper",
-        "size": 3000,
-        "relations": [
-            "\\Ccsd_User_Models_UserTokens",
-            "\\dbTable",
-            "\\RuntimeException"
-        ]
+        "relations": []
     },
     {
         "name": "\\Episciences_User_Form_Edit",
@@ -1929,9 +2248,12 @@
         ]
     },
     {
-        "name": "\\Zend_Controller_Request_Abstract",
+        "name": "\\Episciences\\User\\ProfileCompletionReturn",
         "size": 3000,
-        "relations": []
+        "relations": [
+            "\\Zend_Controller_Request_Abstract",
+            "\\Zend_Session_Namespace"
+        ]
     },
     {
         "name": "\\Episciences\\Altcha\\ChallengeHelper",
@@ -2001,9 +2323,8 @@
         "relations": [
             "\\Ccsd_Form",
             "\\Zend_Config_Ini",
-            "\\Ccsd_Db_Adapter_Cas",
-            "\\Zend_Validate_Db_NoRecordExists",
-            "\\Zend_Registry"
+            "\\Zend_Registry",
+            "\\Episciences\\User\\Validate\\EmailAvailability"
         ]
     },
     {
@@ -2020,7 +2341,20 @@
         ]
     },
     {
+        "name": "\\Episciences\\User\\Token\\AccountToken",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\User\\Token\\TokenPurpose",
+            "\\DateTimeImmutable"
+        ]
+    },
+    {
         "name": "\\Ccsd_User_Models_User",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\Token\\TokenPurpose",
         "size": 3000,
         "relations": []
     },
@@ -2071,16 +2405,7 @@
     {
         "name": "\\Episciences_Translation_Plugin",
         "size": 3000,
-        "relations": [
-            "\\Zend_Controller_Plugin_Abstract",
-            "\\Zend_Controller_Request_Abstract",
-            "\\Episciences_View_Helper_Log",
-            "\\Zend_Registry",
-            "\\Zend_Locale",
-            "\\Ccsd_Website_Common",
-            "\\Zend_Session_Namespace",
-            "\\Zend_Translate"
-        ]
+        "relations": []
     },
     {
         "name": "\\Ccsd_Website_Common",
@@ -2103,7 +2428,27 @@
         ]
     },
     {
+        "name": "\\Episciences\\Upload\\PublicFileStore",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Ccsd_File",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Website_Navigation_Page_File",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Website_Navigation_Page",
+            "\\Episciences\\Upload\\UploadChecker",
+            "\\Episciences\\Upload\\PublicFileStore",
+            "\\Ccsd_Tools"
+        ]
+    },
+    {
+        "name": "\\Episciences_Website_Navigation_Page_Predefined",
         "size": 3000,
         "relations": []
     },
@@ -2113,10 +2458,16 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Security\\ParamRedactor",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\ApiController",
         "size": 3000,
         "relations": [
             "\\Zend_Controller_Action",
+            "\\Episciences\\Security\\AccessLog",
             "\\Episciences_Merge_MergingManager",
             "\\Zend_Json_Encoder",
             "\\Episciences_PapersManager",
@@ -2170,42 +2521,6 @@
         "relations": []
     },
     {
-        "name": "\\HalController",
-        "size": 3000,
-        "relations": [
-            "\\Zend_Controller_Action",
-            "\\Episciences_Repositories",
-            "\\Episciences_PapersManager",
-            "\\Episciences_Review",
-            "\\Episciences_ReviewsManager",
-            "\\Episciences_VolumesManager",
-            "\\Episciences_SectionsManager"
-        ]
-    },
-    {
-        "name": "\\Hal_Search_Solr_Indexer_EpisciencesCore",
-        "size": 3000,
-        "relations": [
-            "\\Ccsd_Search_Solr_Indexer_Core"
-        ]
-    },
-    {
-        "name": "\\Ccsd_Search_Solr_Indexer_Core",
-        "size": 3000,
-        "relations": [
-            "\\Ccsd_Runable",
-            "\\ReflectionClass",
-            "\\static",
-            "\\Ccsd_Log",
-            "\\Zend_Debug"
-        ]
-    },
-    {
-        "name": "\\Episciences_Search_Solr_Search",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "\\Episciences_Search_Settings",
         "size": 3000,
         "relations": []
@@ -2217,11 +2532,6 @@
     },
     {
         "name": "\\Zend_Db_Select",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Zend_Db_Expr",
         "size": 3000,
         "relations": []
     },
@@ -2252,12 +2562,12 @@
         ]
     },
     {
-        "name": "\\Episciences_Mail_LogManager",
+        "name": "\\Zend_View_Helper_Url",
         "size": 3000,
         "relations": []
     },
     {
-        "name": "\\Zend_View_Helper_Url",
+        "name": "\\Episciences_Hal_TeiCacheManager",
         "size": 3000,
         "relations": []
     },
@@ -2275,12 +2585,17 @@
         ]
     },
     {
+        "name": "\\Episciences\\Paper\\Record\\TitleNormalizer",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Zend_Locale",
         "size": 3000,
         "relations": []
     },
     {
-        "name": "\\Episciences_Paper_ProjectsManager",
+        "name": "\\Episciences\\Paper\\Funding\\FundingReferenceFactory",
         "size": 3000,
         "relations": []
     },
@@ -2295,7 +2610,162 @@
         "relations": []
     },
     {
+        "name": "\\Episciences_Paper_ProjectsManager",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences\\Api\\OpenAireApiClient",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Enqueue\\BoundedRetryDispatcher",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\MessageBusInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Enqueue\\EnqueueFailureStoreInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Enqueue\\DispatcherFactory",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Doctrine\\DBAL\\Connection",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Transport\\TransportConfig",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Transport\\TransportFactory",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Bus\\BusFactory",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Enqueue\\AbstractDbalEnqueueFailureStore",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Doctrine\\DBAL\\Schema\\Table",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Doctrine\\DBAL\\Schema\\Schema",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Worker\\WorkerEventDispatcherFactory",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\EventDispatcher\\EventDispatcher",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Bridge\\Doctrine\\Transport\\DoctrineTransport",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Retry\\RetryStrategyInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\ArrayContainer",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\EventListener\\SendFailedMessageForRetryListener",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\EventListener\\SendFailedMessageToFailureTransportListener",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Bridge\\Doctrine\\Transport\\Connection",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Transport\\Serialization\\PhpSerializer",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Messenger\\Dbal\\DbalConnectionFactory",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Doctrine\\DBAL\\DriverManager",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\anonymous@00000000000038500000000000000000",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Psr\\Container\\NotFoundExceptionInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Psr\\Container\\ContainerInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Transport\\Sender\\SendersLocator",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Middleware\\SendMessageMiddleware",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\MessageBus",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Handler\\HandlersLocator",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Middleware\\HandleMessageMiddleware",
         "size": 3000,
         "relations": []
     },
@@ -2307,12 +2777,15 @@
         ]
     },
     {
-        "name": "\\Ccsd_Error",
+        "name": "\\Episciences_Oai_Client",
         "size": 3000,
-        "relations": []
+        "relations": [
+            "\\Ccsd_Oai_Client",
+            "\\Episciences\\AppRegistry"
+        ]
     },
     {
-        "name": "\\DOMXPath",
+        "name": "\\Ccsd_Error",
         "size": 3000,
         "relations": []
     },
@@ -2329,7 +2802,17 @@
         ]
     },
     {
-        "name": "\\Zend_Layout",
+        "name": "\\Episciences\\Repositories\\HAL\\TeiLinkedDataParser",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\Paper\\Relationship",
+            "\\DOMXPath",
+            "\\DOMElement",
+            "\\DOMDocument"
+        ]
+    },
+    {
+        "name": "\\Episciences\\Paper\\PartiallyStoredException",
         "size": 3000,
         "relations": []
     },
@@ -2342,12 +2825,44 @@
         ]
     },
     {
-        "name": "\\Episciences_DoiTools",
+        "name": "\\Episciences_Paper_Citations_Repository",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\Paper\\WriteFailure",
+            "\\Zend_Db_Table_Abstract",
+            "\\Episciences_Paper_Citations"
+        ]
+    },
+    {
+        "name": "\\Episciences_SoftwareHeritageTools",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\Api\\SoftwareHeritageApiClient",
+            "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
+            "\\Monolog\\Logger",
+            "\\Monolog\\Handler\\StreamHandler",
+            "\\GuzzleHttp\\Client"
+        ]
+    },
+    {
+        "name": "\\Episciences_Paper_DatasetMetadata",
         "size": 3000,
         "relations": []
     },
     {
-        "name": "\\Episciences_Paper_DatasetMetadata",
+        "name": "\\Episciences\\Paper\\LinkedDataNotStoredException",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\Paper\\PartiallyStoredException"
+        ]
+    },
+    {
+        "name": "\\UnexpectedValueException",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_DoiTools",
         "size": 3000,
         "relations": []
     },
@@ -2387,6 +2902,7 @@
         "size": 3000,
         "relations": [
             "\\Zend_Db_Table_Abstract",
+            "\\InvalidArgumentException",
             "\\Zend_Db_Expr",
             "\\Episciences_JournalNews",
             "\\Ccsd_Lang_Writer",
@@ -2493,9 +3009,31 @@
         ]
     },
     {
+        "name": "\\Episciences_View_Helper_LicenseFormSelect",
+        "size": 3000,
+        "relations": [
+            "\\Zend_View_Helper_FormSelect",
+            "\\Episciences\\Paper\\Spdx\\LicenseManager"
+        ]
+    },
+    {
+        "name": "\\Zend_View_Helper_FormSelect",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Laravolt\\Avatar\\Avatar",
         "size": 3000,
         "relations": []
+    },
+    {
+        "name": "\\Episciences\\View\\Helper\\PaperTitle",
+        "size": 3000,
+        "relations": [
+            "\\Zend_View_Helper_Abstract",
+            "\\Episciences_Paper",
+            "\\Ccsd_Tools"
+        ]
     },
     {
         "name": "\\Episciences_View_Helper_Tag",
@@ -2540,11 +3078,6 @@
             "\\Zend_View_Helper_FormSelect",
             "\\Episciences_Paper_FilesManager"
         ]
-    },
-    {
-        "name": "\\Zend_View_Helper_FormSelect",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\Episciences_Form_Decorator_BootstrapInputFile",
@@ -2612,6 +3145,11 @@
             "\\Zend_Validate_Abstract",
             "\\Zend_Form_Element"
         ]
+    },
+    {
+        "name": "\\Episciences\\Upload\\MimeTypePolicy",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Symfony\\Component\\Mime\\FileBinaryMimeTypeGuesser",
@@ -2784,12 +3322,32 @@
         "relations": []
     },
     {
-        "name": "\\Episciences\\Api\\BiblioRefApiClient",
+        "name": "\\Episciences\\Api\\ScholexplorerApiClient",
         "size": 3000,
         "relations": []
     },
     {
         "name": "\\Psr\\Cache\\CacheItemPoolInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Log\\LoggerFactory",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Api\\OpenAireTokenProvider",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Api\\BiblioRefApiClient",
         "size": 3000,
         "relations": []
     },
@@ -2810,11 +3368,6 @@
     },
     {
         "name": "\\Monolog\\Handler\\StreamHandler",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
         "size": 3000,
         "relations": []
     },
@@ -2868,14 +3421,7 @@
     {
         "name": "\\Episciences_Auth_Plugin",
         "size": 3000,
-        "relations": [
-            "\\Ccsd_Auth_Plugin",
-            "\\Zend_Controller_Request_Abstract",
-            "\\Episciences_Auth",
-            "\\Episciences_User",
-            "\\Zend_Controller_Action_HelperBroker",
-            "\\Zend_Controller_Front"
-        ]
+        "relations": []
     },
     {
         "name": "\\Ccsd_Auth_Plugin",
@@ -2886,17 +3432,22 @@
         ]
     },
     {
+        "name": "\\Zend_Controller_Dispatcher_Standard",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Cache\\Adapter\\PhpFilesAdapter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Zend_Acl",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Ccsd_Auth_Adapter_CasAbstract",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Monolog\\Handler\\RotatingFileHandler",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Monolog\\Formatter\\LineFormatter",
         "size": 3000,
         "relations": []
     },
@@ -2921,6 +3472,15 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Controller\\Plugin\\ForbiddenResponseLogger",
+        "size": 3000,
+        "relations": [
+            "\\Zend_Controller_Plugin_Abstract",
+            "\\Zend_Controller_Request_Abstract",
+            "\\Episciences\\Security\\AccessLog"
+        ]
+    },
+    {
         "name": "\\Zend_Controller_Plugin_Abstract",
         "size": 3000,
         "relations": []
@@ -2929,6 +3489,17 @@
         "name": "\\Ccsd_Db_Adapter_Cas",
         "size": 3000,
         "relations": []
+    },
+    {
+        "name": "\\Episciences\\Controller\\Plugin\\ReadOnlyGate",
+        "size": 3000,
+        "relations": [
+            "\\Zend_Controller_Plugin_Abstract",
+            "\\Zend_Controller_Request_Abstract",
+            "\\Episciences\\Maintenance\\ReadOnlyMode",
+            "\\Episciences_Auth_Plugin",
+            "\\Zend_Controller_Front"
+        ]
     },
     {
         "name": "\\Episciences_Mail_Sender",
@@ -2958,6 +3529,11 @@
     },
     {
         "name": "\\Html2Text\\Html2Text",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Mail_LogManager",
         "size": 3000,
         "relations": []
     },
@@ -3012,8 +3588,19 @@
             "\\Ccsd_Form",
             "\\Zend_Config_Ini",
             "\\Ccsd_Db_Adapter_Cas",
-            "\\Zend_Validate_Db_NoRecordExists"
+            "\\Zend_Validate_Db_NoRecordExists",
+            "\\Episciences\\User\\Validate\\EmailAvailability"
         ]
+    },
+    {
+        "name": "\\geertw\\IpAnonymizer\\IpAnonymizer",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\UserNotFoundException",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Symfony\\Component\\Cache\\Adapter\\ArrayAdapter",
@@ -3021,11 +3608,24 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_User_Token",
+        "name": "\\Episciences\\User\\Validate\\EmailAvailability",
         "size": 3000,
-        "relations": [
-            "\\InvalidArgumentException"
-        ]
+        "relations": []
+    },
+    {
+        "name": "\\Zend_Validate_Interface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\Token\\LegacyTokenImporter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\User\\EmailAlreadyInUseException",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Episciences\\Tools\\Http\\Exceptions\\FileGetContentsException",
@@ -3048,6 +3648,11 @@
         "relations": []
     },
     {
+        "name": "\\Laminas\\Feed\\Writer\\Feed",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Volume_Metadata",
         "size": 3000,
         "relations": []
@@ -3063,12 +3668,73 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_Translation_Replacer",
+        "name": "\\Episciences\\Translation\\TranslatorFactory",
         "size": 3000,
         "relations": []
     },
     {
         "name": "\\Zend_Translate",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Zend_Translate_Exception",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Translation_Replacer",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Next\\Enqueue\\DbalNextRevalidationFailureStore",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Next\\Enqueue\\NextRevalidationQueuePort",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Next\\Messenger\\Message\\RevalidateTagMessage",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Next\\Messenger\\NextRevalidationTransport",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Retry\\MultiplierRetryStrategy",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Next\\Messenger\\TokenResolver",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Next\\Messenger\\HandlerFactory",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Next\\Messenger\\Handler\\RevalidateTagMessageHandler",
+        "size": 3000,
+        "relations": [
+            "\\GuzzleHttp\\ClientInterface",
+            "\\Episciences\\Next\\Messenger\\TokenResolver",
+            "\\Episciences\\Next\\Messenger\\Message\\RevalidateTagMessage",
+            "\\RuntimeException",
+            "\\Symfony\\Component\\Messenger\\Exception\\UnrecoverableMessageHandlingException"
+        ]
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Exception\\UnrecoverableMessageHandlingException",
         "size": 3000,
         "relations": []
     },
@@ -3089,11 +3755,6 @@
     },
     {
         "name": "\\League\\HTMLToMarkdown\\Converter\\TableConverter",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Episciences\\Upload\\PublicFileStore",
         "size": 3000,
         "relations": []
     },
@@ -3141,7 +3802,7 @@
             "\\Episciences_ReviewsManager",
             "\\Episciences_Notify_Hal",
             "\\Episciences_View_Helper_Log",
-            "\\Ccsd_Search_Solr_Indexer"
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing"
         ]
     },
     {
@@ -3152,8 +3813,8 @@
             "\\Episciences_Paper",
             "\\Monolog\\Logger",
             "\\Episciences\\Notify\\NotificationsRepository",
-            "\\Monolog\\Handler\\RotatingFileHandler",
-            "\\Monolog\\Formatter\\LineFormatter",
+            "\\Episciences\\Log\\LoggerFactory",
+            "\\RuntimeException",
             "\\Ramsey\\Uuid\\Uuid",
             "\\coarnotify\\patterns\\announce_endorsement\\AnnounceEndorsement",
             "\\coarnotify\\core\\notify\\NotifyActor",
@@ -3168,7 +3829,97 @@
         ]
     },
     {
-        "name": "\\Psr\\Log\\NullLogger",
+        "name": "\\Episciences\\Solr\\Indexing\\Model\\SolrDocument",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Solarium\\QueryType\\Update\\Query\\Document",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexQueuePort",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Messenger\\Message\\IndexPaperMessage",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Messenger\\Message\\DeletePaperMessage",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Enqueue\\DbalEnqueueFailureStore",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Messenger\\SolrIndexTransport",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Messenger\\Handler\\DeletePaperMessageHandler",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Client\\SolariumClientFactory",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Messenger\\Handler\\IndexPaperMessageHandler",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Build\\DocumentBuilder",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Solarium\\QueryType\\Update\\Query\\Query",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Build\\DateFieldsBuilder",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Build\\KeywordFieldsBuilder",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Build\\VolumeSectionResolver",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Build\\LocaleFieldsBuilder",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Build\\ExportFieldsBuilder",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Solr\\Indexing\\Build\\AuthorFieldsBuilder",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Solarium\\Client",
         "size": 3000,
         "relations": []
     },
@@ -3208,6 +3959,11 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Http\\UnresolvedHostException",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Closure",
         "size": 3000,
         "relations": []
@@ -3230,6 +3986,11 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\common\\AbstractCommon",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Ccsd_Website_Style",
         "size": 3000,
         "relations": [
@@ -3242,12 +4003,7 @@
     {
         "name": "\\Ccsd_Website_Header",
         "size": 3000,
-        "relations": [
-            "\\Zend_Config_Ini",
-            "\\Zend_Db_Table_Abstract",
-            "\\Ccsd_Form",
-            "\\Ccsd_File"
-        ]
+        "relations": []
     },
     {
         "name": "\\Episciences_Website_Navigation_Page_News",
@@ -3262,14 +4018,6 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_Website_Navigation_Page_BrowseByVolume",
-        "size": 3000,
-        "relations": [
-            "\\Episciences_Website_Navigation_Page",
-            "\\Episciences_Website_Navigation_NavigationManager"
-        ]
-    },
-    {
         "name": "\\Episciences_Website_Navigation_NavigationManager",
         "size": 3000,
         "relations": [
@@ -3282,11 +4030,6 @@
         "relations": [
             "\\Episciences_Website_Navigation_Page_Predefined"
         ]
-    },
-    {
-        "name": "\\Episciences_Website_Navigation_Page_Predefined",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\Episciences_Website_Navigation_Page_IntroductionBoard",
@@ -3310,13 +4053,6 @@
         ]
     },
     {
-        "name": "\\Episciences_Website_Navigation_Page_BrowseSpecialIssues",
-        "size": 3000,
-        "relations": [
-            "\\Episciences_Website_Navigation_Page_BrowseVolumes"
-        ]
-    },
-    {
         "name": "\\Episciences_Website_Navigation_Page_BrowseVolumes",
         "size": 3000,
         "relations": []
@@ -3333,14 +4069,6 @@
         "size": 3000,
         "relations": [
             "\\Episciences_Website_Navigation_Page_Predefined"
-        ]
-    },
-    {
-        "name": "\\Episciences_Website_Navigation_Page_File",
-        "size": 3000,
-        "relations": [
-            "\\Episciences_Website_Navigation_Page",
-            "\\Ccsd_Tools"
         ]
     },
     {
@@ -3383,14 +4111,6 @@
         "size": 3000,
         "relations": [
             "\\Episciences_Website_Navigation_Page_Predefined"
-        ]
-    },
-    {
-        "name": "\\Episciences_Website_Navigation_Page_AcceptedPapersList",
-        "size": 3000,
-        "relations": [
-            "\\Episciences_Website_Navigation_Page",
-            "\\Episciences_Website_Navigation_NavigationManager"
         ]
     },
     {
@@ -3470,13 +4190,6 @@
         ]
     },
     {
-        "name": "\\Episciences_Website_Navigation_Page_BrowseRegularIssues",
-        "size": 3000,
-        "relations": [
-            "\\Episciences_Website_Navigation_Page_BrowseVolumes"
-        ]
-    },
-    {
         "name": "\\Episciences_Website_Navigation_Page_EditorialBoard",
         "size": 3000,
         "relations": [
@@ -3527,7 +4240,6 @@
             "\\ReflectionClass",
             "\\Zend_Loader_PluginLoader",
             "\\class",
-            "\\Episciences_Website_Navigation_Page_Predefined",
             "\\Episciences_Page_Manager"
         ]
     },
@@ -3564,6 +4276,27 @@
         "relations": []
     },
     {
+        "name": "\\Episciences_Repositories_ArXiv_Hooks",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\Repositories\\CommonHooksInterface",
+            "\\Episciences_Tools",
+            "\\DOMDocument",
+            "\\DOMXPath",
+            "\\Ccsd_Tools"
+        ]
+    },
+    {
+        "name": "\\Episciences\\Repositories\\CommonHooksInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\DOMXPath",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Repositories_ArXiv_DataciteFallback",
         "size": 3000,
         "relations": []
@@ -3575,18 +4308,13 @@
             "\\Episciences\\Repositories\\CommonHooksInterface",
             "\\Episciences\\Repositories\\InputSanitizerInterface",
             "\\Episciences\\Repositories\\FilesEnrichmentInterface",
+            "\\Ccsd_Error",
             "\\Episciences_Paper_FilesManager",
             "\\Episciences_Repositories",
             "\\Episciences_Tools",
-            "\\Ccsd_Error",
             "\\Episciences_Repositories_Common",
             "\\Episciences_Paper_AuthorsManager"
         ]
-    },
-    {
-        "name": "\\Episciences\\Repositories\\CommonHooksInterface",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\Episciences\\Repositories\\InputSanitizerInterface",
@@ -3595,6 +4323,31 @@
     },
     {
         "name": "\\Episciences\\Repositories\\FilesEnrichmentInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Repositories_BAOBAB_Hooks",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Repositories\\LinkedDataEnrichmentInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Repositories\\ConceptIdentifierInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\SimpleXMLElement",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences_Paper_Authors_AffiliationHelper",
         "size": 3000,
         "relations": []
     },
@@ -3614,11 +4367,6 @@
         "relations": []
     },
     {
-        "name": "\\SimpleXMLElement",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "\\Episciences_Repositories_ARCHE_Hooks",
         "size": 3000,
         "relations": [
@@ -3628,16 +4376,10 @@
             "\\Episciences_Repositories_Common",
             "\\InvalidArgumentException",
             "\\Episciences\\Tools\\Translations",
-            "\\Episciences_Tools",
             "\\Episciences_Submit",
             "\\GuzzleHttp\\Client",
             "\\Ccsd_Error"
         ]
-    },
-    {
-        "name": "\\Episciences\\Repositories\\LinkedDataEnrichmentInterface",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\Episciences_Repositories_MedRxiv_Hooks",
@@ -3654,14 +4396,32 @@
         ]
     },
     {
+        "name": "\\Episciences_Repositories_HAL_Hooks",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Repositories\\DataSanitizerInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Relationship",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Repositories_Dspace_Hooks",
         "size": 3000,
         "relations": [
             "\\Episciences\\Repositories\\CommonHooksInterface",
             "\\Episciences\\Repositories\\FilesEnrichmentInterface",
             "\\Episciences\\Repositories\\InputSanitizerInterface",
+            "\\Episciences\\Repositories\\ConceptIdentifierInterface",
             "\\Episciences_Repositories_Common",
+            "\\Ccsd_Error",
             "\\Episciences_Paper_FilesManager",
+            "\\GuzzleHttp\\Client",
             "\\Episciences_Repositories",
             "\\SimpleXMLElement",
             "\\Episciences_Tools",
@@ -3678,6 +4438,7 @@
             "\\Episciences\\Repositories\\LinkedDataEnrichmentInterface",
             "\\Episciences\\Repositories\\DataSanitizerInterface",
             "\\Episciences\\Repositories\\Zenodo\\HooksInterface",
+            "\\Episciences\\Repositories\\ConceptIdentifierInterface",
             "\\Episciences_Repositories_Common",
             "\\Episciences_Paper_FilesManager",
             "\\Episciences_Repositories",
@@ -3687,15 +4448,10 @@
             "\\Episciences_Paper_AuthorsManager",
             "\\Episciences_Paper_Authors_AffiliationHelper",
             "\\GuzzleHttp\\Client",
-            "\\Symfony\\Component\\Intl\\Languages",
             "\\SimpleXMLElement",
-            "\\InvalidArgumentException"
+            "\\InvalidArgumentException",
+            "\\Symfony\\Component\\Intl\\Languages"
         ]
-    },
-    {
-        "name": "\\Episciences\\Repositories\\DataSanitizerInterface",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\Episciences\\Repositories\\Zenodo\\HooksInterface",
@@ -3703,7 +4459,17 @@
         "relations": []
     },
     {
-        "name": "\\Episciences_Paper_Authors_AffiliationHelper",
+        "name": "\\Episciences\\Paper\\Funding\\FunderRegistry",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Funding\\FundingReference",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Funding\\HalTeiFundingParser",
         "size": 3000,
         "relations": []
     },
@@ -3719,20 +4485,24 @@
         ]
     },
     {
-        "name": "\\geertw\\IpAnonymizer\\IpAnonymizer",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "\\Episciences_Paper_AccessControlControllerTrait",
         "size": 3000,
         "relations": [
             "\\Episciences_Review",
             "\\Episciences_Paper",
             "\\Episciences_Auth",
+            "\\static",
+            "\\Episciences\\Security\\AccessLog",
             "\\Zend_Session_Namespace",
+            "\\Zend_Session",
+            "\\Episciences\\User\\SuLogger",
             "\\Episciences_User"
         ]
+    },
+    {
+        "name": "\\Episciences\\Paper\\WriteFailure",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Episciences_Paper_Dataset",
@@ -3748,19 +4518,12 @@
         ]
     },
     {
-        "name": "\\Episciences_Hal_TeiCacheManager",
-        "size": 3000,
-        "relations": [
-            "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
-            "\\GuzzleHttp\\Client"
-        ]
-    },
-    {
         "name": "\\Episciences_Paper_Licence",
         "size": 3000,
         "relations": [
-            "\\Episciences_Tools",
-            "\\DateTime"
+            "\\Episciences\\common\\AbstractCommon",
+            "\\DateTime",
+            "\\Episciences_Paper_LicenceManager"
         ]
     },
     {
@@ -3772,14 +4535,6 @@
         "name": "\\Episciences_Paper_MetaDataSource",
         "size": 3000,
         "relations": []
-    },
-    {
-        "name": "\\Episciences_Paper_Citations_Repository",
-        "size": 3000,
-        "relations": [
-            "\\Zend_Db_Table_Abstract",
-            "\\Episciences_Paper_Citations"
-        ]
     },
     {
         "name": "\\Episciences_Paper_Citations_ViewFormatter",
@@ -3795,14 +4550,39 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Paper\\Import\\PaperImporter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Import\\VolumeSectionResolver",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Import\\PublicationDateResolver",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Import\\Result",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Import\\Row",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Import\\ReviewResolver",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Paper_Projects_Repository",
         "size": 3000,
-        "relations": [
-            "\\Psr\\Cache\\CacheItemPoolInterface",
-            "\\Symfony\\Component\\Cache\\Adapter\\ArrayAdapter",
-            "\\Zend_Db_Table_Abstract",
-            "\\Episciences_Paper_Projects"
-        ]
+        "relations": []
     },
     {
         "name": "\\Episciences_Paper_Projects",
@@ -3817,18 +4597,12 @@
         "size": 3000,
         "relations": [
             "\\Episciences_Paper_Projects_Repository",
-            "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
-            "\\Episciences_Paper_Projects_HalApiClient",
+            "\\Episciences_Hal_TeiCacheManager",
+            "\\RuntimeException",
+            "\\Episciences\\Paper\\Funding\\HalTeiFundingParser",
             "\\Episciences_Paper_Projects",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler"
-        ]
-    },
-    {
-        "name": "\\Episciences_Paper_Projects_HalApiClient",
-        "size": 3000,
-        "relations": [
-            "\\GuzzleHttp\\Client"
         ]
     },
     {
@@ -3839,11 +4613,6 @@
             "\\Zend_Registry",
             "\\Zend_Translate"
         ]
-    },
-    {
-        "name": "\\Episciences\\Paper\\Relationship",
-        "size": 3000,
-        "relations": []
     },
     {
         "name": "\\Seboettg\\CiteProc\\StyleSheet",
@@ -3927,25 +4696,32 @@
         "relations": []
     },
     {
+        "name": "\\Zend_Validate_File_Size",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Zend_Validate_File_Extension",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Mime\\MimeTypes",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Paper_Authors_HalTeiParser",
         "size": 3000,
         "relations": [
-            "\\SimpleXMLElement"
+            "\\SimpleXMLElement",
+            "\\Episciences_Paper_AuthorsManager"
         ]
     },
     {
         "name": "\\Episciences_Paper_Authors_EnrichmentService",
         "size": 3000,
-        "relations": [
-            "\\Episciences_Paper_Authors_Repository",
-            "\\Episciences_Hal_TeiCacheManager",
-            "\\Episciences_Paper_Authors_HalTeiParser",
-            "\\Episciences_Paper_Authors",
-            "\\Episciences_Tools",
-            "\\Episciences_Paper_Authors_AffiliationHelper",
-            "\\Monolog\\Logger",
-            "\\Monolog\\Handler\\StreamHandler"
-        ]
+        "relations": []
     },
     {
         "name": "\\Episciences_Paper_Authors_ViewFormatter",
@@ -3953,6 +4729,39 @@
         "relations": [
             "\\Episciences_Paper_Authors_Repository"
         ]
+    },
+    {
+        "name": "\\Episciences\\Paper\\Export\\Csv\\PaperCsvExporter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Export\\Csv\\Filters",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Export\\Csv\\RowBuilder",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\Paper\\Import\\Row",
+            "\\Episciences_Paper"
+        ]
+    },
+    {
+        "name": "\\DOMNode",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Delete\\PaperDeleter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Paper\\Delete\\DeletionOutcome",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Episciences\\Paper\\Visits\\BotDetector",
@@ -3968,6 +4777,51 @@
             "\\Episciences\\AppRegistry",
             "\\Episciences_Paper_MessageSubmissionResult"
         ]
+    },
+    {
+        "name": "\\Episciences\\Paper\\Spdx\\License",
+        "size": 3000,
+        "relations": [
+            "\\Episciences_Tools"
+        ]
+    },
+    {
+        "name": "\\Episciences\\Paper\\Spdx\\LicenseManagerWrapper",
+        "size": 3000,
+        "relations": [
+            "\\Episciences\\Paper\\Spdx\\LicenseProviderInterface",
+            "\\Episciences\\Paper\\Spdx\\LicenseManager"
+        ]
+    },
+    {
+        "name": "\\Episciences\\Paper\\Spdx\\LicenseProviderInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Section\\SectionHasPapersException",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Section\\Import\\Row",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Section\\Import\\Importer",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Volume\\Import\\Row",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Volume\\Import\\Importer",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Episciences\\Classification",
@@ -4005,30 +4859,6 @@
         "relations": []
     },
     {
-        "name": "\\Ccsd_Search_Solr_Indexer_Episciences",
-        "size": 3000,
-        "relations": [
-            "\\Ccsd_Search_Solr_Indexer",
-            "\\Symfony\\Component\\Cache\\Adapter\\ArrayAdapter",
-            "\\Zend_Db_Select",
-            "\\Solarium\\QueryType\\Update\\Query\\Document",
-            "\\Episciences_PapersManager",
-            "\\Episciences\\AppRegistry",
-            "\\Episciences\\Paper\\Export",
-            "\\Ccsd_Tools",
-            "\\Episciences_Review",
-            "\\Episciences_Paper",
-            "\\Episciences_Tools",
-            "\\Ccsd_Tools_String",
-            "\\DateTime",
-            "\\Zend_Locale",
-            "\\Episciences_VolumesManager",
-            "\\Episciences_Volume_PapersManager",
-            "\\Episciences_SectionsManager",
-            "\\papersManager"
-        ]
-    },
-    {
         "name": "\\Episciences\\Classification\\msc2020",
         "size": 3000,
         "relations": [
@@ -4043,6 +4873,88 @@
         ]
     },
     {
+        "name": "\\Episciences\\Journal\\Demo\\DemoCsvRewriter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Demo\\DemoSeeder",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\Report",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\AdminRoleAssigner",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\ReviewRowWriter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\JournalSpec",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\DataDirectoryProvisioner",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Console\\Input\\InputInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\JournalCreator",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\SettingsCloner",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\WebsiteCloner",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\PagesCloner",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\ClonableWebsiteStyle",
+        "size": 3000,
+        "relations": [
+            "\\Ccsd_Website_Style"
+        ]
+    },
+    {
+        "name": "\\Episciences\\Journal\\Provisioning\\ClonableWebsiteHeader",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\IntlDateFormatter",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Import",
         "size": 3000,
         "relations": [
@@ -4054,7 +4966,7 @@
             "\\Episciences_Paper",
             "\\Zend_Db_Table_Abstract",
             "\\Ccsd_Tools",
-            "\\Ccsd_Search_Solr_Indexer",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
             "\\Episciences_Review"
         ]
     },
@@ -4120,17 +5032,6 @@
         ]
     },
     {
-        "name": "\\Episciences_SoftwareHeritageTools",
-        "size": 3000,
-        "relations": [
-            "\\Episciences\\Api\\SoftwareHeritageApiClient",
-            "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
-            "\\Monolog\\Logger",
-            "\\Monolog\\Handler\\StreamHandler",
-            "\\GuzzleHttp\\Client"
-        ]
-    },
-    {
         "name": "\\AltchaOrg\\Altcha\\Altcha",
         "size": 3000,
         "relations": []
@@ -4141,7 +5042,99 @@
         "relations": []
     },
     {
+        "name": "\\Episciences\\Tca\\Contract\\ManuscriptSourceException",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Tca\\Contract\\ManuscriptTemporarilyUnavailableException",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Tca\\Contract\\ManuscriptTooLargeException",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Tca\\Contract\\ManuscriptFile",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Tca\\Manuscript\\UnavailableManuscript",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Tca\\Manuscript\\RepositoryManuscriptSource",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Tca\\Contract\\ManuscriptSourceInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\GuzzleHttp\\Psr7\\Utils",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Tca\\Manuscript\\SizeLimitedStream",
+        "size": 3000,
+        "relations": [
+            "\\Psr\\Http\\Message\\StreamInterface"
+        ]
+    },
+    {
+        "name": "\\GuzzleHttp\\Psr7\\Uri",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\GuzzleHttp\\Psr7\\UriResolver",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\finfo",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Monolog\\Level",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Monolog\\Handler\\RotatingFileHandler",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Monolog\\Formatter\\LineFormatter",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Episciences_Reviewer_ReviewingsManager",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Monolog\\Formatter\\JsonFormatter",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Episciences\\Console\\ProgressAwareStreamHandler",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Monolog\\LogRecord",
         "size": 3000,
         "relations": []
     },
@@ -4280,7 +5273,8 @@
         "size": 3000,
         "relations": [
             "\\Zend_Registry",
-            "\\Zend_Locale"
+            "\\Zend_Locale",
+            "\\Symfony\\Component\\Intl\\Languages"
         ]
     },
     {
@@ -4314,49 +5308,7 @@
         "relations": []
     },
     {
-        "name": "\\Solarium\\Client",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "\\Solarium\\Core\\Client\\Adapter\\Curl",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Symfony\\Component\\EventDispatcher\\EventDispatcher",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Ccsd_Db_Adapter_SolrIndexQueue",
-        "size": 3000,
-        "relations": [
-            "\\Ccsd_Db_Adapter"
-        ]
-    },
-    {
-        "name": "\\Solarium\\QueryType\\Update\\Query\\Query",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Solarium\\QueryType\\Update\\Query\\Document",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Solarium\\QueryType\\Update\\Result",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Ccsd_Runable",
-        "size": 3000,
-        "relations": []
-    },
-    {
-        "name": "\\Zend_Debug",
         "size": 3000,
         "relations": []
     },
@@ -4366,6 +5318,11 @@
         "relations": [
             "\\Ccsd_Runable"
         ]
+    },
+    {
+        "name": "\\Ccsd_Runable",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Ccsd_View_Helper_Target",
@@ -4394,8 +5351,15 @@
         "size": 3000,
         "relations": [
             "\\Zend_View_Helper_Abstract",
-            "\\Zend_Controller_Action_HelperBroker"
+            "\\Zend_Controller_Action_Helper_FlashMessenger",
+            "\\Zend_Controller_Action_HelperBroker",
+            "\\Episciences_HTMLPurifier"
         ]
+    },
+    {
+        "name": "\\Zend_Controller_Action_Helper_FlashMessenger",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\Ccsd_View_Helper_Xslt",
@@ -4545,6 +5509,7 @@
         "relations": [
             "\\Zend_Form_Exception",
             "\\Zend_Form",
+            "\\Ccsd_Locale",
             "\\ReflectionMethod"
         ]
     },
@@ -4671,7 +5636,8 @@
         "size": 3000,
         "relations": [
             "\\Zend_Form_Decorator_HtmlTag",
-            "\\class"
+            "\\class",
+            "\\ReflectionProperty"
         ]
     },
     {
@@ -4842,6 +5808,11 @@
     },
     {
         "name": "\\class",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\ReflectionProperty",
         "size": 3000,
         "relations": []
     },
@@ -5397,6 +6368,11 @@
         "relations": []
     },
     {
+        "name": "\\Zend_Debug",
+        "size": 3000,
+        "relations": []
+    },
+    {
         "name": "\\Ccsd_FileNotFoundException",
         "size": 3000,
         "relations": [
@@ -5495,14 +6471,6 @@
     },
     {
         "name": "\\Ccsd_User_Models_DbTable_UserFtpQuotaTotal",
-        "size": 3000,
-        "relations": [
-            "\\Zend_Db_Table_Abstract",
-            "\\Ccsd_Db_Adapter_Cas"
-        ]
-    },
-    {
-        "name": "\\Ccsd_User_Models_DbTable_UserTokens",
         "size": 3000,
         "relations": [
             "\\Zend_Db_Table_Abstract",
@@ -5677,11 +6645,6 @@
         "relations": []
     },
     {
-        "name": "\\Zend_Acl",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "\\Zend_Acl_Role",
         "size": 3000,
         "relations": []
@@ -5778,19 +6741,62 @@
         "relations": []
     },
     {
-        "name": "\\Symfony\\Component\\Console\\Input\\InputInterface",
-        "size": 3000,
-        "relations": []
-    },
-    {
         "name": "\\Symfony\\Component\\Console\\Output\\OutputInterface",
         "size": 3000,
         "relations": []
     },
     {
-        "name": "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+        "name": "\\SolrIndexProfile",
         "size": 3000,
         "relations": []
+    },
+    {
+        "name": "\\TransportProfileInterface",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\TransportProfileRegistry",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\NextRevalidationProfile",
+        "size": 3000,
+        "relations": [
+            "\\TransportProfileInterface",
+            "\\Episciences\\Messenger\\Transport\\TransportConfig",
+            "\\Episciences\\Next\\Messenger\\NextRevalidationTransport",
+            "\\Symfony\\Component\\Messenger\\Retry\\RetryStrategyInterface",
+            "\\InvalidArgumentException",
+            "\\Episciences\\AppRegistry",
+            "\\Episciences\\Next\\Messenger\\HandlerFactory",
+            "\\Symfony\\Component\\EventDispatcher\\EventDispatcher",
+            "\\Episciences\\Messenger\\Enqueue\\AbstractDbalEnqueueFailureStore",
+            "\\Doctrine\\DBAL\\Connection",
+            "\\Episciences\\Next\\Enqueue\\DbalNextRevalidationFailureStore",
+            "\\Episciences\\Next\\Messenger\\Message\\RevalidateTagMessage"
+        ]
+    },
+    {
+        "name": "\\ParsesMemoryLimit",
+        "size": 3000,
+        "relations": [
+            "\\InvalidArgumentException"
+        ]
+    },
+    {
+        "name": "\\AnonymizeSuLogsCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\User\\SuLogger",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader"
+        ]
     },
     {
         "name": "\\setNumVol",
@@ -5804,28 +6810,6 @@
         "name": "\\JournalScript",
         "size": 3000,
         "relations": []
-    },
-    {
-        "name": "\\UpdatePapers",
-        "size": 3000,
-        "relations": [
-            "\\JournalScript",
-            "\\Episciences_ReviewsManager",
-            "\\Zend_Registry",
-            "\\Episciences_Repositories",
-            "\\Zend_Exception",
-            "\\Episciences_UserManager",
-            "\\Episciences_Submit",
-            "\\Episciences_Paper",
-            "\\Episciences_PapersManager",
-            "\\Episciences_Review",
-            "\\Episciences_Tools",
-            "\\Ccsd_Tools",
-            "\\GuzzleHttp\\Client",
-            "\\DateTime",
-            "\\Episciences_Editor",
-            "\\Ccsd_Search_Solr_Indexer"
-        ]
     },
     {
         "name": "\\CreateBotUserCommand",
@@ -5892,6 +6876,7 @@
             "\\Episciences_Tools",
             "\\Episciences_User_Invitation",
             "\\Episciences_User_InvitationsManager",
+            "\\Episciences\\Reviewer\\InvitationToken",
             "\\Episciences_View_Helper_Date",
             "\\Episciences_Repositories",
             "\\Episciences_Paper_AuthorsManager"
@@ -5934,6 +6919,8 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
+            "\\Episciences\\AppRegistry",
             "\\Zend_Db_Table_Abstract",
             "\\Zend_Paginator",
             "\\Episciences_ReviewsManager",
@@ -5949,7 +6936,7 @@
             "\\Episciences_Paper_MetaDataSourcesManager",
             "\\Zend_Registry",
             "\\Zend_Locale",
-            "\\Zend_Translate"
+            "\\Episciences\\Translation\\TranslatorFactory"
         ]
     },
     {
@@ -6002,10 +6989,12 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
             "\\Zend_Db_Table_Abstract",
             "\\Episciences_OpencitationsTools",
             "\\Episciences_Paper_Citations_EnrichmentService",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
             "\\Zend_Application",
             "\\Zend_Loader_Autoloader",
             "\\Zend_Db",
@@ -6027,6 +7016,45 @@
             "\\Episciences_PapersManager",
             "\\Zend_Db_Expr"
         ]
+    },
+    {
+        "name": "\\CheckDoajJournalsCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Zend_Db_Table_Abstract",
+            "\\GuzzleHttp\\Client",
+            "\\Zend_Db_Expr",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Episciences_Paper_MetaDataSourcesManager",
+            "\\Zend_Registry",
+            "\\Zend_Locale"
+        ]
+    },
+    {
+        "name": "\\DeletePapersCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Paper\\Delete\\PaperDeleter",
+            "\\Episciences_Review",
+            "\\Episciences\\AppRegistry",
+            "\\scripts\\Command\\Bootstrapper",
+            "\\Episciences_ReviewsManager"
+        ]
+    },
+    {
+        "name": "\\scripts\\Command\\Bootstrapper",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\getDoi",
@@ -6090,6 +7118,18 @@
         ]
     },
     {
+        "name": "\\PurgeExpiredUserTokensCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\User\\Token\\AccountTokenRepository",
+            "\\scripts\\Command\\Bootstrapper"
+        ]
+    },
+    {
         "name": "\\ImportVolumesCommand",
         "size": 3000,
         "relations": [
@@ -6101,8 +7141,8 @@
             "\\Monolog\\Handler\\StreamHandler",
             "\\Episciences_ReviewsManager",
             "\\Zend_Registry",
-            "\\Episciences_Volume",
-            "\\RuntimeException",
+            "\\Episciences\\Volume\\Import\\Importer",
+            "\\Episciences\\Volume\\Import\\Row",
             "\\Zend_Application",
             "\\Zend_Loader_Autoloader",
             "\\Zend_Db",
@@ -6132,6 +7172,119 @@
         "relations": []
     },
     {
+        "name": "\\EpisciencesWorkerCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\TransportProfileRegistry",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Log\\LoggerFactory",
+            "\\Zend_Db_Table_Abstract",
+            "\\Episciences\\Messenger\\Dbal\\DbalConnectionFactory",
+            "\\Episciences\\Messenger\\Transport\\TransportFactory",
+            "\\Episciences\\Messenger\\Bus\\BusFactory",
+            "\\Episciences\\Messenger\\Worker\\WorkerEventDispatcherFactory",
+            "\\Symfony\\Component\\Messenger\\EventListener\\StopWorkerOnMessageLimitListener",
+            "\\Symfony\\Component\\Messenger\\EventListener\\StopWorkerOnTimeLimitListener",
+            "\\Symfony\\Component\\Messenger\\EventListener\\StopWorkerOnMemoryLimitListener",
+            "\\Symfony\\Component\\Messenger\\Worker"
+        ]
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\EventListener\\StopWorkerOnMessageLimitListener",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\EventListener\\StopWorkerOnTimeLimitListener",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\EventListener\\StopWorkerOnMemoryLimitListener",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Messenger\\Worker",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\BootstrapsNextEnvironment",
+        "size": 3000,
+        "relations": [
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table"
+        ]
+    },
+    {
+        "name": "\\SolrDeleteCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Solr\\Indexing\\Messenger\\Message\\DeletePaperMessage",
+            "\\Episciences\\Solr\\Indexing\\Client\\SolariumClientFactory",
+            "\\Episciences\\Solr\\Indexing\\Messenger\\Handler\\DeletePaperMessageHandler",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing"
+        ]
+    },
+    {
+        "name": "\\RevalidateNextCacheCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Next\\RevalidationService",
+            "\\Episciences\\Next\\Messenger\\HandlerFactory",
+            "\\Episciences\\Next\\Messenger\\Message\\RevalidateTagMessage"
+        ]
+    },
+    {
+        "name": "\\scripts\\Command\\E2EExternalAccountCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\scripts\\Command\\Bootstrapper",
+            "\\Ccsd_User_Models_UserMapper",
+            "\\Ccsd_User_Models_User"
+        ]
+    },
+    {
+        "name": "\\scripts\\Command\\AbstractCommand",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\Symfony\\Component\\Console\\Helper\\Table",
+        "size": 3000,
+        "relations": []
+    },
+    {
+        "name": "\\scripts\\Command\\E2EExpireInvitationCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\scripts\\Command\\Bootstrapper",
+            "\\Zend_Db_Expr"
+        ]
+    },
+    {
         "name": "\\GetLinkDataCommand",
         "size": 3000,
         "relations": [
@@ -6141,12 +7294,13 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
-            "\\GuzzleHttp\\Client",
-            "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
+            "\\Episciences\\Api\\ScholexplorerApiClient",
             "\\Zend_Db_Table_Abstract",
-            "\\Episciences_Paper_DatasetsMetadataManager",
+            "\\Zend_Db_Adapter_Abstract",
             "\\Episciences_DoiTools",
+            "\\Episciences_Paper_DatasetsMetadataManager",
             "\\Episciences_Paper_DatasetsManager",
             "\\Zend_Application",
             "\\Zend_Loader_Autoloader",
@@ -6155,6 +7309,40 @@
             "\\Episciences_Paper_MetaDataSourcesManager",
             "\\Zend_Registry",
             "\\Zend_Locale"
+        ]
+    },
+    {
+        "name": "\\ResolvesDocIdOptions",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Zend_Db_Table_Abstract"
+        ]
+    },
+    {
+        "name": "\\BootstrapsSolrEnvironment",
+        "size": 3000,
+        "relations": [
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Episciences_Paper_MetaDataSourcesManager",
+            "\\Zend_Registry",
+            "\\Episciences\\Translation\\TranslatorFactory",
+            "\\Zend_Locale",
+            "\\Monolog\\Logger",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Log\\LoggerFactory",
+            "\\Episciences\\Solr\\Indexing\\Build\\DocumentBuilder",
+            "\\Episciences\\Solr\\Indexing\\Build\\ExportFieldsBuilder",
+            "\\Episciences\\Solr\\Indexing\\Build\\AuthorFieldsBuilder",
+            "\\Episciences\\Solr\\Indexing\\Build\\DateFieldsBuilder",
+            "\\Episciences\\Solr\\Indexing\\Build\\LocaleFieldsBuilder",
+            "\\Symfony\\Component\\Cache\\Adapter\\ArrayAdapter",
+            "\\Episciences\\Solr\\Indexing\\Build\\VolumeSectionResolver",
+            "\\Episciences\\Solr\\Indexing\\Build\\KeywordFieldsBuilder"
         ]
     },
     {
@@ -6177,6 +7365,26 @@
         "name": "\\journal",
         "size": 3000,
         "relations": []
+    },
+    {
+        "name": "\\E2ESeedCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Zend_Application",
+            "\\Zend_Locale",
+            "\\Zend_Registry",
+            "\\Ccsd_User_Models_UserMapper",
+            "\\Episciences_User",
+            "\\Zend_Db_Table_Abstract",
+            "\\Episciences_PapersManager",
+            "\\Episciences_VolumesManager",
+            "\\Episciences_GridsManager",
+            "\\Episciences_SectionsManager"
+        ]
     },
     {
         "name": "\\ImportRefPpsCommand",
@@ -6209,11 +7417,11 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
-            "\\GuzzleHttp\\Client",
-            "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
             "\\Episciences\\Api\\OpenAireApiClient",
             "\\Zend_Db_Table_Abstract",
+            "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
             "\\Episciences_Paper_ClassificationsManager",
             "\\Episciences_Paper_Classifications",
             "\\Zend_Application",
@@ -6226,6 +7434,48 @@
         ]
     },
     {
+        "name": "\\ManuscriptProbeCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Psr\\Http\\Message\\StreamInterface",
+            "\\GuzzleHttp\\Psr7\\Utils",
+            "\\RuntimeException",
+            "\\Episciences\\Tca\\Contract\\ManuscriptSourceInterface",
+            "\\Episciences\\Log\\LoggerFactory",
+            "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Tca\\Manuscript\\RepositoryManuscriptSource",
+            "\\scripts\\Command\\Bootstrapper"
+        ]
+    },
+    {
+        "name": "\\EpisciencesQueueCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\TransportProfileRegistry",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Log\\LoggerFactory",
+            "\\Zend_Db_Table_Abstract",
+            "\\Episciences\\Messenger\\Dbal\\DbalConnectionFactory",
+            "\\Episciences\\Messenger\\Transport\\TransportFactory",
+            "\\Symfony\\Component\\Messenger\\Bridge\\Doctrine\\Transport\\DoctrineTransport",
+            "\\Episciences\\Messenger\\Enqueue\\AbstractDbalEnqueueFailureStore",
+            "\\Doctrine\\DBAL\\Connection",
+            "\\Episciences\\Messenger\\Transport\\TransportConfig",
+            "\\Doctrine\\DBAL\\Schema\\Schema",
+            "\\TransportProfileInterface",
+            "\\Monolog\\Logger",
+            "\\Episciences\\Messenger\\Bus\\BusFactory",
+            "\\Throwable"
+        ]
+    },
+    {
         "name": "\\GetZbReviewsCommand",
         "size": 3000,
         "relations": [
@@ -6235,6 +7485,7 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
             "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
             "\\Zend_Db_Table_Abstract",
@@ -6261,6 +7512,31 @@
         ]
     },
     {
+        "name": "\\CreateJournalCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Journal\\Provisioning\\JournalSpec",
+            "\\Episciences\\Journal\\Provisioning\\ReviewRowWriter",
+            "\\Episciences\\Journal\\Provisioning\\SettingsCloner",
+            "\\Episciences\\Journal\\Provisioning\\DataDirectoryProvisioner",
+            "\\Episciences\\Journal\\Provisioning\\WebsiteCloner",
+            "\\Episciences\\Journal\\Provisioning\\PagesCloner",
+            "\\Episciences\\Journal\\Provisioning\\AdminRoleAssigner",
+            "\\Episciences\\Journal\\Provisioning\\JournalCreator",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Zend_Locale",
+            "\\Zend_Registry",
+            "\\Zend_Translate"
+        ]
+    },
+    {
         "name": "\\ExtractBiblioRefsCommand",
         "size": 3000,
         "relations": [
@@ -6270,6 +7546,7 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
             "\\Zend_Db_Table_Abstract",
             "\\GuzzleHttp\\Client",
@@ -6301,6 +7578,38 @@
         "relations": [
             "\\scripts\\AbstractScript",
             "\\Episciences\\QueueMessageManager"
+        ]
+    },
+    {
+        "name": "\\ExportPapersCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Monolog\\Logger",
+            "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Paper\\Import\\ReviewResolver",
+            "\\Zend_Registry",
+            "\\Episciences\\Paper\\Export\\Csv\\Filters",
+            "\\Episciences\\Paper\\Export\\Csv\\PaperCsvExporter",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Episciences_Paper_MetaDataSourcesManager",
+            "\\Zend_Locale"
+        ]
+    },
+    {
+        "name": "\\ImportSpdxLicenseListCommand",
+        "size": 3000,
+        "relations": [
+            "\\scripts\\Command\\AbstractCommand",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\GuzzleHttp\\Client"
         ]
     },
     {
@@ -6361,6 +7670,7 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\GuzzleHttp\\Client",
             "\\Episciences_ReviewsManager",
             "\\Episciences\\Api\\CrossrefSubmissionApiClient",
@@ -6389,6 +7699,7 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
             "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
             "\\Zend_Db_Table_Abstract",
@@ -6414,19 +7725,25 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
             "\\Zend_Db_Table_Abstract",
             "\\Episciences\\Api\\OpenAireApiClient",
             "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
             "\\Episciences_Paper_ProjectsManager",
             "\\Episciences_Paper",
+            "\\Episciences_Hal_TeiCacheManager",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
+            "\\Episciences_PapersManager",
+            "\\Episciences_Paper_Projects_Repository",
             "\\Zend_Application",
             "\\Zend_Loader_Autoloader",
             "\\Zend_Db",
             "\\Zend_Db_Table",
             "\\Episciences_Paper_MetaDataSourcesManager",
             "\\Zend_Registry",
-            "\\Zend_Locale"
+            "\\Zend_Locale",
+            "\\Episciences\\Translation\\TranslatorFactory"
         ]
     },
     {
@@ -6500,6 +7817,57 @@
         "relations": []
     },
     {
+        "name": "\\ProcessInboxNotificationsCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Episciences\\Notify\\PreprintUrlParser",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Monolog\\Logger",
+            "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
+            "\\Episciences\\AppRegistry",
+            "\\Episciences_Notify_Reader",
+            "\\Episciences\\Notify\\NotifySourceRegistry",
+            "\\Episciences\\Notify\\Notification",
+            "\\Psr\\Log\\LoggerInterface",
+            "\\JsonException",
+            "\\Episciences_ReviewsManager",
+            "\\Zend_Registry",
+            "\\Episciences_Review",
+            "\\Episciences\\Notify\\NotifySourceConfig",
+            "\\Episciences\\Notify\\PayloadValidator",
+            "\\Episciences_Paper",
+            "\\Episciences_Paper_DatasetsManager",
+            "\\Episciences_User",
+            "\\Episciences_Mail_Send",
+            "\\Episciences_Submit",
+            "\\Episciences_PapersManager",
+            "\\Episciences_CommentsManager",
+            "\\Episciences_Comment",
+            "\\Episciences\\Paper\\GraphicalAbstract\\GraphicalAbstractRepository",
+            "\\Episciences_Editor",
+            "\\Episciences_User_AssignmentsManager",
+            "\\Episciences_Tools",
+            "\\Episciences_User_Invitation",
+            "\\Episciences_User_InvitationsManager",
+            "\\Episciences\\Reviewer\\InvitationToken",
+            "\\Episciences_View_Helper_Date",
+            "\\Episciences_Repositories",
+            "\\Episciences_Paper_AuthorsManager",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Application",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Episciences_Paper_MetaDataSourcesManager",
+            "\\Zend_Locale",
+            "\\Zend_Translate",
+            "\\Episciences\\Translation\\TranslatorFactory"
+        ]
+    },
+    {
         "name": "\\Import",
         "size": 3000,
         "relations": [
@@ -6511,17 +7879,41 @@
             "\\Exception",
             "\\Zend_Db_Table_Abstract",
             "\\Ccsd_Tools",
-            "\\Ccsd_Search_Solr_Indexer",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
             "\\Episciences_Review"
         ]
     },
     {
-        "name": "\\DeletePaper",
+        "name": "\\CleanHalRecordDescriptionsCommand",
         "size": 3000,
         "relations": [
-            "\\JournalScript",
-            "\\Episciences_PapersManager"
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Monolog\\Logger",
+            "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
+            "\\Zend_Db_Table_Abstract",
+            "\\Episciences_Repositories_HAL_Hooks",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
+            "\\Zend_Db_Adapter_Abstract",
+            "\\Zend_Db_Select",
+            "\\Zend_Db_Expr",
+            "\\Symfony\\Component\\Console\\Input\\ArrayInput",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Episciences_Paper_MetaDataSourcesManager",
+            "\\Zend_Registry",
+            "\\Zend_Locale"
         ]
+    },
+    {
+        "name": "\\Symfony\\Component\\Console\\Input\\ArrayInput",
+        "size": 3000,
+        "relations": []
     },
     {
         "name": "\\getDumpVolumeSpeIssue",
@@ -6529,6 +7921,86 @@
         "relations": [
             "\\JournalScript",
             "\\Zend_Db_Table_Abstract"
+        ]
+    },
+    {
+        "name": "\\SolrIndexCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
+            "\\Monolog\\Logger",
+            "\\Episciences\\Solr\\Indexing\\Client\\SolariumClientFactory",
+            "\\Episciences\\Solr\\Indexing\\Messenger\\Handler\\IndexPaperMessageHandler",
+            "\\Episciences\\Solr\\Indexing\\Messenger\\Message\\IndexPaperMessage"
+        ]
+    },
+    {
+        "name": "\\RegenerateWebsiteHeadersCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Monolog\\Logger",
+            "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Journal\\Provisioning\\ClonableWebsiteHeader",
+            "\\Ccsd_Website_Header",
+            "\\RuntimeException",
+            "\\Zend_Db_Table_Abstract",
+            "\\Ccsd_Website_Common",
+            "\\Episciences_Translation_Plugin",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Zend_Locale",
+            "\\Zend_Registry"
+        ]
+    },
+    {
+        "name": "\\ImportPapersCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Monolog\\Logger",
+            "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Paper\\Import\\VolumeSectionResolver",
+            "\\Episciences\\Paper\\Import\\PublicationDateResolver",
+            "\\Episciences\\Paper\\Import\\PaperImporter",
+            "\\Episciences\\Paper\\Import\\Row",
+            "\\Episciences\\Paper\\Import\\ReviewResolver",
+            "\\Episciences_Review",
+            "\\Zend_Registry",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Episciences_Paper_MetaDataSourcesManager",
+            "\\Zend_Locale",
+            "\\Zend_Translate"
+        ]
+    },
+    {
+        "name": "\\ImportLegacyUserTokensCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\User\\Token\\LegacyTokenImporter",
+            "\\Ccsd_Db_Adapter_Cas",
+            "\\Zend_Db_Table_Abstract",
+            "\\Episciences\\User\\Token\\AccountTokenRepository",
+            "\\scripts\\Command\\Bootstrapper"
         ]
     },
     {
@@ -6544,6 +8016,21 @@
             "\\Zend_Registry",
             "\\Faker\\Factory",
             "\\Episciences_User"
+        ]
+    },
+    {
+        "name": "\\ClearOpenAireCacheCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Monolog\\Logger",
+            "\\Monolog\\Handler\\StreamHandler",
+            "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader"
         ]
     },
     {
@@ -6567,6 +8054,29 @@
         "relations": []
     },
     {
+        "name": "\\UpdateLicensesCommand",
+        "size": 3000,
+        "relations": [
+            "\\scripts\\Command\\AbstractCommand",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Episciences\\Paper\\Spdx\\LicenseSpdxResolver",
+            "\\InvalidArgumentException",
+            "\\Zend_Db_Select"
+        ]
+    },
+    {
+        "name": "\\NormalizeRecordTitlesCommand",
+        "size": 3000,
+        "relations": [
+            "\\scripts\\Command\\AbstractCommand",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Episciences\\Paper\\Record\\TitleNormalizer",
+            "\\Zend_Db_Select"
+        ]
+    },
+    {
         "name": "\\GetCreatorDataCommand",
         "size": 3000,
         "relations": [
@@ -6576,13 +8086,16 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
             "\\Zend_Db_Table_Abstract",
             "\\Episciences\\Api\\OpenAireApiClient",
+            "\\Episciences_Paper_Authors_EnrichmentService",
             "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
             "\\Episciences_PapersManager",
             "\\Episciences_Paper_AuthorsManager",
             "\\Episciences_Paper",
+            "\\Episciences\\Solr\\Indexing\\Enqueue\\SolrIndexing",
             "\\Episciences_Paper_Authors_Repository",
             "\\Episciences_Paper_Authors",
             "\\Zend_Application",
@@ -6676,6 +8189,7 @@
             "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
+            "\\Episciences\\Console\\ProgressAwareStreamHandler",
             "\\Episciences_ReviewsManager",
             "\\Zend_Db_Table_Abstract",
             "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
@@ -6691,6 +8205,28 @@
         ]
     },
     {
+        "name": "\\SeedJournalDemoCommand",
+        "size": 3000,
+        "relations": [
+            "\\Symfony\\Component\\Console\\Command\\Command",
+            "\\Symfony\\Component\\Console\\Input\\InputInterface",
+            "\\Symfony\\Component\\Console\\Output\\OutputInterface",
+            "\\Symfony\\Component\\Console\\Style\\SymfonyStyle",
+            "\\Episciences\\Paper\\Import\\ReviewResolver",
+            "\\Episciences_User",
+            "\\Episciences\\Journal\\Demo\\DemoSeeder",
+            "\\Episciences_Review",
+            "\\Zend_Registry",
+            "\\Zend_Application",
+            "\\Zend_Loader_Autoloader",
+            "\\Zend_Db",
+            "\\Zend_Db_Table",
+            "\\Episciences_Paper_MetaDataSourcesManager",
+            "\\Zend_Locale",
+            "\\Zend_Translate"
+        ]
+    },
+    {
         "name": "\\ImportSectionsCommand",
         "size": 3000,
         "relations": [
@@ -6701,8 +8237,10 @@
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
             "\\Monolog\\Formatter\\LineFormatter",
-            "\\Episciences_Section",
-            "\\Zend_Db_Table_Abstract",
+            "\\Episciences\\Section\\Import\\Importer",
+            "\\Episciences\\Section\\Import\\Row",
+            "\\Episciences_ReviewsManager",
+            "\\Episciences_Review",
             "\\Zend_Application",
             "\\Zend_Loader_Autoloader",
             "\\Zend_Db",
@@ -6723,11 +8261,12 @@
             "\\Monolog\\Logger",
             "\\Monolog\\Handler\\StreamHandler",
             "\\GuzzleHttp\\Client",
+            "\\Episciences_Review",
             "\\Episciences_ReviewsManager",
             "\\Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter",
+            "\\RuntimeException",
             "\\Episciences_Volume",
             "\\Episciences_Paper",
-            "\\RuntimeException",
             "\\ZipArchive",
             "\\Zend_Application",
             "\\Zend_Loader_Autoloader",
