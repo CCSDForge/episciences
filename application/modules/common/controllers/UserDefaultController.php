@@ -2,13 +2,20 @@
 
 use Ccsd\Auth\AdapterFactory;
 use Episciences\Altcha\ChallengeHelper;
+use Episciences\AppRegistry;
 use Episciences\Maintenance\ReadOnlyMode;
 use Episciences\Security\AccessLog;
 use Episciences\Trait\LocaleByCookieTrait;
 use Episciences\User\AccountActivationMailer;
 use Episciences\User\AccountMutationPolicy;
+use Episciences\User\EmailChangeAccounts;
+use Episciences\User\EmailChangeMailer;
+use Episciences\User\EmailChangeService;
+use Episciences\User\EmailChangeStatus;
 use Episciences\User\EmailPolicy;
+use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\ImpersonationPolicy;
+use Episciences\User\PasswordChangeMailer;
 use Episciences\User\ProfileCompletionReturn;
 use Episciences\User\SuLogger;
 use Episciences\User\Token\AccountToken;
@@ -29,8 +36,20 @@ class UserDefaultController extends Zend_Controller_Action
     private const IMAGE_SVG_XML = 'image/svg+xml';
     // User images may be SVG served from the application origin: forbid any active content
     private const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    /** Seconds an e-mail change link page can stay open before its button is clicked (anti-CSRF token lifetime) */
+    private const EMAIL_CHANGE_FORM_TIMEOUT = 3600;
     /** Tokens accepted by the password reset page */
     private const PASSWORD_TOKEN_PURPOSES = [TokenPurpose::PASSWORD_RESET, TokenPurpose::ACCOUNT_SETUP];
+    /**
+     * Links revoked when the password changes: the password links, now useless, and a pending e-mail change, which
+     * the notice to the current address advises to stop by changing the password
+     */
+    private const REVOKED_ON_PASSWORD_CHANGE = [
+        TokenPurpose::PASSWORD_RESET,
+        TokenPurpose::ACCOUNT_SETUP,
+        TokenPurpose::EMAIL_CHANGE,
+        TokenPurpose::EMAIL_CHANGE_CANCEL,
+    ];
     private const ACCOUNT_ACTIVATED_MESSAGE = "Votre compte est activé. Si vous ne connaissez pas votre mot de passe, utilisez la procédure « Mot de passe oublié »";
 
     private ?AccountTokenRepository $accountTokenRepository = null;
@@ -1059,25 +1078,18 @@ class UserDefaultController extends Zend_Controller_Action
         $editUrlParams = self::editUrlParams($userId, $currentUid);
 
         $user = new Episciences_User();
+        $accountData = $this->loadProfileAccountForEdit($userId, $user);
 
-        // Données par défaut du compte CAS
-        $ccsdUserMapper = new Ccsd_User_Models_UserMapper();
-
-        $casUserDefaults = $ccsdUserMapper->find($userId, $user);
-
-        $oldEmail = $user->getEmail();
-
-        if (!$casUserDefaults) {
+        if ($accountData === null) {
             $this->_helper->FlashMessenger->setNamespace('danger')->addMessage('No user');
             $this->_helper->redirector('list', 'user');
+            return;
         }
 
-        // Données par défaut du compte local (Episciences)
-        $localUserDefaults = $user->find($userId);
-
-        $userDefaults = $casUserDefaults->toArray();
-        $userDefaults = array_merge($userDefaults, $localUserDefaults);
-        $form = new Episciences_User_Form_Edit(['UID' => $userId]);
+        $oldEmail = $accountData['email'];
+        $localUserDefaults = $accountData['local'];
+        $userDefaults = array_merge($accountData['cas'], $localUserDefaults);
+        $form = $this->createProfileEditForm($userId);
         $form->setAction($this->view->url($editUrlParams));
         $form->setActions(true)->createSubmitButton('submit', [
             'label' => 'Enregistrer les modifications',
@@ -1098,7 +1110,7 @@ class UserDefaultController extends Zend_Controller_Action
                 return;
             }
 
-            if ($form->isValid($post)) {
+            if ($form->isValid(self::withStoredEmail($post, (string)$oldEmail))) {
 
                 $values = $form->getValues();
                 $values['ccsd']['USERNAME'] = $userDefaults['USERNAME'];  //otherwise the username is removed from the identity: in modification it is not used in save() method.
@@ -1127,7 +1139,7 @@ class UserDefaultController extends Zend_Controller_Action
 
                 $subform = $form->getSubForm('ccsd');
 
-                if ($subform->PHOTO->isUploaded()) {
+                if ($subform->PHOTO !== null && $subform->PHOTO->isUploaded()) {
 
                     $photoFileName = $subform->PHOTO->getFileName();
 
@@ -1146,7 +1158,7 @@ class UserDefaultController extends Zend_Controller_Action
 
                 $user->setEmail($oldEmail);
 
-                if (!$user->save()) {
+                if (!$this->saveEditedProfile($user)) {
                     $this->view->resultMessage = Ccsd_User_Models_User::ACCOUNT_EDIT_FAILURE;
                     $this->view->form = $form;
                     $this->render('edit');
@@ -1155,10 +1167,7 @@ class UserDefaultController extends Zend_Controller_Action
 
                 // Si on modifie son propre compte, on met à jour le cookie de la locale
                 if (Episciences_Auth::getUid() === $user->getUid()) {
-                    $user->find(Episciences_Auth::getUid()); // Modification de l'affiliations: mettre à jour les infos.
-                    //$user->setUsername(Episciences_Auth::getUsername()); //sinon le username est supprimé de l'identité : en modification il n'est pas utilisé dans la méthode save()
-                    Episciences_Auth::setIdentity($user);
-                    $this->setLocaleCookie(Episciences_Auth::getLangueid());
+                    $this->refreshOwnProfileSession($user);
                 }
 
                 $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Les modifications sont sauvegardées.');
@@ -1184,6 +1193,45 @@ class UserDefaultController extends Zend_Controller_Action
 
 
     /**
+     * Loads the CAS and local profile data for editAction(), or null when the CAS account does not exist.
+     *
+     * @return ?array{cas: array<string, mixed>, local: array<string, mixed>, email: ?string}
+     * @throws Zend_Db_Statement_Exception
+     */
+    protected function loadProfileAccountForEdit(int $userId, Episciences_User $user): ?array
+    {
+        $ccsdUserMapper = new Ccsd_User_Models_UserMapper();
+        $casUserDefaults = $ccsdUserMapper->find($userId, $user);
+
+        if (!$casUserDefaults) {
+            return null;
+        }
+
+        return [
+            'cas' => $casUserDefaults->toArray(),
+            'local' => $user->find($userId),
+            'email' => $user->getEmail(),
+        ];
+    }
+
+    protected function createProfileEditForm(int $userId): Episciences_User_Form_Edit
+    {
+        return new Episciences_User_Form_Edit(['UID' => $userId]);
+    }
+
+    protected function saveEditedProfile(Episciences_User $user): bool
+    {
+        return (bool)$user->save();
+    }
+
+    protected function refreshOwnProfileSession(Episciences_User $user): void
+    {
+        $user->find(Episciences_Auth::getUid()); // Modification de l'affiliations: mettre à jour les infos.
+        Episciences_Auth::setIdentity($user);
+        $this->setLocaleCookie(Episciences_Auth::getLangueid());
+    }
+
+    /**
      * Values saved by the profile form, always bound to the account being edited: the UID
      * posted with the form is ignored.
      *
@@ -1197,6 +1245,30 @@ class UserDefaultController extends Zend_Controller_Action
         $updatedUserValues['UID'] = $uid;
 
         return $updatedUserValues;
+    }
+
+    /**
+     * The email is display-only in the profile form (changed on a dedicated page) and is not posted:
+     * put the stored address back so that the form redisplayed after a validation error still shows it.
+     * The profile subform renders flat field names (not ccsd[...]), so do not add a "ccsd" key when
+     * none was posted — Zend_Form::isValid() would otherwise pass only $post['ccsd'] to the subform
+     * and drop every other flat field (FIRSTNAME, LASTNAME, UID, ...).
+     * Any posted value (flat or under ccsd) is overwritten, never trusted.
+     *
+     * @param array<string, mixed> $post
+     * @return array<string, mixed>
+     */
+    private static function withStoredEmail(array $post, string $storedEmail): array
+    {
+        $post['EMAIL'] = $storedEmail;
+
+        if (is_array($post['ccsd'] ?? null)) {
+            $post['ccsd']['EMAIL'] = $storedEmail;
+        } elseif (array_key_exists('ccsd', $post)) {
+            unset($post['ccsd']);
+        }
+
+        return $post;
     }
 
     /**
@@ -1450,14 +1522,20 @@ class UserDefaultController extends Zend_Controller_Action
 
         $form = new Ccsd_User_Form_AccountEditEmail(['excludeUid' => $targetUid]);
 
+        // the account owner confirms the new address from a link; a root changing another account does not
+        $confirmationRequired = $targetUid === (int)Episciences_Auth::getUid();
+
         $form->setAction($this->view->url());
         $form->setActions(true)->createSubmitButton('submit', [
-            'label' => 'Confirmer la modification',
+            'label' => $confirmationRequired ? 'Envoyer le lien de confirmation' : "Changer l'adresse e-mail",
             'class' => 'btn btn-primary'
         ]);
 
-        $form->setDefault('EMAIL', $target->getEmail());
+        // the field takes the new address: the current one is shown above it
         $form->setDefault('USER_UID', $target->getUid());
+        $this->view->confirmationRequired = $confirmationRequired;
+        $this->view->currentEmail = (string)$target->getEmail();
+        $this->view->cancelUrl = '/user/edit' . ($confirmationRequired ? '' : '/userid/' . $targetUid);
 
         $this->processChangeEmail($request, $form, $target);
 
@@ -1561,6 +1639,11 @@ class UserDefaultController extends Zend_Controller_Action
             $form->getElement('PASSWORD')?->setLabel('Mot de passe');
         }
         $form->setDefault('token', $token);
+        $username = $this->findUsername($accountToken->uid);
+        if ($username !== null) {
+            $form->setAccount($username, $accountToken->email);
+        }
+        $this->view->username = $username;
 
         if ($request->isPost() && $form->isValid($request->getPost())) {
 
@@ -1694,9 +1777,13 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         if ($accountToken->purpose !== TokenPurpose::ACCOUNT_SETUP) {
-            $this->revokeLinksOfUpdatedAccount($accountToken->uid, ...self::PASSWORD_TOKEN_PURPOSES);
+            $this->revokeLinksOfUpdatedAccount($accountToken->uid, ...self::REVOKED_ON_PASSWORD_CHANGE);
+            $this->notifyPasswordChanged($accountToken->uid);
             return true;
         }
+
+        // On an account already active, the setup link changes its password: the owner is told, as with a reset link
+        $changesPassword = !$this->activatesAccount($accountToken);
 
         // A setup link proves the address: the password chosen with it also activates an account not activated yet
         // (e.g. from a review invitation, whoever created the account). The password is written first, so that a
@@ -1706,7 +1793,11 @@ class UserDefaultController extends Zend_Controller_Action
             return false;
         }
 
-        $this->revokeLinksOfUpdatedAccount($accountToken->uid, TokenPurpose::ACCOUNT_ACTIVATION, ...self::PASSWORD_TOKEN_PURPOSES);
+        $this->revokeLinksOfUpdatedAccount($accountToken->uid, TokenPurpose::ACCOUNT_ACTIVATION, ...self::REVOKED_ON_PASSWORD_CHANGE);
+
+        if ($changesPassword) {
+            $this->notifyPasswordChanged($accountToken->uid);
+        }
 
         return true;
     }
@@ -1729,7 +1820,7 @@ class UserDefaultController extends Zend_Controller_Action
     }
 
     /**
-     * Sets the password of an account and revokes its password links, which are now useless
+     * Sets the password of an account and revokes its password links, which are now useless, and a pending e-mail change
      * @return bool false when no account was updated
      * @throws Zend_Db_Exception
      */
@@ -1739,9 +1830,51 @@ class UserDefaultController extends Zend_Controller_Action
             return false;
         }
 
-        $this->revokeLinksOfUpdatedAccount($uid, ...self::PASSWORD_TOKEN_PURPOSES);
+        $this->revokeLinksOfUpdatedAccount($uid, ...self::REVOKED_ON_PASSWORD_CHANGE);
+        $this->notifyPasswordChanged($uid);
 
         return true;
+    }
+
+    /**
+     * Login of an account, null when it cannot be read
+     */
+    protected function findUsername(int $uid): ?string
+    {
+        try {
+            return $this->getUserMapper()->findUsername($uid);
+        } catch (Zend_Db_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning(sprintf('Username of account %d could not be read: %s', $uid, $e->getMessage()));
+            return null;
+        }
+    }
+
+    /**
+     * Tells the account owner, at the address of the account, that its password has been changed. The password is
+     * changed anyway: a failure is only logged.
+     */
+    protected function notifyPasswordChanged(int $uid): void
+    {
+        try {
+            Episciences_User::forgetStaticCache($uid);
+            $account = new Episciences_User();
+            $account->findWithCAS($uid);
+
+            // findWithCAS() returns null for an unknown account (despite its PHPDoc): check what was loaded instead
+            $notified = (int)$account->getUid() === $uid && (string)$account->getEmail() !== ''
+                && (new PasswordChangeMailer(
+                    $this->supportEmail(),
+                    APPLICATION_URL . $this->view->url(['controller' => 'user', 'action' => 'lostpassword'], null, true)
+                ))
+                    ->notifyChanged($account, SuLogger::requestContext($this->getRequest())['ipAddress']);
+        } catch (Exception $e) {
+            AppRegistry::getMonoLogger()?->warning(sprintf('Password change of account %d: %s', $uid, $e->getMessage()));
+            $notified = false;
+        }
+
+        if (!$notified) {
+            AppRegistry::getMonoLogger()?->warning(sprintf('Password change of account %d: the account address could not be notified', $uid));
+        }
     }
 
     /**
@@ -2013,6 +2146,10 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         $form = new Ccsd_User_Form_Accountchangepassword();
+        $identity = Episciences_Auth::getInstance()->getIdentity();
+        if ($identity instanceof Ccsd_User_Models_User) {
+            $form->setAccount($identity->getUsername(), $identity->getEmail());
+        }
         $form->setAction($this->view->url());
         $form->setActions(true)->createSubmitButton('submit', [
             'label' => 'Changer le mot de passe',
@@ -2027,9 +2164,16 @@ class UserDefaultController extends Zend_Controller_Action
             $testPreviousPassword = $userMapper->findByUsernamePassword(Episciences_Auth::getInstance()->getIdentity()
                 ->getUsername(), $form->getValue('PREVIOUS_PASSWORD'));
 
-            if ($testPreviousPassword === null) {
+            // the error is shown on the field it is about (WCAG 3.3.1)
+            $fieldError = match (true) {
+                $testPreviousPassword === null => [NewPasswordFields::PREVIOUS_PASSWORD, "Votre ancien mot de passe n'est pas correct."],
+                $form->getValue('PASSWORD') === $form->getValue('PREVIOUS_PASSWORD') => [NewPasswordFields::PASSWORD, 'Le nouveau mot de passe doit être différent du mot de passe actuel.'],
+                default => null,
+            };
 
-                $this->view->resultMessage = $this->view->message("Votre ancien mot de passe n'est pas correct.", 'danger');
+            if ($fieldError !== null) {
+                $form->getElement($fieldError[0])?->addError($this->view->translate($fieldError[1]));
+                NewPasswordFields::flagErrors($form);
                 $this->view->form = $form;
                 $this->render('changepassword');
                 return;
@@ -2563,6 +2707,14 @@ class UserDefaultController extends Zend_Controller_Action
             return;
         }
 
+        // The account owner must confirm the new address; a root changing another account does not
+        if ($targetUid === $self) {
+            if ($this->requestEmailChange($target, $newEmail)) {
+                $this->redirectToForward($fController, $fAction, $targetUid, $self);
+            }
+            return;
+        }
+
         $target->setEmail($newEmail);
 
         if (!$target->save()) {
@@ -2571,17 +2723,178 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         $this->revokeAccountLinks((int)$targetUid);
-
-        if ($targetUid === $self) {
-            // Modifying your own account: refresh the session from a fresh read, not the stale request-level cache.
-            Episciences_User::forgetStaticCache($targetUid);
-            $fresh = new Episciences_User();
-            $fresh->findWithCAS($targetUid);
-            Episciences_Auth::updateIdentity($fresh);
-        }
+        $this->getEmailChangeService()->notifyChangedByAdministrator($target, $currentEmail, $newEmail);
 
         $this->flashChangeEmailMessage(self::SUCCESS, Ccsd_User_Models_User::ACCOUNT_RESET_EMAIL_SUCCESS);
         $this->redirectToForward($fController, $fAction, $targetUid, $self);
+    }
+
+    /**
+     * Sends the confirmation link of a new address requested by the account owner; the address is not changed yet
+     * @return bool whether the link was sent
+     */
+    protected function requestEmailChange(Episciences_User $account, string $newEmail): bool
+    {
+        $client = SuLogger::requestContext($this->getRequest());
+
+        try {
+            $status = $this->getEmailChangeService()->request($account, $newEmail, $client['ipAddress']);
+        } catch (Zend_Db_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning(sprintf('E-mail change of account %d: %s', (int)$account->getUid(), $e->getMessage()));
+            $status = EmailChangeStatus::FAILED;
+        }
+
+        if ($status === EmailChangeStatus::LINK_SENT) {
+            $message = sprintf(
+                $this->view->translate("Un lien de confirmation a été envoyé à %s. L'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé."),
+                $newEmail
+            );
+            $this->_helper->FlashMessenger->setNamespace(self::SUCCESS)->addMessage($message);
+            return true;
+        }
+
+        $this->flashChangeEmailMessage(self::ERROR, $status === EmailChangeStatus::TOO_SOON
+            ? "Un lien de confirmation vient d'être envoyé. Merci de patienter une minute avant d'en demander un nouveau."
+            : Ccsd_User_Models_User::ACCOUNT_RESET_EMAIL_FAILURE);
+
+        return false;
+    }
+
+    /**
+     * Confirmation of a new e-mail address, from the link sent to it. Opening the link shows a button: the change
+     * is applied on submission only, so that a mail client or a scanner opening the link does not apply it.
+     */
+    public function confirmemailchangeAction(): void
+    {
+        $this->sendTokenPageHeaders();
+
+        $request = $this->getRequest();
+        // On submission the token comes back in the form
+        $token = $request->isPost() ? $request->getPost('token') : $request->getParam('token');
+        $service = $this->getEmailChangeService();
+        $form = self::emailChangeLinkForm(is_string($token) ? $token : '', 'confirm-email-change', 'Confirmer la nouvelle adresse');
+
+        if (!$request->isPost() || !$form->isValid($request->getPost())) {
+            $this->view->pendingAddress = $service->pendingAddress($token);
+            $this->view->validLink = $this->view->pendingAddress !== null;
+            $this->view->formExpired = $request->isPost();
+            $this->view->form = $form;
+            return;
+        }
+
+        try {
+            $confirmation = $service->confirm($token);
+        } catch (Zend_Db_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('E-mail change confirmation failed: ' . $e->getMessage());
+            $this->view->status = EmailChangeStatus::FAILED->name;
+            return;
+        }
+
+        $this->view->status = $confirmation->status->name;
+
+        if ($confirmation->status === EmailChangeStatus::CHANGED && $confirmation->uid === (int)Episciences_Auth::getUid()) {
+            $this->refreshIdentity($confirmation->uid);
+        }
+    }
+
+    /**
+     * Own account changed: refresh the session from a fresh read of the account
+     */
+    protected function refreshIdentity(int $uid): void
+    {
+        Episciences_Auth::updateIdentity($this->freshAccount($uid));
+    }
+
+    /**
+     * Account read again from the databases, not from the request-level cache, which holds the former values
+     */
+    protected function freshAccount(int $uid): Episciences_User
+    {
+        Episciences_User::forgetStaticCache($uid);
+        $fresh = new Episciences_User();
+        $fresh->findWithCAS($uid);
+
+        return $fresh;
+    }
+
+    /**
+     * Cancellation of a pending e-mail change, from the link sent to the current address. As for the confirmation,
+     * opening the link shows a button and the change is cancelled on submission only.
+     */
+    public function cancelemailchangeAction(): void
+    {
+        $this->sendTokenPageHeaders();
+
+        $request = $this->getRequest();
+        // On submission the token comes back in the form
+        $token = $request->isPost() ? $request->getPost('token') : $request->getParam('token');
+        $service = $this->getEmailChangeService();
+        $form = self::emailChangeLinkForm(is_string($token) ? $token : '', 'cancel-email-change', 'Annuler le changement');
+
+        if (!$request->isPost() || !$form->isValid($request->getPost())) {
+            $this->view->validLink = $service->isValidCancelLink($token);
+            $this->view->formExpired = $request->isPost();
+            $this->view->form = $form;
+            return;
+        }
+
+        try {
+            $status = $service->cancel($token);
+        } catch (Zend_Db_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('E-mail change cancellation failed: ' . $e->getMessage());
+            $status = EmailChangeStatus::FAILED;
+        }
+
+        $this->view->status = $status->name;
+        $this->view->isLogged = Episciences_Auth::isLogged();
+    }
+
+    /**
+     * Button of an e-mail change link page, with the link token and an anti-CSRF token
+     */
+    private static function emailChangeLinkForm(string $token, string $salt, string $label): Zend_Form
+    {
+        $form = new Zend_Form();
+        $form->setMethod('post');
+        $form->addElement('hidden', 'token', ['value' => $token, 'decorators' => ['ViewHelper']]);
+        // the page may stay open a while before the button is clicked (the default is 5 minutes)
+        $form->addElement('hash', 'csrf_token', ['salt' => $salt, 'timeout' => self::EMAIL_CHANGE_FORM_TIMEOUT, 'decorators' => ['ViewHelper']]);
+        $form->addElement('submit', 'confirm', [
+            'label' => $label,
+            'class' => 'btn btn-primary',
+            'decorators' => ['ViewHelper'],
+        ]);
+        $form->setDecorators(['FormElements', 'Form']);
+
+        return $form;
+    }
+
+    protected function getEmailChangeService(): EmailChangeService
+    {
+        return new EmailChangeService(
+            $this->getAccountTokenRepository(),
+            new EmailChangeMailer($this->supportEmail()),
+            new EmailChangeAccounts(),
+            fn(string $action, string $token): string => APPLICATION_URL . $this->view->url([
+                    'controller' => 'user',
+                    'action' => $action,
+                    'token' => $token,
+                ], null, true)
+        );
+    }
+
+    /**
+     * Address given in the account notices to report a change that was not made by the account owner: the technical
+     * support of the journal when set, the platform one otherwise
+     */
+    private function supportEmail(): string
+    {
+        $journal = defined('RVID') && RVID > 0 ? Episciences_ReviewsManager::find(RVID) : false;
+        $journalSupport = $journal instanceof Episciences_Review
+            ? $journal->getSetting(Episciences_Review::SETTING_CONTACT_TECH_SUPPORT_EMAIL)
+            : null;
+
+        return EmailChangeMailer::resolveSupportEmail($journalSupport, EPISCIENCES_SUPPORT);
     }
 
     /**

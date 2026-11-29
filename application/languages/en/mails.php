@@ -17,6 +17,22 @@ return [
     "user_lost_password_tpl_name" => "Lost password",
     "user_lost_password_mail_subject" => "%%REVIEW_CODE%% - Password reset request",
 
+    // E-mail address change
+    "user_email_change_confirmation_tpl_name" => "E-mail address change - Confirmation of the new address",
+    "user_email_change_confirmation_mail_subject" => "%%REVIEW_CODE%% - Confirm your new e-mail address",
+    "user_email_change_requested_tpl_name" => "E-mail address change - Request notice",
+    "user_email_change_requested_mail_subject" => "%%REVIEW_CODE%% - Request to change the e-mail address of your account",
+    "user_email_changed_tpl_name" => "E-mail address change - Change notice",
+    "user_email_changed_mail_subject" => "%%REVIEW_CODE%% - The e-mail address of your account has been changed",
+    "user_email_changed_by_administrator_tpl_name" => "E-mail address change by an administrator - Former address",
+    "user_email_changed_by_administrator_mail_subject" => "%%REVIEW_CODE%% - The e-mail address of your account has been changed",
+    "user_email_changed_new_address_tpl_name" => "E-mail address change by an administrator - New address",
+    "user_email_changed_new_address_mail_subject" => "%%REVIEW_CODE%% - New e-mail address of your account",
+
+    // Password change
+    "user_password_changed_tpl_name" => "Password change - Change notice",
+    "user_password_changed_mail_subject" => "%%REVIEW_CODE%% - The password of your account has been changed",
+
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
     "paper_submission_tpl_group" => "Paper - submission",
