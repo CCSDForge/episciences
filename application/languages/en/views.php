@@ -2852,6 +2852,18 @@ return array(
     "Codes réservés (non utilisables) :" => "Reserved codes (cannot be used):",
     "Le titre des pages prédéfinies ne peut pas être modifié" => "The title of predefined pages cannot be modified",
 
+    // Mail recipients fields
+    "Nom, identifiant ou adresse e-mail" => "Name, username or email address",
+    "Destinataires (%s)" => "Recipients (%s)",
+    "Cliquez dans le champ ou utilisez la flèche bas pour parcourir les destinataires, ou saisissez au moins %d caractères pour rechercher." => "Click in the field or use the down arrow to browse the recipients, or type at least %d characters to search.",
+    "%d destinataires au maximum (À, Cc et Bcc)." => "%d recipients at most (To, Cc and Bcc).",
+    "La liste des destinataires est invalide." => "The list of recipients is invalid.",
+    "Le message a été envoyé au destinataire principal seulement : les copies (Cc, Cci) n'ont pas été envoyées." => "The message was sent to the main recipient only: the copies (Cc, Bcc) were not sent.",
+    "Adresse e-mail invalide : %s" => "Invalid email address: %s",
+    "Trop de destinataires (%d au maximum)." => "Too many recipients (%d at most).",
+    "Un relecteur de cet article ne peut pas être en À ou Cc quand un de ses auteurs est destinataire, même en Cci : placez le ou les relecteurs en Cci." => "A reviewer of this paper cannot be in To or Cc when one of its authors is a recipient, even in Bcc: put the reviewers in Bcc.",
+    "Ces destinataires ne peuvent pas recevoir ensemble ce message sur cet article, même en Cci : placez en Cci les destinataires autres que les auteurs." => "These recipients cannot receive this message on this paper together, even in Bcc: put the recipients other than the authors in Bcc.",
+
     // New password
     "Au moins %d caractères. Une phrase de plusieurs mots est facile à retenir." => "At least %d characters. A phrase of several words is easy to remember.",
     "Le mot de passe doit contenir au moins %d caractères." => "The password must contain at least %d characters.",
