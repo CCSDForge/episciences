@@ -8,8 +8,8 @@ use Zend_Registry;
 use Zend_Translate;
 
 /**
- * Checklist shown when the journal has no custom list: the platform checkboxes,
- * defined in code and translation files, not editable by journals.
+ * Code fallback, shown when nothing is stored (neither the journal list nor the default list of
+ * the portal): the platform checkboxes, defined in code and translation files.
  *
  * Also provides the EN + FR texts used to pre-fill the checklist editor
  * the first time a journal opens it.
@@ -17,14 +17,13 @@ use Zend_Translate;
  * Labels are translation keys written in French (the project source language):
  * the French text is the key itself, the English text comes from the translator.
  *
- * Nothing is stored in the database for journals that keep this checklist.
- *
  */
 final class DefaultChecklist
 {
     /**
-     * Element name => translation key (French source string), as used today in Submit.php.
-     * Names must not change: e2e tests and journals' custom CSS rely on the resulting IDs.
+     * Element name => translation key (French source string), as used before in Submit.php.
+     * Only used while no default list is stored: then the IDs become disclaimers-disclaimer_c_xxxxxx
+     * (e2e tests find the checkboxes by class, journals' custom CSS must be updated).
      */
     public const ELEMENTS = [
         'disclaimer1' => "Je certifie être l'auteur de cet article, ou être mandaté par l'un des auteurs",
@@ -42,7 +41,7 @@ final class DefaultChecklist
     }
 
     /**
-     * Checkboxes of the submission form when the journal has no custom list.
+     * Checkboxes of the submission form when no list is stored.
      *
      * @return list<array{name: string, label: string}> label = translation key, translated by the form
      */

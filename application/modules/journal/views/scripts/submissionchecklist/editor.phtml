@@ -22,6 +22,12 @@ foreach ($this->errors as $error) {
 }
 
 $rows = array_values($this->rows);
+// Every text emptied then saved: the posted rows are dropped (ChecklistPostedRows), and the page comes
+// back with "Add at least one statement". One empty block, so the list can still be typed without
+// JavaScript (the "+" button needs it).
+if ($rows === []) {
+    $rows = [['key' => null, 'labels' => ['en' => '', 'fr' => '']]];
+}
 $locales = ['en' => 'English text', 'fr' => 'French text'];
 
 /**

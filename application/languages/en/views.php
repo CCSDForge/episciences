@@ -2850,4 +2850,7 @@ return array(
     "The French text is required" => "The French text is required",
     "The English text is too long" => "The English text is too long",
     "The French text is too long" => "The French text is too long",
+    "The English text contains invalid characters" => "The English text contains invalid characters",
+    "The French text contains invalid characters" => "The French text contains invalid characters",
+    "The page has expired or was open in another tab: the checklist has not been saved. Your texts have been kept: check them, then save again." => "The page has expired or was open in another tab: the checklist has not been saved. Your texts have been kept: check them, then save again.",
 );

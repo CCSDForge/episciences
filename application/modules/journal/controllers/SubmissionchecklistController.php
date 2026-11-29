@@ -18,7 +18,8 @@ use Episciences\Submit\Checklist\JournalChecklist;
  *   "Back to the default list" (deletes the row).
  *
  * Roles: secretary and above (journal.navigation.json, acl.ini). Every POST checks its form token,
- * then redirects to the page (PRG); a list with errors is shown again, nothing saved.
+ * then redirects to the page (PRG); a list with errors, or posted with an expired token, is shown
+ * again, nothing saved.
  *
  */
 class SubmissionchecklistController extends Zend_Controller_Action
@@ -29,6 +30,7 @@ class SubmissionchecklistController extends Zend_Controller_Action
     private const MSG_SAVED = 'Les modifications ont bien été enregistrées.';
     private const MSG_EXPIRED = 'Votre session a expiré, veuillez réessayer.';
     private const MSG_RESET = 'Your journal now uses the default checklist.';
+    public const ERROR_EXPIRED = 'The page has expired or was open in another tab: the checklist has not been saved. Your texts have been kept: check them, then save again.';
 
     private ?ChecklistRepository $repository = null;
     private ?ChecklistProvider $provider = null;
@@ -43,16 +45,24 @@ class SubmissionchecklistController extends Zend_Controller_Action
      */
     public function saveAction(): void
     {
-        if (!$this->isValidPost(self::TOKEN_SAVE)) {
+        if (!$this->getRequest()->isPost()) {
+            $this->redirectToPage();
             return;
         }
 
         $rows = ChecklistPostedRows::toRaw($this->getRequest()->getPost('items'));
+
+        // Expired token (session expired, page opened again in another tab): nothing is saved, but
+        // the typed texts are shown again with a fresh token instead of being lost by a redirect
+        if (!$this->hasValidToken(self::TOKEN_SAVE)) {
+            $this->showPosted($rows, [['message' => self::ERROR_EXPIRED, 'item' => null]]);
+            return;
+        }
+
         $result = (new ChecklistValidator())->validate($rows, $this->currentList());
 
         if ($result['checklist'] === null) {
-            $this->showPage(['rows' => $rows, 'errors' => $result['errors']]);
-            $this->_helper->viewRenderer->setRender('index');
+            $this->showPosted($rows, $result['errors']);
             return;
         }
 
@@ -76,10 +86,23 @@ class SubmissionchecklistController extends Zend_Controller_Action
     /**
      * List the posted keys are checked against: the journal list, or the default list the editor
      * was pre-filled with (its keys are kept, so the checkboxes keep their element IDs).
+     * Same list as the page (ChecklistProvider): a stored list without any usable checkbox is not
+     * the journal list, the default list is shown and used.
      */
     private function currentList(): JournalChecklist
     {
-        return $this->repository()->find(RVID) ?? new JournalChecklist($this->provider()->defaultItems());
+        return new JournalChecklist($this->editedItems($this->provider()->isCustomised(RVID)));
+    }
+
+    /**
+     * The list shown read-only and in the editor: the journal list, or the default list to start
+     * customising from.
+     *
+     * @return list<ChecklistItem>
+     */
+    private function editedItems(bool $isCustomised): array
+    {
+        return $isCustomised ? $this->provider()->items(RVID) : $this->provider()->defaultItems();
     }
 
     /**
@@ -92,16 +115,13 @@ class SubmissionchecklistController extends Zend_Controller_Action
     {
         $view = $this->view;
         $isCustomised = $this->provider()->isCustomised(RVID);
-        $defaultItems = $this->provider()->defaultItems();
 
         $view->isCustomised = $isCustomised;
         $view->locale = Episciences_Tools::getLocale() ?? ChecklistItem::DEFAULT_LOCALE;
         $view->maxItems = ChecklistValidator::MAX_ITEMS;
         $view->maxLength = ChecklistValidator::MAX_LABEL_LENGTH;
 
-        // The list shown read-only and in the editor: the journal list, or the default list to start
-        // customising from
-        $items = $isCustomised ? ($this->repository()->find(RVID)->items ?? []) : $defaultItems;
+        $items = $this->editedItems($isCustomised);
         $view->listItems = $items;
         $view->rows = $posted['rows'] ?? self::rows($items);
         $view->errors = $posted['errors'] ?? [];
@@ -115,24 +135,41 @@ class SubmissionchecklistController extends Zend_Controller_Action
     }
 
     /**
+     * Page with the editor open on posted rows that were not saved.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @param list<array{message: string, item: ?int}> $errors
+     */
+    private function showPosted(array $rows, array $errors): void
+    {
+        $this->showPage(['rows' => $rows, 'errors' => $errors]);
+        $this->_helper->viewRenderer->setRender('index');
+    }
+
+    /**
      * A POST carrying the valid form token; otherwise redirects to the page.
      */
     private function isValidPost(string $tokenName): bool
     {
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-
-        if (!$request->isPost()) {
+        if (!$this->getRequest()->isPost()) {
             $this->redirectToPage();
             return false;
         }
 
-        if (!Episciences_Csrf_Helper::validateToken($tokenName, (string)$request->getPost($tokenName, ''))) {
+        if (!$this->hasValidToken($tokenName)) {
             $this->redirectToPage(Ccsd_View_Helper_Message::MSG_ERROR, self::MSG_EXPIRED);
             return false;
         }
 
         return true;
+    }
+
+    private function hasValidToken(string $tokenName): bool
+    {
+        return Episciences_Csrf_Helper::validateToken(
+            $tokenName,
+            (string)$this->getRequest()->getPost($tokenName, '')
+        );
     }
 
     private function redirectToPage(?string $namespace = null, string $message = ''): void

@@ -9,9 +9,11 @@ use JsonException;
 /**
  * Checks the checklist posted by the admin page before it is saved.
  *
- * The browser is never trusted: texts are trimmed and stripped of tags, lengths are checked,
- * a key must be one of the keys already saved for the journal (a new checkbox has no key, the
- * repository assigns it), and the encoded JSON must fit in the REVIEW_SETTING.VALUE column.
+ * The browser is never trusted: texts are trimmed, lengths are checked,
+ * a key must match KEY_PATTERN, and the encoded JSON must fit in the REVIEW_SETTING.VALUE column.
+ * A checkbox without key is new: the repository assigns its key. So is a checkbox whose key is no
+ * longer in the saved list (e.g. the list was reset to the default one in another tab): refusing it
+ * would send the same key back with the errors, and every later save would fail.
  *
  * Errors are translation keys; "item" is the 1-based position of the checkbox concerned, or
  * null for an error about the whole list. The view translates them and links them to the row
@@ -34,6 +36,10 @@ final class ChecklistValidator
     public const ERROR_LABEL_REQUIRED = [
         'en' => 'The English text is required',
         'fr' => 'The French text is required',
+    ];
+    public const ERROR_LABEL_INVALID_ENCODING = [
+        'en' => 'The English text contains invalid characters',
+        'fr' => 'The French text contains invalid characters',
     ];
     public const ERROR_LABEL_TOO_LONG = [
         'en' => 'The English text is too long',
@@ -119,8 +125,8 @@ final class ChecklistValidator
     }
 
     /**
-     * No key = new checkbox. Otherwise the key must match KEY_PATTERN, belong to the saved list
-     * and appear only once.
+     * No key, or a key missing from the saved list = new checkbox (null). Otherwise the key must
+     * match KEY_PATTERN and appear only once.
      *
      * @param list<string> $knownKeys
      * @param list<string> $seenKeys (updated)
@@ -132,8 +138,12 @@ final class ChecklistValidator
             return null;
         }
 
-        if (!is_string($key) || !preg_match(self::KEY_PATTERN, $key) || !in_array($key, $knownKeys, true)) {
+        if (!is_string($key) || !preg_match(self::KEY_PATTERN, $key)) {
             $errors[] = self::error(self::ERROR_INVALID_KEY, $position);
+            return null;
+        }
+
+        if (!in_array($key, $knownKeys, true)) {
             return null;
         }
 
@@ -173,16 +183,26 @@ final class ChecklistValidator
     }
 
     /**
-     * Plain text only: tags removed, spaces trimmed, not empty, at most MAX_LABEL_LENGTH characters.
+     * Plain text, stored as typed: spaces trimmed, not empty, valid UTF-8, at most MAX_LABEL_LENGTH
+     * characters.
+     * No strip_tags(): it would cut "less than <30 pages" after "than" (a "<" followed by a non-space
+     * starts a tag for it). Every output escapes the text, so "<b>" is shown as typed, never as HTML.
      *
      * @param list<array{message: string, item: ?int}> $errors (updated)
      */
     private function validateLabel(mixed $rawLabel, string $locale, int $position, array &$errors): ?string
     {
-        $label = is_string($rawLabel) ? trim(strip_tags($rawLabel)) : '';
+        $label = is_string($rawLabel) ? trim($rawLabel) : '';
 
         if ($label === '') {
             $errors[] = self::error(self::ERROR_LABEL_REQUIRED[$locale], $position);
+            return null;
+        }
+
+        // Invalid UTF-8 (e.g. a Latin-1 "é" from a legacy source) cannot be encoded in JSON:
+        // reported on its row, instead of failing later in checkSize()
+        if (!mb_check_encoding($label, 'UTF-8')) {
+            $errors[] = self::error(self::ERROR_LABEL_INVALID_ENCODING[$locale], $position);
             return null;
         }
 
@@ -204,7 +224,8 @@ final class ChecklistValidator
         try {
             $bytes = strlen($checklist->toJson());
         } catch (JsonException) {
-            return [self::error(self::ERROR_TOO_LARGE)];
+            // Not a size problem: labels are checked (UTF-8) before, so this should not happen
+            return [self::error(self::ERROR_INVALID_ITEM)];
         }
 
         return $bytes > $this->maxJsonBytes ? [self::error(self::ERROR_TOO_LARGE)] : [];

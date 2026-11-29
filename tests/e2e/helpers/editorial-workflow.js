@@ -24,6 +24,21 @@ const REPOSITORY_FETCH_ATTEMPTS = 3;
 const REPOSITORY_RETRY_DELAY = 5000;
 
 /**
+ * Ticks every checkbox of the submission checklist. Boxes are found by class: their IDs depend on
+ * the list shown (disclaimers-disclaimer1/2 from the code, disclaimers-disclaimer_c_xxxxxx from the
+ * database).
+ * @param {import('@playwright/test').Page | import('@playwright/test').Locator} scope page or modal
+ *   holding the submission form
+ */
+async function checkSubmissionChecklist(scope) {
+    const boxes = scope.locator('input.js-submission-checklist');
+    await expect(boxes.first()).toBeVisible();
+    for (const box of await boxes.all()) {
+        await box.check();
+    }
+}
+
+/**
  * Fetches the document typed in the search form from its repository, retrying on fetch errors,
  * until the submission form is displayed.
  * @param {import('@playwright/test').Page} page author page, on the submission page
@@ -73,8 +88,7 @@ async function submitRepositoryPaper(page, { repoId, docId, version = 1, section
         await page.locator('#file_data_descriptor').setInputFiles(MINIMAL_PDF);
     }
 
-    await page.locator('#disclaimers-disclaimer1').check();
-    await page.locator('#disclaimers-disclaimer2').check();
+    await checkSubmissionChecklist(page);
     await page.locator('#submitPaper').click();
 
     await expect(page).toHaveURL(/\/paper\/view\/id\/\d+/, { timeout: REPOSITORY_TIMEOUT });
@@ -481,6 +495,7 @@ async function addSeparator(page, rgid, title) {
 module.exports = {
     MINIMAL_PDF,
     REPOSITORY_TIMEOUT,
+    checkSubmissionChecklist,
     submitArxivPaper,
     submitHalPaper,
     openPaperManagement,

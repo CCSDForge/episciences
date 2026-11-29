@@ -10,6 +10,9 @@ namespace Episciences\Submit\Checklist;
  * 2. otherwise the default list (row of the portal, RVID = 0);
  * 3. otherwise [] : the caller uses the code fallback (DefaultChecklist).
  *
+ * A stored list counts only through its usable checkboxes (key matching KEY_PATTERN): a list whose
+ * items all have a missing or invalid key is treated as empty, so the next level is used.
+ *
  * The rule lives only here: Submit.php, ChecklistFormBuilder and the admin page never read
  * the stored lists themselves. No cache: at most two indexed queries on REVIEW_SETTING.
  */
@@ -71,12 +74,18 @@ final class ChecklistProvider
     }
 
     /**
-     * Checkboxes stored for $rvid; [] when nothing is stored or the JSON is invalid.
+     * Usable checkboxes stored for $rvid; [] when nothing is stored or the JSON is invalid.
+     * Keys are checked on save, but the stored JSON is read tolerantly: an item without a valid key
+     * (e.g. edited by hand in SQL) is skipped rather than rendered under a wrong element name.
      *
-     * @return list<ChecklistItem>
+     * @return list<ChecklistItem> every item has a key matching ChecklistValidator::KEY_PATTERN
      */
     private function storedItems(int $rvid): array
     {
-        return $this->repository->find($rvid)->items ?? [];
+        return array_values(array_filter(
+            $this->repository->find($rvid)->items ?? [],
+            static fn (ChecklistItem $item): bool => $item->key !== null
+                && preg_match(ChecklistValidator::KEY_PATTERN, $item->key) === 1
+        ));
     }
 }

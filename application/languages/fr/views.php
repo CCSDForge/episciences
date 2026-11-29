@@ -546,4 +546,7 @@ return [
     "The French text is required" => "Le texte en français est obligatoire",
     "The English text is too long" => "Le texte en anglais est trop long",
     "The French text is too long" => "Le texte en français est trop long",
+    "The English text contains invalid characters" => "Le texte en anglais contient des caractères invalides",
+    "The French text contains invalid characters" => "Le texte en français contient des caractères invalides",
+    "The page has expired or was open in another tab: the checklist has not been saved. Your texts have been kept: check them, then save again." => "La page a expiré ou était ouverte dans un autre onglet : la checklist n'a pas été enregistrée. Vos textes ont été conservés : vérifiez-les, puis enregistrez à nouveau.",
 ];
