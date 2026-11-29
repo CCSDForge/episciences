@@ -1,6 +1,7 @@
 <?php
 
 use Ccsd\Auth\AdapterFactory;
+use Episciences\AppRegistry;
 use Episciences\Altcha\ChallengeHelper;
 use Episciences\AppRegistry;
 use Episciences\Maintenance\ReadOnlyMode;
@@ -1782,6 +1783,9 @@ class UserDefaultController extends Zend_Controller_Action
             return true;
         }
 
+        // On an account already active, the setup link changes its password: the owner is told, as with a reset link
+        $changesPassword = !$this->activatesAccount($accountToken);
+
         // A setup link proves the address: the password chosen with it also activates an account not activated yet
         // (e.g. from a review invitation, whoever created the account). The password is written first, so that a
         // password set by someone else never works on the activated account.
@@ -1791,6 +1795,10 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         $this->revokeLinksOfUpdatedAccount($accountToken->uid, TokenPurpose::ACCOUNT_ACTIVATION, ...self::REVOKED_ON_PASSWORD_CHANGE);
+
+        if ($changesPassword) {
+            $this->notifyPasswordChanged($accountToken->uid);
+        }
 
         return true;
     }
@@ -1837,7 +1845,7 @@ class UserDefaultController extends Zend_Controller_Action
         try {
             return $this->getUserMapper()->findUsername($uid);
         } catch (Zend_Db_Exception $e) {
-            trigger_error($e->getMessage(), E_USER_WARNING);
+            AppRegistry::getMonoLogger()?->warning(sprintf('Username of account %d could not be read: %s', $uid, $e->getMessage()));
             return null;
         }
     }
@@ -1861,12 +1869,12 @@ class UserDefaultController extends Zend_Controller_Action
                 ))
                     ->notifyChanged($account, SuLogger::requestContext($this->getRequest())['ipAddress']);
         } catch (Exception $e) {
-            trigger_error($e->getMessage(), E_USER_WARNING);
+            AppRegistry::getMonoLogger()?->warning(sprintf('Password change of account %d: %s', $uid, $e->getMessage()));
             $notified = false;
         }
 
         if (!$notified) {
-            trigger_error(sprintf('Password change of account %d: the account address could not be notified', $uid), E_USER_WARNING);
+            AppRegistry::getMonoLogger()?->warning(sprintf('Password change of account %d: the account address could not be notified', $uid));
         }
     }
 

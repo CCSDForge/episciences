@@ -14,8 +14,8 @@ use ZxcvbnPhp\Zxcvbn;
  * (NIST SP 800-63B, 3.1.1.2), a password must be hard enough to guess: its zxcvbn score (0 to 4) is estimated
  * locally from common passwords, English words and names, keyboard sequences, dates, repetitions and the account
  * identifiers. The users of the site write in many languages: no language-specific list is added, the length
- * does most of the work. The browser shows the same estimate while typing (assets/password-strength.js, same
- * dictionaries); the server decides.
+ * does most of the work. The browser shows a close estimate while typing (assets/password-strength.js, zxcvbn-ts,
+ * whose word lists differ); the server decides.
  */
 final class PasswordPolicy
 {

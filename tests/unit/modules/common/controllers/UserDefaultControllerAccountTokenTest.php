@@ -591,6 +591,16 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
         self::assertSame([], $this->controller->passwordChangeNotices);
     }
 
+    public function testASetupLinkUsedOnAnActiveAccountIsReportedAsAChange(): void
+    {
+        $this->userMapper->method('savePassword')->willReturn(1);
+        $this->userMapper->method('isActive')->willReturn(true);
+
+        self::assertTrue($this->controller->resetPassword($this->issue(TokenPurpose::ACCOUNT_SETUP), self::PASSWORD));
+
+        self::assertSame([self::UID], $this->controller->passwordChangeNotices);
+    }
+
     public function testTheAccountIsToldThatItsPasswordWasChangedFromTheProfile(): void
     {
         $this->userMapper->method('savePassword')->willReturn(1);
