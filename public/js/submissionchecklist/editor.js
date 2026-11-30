@@ -1,7 +1,7 @@
 /**
  * Submission checklist editor (/submissionchecklist): "+" adds a checkbox block, "Delete" removes
- * one. Nothing is saved before the form is submitted. "Revert to the default list" asks for a
- * confirmation in the same dialog.
+ * one, even the last one: a list saved empty makes the journal use the default list again
+ * (SubmissionchecklistController). Nothing is saved before the form is submitted.
  *
  * The form (.submission-checklist-editor) holds the blocks (.submission-checklist-row) and a
  * <template> whose placeholders __INDEX__ (field names) and __POSITION__ (legend, ids) are
@@ -67,7 +67,8 @@ function nextChecklistIndex(form) {
 }
 
 /**
- * "+" disabled at the limit; "Delete" disabled when only one block is left (a list needs one).
+ * "+" disabled at the limit. "Delete" is always available: removing every block, then saving,
+ * goes back to the default list.
  */
 function updateChecklistButtons(form) {
     const addButton = form.querySelector('.js-submission-checklist-add');
@@ -75,14 +76,12 @@ function updateChecklistButtons(form) {
         addButton.disabled = !canAddChecklistRow(form);
     }
 
-    const rows = getChecklistRows(form);
-    rows.forEach(row => {
+    getChecklistRows(form).forEach(row => {
         const removeButton = row.querySelector(
             '.js-submission-checklist-remove'
         );
         if (removeButton) {
             removeButton.hidden = false;
-            removeButton.disabled = rows.length <= 1;
         }
     });
 }
@@ -153,11 +152,11 @@ function addChecklistRow(form) {
 }
 
 /**
- * Removes a block (not the last one), renumbers the others and moves the focus to the "+" button.
+ * Removes a block, renumbers the others and moves the focus to the "+" button.
  * @returns {boolean} whether the block was removed
  */
 function removeChecklistRow(form, row) {
-    if (getChecklistRows(form).length <= 1 || !row) {
+    if (!row || !getChecklistRows(form).includes(row)) {
         return false;
     }
 
@@ -180,12 +179,11 @@ function checklistRowHasText(row) {
 
 /**
  * Opens the confirmation dialog of the page; calls onConfirm when the manager confirms.
- * okLabel replaces the text of the confirm button ("Supprimer" by default).
  * Uses window.confirm() without <dialog> support.
  */
 function askChecklistConfirmation(
     dialog,
-    { message, okLabel = '', onConfirm, returnFocus = null }
+    { message, onConfirm, returnFocus = null }
 ) {
     if (!dialog || typeof dialog.showModal !== 'function') {
         if (window.confirm(message)) {
@@ -196,12 +194,6 @@ function askChecklistConfirmation(
 
     dialog.querySelector('.submission-checklist-confirm-message').textContent =
         message;
-    const okButton = dialog.querySelector(
-        '.js-submission-checklist-confirm-ok'
-    );
-    if (okButton) {
-        okButton.textContent = okLabel || okButton.dataset.defaultLabel || '';
-    }
     pendingChecklistConfirmations.set(dialog, { onConfirm, returnFocus });
     dialog.returnValue = '';
     dialog.showModal();
@@ -233,14 +225,6 @@ function initChecklistConfirmDialog(dialog) {
         return;
     }
     dialog.dataset.checklistConfirmReady = '1';
-
-    // Text of the button in the page ("Supprimer"), put back after another confirmation
-    const okButton = dialog.querySelector(
-        '.js-submission-checklist-confirm-ok'
-    );
-    if (okButton) {
-        okButton.dataset.defaultLabel = okButton.textContent.trim();
-    }
 
     dialog
         .querySelector('.js-submission-checklist-confirm-ok')
@@ -279,39 +263,6 @@ function onChecklistRemoveClick(form, removeButton) {
         return;
     }
     askChecklistRowRemoval(form, row, remove, removeButton);
-}
-
-/**
- * "Revert to the default list" (.js-submission-checklist-reset form): asks first, in the dialog
- * of the page, with the texts of data-confirm and data-confirm-ok. Once confirmed, the editor
- * changes are dropped (the list is deleted anyway): the browser does not warn a second time.
- * Without JavaScript the form is sent at once.
- */
-function bindChecklistResetForm(form) {
-    if (form.dataset.checklistResetReady) {
-        return;
-    }
-    form.dataset.checklistResetReady = '1';
-
-    form.addEventListener('submit', event => {
-        event.preventDefault();
-        const dialog = document.getElementById(
-            form.dataset.confirmDialog || ''
-        );
-        initChecklistConfirmDialog(dialog);
-        askChecklistConfirmation(dialog, {
-            message: form.dataset.confirm || '',
-            okLabel: form.dataset.confirmOk || '',
-            returnFocus: form.querySelector('[type="submit"]'),
-            onConfirm: () => {
-                document
-                    .querySelectorAll('.submission-checklist-editor')
-                    .forEach(editor => delete editor.dataset.unsaved);
-                // submit() does not fire "submit" again
-                form.submit();
-            },
-        });
-    });
 }
 
 /**
@@ -358,10 +309,6 @@ function initChecklistEditor(root = document) {
         );
         updateChecklistButtons(form);
     });
-
-    root.querySelectorAll('.js-submission-checklist-reset').forEach(
-        bindChecklistResetForm
-    );
 
     // One listener for the page, whatever the number of editors
     if (!window.checklistBeforeUnloadReady) {

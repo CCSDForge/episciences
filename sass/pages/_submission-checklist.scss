@@ -55,12 +55,12 @@
   }
 }
 
-// Help texts of the page ("Edit the list below...", limits, reset): the site-wide .help-block
+// Help texts of the page ("Edit the list below...", limits, going back to the default list): the site-wide .help-block
 // (darkgray, 12px, sass/layout/_forms.scss) is too light to read (WCAG 1.4.3); italic is kept
 .submission-checklist .help-block {
   color: $dark-grey;
   font-size: 14px !important;
-  line-height: 1 !important;
+  line-height: 1.2 !important;
 }
 
 // Space between the "Customise" button and the help text under it (editor open)
@@ -77,16 +77,4 @@
 // different actions
 .submission-checklist-add {
   margin-bottom: 24px;
-}
-
-// "Back to the default list" (customised journal): a separate section under the editor, so that
-// its help text is not read as a note about "Save the checklist"
-.submission-checklist-reset {
-  margin-top: 32px;
-  padding-top: 24px;
-  border-top: 1px solid #ddd;
-
-  .help-block {
-    margin-top: 8px;
-  }
 }

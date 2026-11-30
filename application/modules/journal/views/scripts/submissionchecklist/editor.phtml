@@ -22,9 +22,8 @@ foreach ($this->errors as $error) {
 }
 
 $rows = array_values($this->rows);
-// Every text emptied then saved: the posted rows are dropped (ChecklistPostedRows), and the page comes
-// back with "Add at least one statement". One empty block, so the list can still be typed without
-// JavaScript (the "+" button needs it).
+// No row to show (not expected: an empty list is saved as the default list): one empty block, so
+// the list can still be typed without JavaScript (the "+" button needs it).
 if ($rows === []) {
     $rows = [['key' => null, 'labels' => ['en' => '', 'fr' => '']]];
 }
@@ -110,6 +109,9 @@ $renderRow = function (string $index, string $position, array $row, array $error
             $this->maxLength
         )); ?>
     </p>
+    <p class="help-block" id="submission-checklist-default-help">
+        <?php echo $this->escape($this->translate('To go back to the default checklist, delete every statement, then save. Your journal will then follow the default checklist, including its future corrections. This also happens if you save a list identical to the default checklist.')); ?>
+    </p>
 
     <div class="submission-checklist-rows">
         <?php foreach ($rows as $index => $row): ?>
@@ -129,6 +131,6 @@ $renderRow = function (string $index, string $position, array $row, array $error
     </p>
 
     <a class="btn btn-default js-submission-checklist-cancel" href="<?php echo $this->escape($this->cancelUrl); ?>"><?php echo $this->escape($this->translate('Annuler')); ?></a>
-    <button type="submit" class="btn btn-primary"><?php echo $this->escape($this->translate('Save the checklist')); ?></button>
+    <button type="submit" class="btn btn-primary" aria-describedby="submission-checklist-default-help"><?php echo $this->escape($this->translate('Save the checklist')); ?></button>
 
 </form>

@@ -106,6 +106,22 @@ final readonly class JournalChecklist
     }
 
     /**
+     * Same texts (EN and FR, spaces trimmed) in the same order. Keys are ignored: a new checkbox
+     * typed with the texts of a default one is the same checkbox for the authors.
+     *
+     * @param list<ChecklistItem> $items
+     */
+    public function hasSameLabelsAs(array $items): bool
+    {
+        $labels = static fn (array $list): array => array_map(
+            static fn (ChecklistItem $item): array => array_map('trim', $item->labels),
+            $list
+        );
+
+        return $labels($this->items) === $labels($items);
+    }
+
+    /**
      * One stored item, or null when it is malformed.
      */
     private static function itemFromArray(mixed $raw): ?ChecklistItem

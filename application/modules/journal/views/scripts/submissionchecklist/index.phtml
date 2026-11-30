@@ -10,7 +10,7 @@
  * @var list<array<string, mixed>> $this->rows rows of the editor
  * @var list<array{message: string, item: ?int}> $this->errors
  * @var bool $this->editorOpen editor shown open (list refused with errors)
- * @var array<string, ?array{name: string, value: string}> $this->tokens form tokens
+ * @var array{save: array{name: string, value: string}} $this->tokens form token of the editor
  */
 
 $url = fn(string $action): string => $this->url(['controller' => 'submissionchecklist', 'action' => $action], null, true);
@@ -50,31 +50,14 @@ $editor = $this->partial('submissionchecklist/editor.phtml', [
         <?php else: ?>
             <summary class="btn btn-primary"><?php echo $this->escape($this->translate('Customise')); ?></summary>
             <p class="help-block">
-                <?php echo $this->escape($this->translate('Edit the list below, then save it. Once saved, your list no longer follows the changes of the default list; you can go back to it at any time with "Revert to the default list".')); ?>
+                <?php echo $this->escape($this->translate('Edit the list below, then save it. Once saved, your list no longer follows the changes of the default list.')); ?>
             </p>
         <?php endif; ?>
         <?php echo $editor; ?>
     </details>
 
-    <?php if ($this->isCustomised): ?>
-        <?php $resetHelp = $this->translate('Your checklist will be deleted and your journal will use the default checklist again.'); ?>
-        <!-- editor.js asks first in the dialog at the end of this page; without JavaScript the form is sent at once -->
-        <form method="post" action="<?php echo $this->escape($url('reset')); ?>" class="submission-checklist-reset js-submission-checklist-reset"
-              data-confirm-dialog="submission-checklist-confirm"
-              data-confirm="<?php echo $this->escape($resetHelp); ?>"
-              data-confirm-ok="<?php echo $this->escape($this->translate('Revert to the default list')); ?>">
-            <input type="hidden" name="<?php echo $this->escape($this->tokens['reset']['name']); ?>" value="<?php echo $this->escape($this->tokens['reset']['value']); ?>">
-            <!-- Separate section: the help text describes this button, not "Save" -->
-            <button type="submit" class="btn btn-danger" aria-describedby="submission-checklist-reset-help">
-                <?php echo $this->escape($this->translate('Revert to the default list')); ?>
-            </button>
-            <p class="help-block" id="submission-checklist-reset-help">
-                <?php echo $this->escape($resetHelp); ?>
-            </p>
-        </form>
-    <?php endif; ?>
-
-    <!-- Confirmation of "Delete" (block holding text) and "Revert to the default list" (editor.js).-->
+    <!-- Confirmation of "Delete" for a block holding text (editor.js); outside the <details>:
+         inside a closed one, it would open invisible and block the page -->
     <dialog id="submission-checklist-confirm" class="submission-checklist-confirm"
             aria-labelledby="submission-checklist-confirm-title" aria-describedby="submission-checklist-confirm-message">
         <h2 id="submission-checklist-confirm-title" class="submission-checklist-confirm-title">

@@ -14,10 +14,12 @@ use Episciences\Submit\Checklist\JournalChecklist;
  *
  * - Journal without own list: the default list and a "Customise" button, which opens an editor
  *   pre-filled with the default list. Nothing is written until "Save".
- * - Journal with its own list: its list and an "Edit" button opening the editor (same layout), and
- *   "Revert to the default list" (deletes the row).
+ * - Journal with its own list: its list and an "Edit" button opening the editor (same layout).
+ * - Going back to the default list has no button: saving an empty list (every statement deleted
+ *   or emptied), or a list with the same texts as the default list, deletes the journal row, so
+ *   the journal follows the default list (and its later changes) again.
  *
- * Roles: secretary and above (journal.navigation.json, acl.ini). Every POST checks its form token,
+ * Roles: secretary and above (journal.navigation.json, acl.ini). The POST checks its form token,
  * then redirects to the page (PRG); a list with errors, or posted with an expired token, is shown
  * again, nothing saved.
  *
@@ -25,11 +27,10 @@ use Episciences\Submit\Checklist\JournalChecklist;
 class SubmissionchecklistController extends Zend_Controller_Action
 {
     public const TOKEN_SAVE = 'submission_checklist_save';
-    public const TOKEN_RESET = 'submission_checklist_reset';
 
-    private const MSG_SAVED = 'Les modifications ont bien été enregistrées.';
-    private const MSG_EXPIRED = 'Votre session a expiré, veuillez réessayer.';
-    private const MSG_RESET = 'Your journal now uses the default checklist.';
+    public const MSG_SAVED = 'Les modifications ont bien été enregistrées.';
+    public const MSG_BACK_TO_DEFAULT = 'Your journal now uses the default checklist.';
+    public const MSG_STILL_DEFAULT = 'Your journal still uses the default checklist.';
     public const ERROR_EXPIRED = 'The page has expired or was open in another tab: the checklist has not been saved. Your texts have been kept: check them, then save again.';
 
     private ?ChecklistRepository $repository = null;
@@ -42,6 +43,8 @@ class SubmissionchecklistController extends Zend_Controller_Action
 
     /**
      * Saves the list of the journal: creates its row the first time ("Customise" then "Save").
+     * An empty list, or one identical to the default list, deletes the row instead (see
+     * saveAsDefault()).
      */
     public function saveAction(): void
     {
@@ -59,10 +62,20 @@ class SubmissionchecklistController extends Zend_Controller_Action
             return;
         }
 
+        if ($rows === []) {
+            $this->saveAsDefault();
+            return;
+        }
+
         $result = (new ChecklistValidator())->validate($rows, $this->currentList());
 
         if ($result['checklist'] === null) {
             $this->showPosted($rows, $result['errors']);
+            return;
+        }
+
+        if ($result['checklist']->hasSameLabelsAs($this->provider()->defaultItems())) {
+            $this->saveAsDefault();
             return;
         }
 
@@ -71,16 +84,14 @@ class SubmissionchecklistController extends Zend_Controller_Action
     }
 
     /**
-     * Deletes the journal row: the journal follows the default list again.
+     * Deletes the journal row: the journal follows the default list again, instead of keeping
+     * a frozen copy of it. The message tells whether the journal had its own list until now.
      */
-    public function resetAction(): void
+    private function saveAsDefault(): void
     {
-        if (!$this->isValidPost(self::TOKEN_RESET)) {
-            return;
-        }
-
+        $wasCustomised = $this->provider()->isCustomised(RVID);
         $this->repository()->delete(RVID);
-        $this->redirectToPage('success', self::MSG_RESET);
+        $this->redirectToPage('success', $wasCustomised ? self::MSG_BACK_TO_DEFAULT : self::MSG_STILL_DEFAULT);
     }
 
     /**
@@ -130,7 +141,6 @@ class SubmissionchecklistController extends Zend_Controller_Action
 
         $view->tokens = [
             'save' => Episciences_Csrf_Helper::generateToken(self::TOKEN_SAVE),
-            'reset' => $isCustomised ? Episciences_Csrf_Helper::generateToken(self::TOKEN_RESET) : null,
         ];
     }
 
@@ -144,24 +154,6 @@ class SubmissionchecklistController extends Zend_Controller_Action
     {
         $this->showPage(['rows' => $rows, 'errors' => $errors]);
         $this->_helper->viewRenderer->setRender('index');
-    }
-
-    /**
-     * A POST carrying the valid form token; otherwise redirects to the page.
-     */
-    private function isValidPost(string $tokenName): bool
-    {
-        if (!$this->getRequest()->isPost()) {
-            $this->redirectToPage();
-            return false;
-        }
-
-        if (!$this->hasValidToken($tokenName)) {
-            $this->redirectToPage(Ccsd_View_Helper_Message::MSG_ERROR, self::MSG_EXPIRED);
-            return false;
-        }
-
-        return true;
     }
 
     private function hasValidToken(string $tokenName): bool
