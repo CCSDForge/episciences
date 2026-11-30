@@ -2043,10 +2043,6 @@ class Episciences_Review
     }
 
     /**
-     * Save only the journal licenses settings (the other settings are left untouched)
-     * @throws Zend_Db_Statement_Exception
-     */
-    /**
      * Number and unit of a deadline setting ("2 month"), as shown by the settings form:
      * the default deadline when the value is empty.
      * @param string $name a key of DEADLINE_SETTINGS
@@ -2065,6 +2061,10 @@ class Episciences_Review
         return [$parts[0], $parts[1] ?? ''];
     }
 
+    /**
+     * Save only the journal licenses settings (the other settings are left untouched)
+     * @throws Zend_Db_Statement_Exception
+     */
     public function saveLicenseSettings(): bool
     {
         return $this->upsertSettings([
