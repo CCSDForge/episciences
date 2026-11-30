@@ -7804,7 +7804,9 @@ INSERT INTO `MAIL_TEMPLATE` (`ID`, `PARENTID`, `RVID`, `RVCODE`, `KEY`, `TYPE`, 
 (108, NULL, NULL, NULL, 'user_email_changed', 'user', 6),
 (109, NULL, NULL, NULL, 'user_email_changed_by_administrator', 'user', 7),
 (110, NULL, NULL, NULL, 'user_email_changed_new_address', 'user', 8),
-(111, NULL, NULL, NULL, 'user_password_changed', 'user', 9);
+(111, NULL, NULL, NULL, 'user_password_changed', 'user', 9),
+(112, NULL, NULL, NULL, 'inbox_anticipated_version_author_copy', 'paper_submission', 9),
+(113, NULL, NULL, NULL, 'inbox_anticipated_version_editor_copy', 'paper_submission', 10);
 
 -- --------------------------------------------------------
 

@@ -19,6 +19,15 @@ class Notification
      */
     public const STATUS_OUTDATED = -2;
 
+    /**
+     * The notification offers a newer version of a paper that the journal has
+     * not asked for (e.g. deposited on the repository while the paper is still
+     * being processed). It is not imported, and never replayed automatically:
+     * the anticipated version may not be the one the journal will expect.
+     * Excluded from future inbound fetches.
+     */
+    public const STATUS_UNSOLICITED = -3;
+
     private string $id;
     private string $fromId;
     private string $toId;

@@ -46,6 +46,7 @@ class DoiController extends Zend_Controller_Action
         if ($defaults) {
             $form->setDefaults($defaults);
         }
+        \Episciences\Form\FieldDescriptions::link($form);
         $this->view->form = $form;
     }
 }
