@@ -19,6 +19,13 @@ class Episciences_Review
     public const DEFAULT_RATING_DEADLINE = '2 month';
     public const DEFAULT_RATING_DEADLINE_MIN = '2 month';
     public const DEFAULT_RATING_DEADLINE_MAX = '6 month';
+    /** Deadline settings of the settings form => name of the field of their unit (review/deadline_element.phtml) */
+    public const DEADLINE_SETTINGS = [
+        self::SETTING_INVITATION_DEADLINE => self::SETTING_INVITATION_DEADLINE_UNIT,
+        self::SETTING_RATING_DEADLINE => self::SETTING_RATING_DEADLINE_UNIT,
+        self::SETTING_RATING_DEADLINE_MIN => self::SETTING_RATING_DEADLINE_MIN_UNIT,
+        self::SETTING_RATING_DEADLINE_MAX => self::SETTING_RATING_DEADLINE_MAX_UNIT,
+    ];
 
     public const ASSIGNMENT_EDITORS_MODE = ['predefined' => '0', 'default' => '1', 'advanced' => '2'];
 
@@ -2039,6 +2046,25 @@ class Episciences_Review
      * Save only the journal licenses settings (the other settings are left untouched)
      * @throws Zend_Db_Statement_Exception
      */
+    /**
+     * Number and unit of a deadline setting ("2 month"), as shown by the settings form:
+     * the default deadline when the value is empty.
+     * @param string $name a key of DEADLINE_SETTINGS
+     * @return array{0: string, 1: string} number, unit ('' when missing)
+     */
+    public static function deadlineParts(string $name, mixed $value): array
+    {
+        $delay = is_scalar($value) ? trim((string)$value) : '';
+
+        if (empty($delay)) {
+            $delay = (string)constant(self::class . '::DEFAULT_' . mb_strtoupper($name));
+        }
+
+        $parts = explode(' ', $delay);
+
+        return [$parts[0], $parts[1] ?? ''];
+    }
+
     public function saveLicenseSettings(): bool
     {
         return $this->upsertSettings([

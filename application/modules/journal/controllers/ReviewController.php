@@ -141,6 +141,15 @@ class ReviewController extends Zend_Controller_Action
             }
             $form->setDefaults($defaults);
         }
+
+        if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+            // refused: the form shows the posted values, the unsaved changes are those from the saved ones
+            \Episciences\Form\SavedValues::set(
+                $form,
+                self::settingsFormValues($review->settingsForm(), $reviewDefaults),
+                array_values(Episciences_Review::DEADLINE_SETTINGS)
+            );
+        }
         \Episciences\Form\FieldDescriptions::link($form);
         $this->view->form = $form;
         $this->view->sections = Episciences_Review::SETTINGS_FORM_SECTIONS;
@@ -150,6 +159,30 @@ class ReviewController extends Zend_Controller_Action
         $this->view->defaultLicense = $review->getDefaultLicense();
         $this->view->allowedLicenses = $review->getAllowedLicenses();
         $this->view->licenseNames = self::licenseNames(array_merge(array_filter([$review->getDefaultLicense()]), $review->getAllowedLicenses()));
+    }
+
+    /**
+     * Values of the fields of the settings form showing $settings: as set by the form elements,
+     * the deadlines split into their number and their unit (review/deadline_element.phtml).
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
+     */
+    private static function settingsFormValues(Zend_Form $form, array $settings): array
+    {
+        $form->setDefaults($settings);
+        $values = [];
+
+        foreach ($form->getElements() as $name => $element) {
+            if (!$element instanceof Zend_Form_Element_Submit && !$element instanceof Zend_Form_Element_Hash) {
+                $values[$name] = $element->getValue();
+            }
+        }
+
+        foreach (Episciences_Review::DEADLINE_SETTINGS as $name => $unitName) {
+            [$values[$name], $values[$unitName]] = Episciences_Review::deadlineParts($name, $settings[$name] ?? '');
+        }
+
+        return $values;
     }
 
     /**

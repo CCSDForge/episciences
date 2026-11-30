@@ -69,7 +69,7 @@ function journalSettingsSnapshot(form) {
  * @param {string[]} wanted
  */
 function journalSettingsSetField(field, wanted) {
-    if (field.type === 'hidden') {
+    if (['hidden', 'submit', 'button'].includes(field.type)) {
         return;
     }
 

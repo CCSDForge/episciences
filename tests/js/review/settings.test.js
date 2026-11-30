@@ -307,6 +307,33 @@ describe('unsaved changes after a refused save', () => {
     });
 });
 
+describe('unsaved changes after a refused save of the settings page', () => {
+    test('a deadline is compared with its saved number and unit', () => {
+        document.body.innerHTML = `
+            <p class="journal-settings-unsaved" hidden>Unsaved</p>
+            <form data-unsaved-warning="1" data-saved-values='{"rating_deadline":"3","rating_deadline_unit":"week","submit":""}'>
+                <input type="number" name="rating_deadline" id="rating_deadline" value="0">
+                <select name="rating_deadline_unit" id="rating_deadline_unit">
+                    <option value="day">day</option>
+                    <option value="week">week</option>
+                    <option value="month" selected>month</option>
+                </select>
+                <div class="form-actions"><button type="submit" name="submit" value="submit">Save</button></div>
+            </form>`;
+        const page = initJournalSettings(document, null);
+
+        expect(page.isDirty()).toBe(true);
+
+        document.getElementById('rating_deadline').value = '3';
+        document.getElementById('rating_deadline_unit').value = 'week';
+
+        expect(page.isDirty()).toBe(false);
+        expect(document.querySelector('button[name="submit"]').value).toBe(
+            'submit'
+        );
+    });
+});
+
 describe('table of contents', () => {
     /**
      * IntersectionObserver whose notifications are sent by the test.

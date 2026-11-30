@@ -9,10 +9,7 @@ $name = $element->getName();
 $labelClasses = trim('col-md-3 control-label' . ($element->hasErrors() ? ' error' : '') . ($element->isRequired() ? ' required' : ''));
 
 // saved value (or default value)
-$delay = (!empty(trim((string)$element->getValue()))) ? $element->getValue() : constant('Episciences_Review::DEFAULT_' . mb_strtoupper($name));
-$value = explode(' ', trim((string)$delay));
-$delayValue = $value[0];
-$delayUnit = $value[1] ?? '';
+[$delayValue, $delayUnit] = Episciences_Review::deadlineParts($name, $element->getValue());
 
 $delayUnits = ['day' => 'jour(s)', 'week' => 'semaine(s)', 'month' => 'mois'];
 $description = (string)$element->getDescription();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use Episciences\Form\FieldDescriptions;
+use Episciences\Form\SavedValues;
 use Episciences_Acl;
 use Episciences_Repositories;
 use Episciences_Review;
@@ -351,6 +352,60 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
 
         self::assertNotSame([], $this->warnings(), 'the form has errors');
         self::assertSame([], $this->written());
+    }
+
+    /**
+     * After a refused save, the form shows the refused values and gives the saved ones, field by field
+     * as the form shows them, which the unsaved changes warning compares the form with.
+     */
+    public function testARefusedSaveKeepsTheRefusedValuesAndGivesTheSavedOnes(): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_ISSN => '1234-5678',
+            Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '1',
+            Episciences_Review::SETTING_RATING_DEADLINE => '3 week',
+            Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS => json_encode([Episciences_Review::SETTING_SYSTEM_CAN_NOTIFY_SECRETARIES]),
+        ]);
+
+        $result = $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost([
+            Episciences_Review::SETTING_ISSN => '12345678',
+        ])));
+
+        $form = $result->view?->form;
+        self::assertInstanceOf(Zend_Form::class, $form);
+        self::assertSame([], $this->written(), 'nothing is saved');
+        self::assertSame('12345678', $form->getValue(Episciences_Review::SETTING_ISSN));
+
+        $saved = json_decode((string)$form->getAttrib(SavedValues::ATTRIBUTE), true);
+        self::assertIsArray($saved);
+        self::assertSame('1234-5678', $saved[Episciences_Review::SETTING_ISSN] ?? null);
+        self::assertSame('1', $saved[Episciences_Review::SETTING_ENCAPSULATE_EDITORS] ?? null);
+        self::assertSame([Episciences_Review::SETTING_SYSTEM_CAN_NOTIFY_SECRETARIES], $saved[Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS] ?? null);
+        // a deadline is a number and a unit; a deadline never saved is the default one
+        self::assertSame('3', $saved[Episciences_Review::SETTING_RATING_DEADLINE] ?? null);
+        self::assertSame('week', $saved[Episciences_Review::SETTING_RATING_DEADLINE_UNIT] ?? null);
+        self::assertSame('1', $saved[Episciences_Review::SETTING_INVITATION_DEADLINE] ?? null);
+        self::assertSame('month', $saved[Episciences_Review::SETTING_INVITATION_DEADLINE_UNIT] ?? null);
+
+        // every field shown by the form has its saved value
+        $view = new Zend_View();
+        $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts/');
+        $form->setView($view);
+        preg_match_all('#<(?:input|select|textarea)\b(?![^>]*type="(?:hidden|submit|button)")[^>]*\bname="([^"]+)"#', $form->render(), $fields);
+        $names = array_unique(array_map(static fn(string $name): string => preg_replace('/\[\]$/', '', $name) ?? $name, $fields[1]));
+        self::assertContains(Episciences_Review::SETTING_RATING_DEADLINE_UNIT, $names);
+        self::assertContains(Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS, $names);
+        self::assertSame([], array_values(array_diff($names, array_keys($saved))), 'fields without saved value');
+    }
+
+    public function testTheFormShownWithTheSavedValuesDoesNotGiveThemAgain(): void
+    {
+        $this->givenJournal();
+
+        $form = $this->dispatch(ReviewController::class, 'settings', $this->getRequest())->view?->form;
+
+        self::assertInstanceOf(Zend_Form::class, $form);
+        self::assertNull($form->getAttrib(SavedValues::ATTRIBUTE));
     }
 
     /**

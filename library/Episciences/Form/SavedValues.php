@@ -22,13 +22,15 @@ final class SavedValues
     /**
      * @param array<string, mixed> $values saved value(s) of the fields, by name; the values of
      *        unknown fields are left out, a list is the values of a multiple field
+     * @param list<string> $otherFields fields rendered by the view script of an element, which are
+     *        not elements of the form (e.g. the unit of a deadline)
      */
-    public static function set(Zend_Form $form, array $values): void
+    public static function set(Zend_Form $form, array $values, array $otherFields = []): void
     {
         $saved = [];
 
         foreach ($values as $name => $value) {
-            if ($form->getElement($name) === null) {
+            if ($form->getElement($name) === null && !in_array($name, $otherFields, true)) {
                 continue;
             }
 
