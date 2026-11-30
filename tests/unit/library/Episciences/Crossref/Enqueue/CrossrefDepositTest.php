@@ -7,6 +7,7 @@ namespace unit\library\Episciences\Crossref\Enqueue;
 use Episciences\Crossref\CrossrefEnvironment;
 use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Crossref\Enqueue\CrossrefDepositQueuePort;
+use Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage;
 use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
 use PHPUnit\Framework\TestCase;
 use unit\library\Episciences\Messenger\Enqueue\RestoresStaticQueuePort;
@@ -33,6 +34,7 @@ final class CrossrefDepositTest extends TestCase
     protected function tearDown(): void
     {
         $this->restoreStaticQueuePort(CrossrefDeposit::class);
+        CrossrefDeposit::setEnabled(null);
     }
 
     public function testAutomaticUpdatesAreOffByDefault(): void
@@ -47,6 +49,37 @@ final class CrossrefDepositTest extends TestCase
             new BoundedRetryDispatcher($bus, new SpyEnqueueFailureStore()),
             static fn(int $paperId): bool => true
         ));
+
+        CrossrefDeposit::enqueueUpdate(42);
+
+        self::assertSame([], $bus->dispatched);
+    }
+
+    public function testEligiblePaperIsQueuedWhenAutomaticUpdatesAreOn(): void
+    {
+        $bus = new SpyMessageBus();
+        CrossrefDeposit::setPort(new CrossrefDepositQueuePort(
+            new BoundedRetryDispatcher($bus, new SpyEnqueueFailureStore()),
+            static fn(int $paperId): bool => true
+        ));
+        CrossrefDeposit::setEnabled(true);
+
+        CrossrefDeposit::enqueueUpdate(42);
+
+        self::assertCount(1, $bus->dispatched);
+        self::assertInstanceOf(UpdateDoiMetadataMessage::class, $bus->dispatched[0]);
+        self::assertSame(42, $bus->dispatched[0]->paperId);
+    }
+
+    public function testTheConfigurationIsReadAgainOnceTheOverrideIsRemoved(): void
+    {
+        $bus = new SpyMessageBus();
+        CrossrefDeposit::setPort(new CrossrefDepositQueuePort(
+            new BoundedRetryDispatcher($bus, new SpyEnqueueFailureStore()),
+            static fn(int $paperId): bool => true
+        ));
+        CrossrefDeposit::setEnabled(true);
+        CrossrefDeposit::setEnabled(null);
 
         CrossrefDeposit::enqueueUpdate(42);
 

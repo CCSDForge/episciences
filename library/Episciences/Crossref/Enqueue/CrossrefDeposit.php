@@ -26,12 +26,15 @@ final class CrossrefDeposit
 {
     private static ?CrossrefDepositQueuePort $port = null;
 
+    /** Replaces DOI.AUTO_UPDATE_ENABLED for the tests (null: the configuration is read). */
+    private static ?bool $enabled = null;
+
     /**
      * Queues a Crossref metadata update of the paper, when its DOI is registered at Crossref.
      */
     public static function enqueueUpdate(int $paperId): void
     {
-        if (!CrossrefEnvironment::autoUpdateEnabled()) {
+        if (!(self::$enabled ?? CrossrefEnvironment::autoUpdateEnabled())) {
             return;
         }
 
@@ -75,5 +78,14 @@ final class CrossrefDeposit
     public static function setPort(?CrossrefDepositQueuePort $port): void
     {
         self::$port = $port;
+    }
+
+    /**
+     * For the tests of the call sites: turns automatic updates on or off whatever the
+     * configuration (null: DOI.AUTO_UPDATE_ENABLED is read again).
+     */
+    public static function setEnabled(?bool $enabled): void
+    {
+        self::$enabled = $enabled;
     }
 }

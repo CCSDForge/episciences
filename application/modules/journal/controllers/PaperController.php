@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Files\UploadedFileToken;
 use Episciences\Files\Uploader;
 use Episciences\Paper\Files\DocumentFilePolicy;
@@ -993,6 +994,11 @@ class PaperController extends PaperDefaultController
             $newAuthorInfos->setPaperId($paperId);
             try {
                 $updateAuthor = Episciences_Paper_AuthorsManager::update($newAuthorInfos);
+                if ($updateAuthor > 0 && $paper->isPublished()) {
+                    // The ORCID are part of the Crossref metadata. A no-op unless automatic updates
+                    // are on and the DOI of the paper is registered at Crossref.
+                    CrossrefDeposit::enqueueUpdate($paperId);
+                }
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage(
                     $updateAuthor > 0 ? 'Vos modifications ont bien été prises en compte' : 'Informations déjà prises en compte'
                 );

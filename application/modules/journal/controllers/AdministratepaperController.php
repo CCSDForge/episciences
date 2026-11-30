@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Paper\Spdx\LicenseCodeManager;
@@ -2755,6 +2756,9 @@ class AdministratepaperController extends PaperDefaultController
                 }
             }
 
+            // the volume (and its editors) are part of the Crossref metadata
+            $this->enqueueCrossrefUpdate($paper);
+
             if (defined('RVCODE') && RVCODE !== '') {
                 $tagsToInvalidate = ["volume-{$vid}", 'volumes-' . RVCODE];
                 if ($oldVid > 0) {
@@ -2766,6 +2770,18 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         echo true;
+    }
+
+    /**
+     * Queues a Crossref metadata update of a published paper after a change of data sent to Crossref
+     * (volume, section, publication date, license).
+     * A no-op unless automatic updates are on and the DOI of the paper is registered at Crossref.
+     */
+    private function enqueueCrossrefUpdate(Episciences_Paper $paper): void
+    {
+        if ($paper->isPublished()) {
+            CrossrefDeposit::enqueueUpdate((int)$paper->getPaperid());
+        }
     }
 
     /**
@@ -2916,6 +2932,11 @@ class AdministratepaperController extends PaperDefaultController
             } catch (Exception $e) {
                 trigger_error($e->getMessage());
             }
+        }
+
+        // the section is sent to Crossref as the issue
+        if ($sid !== $oldSid) {
+            $this->enqueueCrossrefUpdate($paper);
         }
 
         if (defined('RVCODE')) {
@@ -4821,6 +4842,9 @@ class AdministratepaperController extends PaperDefaultController
             Episciences_View_Helper_Log::log($e->getMessage(), LogLevel::CRITICAL);
         }
 
+        // the license is part of the Crossref metadata
+        $this->enqueueCrossrefUpdate($paper);
+
         $newLicense = $paper->getLicence();
 
         $license = [
@@ -4914,6 +4938,7 @@ class AdministratepaperController extends PaperDefaultController
                         $paper->log(Episciences_Paper_Logger::CODE_ALTER_PUBLICATION_DATE, Episciences_Auth::getUid(), $details);
 
                         $this->indexAndCOARNotify($paper);
+                        $this->enqueueCrossrefUpdate($paper);
                     }
 
                     echo $localDate;

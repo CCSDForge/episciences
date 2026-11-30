@@ -170,8 +170,27 @@ When the metadata of a published paper change, its DOI metadata can be sent to C
   the same for every journal. It is read when a paper is queued and by the worker before each deposit: once it is
   off, the messages already queued are consumed and dropped, nothing is sent. The worker reads `pwd.json` when it
   starts (it restarts at least every hour).
-- **Trigger**: `Episciences_PapersManager::updateRecordData()` (metadata reloaded from the repository), when it
-  changed anything, calls `Episciences\Crossref\Enqueue\CrossrefDeposit::enqueueUpdate($paperId)`.
+- **Triggers**: each one calls `Episciences\Crossref\Enqueue\CrossrefDeposit::enqueueUpdate($paperId)` after the
+  change is saved, only when data sent to Crossref changed:
+
+  | Trigger | When |
+  |---|---|
+  | `Episciences_PapersManager::updateRecordData()` | metadata reloaded from the repository, anything changed |
+  | `AdministratepaperController::savemastervolumeAction()` | published paper moved to another volume (volume and its editors) |
+  | `AdministratepaperController::savesectionAction()` | published paper moved to another section (sent as the issue) |
+  | `AdministratepaperController::savepublicationdateAction()` | publication date changed |
+  | `AdministratepaperController::savespdxlicenseAction()` | license changed by the journal |
+  | `PaperController::postorcidauthorAction()` | ORCID of the authors changed |
+  | `AdministratelinkeddataController` (`addld`, `removeld`, `setnewinfold`) | linked data added, removed or changed (sent as relations) |
+  | `enrichment:creators` (`GetCreatorDataCommand`) | the stored authors (ORCID, affiliations) changed |
+  | `enrichment:funding` (`GetFundingDataCommand`) | fundings inserted or updated (not `--refresh-all` alone) |
+  | `enrichment:licences` (`GetLicenceDataCommand`) | license read from the repository and stored |
+  | `papers:licenses` (`UpdateLicensesCommand`) | SPDX code inserted or changed |
+
+  Not triggers, the data are not in the Crossref XML or the papers have no registered DOI: secondary volumes,
+  `enrichment:citations` (citing works, which Crossref computes from the other deposits), imports of papers.
+  Renaming a volume or a section, which changes the deposit of all its papers, is not a trigger either: run
+  `doi:manage --update --rvcode X` when needed.
 - **Queued only when eligible** (`Episciences\Crossref\AutoUpdateResolver`): `doi_status` is `public`,
   `update-pending` or `update-failed`, the paper has a published version and every deposit rule that does not need
   the XML passes (credentials, Crossref journal, prefix, DOI). A paper is queued once per request or batch.
@@ -190,7 +209,7 @@ When the metadata of a published paper change, its DOI metadata can be sent to C
 
 ```mermaid
 sequenceDiagram
-    participant App as updateRecordData()
+    participant App as Trigger (e.g. updateRecordData())
     participant F as CrossrefDeposit
     participant Q as crossref_deposit queue
     participant W as Worker
