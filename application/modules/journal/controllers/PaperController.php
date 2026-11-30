@@ -948,9 +948,10 @@ class PaperController extends PaperDefaultController
                     return;
                 }
 
-                $isAllowedToManageOrcidAuthor = $paper->isAllowedToManageOrcidAuthor(true);
+                // The authors are shared by the versions: checked on the latest one
+                $paper = $this->findPaperForAuthorChanges($paper->getPaperid());
 
-                if (!$isAllowedToManageOrcidAuthor) {
+                if ($paper === null) {
                     $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Vous ne disposez pas des droits nécessaires pour mettre à jours les ORCID");
                     return;
                 }
@@ -1020,10 +1021,11 @@ class PaperController extends PaperDefaultController
 
         $request = $this->getRequest();
 
-        if (($request->isXmlHttpRequest() && $request->isPost()) && (Episciences_Auth::isAllowedToManageOrcidAuthor() || Episciences_Auth::isAuthor())) {
+        // the permissions on the paper are checked below (findPaperForAuthorChanges())
+        if ($request->isXmlHttpRequest() && $request->isPost()) {
             $body = $request->getRawBody();
             $data = json_decode($body, true, JSON_UNESCAPED_UNICODE);
-            $paper = is_array($data) ? $this->findPaperForAffiliations((int)($data['paperId'] ?? 0)) : null;
+            $paper = is_array($data) ? $this->findPaperForAuthorChanges((int)($data['paperId'] ?? 0)) : null;
             $idAuthor = is_array($data) ? ($data['idAuthor'] ?? null) : null;
 
             if ($paper === null || !is_numeric($idAuthor)) {
@@ -1061,7 +1063,7 @@ class PaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $paper = $request->isPost() ? $this->findPaperForAffiliations((int)$request->getPost('paperidauthors')) : null;
+        $paper = $request->isPost() ? $this->findPaperForAuthorChanges((int)$request->getPost('paperidauthors')) : null;
 
         if ($paper === null) {
             $this->getResponse()->setHttpResponseCode(403);
@@ -1156,10 +1158,11 @@ class PaperController extends PaperDefaultController
     }
 
     /**
-     * The paper whose author affiliations the current user may change: a paper of the current
-     * journal, with the same permissions as the ORCID of its authors.
+     * Latest version of the paper whose authors (ORCID, affiliations) the current user may change:
+     * a paper of the current journal, with the permissions of its linked data
+     * (Episciences_Paper::isAllowedToEditAuthorsAndLinkedData()).
      */
-    private function findPaperForAffiliations(int $paperId): ?Episciences_Paper
+    private function findPaperForAuthorChanges(int $paperId): ?Episciences_Paper
     {
         if ($paperId <= 0) {
             return null;
@@ -1172,7 +1175,7 @@ class PaperController extends PaperDefaultController
             return null;
         }
 
-        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID || !$paper->isAllowedToManageOrcidAuthor(true)) {
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID || !$paper->isAllowedToEditAuthorsAndLinkedData()) {
             return null;
         }
 

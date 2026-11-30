@@ -3588,7 +3588,7 @@ class Episciences_Paper
             $node->appendChild($dom->createElement('funding', ""));
         }
 
-        ($this->isAllowedToManageOrcidAuthor(true)) ? $node->appendChild($dom->createElement('rightOrcid', '1'))
+        ($this->isAllowedToEditAuthorsAndLinkedData()) ? $node->appendChild($dom->createElement('rightOrcid', '1'))
             : $node->appendChild($dom->createElement('rightOrcid', "0"));
 
         $node->appendChild($dom->createElement('isOwner', $this->isOwner()));
@@ -5590,26 +5590,17 @@ class Episciences_Paper
     }
 
     /**
-     * @param bool $strict : [true] only if the document has already been assigned (excepted for secretary and owner)
-     * @return bool
+     * Whether the logged user may change the authors' ORCID and affiliations and the linked data of
+     * this paper: a secretary, an editor assigned to the paper or, as long as the paper is not
+     * published, its owner or a co-author.
+     *
      * @throws Zend_Db_Statement_Exception
      */
-
-    public function isAllowedToManageOrcidAuthor(bool $strict = false): bool
+    public function isAllowedToEditAuthorsAndLinkedData(): bool
     {
-
-        if ($this->isOwner() || Episciences_Auth::isSecretary()) {
-            return true;
-        }
-
-        if ($strict) {
-            $paper = Episciences_PapersManager::get($this->getLatestVersionId(), false, RVID);
-            return $paper->isEditor(Episciences_Auth::getUid()) || $paper->getCopyEditor(Episciences_Auth::getUid());
-
-        }
-
-        return Episciences_Auth::isCopyEditor() || Episciences_Auth::isEditor();
-
+        return Episciences_Auth::isSecretary()
+            || $this->isEditor((int)Episciences_Auth::getUid())
+            || (!$this->isPublished() && $this->isOwnerOrCoAuthor());
     }
 
     public function isLatestVersion(): bool
