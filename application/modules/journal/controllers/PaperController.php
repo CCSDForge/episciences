@@ -1049,10 +1049,20 @@ class PaperController extends PaperDefaultController
         if (($request->isXmlHttpRequest() && $request->isPost()) && (Episciences_Auth::isAllowedToManageOrcidAuthor() || Episciences_Auth::isAuthor())) {
             $body = $request->getRawBody();
             $data = json_decode($body, true, JSON_UNESCAPED_UNICODE);
-            $affi = Episciences_Paper_AuthorsManager::findAffiliationsOneAuthorByPaperId($data['paperId'], $data['idAuthor']);
+            $paper = is_array($data) ? $this->findPaperForAffiliations((int)($data['paperId'] ?? 0)) : null;
+            $idAuthor = is_array($data) ? ($data['idAuthor'] ?? null) : null;
+
+            if ($paper === null || !is_numeric($idAuthor)) {
+                $this->getResponse()->setHttpResponseCode(403);
+                return;
+            }
+
+            $paperId = $paper->getPaperid();
+            $idAuthor = (int)$idAuthor;
+            $affi = Episciences_Paper_AuthorsManager::findAffiliationsOneAuthorByPaperId($paperId, $idAuthor);
             $arrayFormOption = [
-                'paperid' => $data['paperId'],
-                'idAuthor' => $data['idAuthor'],
+                'paperid' => $paperId,
+                'idAuthor' => $idAuthor,
             ];
             if ($affi !== "") {
                 $formattedAffiliationForInput = Episciences_Paper_AuthorsManager::formatAffiliationForInputRor($affi);
@@ -1074,22 +1084,66 @@ class PaperController extends PaperDefaultController
 
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
-        $rorDomain = "https://ror.org/";
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+
+        $paper = $request->isPost() ? $this->findPaperForAffiliations((int)$request->getPost('paperidauthors')) : null;
+
+        if ($paper === null) {
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
         $affiliations = $request->getPost('affiliations');
-        $affiliations = array_unique($affiliations);
+
+        if (!is_array($affiliations) || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->refuseAffiliationsChange($paper);
+            return;
+        }
+
+        // Use the paper id of the authorised paper (not a free request value)
+        $paperId = $paper->getPaperid();
+        $affiliations = array_unique(array_filter($affiliations, 'is_string'));
         // the authors in the html selection and the database are sorted in the same way, so we just need to get the index of the chosen author.
 
         $authorKeyJson = $request->getPost('ideditedaffiauthor');
-        $paperId = (int) $request->getPost('paperidauthors');
-        $authorsInfo = Episciences_Paper_Authors_Repository::getAuthorByPaperId($paperId);
-        foreach ($authorsInfo as $key => $value) {
-            $jsonAuthorDecoded = json_decode($value['authors'], true, 512, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $jsonAuthorDecoded = Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId);
+
+        if (!is_scalar($authorKeyJson) || !array_key_exists((string)$authorKeyJson, $jsonAuthorDecoded)) {
+            $this->refuseAffiliationsChange($paper);
+            return;
         }
-        $arrayAffi = [];
         $acronyms = $request->getPost("affiliationAcronym");
-        $acronyms = explode('||', $acronyms);
+        $arrayAffi = self::buildAffiliations($affiliations, explode('||', is_string($acronyms) ? $acronyms : ''));
+        $jsonAuthorDecoded[$authorKeyJson]["affiliation"] = $arrayAffi;
+        $newAuthorInfos = new Episciences_Paper_Authors();
+        $newAuthorInfos->setAuthors(json_encode($jsonAuthorDecoded, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $newAuthorInfos->setPaperId($paperId);
+        try {
+            Episciences_Paper_AuthorsManager::update($newAuthorInfos);
+            $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Modifications des affiliations bien prise en compte');
+        } catch (Zend_Db_Exception $e) {
+            trigger_error(sprintf('Affiliations update failed for paperid %s: %s', $paperId, $e->getMessage()), E_USER_WARNING);
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Les modifications n'ont pas pu être enregistrées.");
+        }
+
+
+        // $paper is the latest version of the paper
+        $this->_helper->redirector->gotoUrl(self::ADMINPAPER_URL_STR . $paper->getDocid());
+    }
+
+    /**
+     * Affiliations as stored with the authors, from the submitted values ("name" or "name#ROR URL"),
+     * without consecutive duplicates of the same ROR.
+     *
+     * @param array<array-key, string> $affiliations
+     * @param list<string> $acronyms
+     * @return array<int, array<string, mixed>>
+     */
+    private static function buildAffiliations(array $affiliations, array $acronyms): array
+    {
+        $rorDomain = 'https://ror.org/';
+        $arrayAffi = [];
         foreach ($affiliations as $key => $affiliation) {
             if ($affiliation !== "") {
                 $affiliation = explode('#', $affiliation);
@@ -1123,29 +1177,41 @@ class PaperController extends PaperDefaultController
                 $currentUrlchecked = $affi['id'][0]['id'];
             }
         }
-        $jsonAuthorDecoded[$authorKeyJson]["affiliation"] = $arrayAffi;
-        $newAuthorInfos = new Episciences_Paper_Authors();
-        $newAuthorInfos->setAuthors(json_encode($jsonAuthorDecoded, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        $newAuthorInfos->setPaperId($paperId);
-        try {
-            Episciences_Paper_AuthorsManager::update($newAuthorInfos);
-            $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Modifications des affiliations bien prise en compte');
-        } catch (Zend_Db_Exception $e) {
-            trigger_error(sprintf('Affiliations update failed for paperid %s: %s', $paperId, $e->getMessage()), E_USER_WARNING);
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Les modifications n'ont pas pu être enregistrées.");
+
+        return $arrayAffi;
+    }
+
+    /**
+     * The paper whose author affiliations the current user may change: a paper of the current
+     * journal, with the same permissions as the ORCID of its authors.
+     */
+    private function findPaperForAffiliations(int $paperId): ?Episciences_Paper
+    {
+        if ($paperId <= 0) {
+            return null;
         }
 
-
         try {
-            // Attempt to redirect to the latest version
             $paper = Episciences_PapersManager::getLastPaper($paperId, true);
-            $docid = $paper->getDocid();
         } catch (Zend_Db_Statement_Exception $e) {
-            $docid = $paperId;
+            trigger_error($e->getMessage());
+            return null;
         }
 
-        $url = self::ADMINPAPER_URL_STR . $docid;
-        $this->_helper->redirector->gotoUrl($url);
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID || !$paper->isAllowedToManageOrcidAuthor(true)) {
+            return null;
+        }
+
+        return $paper;
+    }
+
+    /**
+     * Back to the paper page, nothing saved (expired form, unknown author).
+     */
+    private function refuseAffiliationsChange(Episciences_Paper $paper): void
+    {
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Les modifications n'ont pas pu être enregistrées.");
+        $this->_helper->redirector->gotoUrl(self::ADMINPAPER_URL_STR . $paper->getDocid());
     }
 
     /**
