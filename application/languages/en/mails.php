@@ -472,6 +472,10 @@ return [
     // Confirmation de la soumission automatique d'un article depuis le serveur de preprint – copie destinée à l'auteur
     "inbox_paper_submission_author_copy_tpl_name" => "Your submission made via a preprint server - Author copy",
     "inbox_paper_submission_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Your article has been submitted - please complete your submission",
+    "inbox_anticipated_version_author_copy_tpl_name" => "New version deposited while the article is being processed - Author copy",
+    "inbox_anticipated_version_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Your article is being processed: your new version has not been taken into account",
+    "inbox_anticipated_version_editor_copy_tpl_name" => "New version deposited while the article is being processed - Editor copy",
+    "inbox_anticipated_version_editor_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - New version deposited on the open archive while the article is being processed",
 
     //templates
     "vous aviez envoyé" => "you have sent",

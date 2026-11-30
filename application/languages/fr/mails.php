@@ -66,6 +66,10 @@ return [
     // Confirmation de la soumission automatique d'un article depuis le serveur de preprint – copie destinée à l'auteur
     "inbox_paper_submission_author_copy_tpl_name" => "Votre soumission effectuée via le serveur de preprint - Copie à destination de l'auteur",
     "inbox_paper_submission_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Votre article a bien été soumis - merci de compléter votre soumission",
+    "inbox_anticipated_version_author_copy_tpl_name" => "Nouvelle version déposée pendant le traitement de l'article - Copie à destination de l'auteur",
+    "inbox_anticipated_version_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Votre article est en cours de traitement : votre nouvelle version n'a pas été prise en compte",
+    "inbox_anticipated_version_editor_copy_tpl_name" => "Nouvelle version déposée pendant le traitement de l'article - Copie à destination des rédacteurs",
+    "inbox_anticipated_version_editor_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Nouvelle version déposée sur l'archive ouverte pendant le traitement de l'article",
 
     // PAPER - ASSIGNATION DE REDACTEURS ***********************************************************************************************************
     "paper_editor_assign_tpl_group" => "Article - assignation de rédacteurs",
