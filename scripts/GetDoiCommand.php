@@ -4,6 +4,9 @@ declare(strict_types=1);
 use Episciences\Api\CrossrefDiagnosticParser;
 use Episciences\Api\CrossrefSubmissionApiClient;
 use Episciences\Console\ProgressAwareStreamHandler;
+use Episciences\Crossref\CrossrefEnvironment;
+use Episciences\Crossref\DoiDepositOperation;
+use Episciences\Crossref\DoiUpdater;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Monolog\Handler\StreamHandler;
@@ -102,16 +105,8 @@ class GetDoiCommand extends Command
 
         $this->setJournalConstants($review->getCode(), $io);
 
-        $crossrefClient = new CrossrefSubmissionApiClient(
-            $http,
-            $logger,
-            (string) DOI_API,
-            (string) DOI_TESTAPI,
-            (string) DOI_API_QUERY,
-            (string) DOI_TESTAPI_QUERY,
-            (string) DOI_LOGIN,
-            (string) DOI_PASSWORD,
-        );
+        $crossrefClient = CrossrefEnvironment::createSubmissionClient($http, $logger);
+        $doiUpdater     = CrossrefEnvironment::createDoiUpdater($crossrefClient, $logger);
 
         if ($input->getOption('assign-accepted')) {
             return $this->assignDois(Episciences_Paper::STATUS_ACCEPTED, $io, $review, $doiSettings, $logger, $dryRun, $stdoutHandler);
@@ -122,7 +117,7 @@ class GetDoiCommand extends Command
         }
 
         if ($input->getOption('request')) {
-            return $this->requestDois($io, $review, $dryRun, $http, $crossrefClient, $logger, $stdoutHandler);
+            return $this->requestDois($io, $review, $dryRun, $doiUpdater, $logger, $stdoutHandler);
         }
 
         if ($input->getOption('check')) {
@@ -131,7 +126,7 @@ class GetDoiCommand extends Command
 
         if ($input->getOption('update')) {
             $paperId = $input->getOption('paperid') !== null ? (int) $input->getOption('paperid') : null;
-            return $this->updateDois($io, $review, $dryRun, $http, $crossrefClient, $logger, $paperId, $stdoutHandler);
+            return $this->updateDois($io, $review, $dryRun, $doiUpdater, $logger, $paperId, $stdoutHandler);
         }
 
         $io->warning('No action specified. Use --assign-accepted, --assign-published, --request, --check, --update, or --fetch-journals.');
@@ -248,12 +243,16 @@ class GetDoiCommand extends Command
         return Command::SUCCESS;
     }
 
+    /**
+     * First registration of the assigned DOIs of published papers. A registration creates
+     * the DOI at Crossref (billed, cannot be undone): the list is shown before sending, and
+     * DoiUpdater refuses any paper that does not meet the deposit rules.
+     */
     private function requestDois(
         SymfonyStyle                $io,
         Episciences_Review          $review,
         bool                        $dryRun,
-        Client                      $http,
-        CrossrefSubmissionApiClient $crossrefClient,
+        DoiUpdater                  $doiUpdater,
         Logger                      $logger,
         ?ProgressAwareStreamHandler $stdoutHandler = null
     ): int {
@@ -269,6 +268,8 @@ class GetDoiCommand extends Command
             return Command::SUCCESS;
         }
 
+        $this->listDoisToSend($io, $res, $dryRun ? 'DOIs that would be registered (Crossref test API)' : 'DOIs to register at Crossref');
+
         if ($total > self::MAX_WITHOUT_CONFIRM) {
             $apiLabel = $dryRun ? 'test' : 'production';
             if (!$io->confirm(sprintf('Submit %d DOIs to %s API?', $total, $apiLabel), false)) {
@@ -278,57 +279,69 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: sending %d papers to Crossref', $rvcode, $total));
-        $progressBar = $io->createProgressBar($total);
+        $failed = $this->submitAll($io, $review, $res, DoiDepositOperation::Registration, $dryRun, $doiUpdater, $stdoutHandler);
+
+        return $this->reportSubmission($io, $total, $failed, "Submission completed for journal {$rvcode}.");
+    }
+
+    /**
+     * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
+     */
+    private function listDoisToSend(SymfonyStyle $io, array $entries, string $title): void
+    {
+        $rows = [];
+        foreach ($entries as $entry) {
+            $paper  = $entry['paper'];
+            $rows[] = [$paper->getPaperId(), (string) $paper->getDoi(), (string) $paper->getPublication_date()];
+        }
+
+        $io->section($title);
+        $io->table(['Paper', 'DOI', 'Publication date'], $rows);
+    }
+
+    /**
+     * Sends each paper through DoiUpdater and returns the number of papers not submitted.
+     *
+     * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
+     */
+    private function submitAll(
+        SymfonyStyle                $io,
+        Episciences_Review          $review,
+        array                       $entries,
+        DoiDepositOperation         $operation,
+        bool                        $dryRun,
+        DoiUpdater                  $doiUpdater,
+        ?ProgressAwareStreamHandler $stdoutHandler
+    ): int {
+        $progressBar = $io->createProgressBar(count($entries));
         $stdoutHandler?->setProgressBar($progressBar);
         $progressBar->start();
+        $failed = 0;
 
-        foreach ($res as $doiToProcess) {
-            /** @var Episciences_Paper $paper */
-            $paper = $doiToProcess['paper'];
-            /** @var Episciences_Paper_DoiQueue $doiQueue */
-            $doiQueue = $doiToProcess['doiq'];
-
-            $paperId = $paper->getPaperId();
-            $logger->info(sprintf('%s: processing paper #%d', $rvcode, $paperId));
-
-            $docId = Episciences_PapersManager::getPublishedPaperId($paperId);
-            if ($docId === 0) {
-                $logger->info("Paper #{$paperId} is not published yet, skipping.");
-                $progressBar->advance();
-                continue;
+        foreach ($entries as $entry) {
+            $paper  = $entry['paper'];
+            $result = $doiUpdater->submit($review, $paper->getPaperId(), (string) $paper->getDoi(), $operation, $dryRun, 'cli');
+            if (!$result->isSubmitted()) {
+                $failed++;
             }
-
-            $xmlFileName = sprintf('%s-%d.xml', $rvcode, $paperId);
-            $paperUrl    = sprintf('%spapers/export/%d/crossref?code=%s', EPISCIENCES_API_URL, $docId, $rvcode);
-
-            $logger->info("Requesting metadata: {$paperUrl}");
-
-            try {
-                $body = $http->request('GET', $paperUrl)->getBody()->getContents();
-            } catch (GuzzleException $e) {
-                $logger->error("Metadata fetch failed for paper #{$paperId}: " . $e->getMessage());
-                $progressBar->advance();
-                continue;
-            }
-
-            try {
-                $response = $crossrefClient->postMetadata($body, $xmlFileName, $dryRun);
-                if (!$dryRun) {
-                    $doiQueue->setDoi_status(Episciences_Paper_DoiQueue::STATUS_REQUESTED);
-                    Episciences_Paper_DoiQueueManager::update($doiQueue);
-                }
-                $logger->info(sprintf('%s%s: Crossref answered: %s', $dryRun ? '[dry-run] ' : '', $rvcode, $response->getBody()));
-            } catch (GuzzleException $e) {
-                $logger->error("Crossref submission failed for paper #{$paperId}: " . $e->getMessage());
-            }
-
             $progressBar->advance();
         }
 
         $progressBar->finish();
         $stdoutHandler?->setProgressBar(null);
         $io->newLine();
-        $io->success("Submission completed for journal {$rvcode}.");
+
+        return $failed;
+    }
+
+    private function reportSubmission(SymfonyStyle $io, int $total, int $failed, string $successMessage): int
+    {
+        if ($failed > 0) {
+            $io->warning(sprintf('%d of %d paper(s) were not sent to Crossref: see the log for the reason of each one.', $failed, $total));
+            return Command::FAILURE;
+        }
+
+        $io->success($successMessage);
         return Command::SUCCESS;
     }
 
@@ -429,8 +442,7 @@ class GetDoiCommand extends Command
         SymfonyStyle                $io,
         Episciences_Review          $review,
         bool                        $dryRun,
-        Client                      $http,
-        CrossrefSubmissionApiClient $crossrefClient,
+        DoiUpdater                  $doiUpdater,
         Logger                      $logger,
         ?int                        $paperId,
         ?ProgressAwareStreamHandler $stdoutHandler = null
@@ -466,58 +478,14 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: updating %d DOI(s) on Crossref', $rvcode, $total));
-        $progressBar = $io->createProgressBar($total);
-        $stdoutHandler?->setProgressBar($progressBar);
-        $progressBar->start();
+        $failed = $this->submitAll($io, $review, $res, DoiDepositOperation::Update, $dryRun, $doiUpdater, $stdoutHandler);
 
-        foreach ($res as $doiToProcess) {
-            /** @var Episciences_Paper $paper */
-            $paper = $doiToProcess['paper'];
-
-            $currentPaperId = $paper->getPaperId();
-            $logger->info(sprintf('%s: updating paper #%d', $rvcode, $currentPaperId));
-
-            $docId = Episciences_PapersManager::getPublishedPaperId($currentPaperId);
-            if ($docId === 0) {
-                $logger->info("Paper #{$currentPaperId} has no published version, skipping.");
-                $progressBar->advance();
-                continue;
-            }
-
-            $xmlFileName = sprintf('%s-%d.xml', $rvcode, $currentPaperId);
-            $paperUrl    = sprintf('%spapers/export/%d/crossref?code=%s', EPISCIENCES_API_URL, $docId, $rvcode);
-
-            $logger->info("Fetching metadata: {$paperUrl}");
-
-            try {
-                $body = $http->request('GET', $paperUrl)->getBody()->getContents();
-            } catch (GuzzleException $e) {
-                $logger->error("Metadata fetch failed for paper #{$currentPaperId}: " . $e->getMessage());
-                $progressBar->advance();
-                continue;
-            }
-
-            try {
-                $response = $crossrefClient->postMetadata($body, $xmlFileName, $dryRun);
-                if (!$dryRun) {
-                    /** @var Episciences_Paper_DoiQueue $doiQueue */
-                    $doiQueue = $doiToProcess['doiq'];
-                    $doiQueue->setDoi_status(Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING);
-                    Episciences_Paper_DoiQueueManager::update($doiQueue);
-                }
-                $logger->info(sprintf('%s%s: Crossref answered: %s', $dryRun ? '[dry-run] ' : '', $rvcode, $response->getBody()));
-            } catch (GuzzleException $e) {
-                $logger->error("Crossref update failed for paper #{$currentPaperId}: " . $e->getMessage());
-            }
-
-            $progressBar->advance();
-        }
-
-        $progressBar->finish();
-        $stdoutHandler?->setProgressBar(null);
-        $io->newLine();
-        $io->success(sprintf('DOI metadata update submitted for journal %s. Use --check to confirm.', $rvcode));
-        return Command::SUCCESS;
+        return $this->reportSubmission(
+            $io,
+            $total,
+            $failed,
+            sprintf('DOI metadata update submitted for journal %s. Use --check to confirm.', $rvcode)
+        );
     }
 
     private function bootstrap(): void
@@ -527,6 +495,16 @@ class GetDoiCommand extends Command
         }
         require_once __DIR__ . '/../public/const.php';
         require_once __DIR__ . '/../public/bdd_const.php';
+
+        // public/const.php does not define APPLICATION_ENV from the CLI, and
+        // defineJournalConstants() only defines APPLICATION_MODULE with an rvcode:
+        // the Crossref export (Export::getCrossref()) needs both, always in journal context.
+        if (!defined('APPLICATION_ENV')) {
+            define('APPLICATION_ENV', getenv('APPLICATION_ENV') ?: 'production');
+        }
+        if (!defined('APPLICATION_MODULE')) {
+            define('APPLICATION_MODULE', 'journal');
+        }
 
         defineProtocol();
         defineSimpleConstants();
@@ -549,6 +527,6 @@ class GetDoiCommand extends Command
         Zend_Db_Table::setDefaultAdapter($db);
 
         Zend_Registry::set('metadataSources', Episciences_Paper_MetaDataSourcesManager::all(false));
-        Zend_Registry::set('Zend_Locale', new Zend_Locale('en'));
+        CrossrefEnvironment::initExportRendering('en');
     }
 }

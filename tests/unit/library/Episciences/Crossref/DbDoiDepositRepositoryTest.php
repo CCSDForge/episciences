@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace unit\library\Episciences\Crossref;
+
+use Episciences\Crossref\DbDoiDepositRepository;
+use Episciences_Paper_DoiQueue;
+use PHPUnit\Framework\TestCase;
+use Zend_Db_Adapter_Abstract;
+use Zend_Db_Table_Abstract;
+
+/**
+ * doi_queue reads and conditional status updates on the test database.
+ * Rows are inserted in a transaction that is rolled back after each test.
+ */
+final class DbDoiDepositRepositoryTest extends TestCase
+{
+    private const PAPER_ID = 999999901;
+
+    private ?Zend_Db_Adapter_Abstract $db = null;
+
+    protected function setUp(): void
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        if (!$db instanceof Zend_Db_Adapter_Abstract) {
+            self::markTestSkipped('No database adapter available.');
+        }
+        $this->db = $db;
+        $this->db->beginTransaction();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->db?->rollBack();
+    }
+
+    private function insertQueue(string $status): void
+    {
+        $this->db?->insert(T_DOI_QUEUE, [
+            'paperid' => self::PAPER_ID,
+            'doi_status' => $status,
+            'date_init' => '2026-01-01 00:00:00',
+            'date_updated' => '2026-01-01 00:00:00',
+        ]);
+    }
+
+    private function storedStatus(): string|false
+    {
+        return $this->db?->fetchOne(
+            'SELECT doi_status FROM ' . T_DOI_QUEUE . ' WHERE paperid = ?',
+            [self::PAPER_ID]
+        ) ?? false;
+    }
+
+    public function testFindsTheQueueEntryOfThePaper(): void
+    {
+        $this->insertQueue(Episciences_Paper_DoiQueue::STATUS_ASSIGNED);
+
+        $doiQueue = (new DbDoiDepositRepository($this->db))->findDoiQueue(self::PAPER_ID);
+
+        self::assertNotNull($doiQueue);
+        self::assertSame(self::PAPER_ID, $doiQueue->getPaperid());
+        self::assertSame(Episciences_Paper_DoiQueue::STATUS_ASSIGNED, $doiQueue->getDoi_status());
+    }
+
+    public function testReturnsNullWithoutQueueEntry(): void
+    {
+        self::assertNull((new DbDoiDepositRepository($this->db))->findDoiQueue(self::PAPER_ID));
+    }
+
+    public function testMovesTheStatusWhenItIsStillTheOneRead(): void
+    {
+        $this->insertQueue(Episciences_Paper_DoiQueue::STATUS_ASSIGNED);
+
+        $moved = (new DbDoiDepositRepository($this->db))->transitionStatus(
+            self::PAPER_ID,
+            Episciences_Paper_DoiQueue::STATUS_ASSIGNED,
+            Episciences_Paper_DoiQueue::STATUS_REQUESTED
+        );
+
+        self::assertTrue($moved);
+        self::assertSame(Episciences_Paper_DoiQueue::STATUS_REQUESTED, $this->storedStatus());
+    }
+
+    public function testNeverOverwritesAStatusChangedInTheMeantime(): void
+    {
+        // Read as "public" by one process, already moved to "update-pending" by another.
+        $this->insertQueue(Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING);
+
+        $moved = (new DbDoiDepositRepository($this->db))->transitionStatus(
+            self::PAPER_ID,
+            Episciences_Paper_DoiQueue::STATUS_ASSIGNED,
+            Episciences_Paper_DoiQueue::STATUS_REQUESTED
+        );
+
+        self::assertFalse($moved);
+        self::assertSame(Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING, $this->storedStatus());
+    }
+
+    public function testKeepingTheSameStatusSucceeds(): void
+    {
+        $this->insertQueue(Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING);
+
+        self::assertTrue((new DbDoiDepositRepository($this->db))->transitionStatus(
+            self::PAPER_ID,
+            Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING,
+            Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING
+        ));
+    }
+
+    public function testFailsWithoutQueueEntry(): void
+    {
+        self::assertFalse((new DbDoiDepositRepository($this->db))->transitionStatus(
+            self::PAPER_ID,
+            Episciences_Paper_DoiQueue::STATUS_ASSIGNED,
+            Episciences_Paper_DoiQueue::STATUS_REQUESTED
+        ));
+    }
+}

@@ -1240,6 +1240,7 @@ return array(
     'Descripteur de données chargé' => 'Data descriptor uploaded',
     'DOI Annulé' => 'DOI cancelled',
     'DOI mis à jour' => 'DOI updated',
+    'DOI déposé chez Crossref' => 'DOI deposited with Crossref',
     "Le document a été importé" => "Document imported",
     "Assignation d'un rédacteur" => "Editor assigned",
     "Commentaire du rédacteur" => "editor's comment",

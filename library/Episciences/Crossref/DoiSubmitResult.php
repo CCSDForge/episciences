@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Episciences\Crossref;
+
+/**
+ * Outcome of DoiUpdater::submit() for one paper.
+ */
+final class DoiSubmitResult
+{
+    private function __construct(
+        public readonly DoiSubmitStatus $status,
+        public readonly string $message,
+        public readonly ?string $xmlHash = null,
+    ) {
+    }
+
+    public static function submitted(string $message, string $xmlHash): self
+    {
+        return new self(DoiSubmitStatus::Submitted, $message, $xmlHash);
+    }
+
+    public static function refused(string $reason): self
+    {
+        return new self(DoiSubmitStatus::Refused, $reason);
+    }
+
+    public static function invalidXml(string $reason): self
+    {
+        return new self(DoiSubmitStatus::InvalidXml, $reason);
+    }
+
+    public static function httpError(string $message, string $xmlHash): self
+    {
+        return new self(DoiSubmitStatus::HttpError, $message, $xmlHash);
+    }
+
+    public function isSubmitted(): bool
+    {
+        return $this->status === DoiSubmitStatus::Submitted;
+    }
+}

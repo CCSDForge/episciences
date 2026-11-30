@@ -127,7 +127,10 @@
     "PASSWORD": "password",
     "TESTAPI": "https://test.crossref.org/servlet/deposit",
     "API": "https://doi.crossref.org/servlet/deposit",
-    "EMAIL_CONTACT": "feedback@example.org"
+    "EMAIL_CONTACT": "feedback@example.org",
+    "LEGACY_PREFIXES": {
+      "rvcode": ["10.00001"]
+    }
   },
   "NOTIFY_TARGET_HAL": {
     "INBOX": "https://inbox.example.org/",
