@@ -20,9 +20,11 @@ $doiModes = [
     Episciences_Review_DoiSettings::DOI_ASSIGN_MODE_DISABLED => 'Désactivé',
 ];
 $allowedLicenses = $this->allowedLicenses ?? [];
+// SPDX codes are case-insensitive: "cc-by-4.0" is the default license "CC-BY-4.0"
+$isDefaultLicense = fn(string $code): bool => strcasecmp($code, (string)$this->defaultLicense) === 0;
 // the default license first, then the others in the order of the names
 $licenseNames = $this->licenseNames ?? [];
-usort($allowedLicenses, fn(string $a, string $b): int => [$a !== $this->defaultLicense, $licenseNames[$a] ?? $a] <=> [$b !== $this->defaultLicense, $licenseNames[$b] ?? $b]);
+usort($allowedLicenses, fn(string $a, string $b): int => [!$isDefaultLicense($a), $licenseNames[$a] ?? $a] <=> [!$isDefaultLicense($b), $licenseNames[$b] ?? $b]);
 $licenseLabel = fn(string $code): string => isset($licenseNames[$code])
     ? '<span class="journal-settings-license-name">' . $escape($licenseNames[$code]) . '</span> <code>' . $escape($code) . '</code>'
     : '<code>' . $escape($code) . '</code>';
@@ -82,7 +84,7 @@ $licenseLabel = fn(string $code): string => isset($licenseNames[$code])
                                     <?php foreach ($allowedLicenses as $code) : ?>
                                         <li>
                                             <?= $licenseLabel($code) ?>
-                                            <?php if ($code === $this->defaultLicense) : ?>
+                                            <?php if ($isDefaultLicense($code)) : ?>
                                                 <span class="label label-primary"><?= $this->translate('par défaut') ?></span>
                                             <?php endif; ?>
                                         </li>

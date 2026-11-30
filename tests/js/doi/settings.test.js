@@ -66,10 +66,50 @@ describe('doiPreview', () => {
         expect(
             doiPreview(
                 '10.12345',
-                '%R%.%Y%.%y%.%M%.%AUTOINCREMENT%%%',
+                '%R%.%Y%.%y%.%M%.%AUTOINCREMENT%-%%',
                 examples
             )
-        ).toBe('10.12345/jcode.2026.26.11.7%');
+        ).toBe('10.12345/jcode.2026.26.11.7-%');
+    });
+
+    // the server replaces the tags again with the auto-increment, "%%" included
+    test('"%%" after the auto-increment is replaced twice', () => {
+        expect(doiPreview('10.12345', '%R%.%AUTOINCREMENT%%%', examples)).toBe(
+            '10.12345/jcode.7'
+        );
+    });
+
+    test('without auto-increment, "%%" is replaced once', () => {
+        expect(doiPreview('10.12345', '%R%.%%%%', examples)).toBe(
+            '10.12345/jcode.%%'
+        );
+    });
+
+    test('the plain integer tag is empty after the tag with a separator', () => {
+        expect(
+            doiPreview(
+                '10.12345',
+                '%V_INT[-]%.%V_INT%.%S_INT[_]%.%S_INT%',
+                examples
+            )
+        ).toBe('10.12345/12.2.');
+    });
+
+    test('the plain integer tag is empty without volume', () => {
+        const { '%V%': volume, ...withoutVolume } = examples;
+        expect(volume).toBe('Volume 12');
+        expect(doiPreview('10.12345', '%R%-%V_INT%', withoutVolume)).toBe(
+            '10.12345/jcode-'
+        );
+    });
+
+    test('only the ASCII letters are put in lower case, as by strtolower()', () => {
+        expect(
+            doiPreview('10.12345', '%R%-ÉTÉ-ABC', {
+                ...examples,
+                '%R%': 'JCODE',
+            })
+        ).toBe('10.12345/jcode-ÉtÉ-abc');
     });
 
     test('doubled separators are reduced', () => {
