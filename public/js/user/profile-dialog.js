@@ -127,6 +127,13 @@
         );
 
         content.appendChild(header);
+        // Loading announcement: outside the body, which stays aria-busy during the request
+        content.appendChild(
+            element('p', {
+                class: 'sr-only profile-dialog-status',
+                role: 'status',
+            })
+        );
         content.appendChild(
             element('div', {
                 class: 'modal-body profile-dialog-body',
@@ -151,6 +158,11 @@
     }
 
     function onClose() {
+        // The close event is queued: the dialog may have been opened again before it runs, the
+        // request and the trigger then belong to the new opening
+        if (state.dialog && state.dialog.open) {
+            return;
+        }
         if (state.controller) {
             state.controller.abort();
             state.controller = null;
@@ -164,13 +176,29 @@
 
     /**
      * @param {HTMLDialogElement} dialog
-     * @returns {{title: HTMLElement, body: HTMLElement}}
+     * @returns {{title: HTMLElement, body: HTMLElement, status: HTMLElement}}
      */
     function parts(dialog) {
         return {
             title: dialog.querySelector('#' + TITLE_ID),
             body: dialog.querySelector('.profile-dialog-body'),
+            status: dialog.querySelector('.profile-dialog-status'),
         };
+    }
+
+    /**
+     * A live region only announces the changes made while it is rendered: the text is set in a
+     * later task, once showModal() has displayed the dialog
+     * @param {HTMLDialogElement} dialog
+     * @param {AbortSignal} signal
+     */
+    function announceLoading(dialog, signal) {
+        window.setTimeout(function () {
+            const { body, status } = parts(dialog);
+            if (!signal.aborted && body.getAttribute('aria-busy') === 'true') {
+                status.textContent = translate('Chargement…');
+            }
+        }, 0);
     }
 
     /**
@@ -223,7 +251,7 @@
      * @returns {Promise<void>}
      */
     function load(dialog, url, signal) {
-        const { body } = parts(dialog);
+        const { body, status } = parts(dialog);
         body.setAttribute('aria-busy', 'true');
 
         return fetch(url, {
@@ -253,6 +281,7 @@
             })
             .finally(function () {
                 if (!signal.aborted) {
+                    status.textContent = '';
                     body.removeAttribute('aria-busy');
                 }
             });
@@ -268,22 +297,29 @@
             state.dialog = buildDialog();
         }
         const dialog = state.dialog;
-        const { title, body } = parts(dialog);
+        const { title, body, status } = parts(dialog);
 
         if (state.controller) {
             state.controller.abort();
         }
         state.controller = new AbortController();
+        const signal = state.controller.signal;
 
         title.textContent = translate('Profil');
-        body.replaceChildren(element('p', {}, translate('Chargement…')));
+        status.textContent = '';
+        // Visual only: the status region announces the loading
+        body.replaceChildren(
+            element('p', { 'aria-hidden': 'true' }, translate('Chargement…'))
+        );
 
         if (!dialog.open) {
             state.trigger = link;
             dialog.showModal();
         }
 
-        return load(dialog, link.dataset.profileCard, state.controller.signal);
+        const loading = load(dialog, link.dataset.profileCard, signal);
+        announceLoading(dialog, signal);
+        return loading;
     }
 
     /**

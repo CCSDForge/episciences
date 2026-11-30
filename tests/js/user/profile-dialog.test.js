@@ -116,14 +116,34 @@ describe('opening', () => {
         expect(window.pwned).toBeUndefined();
     });
 
-    test('the loading state is announced', () => {
+    test('the loading state is announced outside the busy region, once the dialog is shown', async () => {
         global.fetch = jest.fn(() => new Promise(() => {}));
         click(renderLink());
 
         const body = dialog().querySelector('.profile-dialog-body');
+        const status = dialog().querySelector('[role="status"]');
         expect(body.getAttribute('aria-live')).toBe('polite');
         expect(body.getAttribute('aria-busy')).toBe('true');
         expect(body.textContent).toBe('Chargement…');
+        expect(body.querySelector('p').getAttribute('aria-hidden')).toBe(
+            'true'
+        );
+        expect(body.contains(status)).toBe(false);
+        // set in a later task: a live region does not announce a change made while it is hidden
+        expect(status.textContent).toBe('');
+
+        await flush();
+
+        expect(status.textContent).toBe('Chargement…');
+    });
+
+    test('the loading announcement is cleared when the card is shown', async () => {
+        click(renderLink());
+        await flush();
+        await flush();
+
+        expect(dialog().querySelector('[role="status"]').textContent).toBe('');
+        expect(dialog().querySelector('.affiliation')).not.toBeNull();
     });
 
     test.each([
@@ -227,5 +247,31 @@ describe('closing', () => {
         expect(signals).toHaveLength(2);
         expect(signals[0].aborted).toBe(true);
         expect(signals[1].aborted).toBe(false);
+    });
+
+    test('a close event that runs after the dialog was opened again is ignored', () => {
+        const signals = [];
+        global.fetch = jest.fn((url, options) => {
+            signals.push(options.signal);
+            return new Promise(() => {});
+        });
+        const link = renderLink();
+        click(link);
+
+        // a browser clears the open state at once and fires the close event in a later task
+        dialog().removeAttribute('open');
+        click(link);
+        dialog().dispatchEvent(new Event('close'));
+
+        expect(dialog().hasAttribute('open')).toBe(true);
+        expect(signals).toHaveLength(2);
+        expect(signals[1].aborted).toBe(false);
+
+        // the real closing still aborts the request and gives the focus back to the link
+        document.getElementById('other').focus();
+        dialog().close();
+
+        expect(signals[1].aborted).toBe(true);
+        expect(document.activeElement).toBe(link);
     });
 });
