@@ -77,6 +77,30 @@ final class HtmlBodyTest extends TestCase
         );
     }
 
+    public function testRenderConvertsOnceTheLineBreaksOfAPlainTextValueInAPreformattedBlock(): void
+    {
+        self::assertSame(
+            '<pre>first<br />second</pre>',
+            HtmlBody::render('<pre>%%MESSAGE%%</pre>', ['%%MESSAGE%%' => "first\nsecond"])
+        );
+    }
+
+    public function testToOneLineKeepsTheLineBreaksOfAPreformattedBlockOnly(): void
+    {
+        self::assertSame(
+            '<p>Dear,</p><ul><li>item</li></ul><pre>a<br />b<br />c<br />d</pre><p>end</p>',
+            HtmlBody::toOneLine("<p>Dear,</p>\r\n<ul>\n<li>item</li>\n</ul>\n<pre>a\r\nb<br>\nc<br />d</pre>\n<p>end</p>")
+        );
+    }
+
+    public function testToOneLineHandlesSeveralPreformattedBlocks(): void
+    {
+        self::assertSame(
+            '<pre>a<br />b</pre><p>x</p><PRE class="code">c<br />d</PRE>',
+            HtmlBody::toOneLine("<pre>a\nb</pre>\n<p>x</p>\n<PRE class=\"code\">c\rd</PRE>")
+        );
+    }
+
     public function testRenderTurnsANullValueIntoAnEmptyText(): void
     {
         self::assertSame('<p>Dear ,</p>', HtmlBody::render('<p>Dear %%NAME%%,</p>', ['%%NAME%%' => null]));

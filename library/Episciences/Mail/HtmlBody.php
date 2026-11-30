@@ -21,6 +21,9 @@ final class HtmlBody
     /** Preformatted block: its line breaks are part of the rendering */
     private const PRE_PATTERN = '~(<pre(?:\s[^>]*)?>)(.*?)(</pre>)~is';
 
+    /** Line break in a <pre> block, with the <br> that may already precede it */
+    private const PRE_LINE_BREAK_PATTERN = '~(?:<br\s*/?>[ \t]*)?(?:\r\n|\r|\n)~i';
+
     public static function isHtml(string $text): bool
     {
         return preg_match(self::HTML_BLOCK_PATTERN, $text) === 1;
@@ -43,23 +46,31 @@ final class HtmlBody
         if (self::isHtml($template)) {
             // only the plain text values (a message, a comment…) get their line breaks
             $values = array_map(static fn($value): string => self::toHtml((string)$value), array_values($tags));
-            $html = self::keepPreformattedLineBreaks(str_replace(array_keys($tags), $values, $template));
-        } else {
-            $html = nl2br(str_replace(array_keys($tags), array_map('strval', array_values($tags)), $template));
+            return self::toOneLine(str_replace(array_keys($tags), $values, $template));
         }
+
+        return Ccsd_Tools::clear_nl(nl2br(str_replace(array_keys($tags), array_map('strval', array_values($tags)), $template)));
+    }
+
+    /**
+     * Puts an HTML body on one line; the line breaks of a <pre> block become <br> so that they are kept
+     */
+    public static function toOneLine(string $html): string
+    {
+        $html = preg_replace_callback(
+            self::PRE_PATTERN,
+            static fn(array $match): string => $match[1] . self::preformattedLineBreaksToBr($match[2]) . $match[3],
+            $html
+        ) ?? $html;
 
         return Ccsd_Tools::clear_nl($html);
     }
 
     /**
-     * The body is put on one line: the line breaks of a <pre> block become <br> so that they are kept
+     * Each line break becomes one <br>, also when it already follows a <br> (a value converted by nl2br)
      */
-    private static function keepPreformattedLineBreaks(string $html): string
+    private static function preformattedLineBreaksToBr(string $text): string
     {
-        return preg_replace_callback(
-            self::PRE_PATTERN,
-            static fn(array $match): string => $match[1] . nl2br($match[2]) . $match[3],
-            $html
-        ) ?? $html;
+        return preg_replace(self::PRE_LINE_BREAK_PATTERN, '<br />', $text) ?? $text;
     }
 }

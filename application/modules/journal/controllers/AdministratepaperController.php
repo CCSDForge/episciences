@@ -1787,7 +1787,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail = new Episciences_Mail('UTF-8');
         $mail->setDocid($docId, $paper->getPaperid());
         $mail->setSubject($post['subject']);
-        $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->addTag(Episciences_Mail_Tags::TAG_INVITATION_URL, $invitation_url);
         $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, $paper_url);
         $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_REPO_URL, $paperRepoUrl);
@@ -3619,7 +3619,7 @@ class AdministratepaperController extends PaperDefaultController
             $mail->setDocid($oAssignment->getItemid());
             $mail->setTo($reviewer);
             $mail->setSubject($post['subject']);
-            $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+            $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
 
             // Other reciptients
             $cc = (!empty($post['cc'])) ? explode(';', $post['cc']) : [];
@@ -4018,7 +4018,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail->setFromReview();
         $mail->setTo($editor);
         $mail->setSubject($post['subject']);
-        $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->writeMail();
     }
 
