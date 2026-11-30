@@ -46,7 +46,8 @@ class UserAvatarTest extends TestCase
 
         $html = $this->helper->userAvatar($user, 'initials')->render();
 
-        $this->assertStringContainsString('<img src="/user/photo/name/John%20Doe/uid/123/size/initials', $html);
+        // The initials avatar is built from the name alone: no account identifier in the URL
+        $this->assertStringContainsString('<img src="/user/photo/name/John%20Doe/size/initials', $html);
         $this->assertStringContainsString('class="user-photo-thumb"', $html);
         $this->assertStringContainsString('alt="John Doe"', $html);
     }
@@ -56,11 +57,12 @@ class UserAvatarTest extends TestCase
      */
     public function testRenderWithObjectUserData(): void
     {
-        $user = new MockUser('Jane Smith', 456);
+        $user = new MockUser('Jane Smith', 456, '0f8fad5b-d9cb-469f-a165-70867728950e');
 
         $html = $this->helper->userAvatar($user, 'thumb')->render();
 
-        $this->assertStringContainsString('<img src="/user/photo/uid/456/size/thumb', $html);
+        $this->assertStringContainsString('<img src="/user/photo/uuid/0f8fad5b-d9cb-469f-a165-70867728950e/size/thumb', $html);
+        $this->assertStringNotContainsString('456', $html);
         $this->assertStringContainsString('class="user-photo-thumb"', $html);
         $this->assertStringContainsString('alt="Jane Smith"', $html);
     }
@@ -70,7 +72,7 @@ class UserAvatarTest extends TestCase
      */
     public function testSetSizeWithValidSizes(): void
     {
-        $user = ['SCREEN_NAME' => 'Test', 'UID' => 1];
+        $user = ['SCREEN_NAME' => 'Test', 'UID' => 1, 'uuid' => '0f8fad5b-d9cb-469f-a165-70867728950e'];
 
         // Test all valid sizes
         $validSizes = ['thumb', 'normal', 'large', 'initials'];
@@ -253,7 +255,7 @@ class UserAvatarTest extends TestCase
 
         $html = $this->helper->userAvatar($user, 'initials')->render();
 
-        $this->assertStringContainsString('/user/photo/name/John%20Doe/uid/123/size/initials', $html);
+        $this->assertStringContainsString('/user/photo/name/John%20Doe/size/initials', $html);
     }
 
     /**
@@ -261,12 +263,12 @@ class UserAvatarTest extends TestCase
      */
     public function testUrlGenerationWithoutInitialsExcludesName(): void
     {
-        $user = ['SCREEN_NAME' => 'John Doe', 'UID' => 123];
+        $user = ['SCREEN_NAME' => 'John Doe', 'UID' => 123, 'uuid' => '0f8fad5b-d9cb-469f-a165-70867728950e'];
 
         $html = $this->helper->userAvatar($user, 'thumb')->render();
 
         $this->assertStringNotContainsString('/name/', $html);
-        $this->assertStringContainsString('/uid/123/size/thumb', $html);
+        $this->assertStringContainsString('/uuid/0f8fad5b-d9cb-469f-a165-70867728950e/size/thumb', $html);
     }
 
     /**
@@ -278,7 +280,10 @@ class UserAvatarTest extends TestCase
 
         $html = $this->helper->userAvatar($user, 'thumb')->render();
 
-        $this->assertStringContainsString('/uid/999/size/thumb', $html);
+        // The sequential UID is never put in the URL; without UUID, the default image
+        // (user/photo without UUID would answer the photo of the logged-in user)
+        $this->assertStringNotContainsString('999', $html);
+        $this->assertStringContainsString('src="/img/user.svg"', $html);
         $this->assertStringContainsString('alt="avatar"', $html); // Fallback alt text
     }
 
@@ -301,7 +306,7 @@ class UserAvatarTest extends TestCase
     public function testInvalidUserDataThrowsException(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('User must have SCREEN_NAME or UID');
+        $this->expectExceptionMessage('User must have SCREEN_NAME, UUID or UID');
 
         $user = ['INVALID_FIELD' => 'value'];
         $this->helper->userAvatar($user, 'thumb');
@@ -374,12 +379,13 @@ class UserAvatarTest extends TestCase
     {
         $user = [
             'screen_name' => 'Test User',
-            'uid' => 789
+            'uid' => 789,
+            'UUID' => '0F8FAD5B-D9CB-469F-A165-70867728950E'
         ];
 
         $html = $this->helper->userAvatar($user, 'thumb')->render();
 
-        $this->assertStringContainsString('/uid/789', $html);
+        $this->assertStringContainsString('/uuid/0f8fad5b-d9cb-469f-a165-70867728950e', $html);
         $this->assertStringContainsString('alt="Test User"', $html);
     }
 
@@ -391,25 +397,26 @@ class UserAvatarTest extends TestCase
         $user = new stdClass();
         $user->SCREEN_NAME = 'Property User';
         $user->UID = 555;
+        $user->uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
         $html = $this->helper->userAvatar($user, 'thumb')->render();
 
-        $this->assertStringContainsString('/uid/555', $html);
+        $this->assertStringContainsString('/uuid/0f8fad5b-d9cb-469f-a165-70867728950e', $html);
         $this->assertStringContainsString('alt="Property User"', $html);
     }
 
     /**
-     * Test that UID=0 is treated as absent (falsy) and excluded from the generated URL.
-     * Documents the known behavior: callers should not pass UID=0 expecting it in the URL.
+     * A malformed UUID is not put in the URL
      */
-    public function testUserWithUidZeroExcludedFromUrl(): void
+    public function testMalformedUuidExcludedFromUrl(): void
     {
-        $user = ['SCREEN_NAME' => 'Test', 'UID' => 0];
+        $user = ['SCREEN_NAME' => 'Test', 'uuid' => '../../etc/passwd'];
 
         $html = $this->helper->userAvatar($user, 'thumb')->render();
 
-        // UID=0 is falsy: it is NOT added to the URL
-        $this->assertStringNotContainsString('/uid/', $html);
+        $this->assertStringNotContainsString('/uuid/', $html);
+        $this->assertStringNotContainsString('passwd', $html);
+        $this->assertStringContainsString('src="/img/user.svg"', $html);
     }
 
     /**
@@ -441,11 +448,18 @@ class MockUser
 {
     private $screenName;
     private $uid;
+    private $uuid;
 
-    public function __construct(string $screenName, int $uid)
+    public function __construct(string $screenName, int $uid, ?string $uuid = null)
     {
         $this->screenName = $screenName;
         $this->uid = $uid;
+        $this->uuid = $uuid;
+    }
+
+    public function getUuid(): ?string
+    {
+        return $this->uuid;
     }
 
     public function getScreenName(): string

@@ -49,10 +49,18 @@ class Ccsd_Form_Decorator_Picture extends Zend_Form_Decorator_Abstract
 
 
         if ($originalIdentity && $originalIdentity->getUid() !== $this->getUID()) {
-            $image .= 'uid/' . $this->getUID();
+            // Photo of the account being edited: addressed by its UUID, never by its sequential UID
+            $target = new Episciences_User();
+            $target->find((int)$this->getUID());
+            $uuid = $target->getUuid();
+            if (!\Episciences\User\ProfileAccessPolicy::isWellFormedUuid($uuid)) {
+                // Without it, user/photo would answer the photo of the logged-in user
+                return $content;
+            }
+            $image .= 'uuid/' . rawurlencode(strtolower((string)$uuid));
         }
 
-        $image .= '/size/large?v=' . Episciences_Auth::getPhotoVersion() . '" class="user-photo-normal img-responsive"/>';
+        $image .= '/size/large?v=' . Episciences_Auth::getPhotoVersion() . '" class="user-photo-normal img-responsive" alt=""/>';
         $image .= "<br>";
         $image .= "<a id='delete-photo' role='button' href='#' class='btn btn-default btn-xs' attr-uid='" . $this->getUID() . "'>";
         $image .= "<span class='glyphicon glyphicon-trash'></span>&nbsp;" . Ccsd_Form::getDefaultTranslator()->translate('Supprimer');

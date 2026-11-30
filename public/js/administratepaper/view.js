@@ -130,33 +130,6 @@ $(document).ready(function () {
         $modalContent.find('form').first().submit();
     });
 
-    // Initialisation du menu des rédacteurs
-    $('#editors')
-        .find('.editor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
-
-    // Initialisation du menu de contributeur
-    $('#contributor')
-        .find('.contributor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
-
-    // Initialisation du menu des préparateurs de copie
-    $('#copy-editors')
-        .find('.copy-editor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
-
     // Reviewer context menu — event delegation survives AJAX replacement of #reviewers
     $(document).on('click', '#reviewers .reviewer .popover-link', function () {
         getReviewerMenu(this);
@@ -374,6 +347,31 @@ function searchLogs() {
         .hide();
 }
 
+/**
+ * "See profile" item of a context menu: the URLs come from the server (data-profile-url,
+ * data-profile-card, built by the router and given only when the visitor may see the profile).
+ * The link opens the profile dialog (public/js/user/profile-dialog.js).
+ * @param {HTMLElement} button
+ * @returns {string}
+ */
+function profileMenuItem(button) {
+    const profileUrl = button.dataset.profileUrl;
+    if (!profileUrl) {
+        return '';
+    }
+
+    return (
+        '<li><a href="' +
+        htmlEntities(profileUrl) +
+        '" data-profile-dialog data-profile-card="' +
+        htmlEntities(button.dataset.profileCard || '') +
+        '" aria-haspopup="dialog">' +
+        '<span class="glyphicon glyphicon-user" style="margin-right: 5px" aria-hidden="true"></span> ' +
+        htmlEntities(translate('Voir le profil')) +
+        '</a></li>'
+    );
+}
+
 function getReviewerMenu(button) {
     let docid = $(button).data('docid');
     let uid = $(button).data('uid');
@@ -397,13 +395,7 @@ function getReviewerMenu(button) {
     let content = '<ul class="context-menu">';
 
     if (!tmp) {
-        content += '<li>';
-        content += '<a href="/user/view/userid/' + uid + '" target="_blank">';
-        content +=
-            '<span class="glyphicon glyphicon-user" style="margin-right: 5px"></span> ' +
-            translate('Voir le profil');
-        content += '</a>';
-        content += '</li>';
+        content += profileMenuItem(button);
     }
 
     if (uid !== byUid) {
@@ -546,78 +538,6 @@ function getReviewerMenu(button) {
     }
 
     //content += '<li><a href="#"><span class="glyphicon glyphicon-remove" style="margin-right: 5px"></span> ' + translate('Supprimer ce relecteur')+'</a></li>';
-    content += '</ul>';
-
-    $(button)
-        .popover({
-            placement: 'bottom',
-            html: true,
-            content: content,
-        })
-        .popover('show');
-}
-
-function getUserMenu(button) {
-    let uid = $(button).data('uid');
-    let docid = $(button).data('docid');
-    let dataId = $(button).data('id');
-    let modalTitle = '';
-    let userTitle = '';
-
-    switch (dataId) {
-        case 'editors':
-            modalTitle = 'Contacter un rédacteur';
-            userTitle = 'Contacter ce rédacteur';
-            break;
-        case 'copy-editors':
-            modalTitle = 'Contacter un préparateur de copie';
-            userTitle = 'Contacter ce préparateur de copie';
-            break;
-        case 'contributor':
-            modalTitle = 'Contacter un contributeur';
-            userTitle = 'Contacter ce contributeur';
-            break;
-        default:
-            modalTitle = 'Contacter un utilisateur';
-            userTitle = 'Contacter cet utilisateur';
-            break;
-    }
-
-    // Toggle : est-ce qu'on ouvre ou est-ce qu'on ferme le popup ?
-    if (openedPopover && openedPopover === uid) {
-        openedPopover = null;
-        return false;
-    } else {
-        openedPopover = uid;
-    }
-
-    $('.popover-link').popover('destroy');
-
-    let content = '<ul class="context-menu">';
-
-    content += '<li>';
-    content += '<a href="/user/view/userid/' + uid + '" target="_blank">';
-    content +=
-        '<span class="glyphicon glyphicon-user" style="margin-right: 5px"></span> ' +
-        translate('Voir le profil');
-    content += '</a>';
-    content += '</li>';
-
-    content += '<li>';
-    content +=
-        '<a class="modal-opener" href="/administratemail/send/recipient/' +
-        uid +
-        '/paper/' +
-        docid +
-        '" ';
-    content += 'data-width="50%" ';
-    content += 'title="' + translate(modalTitle) + '">';
-    content +=
-        '<span class="glyphicon glyphicon-envelope" style="margin-right: 5px"></span> ' +
-        translate(userTitle);
-    content += '</a>';
-    content += '</li>';
-
     content += '</ul>';
 
     $(button)
@@ -1499,6 +1419,7 @@ if (typeof module !== 'undefined' && module.exports) {
         updateDoiDisplay,
         DOI_PATTERN,
         removeCoAuthor,
+        profileMenuItem,
     };
 }
 

@@ -16,6 +16,7 @@ use Episciences\User\EmailPolicy;
 use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\ImpersonationPolicy;
 use Episciences\User\PasswordChangeMailer;
+use Episciences\User\ProfileAccess;
 use Episciences\User\ProfileCompletionReturn;
 use Episciences\User\SuLogger;
 use Episciences\User\Token\AccountToken;
@@ -61,41 +62,34 @@ class UserDefaultController extends Zend_Controller_Action
 
 
     /**
-     * view user account
+     * View a user profile: another account addressed by its UUID (never by its UID), or one's own.
+     *
+     * A malformed UUID, an unknown account and a profile the visitor may not see get the same 404
+     * page, as do the former /user/view/userid/N links.
      * @throws Zend_Db_Statement_Exception
      * @throws Exception
      */
     public function viewAction(): void
     {
-        $uid = $this->getRequest()->getParam('userid');
+        $request = $this->getRequest();
+        $response = $this->getResponse();
+        // The UUID must not leave the site with the links of the profile (web sites, social networks)
+        $response->setHeader('Referrer-Policy', 'same-origin', true);
 
-        // if uid parameter was given, view another user profile
-        if ($uid) {
+        if ($this->isOtherProfileRequested($request)) {
+            $user = $this->findViewableProfile($request->getParam('uuid'));
 
-            // local data (episciences)
-            $user = new Episciences_User();
-            $uid = (int)$uid;
-            $epiUserData = $user->find($uid);
-
-            if (count($epiUserData) === 0) {
-                $this->view->message = "Utilisateur inconnu";
-                $this->view->description = "Cet utilisateur est inconnu.";
-                $this->renderScript(self::ERROR_ERROR_PHTML);
+            if ($user === null) {
+                $this->renderUnavailableProfile();
                 return;
             }
 
-            // CAS data
-            $ccsdUserMapper = new Ccsd_User_Models_UserMapper();
-            $ccsdUserMapper->find($uid, $user);
-
-            $identity = $user->toArray();
-
-
-        } // else, user views his own profile
-
-        else if (Episciences_Auth::isLogged()) {
+            if (!ProfileAccess::current()->isPublicProfile((int)$user->getUid())) {
+                $response->setHeader('X-Robots-Tag', 'noindex', true);
+            }
+        } elseif (Episciences_Auth::isLogged()) {
             $user = Episciences_Auth::getInstance()->getIdentity();
-            $identity = Episciences_Auth::getInstance()->getIdentity()->toArray();
+            $response->setHeader('X-Robots-Tag', 'noindex', true);
         } else {
             $this->view->message = "Vous n'êtes pas connecté";
             $this->view->showLoginLinks = true;
@@ -103,23 +97,102 @@ class UserDefaultController extends Zend_Controller_Action
             return;
         }
 
+        $this->view->user = $this->profileData($user);
+    }
 
+    /**
+     * Profile card shown in a dialog by public/js/user/profile-dialog.js: an HTML fragment, without
+     * layout. Same access rules as viewAction(); any refusal is an empty 404.
+     * @throws Zend_Db_Statement_Exception
+     * @throws Exception
+     */
+    public function cardAction(): void
+    {
+        $this->_helper->layout()->disableLayout();
+        $response = $this->getResponse()
+            ->setHeader('Cache-Control', 'private, no-store', true)
+            ->setHeader('Referrer-Policy', 'same-origin', true)
+            ->setHeader('X-Robots-Tag', 'noindex', true);
+
+        if (!$this->getRequest()->isGet() && !$this->getRequest()->isHead()) {
+            $this->_helper->viewRenderer->setNoRender(true);
+            $response->setHttpResponseCode(405)->setHeader('Allow', 'GET, HEAD', true);
+            return;
+        }
+
+        $user = $this->findViewableProfile($this->getRequest()->getParam('uuid'));
+
+        if ($user === null) {
+            $this->_helper->viewRenderer->setNoRender(true);
+            $response->setHttpResponseCode(404);
+            return;
+        }
+
+        $this->view->user = $this->profileData($user);
+        $this->renderScript('user/profile_card.phtml');
+    }
+
+    /**
+     * Whether another profile than one's own is asked for: by UUID, or by the former "userid"
+     * parameter (path segment, query string or POST), which is no longer resolved.
+     */
+    private function isOtherProfileRequested(Zend_Controller_Request_Abstract $request): bool
+    {
+        return $request->getParam('uuid') !== null || $request->getParam('userid') !== null;
+    }
+
+    /**
+     * The account addressed by $uuid when the visitor may see it.
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findViewableProfile(mixed $uuid): ?Episciences_User
+    {
+        $uid = ProfileAccess::current()->resolveViewableUid($uuid);
+
+        return $uid === null ? null : $this->loadProfile($uid);
+    }
+
+    /**
+     * The account $uid with its CAS data, null when it has no local data.
+     * @throws Zend_Db_Statement_Exception
+     */
+    protected function loadProfile(int $uid): ?Episciences_User
+    {
+        $user = new Episciences_User();
+        if (count($user->find($uid)) === 0) {
+            return null;
+        }
+        (new Ccsd_User_Models_UserMapper())->find($uid, $user);
+
+        return $user;
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function profileData(Episciences_User $user): array
+    {
+        $identity = $user->toArray();
         $identity['editorSections'] = null;
         $user->loadRoles();
 
-
         if ($user->isChiefEditor() || $user->isEditor() || $user->isGuestEditor()) {
-            $userEditor = new Episciences_Editor(['UID' => $user->getUid()]);
-
-            $sections = $userEditor->getAssignedSections();
-
+            $sections = (new Episciences_Editor(['UID' => $user->getUid()]))->getAssignedSections();
             if ($sections) {
                 $identity['editorSections'] = $sections;
             }
         }
 
+        return $identity;
+    }
 
-        $this->view->user = $identity;
+    private function renderUnavailableProfile(): void
+    {
+        $this->getResponse()
+            ->setHttpResponseCode(404)
+            ->setHeader('X-Robots-Tag', 'noindex', true);
+        $this->renderScript('user/profile_unavailable.phtml');
     }
 
 
@@ -2536,17 +2609,11 @@ class UserDefaultController extends Zend_Controller_Action
     {
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender(true);
-        $uid = $this->getParam('uid', 0);
         $size = $this->getParam('size', Ccsd_User_Models_User::IMG_NAME_NORMAL);
         $backgroundColor = $this->getParam('bgcolor');
         if (!is_string($backgroundColor)) {
             $backgroundColor = null; // e.g. ?bgcolor[]=x
         }
-
-        $photoPathName = false;
-        $imageMimeType = 'image/jpg';
-
-        $uid = (int)$uid;
 
         if ($size === Ccsd_User_Models_User::IMG_NAME_INITIALS) {
             // The initials avatar is built from the name sent in the request: it is never written to disk,
@@ -2561,41 +2628,65 @@ class UserDefaultController extends Zend_Controller_Action
             $size = Ccsd_User_Models_User::IMG_NAME_NORMAL;
         }
 
-        if ($uid === 0) {
-            // nobody or logged user
-            $uid = Episciences_Auth::getUid();
-        }
+        $photoPathName = false;
+        $imageMimeType = 'image/jpg';
+        $uid = $this->photoOwnerUid();
 
-        if ($uid != 0) {
+        if ($uid > 0) {
             $user = new Ccsd_User_Models_User(['uid' => $uid]);
             $photoPathName = $user->getPhotoPathName($size);
         }
 
         if (!$photoPathName) {
-            $imageMimeType = self::IMAGE_SVG_XML;
-            $photoPathName = APPLICATION_PATH . self::DEFAULT_IMG_PATH;
+            // Same image and same headers whatever the cause: no photo, unknown account or refused profile.
+            // Revalidated at each use: the URL is the one of the real photo, which a login may unlock
+            $this->sendPhoto(APPLICATION_PATH . self::DEFAULT_IMG_PATH, self::IMAGE_SVG_XML, 'private, no-cache');
+            return;
         }
 
+        $this->sendPhoto($photoPathName, $imageMimeType);
+    }
+
+    /**
+     * Owner of the photo asked for: the account addressed by the "uuid" parameter when the visitor may
+     * see its profile, the logged-in user without parameter, 0 otherwise.
+     *
+     * The former "uid" parameter is no longer resolved: a request holding it gets the default image.
+     */
+    private function photoOwnerUid(): int
+    {
+        $request = $this->getRequest();
+
+        if ($request->getParam('uuid') !== null) {
+            return ProfileAccess::current()->resolveViewableUid($request->getParam('uuid')) ?? 0;
+        }
+
+        if ($request->getParam('uid') !== null) {
+            return 0;
+        }
+
+        return (int)Episciences_Auth::getUid();
+    }
+
+    private function sendPhoto(string $photoPathName, string $imageMimeType, ?string $cacheControl = null): void
+    {
         $data = file_get_contents($photoPathName);
         $modifiedTime = filemtime($photoPathName);
         $size = filesize($photoPathName);
-        $maxAge = 3600;
+        $maxAge = $cacheControl === null ? 3600 : 0;
 
         $expires = gmdate('D, d M Y H:i:s \G\M\T', time() + $maxAge);
 
-
         $this->getResponse()
             ->setHeader('Last-Modified', $modifiedTime, true)
-            ->setHeader('ETag', md5($modifiedTime), true)
+            ->setHeader('ETag', md5((string)$modifiedTime), true)
             ->setHeader('Expires', $expires, true)
             ->setHeader('Pragma', '', true)
-            ->setHeader('Cache-Control', 'private, max-age=' . $maxAge, true)
+            ->setHeader('Cache-Control', $cacheControl ?? 'private, max-age=' . $maxAge, true)
             ->setHeader('Content-Type', $imageMimeType, true)
             ->setHeader('Content-Security-Policy', self::SVG_CSP, true)
             ->setHeader('Content-Length', $size, true)
             ->setBody($data);
-
-
     }
 
     private function sendInitialsAvatar(string $svg): void

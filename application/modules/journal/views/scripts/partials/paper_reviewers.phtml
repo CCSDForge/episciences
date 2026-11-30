@@ -135,12 +135,13 @@ try {
                                                 data-uid="<?= $invitation['UID'] ?>"
                                                 data-by_uid="<?= Episciences_Auth::getUid() ?>"
                                                 data-aid="<?= $invitation['ASSIGNMENT_ID'] ?>"
-                                                data-tmp="<?= $invitation['TMP_USER'] ?>">
+                                                data-tmp="<?= $invitation['TMP_USER'] ?>"
+                                                <?= $invitation['TMP_USER'] ? '' : $this->profileLink()->dataAttributes((int)$invitation['UID'], $invitation['reviewer']['uuid'] ?? null) ?>>
                                             </button>
 
                                             <img
-                                                    src="/user/photo/name/<?= urlencode($this->escape($invitation['reviewer']['fullname'])) ?>/uid/<?= $invitation['UID'] ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?= Episciences_Auth::getPhotoVersion() ?>"
-                                                    class="user-photo-small" alt="avatar">
+                                                    src="/user/photo/name/<?= urlencode($this->escape($invitation['reviewer']['fullname'])) ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?= Episciences_Auth::getPhotoVersion() ?>"
+                                                    class="user-photo-small" alt="">
 
                                             <span style="margin-left: 0.5em;"><strong><?= $this->escape($invitation['reviewer']['fullname']) ?></strong>
                                                 <?php if ($invitation['TMP_USER']) {

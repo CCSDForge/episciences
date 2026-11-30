@@ -146,7 +146,7 @@ fi
 if grep -qxF "$MISSING_ACL_LINE" "$ACL_FILE"; then
     cp "$ACL_FILE" "$ACL_BACKUP"
     grep -vxF "$MISSING_ACL_LINE" "$ACL_BACKUP" > "$ACL_FILE"
-    http acl_missing "$BASE_URL/user/photo/uid/1" > /dev/null
+    http acl_missing "$BASE_URL/user/photo/size/thumb" > /dev/null
     cp "$ACL_BACKUP" "$ACL_FILE" && rm -f "$ACL_BACKUP"
     expect_event acl_missing acl_missing ERROR "existing action removed from acl.ini"
 else

@@ -2884,6 +2884,10 @@ return array(
     "Se connecter" => "Sign in",
     "Le mot de passe ne doit contenir ni votre nom d'utilisateur, ni votre adresse e-mail, ni le nom du site." => "The password must not contain your username, your e-mail address or the site name.",
     "Ce mot de passe est trop facile à deviner. Allongez-le, par exemple avec des mots peu courants : les majuscules, chiffres et symboles placés au début ou à la fin aident peu." => "This password is too easy to guess. Make it longer, for example with uncommon words: capitals, digits and symbols at the start or the end help little.",
+    "Profil indisponible" => "Profile unavailable",
+    "Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This profile does not exist or you are not allowed to see it.",
+    "Voir le comité éditorial" => "See the editorial board",
+    "Voir le profil de %s" => "See the profile of %s",
     // Journal settings page (review/settings), DOI settings and licenses
     "Identité de la revue" => "Journal identity",
     "Informations bibliographiques de la revue : elles sont reprises dans le pied de page du site, les exports et les métadonnées diffusées (OAI-PMH, Crossref, DOAJ…)." => "Bibliographic information of the journal: it is used in the footer of the website, the exports and the published metadata (OAI-PMH, Crossref, DOAJ…).",
