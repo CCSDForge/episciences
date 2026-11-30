@@ -132,17 +132,3 @@ $renderRow = function (string $index, string $position, array $row, array $error
     <button type="submit" class="btn btn-primary"><?php echo $this->escape($this->translate('Save the checklist')); ?></button>
 
 </form>
-
-<!-- Confirmation before deleting a checkbox that holds text (editor.js); outside the form: its buttons must not submit it -->
-<dialog id="submission-checklist-confirm" class="submission-checklist-confirm"
-        aria-labelledby="submission-checklist-confirm-title" aria-describedby="submission-checklist-confirm-message">
-    <h2 id="submission-checklist-confirm-title" class="submission-checklist-confirm-title">
-        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-        <?php echo $this->escape($this->translate('Attention')); ?>
-    </h2>
-    <p id="submission-checklist-confirm-message" class="submission-checklist-confirm-message"></p>
-    <div class="submission-checklist-confirm-actions">
-        <button type="button" class="btn btn-default js-submission-checklist-confirm-cancel"><?php echo $this->escape($this->translate('Annuler')); ?></button>
-        <button type="button" class="btn btn-primary js-submission-checklist-confirm-ok"><?php echo $this->escape($this->translate('Supprimer')); ?></button>
-    </div>
-</dialog>

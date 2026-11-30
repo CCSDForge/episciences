@@ -1,6 +1,6 @@
 // Submission checklist settings (submissionchecklist/index.phtml, editor.phtml)
 
-// Confirmation before deleting a checkbox: replaces window.confirm(), whose colors cannot be set
+// Confirmation before deleting a checkbox or reverting to the default list: replaces window.confirm(), whose colors cannot be set
 .submission-checklist-confirm {
   width: min(440px, 92vw);
   padding: 24px 24px 20px;

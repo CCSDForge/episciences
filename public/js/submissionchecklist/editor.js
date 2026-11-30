@@ -1,6 +1,7 @@
 /**
  * Submission checklist editor (/submissionchecklist): "+" adds a checkbox block, "Delete" removes
- * one. Nothing is saved before the form is submitted.
+ * one. Nothing is saved before the form is submitted. "Revert to the default list" asks for a
+ * confirmation in the same dialog.
  *
  * The form (.submission-checklist-editor) holds the blocks (.submission-checklist-row) and a
  * <template> whose placeholders __INDEX__ (field names) and __POSITION__ (legend, ids) are
@@ -168,8 +169,8 @@ function removeChecklistRow(form, row) {
     return true;
 }
 
-/** Pending removal of each confirmation dialog: what to do on "Delete", where to put the focus back */
-const pendingChecklistRemovals = new WeakMap();
+/** Pending action of each confirmation dialog: what to do on confirm, where to put the focus back */
+const pendingChecklistConfirmations = new WeakMap();
 
 function checklistRowHasText(row) {
     return Array.from(row.querySelectorAll('textarea')).some(
@@ -178,17 +179,14 @@ function checklistRowHasText(row) {
 }
 
 /**
- * Asks before removing a block; calls onConfirm when the manager confirms.
- * Uses the page dialog (blue "Delete" button), or window.confirm() without <dialog> support.
+ * Opens the confirmation dialog of the page; calls onConfirm when the manager confirms.
+ * okLabel replaces the text of the confirm button ("Supprimer" by default).
+ * Uses window.confirm() without <dialog> support.
  */
-function askChecklistRowRemoval(form, row, onConfirm, returnFocus = null) {
-    const position = getChecklistRows(form).indexOf(row) + 1;
-    const message = (form.dataset.removeConfirm || '').replace(
-        '__POSITION__',
-        String(position)
-    );
-    const dialog = document.getElementById(form.dataset.confirmDialog || '');
-
+function askChecklistConfirmation(
+    dialog,
+    { message, okLabel = '', onConfirm, returnFocus = null }
+) {
     if (!dialog || typeof dialog.showModal !== 'function') {
         if (window.confirm(message)) {
             onConfirm();
@@ -198,7 +196,13 @@ function askChecklistRowRemoval(form, row, onConfirm, returnFocus = null) {
 
     dialog.querySelector('.submission-checklist-confirm-message').textContent =
         message;
-    pendingChecklistRemovals.set(dialog, { onConfirm, returnFocus });
+    const okButton = dialog.querySelector(
+        '.js-submission-checklist-confirm-ok'
+    );
+    if (okButton) {
+        okButton.textContent = okLabel || okButton.dataset.defaultLabel || '';
+    }
+    pendingChecklistConfirmations.set(dialog, { onConfirm, returnFocus });
     dialog.returnValue = '';
     dialog.showModal();
     // Safer default: Enter on the focused button cancels
@@ -206,14 +210,37 @@ function askChecklistRowRemoval(form, row, onConfirm, returnFocus = null) {
 }
 
 /**
- * Buttons of the confirmation dialog, bound once. Closing it (buttons, Escape) runs the removal
- * only after "Delete"; otherwise the focus goes back to the "Delete" button of the block.
+ * Asks before removing a block; calls onConfirm when the manager confirms.
+ */
+function askChecklistRowRemoval(form, row, onConfirm, returnFocus = null) {
+    const position = getChecklistRows(form).indexOf(row) + 1;
+    const message = (form.dataset.removeConfirm || '').replace(
+        '__POSITION__',
+        String(position)
+    );
+    askChecklistConfirmation(
+        document.getElementById(form.dataset.confirmDialog || ''),
+        { message, onConfirm, returnFocus }
+    );
+}
+
+/**
+ * Buttons of the confirmation dialog, bound once. Closing it (buttons, Escape) runs the pending
+ * action only after the confirm button; otherwise the focus goes back to the button that opened it.
  */
 function initChecklistConfirmDialog(dialog) {
     if (!dialog || dialog.dataset.checklistConfirmReady) {
         return;
     }
     dialog.dataset.checklistConfirmReady = '1';
+
+    // Text of the button in the page ("Supprimer"), put back after another confirmation
+    const okButton = dialog.querySelector(
+        '.js-submission-checklist-confirm-ok'
+    );
+    if (okButton) {
+        okButton.dataset.defaultLabel = okButton.textContent.trim();
+    }
 
     dialog
         .querySelector('.js-submission-checklist-confirm-ok')
@@ -223,8 +250,8 @@ function initChecklistConfirmDialog(dialog) {
         ?.addEventListener('click', () => dialog.close('cancel'));
 
     dialog.addEventListener('close', () => {
-        const pending = pendingChecklistRemovals.get(dialog);
-        pendingChecklistRemovals.delete(dialog);
+        const pending = pendingChecklistConfirmations.get(dialog);
+        pendingChecklistConfirmations.delete(dialog);
         if (!pending) {
             return;
         }
@@ -252,6 +279,39 @@ function onChecklistRemoveClick(form, removeButton) {
         return;
     }
     askChecklistRowRemoval(form, row, remove, removeButton);
+}
+
+/**
+ * "Revert to the default list" (.js-submission-checklist-reset form): asks first, in the dialog
+ * of the page, with the texts of data-confirm and data-confirm-ok. Once confirmed, the editor
+ * changes are dropped (the list is deleted anyway): the browser does not warn a second time.
+ * Without JavaScript the form is sent at once.
+ */
+function bindChecklistResetForm(form) {
+    if (form.dataset.checklistResetReady) {
+        return;
+    }
+    form.dataset.checklistResetReady = '1';
+
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const dialog = document.getElementById(
+            form.dataset.confirmDialog || ''
+        );
+        initChecklistConfirmDialog(dialog);
+        askChecklistConfirmation(dialog, {
+            message: form.dataset.confirm || '',
+            okLabel: form.dataset.confirmOk || '',
+            returnFocus: form.querySelector('[type="submit"]'),
+            onConfirm: () => {
+                document
+                    .querySelectorAll('.submission-checklist-editor')
+                    .forEach(editor => delete editor.dataset.unsaved);
+                // submit() does not fire "submit" again
+                form.submit();
+            },
+        });
+    });
 }
 
 /**
@@ -299,6 +359,10 @@ function initChecklistEditor(root = document) {
         updateChecklistButtons(form);
     });
 
+    root.querySelectorAll('.js-submission-checklist-reset').forEach(
+        bindChecklistResetForm
+    );
+
     // One listener for the page, whatever the number of editors
     if (!window.checklistBeforeUnloadReady) {
         window.checklistBeforeUnloadReady = true;
@@ -312,6 +376,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         addChecklistRow,
         canAddChecklistRow,
+        askChecklistConfirmation,
         askChecklistRowRemoval,
         hasUnsavedChecklist,
         initChecklistEditor,

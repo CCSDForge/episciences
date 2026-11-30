@@ -15,7 +15,7 @@ use Episciences\Submit\Checklist\JournalChecklist;
  * - Journal without own list: the default list and a "Customise" button, which opens an editor
  *   pre-filled with the default list. Nothing is written until "Save".
  * - Journal with its own list: its list and an "Edit" button opening the editor (same layout), and
- *   "Back to the default list" (deletes the row).
+ *   "Revert to the default list" (deletes the row).
  *
  * Roles: secretary and above (journal.navigation.json, acl.ini). Every POST checks its form token,
  * then redirects to the page (PRG); a list with errors, or posted with an expired token, is shown

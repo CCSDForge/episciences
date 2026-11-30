@@ -97,7 +97,7 @@ final class ChecklistRepository
     }
 
     /**
-     * Removes the checklist of the journal ("Back to the default list"). No row: nothing happens.
+     * Removes the checklist of the journal ("Revert to the default list"). No row: nothing happens.
      */
     public function delete(int $rvid): void
     {
