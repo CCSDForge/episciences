@@ -69,6 +69,14 @@ final class HtmlBodyTest extends TestCase
         );
     }
 
+    public function testRenderACustomisedTemplateKeepsTheLineBreaksOfAPreformattedBlock(): void
+    {
+        self::assertSame(
+            '<p>Dear Alice,</p><pre class="code">first<br />second</pre><p>end</p>',
+            HtmlBody::render("<p>Dear %%NAME%%,</p>\n<pre class=\"code\">first\nsecond</pre>\n<p>end</p>", ['%%NAME%%' => 'Alice'])
+        );
+    }
+
     public function testRenderTurnsANullValueIntoAnEmptyText(): void
     {
         self::assertSame('<p>Dear ,</p>', HtmlBody::render('<p>Dear %%NAME%%,</p>', ['%%NAME%%' => null]));
