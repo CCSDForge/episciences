@@ -1116,6 +1116,14 @@ class ProcessInboxNotificationsCommand extends Command
         return sprintf('%s/%s/view?id=%d', rtrim($journal->getUrl(), '/'), $controller, $docId);
     }
 
+    /**
+     * URL of a reviewer invitation on the journal site, e.g. https://rvcode.episciences.org/reviewer/invitation?id=42
+     */
+    private function journalReviewerInvitationUrl(Episciences_Review $journal, int $invitationId): string
+    {
+        return sprintf('%s/reviewer/invitation?id=%d', rtrim($journal->getUrl(), '/'), $invitationId);
+    }
+
     private function setupJournalTranslations(Episciences_Review $journal, ?LoggerInterface $logger): void
     {
         try {
@@ -1765,13 +1773,7 @@ class ProcessInboxNotificationsCommand extends Command
                     $oInvitation = Episciences_User_InvitationsManager::findById($oInvitation->getId());
                 }
 
-                $invitationUrl = sprintf(
-                    "%s://%s.%s/reviewer/invitation?id=%s",
-                    $serverProtocol,
-                    $journal->getCode(),
-                    $domain,
-                    $oInvitation->getId()
-                );
+                $invitationUrl = $this->journalReviewerInvitationUrl($journal, (int) $oInvitation->getId());
 
                 $linkToken = (new InvitationToken())->forInvitation($oInvitation);
                 if ($linkToken !== null) {

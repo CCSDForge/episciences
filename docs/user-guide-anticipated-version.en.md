@@ -18,7 +18,10 @@ during the review or the copy editing.
     (template `inbox_anticipated_version_editor_copy`).
 
   Both emails link to the version deposited on the open archive.
-- Nobody is notified for a published, refused, abandoned, obsolete or deleted article.
+- Nobody is notified for a published, refused, abandoned, obsolete, deleted or removed article.
+- Articles whose version can still be replaced (submitted, waiting for reviewing with no review started, ready
+  to publish after copy editing, formatting approved by the author waiting for final publication) are
+  not affected: the new version replaces the current one, as before.
 
 ## What to do
 

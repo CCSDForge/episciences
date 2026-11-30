@@ -18,7 +18,10 @@ par exemple pendant la relecture ou la préparation de copie.
     (template `inbox_anticipated_version_editor_copy`).
 
   Les deux courriels donnent le lien vers la version déposée sur l'archive ouverte.
-- Pour un article publié, refusé, abandonné, obsolète ou supprimé, personne n'est prévenu.
+- Pour un article publié, refusé, abandonné, obsolète, supprimé ou supprimé par la revue, personne n'est prévenu.
+- Ne sont pas concernés les articles dont la version peut encore être remplacée (soumis, en attente
+  de relecture sans relecture commencée, prêts à publier après préparation de copie, mise en forme validée par
+  l'auteur en attente de publication) : la nouvelle version remplace alors la version en cours, comme avant.
 
 ## Que faire
 

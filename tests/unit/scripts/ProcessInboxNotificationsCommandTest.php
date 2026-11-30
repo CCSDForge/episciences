@@ -431,10 +431,33 @@ class ProcessInboxNotificationsCommandTest extends TestCase
     public static function journalPaperUrlProvider(): array
     {
         return [
-            'journal subdomain, admin page'  => ['https://asrm.episciences.org', 'administratepaper', 'https://asrm.episciences.org/administratepaper/view?id=19103'],
-            'journal subdomain, public page' => ['https://asrm.episciences.org', 'paper', 'https://asrm.episciences.org/paper/view?id=19103'],
-            'trailing slash is not doubled'  => ['https://asrm.episciences.org/', 'paper', 'https://asrm.episciences.org/paper/view?id=19103'],
-            'journal path is kept'           => ['https://manager.example.org/asrm', 'administratepaper', 'https://manager.example.org/asrm/administratepaper/view?id=19103'],
+            'journal subdomain, admin page'  => ['https://dev.episciences.org', 'administratepaper', 'https://dev.episciences.org/administratepaper/view?id=19103'],
+            'journal subdomain, public page' => ['https://dev.episciences.org', 'paper', 'https://dev.episciences.org/paper/view?id=19103'],
+            'trailing slash is not doubled'  => ['https://dev.episciences.org/', 'paper', 'https://dev.episciences.org/paper/view?id=19103'],
+            'journal path is kept'           => ['https://manager.example.org/dev', 'administratepaper', 'https://manager.example.org/dev/administratepaper/view?id=19103'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('journalReviewerInvitationUrlProvider')]
+    public function testJournalReviewerInvitationUrlIsBuiltFromTheJournalUrl(string $journalUrl, string $expected): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->method('getUrl')->willReturn($journalUrl);
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'journalReviewerInvitationUrl');
+
+        $this->assertSame($expected, $method->invoke($this->command, $journal, 42));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function journalReviewerInvitationUrlProvider(): array
+    {
+        return [
+            'journal subdomain'             => ['https://dev.episciences.org', 'https://dev.episciences.org/reviewer/invitation?id=42'],
+            'trailing slash is not doubled' => ['https://dev.episciences.org/', 'https://dev.episciences.org/reviewer/invitation?id=42'],
+            'journal path is kept'          => ['https://manager.example.org/dev', 'https://manager.example.org/dev/reviewer/invitation?id=42'],
         ];
     }
 
