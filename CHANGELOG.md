@@ -173,6 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - [#1544](https://github.com/CCSDForge/episciences/pull/1544): User profiles: access checks are tightened.
+- Author affiliations (paper management page): access checks are tightened, as for the ORCID of the authors.
 
 ## v1.0.58.3 - 2026-11-23
 
