@@ -46,13 +46,14 @@ A paper with a DOI and no `doi_queue` row has a DOI typed by hand: it is shown a
 
 ## Deposit
 
-Every deposit goes through `Episciences\Crossref\DoiUpdater::submit()`, for the console command today and for the
-future queue worker:
+Every deposit goes through `Episciences\Crossref\DoiUpdater::submit()`, for the console command and for the
+`crossref_deposit` queue worker (see [Automatic metadata updates](#automatic-metadata-updates)):
 
 1. read the `doi_queue` row and the published version of the paper again from the database;
 2. check the deposit rules on the journal, the status and the paper;
 3. generate the Crossref XML locally with `Episciences\Paper\Export::getCrossref()`, at sending time;
-4. check the deposit rules on the XML;
+4. check the deposit rules on the XML; the queue worker also sends nothing when the XML is identical to the last
+   deposit sent (`last_deposit_hash`);
 5. POST the XML to the Crossref deposit API, file name `{rvcode}-{paperid}.xml`;
 6. move `doi_status` (conditional update, see below) and log `doi_crossref_deposit` in the paper history
    (operation, DOI, docid, origin, hash of the XML).
@@ -110,11 +111,11 @@ stateDiagram-v2
     requested --> public: --check (Success)
     requested --> failed: --check (Failure)
     failed --> requested: --retry-failed
-    public --> update_pending: --update
+    public --> update_pending: --update, crossref_deposit queue
     update_pending --> public: --check (Success)
     update_pending --> update_failed: --check (Failure)
-    update_failed --> update_pending: --retry-failed, --update --paperid
-    update_pending --> update_pending: --update --paperid
+    update_failed --> update_pending: --retry-failed, --update --paperid, crossref_deposit queue
+    update_pending --> update_pending: --update --paperid, crossref_deposit queue
 ```
 
 | `doi_status` | Meaning | Set by | Shown to the journal as |
@@ -123,7 +124,7 @@ stateDiagram-v2
 | `requested` | registration sent, waiting for `--check` | `--request`, `--retry-failed` | `requested` |
 | `failed` | registration rejected by Crossref: the DOI is not active | `--check` | `failed` (red) |
 | `public` | DOI registered and active at Crossref | `--check` | `public` |
-| `update-pending` | metadata update sent, waiting for `--check` | `--update`, `--retry-failed` | `public` |
+| `update-pending` | metadata update sent, waiting for `--check` | `--update`, `--retry-failed`, `crossref_deposit` queue | `public` |
 | `update-failed` | metadata update rejected by Crossref: the DOI is still registered and resolves | `--check` | `public` |
 
 `not-assigned` and `manual` are computed for display, never stored.
@@ -137,7 +138,8 @@ Rules:
 - a paper whose registration is not confirmed (`requested`, `failed`) always stays on the registration path: it is
   never sent as an update, otherwise a rejection would become `update-failed`, shown as `public` for a DOI that does
   not exist;
-- only `--check` confirms a deposit (`public`, `failed`, `update-failed`);
+- only `--check` confirms a deposit (`public`, `failed`, `update-failed`): the queue only sends;
+- a registration is never automatic: only `--request` and `--retry-failed` send one;
 - no status ever goes back to `assigned`.
 
 ### Tracking columns
@@ -145,7 +147,7 @@ Rules:
 | Column | Content |
 |---|---|
 | `last_error` | message of the last deposit rejected by Crossref, written by `--check`; cleared when a deposit is accepted |
-| `last_deposit_hash` | sha256 of the last XML sent, `<timestamp>` and `<doi_batch_id>` excluded; written by every deposit sent, cleared by `--check` when Crossref rejects the deposit (Crossref does not hold these metadata, so the same XML must be sent again) |
+| `last_deposit_hash` | sha256 of the last XML sent, `<timestamp>` and `<doi_batch_id>` excluded; written by every deposit sent, cleared by `--check` when Crossref rejects the deposit (Crossref does not hold these metadata, so the same XML must be sent again); the queue worker sends nothing when the new XML has the same hash |
 
 ### What `--check` does
 
@@ -158,6 +160,53 @@ The status of each `requested` and `update-pending` paper is read from Crossref 
 | record `Success` | `public`, `last_error` cleared |
 | record `Failure` | `requested` -> `failed`, `update-pending` -> `update-failed`; Crossref message in `last_error`, `last_deposit_hash` cleared |
 | other record status (`Warning`...) | unchanged, warning in the log |
+
+## Automatic metadata updates
+
+When the metadata of a published paper change, its DOI metadata can be sent to Crossref automatically, through the
+`crossref_deposit` Messenger queue (see [Messenger and queues](messenger-and-queues.md)).
+
+- **Switch**: `DOI.AUTO_UPDATE_ENABLED` in `config/pwd.json` (constant `DOI_AUTO_UPDATE_ENABLED`), off by default,
+  the same for every journal. It is read when a paper is queued and by the worker before each deposit: once it is
+  off, the messages already queued are consumed and dropped, nothing is sent. The worker reads `pwd.json` when it
+  starts (it restarts at least every hour).
+- **Trigger**: `Episciences_PapersManager::updateRecordData()` (metadata reloaded from the repository), when it
+  changed anything, calls `Episciences\Crossref\Enqueue\CrossrefDeposit::enqueueUpdate($paperId)`.
+- **Queued only when eligible** (`Episciences\Crossref\AutoUpdateResolver`): `doi_status` is `public`,
+  `update-pending` or `update-failed`, the paper has a published version and every deposit rule that does not need
+  the XML passes (credentials, Crossref journal, prefix, DOI). A paper is queued once per request or batch.
+- **The message holds the paper ID only**: the worker reads the paper and generates the XML at sending time, so the
+  `<timestamp>` of the deposits follows the real sending order.
+- **Worker** (`UpdateDoiMetadataMessageHandler`): checks the switch and the eligibility again, then sends the deposit
+  as a metadata update through `DoiUpdater` (origin `queue` in the paper history), unless the XML is identical to the
+  last deposit sent. `--check` confirms it as for the console command.
+
+| Worker outcome | Result |
+|---|---|
+| switch off, paper no longer eligible, XML identical to the last deposit | message acknowledged, nothing sent |
+| deposit sent | status `update-pending`, hash saved |
+| HTTP error | retried (1 min, 3 min, 9 min, 27 min, 1 h), then `messenger_failed`; the XML is generated again at each attempt |
+| deposit refused by a rule, invalid XML | straight to `messenger_failed` (a retry would give the same result) |
+
+```mermaid
+sequenceDiagram
+    participant App as updateRecordData()
+    participant F as CrossrefDeposit
+    participant Q as crossref_deposit queue
+    participant W as Worker
+    participant U as DoiUpdater
+    participant CR as Crossref
+    App->>F: enqueueUpdate(paperId)
+    F->>F: switch on, paper eligible
+    F->>Q: UpdateDoiMetadataMessage(paperId)
+    W->>Q: consume
+    W->>W: switch on, paper still eligible
+    W->>U: submit(update, skip if unchanged)
+    U->>U: deposit rules, local XML, XML rules, hash
+    U->>CR: POST {rvcode}-{paperid}.xml
+    U->>U: public/update-failed -> update-pending, hash, paper log
+    Note over CR: doi:manage --check confirms it later
+```
 
 ## Sequences
 
@@ -205,7 +254,11 @@ bill an update of an existing DOI.
 papers. The commands sent by hand ignore `last_deposit_hash`: the deposit is always sent, and its hash saved.
 
 Recommended cron order for a journal: `--request`, then `--check` later (Crossref processes the deposits
-asynchronously); `--update` when needed.
+asynchronously); `--update` when needed. With automatic updates on, `--check` also confirms the deposits sent by the
+`crossref_deposit` worker: keep it scheduled.
+
+Automatic updates need the `episciences-worker@crossref_deposit` systemd instance and the dispatch-failure table
+(`episciences:queue --transport=crossref_deposit --setup`), see [Messenger and queues](messenger-and-queues.md).
 
 **Never schedule `--retry-failed`**: a rejected registration usually comes from the metadata (ISSN, title,
 authors...) and is rejected again until they are fixed. Read `last_error`, fix the metadata, then run it by hand.
@@ -214,7 +267,10 @@ authors...) and is rejected again until they are fixed. Read `last_error`, fix t
 
 - Log file: `getDoi_YYYY-MM-DD.log` in the log directory. Each refused paper has a line
   `Paper #N: deposit refused, nothing sent to Crossref: <reason>`.
-- Paper history: one `doi_crossref_deposit` entry per deposit sent.
+- Paper history: one `doi_crossref_deposit` entry per deposit sent (origin `cli` or `queue`).
+- Queue worker: log file `crossrefWorker_YYYY-MM-DD.log`; messages that failed:
+  `episciences:queue --transport=crossref_deposit --list-failed`, then `--retry=<message-id>` once the cause is fixed.
+  A paper not queued while it should be: check `DOI.AUTO_UPDATE_ENABLED` and its `doi_status`.
 - `deposit sent to Crossref but the DOI status ... was not saved` (critical): the deposit reached Crossref but
   `doi_status` was not moved; check the row by hand before running the command again.
 - `submitted version <= previously submitted version` from Crossref: should no longer happen with the local XML;

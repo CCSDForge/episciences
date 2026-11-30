@@ -19,38 +19,46 @@ flowchart TD
     subgraph MySQL["MySQL Storage (Doctrine DBAL Transport)"]
         QSolr[("messenger_messages (queue: solr_index)")]
         QNext[("messenger_messages (queue: next_revalidation)")]
+        QCrossref[("messenger_messages (queue: crossref_deposit)")]
         QFailed[("messenger_failed (Dead-Letter Queue)")]
     end
 
     subgraph Workers["Daemon Workers (systemd / Docker)"]
         WorkerSolr["Worker: episciences:worker --transport=solr_index"]
         WorkerNext["Worker: episciences:worker --transport=next_revalidation"]
+        WorkerCrossref["Worker: episciences:worker --transport=crossref_deposit"]
     end
 
     subgraph Targets["Target Services"]
         Solr["Apache Solr (/update/json)"]
         Next["Next.js Frontend (/api/revalidate)"]
+        Crossref["Crossref deposit API"]
     end
 
     Dispatcher -->|"enqueue"| QSolr
     Dispatcher -->|"enqueue"| QNext
+    Dispatcher -->|"enqueue"| QCrossref
 
     QSolr --> WorkerSolr
     QNext --> WorkerNext
+    QCrossref --> WorkerCrossref
 
     WorkerSolr -->|"Index / Delete"| Solr
     WorkerNext -->|"POST Cache Tag"| Next
+    WorkerCrossref -->|"POST metadata update"| Crossref
 
     WorkerSolr -.->|"After 3 failed retries"| QFailed
     WorkerNext -.->|"After 3 failed retries"| QFailed
+    WorkerCrossref -.->|"After 5 failed retries"| QFailed
 ```
 
 ### Why Separate Transports?
 
-The platform defines two independent transports sharing the same underlying `messenger_messages` table via the `queue_name` column:
+The platform defines three independent transports sharing the same underlying `messenger_messages` table via the `queue_name` column:
 
 1. **`solr_index`**: Heavy document building (aggregating metadata, authors, affiliations, citations, full-text extractions, translations) and sending to Apache Solr.
 2. **`next_revalidation`**: Lightweight authenticated HTTP `POST` requests to Next.js ISR cache invalidation endpoints (`/api/revalidate`).
+3. **`crossref_deposit`**: Crossref metadata updates of the DOIs already registered, after a metadata change of a published paper. Off unless `DOI.AUTO_UPDATE_ENABLED` is set in `config/pwd.json`; never a first registration (billed), which stays a manual `doi:manage --request`. See [DOI management workflow](doi-management-workflow.md#automatic-metadata-updates).
 
 **Separation rationale:** Isolating transports prevents resource contention. A long Solr document build or Solr server pause will never delay or starve real-time cache invalidations on the public Next.js frontend.
 
@@ -63,6 +71,7 @@ The platform defines two independent transports sharing the same underlying `mes
 | `solr_index` | `Episciences\Solr\Indexing\Messenger\Message\IndexPaperMessage` | `IndexPaperMessageHandler` | Paper published, volume/section edited, metadata enriched | Builds Solr document via `DocumentBuilder` and indexes it in Solr |
 | `solr_index` | `Episciences\Solr\Indexing\Messenger\Message\DeletePaperMessage` | `DeletePaperMessageHandler` | Paper unpublished or deleted | Sends delete query to Solr |
 | `next_revalidation` | `Episciences\Next\Messenger\Message\RevalidateTagMessage` | `RevalidateTagMessageHandler` | Article, volume, section, or menu change | Sends POST to Next.js with cache tag and authentication token |
+| `crossref_deposit` | `Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage` | `UpdateDoiMetadataMessageHandler` | Metadata reloaded from the repository (`Episciences_PapersManager::updateRecordData()`) for a paper whose DOI is registered at Crossref | Generates the Crossref XML at sending time and sends it as a metadata update through `DoiUpdater`, unless identical to the last deposit |
 
 ---
 
@@ -75,7 +84,7 @@ Standard Symfony Messenger table storing enqueued messages.
 - `id` (bigint, auto-increment)
 - `body` (longtext): serialized message and envelope stamps
 - `headers` (longtext): envelope metadata
-- `queue_name` (varchar(190)): `'solr_index'` or `'next_revalidation'`
+- `queue_name` (varchar(190)): `'solr_index'`, `'next_revalidation'` or `'crossref_deposit'`
 - `created_at`, `available_at`, `delivered_at`
 
 ### 2. `messenger_failed`
@@ -84,6 +93,7 @@ Dead-letter queue table storing messages that exceeded the maximum retry count. 
 ### 3. Dispatch Failure Tables
 - `solr_index_enqueue_failures`
 - `next_revalidation_enqueue_failures`
+- `crossref_deposit_enqueue_failures` (column `paperid`)
 
 When the database or network fails completely and the producer-side `BoundedRetryDispatcher` cannot write to `messenger_messages` after all retries, the failed envelope is recorded here so it can be re-dispatched once connectivity is restored.
 
@@ -93,6 +103,7 @@ Run the `--setup` command once per transport:
 ```bash
 php scripts/console.php episciences:queue --transport=solr_index --setup
 php scripts/console.php episciences:queue --transport=next_revalidation --setup
+php scripts/console.php episciences:queue --transport=crossref_deposit --setup
 ```
 
 ---
@@ -110,6 +121,7 @@ When consuming messages in `episciences:worker`:
 - Messages are configured with an exponential retry strategy (multiplier 2).
 - **Retry Delay Jitter (Symfony 7.1+)**: Each retry delay is randomized by ±10% to prevent synchronized worker retries.
 - After reaching the retry threshold (default: 3 attempts), the message is unacknowledged and sent to the `messenger_failed` dead-letter queue.
+- `crossref_deposit` uses a longer backoff (1 min, 3 min, 9 min, 27 min, 1 h, then `messenger_failed`): Crossref limits the deposit rate, and an update sent later is still useful. A deposit refused by a deposit rule, or an invalid XML, goes straight to `messenger_failed`.
 
 ---
 
@@ -132,6 +144,12 @@ A template systemd unit is provided in [`src/php-fpm/episciences-worker@.service
    sudo systemctl enable --now episciences-worker@solr_index
    sudo systemctl enable --now episciences-worker@next_revalidation
    ```
+   Automatic Crossref updates also need, once `DOI.AUTO_UPDATE_ENABLED` is on:
+   ```bash
+   sudo systemctl enable --now episciences-worker@crossref_deposit
+   ```
+   This worker refuses to start without the Crossref credentials (`DOI.LOGIN`, `DOI.PASSWORD`, `DOI.API`); with the
+   switch off, it runs and drops the queued messages without sending anything.
 
 3. **Monitor logs and status:**
    ```bash
@@ -152,6 +170,10 @@ In local development (`docker-compose.yml`), two services run the workers automa
 - `worker-next-revalidation`
 
 Both share the `php-fpm` container image and start with `make up` or `make dev-setup`.
+
+No `crossref_deposit` worker runs in development: a deposit must never reach the Crossref production API from a
+development environment. To try it, point `DOI.API` to the Crossref test API and run
+`php scripts/console.php episciences:worker --transport=crossref_deposit --limit=1` by hand.
 
 ---
 
@@ -186,6 +208,6 @@ php scripts/console.php episciences:queue --transport=solr_index --retry-dispatc
 ### Interplay with Read-Only Maintenance Mode
 During scheduled maintenance (`docs/read-only-mode.md`), database write queries are forbidden. Stop the workers before maintenance begins:
 ```bash
-sudo systemctl stop episciences-worker@solr_index episciences-worker@next_revalidation
+sudo systemctl stop episciences-worker@solr_index episciences-worker@next_revalidation episciences-worker@crossref_deposit
 ```
 Restart them once maintenance completes.
