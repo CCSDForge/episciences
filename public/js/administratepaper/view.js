@@ -130,33 +130,6 @@ $(document).ready(function () {
         $modalContent.find('form').first().submit();
     });
 
-    // Initialisation du menu des rédacteurs
-    $('#editors')
-        .find('.editor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
-
-    // Initialisation du menu de contributeur
-    $('#contributor')
-        .find('.contributor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
-
-    // Initialisation du menu des préparateurs de copie
-    $('#copy-editors')
-        .find('.copy-editor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
-
     // Reviewer context menu — event delegation survives AJAX replacement of #reviewers
     $(document).on('click', '#reviewers .reviewer .popover-link', function () {
         getReviewerMenu(this);
@@ -565,72 +538,6 @@ function getReviewerMenu(button) {
     }
 
     //content += '<li><a href="#"><span class="glyphicon glyphicon-remove" style="margin-right: 5px"></span> ' + translate('Supprimer ce relecteur')+'</a></li>';
-    content += '</ul>';
-
-    $(button)
-        .popover({
-            placement: 'bottom',
-            html: true,
-            content: content,
-        })
-        .popover('show');
-}
-
-function getUserMenu(button) {
-    let uid = $(button).data('uid');
-    let docid = $(button).data('docid');
-    let dataId = $(button).data('id');
-    let modalTitle = '';
-    let userTitle = '';
-
-    switch (dataId) {
-        case 'editors':
-            modalTitle = 'Contacter un rédacteur';
-            userTitle = 'Contacter ce rédacteur';
-            break;
-        case 'copy-editors':
-            modalTitle = 'Contacter un préparateur de copie';
-            userTitle = 'Contacter ce préparateur de copie';
-            break;
-        case 'contributor':
-            modalTitle = 'Contacter un contributeur';
-            userTitle = 'Contacter ce contributeur';
-            break;
-        default:
-            modalTitle = 'Contacter un utilisateur';
-            userTitle = 'Contacter cet utilisateur';
-            break;
-    }
-
-    // Toggle : est-ce qu'on ouvre ou est-ce qu'on ferme le popup ?
-    if (openedPopover && openedPopover === uid) {
-        openedPopover = null;
-        return false;
-    } else {
-        openedPopover = uid;
-    }
-
-    $('.popover-link').popover('destroy');
-
-    let content = '<ul class="context-menu">';
-
-    content += profileMenuItem(button);
-
-    content += '<li>';
-    content +=
-        '<a class="modal-opener" href="/administratemail/send/recipient/' +
-        uid +
-        '/paper/' +
-        docid +
-        '" ';
-    content += 'data-width="50%" ';
-    content += 'title="' + translate(modalTitle) + '">';
-    content +=
-        '<span class="glyphicon glyphicon-envelope" style="margin-right: 5px"></span> ' +
-        translate(userTitle);
-    content += '</a>';
-    content += '</li>';
-
     content += '</ul>';
 
     $(button)

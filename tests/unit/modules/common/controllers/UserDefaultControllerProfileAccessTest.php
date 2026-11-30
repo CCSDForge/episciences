@@ -186,7 +186,19 @@ final class UserDefaultControllerProfileAccessTest extends ControllerTestCase
         $result = $this->dispatch(ProfileAccessTestController::class, 'card', $this->postRequest(['uuid' => self::EDITOR_UUID]));
 
         self::assertSame(405, $result->statusCode());
-        self::assertSame('GET', $result->header('Allow'));
+        self::assertSame('GET, HEAD', $result->header('Allow'));
+    }
+
+    public function testCardAnswersHead(): void
+    {
+        $result = $this->dispatch(
+            ProfileAccessTestController::class,
+            'card',
+            $this->getRequest([], ['uuid' => self::EDITOR_UUID])->setMethod('HEAD')
+        );
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['user/profile_card.phtml'], ProfileAccessTestController::$rendered);
     }
 
     // user/photo
@@ -201,6 +213,8 @@ final class UserDefaultControllerProfileAccessTest extends ControllerTestCase
 
         self::assertSame(200, $answers[0][0]);
         self::assertStringContainsString('<svg', $answers[0][2]);
+        // same URL as the real photo, which a login may unlock: never reused without revalidation
+        self::assertSame('private, no-cache', $result->header('Cache-Control'));
         foreach ($answers as $answer) {
             self::assertEquals($answers[0], $answer);
         }

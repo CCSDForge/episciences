@@ -104,7 +104,7 @@ class Episciences_User extends Ccsd_User_Models_User
     }
 
     /**
-     * @return array
+     * @return list<string>|null http(s) URLs only
      */
     public function getWebSites(): ?array
     {
@@ -112,12 +112,16 @@ class Episciences_User extends Ccsd_User_Models_User
     }
 
     /**
-     * @param array|null $webSites
+     * @param array<mixed>|null $webSites
      */
     public function setWebSites(array $webSites = null): Episciences_User
     {
-
-        $this->_webSites = Episciences_Tools::arrayFilterString($webSites, FILTER_VALIDATE_URL, FILTER_FLAG_NONE);
+        // Only http(s): the sites are rendered as links, FILTER_VALIDATE_URL alone accepts any scheme
+        $sites = array_values(array_filter(
+            Episciences_Tools::arrayFilterString($webSites, FILTER_VALIDATE_URL, FILTER_FLAG_NONE) ?? [],
+            static fn(string $url): bool => Episciences_Tools::isHttpUrl($url)
+        ));
+        $this->_webSites = $sites !== [] ? $sites : null;
         return $this;
     }
 

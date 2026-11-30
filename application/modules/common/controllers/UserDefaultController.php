@@ -114,9 +114,9 @@ class UserDefaultController extends Zend_Controller_Action
             ->setHeader('Referrer-Policy', 'same-origin', true)
             ->setHeader('X-Robots-Tag', 'noindex', true);
 
-        if (!$this->getRequest()->isGet()) {
+        if (!$this->getRequest()->isGet() && !$this->getRequest()->isHead()) {
             $this->_helper->viewRenderer->setNoRender(true);
-            $response->setHttpResponseCode(405)->setHeader('Allow', 'GET', true);
+            $response->setHttpResponseCode(405)->setHeader('Allow', 'GET, HEAD', true);
             return;
         }
 
@@ -2638,9 +2638,10 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         if (!$photoPathName) {
-            // Same image and same headers whatever the cause: no photo, unknown account or refused profile
-            $imageMimeType = self::IMAGE_SVG_XML;
-            $photoPathName = APPLICATION_PATH . self::DEFAULT_IMG_PATH;
+            // Same image and same headers whatever the cause: no photo, unknown account or refused profile.
+            // Revalidated at each use: the URL is the one of the real photo, which a login may unlock
+            $this->sendPhoto(APPLICATION_PATH . self::DEFAULT_IMG_PATH, self::IMAGE_SVG_XML, 'private, no-cache');
+            return;
         }
 
         $this->sendPhoto($photoPathName, $imageMimeType);
@@ -2667,12 +2668,12 @@ class UserDefaultController extends Zend_Controller_Action
         return (int)Episciences_Auth::getUid();
     }
 
-    private function sendPhoto(string $photoPathName, string $imageMimeType): void
+    private function sendPhoto(string $photoPathName, string $imageMimeType, ?string $cacheControl = null): void
     {
         $data = file_get_contents($photoPathName);
         $modifiedTime = filemtime($photoPathName);
         $size = filesize($photoPathName);
-        $maxAge = 3600;
+        $maxAge = $cacheControl === null ? 3600 : 0;
 
         $expires = gmdate('D, d M Y H:i:s \G\M\T', time() + $maxAge);
 
@@ -2681,7 +2682,7 @@ class UserDefaultController extends Zend_Controller_Action
             ->setHeader('ETag', md5((string)$modifiedTime), true)
             ->setHeader('Expires', $expires, true)
             ->setHeader('Pragma', '', true)
-            ->setHeader('Cache-Control', 'private, max-age=' . $maxAge, true)
+            ->setHeader('Cache-Control', $cacheControl ?? 'private, max-age=' . $maxAge, true)
             ->setHeader('Content-Type', $imageMimeType, true)
             ->setHeader('Content-Security-Policy', self::SVG_CSP, true)
             ->setHeader('Content-Length', $size, true)
