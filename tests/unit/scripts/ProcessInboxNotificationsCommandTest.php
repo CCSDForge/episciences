@@ -414,15 +414,28 @@ class ProcessInboxNotificationsCommandTest extends TestCase
         $this->assertTrue($this->testHandler->hasInfoThatContains('outdated (already superseded)'));
     }
 
-    public function testJournalPaperUrl(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('journalPaperUrlProvider')]
+    public function testJournalPaperUrlIsBuiltFromTheJournalUrl(string $journalUrl, string $controller, string $expected): void
     {
         $journal = $this->createMock(\Episciences_Review::class);
-        $journal->method('getCode')->willReturn('asrm');
+        $journal->method('getUrl')->willReturn($journalUrl);
 
         $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'journalPaperUrl');
-        $url    = $method->invoke($this->command, $journal, 'administratepaper', 19103);
 
-        $this->assertMatchesRegularExpression('#^https?://asrm\.[^/]+/administratepaper/view\?id=19103$#', $url);
+        $this->assertSame($expected, $method->invoke($this->command, $journal, $controller, 19103));
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function journalPaperUrlProvider(): array
+    {
+        return [
+            'journal subdomain, admin page'  => ['https://asrm.episciences.org', 'administratepaper', 'https://asrm.episciences.org/administratepaper/view?id=19103'],
+            'journal subdomain, public page' => ['https://asrm.episciences.org', 'paper', 'https://asrm.episciences.org/paper/view?id=19103'],
+            'trailing slash is not doubled'  => ['https://asrm.episciences.org/', 'paper', 'https://asrm.episciences.org/paper/view?id=19103'],
+            'journal path is kept'           => ['https://manager.example.org/asrm', 'administratepaper', 'https://manager.example.org/asrm/administratepaper/view?id=19103'],
+        ];
     }
 
     private function resolveSubmissionApply(int $status, array $newVerErrors, float $requestedVersion): bool

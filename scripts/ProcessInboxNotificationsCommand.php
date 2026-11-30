@@ -950,16 +950,7 @@ class ProcessInboxNotificationsCommand extends Command
         $this->setupJournalTranslations($journal, $logger);
 
         $journalOptions = ['rvCode' => $journal->getCode(), 'rvId' => $journal->getRvid()];
-        $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-        $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-
-        $paperUrl = sprintf(
-            "%s://%s.%s/paper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $paperUrl       = $this->journalPaperUrl($journal, 'paper', (int) $paper->getDocid());
 
         $commonTags = $this->buildCommonNotificationTags($journal, $paper, $author);
 
@@ -986,13 +977,7 @@ class ProcessInboxNotificationsCommand extends Command
             }
         }
 
-        $adminPaperUrl = sprintf(
-            "%s://%s.%s/administratepaper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $adminPaperUrl = $this->journalPaperUrl($journal, 'administratepaper', (int) $paper->getDocid());
 
         $this->sendManagerNotifications(
             $recipients,
@@ -1124,17 +1109,11 @@ class ProcessInboxNotificationsCommand extends Command
 
     /**
      * URL of the page of a paper on the journal site, e.g. https://rvcode.episciences.org/paper/view?id=123
+     * Every journal paper link of this command is built here, from the journal's own URL.
      */
     private function journalPaperUrl(Episciences_Review $journal, string $controller, int $docId): string
     {
-        return sprintf(
-            '%s://%s.%s/%s/view?id=%d',
-            defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https',
-            $journal->getCode(),
-            defined('DOMAIN') ? DOMAIN : 'episciences.org',
-            $controller,
-            $docId
-        );
+        return sprintf('%s/%s/view?id=%d', rtrim($journal->getUrl(), '/'), $controller, $docId);
     }
 
     private function setupJournalTranslations(Episciences_Review $journal, ?LoggerInterface $logger): void
@@ -1346,14 +1325,10 @@ class ProcessInboxNotificationsCommand extends Command
 
         if ($isPreviousPaperRefused && isset($options['oldDocId'])) {
             $refMessage = 'Cet article a été précédemment refusé dans sa première version, pour le consulter, merci de suivre ce lien : ';
-            $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-            $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-            $adminTags[Episciences_Mail_Tags::TAG_REFUSED_PAPER_URL] = sprintf(
-                "%s://%s.%s/administratepaper/view?id=%s",
-                $serverProtocol,
-                $journal->getCode(),
-                $domain,
-                $options['oldDocId']
+            $adminTags[Episciences_Mail_Tags::TAG_REFUSED_PAPER_URL] = $this->journalPaperUrl(
+                $journal,
+                'administratepaper',
+                (int) $options['oldDocId']
             );
         }
 
@@ -1752,17 +1727,8 @@ class ProcessInboxNotificationsCommand extends Command
         Episciences_Review $journal,
         ?LoggerInterface   $logger
     ): void {
-        $templateKey    = Episciences_Mail_TemplatesManager::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION;
-        $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-        $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-
-        $contextUrl = sprintf(
-            "%s://%s.%s/paper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $templateKey = Episciences_Mail_TemplatesManager::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION;
+        $contextUrl  = $this->journalPaperUrl($journal, 'paper', (int) $paper->getDocid());
 
         $deadline = Episciences_Tools::addDateInterval(
             date('Y-m-d'),
