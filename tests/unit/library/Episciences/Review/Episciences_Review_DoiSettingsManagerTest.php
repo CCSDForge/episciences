@@ -66,6 +66,39 @@ final class Episciences_Review_DoiSettingsManagerTest extends TestCase
         return $element->render($view);
     }
 
+    public function testARefusedFormatRefersToItsErrorMessages(): void
+    {
+        $form = Episciences_Review_DoiSettingsManager::getSettingsForm();
+        $view = new Zend_View();
+        $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts/');
+        $form->setView($view);
+        $element = $form->getElement(Episciences_Review_DoiSettings::SETTING_DOI_FORMAT);
+        $element->isValid(str_repeat('x', 256));
+
+        $html = $element->render($view);
+
+        $name = Episciences_Review_DoiSettings::SETTING_DOI_FORMAT;
+        self::assertStringContainsString('aria-describedby="' . $name . '-preview ' . $name . '-errors"', $html);
+        self::assertStringContainsString('aria-invalid="true"', $html);
+        self::assertStringContainsString('id="' . $name . '-errors"', $html);
+    }
+
+    public function testAValidFormatRefersToItsPreviewOnly(): void
+    {
+        $html = $this->renderFormat('%R%-%P%');
+
+        self::assertStringContainsString('aria-describedby="' . Episciences_Review_DoiSettings::SETTING_DOI_FORMAT . '-preview"', $html);
+        self::assertStringNotContainsString('aria-invalid', $html);
+    }
+
+    public function testNoLabelIsNestedInAnotherLabel(): void
+    {
+        $form = Episciences_Review_DoiSettingsManager::getSettingsForm();
+        $form->setView((new Zend_View())->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts/'));
+
+        self::assertDoesNotMatchRegularExpression('#<label[^>]*>\s*<label#', $form->render());
+    }
+
     public function testTheSavedFormatIsEscaped(): void
     {
         $html = $this->renderFormat('%R%"><b>x</b>');

@@ -17,6 +17,9 @@ $delayUnit = $value[1] ?? '';
 $delayUnits = ['day' => 'jour(s)', 'week' => 'semaine(s)', 'month' => 'mois'];
 $description = (string)$element->getDescription();
 $descriptionId = $name . '-description';
+$errorsId = $name . '-errors';
+// the number refers to its help text and, when the value is refused, to the error messages
+$describedBy = trim(($description !== '' ? $descriptionId : '') . ($element->hasErrors() ? ' ' . $errorsId : ''));
 ?>
 <label class="<?= $labelClasses ?>" for="<?= $this->escape($name) ?>">
     <?= $this->escape($this->translate((string)$element->getLabel())) ?>
@@ -32,7 +35,8 @@ $descriptionId = $name . '-description';
                step="1"
                required
                class="form-control input-sm journal-settings-number"
-               <?php if ($description !== '') : ?>aria-describedby="<?= $this->escape($descriptionId) ?>"<?php endif; ?>
+               <?php if ($describedBy !== '') : ?>aria-describedby="<?= $this->escape($describedBy) ?>"<?php endif; ?>
+               <?php if ($element->hasErrors()) : ?>aria-invalid="true"<?php endif; ?>
                value="<?= $this->escape((string)$delayValue) ?>"/>
 
         <select name="<?= $this->escape($name) ?>_unit"
@@ -49,6 +53,6 @@ $descriptionId = $name . '-description';
     <?php endif; ?>
 
     <?php if ($element->hasErrors()) : ?>
-        <div class="help-block error"><?= $this->formErrors($element->getMessages()) ?></div>
+        <div class="help-block error" id="<?= $this->escape($errorsId) ?>"><?= $this->formErrors($element->getMessages()) ?></div>
     <?php endif; ?>
 </div>

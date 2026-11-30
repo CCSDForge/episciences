@@ -141,6 +141,7 @@ class ReviewController extends Zend_Controller_Action
             }
             $form->setDefaults($defaults);
         }
+        \Episciences\Form\FieldDescriptions::link($form);
         $this->view->form = $form;
         $this->view->sections = Episciences_Review::SETTINGS_FORM_SECTIONS;
         // the DOI settings and the licenses have their own page: the settings page sums them up

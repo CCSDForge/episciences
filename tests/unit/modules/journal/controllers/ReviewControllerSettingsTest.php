@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Form\FieldDescriptions;
 use Episciences_Acl;
 use Episciences_Repositories;
 use Episciences_Review;
@@ -350,6 +351,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
             $journal = $this->journal();
             $form = $journal->settingsForm();
             $form->setDefaults($journal->getSettings());
+            FieldDescriptions::link($form);
 
             $view = new Zend_View();
             $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts/');
@@ -467,6 +469,45 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
             '#<label[^>]*>\s*<input type="hidden" name="encapsulateEditors" value="0"\s*/?>\s*<input type="checkbox" name="encapsulateEditors"#',
             $html
         );
+    }
+
+    public function testNoLabelIsNestedInAnotherLabel(): void
+    {
+        self::assertDoesNotMatchRegularExpression('#<label[^>]*>\s*<label#', $this->renderPage());
+    }
+
+    public function testEveryGroupOfCheckboxesIsNamedByItsLabel(): void
+    {
+        $html = $this->renderPage();
+
+        foreach (ReviewController::MULTI_CHECKBOX_SETTINGS as $setting) {
+            $label = $this->settingsForm()->getElement($setting)->getLabel();
+            self::assertStringContainsString('role="group" aria-label="' . htmlspecialchars($label, ENT_COMPAT) . '"', $html, $setting);
+            self::assertStringNotContainsString('for="' . $setting . '"', $html, $setting);
+        }
+    }
+
+    public function testTheFieldsInErrorReferToTheirErrorMessages(): void
+    {
+        $this->givenJournal();
+
+        $result = $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost([
+            Episciences_Review::SETTING_ISSN => '12345678',
+            Episciences_Review::SETTING_RATING_DEADLINE => '0',
+        ])));
+
+        $form = $result->view->form;
+        self::assertInstanceOf(Zend_Form::class, $form);
+        $view = new Zend_View();
+        $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts/');
+        $form->setView($view);
+
+        foreach ([Episciences_Review::SETTING_ISSN, Episciences_Review::SETTING_RATING_DEADLINE] as $name) {
+            $html = $form->getElement($name)->render();
+            self::assertMatchesRegularExpression('#aria-describedby="[^"]*\b' . $name . '-errors"#', $html, $name);
+            self::assertStringContainsString('aria-invalid="true"', $html, $name);
+            self::assertStringContainsString('id="' . $name . '-errors"', $html, $name);
+        }
     }
 
     public function testThePageIsTranslatedIntoEnglish(): void

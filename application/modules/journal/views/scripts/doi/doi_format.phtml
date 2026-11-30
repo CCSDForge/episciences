@@ -27,6 +27,10 @@ $tags = [
     Episciences_Review_DoiSettings::DOI_FORMAT_PAPER_MONTH => ['Mois de publication', date('m')],
     Episciences_Review_DoiSettings::DOI_FORMAT_PAPER_AUTOINCREMENT => ['Auto-incrément basé sur le DOI précédent', '7'],
 ];
+// the field refers to its preview and, when the value is refused, to the error messages
+$errorsId = $name . '-errors';
+$describedBy = $name . '-preview' . ($element->hasErrors() ? ' ' . $errorsId : '');
+
 $examples = [];
 foreach ($tags as $tag => [, $example]) {
     if ($example !== '') {
@@ -44,12 +48,13 @@ foreach ($tags as $tag => [, $example]) {
            type="text"
            required
            class="form-control input-sm doi-format-input"
-           aria-describedby="<?= $this->escape($name) ?>-preview"
+           aria-describedby="<?= $this->escape($describedBy) ?>"
+           <?php if ($element->hasErrors()) : ?>aria-invalid="true"<?php endif; ?>
            data-doi-examples="<?= $this->escape(json_encode($examples, JSON_UNESCAPED_UNICODE)) ?>"
            value="<?= $this->escape((string)$doiFormat) ?>"/>
 
     <?php if ($element->hasErrors()) : ?>
-        <div class="help-block error"><?= $this->formErrors($element->getMessages()) ?></div>
+        <div class="help-block error" id="<?= $this->escape($errorsId) ?>"><?= $this->formErrors($element->getMessages()) ?></div>
     <?php endif; ?>
 
     <p class="help-block doi-format-preview" id="<?= $this->escape($name) ?>-preview" aria-live="polite">

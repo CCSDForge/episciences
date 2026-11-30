@@ -29,7 +29,7 @@ class Episciences_Review_DoiSettingsManager
             ['Description', ['tag' => 'p', 'class' => 'help-block', 'placement' => 'APPEND', 'escape' => false]],
             ['Errors', ['placement' => 'APPEND']],
             ['HtmlTag', ['tag' => 'div', 'class' => 'col-md-9']],
-            ['Label', ['tag' => 'label', 'class' => 'col-md-3 control-label']],
+            ['Label', ['class' => 'col-md-3 control-label']],
         ];
 
         // DOI RA

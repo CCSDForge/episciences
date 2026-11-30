@@ -1167,7 +1167,7 @@ class Episciences_Review
             ['Description', ['tag' => 'p', 'class' => 'help-block', 'placement' => 'APPEND', 'escape' => false]],
             ['Errors', ['placement' => 'APPEND']],
             ['HtmlTag', ['tag' => 'div', 'class' => 'col-md-9']],
-            ['Label', ['tag' => 'label', 'class' => 'col-md-3 control-label', 'escape' => false]],
+            ['Label', ['class' => 'col-md-3 control-label', 'escape' => false]],
         ];
     }
 
@@ -1188,7 +1188,8 @@ class Episciences_Review
     }
 
     /**
-     * Decorators of a group of checkboxes of the settings form: label on the left, one box per line
+     * Decorators of a group of checkboxes of the settings form: label on the left, one box per line.
+     * The label is not tied to a single box: the group is named after it (see Episciences\Form\FieldDescriptions).
      */
     private static function settingsMultiCheckboxDecorators(): array
     {
@@ -1197,7 +1198,7 @@ class Episciences_Review
             ['Description', ['tag' => 'p', 'class' => 'help-block', 'placement' => 'APPEND', 'escape' => false]],
             ['Errors', ['placement' => 'APPEND']],
             ['HtmlTag', ['tag' => 'div', 'class' => 'col-md-9 journal-settings-choices']],
-            ['Label', ['tag' => 'label', 'class' => 'col-md-3 control-label', 'escape' => false]],
+            ['Label', ['class' => 'col-md-3 control-label', 'disableFor' => true, 'escape' => false]],
         ];
     }
 
