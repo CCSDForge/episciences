@@ -46,12 +46,17 @@ final class DbDoiDepositRepository implements DoiDepositRepository
         return $paper instanceof Episciences_Paper ? $paper : null;
     }
 
-    public function transitionStatus(int $paperId, string $fromStatus, string $toStatus): bool
+    private const array TRACKING_COLUMNS = ['last_error' => true, 'last_deposit_hash' => true];
+
+    public function transitionStatus(int $paperId, string $fromStatus, string $toStatus, array $tracking = []): bool
     {
+        $values = array_intersect_key($tracking, self::TRACKING_COLUMNS)
+            + ['doi_status' => $toStatus, 'date_updated' => new Zend_Db_Expr('NOW()')];
+
         try {
             $updated = $this->db()->update(
                 T_DOI_QUEUE,
-                ['doi_status' => $toStatus, 'date_updated' => new Zend_Db_Expr('NOW()')],
+                $values,
                 ['paperid = ?' => $paperId, 'doi_status = ?' => $fromStatus]
             );
         } catch (Zend_Exception $e) {

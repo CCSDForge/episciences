@@ -7,7 +7,6 @@ namespace unit\library\Episciences\Crossref;
 use DateTimeInterface;
 use Episciences\Api\CrossrefSubmissionApiClient;
 use Episciences\Crossref\DoiDepositOperation;
-use Episciences\Crossref\DoiDepositRepository;
 use Episciences\Crossref\DoiSubmitStatus;
 use Episciences\Crossref\DoiUpdater;
 use Episciences_Paper;
@@ -23,45 +22,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 require_once __DIR__ . '/CrossrefTestFixtures.php';
-
-/**
- * In-memory DoiDepositRepository: the doi_queue row and the published version of one paper.
- */
-final class InMemoryDoiDepositRepository implements DoiDepositRepository
-{
-    /** @var list<array{int, string, string}> */
-    public array $transitions = [];
-    /** @var list<array<string, string>> */
-    public array $loggedDeposits = [];
-
-    public function __construct(
-        public ?Episciences_Paper_DoiQueue $doiQueue,
-        public ?Episciences_Paper $publishedVersion,
-        public bool $transitionSucceeds = true,
-    ) {
-    }
-
-    public function findDoiQueue(int $paperId): ?Episciences_Paper_DoiQueue
-    {
-        return $this->doiQueue;
-    }
-
-    public function findPublishedVersion(int $paperId): ?Episciences_Paper
-    {
-        return $this->publishedVersion;
-    }
-
-    public function transitionStatus(int $paperId, string $fromStatus, string $toStatus): bool
-    {
-        $this->transitions[] = [$paperId, $fromStatus, $toStatus];
-        return $this->transitionSucceeds;
-    }
-
-    public function logDeposit(Episciences_Paper $publishedVersion, array $detail): void
-    {
-        $this->loggedDeposits[] = $detail;
-    }
-}
+require_once __DIR__ . '/InMemoryDoiDepositRepository.php';
 
 final class DoiUpdaterTest extends TestCase
 {
@@ -166,6 +127,73 @@ final class DoiUpdaterTest extends TestCase
             [[CrossrefTestFixtures::PAPER_ID, Episciences_Paper_DoiQueue::STATUS_PUBLIC, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING]],
             $repository->transitions
         );
+    }
+
+    public function testTheHashOfTheDepositSentIsSavedWithTheStatus(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_PUBLIC);
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]), DoiDepositOperation::Update);
+
+        self::assertNotNull($result->xmlHash);
+        self::assertSame([['last_deposit_hash' => $result->xmlHash]], $repository->trackings);
+    }
+
+    public function testARegistrationRetryMovesTheFailedStatusBackToRequested(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_FAILED);
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]), DoiDepositOperation::RegistrationRetry);
+
+        self::assertTrue($result->isSubmitted());
+        self::assertSame(
+            [[CrossrefTestFixtures::PAPER_ID, Episciences_Paper_DoiQueue::STATUS_FAILED, Episciences_Paper_DoiQueue::STATUS_REQUESTED]],
+            $repository->transitions
+        );
+        self::assertSame('registration-retry', $repository->loggedDeposits[0]['operation']);
+    }
+
+    public function testAnUpdateMovesTheUpdateFailedStatusBackToUpdatePending(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED);
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]), DoiDepositOperation::Update);
+
+        self::assertTrue($result->isSubmitted());
+        self::assertSame(
+            [[CrossrefTestFixtures::PAPER_ID, Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING]],
+            $repository->transitions
+        );
+    }
+
+    public function testAFailedRegistrationIsNotSentAgainByAPlainRegistration(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_FAILED);
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]));
+
+        self::assertSame(DoiSubmitStatus::Refused, $result->status);
+        $this->assertNothingSent($repository);
+    }
+
+    public function testAFailedRegistrationIsNeverSentAsAnUpdate(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_FAILED);
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]), DoiDepositOperation::Update);
+
+        self::assertSame(DoiSubmitStatus::Refused, $result->status);
+        $this->assertNothingSent($repository);
+    }
+
+    public function testARegistrationRetryIsRefusedForARegisteredDoi(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED);
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]), DoiDepositOperation::RegistrationRetry);
+
+        self::assertSame(DoiSubmitStatus::Refused, $result->status);
+        $this->assertNothingSent($repository);
     }
 
     public function testDryRunUsesTheTestApiAndWritesNothing(): void

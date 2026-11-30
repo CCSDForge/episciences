@@ -712,6 +712,9 @@ class AdministratepaperController extends PaperDefaultController
             $doi_status = Episciences_Paper_DoiQueue::STATUS_MANUAL;
         }
 
+        // A DOI whose metadata update is pending or was rejected is still registered: shown as public
+        $doi_status = Episciences_Paper_DoiQueue::getJournalDisplayStatus($doi_status);
+
         try {
             $journalSetting = Zend_Registry::get('reviewSettingsDoi');
             $this->view->doiAssignMode = $journalSetting->getDoiAssignMode();

@@ -577,20 +577,24 @@ php scripts/console.php doi:manage [options]
 |--------|-------------|
 | `--rvcode <code>` | Journal RV code |
 | `--rvid <id>` | Journal RVID (integer) |
-| `--paperid <id>` | Restrict `--update` to a single paper ID |
+| `--paperid <id>` | Restrict `--update` or `--retry-failed` to a single paper ID; with `--update`, also re-sends a paper whose update is pending or was rejected |
 | `--assign-accepted` | Assign DOIs to accepted papers |
 | `--assign-published` | Assign DOIs to published papers |
 | `--request` | Submit assigned DOIs to Crossref deposit API |
 | `--check` | Check Crossref submission status |
 | `--update` | Re-send metadata to Crossref for already-registered DOIs (free update) |
+| `--retry-failed` | Re-send the deposits rejected by Crossref (`failed`, `update-failed`). Manual use only, never in a cron |
 | `--fetch-journals` | Fetch active journals list from the API |
 | `--dry-run` | Simulate without writing; uses Crossref test API for `--request`/`--check`/`--update` |
 
 Every deposit (`--request`, `--update`) goes through `Episciences\Crossref\DoiUpdater`: the Crossref XML is
 generated locally at sending time, and the deposit is refused (nothing sent, DOI status unchanged) when the paper
 does not meet the deposit rules (published version, DOI of the journal prefix, matching XML...). `--request` lists the
-DOIs to register before sending them. The command exits with a failure code when a paper was not sent. See
-[DOI management workflow](doi-management-workflow.md).
+DOIs to register before sending them. The command exits with a failure code when a paper was not sent.
+
+`--check` moves a deposit rejected by Crossref to `failed` (registration) or `update-failed` (metadata update) and
+keeps the Crossref message in `doi_queue.last_error`; `--retry-failed` sends these deposits again once their cause is
+fixed. See [DOI management workflow](doi-management-workflow.md).
 
 ---
 

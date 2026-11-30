@@ -2246,6 +2246,7 @@ return array(
     'not-assigned' => 'Not assigned',
     'assigned' => 'Assigned',
     'requested' => 'Requested',
+    'failed' => 'Failed',
     'public' => 'Public',
     'Demander un DOI' => 'Request a DOI',
     'Paramètres DOI' => 'DOI Settings',

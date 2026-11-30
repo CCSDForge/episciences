@@ -66,6 +66,8 @@ class Episciences_Paper_DoiQueueManager
         $values = [
             'paperid' => $doiQueue->getPaperid(),
             'doi_status' => $doiQueue->getDoi_status(),
+            'last_error' => $doiQueue->getLast_error(),
+            'last_deposit_hash' => $doiQueue->getLast_deposit_hash(),
             'date_updated' => new Zend_DB_Expr('NOW()')
         ];
         try {
@@ -123,4 +125,36 @@ class Episciences_Paper_DoiQueueManager
         return $result;
     }
 
+    /**
+     * Papers of a journal with the given paper status whose doi_queue status is one of $doiQueueStatuses.
+     *
+     * @param list<string> $doiQueueStatuses
+     * @return array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}>
+     */
+    public static function findDoisByStatuses(int $rvid, int $paperStatus, array $doiQueueStatuses): array
+    {
+        if ($doiQueueStatuses === []) {
+            return [];
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(['DQ' => T_DOI_QUEUE])
+            ->join(['P' => T_PAPERS], 'P.PAPERID = DQ.paperid')
+            ->where('P.RVID = ?', $rvid)
+            ->where("P.DOI != ''")
+            ->where('P.STATUS = ?', $paperStatus)
+            ->where('DQ.doi_status IN (?)', $doiQueueStatuses)
+            ->order('P.PAPERID ASC');
+
+        $result = [];
+        foreach ($db->fetchAll($select) as $row) {
+            $result[] = [
+                'paper' => new Episciences_Paper($row),
+                'doiq' => new Episciences_Paper_DoiQueue($row),
+            ];
+        }
+
+        return $result;
+    }
 }

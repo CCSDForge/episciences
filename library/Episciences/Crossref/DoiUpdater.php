@@ -159,7 +159,8 @@ final class DoiUpdater
         $fromStatus = $doiQueue->getDoi_status();
         $toStatus = $operation->submittedQueueStatus();
 
-        if (!$this->repository->transitionStatus($paperId, $fromStatus, $toStatus)) {
+        // The hash of every deposit sent is kept, so the queue worker can skip an identical deposit
+        if (!$this->repository->transitionStatus($paperId, $fromStatus, $toStatus, ['last_deposit_hash' => $hash])) {
             // The deposit is at Crossref but its status was not saved (database error, or status
             // changed by another process since it was read): it must be checked by hand.
             $this->logger->critical(sprintf(

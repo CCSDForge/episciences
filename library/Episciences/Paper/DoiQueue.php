@@ -9,6 +9,10 @@ class Episciences_Paper_DoiQueue
     public const STATUS_ASSIGNED     = 'assigned';
     public const STATUS_NOT_ASSIGNED = 'not-assigned';
     public const STATUS_UPDATE_PENDING = 'update-pending';
+    /** First registration rejected by Crossref: the DOI is not active. */
+    public const STATUS_FAILED = 'failed';
+    /** Metadata update rejected by Crossref: the DOI is still registered and resolves. */
+    public const STATUS_UPDATE_FAILED = 'update-failed';
 
     /** @var array<string, string> */
     public static $htmlStatus = [
@@ -17,6 +21,8 @@ class Episciences_Paper_DoiQueue
         self::STATUS_ASSIGNED       => '<span class="label label-primary">%s</span>',
         self::STATUS_REQUESTED      => '<span class="label label-warning">%s</span>',
         self::STATUS_UPDATE_PENDING => '<span class="label label-info">%s</span>',
+        self::STATUS_FAILED         => '<span class="label label-danger">%s</span>',
+        self::STATUS_UPDATE_FAILED  => '<span class="label label-warning">%s</span>',
         self::STATUS_PUBLIC         => '<span class="label label-success">%s</span>',
     ];
 
@@ -26,6 +32,8 @@ class Episciences_Paper_DoiQueue
         self::STATUS_ASSIGNED,
         self::STATUS_REQUESTED,
         self::STATUS_UPDATE_PENDING,
+        self::STATUS_FAILED,
+        self::STATUS_UPDATE_FAILED,
         self::STATUS_PUBLIC,
         self::STATUS_MANUAL,
     ];
@@ -35,6 +43,10 @@ class Episciences_Paper_DoiQueue
     protected string $_doi_status;
     protected string $_date_init;
     protected string $_date_updated;
+    /** Last diagnostic message returned by Crossref for a rejected deposit. */
+    protected ?string $_last_error = null;
+    /** sha256 of the last deposit XML sent, without <timestamp> and <doi_batch_id>. */
+    protected ?string $_last_deposit_hash = null;
 
     /** @param array<string, mixed>|null $options */
     public function __construct(?array $options = null)
@@ -65,21 +77,36 @@ class Episciences_Paper_DoiQueue
         return self::$htmlStatus[$status];
     }
 
+    /**
+     * Status shown to the journal: a DOI stays registered and resolvable while its
+     * metadata update is pending or after the update was rejected, so both are shown
+     * as public (the technical status is kept for the console command and support).
+     */
+    public static function getJournalDisplayStatus(string $status): string
+    {
+        return match ($status) {
+            self::STATUS_UPDATE_PENDING, self::STATUS_UPDATE_FAILED => self::STATUS_PUBLIC,
+            default => $status,
+        };
+    }
+
     /** @return array<string, string> */
     public static function getHtmlStatus(): array
     {
         return self::$htmlStatus;
     }
 
-    /** @return array<string, int|string> */
+    /** @return array<string, int|string|null> */
     public function toArray(): array
     {
         return [
-            'id_doi_queue' => $this->getId_doi_queue(),
-            'paperid'      => $this->getPaperid(),
-            'doi_status'   => $this->getDoi_status(),
-            'date_init'    => $this->getDate_init(),
-            'date_updated' => $this->getDate_updated(),
+            'id_doi_queue'      => $this->getId_doi_queue(),
+            'paperid'           => $this->getPaperid(),
+            'doi_status'        => $this->getDoi_status(),
+            'date_init'         => $this->getDate_init(),
+            'date_updated'      => $this->getDate_updated(),
+            'last_error'        => $this->getLast_error(),
+            'last_deposit_hash' => $this->getLast_deposit_hash(),
         ];
     }
 
@@ -134,5 +161,25 @@ class Episciences_Paper_DoiQueue
     public function setDate_updated(string $date_updated): void
     {
         $this->_date_updated = $date_updated;
+    }
+
+    public function getLast_error(): ?string
+    {
+        return $this->_last_error;
+    }
+
+    public function setLast_error(?string $last_error): void
+    {
+        $this->_last_error = $last_error;
+    }
+
+    public function getLast_deposit_hash(): ?string
+    {
+        return $this->_last_deposit_hash;
+    }
+
+    public function setLast_deposit_hash(?string $last_deposit_hash): void
+    {
+        $this->_last_deposit_hash = $last_deposit_hash;
     }
 }
