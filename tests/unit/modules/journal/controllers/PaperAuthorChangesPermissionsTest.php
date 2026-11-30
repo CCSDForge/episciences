@@ -12,12 +12,13 @@ use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
 
 /**
- * Affiliations of the authors of a paper (getaffiliationsbyauthor, addaffiliationsauthor): a paper
- * of the current journal, the same permissions as the ORCID of its authors, and the request token.
+ * ORCID and affiliations of the authors of a paper (postorcidauthor, getaffiliationsbyauthor,
+ * addaffiliationsauthor): a paper of the current journal and the permissions of its linked data
+ * (Episciences_Paper::isAllowedToEditAuthorsAndLinkedData()); the request token for the affiliations.
  *
  * The actions run for real on programmed rows.
  */
-final class PaperAffiliationsAuthorTest extends ControllerTestCase
+final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 {
     private const int DOCID = 12;
     private const int PAPERID = 10;
@@ -36,7 +37,7 @@ final class PaperAffiliationsAuthorTest extends ControllerTestCase
         $_POST = [];
     }
 
-    private function givenPaper(int $rvid = RVID, int $uid = 99): void
+    private function givenPaper(int $rvid = RVID, int $uid = 99, int $status = Episciences_Paper::STATUS_PUBLISHED): void
     {
         $this->db->respondTo('/FROM `PAPERS`/', [[
             'DOCID' => self::DOCID,
@@ -45,7 +46,7 @@ final class PaperAffiliationsAuthorTest extends ControllerTestCase
             'VID' => 0,
             'SID' => 0,
             'UID' => $uid,
-            'STATUS' => Episciences_Paper::STATUS_PUBLISHED,
+            'STATUS' => $status,
             'VERSION' => 1,
             'IDENTIFIER' => '1234',
             'REPOID' => 1,
@@ -116,14 +117,36 @@ final class PaperAffiliationsAuthorTest extends ControllerTestCase
         self::assertSame([['name' => 'CCSD'], ['name' => 'Free text lab']], array_values($authors[1]['affiliation']));
     }
 
-    public function testOwnerSavesTheAffiliationsOfAnAuthor(): void
+    public function testOwnerSavesTheAffiliationsOfAnUnpublishedPaper(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
-        $this->givenPaper(RVID, self::UID);
+        $this->givenPaper(RVID, self::UID, Episciences_Paper::STATUS_ACCEPTED);
 
         $this->saveAffiliations();
 
         self::assertCount(1, $this->authorUpdates());
+    }
+
+    public function testOwnerCannotChangeTheAffiliationsOfAPublishedPaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $this->givenPaper(RVID, self::UID);
+
+        $result = $this->saveAffiliations();
+
+        self::assertSame(403, $result->statusCode());
+        self::assertSame([], $this->db->updates());
+    }
+
+    public function testCopyEditorCannotChangeTheAffiliations(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+        $this->givenPaper(RVID, 99, Episciences_Paper::STATUS_ACCEPTED);
+
+        $result = $this->saveAffiliations();
+
+        self::assertSame(403, $result->statusCode());
+        self::assertSame([], $this->db->updates());
     }
 
     public function testUserWithoutPermissionOnThePaperIsRefused(): void
@@ -222,5 +245,59 @@ final class PaperAffiliationsAuthorTest extends ControllerTestCase
 
         self::assertSame(403, $result->statusCode());
         self::assertSame('', $result->output);
+    }
+
+    // ------------------------------------------------------------------
+    // ORCID
+    // ------------------------------------------------------------------
+
+    private function postOrcid(): void
+    {
+        $request = $this->postRequest();
+        $request->setHeader('X-Requested-With', 'XMLHttpRequest');
+        $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']]], JSON_THROW_ON_ERROR));
+
+        $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
+    }
+
+    public function testSecretarySavesTheOrcidOfAnAuthor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        $this->postOrcid();
+
+        self::assertCount(1, $this->authorUpdates());
+        self::assertStringContainsString('0000-0002-1825-0097', (string)$this->authorUpdates()[0]['authors']);
+    }
+
+    public function testOwnerSavesTheOrcidOfAnUnpublishedPaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $this->givenPaper(RVID, self::UID, Episciences_Paper::STATUS_ACCEPTED);
+
+        $this->postOrcid();
+
+        self::assertCount(1, $this->authorUpdates());
+    }
+
+    public function testOwnerCannotChangeTheOrcidOfAPublishedPaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $this->givenPaper(RVID, self::UID);
+
+        $this->postOrcid();
+
+        self::assertSame([], $this->db->updates());
+    }
+
+    public function testCopyEditorCannotChangeTheOrcid(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+        $this->givenPaper(RVID, 99, Episciences_Paper::STATUS_ACCEPTED);
+
+        $this->postOrcid();
+
+        self::assertSame([], $this->db->updates());
     }
 }

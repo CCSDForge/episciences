@@ -225,11 +225,7 @@ class AdministratelinkeddataController extends Zend_Controller_Action
             return null;
         }
 
-        $isAllowed = Episciences_Auth::isSecretary()
-            || $paper->isEditor((int)Episciences_Auth::getUid())
-            || (!$paper->isPublished() && $paper->isOwnerOrCoAuthor());
-
-        return $isAllowed ? $paper : null;
+        return $paper->isAllowedToEditAuthorsAndLinkedData() ? $paper : null;
     }
 
     public function ajaxgetldformAction()

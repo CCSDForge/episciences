@@ -125,8 +125,10 @@ $isRequiredRevisionDeadline = Zend_Json::encode((bool)$this->review->getSetting(
         <?php if (Episciences_Auth::isSecretary() || Episciences_Auth::isEditor() || Episciences_Auth::isGuestEditor()): ///********************* coauthor section ?>
             <?= $this->partial('partials/coauthors.phtml', ['paper' => $paper]) ?>
         <?php endif; ?>
-        <?php // affiliations *****************************************************
-        echo $this->partial('partials/paper_affiliation_authors.phtml', ['affiliations' => $this->affiliationsForm]);
+        <?php // affiliations: same permissions as the linked data *************
+        if ($paper->isAllowedToEditAuthorsAndLinkedData()) {
+            echo $this->partial('partials/paper_affiliation_authors.phtml', ['affiliations' => $this->affiliationsForm]);
+        }
         ?>
         <?php if (Episciences_Auth::isAllowedToManagePaper() || Episciences_Auth::isAuthor()) : ?>
             <?= $this->partial('paper/paper_graphical_abstract.phtml', ['paper' => $paper]) ?>
