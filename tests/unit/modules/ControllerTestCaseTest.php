@@ -82,6 +82,14 @@ final class ControllerTestCaseTest extends ControllerTestCase
         self::assertSame([], $this->db->queries());
     }
 
+    public function testSqlRunOnTheRawConnectionIsRecordedAndSucceeds(): void
+    {
+        $sql = 'INSERT INTO ' . T_REVIEW_SETTINGS . " (RVID, SETTING, VALUE) VALUES (3,'ISSN','1234-5678')";
+
+        self::assertNotFalse($this->db->getConnection()->query($sql));
+        self::assertSame([['sql' => $sql, 'bind' => []]], $this->db->queries());
+    }
+
     public function testTheRecordingAdapterIsTheDefaultOne(): void
     {
         self::assertSame($this->db, Zend_Db_Table_Abstract::getDefaultAdapter());
