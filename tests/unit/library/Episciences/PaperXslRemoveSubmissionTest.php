@@ -20,7 +20,7 @@ use Zend_Translate;
  */
 final class PaperXslRemoveSubmissionTest extends TestCase
 {
-    private const OWN_SUBMISSION = '<status></status><uid>0</uid><hasOtherVersions></hasOtherVersions>';
+    private const OWN_SUBMISSION = '<status>0</status><uid>0</uid><hasOtherVersions>0</hasOtherVersions>';
 
     /** French source strings of the dialog, which need an English translation */
     private const DIALOG_STRINGS = [
@@ -134,9 +134,9 @@ final class PaperXslRemoveSubmissionTest extends TestCase
     public static function otherRecordsProvider(): array
     {
         return [
-            'paper with other versions' => ['<status></status><uid>0</uid><hasOtherVersions>1</hasOtherVersions>'],
-            'paper of another user' => ['<status></status><uid>7</uid><hasOtherVersions></hasOtherVersions>'],
-            'paper already handled' => ['<status>4</status><uid>0</uid><hasOtherVersions></hasOtherVersions>'],
+            'paper with other versions' => ['<status>0</status><uid>0</uid><hasOtherVersions>1</hasOtherVersions>'],
+            'paper of another user' => ['<status>0</status><uid>7</uid><hasOtherVersions>0</hasOtherVersions>'],
+            'paper already handled' => ['<status>4</status><uid>0</uid><hasOtherVersions>0</hasOtherVersions>'],
         ];
     }
 

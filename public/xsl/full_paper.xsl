@@ -62,7 +62,7 @@
         </xsl:variable>
 
         <!-- The author of a submission not handled yet (first version) can delete it -->
-        <xsl:variable name="canRemoveSubmission" select="(episciences/status = '') and (episciences/uid = php:function('Episciences_Auth::getUid') and episciences/hasOtherVersions = '')"/>
+        <xsl:variable name="canRemoveSubmission" select="(episciences/status = '0') and (episciences/uid = php:function('Episciences_Auth::getUid') and episciences/hasOtherVersions = '0')"/>
         <xsl:if test="$canRemoveSubmission">
             <xsl:call-template name="remove-submission-modal">
                 <xsl:with-param name="title" select="$title"/>
@@ -347,7 +347,7 @@
                 </xsl:if>
 
                 <!-- Only show HR if there are buttons to display -->
-                <xsl:if test="((episciences/status = '') and (episciences/uid = php:function('Episciences_Auth::getUid')) and (episciences/hasOtherVersions = '')) or (episciences and not(episciences/tmp/text() = '1') and (($rightOrcid = '1') or (episciences/isAllowedToListAssignedPapers/text() = '1'))) or (episciences/uid = php:function('Episciences_Auth::getUid'))">
+                <xsl:if test="((episciences/status = '0') and (episciences/uid = php:function('Episciences_Auth::getUid')) and (episciences/hasOtherVersions = '0')) or (episciences and not(episciences/tmp/text() = '1') and (($rightOrcid = '1') or (episciences/isAllowedToListAssignedPapers/text() = '1'))) or (episciences/uid = php:function('Episciences_Auth::getUid'))">
                     <hr />
                 </xsl:if>
                 <xsl:if test="$canRemoveSubmission">
