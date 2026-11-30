@@ -13,6 +13,7 @@ use Episciences_ReviewsManager;
 use ReflectionProperty;
 use ReviewController;
 use unit\modules\ControllerTestCase;
+use unit\modules\support\WrittenReviewSettings;
 use Zend_Controller_Action_Helper_FlashMessenger;
 use Zend_Form;
 use Zend_Registry;
@@ -265,6 +266,34 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
     // ------------------------------------------------------------------
 
     /**
+     * Settings written by the last save.
+     * @return array<string, string>
+     */
+    private function written(): array
+    {
+        return WrittenReviewSettings::from($this->db);
+    }
+
+    /**
+     * Saves the settings with a valid post: the save succeeds and the page is reloaded.
+     * @param array<string, mixed> $values
+     * @return array<string, string> written settings
+     */
+    private function save(array $values = []): array
+    {
+        $result = $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost($values)));
+
+        self::assertSame([], $this->warnings(), 'the form is valid');
+        self::assertSame(
+            ['<strong>Les modifications ont bien été enregistrées.</strong>'],
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('success')->getCurrentMessages()
+        );
+        self::assertNotNull($result->redirectUrl(), 'the page is reloaded');
+
+        return $this->written();
+    }
+
+    /**
      * Unchecked groups of checkboxes are not posted: they are stored as empty lists, as the checked ones are stored as lists.
      */
     public function testUncheckedGroupsOfCheckboxesAreEmptyLists(): void
@@ -273,12 +302,10 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
             Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS => json_encode([Episciences_Review::SETTING_SYSTEM_CAN_NOTIFY_SECRETARIES]),
         ]);
 
-        $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost()));
+        $written = $this->save();
 
-        self::assertSame([], $this->warnings(), 'the form is valid');
-        $journal = $this->journal();
         foreach (ReviewController::MULTI_CHECKBOX_SETTINGS as $setting) {
-            self::assertSame([], $journal->getSetting($setting), $setting);
+            self::assertSame('[]', $written[$setting] ?? null, $setting);
         }
     }
 
@@ -286,14 +313,13 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
     {
         $this->givenJournal();
 
-        $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost([
+        $written = $this->save([
             Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS => [Episciences_Review::SETTING_SYSTEM_CAN_NOTIFY_CHIEF_EDITORS],
-        ])));
+        ]);
 
-        self::assertSame([], $this->warnings(), 'the form is valid');
         self::assertSame(
-            [Episciences_Review::SETTING_SYSTEM_CAN_NOTIFY_CHIEF_EDITORS],
-            $this->journal()->getSetting(Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS)
+            json_encode([Episciences_Review::SETTING_SYSTEM_CAN_NOTIFY_CHIEF_EDITORS]),
+            $written[Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS] ?? null
         );
     }
 
@@ -301,12 +327,21 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
     {
         $this->givenJournal([Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '1']);
 
-        $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost()));
+        $written = $this->save();
 
-        self::assertSame('0', $this->journal()->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS));
+        self::assertSame('0', $written[Episciences_Review::SETTING_ENCAPSULATE_EDITORS] ?? null);
     }
 
-    public function testAnInvalidIssnIsNotApplied(): void
+    public function testCheckedCheckboxesAreEnabled(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '0']);
+
+        $written = $this->save([Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '1']);
+
+        self::assertSame('1', $written[Episciences_Review::SETTING_ENCAPSULATE_EDITORS] ?? null);
+    }
+
+    public function testAnInvalidIssnIsNotSaved(): void
     {
         $this->givenJournal([Episciences_Review::SETTING_ISSN => '1234-5678']);
 
@@ -315,21 +350,28 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
         ])));
 
         self::assertNotSame([], $this->warnings(), 'the form has errors');
-        self::assertSame('1234-5678', $this->journal()->getSetting(Episciences_Review::SETTING_ISSN));
+        self::assertSame([], $this->written());
     }
 
-    public function testTheLicensesAreKeptWhenSavingTheSettings(): void
+    /**
+     * The licenses have their own page: saving the settings does not write them, and keeps the DOI settings.
+     */
+    public function testSavingTheSettingsDoesNotWriteTheLicenses(): void
     {
         $this->givenJournal([
             Episciences_Review::SETTING_LICENSE_DEFAULT => self::LICENSE,
+            Episciences_Review::SETTING_LICENSES_ALLOWED => json_encode([self::LICENSE]),
             Episciences_Review_DoiSettings::SETTING_DOI_PREFIX => self::DOI_PREFIX,
         ]);
 
-        $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost()));
+        $written = $this->save([
+            Episciences_Review::SETTING_LICENSE_DEFAULT => 'MIT',
+            Episciences_Review::SETTING_LICENSES_ALLOWED => ['MIT'],
+        ]);
 
-        $journal = $this->journal();
-        self::assertSame(self::LICENSE, $journal->getDefaultLicense());
-        self::assertSame(self::DOI_PREFIX, $journal->getDoiSettings()->getDoiPrefix());
+        self::assertArrayNotHasKey(Episciences_Review::SETTING_LICENSE_DEFAULT, $written);
+        self::assertArrayNotHasKey(Episciences_Review::SETTING_LICENSES_ALLOWED, $written);
+        self::assertSame(self::DOI_PREFIX, $written[Episciences_Review_DoiSettings::SETTING_DOI_PREFIX] ?? null);
     }
 
     // ------------------------------------------------------------------
@@ -446,6 +488,27 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
             '<code>MIT</code>',
         ], $items);
         self::assertStringContainsString('href="/review/licenses"', $html);
+    }
+
+    /**
+     * SPDX codes are case-insensitive: the default license is found whatever the case of the codes,
+     * which are shown as saved.
+     */
+    public function testTheDefaultLicenseIsFoundWhateverTheCase(): void
+    {
+        $html = $this->renderPage([
+            Episciences_Review::SETTING_LICENSE_DEFAULT => 'cc-by-4.0',
+            Episciences_Review::SETTING_LICENSES_ALLOWED => json_encode(['CC0-1.0', self::LICENSE]),
+        ]);
+
+        preg_match('#<ul class="journal-settings-license-list">(.*?)</ul>#s', $html, $list);
+        preg_match_all('#<li>\s*(.*?)\s*</li>#s', $list[1] ?? '', $items);
+
+        self::assertSame([
+            '<code>CC-BY-4.0</code> <span class="label label-primary">par défaut</span>',
+            '<code>CC0-1.0</code>',
+        ], array_map(static fn(string $item): string => (string)preg_replace('#\s+#', ' ', $item), $items[1]));
+        self::assertStringContainsString('<code>cc-by-4.0</code>', $html, 'the default license as saved');
     }
 
     public function testTheSummariesFollowTheOrderOfTheTabs(): void

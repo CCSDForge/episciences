@@ -190,6 +190,10 @@ class ReviewController extends Zend_Controller_Action
 
         $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
         $form = $review->licensesSettingsForm();
+        $savedValues = [
+            Episciences_Review::SETTING_LICENSE_DEFAULT => (string)$review->getDefaultLicense(),
+            Episciences_Review::SETTING_LICENSES_ALLOWED => $review->getAllowedLicenses(),
+        ];
 
         if ($isSubmitted) {
             if ($form->isValid($request->getPost())) {
@@ -222,10 +226,12 @@ class ReviewController extends Zend_Controller_Action
             }
         }
 
-        $form->setDefaults($isSubmitted ? $request->getPost() : [
-            Episciences_Review::SETTING_LICENSE_DEFAULT => (string)$review->getDefaultLicense(),
-            Episciences_Review::SETTING_LICENSES_ALLOWED => $review->getAllowedLicenses(),
-        ]);
+        $form->setDefaults($isSubmitted ? $request->getPost() : $savedValues);
+
+        if ($isSubmitted) {
+            // refused: the form shows the posted values, the unsaved changes are those from the saved ones
+            \Episciences\Form\SavedValues::set($form, $savedValues);
+        }
 
         $this->view->form = $form;
     }

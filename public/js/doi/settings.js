@@ -21,8 +21,27 @@ function doiKeepOnlyIntegers(name, separator = '.') {
         .replace(/^\.+|\.+$/g, '');
 }
 
+const DOI_AUTOINCREMENT_TAG = '%AUTOINCREMENT%';
+
+/**
+ * Replace the tags one after the other, in the order of the values (str_replace() with arrays).
+ * @param {string} doi
+ * @param {Object<string, string>} values
+ * @returns {string}
+ */
+function doiReplaceTags(doi, values) {
+    return Object.keys(values).reduce(
+        (result, tag) => result.split(tag).join(values[tag]),
+        doi
+    );
+}
+
 /**
  * DOI built from a prefix and a format.
+ *
+ * As on the server: "%V_INT%" ("%S_INT%") is empty when the format uses "%V_INT[c]%" ("%S_INT[c]%");
+ * "%AUTOINCREMENT%" is replaced in a second pass, which replaces the other tags again; only the
+ * ASCII letters are put in lower case (strtolower()).
  * @param {string} prefix
  * @param {string} format
  * @param {Object<string, string>} examples value of each tag, e.g. {'%R%': 'jcode', '%V%': 'Volume 12'}
@@ -33,26 +52,41 @@ function doiPreview(prefix, format, examples) {
         return '';
     }
 
-    let doi = String(format || '');
+    const originalFormat = String(format || '');
+    let doi = originalFormat;
+    const { [DOI_AUTOINCREMENT_TAG]: autoIncrement, ...tags } = examples;
 
     ['V', 'S'].forEach(letter => {
-        const name = examples[`%${letter}%`] || '';
+        const name = tags[`%${letter}%`] || '';
+        let count = 0;
+
         doi = doi.replace(
             new RegExp(`%${letter}_INT\\[(.)\\]%`, 'g'),
-            (match, separator) =>
-                name ? doiKeepOnlyIntegers(name, separator) : ''
+            (match, separator) => {
+                count++;
+                return name ? doiKeepOnlyIntegers(name, separator) : '';
+            }
         );
+
+        if (count > 0 || !name) {
+            tags[`%${letter}_INT%`] = '';
+        }
     });
 
-    // one tag after the other, in the order of the examples (that of the server), "%%" first
-    const values = { '%%': '%', ...examples };
-    Object.keys(values).forEach(tag => {
-        doi = doi.split(tag).join(values[tag]);
-    });
+    // in the order of the examples (that of the server), "%%" first
+    const values = { '%%': '%', ...tags };
+    doi = doiReplaceTags(doi, values);
+
+    if (originalFormat.includes(DOI_AUTOINCREMENT_TAG)) {
+        doi = doiReplaceTags(doi, {
+            ...values,
+            [DOI_AUTOINCREMENT_TAG]: autoIncrement ?? '',
+        });
+    }
 
     doi = doi.replace(/ /g, '').replace(/\.\./g, '.').replace(/--/g, '-');
 
-    return `${prefix}/${doi.toLowerCase()}`;
+    return `${prefix}/${doi.replace(/[A-Z]+/g, letters => letters.toLowerCase())}`;
 }
 
 /**
@@ -100,6 +134,7 @@ if (typeof document !== 'undefined') {
 if (typeof module !== 'undefined') {
     module.exports = {
         doiKeepOnlyIntegers,
+        doiReplaceTags,
         doiPreview,
         initDoiSettings,
     };
