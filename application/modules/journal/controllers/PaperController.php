@@ -1098,14 +1098,20 @@ class PaperController extends PaperDefaultController
 
         $affiliations = $request->getPost('affiliations');
 
-        if (!is_array($affiliations) || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+        // A malformed entry (e.g. a nested array) refuses the whole request: filtering it out
+        // would save an emptied list over the author's affiliations
+        if (
+            !is_array($affiliations)
+            || array_filter($affiliations, static fn($value): bool => !is_string($value)) !== []
+            || !Episciences_Csrf_Helper::validateRequestToken($request)
+        ) {
             $this->refuseAffiliationsChange($paper);
             return;
         }
 
         // Use the paper id of the authorised paper (not a free request value)
         $paperId = $paper->getPaperid();
-        $affiliations = array_unique(array_filter($affiliations, 'is_string'));
+        $affiliations = array_unique($affiliations);
         // the authors in the html selection and the database are sorted in the same way, so we just need to get the index of the chosen author.
 
         $authorKeyJson = $request->getPost('ideditedaffiauthor');

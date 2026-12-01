@@ -3586,7 +3586,7 @@ class Episciences_Paper
             $node->appendChild($dom->createElement('funding', ""));
         }
 
-        ($this->isAllowedToEditAuthorsAndLinkedData()) ? $node->appendChild($dom->createElement('rightOrcid', '1'))
+        ($this->isAllowedToEditAuthorsOfLatestVersion()) ? $node->appendChild($dom->createElement('rightOrcid', '1'))
             : $node->appendChild($dom->createElement('rightOrcid', "0"));
 
         $node->appendChild($dom->createElement('isOwner', $this->isOwner()));
@@ -5610,6 +5610,25 @@ class Episciences_Paper
         return Episciences_Auth::isSecretary()
             || $this->isEditor((int)Episciences_Auth::getUid())
             || (!$this->isPublished() && $this->isOwnerOrCoAuthor());
+    }
+
+    /**
+     * isAllowedToEditAuthorsAndLinkedData() evaluated on the latest version of the paper: the version
+     * whose authors the ORCID and affiliation actions change. An obsolete version displays the
+     * author controls only if the latest version accepts the change.
+     *
+     * @throws Zend_Db_Statement_Exception
+     */
+    public function isAllowedToEditAuthorsOfLatestVersion(): bool
+    {
+        // A new version makes the previous ones obsolete: only those need the latest version
+        if ($this->getStatus() !== self::STATUS_OBSOLETE || !$this->getPaperid()) {
+            return $this->isAllowedToEditAuthorsAndLinkedData();
+        }
+
+        $latestVersion = Episciences_PapersManager::getLastPaper($this->getPaperid(), true);
+
+        return $latestVersion !== null && $latestVersion->isAllowedToEditAuthorsAndLinkedData();
     }
 
     public function isLatestVersion(): bool
