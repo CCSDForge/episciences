@@ -204,14 +204,26 @@
   }
 }
 
-// Start of the text, on one line, cut with "…"
+// "Statement 3" is never squeezed nor wrapped by a long text next to it
+.submission-checklist-toggle > .submission-checklist-row-title {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+// Start of the text, on one line, cut with "…" after about 60 characters (a long statement does
+// not fill the bar); only on a folded block: an open block shows the whole text in its fields
 .submission-checklist-row-excerpt {
   overflow: hidden;
   min-width: 0;
+  max-width: 60ch;
   color: $dark-grey;
   font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  .submission-checklist-row:not(.is-collapsed) & {
+    display: none;
+  }
 }
 
 // Folded block: only its bar
