@@ -2716,7 +2716,8 @@ class Episciences_Paper
     public function getEditor($uid)
     {
         if (empty($this->_editors)) {
-            $this->_editors = Episciences_PapersManager::getEditors($this->getDocid(), true, true);
+            $editors = Episciences_PapersManager::getEditors($this->getDocid(), true, true);
+            $this->_editors = is_array($editors) ? $editors : [];
         }
 
         return array_key_exists($uid, $this->_editors) ? $this->_editors[$uid] : false;
@@ -2734,7 +2735,7 @@ class Episciences_Paper
     {
         if (empty($this->_editors) || $getCASdata) {
             $editors = Episciences_PapersManager::getEditors($this->getDocid(), $active, $getCASdata);
-            $this->_editors = $editors;
+            $this->_editors = is_array($editors) ? $editors : [];
         }
 
         return $this->_editors;
