@@ -610,17 +610,41 @@ class Ccsd_Tools
      * @param string|null $lang
      * @return string
      */
-    public static function translateLicense(string $str, string $lang = null): string
+    public static function translateLicense(string $str, ?string $lang = null): string
     {
         //No translation file is available for this type of license (SPDX); replaced with the official license names
         $code = LicenseSpdxResolver::urlToSpdxCode($str);
 
-        if ($code !== ''){
+        if ($code !== '') {
             return (new LicenseCode(['code' => $code]))->getName() ?? '';
         }
 
-        return self::translate($str);
+        try {
+            /** @var Zend_Translate_Adapter $translator */
+            $translator = Zend_Registry::get('Zend_Translate');
+            if ($lang === null) {
+                $lang = Zend_Registry::get('lang');
+            }
 
+            if ($translator->isTranslated($str, false, $lang)) {
+                return $translator->translate($str, $lang);
+            }
+
+            $cleaned = Episciences_Paper_LicenceManager::cleanLicence($str);
+            if ($cleaned !== $str && $translator->isTranslated($cleaned, false, $lang)) {
+                return $translator->translate($cleaned, $lang);
+            }
+
+            // Unknown external license URLs should not trigger missing-translation logs
+            if (Episciences_Tools::isHttpUrl($str)) {
+                return $str;
+            }
+        } catch (Zend_Exception $e) {
+            self::panicMsg(__FILE__, __LINE__, "Zend registry: Zend_Translate not defined\n" . $e->getMessage());
+            return $str;
+        }
+
+        return self::translate($str, $lang);
     }
 
 
