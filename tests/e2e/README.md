@@ -90,7 +90,8 @@ tests/e2e/
 │   ├── 09-revisions/          minor revision with a new version, major revision answered as is
 │   ├── 10-publication/        publication in a volume, copy editing by the author
 │   ├── 11-journal-configuration/ rating grid lifecycle, journal settings
-│   └── 12-conflict-of-interest/ declaration of conflicts of interest (one test per E2E_COI mode)
+│   ├── 12-conflict-of-interest/ declaration of conflicts of interest (one test per E2E_COI mode)
+│   └── 13-mail-history/       mail history sorting, unexpected sort directions
 ├── fixtures/
 │   ├── e2e-fixtures.js        logged-in page per role (authorPage, reviewerPage, refereePage, editorPage,
 │   │                          secretaryPage, adminPage) and the mailpit client
@@ -101,6 +102,7 @@ tests/e2e/
 │   ├── mailpit-client.js      waits for an email, extracts its links
 │   ├── app-cli.js             runs the PHP scripts (seed and reset, mail queue)
 │   ├── app-url.js             base URL of both URL modes, toAppPath() for links read in emails or pages
+│   ├── datatables.js          sorts a server-side DataTables table and reads its cells from the server answer
 │   └── login.js               logs in through the login form
 └── global-setup.js
 ```
