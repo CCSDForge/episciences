@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2ff4aa80fe8066821b738bc7c303251c",
+    "content-hash": "bb3b0b2072eee3aec46961c3277dbce3",
     "packages": [
         {
             "name": "altcha-org/altcha",
@@ -4285,16 +4285,16 @@
         },
         {
             "name": "shardj/zf1-future",
-            "version": "1.27.0",
+            "version": "1.27.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Shardj/zf1-future.git",
-                "reference": "6ff11f90790f3837221845084b27db852110dda8"
+                "reference": "ae00cdf2c841ed0ed06b1731f53ea8580b7c4a30"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Shardj/zf1-future/zipball/6ff11f90790f3837221845084b27db852110dda8",
-                "reference": "6ff11f90790f3837221845084b27db852110dda8",
+                "url": "https://api.github.com/repos/Shardj/zf1-future/zipball/ae00cdf2c841ed0ed06b1731f53ea8580b7c4a30",
+                "reference": "ae00cdf2c841ed0ed06b1731f53ea8580b7c4a30",
                 "shasum": ""
             },
             "require": {
@@ -4347,9 +4347,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Shardj/zf1-future/issues",
-                "source": "https://github.com/Shardj/zf1-future/tree/release-1.27.0"
+                "source": "https://github.com/Shardj/zf1-future/tree/release-1.27.2"
             },
-            "time": "2026-11-09T12:17:16+00:00"
+            "time": "2026-11-28T10:10:02+00:00",
+            "published-time": "2026-11-28T10:12:13+00:00"
         },
         {
             "name": "smalot/pdfparser",
@@ -10829,5 +10830,5 @@
         "ext-zip": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
