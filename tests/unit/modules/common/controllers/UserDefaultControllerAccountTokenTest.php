@@ -698,7 +698,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     public function testTheFirstPasswordOfASetupLinkIsNotReportedAsAChange(): void
     {
         $this->userMapper->method('savePassword')->willReturn(1);
-        $this->userMapper->method('isActive')->willReturn(false);
+        $this->currentValidStatus = 0;
 
         self::assertTrue($this->controller->resetPassword($this->issue(TokenPurpose::ACCOUNT_SETUP), self::PASSWORD));
 
@@ -708,7 +708,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     public function testASetupLinkUsedOnAnActiveAccountIsReportedAsAChange(): void
     {
         $this->userMapper->method('savePassword')->willReturn(1);
-        $this->userMapper->method('isActive')->willReturn(true);
+        $this->currentValidStatus = 1;
 
         self::assertTrue($this->controller->resetPassword($this->issue(TokenPurpose::ACCOUNT_SETUP), self::PASSWORD));
 
