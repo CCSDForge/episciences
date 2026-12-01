@@ -461,6 +461,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     {
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts/');
+        $view->addHelperPath(dirname(APPLICATION_PATH) . '/library/Episciences/View/Helper', 'Episciences_View_Helper_');
         $view->assign($vars);
 
         $html = $view->render('user/resetpassword.phtml');
