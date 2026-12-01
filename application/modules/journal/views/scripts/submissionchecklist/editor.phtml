@@ -9,6 +9,9 @@
  * @var list<array{message: string, item: ?int}> $this->errors item = 1-based row position
  * @var int $this->maxItems
  * @var int $this->maxLength
+ * @var string $this->locale UI language: language of the preview list
+ * @var string $this->previewId id of the preview list of the page (editor.js updates it and moves
+ *      the statements from it)
  */
 
 $listErrors = [];
@@ -43,8 +46,31 @@ $renderRow = function (string $index, string $position, array $row, array $error
 
     ob_start(); ?>
     <fieldset class="panel panel-default submission-checklist-row">
-        <legend class="panel-heading"><?php echo $this->escape(sprintf($this->translate('Statement %s'), $position)); ?></legend>
-        <div class="panel-body">
+        <!-- The order is changed in the preview list of the page (editor.js), not here.
+             The legend names the fieldset; editor.js hides it visually (sr-only) once the bar below
+             is shown: without JavaScript, the legend is the heading and every block stays open -->
+        <legend class="panel-heading">
+            <span class="submission-checklist-row-title"><?php echo $this->escape(sprintf($this->translate('Statement %s'), $position)); ?></span>
+        </legend>
+        <!-- Shown by editor.js: fold / unfold button (title + start of the text) and "Delete", which
+             stays visible when the block is folded. Not inside the legend: their labels would be
+             read with the name of the block. Folding is the Bootstrap 3 collapse (data-toggle), as
+             the other collapsible panels; editor.js adds the "collapse" class to the body, so
+             every block stays open without JavaScript -->
+        <div class="panel-heading submission-checklist-row-bar" hidden>
+            <button type="button" class="submission-checklist-toggle js-submission-checklist-toggle"
+                    data-toggle="collapse" data-target="#<?php echo $this->escape($rowId . '-body'); ?>"
+                    aria-expanded="true" aria-controls="<?php echo $this->escape($rowId . '-body'); ?>">
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                <span class="submission-checklist-row-title"><?php echo $this->escape(sprintf($this->translate('Statement %s'), $position)); ?></span>
+                <span class="submission-checklist-row-excerpt"></span>
+            </button>
+            <button type="button" class="btn btn-danger btn-sm js-submission-checklist-remove" hidden
+                    aria-label="<?php echo $this->escape(sprintf($this->translate('Delete statement %s'), $position)); ?>">
+                <?php echo $this->escape($this->translate('Supprimer')); ?>
+            </button>
+        </div>
+        <div class="panel-body" id="<?php echo $this->escape($rowId . '-body'); ?>">
 
             <input type="hidden" name="items[<?php echo $this->escape($index); ?>][key]" value="<?php echo $this->escape($key); ?>">
 
@@ -66,13 +92,6 @@ $renderRow = function (string $index, string $position, array $row, array $error
                     <?php endforeach; ?>
                 </ul>
             <?php endif; ?>
-
-            <p class="text-right">
-                <button type="button" class="btn btn-danger btn-sm js-submission-checklist-remove" hidden
-                        aria-label="<?php echo $this->escape(sprintf($this->translate('Delete statement %s'), $position)); ?>">
-                    <?php echo $this->escape($this->translate('Supprimer')); ?>
-                </button>
-            </p>
         </div>
     </fieldset>
     <?php
@@ -83,6 +102,13 @@ $renderRow = function (string $index, string $position, array $row, array $error
       data-max-items="<?php echo (int)$this->maxItems; ?>"
       data-legend="<?php echo $this->escape(sprintf($this->translate('Statement %s'), '__POSITION__')); ?>"
       data-remove-label="<?php echo $this->escape(sprintf($this->translate('Delete statement %s'), '__POSITION__')); ?>"
+      data-up-label="<?php echo $this->escape(sprintf($this->translate('Move statement %s up'), '__POSITION__')); ?>"
+      data-down-label="<?php echo $this->escape(sprintf($this->translate('Move statement %s down'), '__POSITION__')); ?>"
+      data-empty-label="<?php echo $this->escape(sprintf($this->translate('Statement %s (empty)'), '__POSITION__')); ?>"
+      data-edit-label="<?php echo $this->escape(sprintf($this->translate('Edit statement %s:'), '__POSITION__')); ?>"
+      data-locale="<?php echo $this->escape($this->locale); ?>"
+      data-preview="<?php echo $this->escape($this->previewId); ?>"
+      data-moved-message="<?php echo $this->escape(sprintf($this->translate('Statement moved to position %1$s of %2$s'), '__POSITION__', '__TOTAL__')); ?>"
       data-remove-confirm="<?php echo $this->escape(sprintf($this->translate('Delete statement %s? Its texts will be lost. The checklist only changes when you click "Save the checklist".'), '__POSITION__')); ?>"
       data-confirm-dialog="submission-checklist-confirm"<?php
       // A list refused with errors is not saved: leaving the page must warn (editor.js)
@@ -118,6 +144,8 @@ $renderRow = function (string $index, string $position, array $row, array $error
             <?php echo $renderRow((string)$index, (string)($index + 1), $row, $rowErrors[$index + 1] ?? []); ?>
         <?php endforeach; ?>
     </div>
+    <!-- Once per page, outside the blocks (they move): editor.js announces each move here -->
+    <div class="sr-only" aria-live="polite" id="submission-checklist-announce"></div>
 
     <template class="submission-checklist-row-template">
         <?php echo $renderRow('__INDEX__', '__POSITION__', ['key' => null, 'labels' => ['en' => '', 'fr' => '']], []); ?>

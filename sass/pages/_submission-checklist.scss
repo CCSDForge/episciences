@@ -55,12 +55,194 @@
   }
 }
 
+// Every state: a drawn box before each statement (index.phtml, editor.js) instead of the bullet
+.submission-checklist-preview {
+  list-style: none;
+  padding-left: 0;
+
+  > li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+}
+
+// Empty box drawn in CSS: only the solid and brands styles of Font Awesome are loaded
+// (public/const.php), so fa-regular fa-square would show a filled square. Border 5.7:1 on white
+.submission-checklist-preview-box {
+  flex: none;
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  border: 2px solid $dark-grey;
+  border-radius: 3px;
+  background: #fff;
+}
+
+// Editor open: the list becomes the preview of the changes, where the order is changed
+// (editor.js). One bordered row per statement: handle, text, up / down arrows
+.submission-checklist-preview.is-interactive {
+  margin-bottom: 8px;
+
+  > li {
+    align-items: center;
+  }
+}
+
+.submission-checklist-preview-item {
+  .is-interactive > & {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fff;
+  }
+
+  // Statement without text yet: "Statement 3 (empty)"
+  &.is-empty .submission-checklist-preview-text {
+    font-style: italic;
+    color: $dark-grey;
+  }
+
+  // Follows the pointer while dragged; border 3.4:1 on its background (WCAG 1.4.11)
+  &.is-dragging {
+    position: relative;
+    z-index: 10;
+    background: #e8f7fb;
+    border: 2px solid #1a8fb0;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .15);
+    cursor: grabbing;
+  }
+}
+
+.submission-checklist-preview-text {
+  flex: 1;
+}
+
+// Mouse and touch only (the keyboard uses the arrows); touch-action: the finger drags the
+// statement instead of scrolling the page
+.submission-checklist-drag {
+  padding: 4px;
+  color: $dark-grey;
+  cursor: grab;
+  touch-action: none;
+}
+
+// Round up / down arrows
+.submission-checklist-move {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+// Text of a statement in the preview, editor open: a button opening its block, looking like text
+.submission-checklist-preview-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover .submission-checklist-preview-text,
+  &:focus-visible .submission-checklist-preview-text {
+    text-decoration: underline;
+  }
+}
+
+// Bar of a block (shown by editor.js): fold / unfold button with the title and the start of the
+// text, then "Delete"
+.submission-checklist-row-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  // "display: flex" wins over the [hidden] rule of the browser: keep the bar hidden without JS
+  &[hidden] {
+    display: none;
+  }
+}
+
+.submission-checklist-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-align: left;
+
+  // One chevron: down when open, turned right when Bootstrap marks the button "collapsed"
+  > .fa-chevron-down {
+    transition: transform 0.35s ease;
+  }
+
+  &.collapsed > .fa-chevron-down {
+    transform: rotate(-90deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    > .fa-chevron-down {
+      transition: none;
+    }
+  }
+}
+
+// Bootstrap slide of the fields: none when the system asks for less motion
+@media (prefers-reduced-motion: reduce) {
+  .submission-checklist-row > .panel-body.collapsing {
+    transition: none;
+  }
+}
+
+// Start of the text, on one line, cut with "…"
+.submission-checklist-row-excerpt {
+  overflow: hidden;
+  min-width: 0;
+  color: $dark-grey;
+  font-weight: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Folded block: only its bar
+.submission-checklist-row.is-collapsed > .submission-checklist-row-bar {
+  border-bottom: 0;
+}
+
+// Where the dragged statement will be dropped: dashed line, 6.2:1 on white
+.submission-checklist-preview .submission-checklist-drop-line {
+  height: 0;
+  margin: 4px 0;
+  border-top: 3px dashed #a0309a;
+}
+
 // Help texts of the page ("Edit the list below...", limits, going back to the default list): the site-wide .help-block
 // (darkgray, 12px, sass/layout/_forms.scss) is too light to read (WCAG 1.4.3); italic is kept
 .submission-checklist .help-block {
   color: $dark-grey;
   font-size: 14px !important;
   line-height: 1.2 !important;
+
+  // "display: block" of .help-block wins over the [hidden] rule of the browser: e.g. the order
+  // help must stay hidden while the editor is closed
+  &[hidden] {
+    display: none;
+  }
+}
+
+// Space between the order help (under the preview, editor open) and the "Edit" / "Customise" button
+#submission-checklist-order-help {
+  margin-bottom: 24px;
 }
 
 // Space between the "Customise" button and the help text under it (editor open)

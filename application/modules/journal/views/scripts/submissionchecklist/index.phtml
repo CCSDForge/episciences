@@ -23,23 +23,47 @@ $editor = $this->partial('submissionchecklist/editor.phtml', [
     'errors' => $this->errors,
     'maxItems' => $this->maxItems,
     'maxLength' => $this->maxLength,
+    'locale' => $this->locale,
+    'previewId' => 'submission-checklist-preview',
 ]);
 ?>
 <div class="submission-checklist">
     <?php
     // Same layout in both cases: the list as authors see it, then a button opening the editor
     $intro = $this->isCustomised
-        ? 'Your journal uses its own checklist. Authors must accept all these statements to submit an article:'
-        : 'Your journal uses the default checklist. Authors must accept all these statements to submit an article:';
+        ? 'Your journal uses its own submission checklist. Authors must agree to all these statements before submitting an article:'
+        : 'Your journal uses the default submission checklist. Authors must agree to all these statements before submitting an article:';
     ?>
-    <p class="lead"><?php echo $this->escape($this->translate($intro)); ?></p>
-    <ul class="submission-checklist-preview">
+    <!-- Recommended subjects of the statements; outside the intro, whose text editor.js replaces -->
+    <p class="lead submission-checklist-subjects">
+        <?php
+        // Each topic in bold ("and" is not): every text escaped, only the <strong> tags are HTML
+        $topic = fn(string $text): string => '<strong>' . $this->escape($this->translate($text)) . '</strong>';
+        echo sprintf(
+            $this->escape($this->translate('We recommend including statements covering three topics: %1$s, %2$s, and %3$s.')),
+            $topic('authorship'),
+            $topic('exclusive submission'),
+            $topic('the use of artificial intelligence (AI)')
+        ); ?>
+    </p>
+    <!-- Editor open, editor.js rebuilds this list from the blocks: preview of the changes, with
+         the controls to change the order; data-preview-text replaces the intro once changed -->
+    <p class="lead" id="submission-checklist-intro"
+       data-preview-text="<?php echo $this->escape($this->translate('Preview of your changes (not saved yet). Authors must agree to all these statements before submitting an article:')); ?>"><?php echo $this->escape($this->translate($intro)); ?></p>
+    <ul class="submission-checklist-preview" id="submission-checklist-preview"
+        data-intro="submission-checklist-intro" data-order-help="submission-checklist-order-help">
         <?php foreach ($this->listItems as $item): ?>
             <li>
-                <?php echo $this->escape($item->getLabel($this->locale)); ?>
+                <!-- Drawn box, like the authors' checkbox: not an input (nothing to tick here) -->
+                <span class="submission-checklist-preview-box" aria-hidden="true"></span>
+                <span class="submission-checklist-preview-text"><?php echo $this->escape($item->getLabel($this->locale)); ?></span>
             </li>
         <?php endforeach; ?>
     </ul>
+    <!-- Shown by editor.js while the editor is open, with the handles and arrows of the list -->
+    <p class="help-block" id="submission-checklist-order-help" hidden>
+        <?php echo $this->escape($this->translate('To change the order, drag a statement or use its arrows.')); ?>
+    </p>
 
     <details class="submission-checklist-customise"<?php echo $this->editorOpen ? ' open' : ''; ?>>
         <?php if ($this->isCustomised): ?>
