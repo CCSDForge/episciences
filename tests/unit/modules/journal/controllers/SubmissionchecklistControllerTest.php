@@ -7,6 +7,7 @@ namespace unit\modules\journal\controllers;
 use Episciences\Submit\Checklist\ChecklistProvider;
 use Episciences\Submit\Checklist\ChecklistRepository;
 use Episciences\Submit\Checklist\ChecklistValidator;
+use Episciences\Submit\Checklist\DefaultChecklist;
 use Episciences_Acl;
 use SubmissionchecklistController;
 use unit\modules\ControllerTestCase;
@@ -18,7 +19,7 @@ use Zend_Controller_Response_HttpTestCase;
 
 /**
  * Journal settings > Submission checklist: default list with a closed editor, Save (first save
- * creates the journal list), Back to the default list.
+ * creates the journal list), back to the default list (list saved empty or identical to it).
  *
  * Stored rows are programmed on the recording adapter; writes are recorded, nothing is executed.
  */
@@ -67,7 +68,7 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
         self::assertSame(['Default EN'], array_map(static fn($item) => $item->getLabel('en'), $this->view('listItems')));
         // The editor starts from the default list, keys included
         self::assertSame([['key' => 'c_00000a', 'labels' => ['en' => 'Default EN', 'fr' => 'Default FR']]], $this->view('rows'));
-        self::assertNull($this->view('tokens')['reset']);
+        self::assertSame(['save'], array_keys($this->view('tokens')));
         $this->assertNothingWritten();
     }
 
@@ -83,7 +84,6 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
         self::assertFalse($this->view('editorOpen'));
         self::assertSame(['Journal EN'], array_map(static fn($item) => $item->getLabel('en'), $this->view('listItems')));
         self::assertSame([['key' => 'c_00000b', 'labels' => ['en' => 'Journal EN', 'fr' => 'Journal FR']]], $this->view('rows'));
-        self::assertNotNull($this->view('tokens')['reset']);
     }
 
     public function testItemWithInvalidKeyIsNotShownInTheEditor(): void
@@ -130,13 +130,13 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
         $this->stored[RVID] = '{"version":1,"items":[]}';
 
         $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
-            ['key' => 'c_00000a', 'en' => 'Default EN', 'fr' => 'Default FR'],
+            ['key' => 'c_00000a', 'en' => 'Edited EN', 'fr' => 'Default FR'],
         ]));
 
         $updates = $this->db->updates();
         self::assertCount(1, $updates);
         self::assertSame(
-            '{"version":1,"items":[{"key":"c_00000a","labels":{"en":"Default EN","fr":"Default FR"}}]}',
+            '{"version":1,"items":[{"key":"c_00000a","labels":{"en":"Edited EN","fr":"Default FR"}}]}',
             $updates[0]['values']['VALUE']
         );
     }
@@ -219,6 +219,42 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
         );
     }
 
+    public function testLineBreaksAreNotCountedInTheLength(): void
+    {
+        $this->stored[RVID] = self::JOURNAL_JSON;
+        $max = ChecklistValidator::MAX_LABEL_LENGTH;
+        // At the limit once the line breaks are removed
+        $atTheLimit = str_repeat('a', $max - 2) . "\r\n" . 'bb';
+
+        $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => 'c_00000b', 'en' => $atTheLimit, 'fr' => 'FR'],
+            ['key' => '', 'en' => str_repeat('a', $max) . "\nb", 'fr' => 'FR'],
+        ]));
+
+        // Only the second text is too long
+        $this->assertNothingWritten();
+        self::assertSame(
+            [['message' => 'The English text is too long', 'item' => 2]],
+            $this->view('errors')
+        );
+    }
+
+    public function testLinkThatIsNotHttpIsReportedOnItsRow(): void
+    {
+        $this->stored[RVID] = self::JOURNAL_JSON;
+
+        $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => 'c_00000b', 'en' => 'See [rules](https://journal.example.org)', 'fr' => 'Voir [règles](https://journal.example.org)'],
+            ['key' => '', 'en' => 'Click [here](javascript:alert(1))', 'fr' => 'Valid FR'],
+        ]));
+
+        $this->assertNothingWritten();
+        self::assertSame(
+            [['message' => 'English text: each link needs a full address starting with http:// or https://', 'item' => 2]],
+            $this->view('errors')
+        );
+    }
+
     public function testMalformedKeyIsRefused(): void
     {
         $this->stored[RVID] = self::JOURNAL_JSON;
@@ -263,27 +299,100 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
     }
 
     // ------------------------------------------------------------------
-    // Back to the default list
+    // Back to the default list: list saved empty, or identical to the default list
     // ------------------------------------------------------------------
 
-    public function testResetDeletesOnlyTheJournalRow(): void
+    public function testEmptyListDeletesOnlyTheJournalRow(): void
+    {
+        $this->stored[ChecklistProvider::DEFAULT_RVID] = self::DEFAULT_JSON;
+        $this->stored[RVID] = self::JOURNAL_JSON;
+
+        // Every block deleted: no "items" posted at all
+        $result = $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE));
+
+        self::assertSame(self::PAGE_URL, $result->redirectUrl());
+        $this->assertOnlyTheJournalRowDeleted();
+        self::assertSame([SubmissionchecklistController::MSG_BACK_TO_DEFAULT], $this->flash('success'));
+    }
+
+    public function testEveryTextEmptiedDeletesTheJournalRow(): void
     {
         $this->stored[RVID] = self::JOURNAL_JSON;
 
-        $result = $this->runAction('reset', $this->post(SubmissionchecklistController::TOKEN_RESET));
+        $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => 'c_00000b', 'en' => '  ', 'fr' => ''],
+        ]));
 
-        self::assertSame(self::PAGE_URL, $result->redirectUrl());
-        self::assertSame(
-            [[T_REVIEW_SETTINGS, ['RVID = ?' => RVID, 'SETTING = ?' => ChecklistRepository::SETTING]]],
-            array_map(static fn(array $delete): array => [$delete['table'], $delete['where']], $this->db->deletes())
-        );
+        $this->assertOnlyTheJournalRowDeleted();
+        self::assertSame([SubmissionchecklistController::MSG_BACK_TO_DEFAULT], $this->flash('success'));
     }
 
-    public function testResetWithoutValidTokenDeletesNothing(): void
+    public function testListIdenticalToTheDefaultListDeletesTheJournalRow(): void
     {
-        $this->runAction('reset', $this->postRequest([SubmissionchecklistController::TOKEN_RESET => 'forged']));
+        $this->stored[ChecklistProvider::DEFAULT_RVID] = self::DEFAULT_JSON;
+        $this->stored[RVID] = self::JOURNAL_JSON;
+
+        // Texts typed again in a new block (no key), spaces around them: same list for the authors
+        $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => '', 'en' => ' Default EN ', 'fr' => 'Default FR'],
+        ]));
+
+        $this->assertOnlyTheJournalRowDeleted();
+        self::assertSame([SubmissionchecklistController::MSG_BACK_TO_DEFAULT], $this->flash('success'));
+    }
+
+    public function testDefaultListSavedUnchangedIsNotCopiedIntoTheJournal(): void
+    {
+        // "Customise", then "Save" without any change: the journal keeps following the default list
+        $this->stored[ChecklistProvider::DEFAULT_RVID] = self::DEFAULT_JSON;
+
+        $result = $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => 'c_00000a', 'en' => 'Default EN', 'fr' => 'Default FR'],
+        ]));
+
+        self::assertSame(self::PAGE_URL, $result->redirectUrl());
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        self::assertSame([SubmissionchecklistController::MSG_STILL_DEFAULT], $this->flash('success'));
+    }
+
+    public function testDefaultTextsInAnotherOrderAreTheJournalList(): void
+    {
+        $this->stored[ChecklistProvider::DEFAULT_RVID] = '{"version":1,"items":['
+            . '{"key":"c_00000a","labels":{"en":"A","fr":"A FR"}},{"key":"c_00000c","labels":{"en":"C","fr":"C FR"}}]}';
+
+        $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => 'c_00000c', 'en' => 'C', 'fr' => 'C FR'],
+            ['key' => 'c_00000a', 'en' => 'A', 'fr' => 'A FR'],
+        ]));
+
+        self::assertCount(1, $this->inserts());
+        self::assertSame([], $this->db->deletes());
+        self::assertSame([SubmissionchecklistController::MSG_SAVED], $this->flash('success'));
+    }
+
+    public function testListIdenticalToTheCodeDefaultDeletesTheJournalRow(): void
+    {
+        // No stored default list: the code texts (DefaultChecklist) are the default list
+        $this->stored[RVID] = self::JOURNAL_JSON;
+        $default = (new DefaultChecklist())->toPrefill();
+
+        $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, array_map(
+            static fn($item): array => ['key' => '', 'en' => $item->labels['en'], 'fr' => $item->labels['fr']],
+            $default
+        )));
+
+        $this->assertOnlyTheJournalRowDeleted();
+    }
+
+    public function testEmptyListWithExpiredTokenDeletesNothing(): void
+    {
+        $this->stored[RVID] = self::JOURNAL_JSON;
+
+        $this->runAction('save', $this->postRequest([SubmissionchecklistController::TOKEN_SAVE => 'forged']));
 
         $this->assertNothingWritten();
+        self::assertTrue($this->view('editorOpen'));
     }
 
     // ------------------------------------------------------------------
@@ -346,6 +455,16 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
     private function inserts(): array
     {
         return array_map(static fn(array $insert): array => [$insert['table'], $insert['values']], $this->db->inserts());
+    }
+
+    private function assertOnlyTheJournalRowDeleted(): void
+    {
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        self::assertSame(
+            [[T_REVIEW_SETTINGS, ['RVID = ?' => RVID, 'SETTING = ?' => ChecklistRepository::SETTING]]],
+            array_map(static fn(array $delete): array => [$delete['table'], $delete['where']], $this->db->deletes())
+        );
     }
 
     private function assertNothingWritten(): void

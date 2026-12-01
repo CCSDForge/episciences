@@ -130,7 +130,33 @@ final class ChecklistFormBuilderTest extends TestCase
     {
         $this->repository->save(self::RVID, new JournalChecklist([self::item("I'm the author é")]));
 
-        self::assertStringContainsString('I&#039;m the author é</label>', $this->render());
+        // Rendered once by the Markdown renderer: no double escaping ("&amp;#039;")
+        self::assertStringContainsString("I'm the author é</label>", $this->render());
+    }
+
+    public function testBoldItalicAndLinksAreShownToAuthors(): void
+    {
+        $this->repository->save(self::RVID, new JournalChecklist([
+            self::item('I accept the **AI policy**, *see* [our rules](https://journal.example.org/ai)'),
+        ]));
+
+        self::assertStringContainsString(
+            'I accept the <strong>AI policy</strong>, <em>see</em> <a href="https://journal.example.org/ai" target="_blank" rel="noreferrer noopener">our rules</a></label>',
+            $this->render()
+        );
+    }
+
+    public function testUnsafeLinkAndRawHtmlAreNotRendered(): void
+    {
+        $this->repository->save(self::RVID, new JournalChecklist([
+            self::item('[click](javascript:alert(1)) <img src=x onerror=alert(1)>'),
+        ]));
+
+        $html = $this->render();
+
+        self::assertStringNotContainsString('javascript:', $html);
+        self::assertStringNotContainsString('<img', $html);
+        self::assertStringContainsString('click &lt;img src=x onerror=alert(1)&gt;</label>', $html);
     }
 
     public function testMissingBoxRefusesTheForm(): void
