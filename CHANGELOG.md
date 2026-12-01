@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `shardj/zf1-future` to 1.27.2 (security release). `Zend_Db_Select::order()` and `group()` no longer accept a string that looks like an SQL function call: pass a `Zend_Db_Expr` instead.
 - [#1544](https://github.com/CCSDForge/episciences/pull/1544): User profiles: access checks are tightened.
 - Authors' ORCID and affiliations: access checks are tightened and aligned with the linked data ones (secretaries, editors of the paper, and, until publication, its owner and co-authors).
+- Development dependencies (JavaScript tooling): upgrade `cross-spawn` to 7.1, and force `glob` 14 and `minimatch` 11 through `resolutions` (security releases).
 
 ## v1.0.59 - 2026-11-25
 
