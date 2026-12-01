@@ -21,9 +21,9 @@ final class AccountEditEmailTest extends TestCase
     /**
      * @param ?array<string, string> $posted values submitted before rendering, if any
      */
-    private function renderField(?array $posted): DOMXPath
+    private function renderField(?array $posted, string $currentEmail = ''): DOMXPath
     {
-        $form = new Ccsd_User_Form_AccountEditEmail(['excludeUid' => 1]);
+        $form = new Ccsd_User_Form_AccountEditEmail(['excludeUid' => 1, 'currentEmail' => $currentEmail]);
         $email = $form->getElement('EMAIL');
         if ($email !== null) {
             // Avoid database lookups during unit tests while keeping EmailAddress and StringLength validators
@@ -76,5 +76,22 @@ final class AccountEditEmailTest extends TestCase
         self::assertNotSame('', trim($errors->textContent));
         // the error comes after the input group in the reading order
         self::assertSame(1, $xpath->query('//div[@class="input-group"]/following-sibling::*[@id="EMAIL-errors"]')->length);
+    }
+
+    public function testTheCurrentAddressIsRejected(): void
+    {
+        $xpath = $this->renderField(['EMAIL' => 'Current@Example.org'], 'current@example.org');
+
+        self::assertSame('true', $this->input($xpath)->getAttribute('aria-invalid'));
+        $errors = $xpath->query('//*[@id="EMAIL-errors"]')->item(0);
+        self::assertInstanceOf(DOMElement::class, $errors);
+        self::assertStringContainsString("différente de l'adresse actuelle", $errors->textContent);
+    }
+
+    public function testADifferentAddressIsAccepted(): void
+    {
+        $xpath = $this->renderField(['EMAIL' => 'new@example.org'], 'current@example.org');
+
+        self::assertFalse($this->input($xpath)->hasAttribute('aria-invalid'));
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\User\EmailPolicy;
 use Episciences\User\Validate\EmailAvailability;
 
 /**
@@ -16,9 +17,18 @@ class Ccsd_User_Form_AccountEditEmail extends Ccsd_Form
     /** UID excluded from the email-availability check: the account being edited. */
     private int $_excludeUid = 0;
 
+    /** Current address of the account being edited: the new address must differ from it. */
+    private string $_currentEmail = '';
+
     public function setExcludeUid(int $uid): self
     {
         $this->_excludeUid = $uid;
+        return $this;
+    }
+
+    public function setCurrentEmail(string $email): self
+    {
+        $this->_currentEmail = $email;
         return $this;
     }
 
@@ -33,6 +43,7 @@ class Ccsd_User_Form_AccountEditEmail extends Ccsd_Form
             $message = Zend_Registry::get('Zend_Translate')->translate("A record matching email (%value%) was found. Use login retrieve tools");
             $validator = new EmailAvailability($this->_excludeUid, $message);
             $email->addValidator($validator);
+            $email->addValidator($this->createDiffersFromCurrentValidator());
             // e-mail keyboard and autofill, no spelling correction of the address
             $email->setAttribs([
                 'autocomplete' => 'email',
@@ -42,6 +53,24 @@ class Ccsd_User_Form_AccountEditEmail extends Ccsd_Form
                 'aria-describedby' => self::EMAIL_HELP_ID,
             ]);
         }
+    }
+
+    /**
+     * Rejects the address already on the account (same comparison as the database: case and trailing spaces ignored)
+     */
+    private function createDiffersFromCurrentValidator(): Zend_Validate_Callback
+    {
+        $currentEmail = $this->_currentEmail;
+        $validator = new Zend_Validate_Callback(
+            static fn($value): bool => $currentEmail === ''
+                || !EmailPolicy::isSameAddress(EmailPolicy::normalize((string)$value), $currentEmail)
+        );
+        $validator->setMessage(
+            Zend_Registry::get('Zend_Translate')->translate("La nouvelle adresse e-mail doit être différente de l'adresse actuelle."),
+            Zend_Validate_Callback::INVALID_VALUE
+        );
+
+        return $validator;
     }
 
     /**

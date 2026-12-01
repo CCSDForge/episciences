@@ -2569,6 +2569,7 @@ return array(
     "Changer l'adresse e-mail" => 'Change the e-mail address',
     "Le changement est immédiat ; l'ancienne et la nouvelle adresse en sont prévenues." => 'The change is immediate; the former and the new address are notified.',
     'Nouvelle adresse e-mail' => 'New e-mail address',
+    "La nouvelle adresse e-mail doit être différente de l'adresse actuelle." => 'The new e-mail address must be different from the current address.',
     'Par exemple : nom@exemple.org' => 'For example: name@example.org',
     'Annuler le changement' => 'Cancel the change',
     "Annulation du changement d'adresse e-mail" => 'Cancellation of the e-mail address change',
