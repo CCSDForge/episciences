@@ -1586,11 +1586,28 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         try {
-            return !$this->getUserMapper()->isActive($accountToken->uid);
+            return $this->getUserMapper()->findValidStatus($accountToken->uid) === 0;
         } catch (Zend_Db_Exception $e) {
             trigger_error($e->getMessage(), E_USER_WARNING);
             return false;
         }
+    }
+
+    /**
+     * Whether the account status (VALID column) accepts this password link:
+     * a password reset link requires an active account (VALID = 1);
+     * a setup link applies to an account awaiting activation (VALID = 0) or already active (VALID = 1).
+     * @throws Zend_Db_Exception
+     */
+    private function isAccountStatusAllowedForPasswordToken(AccountToken $accountToken): bool
+    {
+        $status = $this->getUserMapper()->findValidStatus($accountToken->uid);
+
+        if ($status === 1) {
+            return true;
+        }
+
+        return $accountToken->purpose === TokenPurpose::ACCOUNT_SETUP && $status === 0;
     }
 
     /**
@@ -1609,6 +1626,14 @@ class UserDefaultController extends Zend_Controller_Action
 
         if (!$this->isSentToCurrentAddress($accountToken)) {
             self::logLinkNotSentToCurrentAddress($accountToken);
+            return null;
+        }
+
+        if (!$this->isAccountStatusAllowedForPasswordToken($accountToken)) {
+            AccessLog::denied(AccessLog::TOKEN_INVALID, 'account_status', [
+                'account_uid' => $accountToken->uid,
+                'purpose' => $accountToken->purpose->value,
+            ]);
             return null;
         }
 
@@ -1677,7 +1702,7 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         try {
-            if (!$this->isSentToCurrentAddress($accountToken)) {
+            if (!$this->isSentToCurrentAddress($accountToken) || !$this->isAccountStatusAllowedForPasswordToken($accountToken)) {
                 return false;
             }
 
@@ -1717,9 +1742,17 @@ class UserDefaultController extends Zend_Controller_Action
     private function activateAccountOfChosenPassword(int $uid): bool
     {
         try {
-            if (!$this->getUserMapper()->isActive($uid)) {
-                $this->getUserMapper()->activateAccountByUid($uid);
+            $status = $this->getUserMapper()->findValidStatus($uid);
+
+            if ($status === 1) {
+                return true;
             }
+
+            if ($status !== 0) {
+                return false;
+            }
+
+            $this->getUserMapper()->activateAccountByUid($uid);
         } catch (Exception $e) {
             trigger_error($e->getMessage(), E_USER_WARNING);
             return false;
@@ -1830,7 +1863,13 @@ class UserDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $isActive = (int)$account['VALID'] === 1;
+        $status = (int)$account['VALID'];
+
+        if ($status !== 1 && $status !== 0) {
+            return;
+        }
+
+        $isActive = $status === 1;
 
         // The CAS table is shared with other applications: only the inactive accounts created in Episciences get
         // a new activation link

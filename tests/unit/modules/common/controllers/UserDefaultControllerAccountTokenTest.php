@@ -52,6 +52,8 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     private AccountTokenTestController $controller;
     /** Current address of the account in CAS, null when the account does not exist */
     private ?string $currentEmail = self::EMAIL;
+    /** Current VALID status of the account in CAS, null when the account does not exist */
+    private ?int $currentValidStatus = 1;
     /** Thrown when the current address is read, when set */
     private ?\Exception $emailLookupFailure = null;
 
@@ -72,6 +74,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
             return $this->currentEmail;
         });
+        $this->userMapper->method('findValidStatus')->willReturnCallback(fn(): ?int => $this->currentValidStatus);
 
         $this->controller = new AccountTokenTestController(
             new Zend_Controller_Request_HttpTestCase(),
@@ -355,7 +358,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     {
         $token = $this->issue(TokenPurpose::ACCOUNT_SETUP);
         $calls = [];
-        $this->userMapper->method('isActive')->willReturn(false);
+        $this->currentValidStatus = 0;
         $this->userMapper->method('savePassword')->willReturnCallback(static function () use (&$calls): int {
             $calls[] = 'password';
             return 1;
@@ -372,7 +375,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     public function testSetupLinkOfAnActiveAccountOnlySetsThePassword(): void
     {
         $token = $this->issue(TokenPurpose::ACCOUNT_SETUP);
-        $this->userMapper->method('isActive')->willReturn(true);
+        $this->currentValidStatus = 1;
         $this->userMapper->method('savePassword')->willReturn(1);
         $this->userMapper->expects(self::never())->method('activateAccountByUid');
 
@@ -382,11 +385,39 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     public function testLostPasswordLinkNeverActivatesAnAccount(): void
     {
         $token = $this->issue(TokenPurpose::PASSWORD_RESET);
-        $this->userMapper->method('isActive')->willReturn(false);
-        $this->userMapper->method('savePassword')->willReturn(1);
+        $this->currentValidStatus = 0;
+        $this->userMapper->expects(self::never())->method('savePassword');
         $this->userMapper->expects(self::never())->method('activateAccountByUid');
 
-        self::assertTrue($this->controller->resetPassword($token, self::PASSWORD));
+        self::assertFalse($this->controller->resetPassword($token, self::PASSWORD));
+    }
+
+    /**
+     * @return iterable<string, array{TokenPurpose, ?int}>
+     */
+    public static function disallowedStatusForPasswordTokenProvider(): iterable
+    {
+        yield 'reset link on pending account' => [TokenPurpose::PASSWORD_RESET, 0];
+        yield 'reset link on status 3 account' => [TokenPurpose::PASSWORD_RESET, 3];
+        yield 'reset link on status 4 account' => [TokenPurpose::PASSWORD_RESET, 4];
+        yield 'reset link on missing account' => [TokenPurpose::PASSWORD_RESET, null];
+        yield 'setup link on status 3 account' => [TokenPurpose::ACCOUNT_SETUP, 3];
+        yield 'setup link on status 4 account' => [TokenPurpose::ACCOUNT_SETUP, 4];
+        yield 'setup link on missing account' => [TokenPurpose::ACCOUNT_SETUP, null];
+    }
+
+    /**
+     * @dataProvider disallowedStatusForPasswordTokenProvider
+     */
+    public function testPasswordLinkIsRefusedWhenAccountStatusDoesNotAllowIt(TokenPurpose $purpose, ?int $status): void
+    {
+        $token = $this->issue($purpose);
+        $this->currentValidStatus = $status;
+        $this->userMapper->expects(self::never())->method('savePassword');
+        $this->userMapper->expects(self::never())->method('activateAccountByUid');
+
+        self::assertNull($this->controller->findPassword($token));
+        self::assertFalse($this->controller->resetPassword($token, self::PASSWORD));
     }
 
     /**
@@ -404,7 +435,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     public function testSetupLinkStillWorksWhenTheAccountCouldNotBeActivated(\Exception $failure): void
     {
         $token = $this->issue(TokenPurpose::ACCOUNT_SETUP);
-        $this->userMapper->method('isActive')->willReturn(false);
+        $this->currentValidStatus = 0;
         $this->userMapper->method('savePassword')->willReturn(1);
         $this->userMapper->method('activateAccountByUid')->willThrowException($failure);
 
@@ -416,7 +447,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     {
         $activation = $this->issue(TokenPurpose::ACCOUNT_ACTIVATION);
         $setup = $this->issue(TokenPurpose::ACCOUNT_SETUP);
-        $this->userMapper->method('isActive')->willReturn(false);
+        $this->currentValidStatus = 0;
         $this->userMapper->method('savePassword')->willReturn(1);
 
         self::assertTrue($this->controller->resetPassword($setup, self::PASSWORD));
@@ -425,24 +456,47 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{TokenPurpose, bool, bool}>
+     * @return iterable<string, array{TokenPurpose, int, bool}>
      */
     public static function passwordPageProvider(): iterable
     {
-        yield 'setup link of an account not activated' => [TokenPurpose::ACCOUNT_SETUP, false, true];
-        yield 'setup link of an active account' => [TokenPurpose::ACCOUNT_SETUP, true, false];
-        yield 'lost password link' => [TokenPurpose::PASSWORD_RESET, false, false];
+        yield 'setup link of an account not activated' => [TokenPurpose::ACCOUNT_SETUP, 0, true];
+        yield 'setup link of an active account' => [TokenPurpose::ACCOUNT_SETUP, 1, false];
+        yield 'lost password link' => [TokenPurpose::PASSWORD_RESET, 1, false];
     }
 
     /**
      * @dataProvider passwordPageProvider
      */
-    public function testPasswordPageReadsAsAnActivationOnlyWhenItActivatesTheAccount(TokenPurpose $purpose, bool $active, bool $expected): void
+    public function testPasswordPageReadsAsAnActivationOnlyWhenItActivatesTheAccount(TokenPurpose $purpose, int $status, bool $expected): void
     {
+        $this->currentValidStatus = $status;
         $token = $this->findPasswordTokenOf($this->issue($purpose));
-        $this->userMapper->method('isActive')->willReturn($active);
 
         self::assertSame($expected, $this->controller->activates($token));
+    }
+
+    /**
+     * @dataProvider nonPendingStatusProvider
+     */
+    public function testActivatesAccountIsFalseForNonPendingStatuses(?int $status): void
+    {
+        $this->currentValidStatus = 0;
+        $token = $this->findPasswordTokenOf($this->issue(TokenPurpose::ACCOUNT_SETUP));
+        $this->currentValidStatus = $status;
+
+        self::assertFalse($this->controller->activates($token));
+    }
+
+    /**
+     * @return iterable<string, array{?int}>
+     */
+    public static function nonPendingStatusProvider(): iterable
+    {
+        yield 'active' => [1];
+        yield 'status 3' => [3];
+        yield 'status 4' => [4];
+        yield 'missing' => [null];
     }
 
     private function findPasswordTokenOf(string $token): \Episciences\User\Token\AccountToken
@@ -694,6 +748,28 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
         self::assertSame(Ccsd_User_Models_User::ACCOUNT_VALID_USERNAME, $message);
         self::assertSame([], $this->controller->sentMails);
+    }
+
+    /**
+     * @dataProvider otherAccountStatusProvider
+     */
+    public function testLostPasswordIgnoresAccountsWithOtherValidationStatuses(int $valid): void
+    {
+        $this->controller->episciencesUids = [self::UID];
+
+        $message = $this->lostPasswordFor(['UID' => self::UID, 'USERNAME' => 'jdoe', 'EMAIL' => self::EMAIL, 'VALID' => $valid]);
+
+        self::assertSame(Ccsd_User_Models_User::ACCOUNT_VALID_USERNAME, $message);
+        self::assertSame([], $this->controller->sentMails);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function otherAccountStatusProvider(): iterable
+    {
+        yield 'status 3' => [3];
+        yield 'status 4' => [4];
     }
 
     /**
