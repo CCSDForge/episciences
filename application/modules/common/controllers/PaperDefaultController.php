@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Mail\HtmlBody;
 use Episciences\Mail\RecipientAccessPolicy;
 use Episciences\Mail\RecipientListValidator;
 use Episciences\Mail\RecipientSearchService;
@@ -154,7 +155,7 @@ class PaperDefaultController extends DefaultController
 
         $mail->setTo($submitter);
         $mail->setSubject($subject);
-        $mail->setRawBody(Ccsd_Tools::clear_nl($message));
+        $mail->setRawBody(HtmlBody::toOneLine($message));
         if (isset($data[Episciences_Mail_Send::ATTACHMENTS])) {
             $path = Episciences_Tools::getAttachmentsPath();
             $attachments = Episciences_Tools::arrayFilterEmptyValues($data[Episciences_Mail_Send::ATTACHMENTS]);

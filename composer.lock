@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "bb3b0b2072eee3aec46961c3277dbce3",
+    "content-hash": "0c3cb5743d554319d9edf9a599073f3a",
     "packages": [
         {
             "name": "altcha-org/altcha",
@@ -4349,7 +4349,8 @@
                 "issues": "https://github.com/Shardj/zf1-future/issues",
                 "source": "https://github.com/Shardj/zf1-future/tree/release-1.27.2"
             },
-            "time": "2026-11-28T10:10:02+00:00"
+            "time": "2026-11-28T10:10:02+00:00",
+            "published-time": "2026-11-28T10:12:13+00:00"
         },
         {
             "name": "smalot/pdfparser",
@@ -10826,8 +10827,9 @@
         "ext-simplexml": "*",
         "ext-xml": "*",
         "ext-xsl": "*",
-        "ext-zip": "*"
+        "ext-zip": "*",
+        "ext-zlib": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
