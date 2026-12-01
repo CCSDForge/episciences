@@ -158,7 +158,7 @@ The status of each `requested` and `update-pending` paper is read from Crossref 
 | batch not processed yet | unchanged, checked again next time |
 | DOI not in the answer | unchanged, warning in the log |
 | record `Success` | `public`, `last_error` cleared |
-| record `Failure` | `requested` -> `failed`, `update-pending` -> `update-failed`; Crossref message in `last_error`, `last_deposit_hash` cleared |
+| record `Failure` | `requested` -> `failed`, `update-pending` -> `update-failed`; Crossref message in `last_error`, `last_deposit_hash` cleared; error in the log, exit code 1 |
 | other record status (`Warning`...) | unchanged, warning in the log |
 
 ## Automatic metadata updates

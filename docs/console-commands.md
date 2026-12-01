@@ -601,7 +601,8 @@ DOIs to register before sending them. The command exits with a failure code when
 
 `--check` moves a deposit rejected by Crossref to `failed` (registration) or `update-failed` (metadata update) and
 keeps the Crossref message in `doi_queue.last_error`; `--retry-failed` sends these deposits again once their cause is
-fixed. See [DOI management workflow](doi-management-workflow.md).
+fixed. A rejection is logged as an error (also with `--dry-run`, which writes nothing), and `--check` exits with a
+failure code when a deposit was rejected or its status could not be read; the other papers are checked anyway. See [DOI management workflow](doi-management-workflow.md).
 
 #### Proceedings volumes (`--volumes`)
 
@@ -654,7 +655,8 @@ until someone sends them:
 
 - `0`: every journal processed, including when no journal had pending DOIs.
 - `1`: invalid options, unknown journal, or at least one journal failed (exception, paper refused by `DoiUpdater`,
-  volume refused or rejected by Crossref, status not fetched or not saved, confirmation refused above 20 DOIs). The failed journals and their cause are listed in a final `error` log line.
+  deposit or volume rejected by Crossref, volume refused, status not fetched or not saved, confirmation refused above
+  20 DOIs). The failed journals and their cause are listed in a final `error` log line.
 
 A paper refused by `DoiUpdater` (most often a DOI that must not be deposited) is a real problem, not noise: it is
 logged as an error (`{rvcode}: N of M paper(s) were not sent to Crossref`, after the reason given by `DoiUpdater`) at

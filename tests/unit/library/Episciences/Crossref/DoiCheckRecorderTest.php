@@ -64,7 +64,8 @@ final class DoiCheckRecorderTest extends TestCase
             $this->repository->transitions
         );
         self::assertSame([['last_error' => 'Invalid ISSN', 'last_deposit_hash' => null]], $this->repository->trackings);
-        self::assertTrue($this->logs->hasWarningThatContains('Invalid ISSN'));
+        self::assertTrue($this->logs->hasErrorThatContains('Paper #42: deposit rejected by Crossref, DOI status is now failed: Invalid ISSN'));
+        self::assertTrue(DoiCheckRecorder::isRejection($status));
     }
 
     public function testARejectedUpdateFailsWithoutLosingTheRegistration(): void
@@ -73,6 +74,8 @@ final class DoiCheckRecorderTest extends TestCase
 
         self::assertSame(Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED, $status);
         self::assertSame([['last_error' => 'Timestamp too old', 'last_deposit_hash' => null]], $this->repository->trackings);
+        self::assertTrue($this->logs->hasErrorThatContains('DOI status is now update-failed: Timestamp too old'));
+        self::assertTrue(DoiCheckRecorder::isRejection($status));
         // The journal still sees a registered DOI
         self::assertSame(Episciences_Paper_DoiQueue::STATUS_PUBLIC, Episciences_Paper_DoiQueue::getJournalDisplayStatus($status));
     }
@@ -108,6 +111,18 @@ final class DoiCheckRecorderTest extends TestCase
 
         self::assertSame(Episciences_Paper_DoiQueue::STATUS_FAILED, $status);
         self::assertSame([], $this->repository->transitions);
+        self::assertTrue(
+            $this->logs->hasErrorThatContains('[dry-run] Paper #42: deposit rejected by Crossref, DOI status would become failed: Invalid ISSN'),
+            'A rejection needs a fix, also when found in dry-run mode'
+        );
+    }
+
+    public function testOnlyTheFailedStatusesAreRejections(): void
+    {
+        self::assertFalse(DoiCheckRecorder::isRejection(null));
+        self::assertFalse(DoiCheckRecorder::isRejection(Episciences_Paper_DoiQueue::STATUS_PUBLIC));
+        self::assertTrue(DoiCheckRecorder::isRejection(Episciences_Paper_DoiQueue::STATUS_FAILED));
+        self::assertTrue(DoiCheckRecorder::isRejection(Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED));
     }
 
     public function testAStatusChangedByAnotherProcessIsReported(): void
