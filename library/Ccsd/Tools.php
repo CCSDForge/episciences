@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\AppRegistry;
 use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -640,7 +641,7 @@ class Ccsd_Tools
                 return $str;
             }
         } catch (Zend_Exception $e) {
-            self::panicMsg(__FILE__, __LINE__, "Zend registry: Zend_Translate not defined\n" . $e->getMessage());
+            AppRegistry::getMonoLogger()?->warning('Zend registry: Zend_Translate not defined: ' . $e->getMessage());
             return $str;
         }
 
@@ -669,7 +670,7 @@ class Ccsd_Tools
 
             return $translator->translate($str, $lang);
         } catch (Zend_Exception $e) {
-            self::panicMsg(__FILE__, __LINE__, "Zend registry: Zend_Translate not defined\n" . $e->getMessage());
+            AppRegistry::getMonoLogger()?->warning('Zend registry: Zend_Translate not defined: ' . $e->getMessage());
             return $str;
         }
     }
