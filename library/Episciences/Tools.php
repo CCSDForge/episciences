@@ -1144,30 +1144,38 @@ class Episciences_Tools
     }
 
     /**
-     * Retourne les colonnes sur lesquelles l'ordre est exécuté et le sens de l'ordre.
-     * @param array $requestOrder
-     * @param array $columns
-     * @return array
+     * Returns the "<column> <direction>" strings to sort a DataTables query.
+     * Columns are taken from the given whitelist; the direction is restricted to ASC or DESC.
+     * @param array<int|string, mixed> $requestOrder DataTables "order" parameter (list of ['column' => index, 'dir' => direction])
+     * @param array<int|string, string|list<string>> $columns column index => column name(s)
+     * @return list<string>
      */
     public static function dataTableOrder(array $requestOrder = [], array $columns = []): array
     {
         $order = [];
-        if (!empty($columns)) {
-            foreach ($requestOrder as $columnOrder) {
-                $column = $columnOrder['column'];
-                $direction = $columnOrder['dir'];
-                if (!empty($columns[$column])) {
-                    if (is_array($columns[$column])) {
-                        foreach ($columns[$column] as $value) {
-                            $order[] = $value . ' ' . $direction;
-                        }
-                    } else {
-                        $order[] = $columns[$column] . ' ' . $direction;
-                    }
-                }
+        foreach ($requestOrder as $columnOrder) {
+            if (!is_array($columnOrder) || !isset($columnOrder['column']) || !is_scalar($columnOrder['column'])) {
+                continue;
+            }
+            $column = (string)$columnOrder['column'];
+            if (empty($columns[$column])) {
+                continue;
+            }
+            $direction = self::dataTableDirection($columnOrder['dir'] ?? null);
+            foreach ((array)$columns[$column] as $value) {
+                $order[] = $value . ' ' . $direction;
             }
         }
         return $order;
+    }
+
+    /**
+     * Normalizes a DataTables sort direction: ASC or DESC, ASC for any other value.
+     */
+    private static function dataTableDirection(mixed $direction): string
+    {
+        $direction = is_string($direction) ? strtoupper($direction) : '';
+        return $direction === 'DESC' ? 'DESC' : 'ASC';
     }
 
     /**
