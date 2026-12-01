@@ -4,6 +4,7 @@ use Episciences\Hal\HalTeiSource;
 use Episciences\Mail\RecipientFieldDecorator;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
+use Episciences\Mail\HtmlBody;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LogLevel;
 
@@ -3138,9 +3139,8 @@ class Episciences_PapersManager
             }
 
             if ($template['body']) {
-                $template['body'] = str_replace(array_keys($tags), array_values($tags), $template['body']);
-                $template['body'] = nl2br($template['body']);
-                $template['body'] = Ccsd_Tools::clear_nl($template['body']);
+                // a template customised by the journal is already HTML: its line breaks are not converted
+                $template['body'] = HtmlBody::render($template['body'], $tags);
             }
 
         }
