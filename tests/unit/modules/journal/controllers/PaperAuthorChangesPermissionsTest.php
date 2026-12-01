@@ -300,4 +300,15 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         self::assertSame([], $this->db->updates());
     }
+
+    public function testUnsavedPaperWithoutDocidDoesNotCrashPermissionCheck(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $paper = new Episciences_Paper();
+        $paper->setUid(self::UID);
+
+        self::assertFalse($paper->isEditor(self::UID));
+        self::assertSame([], $paper->getEditors());
+        self::assertTrue($paper->isAllowedToEditAuthorsAndLinkedData());
+    }
 }
