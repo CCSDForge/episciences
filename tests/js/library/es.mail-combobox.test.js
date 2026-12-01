@@ -1,3 +1,4 @@
+global.JS_PREFIX_URL = '/dev/';
 const EpMailCombobox = require('../../../public/js/library/es.mail-combobox.js');
 
 const ADA = {
@@ -799,7 +800,7 @@ describe('es.mail-combobox', () => {
             expect(results.truncated).toBe(false);
             const [url, options] = global.fetch.mock.calls[0];
             const parsed = new URL(url);
-            expect(parsed.pathname).toBe('/administratemail/getrecipients');
+            expect(parsed.pathname).toBe('/dev/administratemail/getrecipients');
             expect(parsed.searchParams.get('q')).toBe('ad a');
             expect(parsed.searchParams.get('docid')).toBe('12');
             expect(parsed.searchParams.has('role')).toBe(false);

@@ -1,3 +1,4 @@
+global.JS_PREFIX_URL = '/dev/';
 global.EpMailCombobox = require('../../../public/js/library/es.mail-combobox.js');
 const mail = require('../../../public/js/library/es.mail.js');
 
@@ -455,7 +456,7 @@ describe('es.mail recipients list', () => {
                 global.ajaxRequest.mock.calls[0][1]
             );
             expect(global.ajaxRequest.mock.calls[0][0]).toBe(
-                '/administratemail/send'
+                '/dev/administratemail/send'
             );
             expect(posted.get('subject')).toBe('Hello');
             expect(JSON.parse(posted.get('hidden_cc'))[0].uid).toBe('1');

@@ -96,7 +96,7 @@ $licenseLabel = fn(string $code): string => isset($licenseNames[$code])
                         <?php endif; ?>
                     </dd>
                 </dl>
-                <a class="btn btn-default btn-sm" href="/review/licenses">
+                <a class="btn btn-default btn-sm" href="<?= $this->escape($this->url(['controller' => 'review', 'action' => 'licenses'], null, true)) ?>">
                     <span class="fa-solid fa-pen" aria-hidden="true"></span>
                     <?= $this->translate('Modifier les licences') ?>
                 </a>
@@ -125,7 +125,7 @@ $licenseLabel = fn(string $code): string => isset($licenseNames[$code])
                         <dd><code><?= $escape($doiSettings->getDoiFormat()) ?></code></dd>
                     </dl>
                     <?php if ($this->canEditDoiSettings) : ?>
-                        <a class="btn btn-default btn-sm" href="/doi/settings">
+                        <a class="btn btn-default btn-sm" href="<?= $this->escape($this->url(['controller' => 'doi', 'action' => 'settings'], null, true)) ?>">
                             <span class="fa-solid fa-pen" aria-hidden="true"></span>
                             <?= $this->translate('Modifier les paramètres DOI') ?>
                         </a>

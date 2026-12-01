@@ -1616,7 +1616,7 @@ class UserDefaultController extends Episciences_Controller_Action
         $form->setDefault('USER_UID', $target->getUid());
         $this->view->confirmationRequired = $confirmationRequired;
         $this->view->currentEmail = (string)$target->getEmail();
-        $this->view->cancelUrl = '/user/edit' . ($confirmationRequired ? '' : '/userid/' . $targetUid);
+        $this->view->cancelUrl = $this->url(['controller' => 'user', 'action' => 'edit'] + ($confirmationRequired ? [] : ['userid' => $targetUid]));
 
         $this->processChangeEmail($request, $form, $target);
 
@@ -1945,7 +1945,7 @@ class UserDefaultController extends Episciences_Controller_Action
             $notified = (int)$account->getUid() === $uid && (string)$account->getEmail() !== ''
                 && (new PasswordChangeMailer(
                     $this->supportEmail(),
-                    APPLICATION_URL . $this->view->url(['controller' => 'user', 'action' => 'lostpassword'], null, true)
+                    self::buildBaseUrl() . $this->view->url(['controller' => 'user', 'action' => 'lostpassword'], null, true)
                 ))
                     ->notifyChanged($account, SuLogger::requestContext($this->getRequest())['ipAddress']);
         } catch (Exception $e) {
@@ -2974,7 +2974,7 @@ class UserDefaultController extends Episciences_Controller_Action
             $this->getAccountTokenRepository(),
             new EmailChangeMailer($this->supportEmail()),
             new EmailChangeAccounts(),
-            fn(string $action, string $token): string => APPLICATION_URL . $this->view->url([
+            fn(string $action, string $token): string => self::buildBaseUrl() . $this->view->url([
                     'controller' => 'user',
                     'action' => $action,
                     'token' => $token,

@@ -21,6 +21,7 @@ final class UserConfirmEmailChangeViewTest extends TestCase
     {
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts');
+        $view->addHelperPath(dirname(APPLICATION_PATH) . '/library/Episciences/View/Helper', 'Episciences_View_Helper_');
         foreach ($vars as $name => $value) {
             $view->$name = $value;
         }

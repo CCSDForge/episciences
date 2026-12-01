@@ -15,7 +15,7 @@
 (function (root) {
     'use strict';
 
-    const ENDPOINT = '/administratemail/getrecipients';
+    const ENDPOINT_PATH = 'administratemail/getrecipients';
     const MIN_QUERY_LENGTH = 2;
     const DEBOUNCE_MS = 250;
     const SEPARATORS = /[,;\n\r]+/;
@@ -85,8 +85,16 @@
      * @param {{query?: string, role?: string, docId?: (string|number|null), signal?: AbortSignal}} params
      * @returns {Promise<Array<Object>>} the array has a "truncated" property for the editorial groups
      */
+    /**
+     * Read when a search runs: the layout declares JS_PREFIX_URL after this script is loaded
+     * @returns {string}
+     */
+    function endpoint() {
+        return JS_PREFIX_URL + ENDPOINT_PATH;
+    }
+
     async function fetchRecipients(params) {
-        const url = new URL(ENDPOINT, root.location.origin);
+        const url = new URL(endpoint(), root.location.origin);
         if (params.query) {
             url.searchParams.set('q', params.query);
         }
@@ -969,7 +977,7 @@
     }
 
     const api = {
-        ENDPOINT,
+        endpoint,
         MIN_QUERY_LENGTH,
         DEBOUNCE_MS,
         STAFF_GROUPS,

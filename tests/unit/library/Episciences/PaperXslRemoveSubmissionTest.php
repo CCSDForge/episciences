@@ -107,7 +107,7 @@ final class PaperXslRemoveSubmissionTest extends TestCase
         $form = $xpath->query('//*[@id="remove-submission-modal"]//form[@id="remove-submission"]')->item(0);
 
         self::assertInstanceOf(DOMElement::class, $form);
-        self::assertSame('/paper/remove/id/42', $form->getAttribute('action'));
+        self::assertSame('/dev/paper/remove/id/42', $form->getAttribute('action'));
         self::assertSame('post', $form->getAttribute('method'));
 
         $token = $xpath->query('.//input[@type="hidden"][@name="csrf_token"]', $form)->item(0);
@@ -155,7 +155,7 @@ final class PaperXslRemoveSubmissionTest extends TestCase
     {
         $record = new DOMDocument();
         $record->loadXML(
-            '<record><episciences><id>42</id>' . $episciences . '</episciences><metadata>'
+            '<record><episciences><id>42</id><prefixUrl>/dev/</prefixUrl>' . $episciences . '</episciences><metadata>'
             . '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
             . '<dc:title xml:lang="en">A paper title</dc:title>'
             . '</oai_dc:dc></metadata></record>'

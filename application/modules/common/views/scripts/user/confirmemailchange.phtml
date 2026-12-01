@@ -3,7 +3,7 @@
  * Confirmation of a new e-mail address (UserDefaultController::confirmemailchangeAction()).
  * GET: a button, so that opening the link alone changes nothing; POST: the outcome.
  */
-$changePageUrl = '/user/change_account_email';
+$changePageUrl = $this->url(['controller' => 'user', 'action' => 'change_account_email'], null, true);
 $messages = [
     'CHANGED' => ['success', "L'adresse e-mail de votre compte a été changée."],
     'INVALID_LINK' => ['danger', "Ce lien n'existe pas, a expiré ou a déjà été utilisé."],
@@ -21,7 +21,7 @@ $outcome = $this->status !== null
         <?= $this->escape($this->translate($outcome[1])) ?>
     </div>
     <?php if ($outcome[0] === 'success') : ?>
-        <a class="btn btn-primary" href="/user/dashboard"><?= $this->escape($this->translate('Aller à mon compte')) ?></a>
+        <a class="btn btn-primary" href="<?= $this->escape($this->url(['controller' => 'user', 'action' => 'dashboard'], null, true)) ?>"><?= $this->escape($this->translate('Aller à mon compte')) ?></a>
     <?php else : ?>
         <a class="btn btn-default" href="<?= $this->escape($changePageUrl) ?>"><?= $this->escape($this->translate('Demander un nouveau lien')) ?></a>
     <?php endif; ?>
@@ -37,7 +37,7 @@ $outcome = $this->status !== null
     </p>
     <p><?= $this->escape($this->translate("Confirmez pour que cette adresse devienne celle de votre compte.")) ?></p>
     <?php
-    $this->form->setAction('/user/confirmemailchange');
+    $this->form->setAction($this->url(['controller' => 'user', 'action' => 'confirmemailchange'], null, true));
     echo $this->form;
     ?>
 <?php endif; ?>

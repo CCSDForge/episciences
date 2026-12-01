@@ -1200,7 +1200,7 @@ function epSendModalMail(form) {
     epActiveSend = token;
     $modal_button.prop('disabled', true);
 
-    const request = ajaxRequest('/administratemail/send', epFormQuery(form));
+    const request = ajaxRequest(JS_PREFIX_URL + 'administratemail/send', epFormQuery(form));
     request.done(function (result) {
         localStorage.removeItem('mailContent' + docId);
         loader.remove();

@@ -523,7 +523,7 @@
                 <form id="remove-submission" method="post" class="modal-content"
                       onsubmit="this.querySelector('button[type=submit]').disabled = true;">
                     <xsl:attribute name="action">
-                        <xsl:value-of select="concat('/paper/remove/id/', episciences/id)"/>
+                        <xsl:value-of select="concat(episciences/prefixUrl/text(), 'paper/remove/id/', episciences/id)"/>
                     </xsl:attribute>
                     <input type="hidden" name="csrf_token">
                         <xsl:attribute name="value">
