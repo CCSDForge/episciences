@@ -25,7 +25,9 @@
  */
 
 const SUBMISSION_CHECKLIST_ROW = '.submission-checklist-row';
-const SUBMISSION_CHECKLIST_ID = /^submission-checklist-[^-]+-/;
+// Position part of the ids of a block ("submission-checklist-3-en"), not the ids shared by every
+// block ("submission-checklist-format-help")
+const SUBMISSION_CHECKLIST_ID = /^submission-checklist-(?:\d+|__POSITION__)-/;
 
 /** Unsaved changes: typed text, added, removed or moved block, list refused with errors */
 function markChecklistUnsaved(form) {
@@ -125,9 +127,15 @@ function renumberChecklistRow(form, row, position) {
         attributes.forEach(attribute => {
             const value = element.getAttribute(attribute);
             if (value) {
+                // aria-describedby is a list of ids: each one renumbered on its own
                 element.setAttribute(
                     attribute,
-                    value.replace(SUBMISSION_CHECKLIST_ID, newPrefix)
+                    value
+                        .split(' ')
+                        .map(id =>
+                            id.replace(SUBMISSION_CHECKLIST_ID, newPrefix)
+                        )
+                        .join(' ')
                 );
             }
         });
@@ -172,6 +180,8 @@ function addChecklistRow(form) {
     container.insertAdjacentHTML('beforeend', html);
 
     const row = container.lastElementChild;
+    showChecklistFormatButtons(row);
+    updateChecklistCounters(form, row);
     // A new block is there to be filled: open
     enableChecklistRowFolding(form, row, true);
     markChecklistUnsaved(form);
@@ -344,7 +354,7 @@ function updateChecklistRowExcerpt(form, row) {
     if (!excerpt) {
         return;
     }
-    const text = checklistPreviewText(form, row);
+    const text = checklistMarkdownText(checklistPreviewText(form, row));
     excerpt.textContent = text ? `— ${text}` : '';
 }
 
@@ -426,6 +436,280 @@ function openChecklistRowForEditing(form, row) {
     if (textarea) {
         textarea.focus();
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Formatting: the texts are a Markdown subset (**bold**, *italic*, [link](https://...)), rendered
+// on the server by ChecklistLabelRenderer. Here: the buttons above each text, and a small parser of
+// the same subset for the preview and the excerpts. The parser builds DOM nodes: what the manager
+// typed is never parsed as HTML.
+// ---------------------------------------------------------------------------------------------
+
+const CHECKLIST_MARKDOWN_MAX_DEPTH = 5;
+// "\*" keeps a "*": escaped punctuation is hidden in the private use area while parsing
+const CHECKLIST_ESCAPE_OFFSET = 0xe000;
+const CHECKLIST_MARKDOWN_RULES = [
+    {
+        type: 'link',
+        // URL: balanced parentheses allowed, as in CommonMark ("javascript:alert(1)")
+        pattern:
+            /\[([^\]]+)\]\(\s*<?((?:[^\s<>()]|\([^\s<>()]*\))+)>?(?:\s+"[^"]*")?\s*\)/,
+    },
+    { type: 'strongEm', pattern: /\*\*\*(?=\S)([\s\S]+?)\*\*\*/ },
+    { type: 'strong', pattern: /\*\*(?=\S)([\s\S]+?)\*\*/ },
+    { type: 'strong', pattern: /__(?=\S)([\s\S]+?)__/ },
+    { type: 'em', pattern: /\*(?=[^\s*])([^*]+?)\*/ },
+    { type: 'em', pattern: /(?<![\w])_(?=\S)([^_]+?)_(?![\w])/ },
+];
+
+function hideChecklistEscapes(text) {
+    return text.replace(/\\([!-/:-@[-`{-~])/g, (match, char) =>
+        String.fromCharCode(CHECKLIST_ESCAPE_OFFSET + char.charCodeAt(0))
+    );
+}
+
+function restoreChecklistEscapes(text) {
+    return text.replace(/[\uE000-\uE07F]/g, char =>
+        String.fromCharCode(char.charCodeAt(0) - CHECKLIST_ESCAPE_OFFSET)
+    );
+}
+
+/** First mark of the text: {rule, match}, null when there is none */
+function firstChecklistMark(text) {
+    let first = null;
+    CHECKLIST_MARKDOWN_RULES.forEach(rule => {
+        const match = rule.pattern.exec(text);
+        if (match && (!first || match.index < first.match.index)) {
+            first = { rule, match };
+        }
+    });
+    return first;
+}
+
+function checklistMarkNode(rule, match, depth) {
+    if (rule.type === 'link') {
+        return {
+            type: 'link',
+            url: restoreChecklistEscapes(match[2]),
+            children: parseChecklistMarks(match[1], depth + 1),
+        };
+    }
+    const children = parseChecklistMarks(match[1], depth + 1);
+    if (rule.type === 'strongEm') {
+        return {
+            type: 'em',
+            children: [{ type: 'strong', children }],
+        };
+    }
+    return { type: rule.type, children };
+}
+
+/** Tree of the text: [{type: 'text', text} | {type: 'strong' | 'em', children} | {type: 'link', url, children}] */
+function parseChecklistMarks(text, depth) {
+    const nodes = [];
+    let rest = text;
+    let mark =
+        depth < CHECKLIST_MARKDOWN_MAX_DEPTH ? firstChecklistMark(rest) : null;
+    while (mark) {
+        if (mark.match.index > 0) {
+            nodes.push({ type: 'text', text: rest.slice(0, mark.match.index) });
+        }
+        nodes.push(checklistMarkNode(mark.rule, mark.match, depth));
+        rest = rest.slice(mark.match.index + mark.match[0].length);
+        mark = firstChecklistMark(rest);
+    }
+    if (rest !== '') {
+        nodes.push({ type: 'text', text: rest });
+    }
+    return nodes.map(node =>
+        node.type === 'text'
+            ? { type: 'text', text: restoreChecklistEscapes(node.text) }
+            : node
+    );
+}
+
+function parseChecklistMarkdown(markdown) {
+    return parseChecklistMarks(hideChecklistEscapes(markdown), 0);
+}
+
+/** Same rule as ChecklistLabelRenderer::isAllowedUrl(): absolute http(s) URL */
+function isAllowedChecklistUrl(url) {
+    return /^https?:\/\/[^\s/?#]+/i.test(url);
+}
+
+/**
+ * Appends the formatted text to an element. Links are shown (underlined) but not clickable: the
+ * statements of the preview are buttons, and a link cannot be inside a button.
+ */
+function appendChecklistMarkdown(parent, nodes) {
+    nodes.forEach(node => {
+        if (node.type === 'text') {
+            parent.append(document.createTextNode(node.text));
+            return;
+        }
+        if (node.type === 'link' && !isAllowedChecklistUrl(node.url)) {
+            // Refused by the server: shown as text
+            appendChecklistMarkdown(parent, node.children);
+            return;
+        }
+        const element = document.createElement(
+            node.type === 'link' ? 'span' : node.type
+        );
+        if (node.type === 'link') {
+            element.className = 'submission-checklist-link';
+        }
+        appendChecklistMarkdown(element, node.children);
+        parent.append(element);
+    });
+}
+
+/** Text without its marks ("**AI policy**" => "AI policy"), for the excerpts */
+function checklistMarkdownText(markdown) {
+    const flatten = nodes =>
+        nodes
+            .map(node =>
+                node.type === 'text' ? node.text : flatten(node.children)
+            )
+            .join('');
+    return flatten(parseChecklistMarkdown(markdown));
+}
+
+/** Marks put around the selection by each button; the link one selects "https://" to type the URL */
+function checklistFormatEdit(format, selected) {
+    if (format === 'link') {
+        const replacement = `[${selected}](https://)`;
+        // Nothing selected: the cursor goes between the brackets, to type the text of the link
+        const from = selected ? selected.length + 3 : 1;
+        const to = selected ? from + 'https://'.length : 1;
+        return { replacement, from, to };
+    }
+    const mark = format === 'bold' ? '**' : '*';
+    return {
+        replacement: `${mark}${selected}${mark}`,
+        from: mark.length,
+        to: mark.length + selected.length,
+    };
+}
+
+/**
+ * Click on a formatting button: marks around the selection of its text, focus back in the text,
+ * "input" sent (preview, excerpt and unsaved state follow).
+ */
+function applyChecklistFormat(button) {
+    const textarea = document.getElementById(
+        button.getAttribute('aria-controls') || ''
+    );
+    if (
+        !textarea ||
+        !['bold', 'italic', 'link'].includes(button.dataset.format)
+    ) {
+        return;
+    }
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const edit = checklistFormatEdit(
+        button.dataset.format,
+        textarea.value.slice(start, end)
+    );
+    textarea.focus();
+    const max = checklistMaxLength(textarea);
+    const value =
+        textarea.value.slice(0, start) +
+        edit.replacement +
+        textarea.value.slice(end);
+    if (max > 0 && checklistTextLength(value) > max) {
+        reportChecklistTextTooLong(
+            textarea,
+            textarea.closest('form')?.dataset.formatTooLong
+        );
+        return;
+    }
+    textarea.setRangeText(edit.replacement, start, end, 'end');
+    textarea.setSelectionRange(start + edit.from, start + edit.to);
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * No room left for the marks of a button: the browser shows the message next to the text (and
+ * screen readers read it); cleared as soon as the text changes or loses the focus, so it never
+ * blocks "Save". Typing and pasting are not stopped at the limit: the counter turns red and the
+ * server refuses the text.
+ */
+function reportChecklistTextTooLong(textarea, message) {
+    textarea.setCustomValidity(message || '');
+    textarea.reportValidity();
+    const clear = () => textarea.setCustomValidity('');
+    textarea.addEventListener('input', clear, { once: true });
+    textarea.addEventListener('blur', clear, { once: true });
+}
+
+// Counter turns to a warning from this share of the limit
+const CHECKLIST_COUNTER_WARNING = 0.9;
+
+/**
+ * Length checked by the server (ChecklistValidator::textLength()): characters (code points, as
+ * mb_strlen), marks included, line breaks not counted.
+ */
+function checklistTextLength(text) {
+    return Array.from(text.replace(/\r\n|\r|\n/g, '')).length;
+}
+
+/** Limit of a text (data-max-length; no maxlength attribute, it would count line breaks) */
+function checklistMaxLength(textarea) {
+    return Number(textarea.dataset.maxLength) || 0;
+}
+
+/**
+ * "452 / 2000 characters" under a text. Not a live region (it would be read at each key); read
+ * with the text (aria-describedby) when it gets the focus. Over the limit it turns red: the server
+ * refuses the text ("The English text is too long").
+ */
+function updateChecklistCounter(form, textarea) {
+    const counter = document.getElementById(`${textarea.id}-counter`);
+    const max = checklistMaxLength(textarea);
+    if (!counter || !form.dataset.counter || max <= 0) {
+        return;
+    }
+    const count = checklistTextLength(textarea.value);
+    counter.textContent = form.dataset.counter
+        .replace('__COUNT__', String(count))
+        .replace('__MAX__', String(max));
+    counter.classList.toggle(
+        'is-near-limit',
+        count >= max * CHECKLIST_COUNTER_WARNING && count <= max
+    );
+    counter.classList.toggle('is-over-limit', count > max);
+}
+
+/**
+ * The text grows with its content (up to the max-height of the CSS, then it scrolls). Browsers
+ * with CSS "field-sizing: content" do it alone; the others get the height of the content here.
+ * A folded block has no height: computed again when its text gets the focus.
+ */
+function autosizeChecklistText(textarea) {
+    if (
+        window.CSS?.supports?.('field-sizing', 'content') ||
+        textarea.offsetParent === null
+    ) {
+        return;
+    }
+    textarea.style.height = 'auto';
+    const border = textarea.offsetHeight - textarea.clientHeight;
+    textarea.style.height = `${textarea.scrollHeight + border}px`;
+}
+
+function updateChecklistCounters(form, row) {
+    row.querySelectorAll('textarea').forEach(textarea => {
+        updateChecklistCounter(form, textarea);
+        autosizeChecklistText(textarea);
+    });
+}
+
+/** The buttons need JavaScript: hidden in the HTML */
+function showChecklistFormatButtons(row) {
+    row.querySelectorAll('.submission-checklist-format').forEach(group => {
+        group.hidden = false;
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -525,12 +809,15 @@ function createChecklistPreviewBox() {
 function createChecklistPreviewText(form, row, position, interactive) {
     const text = document.createElement('span');
     text.className = 'submission-checklist-preview-text';
-    text.textContent =
-        checklistPreviewText(form, row) ||
-        (form.dataset.emptyLabel || '').replace(
+    const markdown = checklistPreviewText(form, row);
+    if (markdown) {
+        appendChecklistMarkdown(text, parseChecklistMarkdown(markdown));
+    } else {
+        text.textContent = (form.dataset.emptyLabel || '').replace(
             '__POSITION__',
             String(position)
         );
+    }
     if (!interactive) {
         return text;
     }
@@ -547,8 +834,8 @@ function createChecklistPreviewText(form, row, position, interactive) {
 }
 
 /**
- * One statement of the preview. Text set with textContent: what the manager typed is never
- * parsed as HTML.
+ * One statement of the preview. Text built as DOM nodes (appendChecklistMarkdown()): what the
+ * manager typed is never parsed as HTML.
  */
 function createChecklistPreviewItem(form, row, index, total, interactive) {
     const position = index + 1;
@@ -834,7 +1121,19 @@ function bindChecklistPreview(form) {
  */
 function bindChecklistUnsavedState(form) {
     const clear = () => delete form.dataset.unsaved;
-    form.addEventListener('input', () => markChecklistUnsaved(form));
+    form.addEventListener('input', event => {
+        if (event.target instanceof HTMLTextAreaElement) {
+            updateChecklistCounter(form, event.target);
+            autosizeChecklistText(event.target);
+        }
+        markChecklistUnsaved(form);
+    });
+    // A block opened after the page load: its text gets its height when it gets the focus
+    form.addEventListener('focusin', event => {
+        if (event.target instanceof HTMLTextAreaElement) {
+            autosizeChecklistText(event.target);
+        }
+    });
     form.addEventListener('submit', clear);
     form.querySelector('.js-submission-checklist-cancel')?.addEventListener(
         'click',
@@ -864,8 +1163,18 @@ function initChecklistEditor(root = document) {
             if (removeButton) {
                 onChecklistRemoveClick(form, removeButton);
             }
+            const formatButton = event.target.closest(
+                '.js-submission-checklist-format'
+            );
+            if (formatButton) {
+                applyChecklistFormat(formatButton);
+            }
         });
 
+        getChecklistRows(form).forEach(row => {
+            showChecklistFormatButtons(row);
+            updateChecklistCounters(form, row);
+        });
         initChecklistRowFolding(form);
 
         bindChecklistUnsavedState(form);
@@ -888,7 +1197,9 @@ function initChecklistEditor(root = document) {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         addChecklistRow,
+        applyChecklistFormat,
         canAddChecklistRow,
+        checklistMarkdownText,
         askChecklistConfirmation,
         askChecklistRowRemoval,
         hasUnsavedChecklist,
@@ -896,6 +1207,7 @@ if (typeof module !== 'undefined' && module.exports) {
         moveChecklistRowTo,
         nextChecklistIndex,
         onChecklistBeforeUnload,
+        parseChecklistMarkdown,
         removeChecklistRow,
     };
 } else {

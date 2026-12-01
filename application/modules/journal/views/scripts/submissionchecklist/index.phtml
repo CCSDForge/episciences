@@ -13,6 +13,8 @@
  * @var array{save: array{name: string, value: string}} $this->tokens form token of the editor
  */
 
+// Statements are a Markdown subset (bold, italic, http(s) links): rendered as filtered HTML
+$labelRenderer = new \Episciences\Submit\Checklist\ChecklistLabelRenderer();
 $url = fn(string $action): string => $this->url(['controller' => 'submissionchecklist', 'action' => $action], null, true);
 $this->jQuery()->addJavascriptFile('/js/submissionchecklist/editor.js');
 $editor = $this->partial('submissionchecklist/editor.phtml', [
@@ -56,7 +58,7 @@ $editor = $this->partial('submissionchecklist/editor.phtml', [
             <li>
                 <!-- Drawn box, like the authors' checkbox: not an input (nothing to tick here) -->
                 <span class="submission-checklist-preview-box" aria-hidden="true"></span>
-                <span class="submission-checklist-preview-text"><?php echo $this->escape($item->getLabel($this->locale)); ?></span>
+                <span class="submission-checklist-preview-text"><?php echo $labelRenderer->toHtml($item->getLabel($this->locale)); ?></span>
             </li>
         <?php endforeach; ?>
     </ul>

@@ -35,6 +35,7 @@ final class ChecklistFormBuilder
     public function __construct(
         private readonly ChecklistProvider $provider,
         private readonly ?DefaultChecklist $defaultChecklist = null,
+        private readonly ChecklistLabelRenderer $labelRenderer = new ChecklistLabelRenderer(),
     ) {
     }
 
@@ -64,8 +65,9 @@ final class ChecklistFormBuilder
             /** @var string $key checked by ChecklistProvider */
             $key = $item->key;
             // Ccsd_Form_Decorator_Label renders the label without escaping it (escape = false, not
-            // configurable): journal texts are escaped here. Default labels come from the translation files.
-            $label = htmlspecialchars($item->getLabel($locale), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            // configurable): journal texts (Markdown subset) are escaped and filtered by the renderer,
+            // only bold, italic and http(s) links are HTML. Default labels come from the translation files.
+            $label = $this->labelRenderer->toHtml($item->getLabel($locale));
             $element = $this->createCheckbox($form, self::ELEMENT_PREFIX . $key, $label);
             // Journal texts are not translation keys: never pass them to the translator
             $element->setDisableTranslator(true);

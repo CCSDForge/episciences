@@ -272,3 +272,81 @@
 .submission-checklist-add {
   margin-bottom: 24px;
 }
+
+// Label of a text on the left, its formatting buttons on the right, on one line
+.submission-checklist-text-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 4px;
+
+  > label {
+    margin-bottom: 0;
+  }
+}
+
+// Formatting buttons of a text (shown by editor.js): bold, italic, link
+.submission-checklist-format {
+  display: flex;
+  gap: 4px;
+
+  // "display: flex" wins over the [hidden] rule of the browser: hidden without JS
+  &[hidden] {
+    display: none;
+  }
+
+  .btn {
+    min-width: 28px;
+  }
+}
+
+// A link of a statement in the editable preview: underlined, not clickable (the statement is a
+// button opening its block); real links in the saved list and on the authors' form
+.submission-checklist-preview .submission-checklist-link {
+  text-decoration: underline;
+}
+
+// Links of the statements (Markdown, ChecklistLabelRenderer): underlined, not shown by their color
+// only (WCAG 1.4.1). Settings page (saved list) and authors' form (labels of the checkboxes,
+// IDs disclaimers-disclaimer_c_xxxxxx)
+.submission-checklist-preview-text a,
+label[for^='disclaimers-disclaimer_'] a {
+  text-decoration: underline;
+
+  &:hover,
+  &:focus {
+    text-decoration-thickness: 2px;
+  }
+}
+
+// Character counter under each text (editor.js): "452 / 500 characters", marks included
+.submission-checklist-counter {
+  margin-top: 4px;
+  color: $dark-grey;
+  font-size: 13px;
+  text-align: right;
+
+  // Close to the limit: 5.4:1 on white; text, not color only, tells the count (WCAG 1.4.1)
+  &.is-near-limit {
+    color: #b54708;
+    font-weight: 600;
+  }
+
+  // Over the limit (text saved before, or refused by the server): 6.3:1 on white
+  &.is-over-limit {
+    color: #a94442;
+    font-weight: 600;
+  }
+}
+
+// Texts of the editor grow with their content (CSS "field-sizing", else editor.js
+// autosizeChecklistText()), up to half the window, then they scroll; still resizable by hand
+.submission-checklist-row textarea.form-control {
+  min-height: 4.5em;
+  max-height: 50vh;
+  overflow-y: auto;
+  resize: vertical;
+  field-sizing: content;
+}

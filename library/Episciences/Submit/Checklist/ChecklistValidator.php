@@ -22,7 +22,7 @@ use JsonException;
 final class ChecklistValidator
 {
     public const MAX_ITEMS = 10;
-    public const MAX_LABEL_LENGTH = 500;      // characters (mb_strlen)
+    public const MAX_LABEL_LENGTH = 2000;     // characters (mb_strlen), formatting marks included, line breaks not counted
     public const MAX_JSON_BYTES = 60000;      // REVIEW_SETTING.VALUE is a TEXT column (65 535 bytes)
     public const KEY_PATTERN = '/^c_[0-9a-f]{6}$/';
     public const LOCALES = ['en', 'fr'];
@@ -45,6 +45,12 @@ final class ChecklistValidator
         'en' => 'The English text is too long',
         'fr' => 'The French text is too long',
     ];
+    public const ERROR_LABEL_INVALID_LINK = [
+        'en' => 'English text: each link needs a full address starting with http:// or https://',
+        'fr' => 'French text: each link needs a full address starting with http:// or https://',
+    ];
+
+    private ?ChecklistLabelRenderer $labelRenderer = null;
 
     /**
      * @param int $maxJsonBytes lowered in tests only
@@ -183,8 +189,9 @@ final class ChecklistValidator
     }
 
     /**
-     * Plain text, stored as typed: spaces trimmed, not empty, valid UTF-8, at most MAX_LABEL_LENGTH
-     * characters.
+     * Text stored as typed (Markdown subset, see ChecklistLabelRenderer): spaces trimmed, not empty,
+     * valid UTF-8, at most MAX_LABEL_LENGTH characters (marks included, line breaks not counted, see
+     * textLength()), links to http(s) URLs only.
      * No strip_tags(): it would cut "less than <30 pages" after "than" (a "<" followed by a non-space
      * starts a tag for it). Every output escapes the text, so "<b>" is shown as typed, never as HTML.
      *
@@ -206,12 +213,32 @@ final class ChecklistValidator
             return null;
         }
 
-        if (mb_strlen($label) > self::MAX_LABEL_LENGTH) {
+        if (self::textLength($label) > self::MAX_LABEL_LENGTH) {
             $errors[] = self::error(self::ERROR_LABEL_TOO_LONG[$locale], $position);
             return null;
         }
 
+        // A "javascript:" or relative link would only be shown as text: tell the manager
+        if ($this->labelRenderer()->invalidLinks($label) !== []) {
+            $errors[] = self::error(self::ERROR_LABEL_INVALID_LINK[$locale], $position);
+            return null;
+        }
+
         return $label;
+    }
+
+    /**
+     * Length checked against MAX_LABEL_LENGTH: characters, line breaks not counted (same count as
+     * the counter of the editor, editor.js checklistTextLength()).
+     */
+    public static function textLength(string $label): int
+    {
+        return mb_strlen(str_replace(["\r\n", "\r", "\n"], '', $label));
+    }
+
+    private function labelRenderer(): ChecklistLabelRenderer
+    {
+        return $this->labelRenderer ??= new ChecklistLabelRenderer();
     }
 
     /**

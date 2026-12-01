@@ -31,6 +31,8 @@ if ($rows === []) {
     $rows = [['key' => null, 'labels' => ['en' => '', 'fr' => '']]];
 }
 $locales = ['en' => 'English text', 'fr' => 'French text'];
+// Buttons above each text: Markdown marks around the selection (editor.js); icon-only, named by aria-label
+$formats = ['bold' => ['Bold', 'fa-bold'], 'italic' => ['Italic', 'fa-italic'], 'link' => ['Insert a link', 'fa-link']];
 
 /**
  * One block. $index (name of the fields) and $position (label, ids) are strings so that the
@@ -39,9 +41,13 @@ $locales = ['en' => 'English text', 'fr' => 'French text'];
  * @param array<string, mixed> $row
  * @param list<string> $errors
  */
-$renderRow = function (string $index, string $position, array $row, array $errors) use ($locales): string {
+$renderRow = function (string $index, string $position, array $row, array $errors) use ($locales, $formats): string {
     $rowId = 'submission-checklist-' . $position;
-    $describedBy = $errors !== [] ? ' aria-describedby="' . $this->escape($rowId . '-errors') . '" aria-invalid="true"' : '';
+    // Every text is described by the formatting help and its character counter; with errors, by
+    // its errors too
+    $describedBy = fn(string $locale): string => ' aria-describedby="submission-checklist-format-help '
+        . $this->escape($rowId . '-' . $locale . '-counter')
+        . ($errors !== [] ? ' ' . $this->escape($rowId . '-errors') . '" aria-invalid="true"' : '"');
     $key = is_string($row['key'] ?? null) ? $row['key'] : '';
 
     ob_start(); ?>
@@ -77,11 +83,31 @@ $renderRow = function (string $index, string $position, array $row, array $error
             <?php foreach ($locales as $locale => $label): ?>
                 <?php $text = is_string($row['labels'][$locale] ?? null) ? $row['labels'][$locale] : ''; ?>
                 <div class="form-group">
-                    <label for="<?php echo $this->escape($rowId . '-' . $locale); ?>"><?php echo $this->escape($this->translate($label)); ?></label>
+                    <!-- Label on the left, formatting buttons on the right, on one line -->
+                    <div class="submission-checklist-text-head">
+                        <label for="<?php echo $this->escape($rowId . '-' . $locale); ?>"><?php echo $this->escape($this->translate($label)); ?></label>
+                        <!-- Shown by editor.js; without JavaScript the marks can be typed (see the formatting help) -->
+                        <div class="submission-checklist-format" role="group" hidden
+                             aria-label="<?php echo $this->escape($this->translate('Text formatting')); ?>">
+                            <?php foreach ($formats as $format => [$formatLabel, $icon]): ?>
+                                <button type="button" class="btn btn-default btn-xs js-submission-checklist-format"
+                                        data-format="<?php echo $this->escape($format); ?>"
+                                        aria-controls="<?php echo $this->escape($rowId . '-' . $locale); ?>"
+                                        aria-label="<?php echo $this->escape($this->translate($formatLabel)); ?>"
+                                        title="<?php echo $this->escape($this->translate($formatLabel)); ?>">
+                                    <i class="fa-solid <?php echo $this->escape($icon); ?>" aria-hidden="true"></i>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
                     <textarea class="form-control" rows="2"
                               id="<?php echo $this->escape($rowId . '-' . $locale); ?>"
                               name="items[<?php echo $this->escape($index); ?>][<?php echo $locale; ?>]"
-                              maxlength="<?php echo (int)$this->maxLength; ?>"<?php echo $describedBy; ?>><?php echo $this->escape($text); ?></textarea>
+                              data-max-length="<?php echo (int)$this->maxLength; ?>"<?php echo $describedBy($locale); ?>><?php echo $this->escape($text); ?></textarea>
+                    <!-- Filled by editor.js ("452 / 2000 characters", line breaks not counted); empty
+                         without JavaScript. No maxlength on the textarea: browsers count line breaks
+                         in it; the server checks the length (ChecklistValidator::textLength()) -->
+                    <div class="submission-checklist-counter" id="<?php echo $this->escape($rowId . '-' . $locale . '-counter'); ?>"></div>
                 </div>
             <?php endforeach; ?>
 
@@ -108,6 +134,8 @@ $renderRow = function (string $index, string $position, array $row, array $error
       data-edit-label="<?php echo $this->escape(sprintf($this->translate('Edit statement %s:'), '__POSITION__')); ?>"
       data-locale="<?php echo $this->escape($this->locale); ?>"
       data-preview="<?php echo $this->escape($this->previewId); ?>"
+      data-format-too-long="<?php echo $this->escape(sprintf($this->translate('Not enough room left for the formatting: a text has %d characters at most, formatting marks included.'), $this->maxLength)); ?>"
+      data-counter="<?php echo $this->escape(sprintf($this->translate('%1$s / %2$s characters'), '__COUNT__', '__MAX__')); ?>"
       data-moved-message="<?php echo $this->escape(sprintf($this->translate('Statement moved to position %1$s of %2$s'), '__POSITION__', '__TOTAL__')); ?>"
       data-remove-confirm="<?php echo $this->escape(sprintf($this->translate('Delete statement %s? Its texts will be lost. The checklist only changes when you click "Save the checklist".'), '__POSITION__')); ?>"
       data-confirm-dialog="submission-checklist-confirm"<?php
@@ -130,10 +158,13 @@ $renderRow = function (string $index, string $position, array $row, array $error
 
     <p class="help-block">
         <?php echo $this->escape(sprintf(
-            $this->translate('Up to %1$d statements, %2$d characters per text.'),
+            $this->translate('Up to %1$d statements, %2$d characters per text (line breaks not counted).'),
             $this->maxItems,
             $this->maxLength
         )); ?>
+    </p>
+    <p class="help-block" id="submission-checklist-format-help">
+        <?php echo $this->escape($this->translate('To format a text, select it, then click B (bold), I (italic) or the link button. The marks added, such as **bold**, *italic* or [text](https://…), become formatting for authors: see the preview above.')); ?>
     </p>
     <p class="help-block" id="submission-checklist-default-help">
         <?php echo $this->escape($this->translate('To go back to the default checklist, delete every statement, then save. Your journal will then follow the default checklist, including its future corrections. This also happens if you save a list identical to the default checklist.')); ?>
