@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\AppRegistry;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Reviewer\InvitedAccountState;
@@ -192,20 +193,22 @@ class ReviewerController extends PaperDefaultController
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $found = $this->findInvitationOfJournal($request->getParam('id'));
-        $file = null;
 
-        if ($found !== null) {
-            [$invitation, $assignment] = $found;
-            $tmpUser = !Episciences_Auth::isLogged() && $assignment->isTmp_user()
-                ? (Episciences_TmpUsersManager::findById($assignment->getUid()) ?: null)
-                : null;
-            $file = $this->findInvitationCoverLetter($request, $invitation, $assignment, $tmpUser);
+        try {
+            $file = $this->findRequestedInvitationFile($request);
+        } catch (Exception $e) {
+            // Refused, but not to be mistaken for a missing file
+            $invitationId = $request->getParam('id');
+            AppRegistry::getMonoLogger()?->warning('Invitation file access check failed', [
+                'invitationId' => is_scalar($invitationId) ? (string)$invitationId : null,
+                'exception' => $e->getMessage(),
+            ]);
+            $file = null;
         }
 
         $filePath = $file === null
             ? null
-            : $this->resolveSafePath(Episciences_PapersManager::buildDocumentPath($file['docId']), DocumentFilePolicy::FOLDER_COMMENTS . '/' . $file['name']);
+            : $this->resolveSafePath($this->documentPath($file['docId']), DocumentFilePolicy::FOLDER_COMMENTS . '/' . $file['name']);
 
         if ($filePath === null || !is_readable($filePath)) {
             $this->getResponse()->setHttpResponseCode(404);
@@ -213,6 +216,28 @@ class ReviewerController extends PaperDefaultController
         }
 
         $this->openFile($filePath);
+    }
+
+    /**
+     * The cover letter file asked for by the request (invitation id, comment id, link token), null when it may not
+     * have it
+     *
+     * @return array{docId: int, name: string}|null
+     */
+    private function findRequestedInvitationFile(Zend_Controller_Request_Http $request): ?array
+    {
+        $found = $this->findInvitationOfJournal($request->getParam('id'));
+
+        if ($found === null) {
+            return null;
+        }
+
+        [$invitation, $assignment] = $found;
+        $tmpUser = !Episciences_Auth::isLogged() && $assignment->isTmp_user()
+            ? $this->findTmpUser((int)$assignment->getUid())
+            : null;
+
+        return $this->findInvitationCoverLetter($request, $invitation, $assignment, $tmpUser);
     }
 
     /**
@@ -318,6 +343,16 @@ class ReviewerController extends PaperDefaultController
         return Episciences_PapersManager::get($docId, false) ?: null;
     }
 
+    protected function findTmpUser(int $uid): ?Episciences_User_Tmp
+    {
+        return Episciences_TmpUsersManager::findById($uid) ?: null;
+    }
+
+    protected function documentPath(int $docId): string
+    {
+        return Episciences_PapersManager::buildDocumentPath($docId);
+    }
+
     /**
      * @return array<string, mixed>|null
      */
@@ -336,7 +371,7 @@ class ReviewerController extends PaperDefaultController
      *
      * @return array{Episciences_User_Invitation, Episciences_User_Assignment}|null
      */
-    private function findInvitationOfJournal(mixed $invitationId): ?array
+    protected function findInvitationOfJournal(mixed $invitationId): ?array
     {
         if (!$invitationId || !is_numeric($invitationId)) {
             return null;

@@ -12,7 +12,6 @@ require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.p
 
 class FileController extends DefaultController
 {
-    /** Content types the browser may display instead of downloading */
     /** Upload directories (see buildStorageFolder()): mail attachments, temporary versions, copy-editing answers */
     public const PATH_ATTACHMENTS = '';
     public const PATH_TMP_ATTACHMENTS = 'tmp_attachments';

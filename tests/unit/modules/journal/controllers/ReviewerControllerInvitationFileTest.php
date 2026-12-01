@@ -8,32 +8,36 @@ use Episciences\Reviewer\InvitationToken;
 use Episciences\Security\AccessLog;
 use Episciences_CommentsManager;
 use Episciences_Paper;
-use Episciences_User;
 use Episciences_User_Assignment;
 use Episciences_User_Invitation;
 use Episciences_User_Tmp;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
-use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
-use Zend_Auth;
-use Zend_Auth_Storage_NonPersistent;
+use RuntimeException;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
+use unit\modules\ControllerTestCase;
+use unit\modules\support\DispatchResult;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
-use Zend_View;
-use unit\library\Episciences\Security\SecurityLogCaptureTrait;
+use Zend_Registry;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
 /**
- * Cover letter file of the reviewer invitation page: the invitee has not answered yet, so the invitation link,
- * not the reviewer rights, gives access to it - including to a reviewer without an account.
- * findInvitationCoverLetter() is run for real with mocked invitation, assignment, paper and comment.
+ * Cover letter file of the reviewer invitation page (ReviewerController::invitationfileAction()): the invitee has
+ * not answered yet, so the invitation link, not the reviewer rights, gives access to it - including to a reviewer
+ * without an account. Any refusal answers 404.
+ *
+ * The action runs for real; the lookups of the invitation, the temporary reviewer, the paper and the comment are
+ * stubbed, the documents live in a real directory, and the final file delivery (openFile) is replaced by a recorder.
  */
-final class ReviewerControllerInvitationFileTest extends TestCase
+final class ReviewerControllerInvitationFileTest extends ControllerTestCase
 {
     use SecurityLogCaptureTrait;
 
-    private const SECRET = 'invitation-file-test-secret';
+    public const SECRET = 'invitation-file-test-secret';
     private const ROW_SECRET = '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0';
     private const INVITATION_ID = 7;
     private const INVITED_UID = 200;
@@ -43,54 +47,89 @@ final class ReviewerControllerInvitationFileTest extends TestCase
     private const FILE = 'Response_and_highlighted_changes_.pdf';
     private const TMP_EMAIL = 'invited@example.org';
 
-    private mixed $previousAuthStorage = null;
-    /** @var \ReviewerController&object{paper: Episciences_Paper|null, comment: array<string, mixed>|null} */
-    private ?\ReviewerController $controller = null;
+    /** @var class-string<\ReviewerController> */
+    private string $controllerClass = \ReviewerController::class;
+
+    private string $documentsDir = '';
 
     protected function setUp(): void
     {
-        require_once APPLICATION_PATH . '/modules/journal/controllers/ReviewerController.php';
+        self::loadController('journal', 'ReviewerController');
 
-        $this->previousAuthStorage = Zend_Auth::getInstance()->getStorage();
-        Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
+        $this->documentsDir = sys_get_temp_dir() . '/invitation-file-test-' . bin2hex(random_bytes(4)) . '/';
+        mkdir($this->documentsDir . self::DOCID . '/comments', 0777, true);
+        file_put_contents($this->documentsDir . self::DOCID . '/comments/' . self::FILE, '%PDF-1.4');
 
-        $this->controller = new class (
-            new Zend_Controller_Request_HttpTestCase(),
-            new Zend_Controller_Response_HttpTestCase()
-        ) extends \ReviewerController {
-            public ?Episciences_Paper $paper = null;
-
+        $this->controllerClass = get_class(new class (new Zend_Controller_Request_HttpTestCase(), new Zend_Controller_Response_HttpTestCase()) extends \ReviewerController {
+            /** @var array{Episciences_User_Invitation, Episciences_User_Assignment}|null */
+            public static ?array $found = null;
+            public static ?Episciences_User_Tmp $tmpUser = null;
+            public static ?Episciences_Paper $paper = null;
             /** @var array<string, mixed>|null */
-            public ?array $comment = null;
+            public static ?array $comment = null;
+            public static string $documentsDir = '';
+            public static ?RuntimeException $failure = null;
+            /** @var list<array{string, bool}> */
+            public static array $served = [];
 
             protected function getInvitationToken(): InvitationToken
             {
-                return new InvitationToken('invitation-file-test-secret');
+                return new InvitationToken(ReviewerControllerInvitationFileTest::SECRET);
+            }
+
+            protected function findInvitationOfJournal(mixed $invitationId): ?array
+            {
+                if (self::$failure !== null) {
+                    throw self::$failure;
+                }
+
+                return self::$found !== null && (string)$invitationId === (string)self::$found[0]->getId() ? self::$found : null;
+            }
+
+            protected function findTmpUser(int $uid): ?Episciences_User_Tmp
+            {
+                return self::$tmpUser;
             }
 
             protected function findInvitedPaper(int $docId): ?Episciences_Paper
             {
-                return $this->paper;
+                return self::$paper;
             }
 
             protected function findComment(int $pcid): ?array
             {
-                return $this->comment !== null && (int)$this->comment['PCID'] === $pcid ? $this->comment : null;
+                return self::$comment !== null && (int)self::$comment['PCID'] === $pcid ? self::$comment : null;
             }
-        };
-        $this->controller->view = new Zend_View();
-        $this->controller->paper = $this->paper();
-        $this->controller->comment = self::comment();
+
+            protected function documentPath(int $docId): string
+            {
+                return self::$documentsDir . $docId;
+            }
+
+            protected function openFile(string $file, bool $forceDownload = false): void
+            {
+                self::$served[] = [$file, $forceDownload];
+            }
+        });
+
+        $class = $this->controllerClass;
+        $class::$found = null;
+        $class::$tmpUser = null;
+        $class::$paper = $this->paper();
+        $class::$comment = self::comment();
+        $class::$documentsDir = $this->documentsDir;
+        $class::$failure = null;
+        $class::$served = [];
     }
 
     protected function tearDown(): void
     {
-        Zend_Auth::getInstance()->setStorage($this->previousAuthStorage);
-    }
-
-    private function logIn(int $uid): void
-    {
-        Zend_Auth::getInstance()->getStorage()->write(new Episciences_User(['UID' => $uid, 'EMAIL' => 'logged@example.org']));
+        foreach (glob($this->documentsDir . self::DOCID . '/comments/*') ?: [] as $file) {
+            unlink($file);
+        }
+        rmdir($this->documentsDir . self::DOCID . '/comments');
+        rmdir($this->documentsDir . self::DOCID);
+        rmdir($this->documentsDir);
     }
 
     private static function linkToken(): string
@@ -154,26 +193,44 @@ final class ReviewerControllerInvitationFileTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $params
-     * @return array{docId: int, name: string}|null
+     * Requests the cover letter file of the invitation
+     *
+     * @param array<string, string> $params link parameters (token, tmp), besides the invitation and comment ids
      */
-    private function coverLetter(
+    private function requestFile(
         Episciences_User_Invitation $invitation,
         Episciences_User_Assignment $assignment,
-        array                       $params,
+        array                       $params = [],
         ?Episciences_User_Tmp       $tmpUser = null
-    ): ?array
+    ): DispatchResult
     {
-        $request = new Zend_Controller_Request_HttpTestCase();
-        $request->setParams($params + ['pcid' => (string)self::PCID]);
+        $class = $this->controllerClass;
+        $class::$found = [$invitation, $assignment];
+        $class::$tmpUser = $tmpUser;
+        $class::$served = [];
 
-        $method = new ReflectionMethod(\ReviewerController::class, 'findInvitationCoverLetter');
-        $method->setAccessible(true);
-
-        return $method->invoke($this->controller, $request, $invitation, $assignment, $tmpUser);
+        return $this->dispatch(
+            $this->controllerClass,
+            'invitationfile',
+            $this->getRequest([], $params + ['id' => (string)self::INVITATION_ID, 'pcid' => (string)self::PCID])
+        );
     }
 
-    private const EXPECTED = ['docId' => self::DOCID, 'name' => self::FILE];
+    private function assertServed(DispatchResult $result): void
+    {
+        $class = $this->controllerClass;
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame([[realpath($this->documentsDir . self::DOCID . '/comments/' . self::FILE), false]], $class::$served);
+    }
+
+    private function assertRefused(DispatchResult $result): void
+    {
+        $class = $this->controllerClass;
+
+        self::assertSame(404, $result->statusCode());
+        self::assertSame([], $class::$served);
+    }
 
     // -------------------------------------------------------------------------
     // who holds the invitation
@@ -181,38 +238,43 @@ final class ReviewerControllerInvitationFileTest extends TestCase
 
     public function testLoggedInviteeWhoHasNotAnsweredGetsTheCoverLetter(): void
     {
-        $this->logIn(self::INVITED_UID);
+        $this->logInAs([], self::INVITED_UID);
 
-        self::assertSame(self::EXPECTED, $this->coverLetter($this->invitation(), $this->assignment(), []));
+        $this->assertServed($this->requestFile($this->invitation(), $this->assignment()));
     }
 
     public function testVisitorWithTheInvitationLinkGetsTheCoverLetter(): void
     {
-        self::assertSame(self::EXPECTED, $this->coverLetter($this->invitation(), $this->assignment(), ['token' => self::linkToken()]));
+        $this->assertServed($this->requestFile($this->invitation(), $this->assignment(), ['token' => self::linkToken()]));
     }
 
     public function testReviewerWithoutAccountWithTheInvitationLinkGetsTheCoverLetter(): void
     {
-        $result = $this->coverLetter(
+        $result = $this->requestFile(
             $this->invitation(),
             $this->assignment(tmpUser: true),
             ['token' => self::linkToken()],
             $this->tmpUser()
         );
 
-        self::assertSame(self::EXPECTED, $result);
+        $this->assertServed($result);
+    }
+
+    public function testReviewerWithoutAccountUnknownIsRefused(): void
+    {
+        $this->assertRefused($this->requestFile($this->invitation(), $this->assignment(tmpUser: true), ['token' => self::linkToken()]));
     }
 
     public function testVisitorWithoutTheLinkTokenIsRefused(): void
     {
-        self::assertNull($this->coverLetter($this->invitation(), $this->assignment(), []));
+        $this->assertRefused($this->requestFile($this->invitation(), $this->assignment()));
     }
 
     public function testOtherAccountWithoutTheLinkTokenIsRefused(): void
     {
-        $this->logIn(self::OTHER_UID);
+        $this->logInAs([], self::OTHER_UID);
 
-        self::assertNull($this->coverLetter($this->invitation(), $this->assignment(), []));
+        $this->assertRefused($this->requestFile($this->invitation(), $this->assignment()));
     }
 
     public function testLegacyInvitationWithoutAccountKeepsTheEmailCheck(): void
@@ -220,8 +282,8 @@ final class ReviewerControllerInvitationFileTest extends TestCase
         $invitation = $this->invitation(rowSecret: null);
         $assignment = $this->assignment(tmpUser: true);
 
-        self::assertSame(self::EXPECTED, $this->coverLetter($invitation, $assignment, ['tmp' => md5(self::TMP_EMAIL)], $this->tmpUser()));
-        self::assertNull($this->coverLetter($invitation, $assignment, ['tmp' => md5('other@example.org')], $this->tmpUser()));
+        $this->assertServed($this->requestFile($invitation, $assignment, ['tmp' => md5(self::TMP_EMAIL)], $this->tmpUser()));
+        $this->assertRefused($this->requestFile($invitation, $assignment, ['tmp' => md5('other@example.org')], $this->tmpUser()));
     }
 
     /**
@@ -231,13 +293,27 @@ final class ReviewerControllerInvitationFileTest extends TestCase
     {
         $invitation = $this->invitation(rowSecret: null);
 
-        self::assertNull($this->coverLetter($invitation, $this->assignment(), []));
+        $this->assertRefused($this->requestFile($invitation, $this->assignment()));
 
-        $this->logIn(self::OTHER_UID);
-        self::assertNull($this->coverLetter($invitation, $this->assignment(), []));
+        $this->logInAs([], self::OTHER_UID);
+        $this->assertRefused($this->requestFile($invitation, $this->assignment()));
 
-        $this->logIn(self::INVITED_UID);
-        self::assertSame(self::EXPECTED, $this->coverLetter($invitation, $this->assignment(), []));
+        $this->logInAs([], self::INVITED_UID);
+        $this->assertServed($this->requestFile($invitation, $this->assignment()));
+    }
+
+    public function testUnknownInvitationIsRefused(): void
+    {
+        $class = $this->controllerClass;
+        $class::$found = null;
+
+        $result = $this->dispatch(
+            $this->controllerClass,
+            'invitationfile',
+            $this->getRequest([], ['id' => (string)self::INVITATION_ID, 'pcid' => (string)self::PCID, 'token' => self::linkToken()])
+        );
+
+        $this->assertRefused($result);
     }
 
     // -------------------------------------------------------------------------
@@ -246,23 +322,24 @@ final class ReviewerControllerInvitationFileTest extends TestCase
 
     public function testExpiredInvitationIsRefused(): void
     {
-        self::assertNull($this->coverLetter($this->invitation(expired: true), $this->assignment(), ['token' => self::linkToken()]));
+        $this->assertRefused($this->requestFile($this->invitation(expired: true), $this->assignment(), ['token' => self::linkToken()]));
     }
 
     public function testAnsweredInvitationIsRefused(): void
     {
-        self::assertNull($this->coverLetter($this->invitation(answered: true), $this->assignment(), ['token' => self::linkToken()]));
+        $this->assertRefused($this->requestFile($this->invitation(answered: true), $this->assignment(), ['token' => self::linkToken()]));
     }
 
     public function testPaperNoLongerToBeReviewedIsRefused(): void
     {
-        $this->controller->paper = $this->paper(accepted: true);
+        $class = $this->controllerClass;
+        $class::$paper = $this->paper(accepted: true);
 
-        self::assertNull($this->coverLetter($this->invitation(), $this->assignment(), ['token' => self::linkToken()]));
+        $this->assertRefused($this->requestFile($this->invitation(), $this->assignment(), ['token' => self::linkToken()]));
     }
 
     // -------------------------------------------------------------------------
-    // the requested comment
+    // the requested comment and its file
     // -------------------------------------------------------------------------
 
     /**
@@ -282,15 +359,40 @@ final class ReviewerControllerInvitationFileTest extends TestCase
     }
 
     /**
-     * @dataProvider refusedCommentProvider
      * @param array<string, mixed>|null $comment
      * @param array<string, string> $params
      */
+    #[DataProvider('refusedCommentProvider')]
     public function testOnlyTheCoverLetterOfTheInvitedVersionIsServed(?array $comment, array $params): void
     {
-        $this->controller->comment = $comment;
+        $class = $this->controllerClass;
+        $class::$comment = $comment;
 
-        self::assertNull($this->coverLetter($this->invitation(), $this->assignment(), $params + ['token' => self::linkToken()]));
+        $this->assertRefused($this->requestFile($this->invitation(), $this->assignment(), $params + ['token' => self::linkToken()]));
         self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'invitation_file']], $this->loggedEvents());
+    }
+
+    public function testCoverLetterMissingOnDiskIsRefused(): void
+    {
+        unlink($this->documentsDir . self::DOCID . '/comments/' . self::FILE);
+
+        $this->assertRefused($this->requestFile($this->invitation(), $this->assignment(), ['token' => self::linkToken()]));
+    }
+
+    public function testFailedLookupIsRefusedAndLogged(): void
+    {
+        $logHandler = new TestHandler();
+        Zend_Registry::set('appLogger', new Logger('test', [$logHandler]));
+        $class = $this->controllerClass;
+        $class::$failure = new RuntimeException('database unavailable');
+
+        $result = $this->dispatch(
+            $this->controllerClass,
+            'invitationfile',
+            $this->getRequest([], ['id' => (string)self::INVITATION_ID, 'pcid' => (string)self::PCID, 'token' => self::linkToken()])
+        );
+
+        $this->assertRefused($result);
+        self::assertTrue($logHandler->hasWarningThatContains('Invitation file access check failed'));
     }
 }
