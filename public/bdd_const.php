@@ -41,6 +41,9 @@ if (file_exists($path)) {
 // Define default values for ALTCHA if not provided in pwd.json
 defined('CAPTCHA_BRAND') || define('CAPTCHA_BRAND', '');
 defined('ALTCHA_HMAC_SECRET') || define('ALTCHA_HMAC_SECRET', '');
+defined('ALTCHA_COST') || define('ALTCHA_COST', 2);
+defined('ALTCHA_MEMORY_COST') || define('ALTCHA_MEMORY_COST', 16384);
+defined('ALTCHA_COUNTER') || define('ALTCHA_COUNTER', null);
 
 // Reviewer invitation link token secret: left empty, token generation and checks fail closed
 defined('REVIEWER_INVITATION_HMAC_SECRET') || define('REVIEWER_INVITATION_HMAC_SECRET', '');
