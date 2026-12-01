@@ -1880,10 +1880,14 @@ class UserDefaultController extends Episciences_Controller_Action
         }
 
         try {
-            if (
-                !$this->isSentToCurrentAddress($accountToken)
-                || !self::isAccountStatusAllowedForPasswordToken($accountToken, $this->getUserMapper()->findValidStatus($accountToken->uid))
-            ) {
+            if (!$this->isSentToCurrentAddress($accountToken)) {
+                return false;
+            }
+
+            // read before the password is written: activatesAccount() needs the status the link was used on
+            $accountStatus = $this->getUserMapper()->findValidStatus($accountToken->uid);
+
+            if ($accountStatus === null || !self::isAccountStatusAllowedForPasswordToken($accountToken, $accountStatus)) {
                 return false;
             }
 
@@ -1906,7 +1910,7 @@ class UserDefaultController extends Episciences_Controller_Action
         }
 
         // On an account already active, the setup link changes its password: the owner is told, as with a reset link
-        $changesPassword = !$this->activatesAccount($accountToken);
+        $changesPassword = !$this->activatesAccount($accountToken, $accountStatus);
 
         // A setup link proves the address: the password chosen with it also activates an account not activated yet
         // (e.g. from a review invitation, whoever created the account). The password is written first, so that a
