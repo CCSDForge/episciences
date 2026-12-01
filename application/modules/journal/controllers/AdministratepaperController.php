@@ -3308,9 +3308,16 @@ class AdministratepaperController extends PaperDefaultController
         $existingQueue = Episciences_Paper_DoiQueueManager::findByPaperId($paperId);
         if ($existingQueue->getId_doi_queue() > 0) {
             $doiQueueEntry->setId_doi_queue($existingQueue->getId_doi_queue());
-            Episciences_Paper_DoiQueueManager::update($doiQueueEntry);
+            $queueSaved = Episciences_Paper_DoiQueueManager::update($doiQueueEntry) > 0
+                // 0 rows affected also means "already assigned": read the status again to tell.
+                || Episciences_Paper_DoiQueueManager::findByPaperId($paperId)->getDoi_status() === Episciences_Paper_DoiQueue::STATUS_ASSIGNED;
         } else {
-            Episciences_Paper_DoiQueueManager::add($doiQueueEntry);
+            $queueSaved = Episciences_Paper_DoiQueueManager::add($doiQueueEntry) > 0;
+        }
+
+        if (!$queueSaved) {
+            echo json_encode(['success' => false, 'doi' => $doi, 'error' => $this->view->translate("Le statut du DOI n'a pas pu être enregistré")]);
+            return;
         }
 
         Episciences_Paper_Logger::log($paperId, $docId, Episciences_Paper_Logger::CODE_DOI_UPDATED, Episciences_Auth::getUid(), json_encode(['DOI' => $doi]), null, RVID);

@@ -21,8 +21,33 @@ use Zend_Exception;
  */
 final class DbDoiDepositRepository implements DoiDepositRepository
 {
+    private const string LOCK_PREFIX = 'episciences_doi_deposit_';
+
     public function __construct(private readonly ?Zend_Db_Adapter_Abstract $db = null)
     {
+    }
+
+    /**
+     * MySQL named lock (GET_LOCK), held by the database session: it is released by
+     * releaseDepositLock(), or by MySQL when the process ends or its connection drops.
+     */
+    public function acquireDepositLock(int $paperId): bool
+    {
+        try {
+            return (int) $this->db()->fetchOne('SELECT GET_LOCK(?, 0)', [self::LOCK_PREFIX . $paperId]) === 1;
+        } catch (Zend_Exception $e) {
+            AppRegistry::getMonoLogger()?->error(sprintf('Paper #%d: deposit lock not taken: %s', $paperId, $e->getMessage()));
+            return false;
+        }
+    }
+
+    public function releaseDepositLock(int $paperId): void
+    {
+        try {
+            $this->db()->fetchOne('SELECT RELEASE_LOCK(?)', [self::LOCK_PREFIX . $paperId]);
+        } catch (Zend_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning(sprintf('Paper #%d: deposit lock not released: %s', $paperId, $e->getMessage()));
+        }
     }
 
     public function findDoiQueue(int $paperId): ?Episciences_Paper_DoiQueue

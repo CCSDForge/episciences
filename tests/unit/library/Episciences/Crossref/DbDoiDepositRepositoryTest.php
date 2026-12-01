@@ -109,6 +109,28 @@ final class DbDoiDepositRepositoryTest extends TestCase
         ));
     }
 
+    public function testTheDepositLockExcludesAnotherSession(): void
+    {
+        self::assertNotNull($this->db);
+        $adapterClass = $this->db::class;
+        /** @var Zend_Db_Adapter_Abstract $other second database session */
+        $other = new $adapterClass($this->db->getConfig());
+        $mine = new DbDoiDepositRepository($this->db);
+        $theirs = new DbDoiDepositRepository($other);
+
+        try {
+            self::assertTrue($mine->acquireDepositLock(self::PAPER_ID));
+            self::assertFalse($theirs->acquireDepositLock(self::PAPER_ID), 'a second session must not get the lock');
+
+            $mine->releaseDepositLock(self::PAPER_ID);
+            self::assertTrue($theirs->acquireDepositLock(self::PAPER_ID), 'the lock is free once released');
+        } finally {
+            $theirs->releaseDepositLock(self::PAPER_ID);
+            $mine->releaseDepositLock(self::PAPER_ID);
+            $other->closeConnection();
+        }
+    }
+
     public function testFailsWithoutQueueEntry(): void
     {
         self::assertFalse((new DbDoiDepositRepository($this->db))->transitionStatus(

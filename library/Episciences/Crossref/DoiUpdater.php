@@ -22,6 +22,9 @@ use Throwable;
  * submit(), which reads the paper state again from the database and applies all
  * the DoiDepositGuard rules right before the POST: a rule that is not met means
  * no request is sent to Crossref and the DOI status is left unchanged.
+ *
+ * The paper is locked from the read to the recording of the new status, so that two
+ * processes (overlapping cron runs, an operator and the cron) never send it together.
  */
 final class DoiUpdater
 {
@@ -51,6 +54,25 @@ final class DoiUpdater
      * @param string $origin      who asked for the deposit, kept in the paper log (e.g. "cli")
      */
     public function submit(
+        Episciences_Review $journal,
+        int $paperId,
+        string $expectedDoi,
+        DoiDepositOperation $operation,
+        bool $dryRun,
+        string $origin
+    ): DoiSubmitResult {
+        if (!$this->repository->acquireDepositLock($paperId)) {
+            return $this->refuse($paperId, 'another process is sending a deposit for this paper');
+        }
+
+        try {
+            return $this->submitLocked($journal, $paperId, $expectedDoi, $operation, $dryRun, $origin);
+        } finally {
+            $this->repository->releaseDepositLock($paperId);
+        }
+    }
+
+    private function submitLocked(
         Episciences_Review $journal,
         int $paperId,
         string $expectedDoi,
@@ -141,25 +163,32 @@ final class DoiUpdater
             $answer
         ));
 
-        if (!$dryRun) {
-            $this->recordSubmission($publishedVersion, $doiQueue, $operation, $hash, $origin);
+        if (!$dryRun && !$this->recordSubmission($publishedVersion, $doiQueue, $operation, $hash, $origin)) {
+            return DoiSubmitResult::sentNotRecorded($answer, $hash);
         }
 
         return DoiSubmitResult::submitted($answer, $hash);
     }
 
+    /**
+     * Moves the DOI status and writes the deposit to the paper history.
+     *
+     * @return bool false when the status could not be saved: the deposit is at Crossref, but
+     *              the paper keeps its former status and must be reconciled by hand
+     */
     private function recordSubmission(
         Episciences_Paper $publishedVersion,
         Episciences_Paper_DoiQueue $doiQueue,
         DoiDepositOperation $operation,
         string $hash,
         string $origin
-    ): void {
+    ): bool {
         $paperId = $publishedVersion->getPaperid();
         $fromStatus = $doiQueue->getDoi_status();
         $toStatus = $operation->submittedQueueStatus();
 
-        if (!$this->repository->transitionStatus($paperId, $fromStatus, $toStatus)) {
+        $recorded = $this->repository->transitionStatus($paperId, $fromStatus, $toStatus);
+        if (!$recorded) {
             // The deposit is at Crossref but its status was not saved (database error, or status
             // changed by another process since it was read): it must be checked by hand.
             $this->logger->critical(sprintf(
@@ -181,5 +210,7 @@ final class DoiUpdater
         } catch (Throwable $e) {
             $this->logger->error(sprintf('Paper #%d: the deposit could not be written to the paper log: %s', $paperId, $e->getMessage()));
         }
+
+        return $recorded;
     }
 }

@@ -356,6 +356,7 @@ return array(
     'Désactivé' => 'Disabled',
     'Journal code' => 'Journal code',
     'Motif de DOI incorrect' => 'Wrong DOI pattern',
+    "Le statut du DOI n'a pas pu être enregistré" => 'The DOI status could not be saved',
     'Document non trouvé' => 'Document non found',
     'Échec de la mise à jour' => 'Update failed',
     'Numéro' => 'Number',

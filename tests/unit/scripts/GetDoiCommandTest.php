@@ -194,6 +194,60 @@ class GetDoiCommandTest extends TestCase
     // updateDois() — empty registered-DOI queue guard
     // -------------------------------------------------------------------------
 
+    public function testReportSubmission_SentButNotRecorded_ReturnsFailureAndAsksForReconciliation(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $io,
+            2,
+            ['notSent' => 0, 'notRecorded' => 1],
+            'Submission completed.',
+        ]);
+        $display = $output->fetch();
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertStringContainsString('1 of 2 paper(s) were sent to Crossref but their DOI status', $display);
+        $this->assertStringNotContainsString('were not sent to Crossref', $display);
+        $this->assertStringNotContainsString('Submission completed.', $display);
+    }
+
+    public function testReportSubmission_AllSent_ReturnsSuccess(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $io,
+            2,
+            ['notSent' => 0, 'notRecorded' => 0],
+            'Submission completed.',
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertStringContainsString('Submission completed.', $output->fetch());
+    }
+
+    public function testMarkPublic_StatusNotSaved_ReturnsFalseAndDoesNotReportPublic(): void
+    {
+        if (!\Zend_Db_Table_Abstract::getDefaultAdapter() instanceof \Zend_Db_Adapter_Abstract) {
+            self::markTestSkipped('No database adapter available.');
+        }
+
+        $logs = new \Monolog\Handler\TestHandler();
+        // No doi_queue row has this id: the UPDATE changes nothing.
+        $doiQueue = new \Episciences_Paper_DoiQueue([
+            'id_doi_queue' => 999999903,
+            'paperid' => 999999903,
+            'doi_status' => \Episciences_Paper_DoiQueue::STATUS_REQUESTED,
+        ]);
+
+        $saved = $this->invokePrivate(new GetDoiCommand(), 'markPublic', [$doiQueue, 999999903, false, new Logger('test', [$logs])]);
+
+        $this->assertFalse($saved);
+        $this->assertTrue($logs->hasErrorThatContains('could not be saved'));
+        $this->assertFalse($logs->hasInfoThatContains('DOI status is now public'));
+    }
+
     public function testUpdateDois_NoRegisteredDois_ReturnsSuccessWithoutCallingCrossref(): void
     {
         [$io, $output] = $this->makeIo();

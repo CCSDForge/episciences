@@ -14,4 +14,9 @@ enum DoiSubmitStatus: string
     case InvalidXml = 'invalid-xml';
     /** The deposit was sent but the HTTP request failed. */
     case HttpError = 'http-error';
+    /**
+     * Crossref accepted the deposit but its DOI status could not be saved: the paper must be
+     * reconciled by hand (see docs/doi-management-workflow.md, Troubleshooting).
+     */
+    case SentNotRecorded = 'sent-not-recorded';
 }
