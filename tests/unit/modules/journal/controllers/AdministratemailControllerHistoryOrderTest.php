@@ -6,10 +6,12 @@ namespace unit\modules\journal\controllers;
 
 use Episciences_Acl;
 use unit\modules\ControllerTestCase;
+use unit\modules\support\DispatchResult;
 
 /**
  * Sort of the mail history table (administratemail/history): the direction sent by the
- * table is restricted to ASC or DESC before it reaches the query.
+ * table is restricted to ASC or DESC before it reaches the query, and malformed sort or draw
+ * parameters give the default list instead of an error.
  */
 final class AdministratemailControllerHistoryOrderTest extends ControllerTestCase
 {
@@ -40,17 +42,38 @@ final class AdministratemailControllerHistoryOrderTest extends ControllerTestCas
         self::assertMatchesRegularExpression('/ORDER BY `SUBJECT` DESC\b/', $this->historySql());
     }
 
-    private function history(string $direction): \unit\modules\support\DispatchResult
+    public function testMalformedOrderAndDrawGiveTheDefaultList(): void
     {
-        $request = $this->xhrPostRequest([
+        $result = $this->dispatchHistory([
+            'start' => '0',
+            'length' => '10',
+            'order' => 'desc',
+        ]);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['draw' => 1, 'recordsTotal' => 0, 'recordsFiltered' => 0, 'data' => []], $result->json());
+        foreach ($this->db->selects() as $sql) {
+            self::assertStringNotContainsString('ORDER BY', $sql);
+        }
+    }
+
+    private function history(string $direction): DispatchResult
+    {
+        return $this->dispatchHistory([
             'draw' => '1',
             'start' => '0',
             'length' => '10',
             'search' => ['value' => ''],
             'order' => [['column' => '0', 'dir' => $direction]],
         ]);
+    }
 
-        return $this->dispatch(\AdministratemailController::class, 'history', $request);
+    /**
+     * @param array<string, mixed> $post
+     */
+    private function dispatchHistory(array $post): DispatchResult
+    {
+        return $this->dispatch(\AdministratemailController::class, 'history', $this->xhrPostRequest($post));
     }
 
     private function historySql(): string

@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Sort clauses built from the DataTables "order" parameter (Episciences_Tools::dataTableOrder()):
  * only whitelisted columns, and the direction is ASC or DESC whatever the request sends.
+ * Also the draw counter sent back to the table (Episciences_Tools::dataTableDraw()).
  */
 final class ToolsDataTableOrderTest extends TestCase
 {
@@ -92,6 +93,47 @@ final class ToolsDataTableOrderTest extends TestCase
         ], self::COLUMNS);
 
         self::assertSame(['subject DESC'], $order);
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function nonArrayOrders(): array
+    {
+        return [
+            'string' => ['desc'],
+            'integer' => [0],
+            'null' => [null],
+        ];
+    }
+
+    #[DataProvider('nonArrayOrders')]
+    public function testNonArrayOrderGivesNoOrder(mixed $requestOrder): void
+    {
+        self::assertSame([], Episciences_Tools::dataTableOrder($requestOrder, self::COLUMNS));
+    }
+
+    /**
+     * @return array<string, array{mixed, int}>
+     */
+    public static function drawCounters(): array
+    {
+        return [
+            'numeric string' => ['3', 3],
+            'integer' => [7, 7],
+            'zero' => ['0', 0],
+            'missing' => [null, 1],
+            'text' => ['abc', 1],
+            'negative' => ['-2', 1],
+            'decimal' => ['1.5', 1],
+            'array' => [['3'], 1],
+        ];
+    }
+
+    #[DataProvider('drawCounters')]
+    public function testDrawCounterIsANonNegativeInteger(mixed $draw, int $expected): void
+    {
+        self::assertSame($expected, Episciences_Tools::dataTableDraw($draw));
     }
 
     public function testNoColumnsGivesNoOrder(): void

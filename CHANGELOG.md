@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Data tables: the sort direction sent by the table is restricted to ascending or descending, and malformed sort entries are ignored.
+- Data tables: the sort direction sent by the table is restricted to ascending or descending; malformed sort entries and draw counters are ignored instead of ending in an error.
 
 ### Security
 

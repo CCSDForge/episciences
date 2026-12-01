@@ -1146,13 +1146,17 @@ class Episciences_Tools
     /**
      * Returns the "<column> <direction>" strings to sort a DataTables query.
      * Columns are taken from the given whitelist; the direction is restricted to ASC or DESC.
-     * @param array<int|string, mixed> $requestOrder DataTables "order" parameter (list of ['column' => index, 'dir' => direction])
+     * @param mixed $requestOrder DataTables "order" parameter (list of ['column' => index, 'dir' => direction]);
+     *                            any other value gives no order
      * @param array<int|string, string|list<string>> $columns column index => column name(s)
      * @return list<string>
      */
-    public static function dataTableOrder(array $requestOrder = [], array $columns = []): array
+    public static function dataTableOrder(mixed $requestOrder = [], array $columns = []): array
     {
         $order = [];
+        if (!is_array($requestOrder)) {
+            return $order;
+        }
         foreach ($requestOrder as $columnOrder) {
             if (!is_array($columnOrder) || !isset($columnOrder['column']) || !is_scalar($columnOrder['column'])) {
                 continue;
@@ -1167,6 +1171,15 @@ class Episciences_Tools
             }
         }
         return $order;
+    }
+
+    /**
+     * DataTables draw counter sent back to the table: the posted value when it is a non-negative integer, 1 otherwise.
+     */
+    public static function dataTableDraw(mixed $draw): int
+    {
+        $value = filter_var($draw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        return $value === false ? 1 : $value;
     }
 
     /**
