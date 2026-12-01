@@ -575,6 +575,7 @@ php scripts/console.php doi:manage [options]
 
 | Option | Description |
 |--------|-------------|
+| `--all` | Process every active journal with pending DOIs; only with `--request` or `--check` |
 | `--rvcode <code>` | Journal RV code |
 | `--rvid <id>` | Journal RVID (integer) |
 | `--paperid <id>` | Restrict `--update` or `--retry-failed` to a single paper ID; with `--update`, also re-sends a paper whose update is pending or was rejected |
@@ -584,8 +585,13 @@ php scripts/console.php doi:manage [options]
 | `--check` | Check Crossref submission status |
 | `--update` | Re-send metadata to Crossref for already-registered DOIs (free update) |
 | `--retry-failed` | Re-send the deposits rejected by Crossref (`failed`, `update-failed`). Manual use only, never in a cron |
-| `--fetch-journals` | Fetch active journals list from the API |
+| `--force` | Skip the confirmation asked above 20 DOIs (`--request`, `--update`, `--retry-failed`); no effect with the other actions |
+| `--fetch-journals` | Deprecated, use `--all`: fetch active journals list from the API (removed once the legacy crons are gone) |
 | `--dry-run` | Simulate without writing; uses Crossref test API for `--request`/`--check`/`--update` |
+
+Each call takes exactly one action and exactly one of `--all`, `--rvcode` and `--rvid`; `--paperid` is only accepted
+with `--update` and `--retry-failed`. Inconsistent options are refused before any database connection, with a message
+on stderr (also with `--quiet`).
 
 Every deposit (`--request`, `--update`) goes through `Episciences\Crossref\DoiUpdater`: the Crossref XML is
 generated locally at sending time, and the deposit is refused (nothing sent, DOI status unchanged) when the paper
@@ -595,6 +601,56 @@ DOIs to register before sending them. The command exits with a failure code when
 `--check` moves a deposit rejected by Crossref to `failed` (registration) or `update-failed` (metadata update) and
 keeps the Crossref message in `doi_queue.last_error`; `--retry-failed` sends these deposits again once their cause is
 fixed. See [DOI management workflow](doi-management-workflow.md).
+
+#### All journals (`--all`)
+
+`--all` only processes the active journals that have DOIs waiting for the action: `assigned` for `--request`,
+`requested` or `update-pending` for `--check`, on published papers. It is refused with `--assign-*` (mass assignment),
+`--update` (one-off operation) and `--retry-failed` (manual use only).
+
+- Journals are processed in random order, in a single process. An exception on a journal is logged and the next
+  journals are processed.
+- A fatal PHP error (memory exhausted, `exit()` in a dependency) stops the process. The log line
+  `Processing journal {rvcode}` written before each journal names the journal in cause; the random order keeps it from
+  blocking the same journals at every run.
+- Every line logged while a journal is processed carries its code in the `rvcode` extra field.
+- An inactive journal that still has pending DOIs is skipped with a warning.
+- No pending DOI: exit code `0` and a single info line in the log.
+
+#### Confirmation above 20 DOIs
+
+Above 20 DOIs, `--request`, `--update` and `--retry-failed` ask for a confirmation. Without a terminal
+(`--no-interaction`, cron) the answer is no: the DOIs of this journal stay pending and a warning is logged at every run
+until someone sends them:
+
+```
+{rvcode}: 25 DOIs pending, above the limit of 20. Run doi:manage --rvcode {rvcode} --request --force to send them.
+```
+
+#### Exit codes
+
+- `0`: every journal processed, including when no journal had pending DOIs.
+- `1`: invalid options, unknown journal, or at least one journal failed (exception, paper refused by `DoiUpdater`,
+  confirmation refused above 20 DOIs). The failed journals and their cause are listed in a final `error` log line.
+
+A paper refused by `DoiUpdater` (most often a DOI that must not be deposited) is a real problem, not noise: it is
+logged as an error (`{rvcode}: N of M paper(s) were not sent to Crossref`, after the reason given by `DoiUpdater`) at
+every run until the paper or its DOI is fixed, and keeps its `assigned` status. One error never stops the run: the
+other papers of the journal and the other journals are processed; only the exit code reports it. An exception on a
+paper (database error...) is handled the same way.
+
+#### Cron
+
+```cron
+# Register the assigned DOIs of all active journals (every minute)
+* * * * * flock -n /var/lock/episciences_doi_request.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --request --no-interaction --quiet >> /path/to/episciences/logs/doi_request_cron.log 2>&1
+
+# Check the Crossref status of the deposits of all active journals (every 5 minutes)
+*/5 * * * * flock -n /var/lock/episciences_doi_check.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --check --no-interaction --quiet >> /path/to/episciences/logs/doi_check_cron.log 2>&1
+```
+
+With `--quiet`, the reference log is `getDoi_YYYY-MM-DD.log`; the cron output file only receives what Monolog cannot
+catch (fatal PHP errors, option errors).
 
 ---
 
