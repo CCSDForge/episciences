@@ -18,6 +18,9 @@ use TypeError;
  * built from the journal prefix, and from a doi_queue status compatible with the
  * operation. Each check returns the reason of the refusal, or null when it passes.
  *
+ * The DOI of a proceedings volume (no paper, no doi_queue entry) goes through the
+ * journal and DOI rules of a registration: see checkProceedingsDoi().
+ *
  * A journal that changed its DOI prefix keeps DOIs registered with the former one:
  * the former prefixes listed for the journal are accepted for a metadata update only,
  * never for a registration (which would create a new, billed DOI).
@@ -76,6 +79,17 @@ final class DoiDepositGuard
             ?? $this->checkQueueStatus($operation, $doiQueue)
             ?? $this->checkPublishedVersion($journal, $paperId, $publishedVersion)
             ?? $this->checkDoi($journal, $expectedDoi, $operation, $publishedVersion);
+    }
+
+    /**
+     * Rules for the registration of a proceedings volume DOI: the journal registers its DOIs with
+     * Crossref and the DOI is built from its current prefix. A volume DOI is never updated, so the
+     * former prefixes of the journal are not accepted.
+     */
+    public function checkProceedingsDoi(Episciences_Review $journal, string $doi, bool $hasCredentials): ?string
+    {
+        return $this->checkJournal($journal, $hasCredentials)
+            ?? $this->checkDoiPrefix($journal, $doi, DoiDepositOperation::Registration);
     }
 
     /**
@@ -193,24 +207,34 @@ final class DoiDepositGuard
             return 'the paper has no DOI';
         }
 
-        if (preg_match(self::DOI_PATTERN, $expectedDoi) !== 1) {
-            return sprintf('the DOI "%s" is not a valid DOI', $expectedDoi);
-        }
-
-        $prefixes = $this->acceptedPrefixes($journal, $operation);
-        $matchesPrefix = array_filter($prefixes, static fn(string $prefix): bool => str_starts_with($expectedDoi, $prefix . '/'));
-        if ($matchesPrefix === []) {
-            return sprintf(
-                'the DOI %s does not start with a prefix accepted for a %s (%s)',
-                $expectedDoi,
-                $operation->value,
-                implode(', ', $prefixes)
-            );
+        $prefixRefusal = $this->checkDoiPrefix($journal, $expectedDoi, $operation);
+        if ($prefixRefusal !== null) {
+            return $prefixRefusal;
         }
 
         $publishedDoi = (string) $publishedVersion?->getDoi();
         if ($publishedDoi !== $expectedDoi) {
             return sprintf('the published version holds the DOI "%s", not %s', $publishedDoi, $expectedDoi);
+        }
+
+        return null;
+    }
+
+    private function checkDoiPrefix(Episciences_Review $journal, string $doi, DoiDepositOperation $operation): ?string
+    {
+        if (preg_match(self::DOI_PATTERN, $doi) !== 1) {
+            return sprintf('the DOI "%s" is not a valid DOI', $doi);
+        }
+
+        $prefixes = $this->acceptedPrefixes($journal, $operation);
+        $matchesPrefix = array_filter($prefixes, static fn(string $prefix): bool => str_starts_with($doi, $prefix . '/'));
+        if ($matchesPrefix === []) {
+            return sprintf(
+                'the DOI %s does not start with a prefix accepted for a %s (%s)',
+                $doi,
+                $operation->value,
+                implode(', ', $prefixes)
+            );
         }
 
         return null;

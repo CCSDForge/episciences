@@ -85,6 +85,53 @@ final class DoiQueueManagerTest extends TestCase
         self::assertCount(1, $this->db->selects(), 'No settings nor editors query for an empty queue');
     }
 
+    public function testFindJournalsWithPendingDoisSelectsEachJournalOnceByStatus(): void
+    {
+        $this->db->respondTo('/FROM `doi_queue_volumes`/', [['RVID' => '42', 'CODE' => 'jtest', 'STATUS' => '1']]);
+
+        $journals = DoiQueueManager::findJournalsWithPendingDois(DoiQueue::STATUS_REQUESTED);
+
+        $query = $this->db->selects()[0];
+        self::assertStringStartsWith('SELECT DISTINCT `R`.*', $query);
+        self::assertStringContainsString('INNER JOIN `VOLUME` AS `V` ON V.VID = DQ.vid', $query);
+        self::assertStringContainsString('INNER JOIN `REVIEW` AS `R` ON R.RVID = V.RVID', $query);
+        self::assertStringContainsString("(DQ.doi_status = 'requested')", $query);
+        self::assertSame([['RVID' => '42', 'CODE' => 'jtest', 'STATUS' => '1']], $journals);
+    }
+
+    /**
+     * The same query on MySQL (ONLY_FULL_GROUP_BY), inside a transaction rolled back.
+     */
+    public function testFindJournalsWithPendingDoisOnTheDatabase(): void
+    {
+        $db = $this->previousAdapter;
+        if (!$db instanceof Zend_Db_Adapter_Abstract) {
+            self::markTestSkipped('No database adapter available.');
+        }
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
+        $rvid = (int)$db->fetchOne('SELECT RVID FROM ' . T_REVIEW . ' WHERE RVID > 0 ORDER BY RVID LIMIT 1');
+        if ($rvid === 0) {
+            self::markTestSkipped('No journal in the test database.');
+        }
+
+        $db->beginTransaction();
+        try {
+            foreach ([999999901, 999999902] as $position => $vid) {
+                $db->insert(T_VOLUMES, ['VID' => $vid, 'RVID' => $rvid, 'POSITION' => $position]);
+                $db->insert(T_DOI_QUEUE_VOLUMES, ['vid' => $vid, 'doi_status' => DoiQueue::STATUS_REQUESTED, 'date_init' => '2026-01-01 00:00:00']);
+            }
+
+            $rvids = array_map(
+                static fn(array $row): int => (int)$row['RVID'],
+                DoiQueueManager::findJournalsWithPendingDois(DoiQueue::STATUS_REQUESTED)
+            );
+
+            self::assertCount(1, array_keys($rvids, $rvid, true), 'A journal with two queued volumes is listed once');
+        } finally {
+            $db->rollBack();
+        }
+    }
+
     public function testAddNeverChangesARequestedOrRegisteredStatus(): void
     {
         DoiQueueManager::add(new DoiQueue(1134, DoiQueue::STATUS_ASSIGNED));

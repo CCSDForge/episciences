@@ -268,6 +268,46 @@ final class DoiDepositGuardTest extends TestCase
         ));
     }
 
+    // -------------------------------------------------------------------------
+    // Proceedings volume DOI
+    // -------------------------------------------------------------------------
+
+    private const PROCEEDINGS_DOI = '10.12345/jtest.proceedings.icalp';
+
+    public function testAcceptsAProceedingsDoiOfTheJournal(): void
+    {
+        self::assertNull((new DoiDepositGuard())->checkProceedingsDoi(CrossrefTestFixtures::journal(), self::PROCEEDINGS_DOI, true));
+    }
+
+    /** @return iterable<string, array{Episciences_Review, string, bool, string}> */
+    public static function refusedProceedingsDois(): iterable
+    {
+        yield 'no credentials' => [CrossrefTestFixtures::journal(), self::PROCEEDINGS_DOI, false, 'credentials'];
+        yield 'another agency' => [CrossrefTestFixtures::journal(agency: 'datacite'), self::PROCEEDINGS_DOI, true, 'not Crossref'];
+        yield 'assignment disabled' => [
+            CrossrefTestFixtures::journal(assignMode: Episciences_Review_DoiSettings::DOI_ASSIGN_MODE_DISABLED),
+            self::PROCEEDINGS_DOI, true, 'disabled',
+        ];
+        yield 'invalid DOI' => [CrossrefTestFixtures::journal(), '10.12345/jtest proceedings', true, 'not a valid DOI'];
+        yield 'another prefix' => [CrossrefTestFixtures::journal(), '10.99999/jtest.proceedings.icalp', true, 'accepted for a registration (10.12345)'];
+    }
+
+    #[DataProvider('refusedProceedingsDois')]
+    public function testRefusesAProceedingsDoi(Episciences_Review $journal, string $doi, bool $hasCredentials, string $reason): void
+    {
+        self::assertStringContainsString($reason, (string) (new DoiDepositGuard())->checkProceedingsDoi($journal, $doi, $hasCredentials));
+    }
+
+    public function testRefusesAProceedingsDoiWithAFormerPrefixOfTheJournal(): void
+    {
+        $guard = new DoiDepositGuard([CrossrefTestFixtures::RVCODE => ['10.23638']]);
+
+        self::assertStringContainsString(
+            'does not start with a prefix accepted',
+            (string) $guard->checkProceedingsDoi(CrossrefTestFixtures::journal(), '10.23638/jtest.proceedings.icalp', true)
+        );
+    }
+
     public function testAcceptsTheMatchingXml(): void
     {
         self::assertNull($this->checkXml(CrossrefTestFixtures::depositXml()));

@@ -10,6 +10,7 @@ use Episciences_VolumesManager;
 use Throwable;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Expr;
+use Zend_Db_Select;
 use Zend_Db_Table_Abstract;
 
 /**
@@ -43,11 +44,10 @@ final class DoiQueueManager
     public static function findByStatus(int $rvid, string $status): array
     {
         $db = self::db();
-        $select = $db->select()
-            ->from(['DQ' => T_DOI_QUEUE_VOLUMES], ['DOIQ_ID' => 'id', 'DOIQ_STATUS' => 'doi_status'])
-            ->join(['V' => T_VOLUMES], 'V.VID = DQ.vid')
+        $select = self::queuedVolumesSelect($status)
+            ->columns(['DOIQ_ID' => 'DQ.id', 'DOIQ_STATUS' => 'DQ.doi_status'])
+            ->columns('*', 'V')
             ->where('V.RVID = ?', $rvid)
-            ->where('DQ.doi_status = ?', $status)
             ->order('DQ.vid ASC');
 
         $volumes = [];
@@ -69,6 +69,33 @@ final class DoiQueueManager
         }
 
         return $result;
+    }
+
+    /**
+     * Journals owning at least one volume whose DOI is in the given status: the journals for which
+     * findByStatus() finds work. Inactive journals are returned too: the caller decides how to report them.
+     *
+     * @return list<array<string, mixed>> REVIEW rows, ordered by RVID
+     */
+    public static function findJournalsWithPendingDois(string $status): array
+    {
+        $select = self::queuedVolumesSelect($status)
+            ->distinct()
+            ->join(['R' => T_REVIEW], 'R.RVID = V.RVID', ['R.*'])
+            ->order('R.RVID ASC');
+
+        return array_values(self::db()->fetchAll($select));
+    }
+
+    /**
+     * Queue entries in the given status joined to their volume, without any selected column.
+     */
+    private static function queuedVolumesSelect(string $status): Zend_Db_Select
+    {
+        return self::db()->select()
+            ->from(['DQ' => T_DOI_QUEUE_VOLUMES], [])
+            ->join(['V' => T_VOLUMES], 'V.VID = DQ.vid', [])
+            ->where('DQ.doi_status = ?', $status);
     }
 
     /**
