@@ -1593,7 +1593,7 @@ class UserDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $form = new Ccsd_User_Form_AccountEditEmail(['excludeUid' => $targetUid]);
+        $form = new Ccsd_User_Form_AccountEditEmail(['excludeUid' => $targetUid, 'currentEmail' => (string)$target->getEmail()]);
 
         // the account owner confirms the new address from a link; a root changing another account does not
         $confirmationRequired = $targetUid === (int)Episciences_Auth::getUid();
@@ -2783,13 +2783,6 @@ class UserDefaultController extends Zend_Controller_Action
 
         if ($newEmail === '') {
             $this->flashChangeEmailMessage(self::ERROR, Ccsd_User_Models_User::ACCOUNT_RESET_EMAIL_FAILURE);
-            return;
-        }
-
-        // Nothing to do: submitting the address already on the account is a success, not a conflict.
-        if (EmailPolicy::isSameAddress($newEmail, $currentEmail)) {
-            $this->flashChangeEmailMessage(self::SUCCESS, Ccsd_User_Models_User::ACCOUNT_RESET_EMAIL_SUCCESS);
-            $this->redirectToForward($fController, $fAction, $targetUid, $self);
             return;
         }
 
