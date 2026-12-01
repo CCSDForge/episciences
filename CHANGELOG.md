@@ -27,7 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Paper management page: the ORCID and affiliations of the authors can be edited by the same users as the linked data of the paper (secretaries, editors of the paper and, until publication, its owner and co-authors); the affiliations panel is shown only to them.
 - Dependencies: `composer.json` declares the `zlib` PHP extension, which `stats:import-logs` needs to read compressed (`.gz`) Apache logs.
+
+### Fixed
+
+- Data tables: the sort direction sent by the table is restricted to ascending or descending; malformed sort entries and draw counters are ignored instead of ending in an error.
 
 ### Security
 

@@ -4178,6 +4178,7 @@ class Episciences_PapersManager
 
 
         $form->addElement('hidden', 'paperid', ['id' => 'paper-id-authors', 'name' => 'paper-id-authors', 'value' => $option['paperid']]);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 
         foreach ($form->getElements() as $element) {

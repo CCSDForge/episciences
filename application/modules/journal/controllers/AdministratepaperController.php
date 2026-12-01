@@ -84,7 +84,7 @@ class AdministratepaperController extends PaperDefaultController
             Episciences_SectionsManager::loadSettingsForSections($sections);
 
             $post = $request->getParams();
-            $draw = isset($post['draw']) ? (int)$post['draw'] : 1;
+            $draw = Episciences_Tools::dataTableDraw($post['draw'] ?? null);
 
             $limit = Ccsd_Tools::ifsetor($post['length'], '10');
             $offset = Ccsd_Tools::ifsetor($post['start'], '0');
@@ -470,7 +470,7 @@ class AdministratepaperController extends PaperDefaultController
                 ]) :
                 '';
 
-            echo Episciences_Tools::getDataTableData($tbody, $post['draw'], $allPapersCount, $allPapersFiltredCount);
+            echo Episciences_Tools::getDataTableData($tbody, Episciences_Tools::dataTableDraw($post['draw'] ?? null), $allPapersCount, $allPapersFiltredCount);
             return;
 
         }

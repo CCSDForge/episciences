@@ -107,4 +107,22 @@ class Ccsd_User_Models_UserMapperTest extends TestCase
         $this->assertSame('asmith', $result->USERNAME);
     }
 
+    public function testActivateAccountByUidRestrictsUpdateToPendingStatus(): void
+    {
+        $table = $this->createMock(\Ccsd_User_Models_DbTable_User::class);
+        $table->expects($this->once())
+            ->method('update')
+            ->with(
+                ['VALID' => 1],
+                ['UID = ?' => 123, 'VALID = ?' => 0]
+            )
+            ->willReturn(0);
+
+        $mapper = new Ccsd_User_Models_UserMapper();
+        $mapper->setDbTable($table);
+
+        $this->expectException(\Zend_Db_Adapter_Exception::class);
+        $mapper->activateAccountByUid(123);
+    }
+
 }

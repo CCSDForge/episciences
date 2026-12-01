@@ -399,16 +399,24 @@ class Ccsd_User_Models_UserMapper {
     }
 
     /**
-     * Whether an account has been activated (VALID column), read from the database without any cache
+     * Validation status (VALID column) of an account, read from the database without any cache
      */
-    public function isActive(int $uid): bool
+    public function findValidStatus(int $uid): ?int
     {
         $table = $this->getDbTable();
         $select = $table->select()->from($table, ['VALID'])->where('UID = ?', $uid);
 
         $row = $table->fetchRow($select);
 
-        return $row !== null && (int)$row->VALID === 1;
+        return $row === null ? null : (int)$row->VALID;
+    }
+
+    /**
+     * Whether an account has been activated (VALID column), read from the database without any cache
+     */
+    public function isActive(int $uid): bool
+    {
+        return $this->findValidStatus($uid) === 1;
     }
 
     /**
@@ -509,7 +517,8 @@ class Ccsd_User_Models_UserMapper {
         $result = $this->getDbTable()->update(array(
             'VALID' => 1
                 ), array(
-            'UID = ?' => $uid
+            'UID = ?' => $uid,
+            'VALID = ?' => 0
         ));
 
         if ($result != 1) {
