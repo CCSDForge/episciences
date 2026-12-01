@@ -216,6 +216,16 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         self::assertSame([], $this->db->updates());
     }
 
+    public function testAffiliationsWithANestedEntryKeepTheStoredAffiliations(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        $this->saveAffiliations(['affiliations' => [['unexpected']]]);
+
+        self::assertSame([], $this->db->updates());
+    }
+
     private function affiliationsForm(int $paperId): DispatchResult
     {
         $request = $this->postRequest();
@@ -310,5 +320,38 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         self::assertFalse($paper->isEditor(self::UID));
         self::assertSame([], $paper->getEditors());
         self::assertTrue($paper->isAllowedToEditAuthorsAndLinkedData());
+    }
+
+    // ------------------------------------------------------------------
+    // Author controls displayed on an obsolete version
+    // ------------------------------------------------------------------
+
+    private function obsoleteVersion(int $uid): Episciences_Paper
+    {
+        return new Episciences_Paper([
+            'DOCID' => self::DOCID - 1,
+            'PAPERID' => self::PAPERID,
+            'RVID' => RVID,
+            'UID' => $uid,
+            'STATUS' => Episciences_Paper::STATUS_OBSOLETE,
+        ]);
+    }
+
+    public function testOwnerSeesNoAuthorControlsOnAnObsoleteVersionOfAPublishedPaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $this->givenPaper(RVID, self::UID);
+        $obsoleteVersion = $this->obsoleteVersion(self::UID);
+
+        self::assertTrue($obsoleteVersion->isAllowedToEditAuthorsAndLinkedData());
+        self::assertFalse($obsoleteVersion->isAllowedToEditAuthorsOfLatestVersion());
+    }
+
+    public function testOwnerSeesTheAuthorControlsOnAnObsoleteVersionOfAnUnpublishedPaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $this->givenPaper(RVID, self::UID, Episciences_Paper::STATUS_ACCEPTED);
+
+        self::assertTrue($this->obsoleteVersion(self::UID)->isAllowedToEditAuthorsOfLatestVersion());
     }
 }
