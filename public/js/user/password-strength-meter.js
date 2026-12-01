@@ -1,7 +1,8 @@
 /**
  * Live strength meter of a new password field (marked with data-password-rules, see NewPasswordFields).
  *
- * It shows the rules of the password (length, no personal word, hard to guess) with their state, a strength level
+ * It shows the rules of the password (length, no personal word, hard to guess and, on a password change, different
+ * from the current password) with their state, a strength level
  * and advice, and tells screen readers the result once typing pauses. The server checks the same rules
  * (Episciences\User\PasswordPolicy): the meter only guides, it never blocks the submission.
  *
@@ -133,6 +134,16 @@
     }
 
     /**
+     * Current password field of a password change form, null elsewhere
+     * @param {HTMLInputElement} input
+     * @returns {?HTMLInputElement}
+     */
+    function previousOf(input) {
+        const field = input.form?.elements.namedItem('PREVIOUS_PASSWORD');
+        return field instanceof HTMLInputElement ? field : null;
+    }
+
+    /**
      * @param {string} tag
      * @param {string} className
      * @param {string} [text]
@@ -230,6 +241,14 @@
             ),
             createRule('guess', translate('Difficile à deviner'))
         );
+        if (previousOf(input)) {
+            list.append(
+                createRule(
+                    'different',
+                    translate('Différent du mot de passe actuel')
+                )
+            );
+        }
 
         const advice = element('p', 'password-strength-advice help-block');
         const live = element('div', 'sr-only');
@@ -252,29 +271,49 @@
     }
 
     /**
-     * State of the rules for a password and its estimate
-     * @returns {{length: boolean, personal: boolean, guess: boolean, score: number}}
+     * State of the rules for a password and its estimate. "different" is only set on a password change form
+     * (previous is the current password, null elsewhere), as the server check of changepasswordAction.
+     * @param {string} password
+     * @param {string[]} words
+     * @param {?object} estimate
+     * @param {object} rules
+     * @param {?string} previous
+     * @returns {{length: boolean, personal: boolean, guess: boolean, different?: boolean, score: number}}
      */
-    function evaluate(password, words, estimate, rules) {
+    function evaluate(password, words, estimate, rules, previous) {
         const length = Array.from(password).length >= rules.minLength;
         const personal =
             password !== '' && !containsPersonalWord(password, words);
         const score = estimate ? estimate.score : 0;
+        const state = {
+            length,
+            personal,
+            guess: score >= rules.minScore,
+            score,
+        };
+        if (previous !== null) {
+            state.different = password !== previous;
+        }
 
-        return { length, personal, guess: score >= rules.minScore, score };
+        return state;
+    }
+
+    /**
+     * Rules that cap the level whatever the estimate ("different" is absent outside a password change)
+     */
+    function rulesMet(state) {
+        return state.length && state.personal && state.different !== false;
     }
 
     /**
      * Level shown: a password that breaks a rule is at most "weak", whatever its estimate
      */
     function levelOf(state) {
-        return state.length && state.personal
-            ? state.score
-            : Math.min(state.score, 1);
+        return rulesMet(state) ? state.score : Math.min(state.score, 1);
     }
 
     function barClass(state, rules) {
-        if (state.length && state.personal && state.guess) {
+        if (rulesMet(state) && state.guess) {
             return 'progress-bar progress-bar-success';
         }
         return levelOf(state) >= rules.minScore - 1
@@ -289,6 +328,11 @@
         if (!state.personal) {
             return translate(
                 "Retirez votre nom d'utilisateur, votre adresse e-mail ou le nom du site."
+            );
+        }
+        if (state.different === false) {
+            return translate(
+                'Le nouveau mot de passe doit être différent du mot de passe actuel.'
             );
         }
         if (estimate && !state.guess) {
@@ -307,15 +351,17 @@
     }
 
     function summaryOf(state, levelText) {
-        const met = [state.length, state.personal, state.guess].filter(
-            Boolean
-        ).length;
+        const checked = [state.length, state.personal, state.guess];
+        if (state.different !== undefined) {
+            checked.push(state.different);
+        }
+        const met = checked.filter(Boolean).length;
         return (
             levelText +
             '. ' +
             translate('%1$d critères sur %2$d remplis.')
                 .replace('%1$d', met)
-                .replace('%2$d', 3)
+                .replace('%2$d', checked.length)
         );
     }
 
@@ -405,7 +451,13 @@
                         announce(
                             render(
                                 parts,
-                                evaluate(password, words, result, rules),
+                                evaluate(
+                                    password,
+                                    words,
+                                    result,
+                                    rules,
+                                    previousOf(input)?.value ?? null
+                                ),
                                 result,
                                 rules
                             )
@@ -428,18 +480,16 @@
     }
 
     /**
-     * On account creation, the login and the e-mail address typed after the password change its personal words
+     * On account creation, the login and the e-mail address typed after the password change its personal words;
+     * on a password change, the current password typed after the new one changes the "different" rule
      * @param {HTMLInputElement} input
      * @param {function(): void} scheduleUpdate
      */
     function watchIdentifiers(input, scheduleUpdate) {
+        const watched = ['USERNAME', 'EMAIL', 'PREVIOUS_PASSWORD'];
         // listened on the form: the fields may be added after the meter
         input.form?.addEventListener('input', function (event) {
-            const name = event.target?.name;
-            if (
-                (name === 'USERNAME' || name === 'EMAIL') &&
-                input.value !== ''
-            ) {
+            if (watched.includes(event.target?.name) && input.value !== '') {
                 scheduleUpdate();
             }
         });

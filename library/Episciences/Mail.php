@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Mail\HtmlBody;
 
 class Episciences_Mail extends Zend_Mail
 {
@@ -513,10 +514,8 @@ class Episciences_Mail extends Zend_Mail
     {
 
         if ($text){
-            $myTags = $this->getTags();
-            $text = str_replace(array_keys($myTags), array_values($myTags), $text);
-            $text = nl2br($text);
-            $text = Ccsd_Tools::clear_nl($text);
+            // a template customised by the journal is already HTML: its line breaks are not converted
+            $text = HtmlBody::render((string)$text, $this->getTags());
             $text = $this->cleanRemainingTags($text);
         }
 

@@ -8,6 +8,7 @@ use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 use Psr\Log\LogLevel;
+use Episciences\Mail\HtmlBody;
 
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
@@ -84,7 +85,7 @@ class AdministratepaperController extends PaperDefaultController
             Episciences_SectionsManager::loadSettingsForSections($sections);
 
             $post = $request->getParams();
-            $draw = isset($post['draw']) ? (int)$post['draw'] : 1;
+            $draw = Episciences_Tools::dataTableDraw($post['draw'] ?? null);
 
             $limit = Ccsd_Tools::ifsetor($post['length'], '10');
             $offset = Ccsd_Tools::ifsetor($post['start'], '0');
@@ -470,7 +471,7 @@ class AdministratepaperController extends PaperDefaultController
                 ]) :
                 '';
 
-            echo Episciences_Tools::getDataTableData($tbody, $post['draw'], $allPapersCount, $allPapersFiltredCount);
+            echo Episciences_Tools::getDataTableData($tbody, Episciences_Tools::dataTableDraw($post['draw'] ?? null), $allPapersCount, $allPapersFiltredCount);
             return;
 
         }
@@ -1423,7 +1424,7 @@ class AdministratepaperController extends PaperDefaultController
             'recipient' => $oReviewer->getFullName() . ' <' . $oReviewer->getEmail() . '>',
             'deadline' => date('Y-m-d', strtotime($oAssignment->getDeadline())),
             'subject' => $subject,
-            'body' => nl2br($body)
+            'body' => HtmlBody::toHtml($body)
         ];
         $form->setDefaults($defaults);
 
@@ -1786,7 +1787,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail = new Episciences_Mail('UTF-8');
         $mail->setDocid($docId, $paper->getPaperid());
         $mail->setSubject($post['subject']);
-        $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->addTag(Episciences_Mail_Tags::TAG_INVITATION_URL, $invitation_url);
         $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, $paper_url);
         $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_REPO_URL, $paperRepoUrl);
@@ -3412,7 +3413,7 @@ class AdministratepaperController extends PaperDefaultController
             $defaults = [
                 'recipient' => $oReviewer->getFullName() . ' <' . $oReviewer->getEmail() . '>',
                 'subject' => $subject,
-                'body' => nl2br($body)
+                'body' => HtmlBody::toHtml($body)
             ];
 
             $form->setDefaults($defaults);
@@ -3618,7 +3619,7 @@ class AdministratepaperController extends PaperDefaultController
             $mail->setDocid($oAssignment->getItemid());
             $mail->setTo($reviewer);
             $mail->setSubject($post['subject']);
-            $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+            $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
 
             // Other reciptients
             $cc = (!empty($post['cc'])) ? explode(';', $post['cc']) : [];
@@ -4017,7 +4018,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail->setFromReview();
         $mail->setTo($editor);
         $mail->setSubject($post['subject']);
-        $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->writeMail();
     }
 
