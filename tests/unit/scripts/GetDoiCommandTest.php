@@ -17,6 +17,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use GuzzleHttp\Middleware;
 use PHPUnit\Framework\TestCase;
@@ -52,6 +53,9 @@ class GetDoiCommandTest extends TestCase
 
     /** @var list<array{request: \Psr\Http\Message\RequestInterface}> */
     private array $sentRequests = [];
+
+    /** Logs of the last runCheck() */
+    private ?TestHandler $logs = null;
 
     // -------------------------------------------------------------------------
     // Helpers
@@ -184,7 +188,8 @@ class GetDoiCommandTest extends TestCase
     private function runCheck(array $responses, bool $dryRun = false): int
     {
         [$io] = $this->makeIo();
-        $logger = new Logger('test');
+        $this->logs = new TestHandler();
+        $logger     = new Logger('test', [$this->logs]);
 
         return $this->invokePrivate(new GetDoiCommand(), 'checkDois', [
             $io,
@@ -345,12 +350,13 @@ class GetDoiCommandTest extends TestCase
         try {
             $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_REQUESTED);
 
-            $this->assertSame(Command::SUCCESS, $this->runCheck([self::diagnostic('Failure', 'Invalid ISSN')]));
+            $this->assertSame(Command::FAILURE, $this->runCheck([self::diagnostic('Failure', 'Invalid ISSN')]));
 
             $this->assertSame(
                 ['doi_status' => 'failed', 'last_error' => 'Invalid ISSN', 'last_deposit_hash' => null],
                 $this->storedQueue($db)
             );
+            $this->assertTrue($this->logs->hasErrorThatContains(self::UNKNOWN_CODE . ': 1 of 1 paper(s) could not be checked or were rejected by Crossref'));
         } finally {
             $db->rollBack();
         }
@@ -384,7 +390,7 @@ class GetDoiCommandTest extends TestCase
             $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING);
             $db->update(T_DOI_QUEUE, ['last_error' => 'previous rejection'], ['paperid = ?' => self::PAPER_ID]);
 
-            $this->runCheck([self::diagnostic('Success', 'Successfully updated')]);
+            $this->assertSame(Command::SUCCESS, $this->runCheck([self::diagnostic('Success', 'Successfully updated')]));
 
             $this->assertSame(
                 ['doi_status' => 'public', 'last_error' => null, 'last_deposit_hash' => str_repeat('a', 64)],
@@ -403,7 +409,7 @@ class GetDoiCommandTest extends TestCase
         try {
             $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_REQUESTED);
 
-            $this->runCheck([self::diagnostic('Failure', 'Invalid ISSN', '10.12345/another')]);
+            $this->assertSame(Command::SUCCESS, $this->runCheck([self::diagnostic('Failure', 'Invalid ISSN', '10.12345/another')]), 'Not a rejection of this DOI: checked again next time');
 
             $this->assertSame('requested', $this->storedQueue($db)['doi_status']);
         } finally {

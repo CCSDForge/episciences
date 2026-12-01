@@ -380,19 +380,33 @@ class GetDoiCommand extends Command
         $progressBar = $io->createProgressBar(count($collection));
         $stdoutHandler?->setProgressBar($progressBar);
         $progressBar->start();
+        $failed = 0;
 
         foreach ($collection as $doiData) {
-            $this->checkOne($rvcode, $doiData['paper'], $doiData['doiq'], $dryRun, $crossrefClient, $parser, $checkRecorder, $logger);
+            if (!$this->checkOne($rvcode, $doiData['paper'], $doiData['doiq'], $dryRun, $crossrefClient, $parser, $checkRecorder, $logger)) {
+                $failed++;
+            }
             $progressBar->advance();
         }
 
         $progressBar->finish();
         $stdoutHandler?->setProgressBar(null);
         $io->newLine();
+
+        if ($failed > 0) {
+            $message = sprintf('%d of %d paper(s) could not be checked or were rejected by Crossref: see the log for the reason of each one.', $failed, count($collection));
+            $logger->error("{$rvcode}: {$message}");
+            $io->warning($message);
+            return Command::FAILURE;
+        }
+
         $io->success("DOI status check completed for journal {$rvcode}.");
         return Command::SUCCESS;
     }
 
+    /**
+     * @return bool false when the Crossref status could not be read, or when Crossref rejected the deposit
+     */
     private function checkOne(
         string                      $rvcode,
         Episciences_Paper           $paper,
@@ -402,20 +416,20 @@ class GetDoiCommand extends Command
         CrossrefDiagnosticParser    $parser,
         DoiCheckRecorder            $checkRecorder,
         Logger                      $logger
-    ): void {
+    ): bool {
         $paperId    = $paper->getPaperId();
         $articleDoi = (string) $paper->getDoi();
 
         $xmlBody = $crossrefClient->fetchStatus(sprintf('%s-%d.xml', $rvcode, $paperId), $dryRun);
         if ($xmlBody === null) {
             $logger->error("Failed to fetch DOI status for paper #{$paperId}.");
-            return;
+            return false;
         }
 
         $result = $parser->parse($xmlBody, $articleDoi);
         if ($result === null) {
             $logger->error("Failed to parse Crossref XML for paper #{$paperId}.");
-            return;
+            return false;
         }
 
         $logger->info(sprintf(
@@ -423,7 +437,9 @@ class GetDoiCommand extends Command
             $paperId, $result->batchStatus, $result->batchSuccess, $result->batchFailure, $result->batchWarning
         ));
 
-        $checkRecorder->record($paperId, $articleDoi, $doiQueue->getDoi_status(), $result, $dryRun);
+        $recordedStatus = $checkRecorder->record($paperId, $articleDoi, $doiQueue->getDoi_status(), $result, $dryRun);
+
+        return !DoiCheckRecorder::isRejection($recordedStatus);
     }
 
     /**

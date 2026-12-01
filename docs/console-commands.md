@@ -594,7 +594,8 @@ DOIs to register before sending them. The command exits with a failure code when
 
 `--check` moves a deposit rejected by Crossref to `failed` (registration) or `update-failed` (metadata update) and
 keeps the Crossref message in `doi_queue.last_error`; `--retry-failed` sends these deposits again once their cause is
-fixed. See [DOI management workflow](doi-management-workflow.md).
+fixed. A rejection is logged as an error (also with `--dry-run`, which writes nothing), and `--check` exits with a
+failure code when a deposit was rejected or its status could not be read; the other papers are checked anyway. See [DOI management workflow](doi-management-workflow.md).
 
 ---
 
