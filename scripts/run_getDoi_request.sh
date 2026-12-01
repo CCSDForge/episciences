@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # Usage: [ENV VARS] run_getDoi_request.sh /path/to/journals.json
-# Required environment variables: GETDOI_PHP, LOG_REQUEST, SCRIPT_DIR, PHP
+# Required environment variables: LOG_REQUEST, SCRIPT_DIR, PHP
+# Optional: CONSOLE_PHP (default: $SCRIPT_DIR/console.php); GETDOI_PHP is ignored
 
 set -euo
 
@@ -27,19 +28,21 @@ if [[ -z "${JOURNAL_JSON:-}" ]]; then
     exit 1
 fi
 
-if [[ -z "$GETDOI_PHP" || -z "$LOG_REQUEST" || -z "$SCRIPT_DIR" || -z "$PHP" ]]; then
+if [[ -z "${LOG_REQUEST:-}" || -z "${SCRIPT_DIR:-}" || -z "${PHP:-}" ]]; then
     log_error "One or more required environment variables are not set."
-    log_error "Required: GETDOI_PHP, LOG_REQUEST, SCRIPT_DIR, PHP"
+    log_error "Required: LOG_REQUEST, SCRIPT_DIR, PHP"
     exit 1
 fi
+
+CONSOLE_PHP="${CONSOLE_PHP:-$SCRIPT_DIR/console.php}"
 
 if [[ ! -f "$JOURNAL_JSON" ]]; then
     log_error "Journal JSON file not found: $JOURNAL_JSON"
     exit 1
 fi
 
-if [[ ! -f "$GETDOI_PHP" ]]; then
-    log_error "getDoi.php script not found: $GETDOI_PHP"
+if [[ ! -f "$CONSOLE_PHP" ]]; then
+    log_error "console.php script not found: $CONSOLE_PHP"
     exit 1
 fi
 
@@ -69,10 +72,13 @@ cd "$SCRIPT_DIR" || {
     exit 1
 }
 
+# The API returns either a plain array or a JSON-LD collection (member / hydra:member)
+JOURNALS_FILTER='(if type == "array" then . else (.member // .["hydra:member"] // []) end)'
+
 # Disable exit on error for the entire processing section
 set +e
 
-journal_count=$("$JQ_BINARY" '. | length' "$JOURNAL_JSON")
+journal_count=$("$JQ_BINARY" "$JOURNALS_FILTER | length" "$JOURNAL_JSON")
 if [[ $? -ne 0 ]]; then
     log_error "Failed to parse journal count from JSON file"
     exit 1
@@ -84,7 +90,7 @@ processed=0
 errors=0
 
 # Get all RVIDs first and store in an array to avoid issues with command substitution
-readarray -t rvids < <("$JQ_BINARY" -r '.[].rvid' "$JOURNAL_JSON")
+readarray -t rvids < <("$JQ_BINARY" -r "$JOURNALS_FILTER | .[].rvid // empty" "$JOURNAL_JSON")
 
 if [[ ${#rvids[@]} -eq 0 ]]; then
     log_error "No journal RVIDs found in JSON file"
@@ -94,7 +100,7 @@ fi
 for rvid in "${rvids[@]}"; do
     log_info "Processing journal rvid: $rvid"
     
-    "$PHP" "$GETDOI_PHP" --rvid "$rvid" --request >> "$LOG_REQUEST" 2>&1
+    "$PHP" "$CONSOLE_PHP" doi:manage --rvid "$rvid" --request --no-interaction --no-ansi >> "$LOG_REQUEST" 2>&1
     exit_code=$?
     
     if [[ $exit_code -eq 0 ]]; then
