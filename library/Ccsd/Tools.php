@@ -677,13 +677,22 @@ class Ccsd_Tools
 
     /**
      * Log function for case which can't arise but which arise...
-     * @param $file
-     * @param $line
-     * @param $message
+     *
+     * @deprecated Use \Episciences\AppRegistry::getMonoLogger() instead.
+     * @param string $file
+     * @param int|string $line
+     * @param string $message
      */
-    public static function panicMsg($file, $line, $message)
+    public static function panicMsg($file, $line, $message): void
     {
-        error_log("Panic: $file:$line - $message");
+        $formatted = "Panic: $file:$line - $message";
+        $logger = AppRegistry::getMonoLogger();
+        if ($logger !== null) {
+            $logger->error($formatted);
+            return;
+        }
+
+        error_log($formatted);
     }
 
 
