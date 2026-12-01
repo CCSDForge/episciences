@@ -1144,30 +1144,51 @@ class Episciences_Tools
     }
 
     /**
-     * Retourne les colonnes sur lesquelles l'ordre est exécuté et le sens de l'ordre.
-     * @param array $requestOrder
-     * @param array $columns
-     * @return array
+     * Returns the "<column> <direction>" strings to sort a DataTables query.
+     * Columns are taken from the given whitelist; the direction is restricted to ASC or DESC.
+     * @param mixed $requestOrder DataTables "order" parameter (list of ['column' => index, 'dir' => direction]);
+     *                            any other value gives no order
+     * @param array<int|string, string|list<string>> $columns column index => column name(s)
+     * @return list<string>
      */
-    public static function dataTableOrder(array $requestOrder = [], array $columns = []): array
+    public static function dataTableOrder(mixed $requestOrder = [], array $columns = []): array
     {
         $order = [];
-        if (!empty($columns)) {
-            foreach ($requestOrder as $columnOrder) {
-                $column = $columnOrder['column'];
-                $direction = $columnOrder['dir'];
-                if (!empty($columns[$column])) {
-                    if (is_array($columns[$column])) {
-                        foreach ($columns[$column] as $value) {
-                            $order[] = $value . ' ' . $direction;
-                        }
-                    } else {
-                        $order[] = $columns[$column] . ' ' . $direction;
-                    }
-                }
+        if (!is_array($requestOrder)) {
+            return $order;
+        }
+        foreach ($requestOrder as $columnOrder) {
+            if (!is_array($columnOrder) || !isset($columnOrder['column']) || !is_scalar($columnOrder['column'])) {
+                continue;
+            }
+            $column = (string)$columnOrder['column'];
+            if (empty($columns[$column])) {
+                continue;
+            }
+            $direction = self::dataTableDirection($columnOrder['dir'] ?? null);
+            foreach ((array)$columns[$column] as $value) {
+                $order[] = $value . ' ' . $direction;
             }
         }
         return $order;
+    }
+
+    /**
+     * DataTables draw counter sent back to the table: the posted value when it is a non-negative integer, 1 otherwise.
+     */
+    public static function dataTableDraw(mixed $draw): int
+    {
+        $value = filter_var($draw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        return $value === false ? 1 : $value;
+    }
+
+    /**
+     * Normalizes a DataTables sort direction: ASC or DESC, ASC for any other value.
+     */
+    private static function dataTableDirection(mixed $direction): string
+    {
+        $direction = is_string($direction) ? strtoupper($direction) : '';
+        return $direction === 'DESC' ? 'DESC' : 'ASC';
     }
 
     /**

@@ -2921,7 +2921,7 @@ class PaperController extends PaperDefaultController
                 ]) :
                 '';
 
-            echo Episciences_Tools::getDataTableData($tbody, $post['draw'], $papersCount, $papersFiltredCount);
+            echo Episciences_Tools::getDataTableData($tbody, Episciences_Tools::dataTableDraw($post['draw'] ?? null), $papersCount, $papersFiltredCount);
         }
     }
 
@@ -3029,7 +3029,7 @@ class PaperController extends PaperDefaultController
                 ]) :
                 '';
 
-            echo Episciences_Tools::getDataTableData($tbody, $post['draw'], $allPapersCount, $allPapersFiltredCount);
+            echo Episciences_Tools::getDataTableData($tbody, Episciences_Tools::dataTableDraw($post['draw'] ?? null), $allPapersCount, $allPapersFiltredCount);
         }
     }
 

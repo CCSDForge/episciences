@@ -276,7 +276,7 @@ class AdministratemailController extends Episciences_Controller_Action
                 ]) :
                 '';
 
-            echo Episciences_Tools::getDataTableData($tbody, $post['draw'], $historyCount, $historyFiltredCount);
+            echo Episciences_Tools::getDataTableData($tbody, Episciences_Tools::dataTableDraw($post['draw'] ?? null), $historyCount, $historyFiltredCount);
 
         }
     }
