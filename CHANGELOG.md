@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Dependencies: `composer.json` declares the `zlib` PHP extension, which `stats:import-logs` needs to read compressed (`.gz`) Apache logs.
+
 ### Security
 
 - Upgrade `shardj/zf1-future` to 1.27.2 (security release). `Zend_Db_Select::order()` and `group()` no longer accept a string that looks like an SQL function call: pass a `Zend_Db_Expr` instead.
