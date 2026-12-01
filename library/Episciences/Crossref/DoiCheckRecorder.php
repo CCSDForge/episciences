@@ -14,7 +14,8 @@ use Psr\Log\LoggerInterface;
  * - accepted deposit: the DOI becomes public and the last error is cleared;
  * - rejected deposit: a first registration becomes "failed", a metadata update "update-failed";
  *   the Crossref message is kept in last_error and last_deposit_hash is cleared, so that the
- *   same metadata can be sent again (Crossref does not hold them);
+ *   same metadata can be sent again (Crossref does not hold them). A rejection is logged as an
+ *   error, also in dry-run mode: it needs a fix (see isRejection());
  * - batch not processed yet, DOI missing from the answer or any other record status: unchanged.
  *
  * Only a check confirms a deposit: the status moves from the one read, never over a status
@@ -30,6 +31,18 @@ final class DoiCheckRecorder
         private readonly DoiDepositRepository $repository,
         private readonly LoggerInterface $logger,
     ) {
+    }
+
+    /**
+     * Whether a status returned by record() means that Crossref rejected the deposit.
+     */
+    public static function isRejection(?string $recordedStatus): bool
+    {
+        return in_array(
+            $recordedStatus,
+            [Episciences_Paper_DoiQueue::STATUS_FAILED, Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED],
+            true
+        );
     }
 
     /**
@@ -58,7 +71,7 @@ final class DoiCheckRecorder
         [$toStatus, $tracking] = $change;
 
         if ($dryRun) {
-            $this->logger->info(sprintf('[dry-run] Paper #%d: DOI status would become %s.', $paperId, $toStatus));
+            $this->logStatusChange($paperId, $toStatus, $result, true);
             return $toStatus;
         }
 
@@ -97,13 +110,17 @@ final class DoiCheckRecorder
         ]];
     }
 
-    private function logStatusChange(int $paperId, string $toStatus, CrossrefDiagnosticResult $result): void
+    private function logStatusChange(int $paperId, string $toStatus, CrossrefDiagnosticResult $result, bool $dryRun = false): void
     {
-        if ($toStatus === Episciences_Paper_DoiQueue::STATUS_PUBLIC) {
-            $this->logger->info(sprintf('Paper #%d: DOI status is now public.', $paperId));
+        $prefix = $dryRun ? '[dry-run] ' : '';
+        $change = $dryRun ? 'would become' : 'is now';
+
+        if (!self::isRejection($toStatus)) {
+            $this->logger->info(sprintf('%sPaper #%d: DOI status %s %s.', $prefix, $paperId, $change, $toStatus));
             return;
         }
 
-        $this->logger->warning(sprintf('Paper #%d: deposit rejected by Crossref, DOI status is now %s: %s', $paperId, $toStatus, $result->doiMsg));
+        // A rejected deposit needs a fix (metadata, DOI): an error, visible with --quiet.
+        $this->logger->error(sprintf('%sPaper #%d: deposit rejected by Crossref, DOI status %s %s: %s', $prefix, $paperId, $change, $toStatus, $result->doiMsg));
     }
 }
