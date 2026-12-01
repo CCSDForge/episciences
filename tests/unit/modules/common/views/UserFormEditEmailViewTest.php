@@ -24,6 +24,7 @@ final class UserFormEditEmailViewTest extends TestCase
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts');
         $view->addHelperPath('ZendX/JQuery/View/Helper', 'ZendX_JQuery_View_Helper');
+        $view->addHelperPath(dirname(APPLICATION_PATH) . '/library/Episciences/View/Helper', 'Episciences_View_Helper_');
 
         $accountForm = new Ccsd_User_Form_Accountedit();
         $subForm = new Ccsd_Form_SubForm();
