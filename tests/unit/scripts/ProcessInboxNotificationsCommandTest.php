@@ -418,7 +418,7 @@ class ProcessInboxNotificationsCommandTest extends TestCase
     public function testJournalPaperUrlIsBuiltFromTheJournalUrl(string $journalUrl, string $controller, string $expected): void
     {
         $journal = $this->createMock(\Episciences_Review::class);
-        $journal->method('getUrl')->willReturn($journalUrl);
+        $journal->method('getBackEndUrl')->willReturn($journalUrl);
 
         $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'journalPaperUrl');
 
@@ -442,7 +442,7 @@ class ProcessInboxNotificationsCommandTest extends TestCase
     public function testJournalReviewerInvitationUrlIsBuiltFromTheJournalUrl(string $journalUrl, string $expected): void
     {
         $journal = $this->createMock(\Episciences_Review::class);
-        $journal->method('getUrl')->willReturn($journalUrl);
+        $journal->method('getBackEndUrl')->willReturn($journalUrl);
 
         $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'journalReviewerInvitationUrl');
 

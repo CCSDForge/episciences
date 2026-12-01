@@ -1109,11 +1109,12 @@ class ProcessInboxNotificationsCommand extends Command
 
     /**
      * URL of the page of a paper on the journal site, e.g. https://rvcode.episciences.org/paper/view?id=123
-     * Every journal paper link of this command is built here, from the journal's own URL.
+     * Every journal paper link of this command is built here, from the journal back-office URL
+     * (https://manager.../rvcode once the journal has switched to the new front).
      */
     private function journalPaperUrl(Episciences_Review $journal, string $controller, int $docId): string
     {
-        return sprintf('%s/%s/view?id=%d', rtrim($journal->getUrl(), '/'), $controller, $docId);
+        return sprintf('%s/%s/view?id=%d', rtrim($journal->getBackEndUrl(), '/'), $controller, $docId);
     }
 
     /**
@@ -1121,7 +1122,7 @@ class ProcessInboxNotificationsCommand extends Command
      */
     private function journalReviewerInvitationUrl(Episciences_Review $journal, int $invitationId): string
     {
-        return sprintf('%s/reviewer/invitation?id=%d', rtrim($journal->getUrl(), '/'), $invitationId);
+        return sprintf('%s/reviewer/invitation?id=%d', rtrim($journal->getBackEndUrl(), '/'), $invitationId);
     }
 
     private function setupJournalTranslations(Episciences_Review $journal, ?LoggerInterface $logger): void
