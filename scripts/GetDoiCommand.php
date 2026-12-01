@@ -405,7 +405,7 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * @return bool false when the Crossref status could not be read, or when Crossref rejected the deposit
+     * @return bool false when the Crossref status could not be read or saved, or when Crossref rejected the deposit
      */
     private function checkOne(
         string                      $rvcode,
@@ -439,7 +439,8 @@ class GetDoiCommand extends Command
 
         $recordedStatus = $checkRecorder->record($paperId, $articleDoi, $doiQueue->getDoi_status(), $result, $dryRun);
 
-        return !DoiCheckRecorder::isRejection($recordedStatus);
+        // A Crossref answer that could not be saved needs a manual check, like a rejection
+        return $recordedStatus !== false && !DoiCheckRecorder::isRejection($recordedStatus);
     }
 
     /**

@@ -159,6 +159,8 @@ The status of each `requested` and `update-pending` paper is read from Crossref 
 | record `Failure` | `requested` -> `failed`, `update-pending` -> `update-failed`; Crossref message in `last_error`, `last_deposit_hash` cleared; error in the log, exit code 1 |
 | other record status (`Warning`...) | unchanged, warning in the log |
 
+A status change that cannot be saved (database error, status changed by another process in the meantime) is logged as an error and also makes `--check` exit with code 1: the paper must be checked by hand.
+
 ## Sequences
 
 ### Registration
