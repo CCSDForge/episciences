@@ -291,7 +291,7 @@ return [
     "user-create" => "Créer un nouveau compte",
     "user-changepassword" => "Modifier son mot de passe",
     "user-edit" => "Modifier son profil",
-    "user-list" => "Gérer la revue : lister tous les utilistaeurs",
+    "user-list" => "Gérer la revue : lister tous les utilisateurs",
     "user-lostlogin" => "Recupérer son login",
     "user-lostpassword" => "Mot de passe oublié",
     "user-resetpassword" => "Réinitialiser son mot de passe",
@@ -385,6 +385,7 @@ return [
     "isDataBasisFor" => "Est une donnée de base pour",
     "hasRelatedMaterial" => "Dispose d'un contenu lié",
     "isRelatedMaterial" => "Est un contenu lié à",
+    'linked_data_other_relation' => 'Autre',
     "isCompiledBy" => "Est compilé par",
     "compiles" => "Compile",
     "isDocumentedBy" => "Est documenté par",
@@ -528,4 +529,8 @@ return [
     "Maintenance commencée le %s." => "Maintenance commencée le %s.",
     "Maintenance à venir : le site restera consultable, mais les connexions, soumissions et modifications seront temporairement suspendues." => "Maintenance à venir : le site restera consultable, mais les connexions, soumissions et modifications seront temporairement suspendues.",
     "Début de maintenance prévu : %s." => "Début de maintenance prévu : %s.",
+
+    // Mail recipients: French name of the Bcc field
+    "Bcc" => "Cci",
+    "%d destinataires au maximum (À, Cc et Bcc)." => "%d destinataires au maximum (À, Cc et Cci).",
 ];

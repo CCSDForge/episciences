@@ -26,16 +26,10 @@ if (empty($editors)) {
         foreach ($editors as $editor) : ?>
             <div class="editor" style="margin-bottom: 5px;">
 
-                <a class="btn btn-default" href="<?= PREFIX_URL ?>user/view/userid/<?= $editor->getUid() ?>" target="_blank">
-                    <span data-toggle="tooltip"
-                          class="fas fa-address-card"
-                          style="margin: 0.2rem"
-                          title="<?= $this->translate("Voir le profil") ?>">
-                    </span>
-                </a>&nbsp;
+                <?= $this->profileLink()->button((int)$editor->getUid(), $editor->getUuid(), (string)$editor->getScreenName()) ?>&nbsp;
 
-                <img src="<?= PREFIX_URL ?>user/photo/name/<?= urlencode($this->escape($editor->getScreenName())) ?>/uid/<?= $editor->getUid() ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?= Episciences_Auth::getPhotoVersion() ?>"
-                     class="user-photo-small" alt="avatar">
+                <img src="<?= PREFIX_URL ?>user/photo/name/<?= urlencode($this->escape($editor->getScreenName())) ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?= Episciences_Auth::getPhotoVersion() ?>"
+                     class="user-photo-small" alt="">
                 <span style="margin-left: 0.5em;"><strong><?= $this->escape($editor->getScreenName()) ?></strong></span>
 
                 <?php

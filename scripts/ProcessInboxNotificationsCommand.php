@@ -59,11 +59,13 @@ class ProcessInboxNotificationsCommand extends Command
     private PreprintUrlParser $urlParser;
 
     /**
-     * Set when the current notification was rejected because the state it
-     * describes is already superseded (not a genuine processing error).
+     * Set when the current notification is not a genuine processing error and must
+     * never be processed again: Notification::STATUS_OUTDATED (the state it describes
+     * is already superseded) or Notification::STATUS_UNSOLICITED (newer version that the
+     * journal has not asked for).
      * @see notificationsProcess()
      */
-    private bool $isOutdatedNotification = false;
+    private ?int $excludedStatus = null;
 
     public function __construct()
     {
@@ -172,6 +174,7 @@ class ProcessInboxNotificationsCommand extends Command
         $failedCount   = 0;
         $deletedCount  = 0;
         $outdatedCount = 0;
+        $unsolicitedCount = 0;
 
         foreach ($notifications as $index => $notification) {
             $notifId = $notification->getId();
@@ -195,19 +198,14 @@ class ProcessInboxNotificationsCommand extends Command
                             ]);
                         }
                     }
-                } elseif ($this->isOutdatedNotification) {
-                    $outdatedCount++;
-                    $logger->info(sprintf('Notification ID %s is outdated (already superseded); excluding it from future runs.', $notifId));
-
-                    if (!$isDryRun) {
-                        try {
-                            $reader->getRepository()->updateStatus($notifId, Notification::STATUS_OUTDATED);
-                        } catch (\Throwable $statusEx) {
-                            $logger->error(sprintf('Failed to mark notification ID %s as outdated: %s', $notifId, $statusEx->getMessage()), [
-                                'trace' => $statusEx->getTraceAsString(),
-                            ]);
-                        }
+                } elseif ($this->excludedStatus !== null) {
+                    if ($this->excludedStatus === Notification::STATUS_UNSOLICITED) {
+                        $unsolicitedCount++;
+                    } else {
+                        $outdatedCount++;
                     }
+
+                    $this->excludeNotification($reader->getRepository(), $notifId, $this->excludedStatus, $logger, $isDryRun);
                 } else {
                     $failedCount++;
                     $logger->warning(sprintf('Notification ID %s could not be processed.', $notifId));
@@ -230,12 +228,16 @@ class ProcessInboxNotificationsCommand extends Command
         $io->newLine();
 
         $io->table(
-            ['Total', 'Succeeded', 'Outdated', 'Failed', 'Deleted from inbox'],
-            [[$count, $successCount, $outdatedCount, $failedCount, $deletedCount]]
+            ['Total', 'Succeeded', 'Outdated', 'Unsolicited', 'Failed', 'Deleted from inbox'],
+            [[$count, $successCount, $outdatedCount, $unsolicitedCount, $failedCount, $deletedCount]]
         );
 
         if ($outdatedCount > 0) {
             $io->note(sprintf('%d notification(s) were outdated (already superseded) and excluded from future runs.', $outdatedCount));
+        }
+
+        if ($unsolicitedCount > 0) {
+            $io->note(sprintf('%d notification(s) offered a version not requested by the journal: not imported, excluded from future runs.', $unsolicitedCount));
         }
 
         if ($failedCount > 0) {
@@ -247,13 +249,42 @@ class ProcessInboxNotificationsCommand extends Command
         return Command::SUCCESS;
     }
 
+    /**
+     * Excludes a notification from future runs (Notification::STATUS_OUTDATED or Notification::STATUS_UNSOLICITED).
+     */
+    private function excludeNotification(
+        NotificationsRepository $repository,
+        string                  $notifId,
+        int                     $status,
+        LoggerInterface         $logger,
+        bool                    $isDryRun
+    ): void {
+        $label = $status === Notification::STATUS_UNSOLICITED
+            ? 'unsolicited (version not requested by the journal)'
+            : 'outdated (already superseded)';
+
+        $logger->info(sprintf('Notification ID %s is %s; excluding it from future runs.', $notifId, $label));
+
+        if ($isDryRun) {
+            return;
+        }
+
+        try {
+            $repository->updateStatus($notifId, $status);
+        } catch (\Throwable $statusEx) {
+            $logger->error(sprintf('Failed to mark notification ID %s as %s: %s', $notifId, $label, $statusEx->getMessage()), [
+                'trace' => $statusEx->getTraceAsString(),
+            ]);
+        }
+    }
+
     public function notificationsProcess(
         Notification         $notification,
         NotifySourceRegistry $registry,
         LoggerInterface      $logger,
         bool                 $isDryRun = false
     ): bool {
-        $this->isOutdatedNotification = false;
+        $this->excludedStatus = null;
 
         $nOriginal = $notification->getOriginal();
         $notifId   = $notification->getId();
@@ -499,10 +530,15 @@ class ProcessInboxNotificationsCommand extends Command
             $data[Episciences_Repositories_Common::ENRICHMENT] = $result[Episciences_Repositories_Common::ENRICHMENT];
         }
 
-        $newVerErrors = isset($result['newVerErrors']) ? (array) $result['newVerErrors'] : [];
-        $apply        = $this->resolveSubmissionApply((int) $result['status'], $newVerErrors, $logger, $notifId);
+        $newVerErrors     = isset($result['newVerErrors']) ? (array) $result['newVerErrors'] : [];
+        $requestedVersion = (float) ($result['hookVersion'] ?? $data['version']);
+        $apply            = $this->resolveSubmissionApply((int) $result['status'], $newVerErrors, $requestedVersion, $logger, $notifId);
 
         if (!$apply) {
+            if ($this->excludedStatus === Notification::STATUS_UNSOLICITED) {
+                $this->handleAnticipatedVersion($journal, $newVerErrors, $object, $logger, $isDryRun, $notifId);
+            }
+
             return false;
         }
 
@@ -511,10 +547,13 @@ class ProcessInboxNotificationsCommand extends Command
 
     /**
      * Determines whether the submission can proceed based on the record lookup status.
+     *
+     * @param array<string, mixed> $newVerErrors
      */
     private function resolveSubmissionApply(
         int             $status,
         array           $newVerErrors,
+        float           $requestedVersion,
         LoggerInterface $logger,
         string          $notifId
     ): bool {
@@ -545,8 +584,12 @@ class ProcessInboxNotificationsCommand extends Command
         $canApply = (bool) ($newVerErrors['canBeReplaced'] || isset($newVerErrors[self::PAPER_CONTEXT]));
 
         if (!$canApply) {
-            // Not an error: this version was already applied, there is nothing to do.
-            $this->isOutdatedNotification = true;
+            // Not an error: either this version was already applied (nothing to do), or it is newer but the
+            // journal has not asked for it. Neither may be replayed: an anticipated version is not
+            // necessarily the one the journal will expect.
+            $this->excludedStatus = $requestedVersion > (float) ($newVerErrors['oldVersion'] ?? 0)
+                ? Notification::STATUS_UNSOLICITED
+                : Notification::STATUS_OUTDATED;
         }
 
         return $canApply;
@@ -584,7 +627,7 @@ class ProcessInboxNotificationsCommand extends Command
 
             if ($context !== null && $context->getVersion() >= $paper->getVersion()) {
                 // Not an error: this version was already applied, there is nothing to do.
-                $this->isOutdatedNotification = true;
+                $this->excludedStatus = Notification::STATUS_OUTDATED;
                 $logger?->info(sprintf('Skipping paper %s: identical or older version (%d <= %d).', $data['identifier'], $paper->getVersion(), $context->getVersion()));
                 return false;
             }
@@ -786,6 +829,9 @@ class ProcessInboxNotificationsCommand extends Command
         $context->setWhen($paper->getWhen());
         $context->save();
 
+        // The backup copy of the main document is keyed on the DOCID: it holds the previous version
+        Episciences_Paper_DocumentBackup::deleteForPaper((int)$context->getDocid(), (int)$context->getRvid());
+
         $this->logAction($context, $logDetails, self::VERSION_UPDATE, $logger);
 
         Episciences_Paper_DatasetsManager::deleteByDocIdAndRepoId(
@@ -904,16 +950,7 @@ class ProcessInboxNotificationsCommand extends Command
         $this->setupJournalTranslations($journal, $logger);
 
         $journalOptions = ['rvCode' => $journal->getCode(), 'rvId' => $journal->getRvid()];
-        $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-        $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-
-        $paperUrl = sprintf(
-            "%s://%s.%s/paper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $paperUrl       = $this->journalPaperUrl($journal, 'paper', (int) $paper->getDocid());
 
         $commonTags = $this->buildCommonNotificationTags($journal, $paper, $author);
 
@@ -940,13 +977,7 @@ class ProcessInboxNotificationsCommand extends Command
             }
         }
 
-        $adminPaperUrl = sprintf(
-            "%s://%s.%s/administratepaper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $adminPaperUrl = $this->journalPaperUrl($journal, 'administratepaper', (int) $paper->getDocid());
 
         $this->sendManagerNotifications(
             $recipients,
@@ -961,6 +992,136 @@ class ProcessInboxNotificationsCommand extends Command
             $options,
             $logger
         );
+    }
+
+    /**
+     * A newer version of a paper is on the repository, but the journal has not asked for it: it is not imported.
+     * While the paper is still processed by the journal, its author and its editors are told about it.
+     *
+     * @param array<string, mixed> $newVerErrors
+     */
+    private function handleAnticipatedVersion(
+        Episciences_Review $journal,
+        array              $newVerErrors,
+        string             $versionUrl,
+        LoggerInterface    $logger,
+        bool               $isDryRun,
+        string             $notifId
+    ): void {
+        $docId       = (int) ($newVerErrors['oldDocId'] ?? 0);
+        $paperStatus = (int) ($newVerErrors['oldPaperStatus'] ?? -1);
+
+        $logger->info(sprintf(
+            'Notification [%s] unsolicited: %s is newer than paper #%d (status %d), but the journal has not asked for a new version; it is not imported.',
+            $notifId,
+            $versionUrl,
+            $docId,
+            $paperStatus
+        ));
+
+        if ($docId <= 0 || $this->isClosedPaperStatus($paperStatus)) {
+            $logger->info(sprintf('Notification [%s]: paper #%d is no longer processed by the journal, nobody is notified.', $notifId, $docId));
+            return;
+        }
+
+        if ($isDryRun) {
+            $logger->info(sprintf('[Dry-run] Notification [%s]: the author and the editors of paper #%d would be told about the anticipated version.', $notifId, $docId));
+            return;
+        }
+
+        try {
+            $paper = Episciences_PapersManager::get($docId, false, $journal->getRvid());
+        } catch (\Throwable $e) {
+            $logger->critical(sprintf('Notification [%s]: failed loading paper #%d: %s', $notifId, $docId, $e->getMessage()));
+            return;
+        }
+
+        if (!$paper instanceof Episciences_Paper) {
+            $logger->warning(sprintf('Notification [%s]: paper #%d not found, nobody is notified about the anticipated version.', $notifId, $docId));
+            return;
+        }
+
+        $this->notifyAnticipatedVersion($journal, $paper, $versionUrl, $logger);
+    }
+
+    /**
+     * A paper no longer processed by the journal: a newer repository version is announced to nobody, the journal will
+     * never ask for it. Not a class constant: application classes are not autoloaded yet when console.php loads
+     * the command.
+     */
+    private function isClosedPaperStatus(int $status): bool
+    {
+        return in_array($status, [
+            Episciences_Paper::STATUS_PUBLISHED,
+            Episciences_Paper::STATUS_ABANDONED,
+            Episciences_Paper::STATUS_REFUSED,
+            Episciences_Paper::STATUS_OBSOLETE,
+            Episciences_Paper::STATUS_DELETED,
+            Episciences_Paper::STATUS_REMOVED,
+        ], true);
+    }
+
+    /**
+     * Tells the author and the editors of a paper that a newer version, not requested by the journal, is on the
+     * repository. The editors are resolved as for any other notification of an existing paper.
+     */
+    private function notifyAnticipatedVersion(
+        Episciences_Review $journal,
+        Episciences_Paper  $paper,
+        string             $versionUrl,
+        ?LoggerInterface   $logger
+    ): void {
+        $this->setupJournalTranslations($journal, $logger);
+
+        $journalOptions = ['rvCode' => $journal->getCode(), 'rvId' => $journal->getRvid()];
+        $author         = $paper->getSubmitter();
+        $tags           = $this->buildCommonNotificationTags($journal, $paper, $author)
+            + [Episciences_Mail_Tags::TAG_PAPER_REPO_URL => $versionUrl];
+
+        $logger?->info(sprintf('Sending anticipated version notifications for doc ID %s (Journal: %s)...', $paper->getDocid(), $journal->getCode()));
+
+        $this->sendAuthorNotification(
+            $author,
+            Episciences_Mail_TemplatesManager::TYPE_INBOX_ANTICIPATED_VERSION_AUTHOR_COPY,
+            $tags,
+            $paper,
+            $this->journalPaperUrl($journal, 'paper', (int) $paper->getDocid()),
+            $journalOptions,
+            $logger
+        );
+
+        [$recipients, $cc] = $this->resolveManagerRecipients($paper, null, false, $journal, $logger);
+
+        $this->sendManagerNotifications(
+            $recipients,
+            $cc,
+            Episciences_Mail_TemplatesManager::TYPE_INBOX_ANTICIPATED_VERSION_EDITOR_COPY,
+            $tags,
+            $paper,
+            $journal,
+            $journalOptions,
+            $this->journalPaperUrl($journal, 'administratepaper', (int) $paper->getDocid()),
+            false,
+            [],
+            $logger
+        );
+    }
+
+    /**
+     * URL of the page of a paper on the journal site, e.g. https://rvcode.episciences.org/paper/view?id=123
+     * Every journal paper link of this command is built here, from the journal's own URL.
+     */
+    private function journalPaperUrl(Episciences_Review $journal, string $controller, int $docId): string
+    {
+        return sprintf('%s/%s/view?id=%d', rtrim($journal->getUrl(), '/'), $controller, $docId);
+    }
+
+    /**
+     * URL of a reviewer invitation on the journal site, e.g. https://rvcode.episciences.org/reviewer/invitation?id=42
+     */
+    private function journalReviewerInvitationUrl(Episciences_Review $journal, int $invitationId): string
+    {
+        return sprintf('%s/reviewer/invitation?id=%d', rtrim($journal->getUrl(), '/'), $invitationId);
     }
 
     private function setupJournalTranslations(Episciences_Review $journal, ?LoggerInterface $logger): void
@@ -1172,14 +1333,10 @@ class ProcessInboxNotificationsCommand extends Command
 
         if ($isPreviousPaperRefused && isset($options['oldDocId'])) {
             $refMessage = 'Cet article a été précédemment refusé dans sa première version, pour le consulter, merci de suivre ce lien : ';
-            $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-            $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-            $adminTags[Episciences_Mail_Tags::TAG_REFUSED_PAPER_URL] = sprintf(
-                "%s://%s.%s/administratepaper/view?id=%s",
-                $serverProtocol,
-                $journal->getCode(),
-                $domain,
-                $options['oldDocId']
+            $adminTags[Episciences_Mail_Tags::TAG_REFUSED_PAPER_URL] = $this->journalPaperUrl(
+                $journal,
+                'administratepaper',
+                (int) $options['oldDocId']
             );
         }
 
@@ -1578,17 +1735,8 @@ class ProcessInboxNotificationsCommand extends Command
         Episciences_Review $journal,
         ?LoggerInterface   $logger
     ): void {
-        $templateKey    = Episciences_Mail_TemplatesManager::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION;
-        $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-        $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-
-        $contextUrl = sprintf(
-            "%s://%s.%s/paper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $templateKey = Episciences_Mail_TemplatesManager::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION;
+        $contextUrl  = $this->journalPaperUrl($journal, 'paper', (int) $paper->getDocid());
 
         $deadline = Episciences_Tools::addDateInterval(
             date('Y-m-d'),
@@ -1625,13 +1773,7 @@ class ProcessInboxNotificationsCommand extends Command
                     $oInvitation = Episciences_User_InvitationsManager::findById($oInvitation->getId());
                 }
 
-                $invitationUrl = sprintf(
-                    "%s://%s.%s/reviewer/invitation?id=%s",
-                    $serverProtocol,
-                    $journal->getCode(),
-                    $domain,
-                    $oInvitation->getId()
-                );
+                $invitationUrl = $this->journalReviewerInvitationUrl($journal, (int) $oInvitation->getId());
 
                 $linkToken = (new InvitationToken())->forInvitation($oInvitation);
                 if ($linkToken !== null) {

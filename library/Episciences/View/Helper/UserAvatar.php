@@ -45,7 +45,7 @@ class Episciences_View_Helper_UserAvatar extends Ccsd_View_Helper_Abstract
         Ccsd_User_Models_User::IMG_NAME_INITIALS => 'user-photo-thumb',
     ];
     /**
-     * User data (array or object with SCREEN_NAME/UID or getScreenName()/getUid())
+     * User data (array or object with SCREEN_NAME/uuid or getScreenName()/getUuid())
      * @var array|object|null
      */
     private array|null|object $user;
@@ -132,10 +132,8 @@ class Episciences_View_Helper_UserAvatar extends Ccsd_View_Helper_Abstract
         if ($user !== null) {
             // Validate user has required fields
             $screenName = $this->extractScreenName($user);
-            $uid = $this->extractUid($user);
-
-            if (empty($screenName) && empty($uid)) {
-                throw new InvalidArgumentException('User must have SCREEN_NAME or UID');
+            if (empty($screenName) && $this->extractUuid($user) === null && !$this->hasUid($user)) {
+                throw new InvalidArgumentException('User must have SCREEN_NAME, UUID or UID');
             }
         }
 
@@ -175,28 +173,37 @@ class Episciences_View_Helper_UserAvatar extends Ccsd_View_Helper_Abstract
     }
 
     /**
-     * Extract UID from user data
-     *
-     * @param array|object $user User data
-     * @return int|null
+     * Whether the user data holds a UID: accepted as user data, but never put in the URL
      */
-    private function extractUid(array|object $user): ?int
+    private function hasUid(array|object $user): bool
     {
-        $uid = null;
-
         if (is_array($user)) {
-            $uid = $user['UID'] ?? $user['uid'] ?? null;
-        } elseif (is_object($user)) {
-            if (method_exists($user, 'getUid')) {
-                $uid = $user->getUid();
-            } elseif (isset($user->UID)) {
-                $uid = $user->UID;
-            } elseif (isset($user->uid)) {
-                $uid = $user->uid;
-            }
+            return !empty($user['UID'] ?? $user['uid'] ?? null);
         }
 
-        return $uid !== null ? (int)$uid : null;
+        return (method_exists($user, 'getUid') && !empty($user->getUid())) || !empty($user->UID ?? $user->uid ?? null);
+    }
+
+    /**
+     * Extract the public identifier (UUID) of the account from user data: photos are addressed by
+     * UUID, never by the sequential UID
+     *
+     * @param array|object $user User data
+     * @return string|null
+     */
+    private function extractUuid(array|object $user): ?string
+    {
+        $uuid = null;
+
+        if (is_array($user)) {
+            $uuid = $user['uuid'] ?? $user['UUID'] ?? null;
+        } elseif (method_exists($user, 'getUuid')) {
+            $uuid = $user->getUuid();
+        } elseif (isset($user->uuid)) {
+            $uuid = $user->uuid;
+        }
+
+        return \Episciences\User\ProfileAccessPolicy::isWellFormedUuid($uuid) ? strtolower($uuid) : null;
     }
 
     /**
@@ -345,12 +352,17 @@ class Episciences_View_Helper_UserAvatar extends Ccsd_View_Helper_Abstract
     private function generateUrl(): string
     {
         $screenName = null;
-        $uid = null;
+        $uuid = null;
 
         // Extract user data if user is provided
         if ($this->user !== null) {
             $screenName = $this->extractScreenName($this->user);
-            $uid = $this->extractUid($this->user);
+            $uuid = $this->extractUuid($this->user);
+        }
+
+        if ($this->user !== null && $uuid === null && $this->size !== Ccsd_User_Models_User::IMG_NAME_INITIALS) {
+            // Without UUID, user/photo would answer the photo of the logged-in user
+            return '/img/user.svg';
         }
 
         // Build URL components
@@ -362,10 +374,11 @@ class Episciences_View_Helper_UserAvatar extends Ccsd_View_Helper_Abstract
             $urlParts[] = rawurlencode($screenName);
         }
 
-        // Add UID parameter (if not null, otherwise it means logged-in user)
-        if ($uid) {
-            $urlParts[] = 'uid';
-            $urlParts[] = $uid;
+        // The initials avatar is built from the name alone; the other sizes are addressed by UUID
+        // (without it, user/photo answers the photo of the logged-in user)
+        if ($uuid !== null && $this->size !== Ccsd_User_Models_User::IMG_NAME_INITIALS) {
+            $urlParts[] = 'uuid';
+            $urlParts[] = $uuid;
         }
 
         // Add size parameter

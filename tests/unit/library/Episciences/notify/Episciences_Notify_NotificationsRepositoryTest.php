@@ -23,9 +23,9 @@ class Episciences_Notify_NotificationsRepositoryTest extends TestCase
             ]
         ];
 
-        // bindValue is called three times: :direction, :statusOutdated, :limit
+        // bindValue is called four times: :direction, :statusOutdated, :statusUnsolicited, :limit
         $stmt = $this->createMock(\PDOStatement::class);
-        $stmt->expects(self::exactly(3))
+        $stmt->expects(self::exactly(4))
             ->method('bindValue');
         $stmt->expects(self::once())
             ->method('execute');
@@ -39,7 +39,7 @@ class Episciences_Notify_NotificationsRepositoryTest extends TestCase
             ->method('prepare')
             ->with(self::logicalAnd(
                 self::stringContains('WHERE direction = :direction'),
-                self::stringContains('status != :statusOutdated')
+                self::stringContains('status NOT IN (:statusOutdated, :statusUnsolicited)')
             ))
             ->willReturn($stmt);
 

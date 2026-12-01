@@ -308,7 +308,7 @@
 
     <?php if (!Episciences_Auth::isImpersonating()): ?>
     <div class="panel-footer">
-        <a class="btn btn-default btn-sm" href="<?= $this->url(['controller' => 'user', 'action' => 'change_account_email'])?>"><span class="fa-solid fa-envelope" style="margin-right: 5px;"></span><?= $this->translate("Modifier mon courriel") ?></a>
+        <a class="btn btn-default btn-sm" href="<?= $this->url(['controller' => 'user', 'action' => 'change_account_email'])?>"><span class="fa-solid fa-envelope" style="margin-right: 5px;" aria-hidden="true"></span><?= $this->translate("Modifier mon courriel") ?></a>
         <a class="btn btn-default btn-sm" href="<?= $this->url(['controller' => 'user', 'action' => 'edit'])?>"><span class="glyphicon glyphicon-user"></span> <?= $this->translate('Modifier mon profil') ?>
         </a>
 

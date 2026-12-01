@@ -32,13 +32,7 @@ $rvid = RVID;
                     </a>
                 <?php endif; ?>
 
-                <a class="btn btn-default" href="<?= $this->url(['controller' => 'user', 'action' => 'view', 'userid' => $paper->getUid()]) ?>" target="_blank">
-                    <span data-toggle="tooltip"
-                          class="fa-regular fa-address-card"
-                          style="margin: 0.2rem"
-                          title="<?php echo $this->translate("Voir le profil") ?>">
-                    </span>
-                </a>
+                <?= $this->profileLink()->button((int)$paper->getUid(), $paper->getSubmitter()->getUuid(), (string)$paper->getSubmitter()->getScreenName()) ?>
 
                 <a id="modal-contributor" class="modal-opener btn btn-default"
                    href="<?= $this->url(['controller' => 'administratemail', 'action' => 'send', 'recipient' => $paper->getUid(), 'paper' => $paper->getDocid()])?>">
@@ -62,8 +56,8 @@ $rvid = RVID;
                 <?php if (Episciences_Auth::isSecretary()) : ?>
                     <?= $this->partial('user/su_button.phtml', ['uid' => $paper->getUid()]) ?>&nbsp;
                 <?php endif; ?>
-                <img src="<?= PREFIX_URL ?>user/photo/name/<?= urlencode($this->escape($paper->getSubmitter()->getScreenName())); ?>/uid/<?= $paper->getUid(); ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?php echo Episciences_Auth::getPhotoVersion() ?>"
-                     class="user-photo-small" alt="avatar">
+                <img src="<?= PREFIX_URL ?>user/photo/name/<?= urlencode($this->escape($paper->getSubmitter()->getScreenName())); ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?php echo Episciences_Auth::getPhotoVersion() ?>"
+                     class="user-photo-small" alt="">
 
                 <span style="margin-left: 0.5em;"><strong><?php echo $this->escape($paper->getSubmitter()->getScreenName()) ?></strong></span>
                 <?php if (!empty($coAuthorList)) : ?>
@@ -90,14 +84,7 @@ $rvid = RVID;
                                         </span>
                                     </a>
                                 <?php endif; ?>
-                                <a class="btn btn-default" href="<?= PREFIX_URL ?>user/view/userid/<?= $coAuthorInfo->getUid() ?>"
-                                   target="_blank">
-                                    <span data-toggle="tooltip"
-                                          class="fa-regular fa-address-card"
-                                          style="margin: 0.2rem"
-                                          title="<?php echo $this->translate("Voir le profil") ?>">
-                                    </span>
-                                </a>
+                                <?= $this->profileLink()->button((int)$coAuthorInfo->getUid(), $coAuthorInfo->getUuid(), (string)$coAuthorInfo->getScreenName()) ?>
                                 <a class="modal-opener btn btn-default"
                                    href="<?= $this->url(['controller' => 'administratemail', 'action' => 'send', 'recipient' => $coAuthorInfo->getUid(), 'paper' => $paper->getDocid()]) ?>">
                                     <span data-toggle="tooltip"
@@ -120,8 +107,8 @@ $rvid = RVID;
                                 <?php endif; ?>
                             </div>
                             <div class="col-lg-9">
-                                <img src="<?= PREFIX_URL ?>user/photo/name/<?= urlencode($this->escape($coAuthorInfo->getScreenName())) ?>/uid/<?= $coAuthorInfo->getUid(); ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?php echo Episciences_Auth::getPhotoVersion() ?>"
-                                 class="user-photo-small" alt="avatar">
+                                <img src="<?= PREFIX_URL ?>user/photo/name/<?= urlencode($this->escape($coAuthorInfo->getScreenName())); ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?php echo Episciences_Auth::getPhotoVersion() ?>"
+                                 class="user-photo-small" alt="">
                                 <span id="co-author-<?= $authorUid ?>" style="margin-left: 0.5em;"><strong><?php echo $this->escape($coAuthorInfo->getScreenName()) ?></strong></span>
                             </div>
                         </div>

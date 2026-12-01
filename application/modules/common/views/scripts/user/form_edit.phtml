@@ -6,16 +6,25 @@
 foreach ($this->element->getElements() as $element) {
 
     if ($element->getName() === 'EMAIL') {
-
-        $uid = $this->element->getElements() ['UID']->getValue();
-        $href = $this->url(['controller' => 'user', 'action' => 'change_account_email', 'userid' => $uid]);;
-        $description = '<a href="' . $href . '"';
-        $description .= ' class="btn btn-xs btn-primary">';
-        $description .= $this->translate('Modifier mon courriel');
-        $description .= '</a>';
-
-        $element->setDescription($description);
-
+        // Display-only: the address is changed on a dedicated page, so show it as
+        // text next to the action instead of a read-only field that looks locked.
+        $uid = (int)$this->element->getElements()['UID']->getValue();
+        $changeEmailUrl = $this->url(['controller' => 'user', 'action' => 'change_account_email', 'userid' => $uid], null, true);
+        ?>
+        <div class="col-md-3 control-label"><?= $this->escape((string)$element->getLabel()) ?></div>
+        <div class="col-md-9 form-group">
+            <p class="form-control-static">
+                <span class="glyphicon glyphicon-envelope" aria-hidden="true"></span>
+                <span class="user-email"><?= $this->escape((string)$element->getValue()) ?></span>
+                <a class="btn btn-default btn-sm" href="<?= $this->escape($changeEmailUrl) ?>"
+                   aria-label="<?= $this->escape($this->translate("Modifier l'adresse e-mail")) ?>">
+                    <span class="glyphicon glyphicon-pencil" aria-hidden="true"></span>
+                    <?= $this->escape($this->translate('Modifier')) ?>
+                </a>
+            </p>
+        </div>
+        <?php
+        continue;
     }
 
     if ($element->getDecorator('HtmlTag')) {

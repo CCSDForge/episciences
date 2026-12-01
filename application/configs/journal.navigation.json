@@ -120,22 +120,6 @@
     "privilege": "chief_editor,administrator,editor,webmaster,secretary",
     "pages": [
       {
-        "label": "Utilisateurs",
-        "controller": "administrate",
-        "action": "users",
-        "resource": "administrate-users",
-        "privilege": "chief_editor,administrator,editor,secretary",
-        "pages": [
-          {
-            "label": "Liste",
-            "controller": "user",
-            "action": "list",
-            "resource": "user-list",
-            "privilege": "chief_editor,administrator,editor,secretary"
-          }
-        ]
-      },
-      {
         "label": "Revue",
         "controller": "administrate",
         "action": "review",
@@ -147,21 +131,23 @@
             "controller": "review",
             "action": "settings",
             "resource": "review-settings",
-            "privilege": "chief_editor,administrator,secretary"
-          },
-          {
-            "label": "Licences",
-            "controller": "review",
-            "action": "licenses",
-            "resource": "review-licenses",
-            "privilege": "chief_editor,administrator,secretary"
-          },
-          {
-            "label": "Paramètres DOI",
-            "controller": "doi",
-            "action": "settings",
-            "resource": "doi-settings",
-            "privilege": "epiadmin"
+            "privilege": "chief_editor,administrator,secretary",
+            "pages": [
+              {
+                "label": "Paramètres des licences",
+                "controller": "review",
+                "action": "licenses",
+                "resource": "review-licenses",
+                "privilege": "chief_editor,administrator,secretary"
+              },
+              {
+                "label": "Paramètres DOI",
+                "controller": "doi",
+                "action": "settings",
+                "resource": "doi-settings",
+                "privilege": "epiadmin"
+              }
+            ]
           },
           {
             "label": "Volumes",
@@ -261,6 +247,13 @@
                 "privilege": "chief_editor,administrator,editor,guest_editor,copyeditor,secretary"
               }
             ]
+          },
+          {
+            "label": "Utilisateurs",
+            "controller": "user",
+            "action": "list",
+            "resource": "user-list",
+            "privilege": "chief_editor,administrator,editor,secretary"
           }
         ]
       },

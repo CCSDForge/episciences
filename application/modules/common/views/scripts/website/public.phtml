@@ -63,7 +63,7 @@
         ?>
         <tr class="file">
             <td>
-                <i class="fa-solid fa-file-<?= Ccsd_File::getExtension($link) ?>"></i>
+                <i class="fa-solid fa-file-<?= $this->escape(\Symfony\Component\Filesystem\Path::getExtension((string)$link, true)) ?>"></i>
             </td>
             <td>
                 <a href="<?php echo $managerAccessPath ?>" target="_blank"> <span
@@ -80,7 +80,7 @@
                 <?= date("Y-m-d", filemtime($link)) ?>
             </td>
             <td>
-                <?= Ccsd_File::getSize($link); ?>
+                <?= $this->escape(\Episciences\File\FilePresenter::formattedFileSize((string)$link)) ?>
             </td>
             <td>
                 <button href="javascript:void(0)" class="delete-file btn btn-danger btn-xs"

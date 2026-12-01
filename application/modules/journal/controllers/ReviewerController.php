@@ -900,7 +900,7 @@ class ReviewerController extends PaperDefaultController
                     Episciences_ReviewersManager::describeRefusalFormErrors($refuse_form);
                     $this->view->invalid_refuse_form = true;
                 } elseif (isset($user_form)) {
-                    Episciences_ReviewersManager::markInvalidElements($user_form);
+                    Episciences_ReviewersManager::describeAcceptFormErrors($user_form);
                     $this->view->invalid_form = true;
                 }
             }

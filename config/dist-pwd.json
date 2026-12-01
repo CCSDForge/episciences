@@ -8,15 +8,9 @@
     "EXCEPTIONS_LOG_PATH": "/logs/mail/path/",
     "SOLR_LOG_PATH": "/logs/file/path/",
     "HAL_API": "https://api.example.org/",
-    "SECRET_KEY": "YourSecretAuthKey",
     "API_URL": "https://host:8000/api/",
-    "API_SECRET_KEY": "YourSecretAuthKey",
     "API_STATS_DELEGATION_SECRET": "",
     "USER_AGENT": "yourUserAgent",
-    "Z_SUBMIT": {
-      "URL": "https://zsubmit-env.domain.org",
-      "STATUS": 0
-    },
     "BIBLIOREF": {
       "URL":"https://epiextract-env.domain.org",
       "ENABLE" : false,
@@ -98,7 +92,8 @@
   "USER_TOKEN": {
     "PASSWORD_RESET_TTL": 3600,
     "ACCOUNT_ACTIVATION_TTL": 604800,
-    "ACCOUNT_SETUP_TTL": 1209600
+    "ACCOUNT_SETUP_TTL": 1209600,
+    "EMAIL_CHANGE_TTL": 86400
   },
   "ENDPOINTS": {
     "INDEXING_HOST": "solr-hostname-for-indexing.example.com",

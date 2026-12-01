@@ -19,13 +19,7 @@ $editors = $this->editors;
                 <?= $this->userAvatar($copyEditor, 'initials')->addClass('user-photo-small') ?>
 
 
-                <a class="btn btn-default" href="<?= $this->url(['controller' => 'user', 'action' => 'view', 'userid' => $copyEditor->getUid()]) ?>" target="_blank">
-                    <span data-toggle="tooltip"
-                          class="fa-regular fa-address-card"
-                          style="margin: 0.2rem"
-                          title="<?php echo $this->translate("Voir le profil") ?>">
-                    </span>
-                </a>
+                <?= $this->profileLink()->button((int)$copyEditor->getUid(), $copyEditor->getUuid(), (string)$copyEditor->getScreenName()) ?>
                 <a class="modal-opener btn btn-default"
                    href="<?= $this->url(['controller' => 'administratemail', 'action' => 'send', 'recipient' => $copyEditor->getUid(), 'paper' => $paper->getDocid()]) ?>">
                     <span data-toggle="tooltip"

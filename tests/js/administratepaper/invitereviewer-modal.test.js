@@ -15,6 +15,7 @@ global.dateIsBetween = jest.fn((val, min, max) => true);
 global.getLocaleDate = jest.fn((val) => val);
 global.getLoader = jest.fn().mockReturnValue('<span class="loader"></span>');
 global.nl2br = jest.fn((val) => val);
+global.templateBodyToHtml = jest.fn((val) => val);
 // The real helper of public/js/functions.js, which the page loads before this script
 const functionsJs = fs.readFileSync(path.join(__dirname, '../../../public/js/functions.js'), 'utf8');
 const htmlEntitiesSource = functionsJs.match(/function htmlEntities\(str\) \{[\s\S]*?\n\}/)[0];

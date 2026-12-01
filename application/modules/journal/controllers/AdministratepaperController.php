@@ -8,6 +8,7 @@ use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 use Psr\Log\LogLevel;
+use Episciences\Mail\HtmlBody;
 
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
@@ -927,9 +928,7 @@ class AdministratepaperController extends PaperDefaultController
             'title' => $paper->getAllTitles(),
             'repository' => (int)$paper->getRepoid()]);
         $this->view->js_contributor = Zend_Json::encode($contributor->toArray());
-        $this->view->js_sender = Zend_Json::encode(['fullname' => Episciences_Auth::getFullName(), 'screen_name' => Episciences_Auth::getScreenName(), 'email' => Episciences_Auth::getEmail()]);
-        // Recipients autocomplete in paper status modals
-        $this->view->js_users = Zend_Json::encode(array_values(RecipientSuggestions::fromUsers($review::getUsers())));
+        $this->view->js_sender = RecipientSuggestions::senderJson();
         $this->view->available_languages = Zend_Json::encode(Episciences_Tools::getLanguages());
 
         $this->view->paper = $paper;
@@ -1427,7 +1426,7 @@ class AdministratepaperController extends PaperDefaultController
             'recipient' => $oReviewer->getFullName() . ' <' . $oReviewer->getEmail() . '>',
             'deadline' => date('Y-m-d', strtotime($oAssignment->getDeadline())),
             'subject' => $subject,
-            'body' => nl2br($body)
+            'body' => HtmlBody::toHtml($body)
         ];
         $form->setDefaults($defaults);
 
@@ -1781,7 +1780,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail = new Episciences_Mail('UTF-8');
         $mail->setDocid($docId, $paper->getPaperid());
         $mail->setSubject($post['subject']);
-        $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->addTag(Episciences_Mail_Tags::TAG_INVITATION_URL, $invitationUrl);
         $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, self::buildPublicPaperUrl($paper->getDocid()));
         $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_REPO_URL, $paperRepoUrl); // La page de l'article sur Episciences
@@ -3398,7 +3397,7 @@ class AdministratepaperController extends PaperDefaultController
             $defaults = [
                 'recipient' => $oReviewer->getFullName() . ' <' . $oReviewer->getEmail() . '>',
                 'subject' => $subject,
-                'body' => nl2br($body)
+                'body' => HtmlBody::toHtml($body)
             ];
 
             $form->setDefaults($defaults);
@@ -3604,7 +3603,7 @@ class AdministratepaperController extends PaperDefaultController
             $mail->setDocid($oAssignment->getItemid());
             $mail->setTo($reviewer);
             $mail->setSubject($post['subject']);
-            $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+            $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
 
             // Other reciptients
             $cc = (!empty($post['cc'])) ? explode(';', $post['cc']) : [];
@@ -4003,7 +4002,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail->setFromReview();
         $mail->setTo($editor);
         $mail->setSubject($post['subject']);
-        $mail->setRawBody(Ccsd_Tools::clear_nl($post['body']));
+        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->writeMail();
     }
 
@@ -4492,7 +4491,7 @@ class AdministratepaperController extends PaperDefaultController
                     }
 
                 } catch (Exception $e) {
-                    Ccsd_Log::message($e->getMessage(), false, Zend_Log::WARN, EPISCIENCES_EXCEPTIONS_LOG_PATH . RVCODE . 'exceptions.log');
+                    AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE]);
                 }
 
             }
@@ -5275,6 +5274,8 @@ class AdministratepaperController extends PaperDefaultController
             }
 
             if ($paper->save()) {
+                // The backup copy of the main document is keyed on the DOCID: it holds the previous version
+                Episciences_Paper_DocumentBackup::deleteForPaper((int)$paper->getDocid(), (int)$paper->getRvid());
                 $paper->log(Episciences_Paper_Logger::CODE_VERSION_REPOSITORY_UPDATED, Episciences_Auth::getUid(), ['user' => Episciences_Auth::getUser()->toArray(), 'version' => ['old' => $currentVersion, 'new' => $latestPostedVersion]]);
                 if ($isReadyToPublish && $paper->getStatus() !== $currentStatus) {
                     $paper->log(Episciences_Paper_Logger::CODE_STATUS, Episciences_Auth::getUid(), ['status' => $paper->getStatus()]);

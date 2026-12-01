@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\AppRegistry;
 use Episciences\Files\UploadedFileToken;
 use Episciences\Files\Uploader;
 use Episciences\Paper\Files\DocumentFilePolicy;
@@ -99,8 +100,6 @@ class PaperController extends PaperDefaultController
 
         $docId = (int)$request->getParam('id');
 
-        $zIdentifier = $request->get('z-identifier');
-
         $papersManager = new Episciences_PapersManager();
 
         $paper = $papersManager::get($docId, true, RVID);
@@ -114,7 +113,6 @@ class PaperController extends PaperDefaultController
 
         $loggedUid = Episciences_Auth::getUid();
         $isSecretary = Episciences_Auth::isSecretary();
-        $isFromZSubmit = false;
 
         if ($paper->isDataSetOrSoftware()) {
             $isAllowedToAddDataDescriptor = ($paper->isOwner() || $isSecretary) && !in_array($paper->getStatus(), Episciences_Paper::$_noEditableStatus, true);
@@ -406,7 +404,7 @@ class PaperController extends PaperDefaultController
 
         // reply copy editing answer form
         if ($isAllowedToAnswerNewVersion) {
-            $copyEditingReplyForms = Episciences_CommentsManager::getCopyEditingReplyForms($copyEditingDemands, $paper, $zIdentifier);
+            $copyEditingReplyForms = Episciences_CommentsManager::getCopyEditingReplyForms($copyEditingDemands, $paper);
             $this->view->copyEditingReplyForms = $copyEditingReplyForms;
         }
 
@@ -463,30 +461,6 @@ class PaperController extends PaperDefaultController
         $getterCiting = Episciences_Paper_CitationsManager::formatCitationsForViewPaper($paper->getDocid());
         $this->view->citations = $getterCiting['template'];
         $this->view->counterCitations = $getterCiting['counterCitations'];
-
-        if ($zIdentifier && ($paper->isRevisionRequested() || $paper->isFormattingCompleted())) { // new version submitted from z-submit application
-
-            $this->view->zIdentifier = $zIdentifier;
-            $isFromZSubmit = $paper->isFromZenodo();
-        }
-
-        $this->view->isFromZSubmit = Zend_Json::encode($isFromZSubmit);
-
-        $zSubmitUrl = null;
-
-        if (!$isFromZSubmit) {
-
-            $zSubmitUrl = $this->getZSubmitUrl(null, [
-                'newVersion' => true,
-                'epi-docid' => $paper->getDocid(), 'epi-rvcode' => RVCODE,
-                'epi-cdoi' => $paper->getConcept_identifier()
-            ]);
-        }
-
-        $this->view->zSubmitUrl = $zSubmitUrl;
-        $this->view->zSubmitStatus = EPISCIENCES_Z_SUBMIT['STATUS'];
-        /** @see /config/dist-pwd.json */
-
 
         /**
          * Bibliographical References
@@ -1832,7 +1806,6 @@ class PaperController extends PaperDefaultController
     /**
      * new version form (revision request answer)
      * @throws Zend_Exception
-     * @throws Zend_Json_Exception
      */
     public function newversionAction(): void
     {
@@ -1840,7 +1813,6 @@ class PaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $id = $request->getParam('id');
-        $zIdentifier = $request->getParam('z-identifier');
 
         // fetch revision request
         $oComment = new Episciences_Comment();
@@ -1861,40 +1833,11 @@ class PaperController extends PaperDefaultController
             $options['dataType'] = $paper->getType()[Episciences_Paper::TITLE_TYPE];
         }
 
-        $isFromZSubmit = false;
-
-        if ($zIdentifier) {
-
-            $options['zIdentifier'] = $zIdentifier;
-
-            if ($paper->isRevisionRequested()) { // new version submitted from z-submit application
-                $isFromZSubmit = $paper->isFromZenodo();
-            }
-
-        }
-
         // load form
         $form = Episciences_Submit::getNewVersionForm($paper, $options);
         $form->setAction($this->url(['controller' => 'paper', 'action' => 'savenewversion', 'docid' => $oComment->getDocid(), 'pcid' => $oComment->getPcid()]));
 
         $this->view->form = $form;
-
-        $this->view->isFromZSubmit = Zend_Json::encode($isFromZSubmit);
-        $this->view->zenodoRepoId = Episciences_Repositories::ZENODO_REPO_ID;
-
-        $zSubmitUrl = null;
-
-        if ($isFromZSubmit) {
-
-            $zSubmitUrl = $this->getZSubmitUrl(null, [
-                'newVersion' => true,
-                'epi-docid' => $paper->getDocid(), 'epi-rvcode' => RVCODE,
-                'epi-cdoi' => $paper->getConcept_identifier()
-            ]);
-        }
-
-        $this->view->zSubmitUrl = $zSubmitUrl;
-
     }
 
     /**
@@ -3766,7 +3709,15 @@ class PaperController extends PaperDefaultController
         $this->_helper->viewRenderer->setNoRender();
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $docId = $request->getParam('id');
+        $docId = (int)$request->getParam('id');
+
+        // The removal changes data: only accept the form of the paper page, with the session request token
+        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $message = $this->view->translate("Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, la soumission n'a pas été supprimée. Merci de recharger cette page puis de recommencer.");
+            $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
+            $this->_helper->redirector->gotoUrl('/' . $docId);
+            return;
+        }
 
         // check paper status before removal
         $authorizedStatus = [Episciences_Paper::STATUS_SUBMITTED];
@@ -3998,7 +3949,7 @@ class PaperController extends PaperDefaultController
 
             } catch (Zend_Exception $e) {
                 $logAction = false;
-                Ccsd_Log::message($e->getMessage(), false, Zend_Log::WARN, EPISCIENCES_EXCEPTIONS_LOG_PATH . RVCODE . '.publication-process');
+                AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE, 'context' => 'publication-process']);
             }
 
             if (!$logAction) {

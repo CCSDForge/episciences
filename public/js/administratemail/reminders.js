@@ -205,9 +205,11 @@ function setTemplateValues(lang) {
     }
 
     if (tinyMCE.get(lang + '_custom_body')) {
-        tinyMCE.get(lang + '_custom_body').setContent(nl2br(body_value));
+        tinyMCE
+            .get(lang + '_custom_body')
+            .setContent(templateBodyToHtml(body_value));
     } else {
-        $('#' + lang + '_custom_body').html(nl2br(body_value));
+        $('#' + lang + '_custom_body').html(templateBodyToHtml(body_value));
     }
     $('#' + lang + '_custom_subject').val(subject_value);
 }

@@ -48,6 +48,12 @@ final class AccessLog
     public const TOKEN_INVALID = 'token_invalid';
     /** A file name or path coming from the request tries to leave its directory (traversal, control characters) */
     public const UNSAFE_PATH = 'unsafe_path';
+    /**
+     * A mail about a paper is refused because a reviewer would be seen by an author: repeated refusals of the same
+     * sender may be an attempt to learn who the reviewers are
+     */
+    public const MAIL_RECIPIENTS_REFUSED = 'mail_recipients_refused';
+    public const REASON_REVIEWER_ANONYMITY = 'reviewer_anonymity';
 
     public const REASON_CSRF_NO_SESSION_TOKEN = 'no_session_token';
     public const REASON_CSRF_MISSING = 'missing';
@@ -64,6 +70,7 @@ final class AccessLog
         self::CSRF_FAILED => Level::Warning,
         self::TOKEN_INVALID => Level::Warning,
         self::UNSAFE_PATH => Level::Warning,
+        self::MAIL_RECIPIENTS_REFUSED => Level::Warning,
         self::ACL_MISSING => Level::Error,
     ];
 
@@ -79,6 +86,8 @@ final class AccessLog
         self::ACCESS_REDIRECTED,
         self::NOT_FOUND_MASKED,
         self::UNSAFE_PATH,
+        // Answered by an error status (422) or by a mail without its copies, not by a 401/403
+        self::MAIL_RECIPIENTS_REFUSED,
     ];
 
     private const MAX_VALUE_LENGTH = 200;

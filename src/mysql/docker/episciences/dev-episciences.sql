@@ -7798,7 +7798,15 @@ INSERT INTO `MAIL_TEMPLATE` (`ID`, `PARENTID`, `RVID`, `RVCODE`, `KEY`, `TYPE`, 
 (102, NULL, NULL, NULL, 'paper_coi_unassign_chief_editor_copy', 'paper_editor_assign', 4),
 (103, NULL, NULL, NULL, 'paper_coi_unassign_other_editors_copy', 'paper_editor_assign', 5),
 (104, NULL, NULL, NULL, 'paper_former_contributor_notification', 'paper_submission', NULL),
-(105, NULL, NULL, NULL, 'paper_new_contributor_notification', 'paper_submission', NULL);
+(105, NULL, NULL, NULL, 'paper_new_contributor_notification', 'paper_submission', NULL),
+(106, NULL, NULL, NULL, 'user_email_change_confirmation', 'user', 4),
+(107, NULL, NULL, NULL, 'user_email_change_requested', 'user', 5),
+(108, NULL, NULL, NULL, 'user_email_changed', 'user', 6),
+(109, NULL, NULL, NULL, 'user_email_changed_by_administrator', 'user', 7),
+(110, NULL, NULL, NULL, 'user_email_changed_new_address', 'user', 8),
+(111, NULL, NULL, NULL, 'user_password_changed', 'user', 9),
+(112, NULL, NULL, NULL, 'inbox_anticipated_version_author_copy', 'paper_submission', 9),
+(113, NULL, NULL, NULL, 'inbox_anticipated_version_editor_copy', 'paper_submission', 10);
 
 -- --------------------------------------------------------
 
@@ -8545,7 +8553,7 @@ CREATE TABLE `user_token` (
                               `id` int UNSIGNED NOT NULL,
                               `uid` int UNSIGNED NOT NULL COMMENT 'Account UID',
                               `email` varchar(320) NOT NULL COMMENT 'E-mail address the link was sent to',
-                              `purpose` varchar(30) NOT NULL COMMENT 'ACCOUNT_ACTIVATION, PASSWORD_RESET, ACCOUNT_SETUP',
+                              `purpose` varchar(30) NOT NULL COMMENT 'ACCOUNT_ACTIVATION, PASSWORD_RESET, ACCOUNT_SETUP, EMAIL_CHANGE',
                               `token_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256 of the link token, never the token itself',
                               `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
                               `expires_at` datetime NOT NULL

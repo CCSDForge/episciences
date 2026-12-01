@@ -1,8 +1,15 @@
 <div class="row">
 
     <div class="col-md-2">
-        <img src="<?= sprintf('%suser/photo/size/large?v=%s', PREFIX_URL,Episciences_Auth::getPhotoVersion())?>"
-             class="user-photo-normal" alt="<?= $this->translate('Ma photo') ?>"/>
+        <?php
+        // Photo of the profile shown, not of the logged-in user (e.g. root viewing another account)
+        $photoUrl = $this->profileLink()->photoUrl($this->user['uuid'] ?? null, Ccsd_User_Models_User::IMG_NAME_LARGE);
+        if ((int)($this->user['uid'] ?? 0) === (int)Episciences_Auth::getUid()) {
+            // One's own photo changes with each upload: the version keeps the browser cache fresh
+            $photoUrl .= '?v=' . Episciences_Auth::getPhotoVersion();
+        }
+        ?>
+        <img src="<?= $this->escape($photoUrl) ?>" class="user-photo-normal" alt=""/>
     </div>
 
     <div class="col-md-10">

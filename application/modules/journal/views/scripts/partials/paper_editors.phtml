@@ -41,13 +41,7 @@ $alertMsg = "Vous ne souhaitez plus gérer cet article, sa gestion vous sera bie
         foreach ($editors as $editor) : ?>
             <div class="editor" style="margin-bottom: 5px;">
 
-                <a class="btn btn-default" href="<?= $this->url(['controller' => 'user', 'action' => 'view', 'userid' => $editor->getUid()])?>" target="_blank">
-                    <span data-toggle="tooltip"
-                          class="fa-regular fa-address-card"
-                          style="margin: 0.2rem"
-                          title="<?php echo $this->translate("Voir le profil") ?>">
-                    </span>
-                </a>
+                <?= $this->profileLink()->button((int)$editor->getUid(), $editor->getUuid(), (string)$editor->getScreenName()) ?>
 
                 <?php if ($editor->getUid() !== Episciences_Auth::getUid()) : ?>
                     <a class="modal-opener btn btn-default"
@@ -64,8 +58,8 @@ $alertMsg = "Vous ne souhaitez plus gérer cet article, sa gestion vous sera bie
                     <?= $this->partial('user/su_button.phtml', ['uid' => $editor->getUid()]) ?>&nbsp;
                 <?php endif; ?>
 
-                <img src="<?= PREFIX_URL ?>user/photo/name/<?= urlencode($this->escape($editor->getScreenName())) ?>/uid/<?= $editor->getUid() ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?= Episciences_Auth::getPhotoVersion() ?>"
-                     class="user-photo-small" alt="avatar">
+                <img src="<?= PREFIX_URL ?>user/photo/name/<?= urlencode($this->escape($editor->getScreenName())); ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?php echo Episciences_Auth::getPhotoVersion() ?>"
+                     class="user-photo-small" alt="">
                 <span style="margin-left: 0.5em;"><strong><?php echo $this->escape($editor->getScreenName()); ?></strong></span>
 
 

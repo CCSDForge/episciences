@@ -1,0 +1,63 @@
+// Profile dialog (public/js/user/profile-dialog.js): the <dialog> is only the frame, the look comes
+// from the Bootstrap modal classes it holds (.modal-content, .modal-header, .modal-body, .modal-footer)
+.profile-dialog {
+  width: min(600px, calc(100vw - 20px));
+  max-width: none;
+  max-height: calc(100vh - 20px);
+  margin: 30px auto auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 60px);
+  }
+
+  .modal-title {
+    font-size: 18px;
+  }
+
+  // Long URLs wrap instead of opening a horizontal scroll bar
+  .modal-body {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+}
+
+// Profile card (user/profile_card.phtml): photo on the left, details in their own column on its right
+.profile-card {
+  .media-left {
+    padding-right: 15px;
+  }
+
+  .profile-card-orcid,
+  .profile-card-roles {
+    margin-bottom: 5px;
+  }
+
+  .profile-card-links {
+    p {
+      margin: 5px 0 0;
+    }
+
+    .fa-brands {
+      margin-left: 0 !important;
+    }
+  }
+}
+
+// Square crop of any photo, whatever its proportions
+.profile-card-photo {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 20px;
+}

@@ -398,6 +398,23 @@ function nl2br(str) {
     );
 }
 
+/**
+ * Body of a mail template as HTML. A default template is plain text: its line breaks become <br>.
+ * A template customised by the journal is already HTML: converting its line breaks would add empty lines
+ * and split its lists.
+ * @param {?string} str
+ * @returns {string}
+ */
+function templateBodyToHtml(str) {
+    if (str == null) return '';
+    const text = String(str);
+    const isHtml =
+        /<(?:p|div|br|ul|ol|li|table|h[1-6]|blockquote|pre|hr)[\s/>]/i.test(
+            text
+        );
+    return isHtml ? text : nl2br(text);
+}
+
 function isPositiveInteger(s) {
     return typeof s === 'string' && /^[1-9][0-9]*$/.test(s.trim());
 }

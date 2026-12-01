@@ -3115,6 +3115,49 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@zxcvbn-ts/core@npm:^4.3.0":
+  version: 4.3.0
+  resolution: "@zxcvbn-ts/core@npm:4.3.0"
+  dependencies:
+    fastest-levenshtein: "npm:1.0.16"
+  checksum: 10/5bcffa265dde7abc24b887da2c947eedd7c5d0e68677a539dc827dbd873580cee80ff954a306978d2392baf17c110bb347132cd3a1f62cd49f2a99f598e4c23f
+  languageName: node
+  linkType: hard
+
+"@zxcvbn-ts/dictionary-compression@npm:^3.0.1":
+  version: 3.0.1
+  resolution: "@zxcvbn-ts/dictionary-compression@npm:3.0.1"
+  checksum: 10/d4c230eebed0ec5074b2b10857dfbabcb7c09f120fb70d44de749237a8e238d3852ce368607f567654cf007e4ebd592ea59f9ce926b84c1a41683ca23e48b6ec
+  languageName: node
+  linkType: hard
+
+"@zxcvbn-ts/language-common@npm:^4.2.0":
+  version: 4.2.0
+  resolution: "@zxcvbn-ts/language-common@npm:4.2.0"
+  dependencies:
+    "@zxcvbn-ts/dictionary-compression": "npm:^3.0.1"
+  checksum: 10/7b21daed3fc3b63d7b7ac0039af03025dd83c081c778b9671504640e97150fd3636b3fee3c3aa8624933327788c7cc938188e07984e75a7637ad5d937ce5909c
+  languageName: node
+  linkType: hard
+
+"@zxcvbn-ts/language-en@npm:^4.1.2":
+  version: 4.1.2
+  resolution: "@zxcvbn-ts/language-en@npm:4.1.2"
+  dependencies:
+    "@zxcvbn-ts/dictionary-compression": "npm:^3.0.1"
+  checksum: 10/753e00c788b74adf7580d20da0b781a0875a6443ab8b779f2e4eb8244dcd363ba0505941a9a439d321ff810b1c5e743d8ca11dd0295bc174a186bffb49eda1cc
+  languageName: node
+  linkType: hard
+
+"@zxcvbn-ts/language-fr@npm:^4.1.3":
+  version: 4.1.3
+  resolution: "@zxcvbn-ts/language-fr@npm:4.1.3"
+  dependencies:
+    "@zxcvbn-ts/dictionary-compression": "npm:^3.0.1"
+  checksum: 10/8313bb4b2be7f1e7911c01946d63e40d3de1c48d3822a249b640dc259a766cb0977a6be7bb1510d5854c98a5c0ef92c62e22a1175f1eb4d3d294de45d16faab9
+  languageName: node
+  linkType: hard
+
 "abbrev@npm:^4.0.0":
   version: 4.0.0
   resolution: "abbrev@npm:4.0.0"
@@ -4573,7 +4616,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fastest-levenshtein@npm:^1.0.12, fastest-levenshtein@npm:^1.0.16":
+"fastest-levenshtein@npm:1.0.16, fastest-levenshtein@npm:^1.0.12, fastest-levenshtein@npm:^1.0.16":
   version: 1.0.16
   resolution: "fastest-levenshtein@npm:1.0.16"
   checksum: 10/ee85d33b5cef592033f70e1c13ae8624055950b4eb832435099cd56aa313d7f251b873bedbc06a517adfaff7b31756d139535991e2406967438e03a1bf1b008e
@@ -6991,6 +7034,10 @@ __metadata:
     "@babel/preset-env": "npm:^7.29.7"
     "@playwright/test": "npm:^1.65.0"
     "@symfony/webpack-encore": "npm:^5.3.1"
+    "@zxcvbn-ts/core": "npm:^4.3.0"
+    "@zxcvbn-ts/language-common": "npm:^4.2.0"
+    "@zxcvbn-ts/language-en": "npm:^4.1.2"
+    "@zxcvbn-ts/language-fr": "npm:^4.1.3"
     altcha: "npm:3.5.0"
     core-js: "npm:^3"
     eslint: "npm:^9.39.5"
