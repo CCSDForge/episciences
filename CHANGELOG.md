@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Paper management page: the ORCID and affiliations of the authors can be edited by the same users as the linked data of the paper (secretaries, editors of the paper and, until publication, its owner and co-authors); the affiliations panel is shown only to them.
 - Dependencies: `composer.json` declares the `zlib` PHP extension, which `stats:import-logs` needs to read compressed (`.gz`) Apache logs.
 
+### Deprecated
+
+- `scripts/getDoi.php`: use the Symfony command `php scripts/console.php doi:manage` (same options); the legacy script prints a deprecation warning and will be removed.
+
 ### Fixed
 
 - [#1566](https://github.com/CCSDForge/episciences/pull/1566): E-mail change page: the address already on the account is now rejected with an error on the field, instead of a success message that changed nothing.
@@ -53,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DOI format: the `%S_INT[c]%` tag now joins the numbers of the section name with its separator `c`; it used the whole tag instead, so a section name with several numbers left part of the tag in the DOI. Each `%V_INT[c]%` and `%S_INT[c]%` tag now uses its own separator, taken literally, instead of the separator of the last tag of the same kind.
 - PDF viewer: the local backup copy of a paper is now deleted when a new version is saved on the same DOCID (submission replaced in place, version updated by the editorial team, COAR Notify in-place update), so that the viewer no longer serves the previous version when the repository is unreachable. The deletion of a replaced submission no longer depends on the sending of the notifications, and a copy fetched while a new version was saved is not kept.
 - Linked data relations: the relation types given by the DataCite shaped repositories (Zenodo, ARCHE, BAOBAB, DSpace), HAL TEI and Scholexplorer are stored in the Crossref vocabulary of the linked data (e.g. `IsReviewedBy` as `hasReview`, `Cites` as `references`, `IsSourceOf` as `hasDerivation`; an unknown Scholexplorer relation as `isRelatedMaterial`), and a manual entry with an unknown relation is refused. The OpenAIRE export gives the relation in PascalCase as its schema requires (it was written in camelCase), now also exports `hasReview`, `isReviewOf`, `hasDerivation`, `isBasedOn` and `isBasisFor`, and leaves out the relations unknown to OpenAIRE 4.0. The Crossref export no longer drops the rows stored with a DataCite relation type, the TEI export gives the DataCite relation type in `<relatedItem type>`, and the paper page groups a linked data stored with a DataCite relation type with its stored relation ("Other" / "Autre" when it has no relation or one without equivalent, instead of an untranslated label). New `Episciences\Paper\RelationshipMapper`, see `docs/linked-data-relationships.md`. Run `src/mysql/2026-11-22-normalize-paper-datasets-relationships.sql`, then `papers:update-document` and a Solr reindexing for the DOCIDs it lists.
+- DOI cron scripts (`run_getDoi_request.sh`, `run_getDoi_check.sh`): they read the journal list in both the plain array and the JSON-LD collection formats returned by the API, and call the Symfony command `doi:manage` instead of `getDoi.php`. The daily journal list fetch becomes `console.php doi:manage --fetch-journals`.
 - Data tables: the sort direction sent by the table is restricted to ascending or descending; malformed sort entries and draw counters are ignored instead of ending in an error.
 
 ### Removed
