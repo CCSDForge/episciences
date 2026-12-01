@@ -144,6 +144,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
     public function testActivationTokenActivatesTheAccountOnce(): void
     {
+        $this->currentValidStatus = 0;
         $token = $this->issue(TokenPurpose::ACCOUNT_ACTIVATION);
 
         $this->userMapper->expects(self::once())->method('activateAccountByUid')->with(self::UID);
@@ -176,6 +177,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
     public function testFailedActivationIsReportedAndKeepsTheLink(): void
     {
+        $this->currentValidStatus = 0;
         $token = $this->issue(TokenPurpose::ACCOUNT_ACTIVATION);
         $this->userMapper->method('activateAccountByUid')->willThrowException(new Zend_Db_Adapter_Exception('database unavailable'));
 
@@ -185,6 +187,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
     public function testActivationLinkIsRevokedWhenTheAccountIsActiveDespiteAFailure(): void
     {
+        $this->currentValidStatus = 0;
         $token = $this->issue(TokenPurpose::ACCOUNT_ACTIVATION);
         $this->userMapper->method('activateAccountByUid')->willThrowException(new Zend_Db_Adapter_Exception('FTP quota failure'));
         $this->userMapper->method('isActive')->with(self::UID)->willReturn(true);
@@ -195,6 +198,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
     public function testActivationIsReportedAsDoneWhenItsLinksCannotBeRevoked(): void
     {
+        $this->currentValidStatus = 0;
         $token = $this->issue(TokenPurpose::ACCOUNT_ACTIVATION);
         $this->userMapper->expects(self::once())->method('activateAccountByUid')->with(self::UID);
         $this->controller->tokens = $this->tokensFailingToRevoke();
@@ -206,6 +210,49 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
         self::assertTrue($activated);
         self::assertCount(1, $warnings);
+    }
+
+    public function testActivationLinkOfAnActiveAccountIsRevokedWithoutWarningNorLog(): void
+    {
+        $token = $this->issue(TokenPurpose::ACCOUNT_ACTIVATION);
+        $this->currentValidStatus = 1;
+        $this->userMapper->expects(self::never())->method('activateAccountByUid');
+
+        self::assertSame([], $this->warningsOf(fn(): bool => $this->controller->activate($token)));
+        self::assertNull($this->tokens->find($token, TokenPurpose::ACCOUNT_ACTIVATION));
+        self::assertSame([], $this->loggedEvents('reason', 'level'));
+    }
+
+    /**
+     * @return iterable<string, array{?int}>
+     */
+    public static function refusedActivationStatusProvider(): iterable
+    {
+        yield 'status 3' => [3];
+        yield 'status 4' => [4];
+        yield 'missing' => [null];
+    }
+
+    /**
+     * @dataProvider refusedActivationStatusProvider
+     */
+    public function testActivationLinkOfARefusedAccountStatusIsLoggedAndRevoked(?int $status): void
+    {
+        $token = $this->issue(TokenPurpose::ACCOUNT_ACTIVATION);
+        $this->currentValidStatus = $status;
+        $this->userMapper->expects(self::never())->method('activateAccountByUid');
+
+        $activated = null;
+        self::assertSame([], $this->warningsOf(function () use ($token, &$activated): void {
+            $activated = $this->controller->activate($token);
+        }));
+        self::assertFalse($activated);
+        self::assertNull($this->tokens->find($token, TokenPurpose::ACCOUNT_ACTIVATION));
+        self::assertSame(
+            [[AccessLog::TOKEN_INVALID, 'account_status', Level::Warning->getName()]],
+            $this->loggedEvents('reason', 'level')
+        );
+        self::assertSame(TokenPurpose::ACCOUNT_ACTIVATION->value, $this->securityLogRecords()[0]->context['purpose']);
     }
 
     public function testActivationLinkSentToAFormerAddressIsRefused(): void
@@ -234,6 +281,7 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
 
     public function testValidActivationLinkIsNotLogged(): void
     {
+        $this->currentValidStatus = 0;
         $this->controller->activate($this->issue(TokenPurpose::ACCOUNT_ACTIVATION));
 
         self::assertSame([], $this->loggedEvents('reason', 'level'));
@@ -471,21 +519,41 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
     public function testPasswordPageReadsAsAnActivationOnlyWhenItActivatesTheAccount(TokenPurpose $purpose, int $status, bool $expected): void
     {
         $this->currentValidStatus = $status;
-        $token = $this->findPasswordTokenOf($this->issue($purpose));
+        $token = $this->controller->findPassword($this->issue($purpose), $accountStatus);
 
-        self::assertSame($expected, $this->controller->activates($token));
+        self::assertNotNull($token);
+        self::assertSame($status, $accountStatus);
+        self::assertSame($expected, $this->controller->activates($token, $accountStatus));
+    }
+
+    public function testPasswordPageReadsTheAccountStatusOnce(): void
+    {
+        $reads = 0;
+        $userMapper = $this->createMock(Ccsd_User_Models_UserMapper::class);
+        $userMapper->method('findEmail')->willReturn(self::EMAIL);
+        $userMapper->method('findValidStatus')->willReturnCallback(static function () use (&$reads): int {
+            $reads++;
+            return 0;
+        });
+        $this->controller->userMapper = $userMapper;
+        $this->controller->getRequest()->setParam('token', $this->issue(TokenPurpose::ACCOUNT_SETUP));
+
+        $this->controller->resetpasswordAction();
+
+        self::assertSame(1, $reads);
+        self::assertTrue($this->controller->view->activatesAccount);
     }
 
     /**
      * @dataProvider nonPendingStatusProvider
      */
-    public function testActivatesAccountIsFalseForNonPendingStatuses(?int $status): void
+    public function testRefusedPasswordLinkExposesNoAccountStatus(?int $status): void
     {
-        $this->currentValidStatus = 0;
-        $token = $this->findPasswordTokenOf($this->issue(TokenPurpose::ACCOUNT_SETUP));
         $this->currentValidStatus = $status;
+        $accountStatus = 1;
 
-        self::assertFalse($this->controller->activates($token));
+        self::assertNull($this->controller->findPassword($this->issue(TokenPurpose::PASSWORD_RESET), $accountStatus));
+        self::assertNull($accountStatus);
     }
 
     /**
@@ -493,18 +561,10 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
      */
     public static function nonPendingStatusProvider(): iterable
     {
-        yield 'active' => [1];
+        yield 'pending' => [0];
         yield 'status 3' => [3];
         yield 'status 4' => [4];
         yield 'missing' => [null];
-    }
-
-    private function findPasswordTokenOf(string $token): \Episciences\User\Token\AccountToken
-    {
-        $accountToken = $this->controller->findPassword($token);
-        self::assertNotNull($accountToken);
-
-        return $accountToken;
     }
 
     /**
@@ -909,14 +969,14 @@ final class AccountTokenTestController extends \UserDefaultController
         return $this->activateAccountWithToken($token);
     }
 
-    public function findPassword(mixed $token): ?\Episciences\User\Token\AccountToken
+    public function findPassword(mixed $token, ?int &$accountStatus = null): ?\Episciences\User\Token\AccountToken
     {
-        return $this->findPasswordToken($token);
+        return $this->findPasswordToken($token, $accountStatus);
     }
 
-    public function activates(\Episciences\User\Token\AccountToken $accountToken): bool
+    public function activates(\Episciences\User\Token\AccountToken $accountToken, int $accountStatus): bool
     {
-        return $this->activatesAccount($accountToken);
+        return $this->activatesAccount($accountToken, $accountStatus);
     }
 
     public function resetPassword(mixed $token, string $password): bool

@@ -1540,16 +1540,16 @@ class UserDefaultController extends Zend_Controller_Action
         // On submission the token comes back in the form
         $token = $request->isPost() ? $request->getPost('token') : $request->getParam('token');
 
-        $accountToken = $this->findPasswordToken($token);
+        $accountToken = $this->findPasswordToken($token, $accountStatus);
 
-        if ($accountToken === null) {
+        if ($accountToken === null || $accountStatus === null) {
             $this->view->resultMessage = Ccsd_User_Models_User::ACCOUNT_RESET_PASSWORD_FAILURE;
             $this->render('resetpassword');
             return;
         }
 
         // the page reads as an activation when the password chosen activates the account (see resetPasswordWithToken())
-        $activatesAccount = $this->activatesAccount($accountToken);
+        $activatesAccount = $this->activatesAccount($accountToken, $accountStatus);
         $this->view->activatesAccount = $activatesAccount;
 
         $form = new Ccsd_User_Form_Accountresetpassword();
@@ -1578,31 +1578,20 @@ class UserDefaultController extends Zend_Controller_Action
     /**
      * Whether the password chosen with this link also activates the account: a setup link of an account not
      * activated yet
+     * @param int $accountStatus account status (VALID column) checked by findPasswordToken()
      */
-    protected function activatesAccount(AccountToken $accountToken): bool
+    protected function activatesAccount(AccountToken $accountToken, int $accountStatus): bool
     {
-        if ($accountToken->purpose !== TokenPurpose::ACCOUNT_SETUP) {
-            return false;
-        }
-
-        try {
-            return $this->getUserMapper()->findValidStatus($accountToken->uid) === 0;
-        } catch (Zend_Db_Exception $e) {
-            trigger_error($e->getMessage(), E_USER_WARNING);
-            return false;
-        }
+        return $accountToken->purpose === TokenPurpose::ACCOUNT_SETUP && $accountStatus === 0;
     }
 
     /**
-     * Whether the account status (VALID column) accepts this password link:
+     * Whether an account status (VALID column) accepts this password link:
      * a password reset link requires an active account (VALID = 1);
      * a setup link applies to an account awaiting activation (VALID = 0) or already active (VALID = 1).
-     * @throws Zend_Db_Exception
      */
-    private function isAccountStatusAllowedForPasswordToken(AccountToken $accountToken): bool
+    private static function isAccountStatusAllowedForPasswordToken(AccountToken $accountToken, ?int $status): bool
     {
-        $status = $this->getUserMapper()->findValidStatus($accountToken->uid);
-
         if ($status === 1) {
             return true;
         }
@@ -1613,10 +1602,13 @@ class UserDefaultController extends Zend_Controller_Action
     /**
      * The password token of a password reset page, null (and logged) when the link is refused
      * @param mixed $token the token taken from the request
+     * @param int|null $accountStatus set to the account status (VALID column) checked, so that it is read only once
      * @throws Zend_Db_Exception
      */
-    protected function findPasswordToken(mixed $token): ?AccountToken
+    protected function findPasswordToken(mixed $token, ?int &$accountStatus = null): ?AccountToken
     {
+        $accountStatus = null;
+
         $accountToken = $this->getAccountTokenRepository()->find($token, ...self::PASSWORD_TOKEN_PURPOSES);
 
         if ($accountToken === null) {
@@ -1629,13 +1621,14 @@ class UserDefaultController extends Zend_Controller_Action
             return null;
         }
 
-        if (!$this->isAccountStatusAllowedForPasswordToken($accountToken)) {
-            AccessLog::denied(AccessLog::TOKEN_INVALID, 'account_status', [
-                'account_uid' => $accountToken->uid,
-                'purpose' => $accountToken->purpose->value,
-            ]);
+        $status = $this->getUserMapper()->findValidStatus($accountToken->uid);
+
+        if (!self::isAccountStatusAllowedForPasswordToken($accountToken, $status)) {
+            self::logLinkOfRefusedAccountStatus($accountToken);
             return null;
         }
+
+        $accountStatus = $status;
 
         return $accountToken;
     }
@@ -1661,8 +1654,15 @@ class UserDefaultController extends Zend_Controller_Action
                 return false;
             }
 
+            $status = $this->getUserMapper()->findValidStatus($accountToken->uid);
+
+            if ($status !== 0) {
+                $this->refuseActivationOfAccountStatus($accountToken, $status);
+                return false;
+            }
+
             $this->getUserMapper()->activateAccountByUid($accountToken->uid);
-        } catch (Zend_Db_Exception $e) { // e.g. the account is already active
+        } catch (Zend_Db_Exception $e) { // e.g. the account has been activated by a concurrent request
             trigger_error($e->getMessage(), E_USER_WARNING);
             $this->revokeActivationLinksOfActiveAccount($accountToken->uid);
             return false;
@@ -1671,6 +1671,20 @@ class UserDefaultController extends Zend_Controller_Action
         $this->revokeLinksOfUpdatedAccount($accountToken->uid, TokenPurpose::ACCOUNT_ACTIVATION);
 
         return true;
+    }
+
+    /**
+     * Refuses an activation link whose account is not awaiting activation: the link is revoked, since it can never
+     * be used. An account already active is the expected outcome of a second click; any other status is logged.
+     * @throws Zend_Db_Exception
+     */
+    private function refuseActivationOfAccountStatus(AccountToken $accountToken, ?int $status): void
+    {
+        if ($status !== 1) {
+            self::logLinkOfRefusedAccountStatus($accountToken);
+        }
+
+        $this->getAccountTokenRepository()->revokeAll($accountToken->uid, TokenPurpose::ACCOUNT_ACTIVATION);
     }
 
     /**
@@ -1702,7 +1716,10 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         try {
-            if (!$this->isSentToCurrentAddress($accountToken) || !$this->isAccountStatusAllowedForPasswordToken($accountToken)) {
+            if (
+                !$this->isSentToCurrentAddress($accountToken)
+                || !self::isAccountStatusAllowedForPasswordToken($accountToken, $this->getUserMapper()->findValidStatus($accountToken->uid))
+            ) {
                 return false;
             }
 
@@ -1809,6 +1826,17 @@ class UserDefaultController extends Zend_Controller_Action
     private static function logLinkNotSentToCurrentAddress(AccountToken $accountToken): void
     {
         AccessLog::denied(AccessLog::TOKEN_INVALID, 'not_current_address', [
+            'account_uid' => $accountToken->uid,
+            'purpose' => $accountToken->purpose->value,
+        ]);
+    }
+
+    /**
+     * A valid link whose account status (VALID column) does not accept it (e.g. a disabled account)
+     */
+    private static function logLinkOfRefusedAccountStatus(AccountToken $accountToken): void
+    {
+        AccessLog::denied(AccessLog::TOKEN_INVALID, 'account_status', [
             'account_uid' => $accountToken->uid,
             'purpose' => $accountToken->purpose->value,
         ]);
