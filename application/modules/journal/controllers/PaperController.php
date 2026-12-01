@@ -1104,7 +1104,7 @@ class PaperController extends PaperDefaultController
 
 
         // $paper is the latest version of the paper
-        $this->_helper->redirector->gotoUrl(self::ADMINPAPER_URL_STR . $paper->getDocid());
+        $this->_helper->redirector->gotoUrl($this->url([self::CONTROLLER => self::ADMINISTRATE_PAPER_CONTROLLER, self::ACTION => 'view', 'id' => $paper->getDocid()]));
     }
 
     /**
