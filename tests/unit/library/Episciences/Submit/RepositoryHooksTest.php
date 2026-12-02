@@ -35,6 +35,11 @@ final class RepositoryHooksTest extends TestCase
     /** @var array<mixed> */
     private array $previousRepositories;
 
+    /** @var list<int> docids whose PAPERS.DOCUMENT is rebuilt */
+    private array $refreshedDocuments = [];
+
+    private bool $refreshSucceeds = true;
+
     public static function setUpBeforeClass(): void
     {
         require_once dirname(__DIR__, 3) . '/modules/support/NewVersionSpyHooks.php';
@@ -67,10 +72,18 @@ final class RepositoryHooksTest extends TestCase
         Episciences_Repositories_NewVersionSpy_Hooks::$exceptions = [];
         Episciences_Repositories_NewVersionSpy_Hooks::$loadedRecord = [];
         Episciences_Hal_TeiCacheManager::setCachePool(new ArrayAdapter(0, false));
+
+        $this->refreshedDocuments = [];
+        $this->refreshSucceeds = true;
+        Episciences_Submit::setJsonDocumentRefresher(function (int $docId): bool {
+            $this->refreshedDocuments[] = $docId;
+            return $this->refreshSucceeds;
+        });
     }
 
     protected function tearDown(): void
     {
+        Episciences_Submit::setJsonDocumentRefresher(null);
         Episciences_Hal_TeiCacheManager::setCachePool(null);
         Episciences_Hal_TeiCacheManager::setHttpClient(null);
         $repositories = new ReflectionProperty(Episciences_Repositories::class, '_repositories');
@@ -161,6 +174,25 @@ final class RepositoryHooksTest extends TestCase
         self::assertSame([], $errors);
         self::assertArrayHasKey('hookFilesProcessing', Episciences_Repositories_NewVersionSpy_Hooks::$calls);
         self::assertArrayHasKey('hookLinkedDataProcessing', Episciences_Repositories_NewVersionSpy_Hooks::$calls);
+    }
+
+    public function testSavedPaperDocumentIsRebuiltAfterTheProcessing(): void
+    {
+        Episciences_Repositories_NewVersionSpy_Hooks::$exceptions['hookLinkedDataProcessing'] = new Ccsd_Error('linked data unavailable');
+
+        $this->collectErrors(fn() => Episciences_Submit::processSavedPaper($this->spyPaper(), []));
+
+        // Also after a failed step: the data stored by the other steps are served
+        self::assertSame([self::DOCID], $this->refreshedDocuments);
+    }
+
+    public function testSavedPaperDocumentRefreshFailureIsOnlyReported(): void
+    {
+        $this->refreshSucceeds = false;
+
+        $errors = $this->collectErrors(fn() => self::assertTrue(Episciences_Submit::processSavedPaper($this->spyPaper(), []), 'not a failure for the author'));
+
+        self::assertReported('refreshJsonDocument', 'PAPERS.DOCUMENT not rebuilt', $errors);
     }
 
     public function testSavedPaperHookFailureIsReturned(): void
