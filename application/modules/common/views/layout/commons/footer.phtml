@@ -55,7 +55,7 @@ $journalSettings = Zend_Registry::get('reviewSettings');
                     </li>
                     <li>
                         <i aria-hidden="true" class="fas fa-universal-access"></i>&nbsp;<a
-                                href="<?= $this->escape($this->url(['controller' => 'accessibility', 'action' => 'index'], null, true)) ?>"><?= $this->escape($this->translate('Accessibilité : non conforme')) ?></a>
+                                href="<?= $this->escape($this->url(['controller' => 'accessibility', 'action' => 'index'], 'default', true)) ?>"><?= $this->escape($this->translate('Accessibilité : non conforme')) ?></a>
                     </li>
                     <li>
                         <a target="_blank" rel="noopener"
