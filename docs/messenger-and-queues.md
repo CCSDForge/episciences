@@ -12,7 +12,7 @@ This architecture replaces legacy MySQL polling tables (`QUEUE_MESSAGE`, `QUEUE_
 flowchart TD
     subgraph App["Episciences Application (Web / CLI)"]
         Event["Domain Event (publish, edit, enrich)"]
-        Dispatcher["BoundedRetryDispatcher (retry + jitter)"]
+        Dispatcher["BoundedRetryDispatcher (bounded retry)"]
         Event --> Dispatcher
     end
 
@@ -47,8 +47,8 @@ flowchart TD
     WorkerNext -->|"POST Cache Tag"| Next
     WorkerCrossref -->|"POST metadata update"| Crossref
 
-    WorkerSolr -.->|"After 3 failed retries"| QFailed
-    WorkerNext -.->|"After 3 failed retries"| QFailed
+    WorkerSolr -.->|"After 5 failed retries"| QFailed
+    WorkerNext -.->|"After 4 failed retries"| QFailed
     WorkerCrossref -.->|"After 5 failed retries"| QFailed
 ```
 
@@ -91,7 +91,7 @@ Standard Symfony Messenger table storing enqueued messages.
 Dead-letter queue table storing messages that exceeded the maximum retry count. Allows manual inspection and retrying.
 
 ### 3. Dispatch Failure Tables
-- `solr_index_enqueue_failures`
+- `solr_enqueue_failures`
 - `next_revalidation_enqueue_failures`
 - `crossref_deposit_enqueue_failures` (column `paperid`)
 
@@ -112,16 +112,23 @@ php scripts/console.php episciences:queue --transport=crossref_deposit --setup
 
 ### Producer Side: `BoundedRetryDispatcher`
 When dispatching messages from web controllers or CLI scripts:
-- Retries up to **3 times** if a transient database failure occurs.
-- Implements exponential backoff with random jitter to prevent "thundering herd" spikes against MySQL.
+- Makes up to **3 attempts** if a transient database failure occurs.
+- In CLI scripts, waits 100 ms then 300 ms between attempts; a web request retries without waiting, so as not to hold the response.
 - Falls back to recording in the transport-specific enqueue failure table if all retries fail.
 
 ### Consumer Side: Worker Retries
 When consuming messages in `episciences:worker`:
-- Messages are configured with an exponential retry strategy (multiplier 2).
+- Each transport has its own exponential retry strategy (`MultiplierRetryStrategy`, defined in its `*Transport` class):
+
+  | Transport | Retries | Delays before each retry | Redelivery timeout |
+  |-----------|---------|--------------------------|--------------------|
+  | `solr_index` | 5 | 5 s, 15 s, 45 s, 2 min 15, 6 min 45 (multiplier 3, capped at 30 min) | 1 h |
+  | `next_revalidation` | 4 | 1 s, 4 s, 16 s, 60 s (multiplier 4, capped at 60 s) | 5 min |
+  | `crossref_deposit` | 5 | 1 min, 3 min, 9 min, 27 min, 1 h (multiplier 3, capped at 1 h) | 15 min |
+
 - **Retry Delay Jitter (Symfony 7.1+)**: Each retry delay is randomized by ±10% to prevent synchronized worker retries.
-- After reaching the retry threshold (default: 3 attempts), the message is unacknowledged and sent to the `messenger_failed` dead-letter queue.
-- `crossref_deposit` uses a longer backoff (1 min, 3 min, 9 min, 27 min, 1 h, then `messenger_failed`): Crossref limits the deposit rate, and an update sent later is still useful. A deposit refused by a deposit rule, or an invalid XML, goes straight to `messenger_failed`.
+- Once its retries are exhausted, a message is sent to the `messenger_failed` dead-letter queue. A message whose handler throws an `UnrecoverableMessageHandlingException` goes there at once, without retry.
+- `crossref_deposit` waits longer because Crossref limits the deposit rate, and an update sent later is still useful. A deposit refused by a deposit rule, or an invalid XML, goes straight to `messenger_failed`.
 
 ---
 
@@ -139,7 +146,7 @@ A template systemd unit is provided in [`src/php-fpm/episciences-worker@.service
    sudo systemctl daemon-reload
    ```
 
-2. **Enable and start workers for both transports:**
+2. **Enable and start the Solr and Next workers:**
    ```bash
    sudo systemctl enable --now episciences-worker@solr_index
    sudo systemctl enable --now episciences-worker@next_revalidation
@@ -153,15 +160,14 @@ A template systemd unit is provided in [`src/php-fpm/episciences-worker@.service
 
 3. **Monitor logs and status:**
    ```bash
-   sudo systemctl status episciences-worker@solr_index episciences-worker@next_revalidation
+   sudo systemctl status episciences-worker@solr_index episciences-worker@next_revalidation episciences-worker@crossref_deposit
    sudo journalctl -u episciences-worker@solr_index -f
    ```
 
 4. **Resource Management:**
-   Each worker process restarts automatically after:
-   - Processing `--limit=500` messages (prevents PHP memory leaks)
+   Each worker process stops, and is restarted by systemd (`Restart=always`), after:
    - Running for `--time-limit=3600` seconds (1 hour)
-   - Exceeding `--memory-limit=512M`
+   - Exceeding `--memory-limit=512M` (256M for the `next_revalidation` worker in docker-compose)
 
 ### Docker Compose (Development)
 
@@ -185,6 +191,7 @@ Use the [`episciences:queue`](./console-commands.md#episciencesqueue) CLI comman
 ```bash
 php scripts/console.php episciences:queue --transport=solr_index --stats
 php scripts/console.php episciences:queue --transport=next_revalidation --stats
+php scripts/console.php episciences:queue --transport=crossref_deposit --stats
 ```
 
 ### Inspect and Retry Dead-Letter Messages
