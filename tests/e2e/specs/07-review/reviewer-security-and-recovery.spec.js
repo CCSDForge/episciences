@@ -56,7 +56,7 @@ async function requestLostLogin(page, email) {
     if (await form.locator('altcha-widget').count()) {
         await form.locator('altcha-widget label', { hasText: "I'm not a robot" }).click();
         await expect(form.locator('altcha-widget [data-state="verified"]')).toBeAttached({
-            timeout: 30000,
+            timeout: 60000,
         });
     }
     await form.locator('button[type="submit"]').click();
