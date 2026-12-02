@@ -116,4 +116,39 @@ describe('Account creation form progressive UX and a11y', () => {
             '700 / 700'
         );
     });
+
+    it('flags untouched fields on invalid event and skips submit guard when invalid', () => {
+        window.translate = text => text;
+        document.body.innerHTML = `
+            <form id="accountcreate">
+                <div class="form-group">
+                    <input id="USERNAME" type="text" required value="" />
+                    <input type="hidden" name="csrf_token" value="abc" />
+                </div>
+                <button type="submit">Créer un compte</button>
+            </form>
+        `;
+        init(document);
+        init(document);
+
+        const form = document.getElementById('accountcreate');
+        const username = document.getElementById('USERNAME');
+        const hidden = form.querySelector('input[type="hidden"]');
+
+        hidden.dispatchEvent(new Event('blur', { bubbles: true }));
+        hidden.dispatchEvent(new Event('input', { bubbles: true }));
+        hidden.dispatchEvent(new Event('invalid', { bubbles: false }));
+        expect(hidden.hasAttribute('aria-invalid')).toBe(false);
+
+        username.dispatchEvent(new Event('invalid', { bubbles: false }));
+        expect(username.getAttribute('aria-invalid')).toBe('true');
+        expect(
+            username.closest('.form-group').classList.contains('has-error')
+        ).toBe(true);
+
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(form.hasAttribute('aria-busy')).toBe(false);
+
+        delete window.translate;
+    });
 });

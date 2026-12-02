@@ -372,6 +372,10 @@ function initializeAffiliationsAutocomplete() {
 // Make the function globally available
 window.initializeAffiliationsAutocomplete = initializeAffiliationsAutocomplete;
 
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { initializeAffiliationsAutocomplete };
+}
+
 // Initialize on DOM ready for pages that have the form initially
 document.addEventListener(
     'DOMContentLoaded',
