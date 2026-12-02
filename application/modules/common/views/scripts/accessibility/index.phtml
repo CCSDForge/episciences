@@ -1,0 +1,11 @@
+<?php
+/**
+ * @var Zend_View $this
+ * statementHtml: Markdown converted with raw HTML and unsafe links stripped (AccessibilityStatement)
+ */
+// The layout translates the page title
+$this->layout()->pageTitle = "Déclaration d'accessibilité";
+?>
+<div class="accessibility-statement" lang="<?= $this->escape($this->statementLanguage) ?>">
+    <?= $this->statementHtml ?>
+</div>
