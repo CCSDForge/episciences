@@ -2258,6 +2258,8 @@ return array(
     'Support technique' => 'Technical support',
     'Mentions légales' => 'Legal mentions',
     'Vie privée' => 'Privacy',
+    'Accessibilité : non conforme' => 'Accessibility: non-compliant',
+    "Déclaration d'accessibilité" => 'Accessibility statement',
     'Remerciements' => 'Acknowledgements',
     'État des services' => 'Service status',
     'Paramètres généraux (affichés dans le pied de page)' => 'General settings (displayed in the footer)',
