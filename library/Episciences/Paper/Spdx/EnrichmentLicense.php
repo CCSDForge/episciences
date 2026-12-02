@@ -5,6 +5,7 @@ namespace Episciences\Paper\Spdx;
 use Episciences_Paper;
 use Episciences_Paper_Licence;
 use Episciences_Paper_LicenceManager;
+use Episciences_Tools;
 use Zend_Db_Exception;
 
 /**
@@ -63,7 +64,8 @@ final class EnrichmentLicense
     }
 
     /**
-     * License to store: an HTTP(S) URL as is, an SPDX identifier as its SPDX URL; null otherwise
+     * License to store: an HTTP(S) URL cleaned like a license fetched from a repository
+     * (Episciences_Paper_LicenceManager::cleanLicence()), an SPDX identifier as its SPDX URL; null otherwise
      */
     public function normalize(mixed $value): ?string
     {
@@ -82,8 +84,10 @@ final class EnrichmentLicense
             return null;
         }
 
-        if (self::isHttpUrl($value)) {
-            return $value;
+        if (Episciences_Tools::isHttpUrl($value)) {
+            $cleaned = Episciences_Paper_LicenceManager::cleanLicence($value);
+
+            return mb_strlen($cleaned) <= self::MAX_LENGTH ? $cleaned : null;
         }
 
         $code = $this->resolver()->resolve($value);
@@ -105,16 +109,5 @@ final class EnrichmentLicense
     private function resolver(): LicenseSpdxResolver
     {
         return $this->resolver ??= new LicenseSpdxResolver();
-    }
-
-    private static function isHttpUrl(string $value): bool
-    {
-        if (filter_var($value, FILTER_VALIDATE_URL) === false) {
-            return false;
-        }
-
-        $scheme = strtolower((string)parse_url($value, PHP_URL_SCHEME));
-
-        return $scheme === 'http' || $scheme === 'https';
     }
 }

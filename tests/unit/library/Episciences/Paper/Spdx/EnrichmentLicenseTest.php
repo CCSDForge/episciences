@@ -33,9 +33,12 @@ class EnrichmentLicenseTest extends TestCase
     /**
      * @covers ::normalize
      */
-    public function testHttpUrlKeptAsIs(): void
+    public function testHttpUrlCleanedLikeARepositoryLicense(): void
     {
-        self::assertSame(self::CC_BY, $this->enrichmentLicense->normalize(' ' . self::CC_BY . ' '));
+        self::assertSame('https://creativecommons.org/licenses/by/4.0', $this->enrichmentLicense->normalize(' ' . self::CC_BY . ' '));
+        // CC license without version, as cleaned by Episciences_Paper_LicenceManager::cleanLicence()
+        self::assertSame('https://creativecommons.org/licenses/by-nc-sa/4.0', $this->enrichmentLicense->normalize('http://creativecommons.org/licenses/by-nc-sa/'));
+        self::assertSame('https://example.org/license', $this->enrichmentLicense->normalize('http://example.org/license/legalcode'));
     }
 
     /**
@@ -51,7 +54,7 @@ class EnrichmentLicenseTest extends TestCase
      */
     public function testFirstOfSeveralLicenses(): void
     {
-        self::assertSame(self::CC_BY, $this->enrichmentLicense->normalize([self::CC_BY, 'https://example.org/other']));
+        self::assertSame('https://creativecommons.org/licenses/by/4.0', $this->enrichmentLicense->normalize([self::CC_BY, 'https://example.org/other']));
     }
 
     /**
@@ -64,6 +67,7 @@ class EnrichmentLicenseTest extends TestCase
         self::assertNull($this->enrichmentLicense->normalize(['key' => ['nested']]));
         self::assertNull($this->enrichmentLicense->normalize('javascript:alert(1)'));
         self::assertNull($this->enrichmentLicense->normalize('ftp://example.org/license'));
+        self::assertNull($this->enrichmentLicense->normalize('https://example.org/a"b'));
         self::assertNull($this->enrichmentLicense->normalize('All rights reserved'));
         self::assertNull($this->enrichmentLicense->normalize('https://example.org/' . str_repeat('a', 255)));
     }
