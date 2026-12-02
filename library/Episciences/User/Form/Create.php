@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Validate\HttpUrl;
 
 class Episciences_User_Form_Create extends Ccsd_User_Form_Accountcreate
@@ -23,7 +24,7 @@ class Episciences_User_Form_Create extends Ccsd_User_Form_Accountcreate
             $webSites->addValidator(new HttpUrl());
         }
 
-        $this->configureAccessibility();
+        AccountFieldsAccessibility::configure($this);
 
         $this->addDisplayGroup(
             ['USERNAME', 'PASSWORD', 'FIRSTNAME', 'LASTNAME', 'EMAIL'],

@@ -1,5 +1,7 @@
 <?php
-$this->headLink()->appendStylesheet('/css/user/account-form.css');
+use Episciences\User\Form\AccountFieldsAccessibility;
+
+$this->jQuery()->addStylesheet('/css/user/account-form.css');
 $this->jQuery()->addJavascriptFile('/js/user/affiliations.js');
 $this->jQuery()->addJavascriptFile('/js/user/password-visibility.js');
 $this->jQuery()->addJavascriptFile('/js/user/account-create-form.js');
@@ -35,23 +37,11 @@ if ($this->form) {
     }
     $this->getHelper('webpackAssets')->queueScript('password-strength');
 
-    $formErrors = [];
-    foreach ($this->form->getElements() as $element) {
-        $messages = $element->getMessages();
-        if (!empty($messages)) {
-            $label = trim((string)$element->getLabel());
-            $formErrors[] = [
-                'id' => $element->getId(),
-                'label' => $label !== '' ? $label : $element->getName(),
-                'message' => (string)reset($messages),
-            ];
-        }
-    }
     ?>
     <?php if (!Episciences_Auth::isLogged()) : ?>
         <p class="text-muted">
             <?php echo $this->translate('Vous avez déjà un compte ?'); ?>
-            <a href="<?php echo $this->escape($this->url(['controller' => 'user', 'action' => 'login'], null, true)); ?>">
+            <a href="<?php echo $this->escape($this->url(['controller' => 'user', 'action' => 'login'], 'default', true)); ?>">
                 <?php echo $this->translate('Se connecter'); ?>
             </a>
         </p>
@@ -61,21 +51,10 @@ if ($this->form) {
         <?php echo $this->translate('Les champs marqués d\'un astérisque (*) sont obligatoires.'); ?>
     </p>
 
-    <?php if (!empty($formErrors)) : ?>
-        <div id="accountcreate-error-summary" class="alert alert-danger" role="alert" tabindex="-1">
-            <p><strong><?php echo $this->translate('Veuillez corriger les erreurs suivantes :'); ?></strong></p>
-            <ul>
-                <?php foreach ($formErrors as $error) : ?>
-                    <li>
-                        <a href="#<?php echo $this->escape($error['id']); ?>">
-                            <strong><?php echo $this->escape($error['label']); ?></strong> :
-                            <?php echo $this->escape($error['message']); ?>
-                        </a>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
-        </div>
-    <?php endif; ?>
+    <?= $this->partial('user/error_summary.phtml', [
+        'summaryId' => 'accountcreate-error-summary',
+        'errors' => AccountFieldsAccessibility::errorSummary($this->form),
+    ]) ?>
 
     <?php
     echo $this->form;

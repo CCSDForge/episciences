@@ -13,6 +13,7 @@ use Episciences\User\EmailChangeMailer;
 use Episciences\User\EmailChangeService;
 use Episciences\User\EmailChangeStatus;
 use Episciences\User\EmailPolicy;
+use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\ImpersonationPolicy;
 use Episciences\User\PasswordChangeMailer;
@@ -1027,8 +1028,7 @@ class UserDefaultController extends Zend_Controller_Action
                             $this->view->translate(EmailAvailability::DEFAULT_MESSAGE)
                         )
                     );
-                    $emailElement->setAttrib('aria-invalid', 'true');
-                    $emailElement->setAttrib('aria-describedby', 'EMAIL-help EMAIL-errors');
+                    AccountFieldsAccessibility::flagErrors($form);
                 }
                 $this->view->form = $form;
                 $this->render('create');
