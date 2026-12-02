@@ -288,9 +288,9 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: sending %d papers to Crossref', $rvcode, $total));
-        $failed = $this->submitAll($io, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Registration, $dryRun, $doiUpdater, $stdoutHandler);
+        $outcome = $this->submitAll($io, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Registration, $dryRun, $doiUpdater, $stdoutHandler);
 
-        return $this->reportSubmission($io, $total, $failed, "Submission completed for journal {$rvcode}.");
+        return $this->reportSubmission($io, $total, $outcome, "Submission completed for journal {$rvcode}.");
     }
 
     /**
@@ -309,11 +309,13 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * Sends each paper through DoiUpdater and returns the number of papers not submitted.
+     * Sends each paper through DoiUpdater.
      *
      * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
      * @param Closure(Episciences_Paper_DoiQueue): ?DoiDepositOperation $operationFor deposit to send
      *        for the doi_queue entry read with the list (DoiUpdater checks the status again)
+     * @return array{notSent: int, notRecorded: int} papers not sent to Crossref, and papers
+     *         sent whose DOI status could not be saved
      */
     private function submitAll(
         SymfonyStyle                $io,
@@ -323,11 +325,11 @@ class GetDoiCommand extends Command
         bool                        $dryRun,
         DoiUpdater                  $doiUpdater,
         ?ProgressAwareStreamHandler $stdoutHandler
-    ): int {
+    ): array {
         $progressBar = $io->createProgressBar(count($entries));
         $stdoutHandler?->setProgressBar($progressBar);
         $progressBar->start();
-        $failed = 0;
+        $outcome = ['notSent' => 0, 'notRecorded' => 0];
 
         foreach ($entries as $entry) {
             $paper     = $entry['paper'];
@@ -335,8 +337,10 @@ class GetDoiCommand extends Command
             $result    = $operation === null
                 ? null
                 : $doiUpdater->submit($review, $paper->getPaperId(), (string) $paper->getDoi(), $operation, $dryRun, 'cli');
-            if ($result === null || !$result->isSubmitted()) {
-                $failed++;
+            if ($result?->isSentNotRecorded()) {
+                $outcome['notRecorded']++;
+            } elseif ($result === null || !$result->isSubmitted()) {
+                $outcome['notSent']++;
             }
             $progressBar->advance();
         }
@@ -345,13 +349,28 @@ class GetDoiCommand extends Command
         $stdoutHandler?->setProgressBar(null);
         $io->newLine();
 
-        return $failed;
+        return $outcome;
     }
 
-    private function reportSubmission(SymfonyStyle $io, int $total, int $failed, string $successMessage): int
+    /**
+     * @param array{notSent: int, notRecorded: int} $outcome
+     */
+    private function reportSubmission(SymfonyStyle $io, int $total, array $outcome, string $successMessage): int
     {
-        if ($failed > 0) {
-            $io->warning(sprintf('%d of %d paper(s) were not sent to Crossref: see the log for the reason of each one.', $failed, $total));
+        if ($outcome['notRecorded'] > 0) {
+            $io->error(sprintf(
+                '%d of %d paper(s) were sent to Crossref but their DOI status could not be saved: reconcile them by hand '
+                . 'before the next run (see docs/doi-management-workflow.md, Troubleshooting).',
+                $outcome['notRecorded'],
+                $total
+            ));
+        }
+
+        if ($outcome['notSent'] > 0) {
+            $io->warning(sprintf('%d of %d paper(s) were not sent to Crossref: see the log for the reason of each one.', $outcome['notSent'], $total));
+        }
+
+        if ($outcome['notSent'] + $outcome['notRecorded'] > 0) {
             return Command::FAILURE;
         }
 
@@ -498,12 +517,12 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: updating %d DOI(s) on Crossref', $rvcode, $total));
-        $failed = $this->submitAll($io, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Update, $dryRun, $doiUpdater, $stdoutHandler);
+        $outcome = $this->submitAll($io, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Update, $dryRun, $doiUpdater, $stdoutHandler);
 
         return $this->reportSubmission(
             $io,
             $total,
-            $failed,
+            $outcome,
             sprintf('DOI metadata update submitted for journal %s. Use --check to confirm.', $rvcode)
         );
     }
@@ -552,7 +571,7 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: sending %d rejected deposit(s) again to Crossref', $rvcode, $total));
-        $failed = $this->submitAll(
+        $outcome = $this->submitAll(
             $io,
             $review,
             $res,
@@ -565,7 +584,7 @@ class GetDoiCommand extends Command
         return $this->reportSubmission(
             $io,
             $total,
-            $failed,
+            $outcome,
             sprintf('Rejected deposits sent again for journal %s. Use --check to confirm.', $rvcode)
         );
     }

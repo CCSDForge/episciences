@@ -298,16 +298,53 @@ final class DoiUpdaterTest extends TestCase
         self::assertSame([], $repository->loggedDeposits);
     }
 
-    public function testAStatusThatCannotBeSavedIsReportedAsCritical(): void
+    public function testAStatusThatCannotBeSavedIsReportedAsSentNotRecorded(): void
     {
         $repository = $this->repository();
         $repository->transitionSucceeds = false;
 
         $result = $this->submit($this->updater($repository, [new Response(200)]));
 
-        // Crossref has the deposit: it is reported as submitted, and the inconsistency is logged.
-        self::assertTrue($result->isSubmitted());
+        // Crossref has the deposit, but the paper keeps its former status: neither a plain
+        // success nor an unsent failure, so the operator reconciles it before the next run.
+        self::assertSame(DoiSubmitStatus::SentNotRecorded, $result->status);
+        self::assertFalse($result->isSubmitted());
+        self::assertTrue($result->isSentNotRecorded());
+        self::assertCount(1, $this->sentRequests);
         self::assertTrue($this->logs->hasCriticalThatContains('was not saved'));
+    }
+
+    public function testAPaperLockedByAnotherProcessSendsNothing(): void
+    {
+        $repository = $this->repository();
+        $repository->lockAvailable = false;
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]));
+
+        self::assertSame(DoiSubmitStatus::Refused, $result->status);
+        self::assertStringContainsString('another process', $result->message);
+        self::assertSame(['acquire'], $repository->lockCalls);
+        $this->assertNothingSent($repository);
+    }
+
+    public function testTheLockIsHeldUntilTheStatusIsRecorded(): void
+    {
+        $repository = $this->repository();
+
+        $this->submit($this->updater($repository, [new Response(200)]));
+
+        self::assertSame(['acquire', 'release'], $repository->lockCalls);
+        self::assertCount(1, $repository->transitions);
+    }
+
+    public function testTheLockIsReleasedWhenThePaperIsRefused(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_PUBLIC);
+
+        $result = $this->submit($this->updater($repository));
+
+        self::assertSame(DoiSubmitStatus::Refused, $result->status);
+        self::assertSame(['acquire', 'release'], $repository->lockCalls);
     }
 
     private function assertNothingSent(InMemoryDoiDepositRepository $repository): void
