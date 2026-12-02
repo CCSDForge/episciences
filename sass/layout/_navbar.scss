@@ -87,13 +87,7 @@
   }
 
   &__chevron {
-    font-size: 10px;
-    opacity: 0.7;
-    transition: transform 0.2s ease;
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
+    @include navbar-chevron;
   }
 
   &__btn[aria-expanded="true"] &__chevron {
@@ -291,13 +285,7 @@
   }
 
   &__chevron {
-    font-size: 10px;
-    opacity: 0.7;
-    transition: transform 0.2s ease;
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
+    @include navbar-chevron;
   }
 
   &.open &__chevron,
@@ -335,13 +323,7 @@
     border-radius: 50%;
 
     .user-photo-normal {
-      width: 56px;
-      height: 56px;
-      padding: 0;
-      object-fit: cover;
-      border-radius: 50% !important;
-      border: 2px solid $white;
-      box-shadow: 0 0 0 1px $lighter-grey, 0 2px 6px rgba(0, 0, 0, 0.08);
+      @include circular-avatar(56px);
       transition: box-shadow 0.15s ease;
 
       @media (prefers-reduced-motion: reduce) {

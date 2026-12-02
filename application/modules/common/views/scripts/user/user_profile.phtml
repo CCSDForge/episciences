@@ -11,7 +11,7 @@
                 $photoUrl .= '?v=' . Episciences_Auth::getPhotoVersion();
             }
         } else {
-            $photoUrl = '/user/photo/name/' . urlencode((string)($this->user['SCREEN_NAME'] ?? '')) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
+            $photoUrl = Ccsd_User_Models_User::getInitialsPhotoUrl((string)($this->user['SCREEN_NAME'] ?? ''));
         }
         ?>
         <img src="<?= $this->escape($photoUrl) ?>" class="user-photo-normal" alt=""/>

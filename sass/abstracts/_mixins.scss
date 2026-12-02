@@ -1,0 +1,21 @@
+// Shared circular avatar styling (user menu, edit profile, profile cards)
+@mixin circular-avatar($size) {
+  width: $size;
+  height: $size;
+  padding: 0;
+  object-fit: cover;
+  border-radius: 50% !important;
+  border: 2px solid $white;
+  box-shadow: 0 0 0 1px $lighter-grey, 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+// Shared rotating chevron for navbar dropdown triggers
+@mixin navbar-chevron {
+  font-size: 10px;
+  opacity: 0.7;
+  transition: transform 0.2s ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

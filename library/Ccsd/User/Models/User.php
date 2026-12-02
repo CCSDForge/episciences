@@ -239,6 +239,19 @@ class Ccsd_User_Models_User
     }
 
     /**
+     * Build the URL for a user's SVG initials avatar.
+     */
+    public static function getInitialsPhotoUrl(string $screenName, ?string $version = null): string
+    {
+        $url = '/user/photo/name/' . urlencode($screenName) . '/size/' . self::IMG_NAME_INITIALS;
+        if ($version !== null && $version !== '') {
+            $url .= '?v=' . rawurlencode($version);
+        }
+
+        return $url;
+    }
+
+    /**
      * Retourne le chemin complet vers l'image de l'utilisateur avec le format
      * en paramètre
      *
