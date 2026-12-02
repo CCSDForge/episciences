@@ -274,6 +274,8 @@ bill an update of an existing DOI.
 
 | Command | Use |
 |---|---|
+| `doi:manage --all --request` | registration of the assigned DOIs of every active journal (cron) |
+| `doi:manage --all --check` | confirmation of the deposits sent, every active journal (cron) |
 | `doi:manage --request --rvcode X` | registration of the assigned DOIs of published papers (billed) |
 | `doi:manage --check --rvcode X` | confirmation of the deposits sent |
 | `doi:manage --update --rvcode X` | re-sends the metadata of public DOIs |
@@ -282,10 +284,10 @@ bill an update of an existing DOI.
 | any of the above with `--dry-run` | Crossref test API, no database write |
 
 `--request` and `--retry-failed` print the DOIs to send before sending them, and ask for confirmation above 20
-papers. The commands sent by hand ignore `last_deposit_hash`: the deposit is always sent, and its hash saved.
+papers (`--force` skips it; without a terminal the answer is no). The commands sent by hand ignore `last_deposit_hash`: the deposit is always sent, and its hash saved.
 
-Recommended cron order for a journal: `--request`, then `--check` later (Crossref processes the deposits
-asynchronously); `--update` when needed. With automatic updates on, `--check` also confirms the deposits sent by the
+Recommended crons: `--all --request` and `--all --check` later (Crossref processes the deposits asynchronously), see
+[`doi:manage`](console-commands.md#doimanage); `--update` when needed. With automatic updates on, `--check` also confirms the deposits sent by the
 `crossref_deposit` worker: keep it scheduled.
 
 Automatic updates need the `episciences-worker@crossref_deposit` systemd instance and the dispatch-failure table
