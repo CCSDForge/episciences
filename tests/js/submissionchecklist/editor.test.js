@@ -305,6 +305,19 @@ describe('submission checklist editor: warning before deleting', () => {
         );
     });
 
+    test('the message shows "$" sequences of the text as typed', () => {
+        const form = renderEditor(['c_000001']);
+        const dialog = addDialog(form);
+        initChecklistEditor();
+        typeInto(rows(form)[0], "Fees: $$5, $' and $&");
+
+        removeButton(rows(form)[0]).click();
+
+        expect(dialog.querySelector('p').textContent).toBe(
+            "Supprimer la déclaration 1, « Fees: $$5, $' and $& » ?"
+        );
+    });
+
     test('"Supprimer" in the dialog removes the block', () => {
         const form = renderEditor(['c_000001', 'c_000002']);
         const dialog = addDialog(form);

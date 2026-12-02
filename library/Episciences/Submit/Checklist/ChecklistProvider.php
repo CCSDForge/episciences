@@ -49,7 +49,10 @@ final class ChecklistProvider
     }
 
     /**
-     * Whether the journal has its own list (the default list does not count).
+     * Whether the journal has its own stored list with at least one usable checkbox. False when the
+     * journal shows the default list (no own list, or own list without usable checkbox) and for the
+     * portal (RVID 0). Saving texts identical to the default list deletes the journal row
+     * (SubmissionchecklistController::saveAction), so an own list normally differs from the default one.
      */
     public function isCustomised(int $rvid): bool
     {

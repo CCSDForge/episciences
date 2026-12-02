@@ -11,8 +11,7 @@ use Zend_Translate;
  * Code fallback, shown when nothing is stored (neither the journal list nor the default list of
  * the portal): the platform checkboxes, defined in code and translation files.
  *
- * Also provides the EN + FR texts used to pre-fill the checklist editor
- * the first time a journal opens it.
+ * Also provides the EN + FR texts used to pre-fill the checklist editor the first time a journal opens it.
  *
  * Labels are translation keys written in French (the project source language):
  * the French text is the key itself, the English text comes from the translator.
@@ -56,8 +55,7 @@ final class DefaultChecklist
     }
 
     /**
-     * Items used to pre-fill the checklist editor: the platform checkboxes,
-     * without key (the repository assigns keys on save).
+     * Items used to pre-fill the checklist editor: the platform checkboxes, without key (the repository assigns keys on save).
      *
      * @return list<ChecklistItem>
      */

@@ -268,7 +268,8 @@ function askChecklistRowRemoval(form, row, onConfirm, returnFocus = null) {
     const position = getChecklistRows(form).indexOf(row) + 1;
     const message = (form.dataset.removeConfirm || '')
         .replace('__POSITION__', String(position))
-        .replace('__TEXT__', checklistRowStart(form, row));
+        // replacer function: "$" sequences of the manager's text ($$, $&, $') are not patterns
+        .replace('__TEXT__', () => checklistRowStart(form, row));
     askChecklistConfirmation(
         document.getElementById(form.dataset.confirmDialog || ''),
         { message, onConfirm, returnFocus }
@@ -680,9 +681,10 @@ function checklistMaxLength(textarea) {
 }
 
 /**
- * "452 / 2000 characters" under a text. Not a live region (it would be read at each key); read
- * with the text (aria-describedby) when it gets the focus. Over the limit it turns red: the server
- * refuses the text ("The English text is too long").
+ * Character counter under a text, for example "452 / 2000 characters". Not a live region (it would be
+ * read at each key); read with the text (aria-describedby) when it gets the focus. From 90% of the
+ * limit it turns orange; over the limit it turns red: the server refuses the text ("The English text
+ * is too long" / "The French text is too long").
  */
 function updateChecklistCounter(form, textarea) {
     const counter = document.getElementById(`${textarea.id}-counter`);

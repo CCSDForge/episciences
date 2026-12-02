@@ -7,8 +7,8 @@ namespace Episciences\Submit\Checklist;
 /**
  * Converts the rows posted by the admin page into the list checked by ChecklistValidator.
  *
- * The page posts items[i][key|en|fr] (one row per checkbox, plus empty rows to add new
- * ones). A row whose two texts are empty is dropped: it is an unused empty row, or a checkbox the
+ * The page posts items[i][key|en|fr] (one row per checkbox, plus empty rows to add new ones).
+ * A row whose two texts are empty is dropped: it is an unused empty row, or a checkbox the
  * manager emptied to delete it. Nothing else is checked here: the validator does it.
  */
 final class ChecklistPostedRows

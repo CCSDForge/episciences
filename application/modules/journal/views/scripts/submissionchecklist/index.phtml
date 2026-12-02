@@ -4,8 +4,7 @@
  *
  * @var Zend_View $this
  * @var bool $this->isCustomised journal has its own list
- * @var list<\Episciences\Submit\Checklist\ChecklistItem> $this->listItems list shown read-only: the
- *      journal list, or the default list
+ * @var list<\Episciences\Submit\Checklist\ChecklistItem> $this->listItems list shown read-only: the journal list, or the default list
  * @var string $this->locale UI language
  * @var list<array<string, mixed>> $this->rows rows of the editor
  * @var list<array{message: string, item: ?int}> $this->errors
@@ -82,8 +81,8 @@ $editor = $this->partial('submissionchecklist/editor.phtml', [
         <?php echo $editor; ?>
     </details>
 
-    <!-- Confirmation of "Delete" for a block holding text (editor.js); outside the <details>:
-         inside a closed one, it would open invisible and block the page -->
+    <!-- Confirmation of "Delete" for a block holding text (editor.js); outside the <details>: inside a closed one, it would open invisible and block the page -->
+
     <dialog id="submission-checklist-confirm" class="submission-checklist-confirm"
             aria-labelledby="submission-checklist-confirm-title" aria-describedby="submission-checklist-confirm-message">
         <h2 id="submission-checklist-confirm-title" class="submission-checklist-confirm-title">

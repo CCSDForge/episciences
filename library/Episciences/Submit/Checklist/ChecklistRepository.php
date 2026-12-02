@@ -77,7 +77,6 @@ final class ChecklistRepository
 
         $db->beginTransaction();
         try {
-            // Not INSERT ... ON DUPLICATE KEY UPDATE: MySQL only, refused by the SQLite test database.
             // Not the row count of update() either: MySQL returns 0 when the value is unchanged.
             if ($db->fetchOne($this->selectSetting($rvid)) !== false) {
                 $db->update(T_REVIEW_SETTINGS, ['VALUE' => $json], [

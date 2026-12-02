@@ -38,9 +38,17 @@ $(function () {
     });
 
     // Checklist checkboxes (any number, any ID): see public/js/submit/checklist.js
-    $(document).on('change', SUBMISSION_CHECKLIST_SELECTOR, function () {
-        activateDeactivateSubmitButton();
-    });
+    // The new version modal loads this file again at each opening: .off() first, so that
+    // handlers bound to the previous (removed) form do not pile up on document.
+    $(document)
+        .off('change.submitChecklist', SUBMISSION_CHECKLIST_SELECTOR)
+        .on(
+            'change.submitChecklist',
+            SUBMISSION_CHECKLIST_SELECTOR,
+            function () {
+                activateDeactivateSubmitButton();
+            }
+        );
 
     $fileDescriptor.on('change', function () {
         activateDeactivateSubmitButton();

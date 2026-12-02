@@ -10,8 +10,8 @@
  * @var int $this->maxItems
  * @var int $this->maxLength
  * @var string $this->locale UI language: language of the preview list
- * @var string $this->previewId id of the preview list of the page (editor.js updates it and moves
- *      the statements from it)
+ * @var string $this->previewId id of the preview list of the page (editor.js updates it and moves the statements from it)
+ *
  */
 
 $listErrors = [];
@@ -43,8 +43,7 @@ $formats = ['bold' => ['Bold', 'fa-bold'], 'italic' => ['Italic', 'fa-italic'], 
  */
 $renderRow = function (string $index, string $position, array $row, array $errors) use ($locales, $formats): string {
     $rowId = 'submission-checklist-' . $position;
-    // Every text is described by the formatting help and its character counter; with errors, by
-    // its errors too
+    // Every text is described by the formatting help and its character counter; with errors, by its errors too
     $describedBy = fn(string $locale): string => ' aria-describedby="submission-checklist-format-help '
         . $this->escape($rowId . '-' . $locale . '-counter')
         . ($errors !== [] ? ' ' . $this->escape($rowId . '-errors') . '" aria-invalid="true"' : '"');

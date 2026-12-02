@@ -16,8 +16,8 @@ use JsonException;
  * would send the same key back with the errors, and every later save would fail.
  *
  * Errors are translation keys; "item" is the 1-based position of the checkbox concerned, or
- * null for an error about the whole list. The view translates them and links them to the row
- * (aria-describedby).
+ * null for an error about the whole list. The view translates them and links them to the row (aria-describedby).
+ *
  */
 final class ChecklistValidator
 {
