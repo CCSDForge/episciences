@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\AppRegistry;
 use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -610,17 +611,41 @@ class Ccsd_Tools
      * @param string|null $lang
      * @return string
      */
-    public static function translateLicense(string $str, string $lang = null): string
+    public static function translateLicense(string $str, ?string $lang = null): string
     {
         //No translation file is available for this type of license (SPDX); replaced with the official license names
         $code = LicenseSpdxResolver::urlToSpdxCode($str);
 
-        if ($code !== ''){
+        if ($code !== '') {
             return (new LicenseCode(['code' => $code]))->getName() ?? '';
         }
 
-        return self::translate($str);
+        try {
+            /** @var Zend_Translate_Adapter $translator */
+            $translator = Zend_Registry::get('Zend_Translate');
+            if ($lang === null) {
+                $lang = Zend_Registry::get('lang');
+            }
 
+            if ($translator->isTranslated($str, false, $lang)) {
+                return $translator->translate($str, $lang);
+            }
+
+            $cleaned = Episciences_Paper_LicenceManager::cleanLicence($str);
+            if ($cleaned !== $str && $translator->isTranslated($cleaned, false, $lang)) {
+                return $translator->translate($cleaned, $lang);
+            }
+
+            // Unknown external license URLs should not trigger missing-translation logs
+            if (Episciences_Tools::isHttpUrl($str)) {
+                return $str;
+            }
+        } catch (Zend_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('Zend registry: Zend_Translate not defined: ' . $e->getMessage());
+            return $str;
+        }
+
+        return self::translate($str, $lang);
     }
 
 
@@ -645,20 +670,29 @@ class Ccsd_Tools
 
             return $translator->translate($str, $lang);
         } catch (Zend_Exception $e) {
-            self::panicMsg(__FILE__, __LINE__, "Zend registry: Zend_Translate not defined\n" . $e->getMessage());
+            AppRegistry::getMonoLogger()?->warning('Zend registry: Zend_Translate not defined: ' . $e->getMessage());
             return $str;
         }
     }
 
     /**
      * Log function for case which can't arise but which arise...
-     * @param $file
-     * @param $line
-     * @param $message
+     *
+     * @deprecated Use \Episciences\AppRegistry::getMonoLogger() instead.
+     * @param string $file
+     * @param int|string $line
+     * @param string $message
      */
-    public static function panicMsg($file, $line, $message)
+    public static function panicMsg($file, $line, $message): void
     {
-        error_log("Panic: $file:$line - $message");
+        $formatted = "Panic: $file:$line - $message";
+        $logger = AppRegistry::getMonoLogger();
+        if ($logger !== null) {
+            $logger->error($formatted);
+            return;
+        }
+
+        error_log($formatted);
     }
 
 

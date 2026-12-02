@@ -2687,6 +2687,7 @@ return array(
     "Funding" => "Funding",
     "Part" => "Part",
     "Peer review" => "Peer review",
+    "Peerreview" => "Peer review",
     "References" => "References",
     "Related material" => "Related material",
     "Reply" => "Reply",
