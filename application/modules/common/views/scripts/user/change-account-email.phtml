@@ -1,14 +1,14 @@
 <?php if ($this->confirmationRequired === false) : ?>
-    <section class="account-recovery-intro" role="note">
-        <p class="account-recovery-intro__text">
+    <section class="account-intro" role="note">
+        <p class="account-intro__text">
             <i class="fas fa-info-circle" aria-hidden="true"></i>
             <?= $this->escape($this->translate("Modification de l'adresse e-mail d'un autre compte utilisateur")) ?>
             <?= $this->escape($this->translate("Le changement est immédiat ; l'ancienne et la nouvelle adresse en sont prévenues.")) ?>
         </p>
     </section>
 <?php elseif ($this->confirmationRequired === true && !$this->isNotAllowedToChangeEmail) : ?>
-    <section class="account-recovery-intro" role="note">
-        <p class="account-recovery-intro__text">
+    <section class="account-intro" role="note">
+        <p class="account-intro__text">
             <i class="fas fa-info-circle" aria-hidden="true"></i>
             <?= $this->escape($this->translate("Un lien de confirmation sera envoyé à la nouvelle adresse : l'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé. Votre adresse actuelle sera prévenue de la demande.")) ?>
         </p>

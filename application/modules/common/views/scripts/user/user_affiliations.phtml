@@ -5,11 +5,11 @@
                 <small>
                     <?php if (isset($affiliation['rorId']) && $affiliation['rorId'] !== '') : ?>
                         <a href="<?= $this->escape($affiliation['rorId']) ?>" target="_blank" rel="noopener noreferrer">
-                            <img src="/img/ROR-iD.png" alt="" height="<?= $this->height ?? 20 ?>px"/>
+                            <img src="/img/ROR-iD.png" alt="" height="<?= (int)($this->height ?? 20) ?>"/>
                             <?= $this->escape($affiliation['label']) ?><span class="sr-only"> (<?= $this->escape($this->translate('nouvelle fenêtre')) ?>)</span>
                         </a>
                     <?php else: ?>
-                        <img src="/img/NO-ROR-iD.png" alt="" height="<?= $this->height ?? 20 ?>px"/>
+                        <img src="/img/NO-ROR-iD.png" alt="" height="<?= (int)($this->height ?? 20) ?>"/>
                         <?= $this->escape($affiliation['label']) ?>
                     <?php endif; ?>
                 </small>

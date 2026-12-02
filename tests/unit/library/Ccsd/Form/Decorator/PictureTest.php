@@ -57,7 +57,7 @@ final class PictureTest extends TestCase
         $decorator = $this->makeDecorator(999999999);
         $html = $decorator->render('<input type="file"/>');
 
-        self::assertStringContainsString('/user/photo/name/Alice+Martin/size/initials', $html);
+        self::assertStringContainsString('/user/photo/name/Alice%20Martin/size/initials', $html);
         self::assertStringContainsString('alt=""', $html);
         self::assertStringNotContainsString('delete-photo', $html);
     }

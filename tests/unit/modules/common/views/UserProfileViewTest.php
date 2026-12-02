@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace unit\modules\common\views;
 
-use Episciences_Auth;
 use unit\modules\ControllerTestCase;
 use Zend_Controller_Front;
 use Zend_Controller_Router_Rewrite;
@@ -40,33 +39,34 @@ final class UserProfileViewTest extends ControllerTestCase
         return $view->render('user/user_profile.phtml');
     }
 
-    public function testRootViewingAnotherAccountSeesThePhotoOfThatAccount(): void
+    public function testRootViewingAnotherAccountWithoutPhotoSeesTheInitialsOfThatAccount(): void
     {
         $this->logInAs(['root']);
 
-        $html = $this->render(['uid' => self::UID + 1, 'uuid' => self::UUID]);
+        $html = $this->render(['uid' => self::UID + 1, 'uuid' => self::UUID, 'SCREEN_NAME' => 'Ada Editor']);
 
-        self::assertStringContainsString('src="/user/photo/uuid/' . self::UUID . '/size/large"', $html);
+        // Never the photo of the logged-in root, and no photo request for an account without photo
+        self::assertStringContainsString('src="/user/photo/name/Ada%20Editor/size/initials"', $html);
+        self::assertStringNotContainsString('/user/photo/size/', $html);
+        self::assertStringNotContainsString('/user/photo/uuid/', $html);
     }
 
-    public function testOwnPhotoCarriesThePhotoVersion(): void
+    public function testOwnProfileWithoutPhotoShowsOwnInitials(): void
     {
         $this->logInAs(['member']);
 
-        $html = $this->render(['uid' => self::UID, 'uuid' => self::UUID]);
+        $html = $this->render(['uid' => self::UID, 'uuid' => self::UUID, 'SCREEN_NAME' => 'Grace Member']);
 
-        self::assertStringContainsString(
-            'src="/user/photo/uuid/' . self::UUID . '/size/large?v=' . Episciences_Auth::getPhotoVersion() . '"',
-            $html
-        );
+        self::assertStringContainsString('src="/user/photo/name/Grace%20Member/size/initials"', $html);
     }
 
-    public function testProfileWithoutUuidShowsTheDefaultImage(): void
+    public function testProfileWithoutUuidNeverShowsThePhotoOfTheLoggedInUser(): void
     {
         $this->logInAs(['root']);
 
         $html = $this->render(['uid' => self::UID + 1]);
 
-        self::assertStringContainsString('src="/img/user.svg"', $html);
+        self::assertStringNotContainsString('/user/photo/size/', $html);
+        self::assertStringContainsString('/size/initials"', $html);
     }
 }

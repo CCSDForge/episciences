@@ -78,12 +78,12 @@ final class UserRecoveryViewsTest extends TestCase
         $form = new Ccsd_User_Form_Accountlostlogin();
         $xpath = $this->render('user/lostlogin.phtml', ['form' => $form]);
 
-        $section = $this->single($xpath, '//section[contains(@class, "account-recovery-intro")]');
+        $section = $this->single($xpath, '//section[contains(@class, "account-intro")]');
         $headingId = $section->getAttribute('aria-labelledby');
         self::assertNotSame('', $headingId);
         $this->single($xpath, '//h2[@id="' . $headingId . '"]');
 
-        $steps = $xpath->query('//section[contains(@class, "account-recovery-intro")]//ol/li');
+        $steps = $xpath->query('//section[contains(@class, "account-intro")]//ol/li');
         self::assertNotFalse($steps);
         self::assertSame(3, $steps->length);
 
@@ -91,8 +91,8 @@ final class UserRecoveryViewsTest extends TestCase
         self::assertSame('email', $emailInput->getAttribute('autocomplete'));
         self::assertSame('email', $emailInput->getAttribute('inputmode'));
 
-        $this->single($xpath, '//nav[contains(@class, "account-recovery-links")]//a[@href="/user/lostpassword"]');
-        $this->single($xpath, '//nav[contains(@class, "account-recovery-links")]//a[@href="/user/login"]');
+        $this->single($xpath, '//nav[contains(@class, "account-links")]//a[@href="/user/lostpassword"]');
+        $this->single($xpath, '//nav[contains(@class, "account-links")]//a[@href="/user/login"]');
     }
 
     public function testLostLoginConfirmationIsAnnouncedWithRoleStatus(): void
@@ -111,20 +111,20 @@ final class UserRecoveryViewsTest extends TestCase
         $form = new Ccsd_User_Form_Accountlostpassword();
         $xpath = $this->render('user/lostpassword.phtml', ['form' => $form]);
 
-        $section = $this->single($xpath, '//section[contains(@class, "account-recovery-intro")]');
+        $section = $this->single($xpath, '//section[contains(@class, "account-intro")]');
         $headingId = $section->getAttribute('aria-labelledby');
         self::assertNotSame('', $headingId);
         $this->single($xpath, '//h2[@id="' . $headingId . '"]');
 
-        $steps = $xpath->query('//section[contains(@class, "account-recovery-intro")]//ol/li');
+        $steps = $xpath->query('//section[contains(@class, "account-intro")]//ol/li');
         self::assertNotFalse($steps);
         self::assertSame(3, $steps->length);
 
         $usernameInput = $this->single($xpath, '//input[@name="USERNAME"]');
         self::assertSame('username', $usernameInput->getAttribute('autocomplete'));
 
-        $this->single($xpath, '//nav[contains(@class, "account-recovery-links")]//a[@href="/user/lostlogin"]');
-        $this->single($xpath, '//nav[contains(@class, "account-recovery-links")]//a[@href="/user/login"]');
+        $this->single($xpath, '//nav[contains(@class, "account-links")]//a[@href="/user/lostlogin"]');
+        $this->single($xpath, '//nav[contains(@class, "account-links")]//a[@href="/user/login"]');
     }
 
     public function testLostPasswordConfirmationIsAnnouncedAndLinksBackToLogin(): void

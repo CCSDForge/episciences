@@ -5,17 +5,22 @@ $isImpersonating = Episciences_Auth::isImpersonating();
 $roles = Episciences_Auth::getRoles();
 $photoVersion = Episciences_Auth::getPhotoVersion();
 $baseUrl = rtrim((string)Zend_Controller_Front::getInstance()->getBaseUrl(), '/');
-$hasPhoto = Ccsd_User_Models_User::hasPhoto(Episciences_Auth::getUid());
-$initialsPhotoUrl = \Episciences\User\UserPhotoHelper::initialsPhotoUrl($rawScreenName, (string)$photoVersion, $baseUrl);
-$thumbPhotoUrl = $hasPhoto ? $baseUrl . '/user/photo/size/thumb?v=' . $photoVersion : $initialsPhotoUrl;
-$normalPhotoUrl = $hasPhoto ? $baseUrl . '/user/photo/size/normal?v=' . $photoVersion : $initialsPhotoUrl;
+$ownPhotoUrl = static fn(string $size): string => \Episciences\User\UserPhotoHelper::photoOrInitialsUrl(
+    (int)Episciences_Auth::getUid(),
+    $rawScreenName,
+    static fn(): string => $baseUrl . '/user/photo/size/' . $size . '?v=' . $photoVersion,
+    (string)$photoVersion,
+    $baseUrl
+);
+$thumbPhotoUrl = $ownPhotoUrl(Ccsd_User_Models_User::IMG_NAME_THUMB);
+$normalPhotoUrl = $ownPhotoUrl(Ccsd_User_Models_User::IMG_NAME_NORMAL);
 ?>
 <ul class="nav navbar-nav user-menu-nav">
     <li class="dropdown user-menu">
         <button type="button"
                 class="user-menu__trigger dropdown-toggle"
                 data-toggle="dropdown"
-                aria-haspopup="true"
+                aria-controls="user-menu-panel"
                 aria-expanded="false">
             <?php if ($isImpersonating): ?>
                 <span class="label role-switch-user su-session-badge" title="<?= $this->escape($this->translate("Changement d'identité actif")) ?>">
@@ -29,7 +34,7 @@ $normalPhotoUrl = $hasPhoto ? $baseUrl . '/user/photo/size/normal?v=' . $photoVe
             <i class="fas fa-chevron-down user-menu__chevron" aria-hidden="true"></i>
         </button>
 
-        <div class="dropdown-menu pull-right user-menu__panel">
+        <div class="dropdown-menu pull-right user-menu__panel" id="user-menu-panel">
             <?php if ($isImpersonating): ?>
                 <?php
                 $origUser = Episciences_Auth::getOriginalIdentity();
@@ -52,7 +57,12 @@ $normalPhotoUrl = $hasPhoto ? $baseUrl . '/user/photo/size/normal?v=' . $photoVe
                 <div class="user-menu__identity-row">
                     <a href="<?= $this->escape($baseUrl . '/user') ?>"
                        class="user-menu__avatar-link"
-                       aria-label="<?= $this->escape($this->translate('Voir mon profil')) ?>">
+                       <?php if ($isImpersonating): ?>
+                       aria-label="<?= $this->escape($this->translate('Voir mon profil')) ?>"
+                       <?php else: // Same target as the "Mon espace" action: kept for the mouse only ?>
+                       tabindex="-1"
+                       aria-hidden="true"
+                       <?php endif; ?>>
                         <img src="<?= $this->escape($normalPhotoUrl) ?>"
                              class="user-photo-normal img-thumbnail"
                              alt=""/>
@@ -120,20 +130,24 @@ $normalPhotoUrl = $hasPhoto ? $baseUrl . '/user/photo/size/normal?v=' . $photoVe
                 </ul>
             <?php endif; ?>
 
-            <div class="user-menu__footer">
+            <ul class="user-menu__footer">
                 <?php if ($isImpersonating): ?>
-                    <form method="post" action="<?= $this->url(['controller' => 'user', 'action' => 'unsu'], 'default', true) ?>">
-                        <input type="hidden" name="csrf_token" value="<?= $this->escape(Episciences_Csrf_Helper::getSessionToken()) ?>">
-                        <button type="submit" class="btn btn-warning btn-sm su-session-exit">
-                            <i class="fas fa-arrow-left" aria-hidden="true"></i>&nbsp;<?= $this->translate("Reprendre mon compte") ?>
-                        </button>
-                    </form>
+                    <li>
+                        <form method="post" action="<?= $this->url(['controller' => 'user', 'action' => 'unsu'], 'default', true) ?>">
+                            <input type="hidden" name="csrf_token" value="<?= $this->escape(Episciences_Csrf_Helper::getSessionToken()) ?>">
+                            <button type="submit" class="btn btn-warning btn-sm su-session-exit">
+                                <i class="fas fa-arrow-left" aria-hidden="true"></i>&nbsp;<?= $this->translate("Reprendre mon compte") ?>
+                            </button>
+                        </form>
+                    </li>
                 <?php endif; ?>
-                <a href="<?= $this->escape($baseUrl . '/user/logout') ?>" class="user-menu__action user-menu__action--logout">
-                    <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
-                    <span><?= $this->translate("Déconnexion") ?></span>
-                </a>
-            </div>
+                <li>
+                    <a href="<?= $this->escape($baseUrl . '/user/logout') ?>" class="user-menu__action user-menu__action--logout">
+                        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+                        <span><?= $this->translate("Déconnexion") ?></span>
+                    </a>
+                </li>
+            </ul>
         </div>
     </li>
 </ul>

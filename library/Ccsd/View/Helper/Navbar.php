@@ -234,13 +234,13 @@ class Ccsd_View_Helper_Navbar extends Zend_View_Helper_Abstract
                                     <button class="btn btn-small btn-primary dropdown-toggle"
                                             data-toggle="dropdown"
                                             type="button"
-                                            aria-haspopup="true"
+                                            aria-controls="login-options-menu"
                                             aria-expanded="false"
                                             aria-label="<?= $view->escape($view->translate('Options de connexion')) ?>">
                                         <span class="caret" aria-hidden="true"></span>
                                     </button>
 
-                                    <ul class="dropdown-menu pull-right">
+                                    <ul class="dropdown-menu pull-right" id="login-options-menu">
                                         <li>
                                             <a href="/user/lostpassword"><?php echo $view->translate('Mot de passe oublié ?'); ?></a>
                                         </li>

@@ -69,8 +69,15 @@ final class UserMenuViewTest extends TestCase
 
         $trigger = $this->single($xpath, '//button[contains(@class, "user-menu__trigger")]');
         self::assertSame('button', $trigger->getAttribute('type'));
-        self::assertSame('true', $trigger->getAttribute('aria-haspopup'));
+        // Disclosure pattern: the panel is not an ARIA menu, so no aria-haspopup
+        self::assertFalse($trigger->hasAttribute('aria-haspopup'));
         self::assertSame('false', $trigger->getAttribute('aria-expanded'));
+        $this->single($xpath, '//*[@id="' . $trigger->getAttribute('aria-controls') . '" and contains(@class, "user-menu__panel")]');
+
+        // The avatar repeats the "Mon espace" link: out of the keyboard and screen reader paths
+        $avatarLink = $this->single($xpath, '//a[contains(@class, "user-menu__avatar-link")]');
+        self::assertSame('-1', $avatarLink->getAttribute('tabindex'));
+        self::assertSame('true', $avatarLink->getAttribute('aria-hidden'));
 
         $this->single($xpath, '//i[contains(@class, "user-menu__chevron") and @aria-hidden="true"]');
 
@@ -81,11 +88,11 @@ final class UserMenuViewTest extends TestCase
 
         // Initials avatar fallback when user has no uploaded photo
         $thumb = $this->single($xpath, '//img[contains(@class, "user-photo-thumb")]');
-        self::assertStringContainsString('/user/photo/name/Alice+Martin/size/initials', $thumb->getAttribute('src'));
+        self::assertStringContainsString('/user/photo/name/Alice%20Martin/size/initials', $thumb->getAttribute('src'));
         self::assertSame('', $thumb->getAttribute('alt'));
 
         $normal = $this->single($xpath, '//img[contains(@class, "user-photo-normal")]');
-        self::assertStringContainsString('/user/photo/name/Alice+Martin/size/initials', $normal->getAttribute('src'));
+        self::assertStringContainsString('/user/photo/name/Alice%20Martin/size/initials', $normal->getAttribute('src'));
         self::assertSame('', $normal->getAttribute('alt'));
 
         // Actions: email change present, API password reset removed
@@ -93,7 +100,8 @@ final class UserMenuViewTest extends TestCase
         $this->single($xpath, '//ul[contains(@class, "user-menu__actions")]//a[@href="/user/edit"]');
         $this->single($xpath, '//ul[contains(@class, "user-menu__actions")]//a[@href="/user/change_account_email"]');
         $this->single($xpath, '//ul[contains(@class, "user-menu__actions")]//a[@href="/user/changepassword"]');
-        $this->single($xpath, '//a[@href="/user/logout"]');
+        // Every focusable item of the panel sits in a list item (Bootstrap arrow-key navigation)
+        $this->single($xpath, '//ul[contains(@class, "user-menu__footer")]/li/a[@href="/user/logout"]');
 
         $apiResetLinks = $xpath->query('//a[@href="/user/reset_api_password"]');
         self::assertNotFalse($apiResetLinks);

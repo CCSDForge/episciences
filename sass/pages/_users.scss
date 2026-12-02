@@ -10,16 +10,18 @@
   @include circular-avatar(90px);
 }
 
-// WCAG 2.1 AA contrast for account forms: the global .help-block color (darkgray, 2.3:1 on white) fails 4.5:1.
-// Use the inherited text color instead of a one-off gray; fields in error keep Bootstrap's .has-error .help-block color.
-.account-form-notice.help-block,
-#accountcreate div:not(.has-error) > .help-block,
-#accountedit div:not(.has-error) > .help-block,
-#accounteditemail div:not(.has-error) > .help-block,
-#accountchangepassword div:not(.has-error) > .help-block,
-#accountlostlogin div:not(.has-error) > .help-block,
-#accountlostpassword div:not(.has-error) > .help-block {
-  color: inherit;
+// Photo (or initials avatar) next to the upload field of the account form (Ccsd_Form_Decorator_Picture)
+.user-photo-picture {
+  padding-left: 0;
+}
+
+// Affiliations and social media of a profile (user_affiliations.phtml, user_additional_profile_informations.phtml)
+.user-affiliation-item {
+  padding-top: 5px;
+}
+
+.user-profile-social {
+  margin-bottom: 0.5em;
 }
 
 .account-fieldset legend {
@@ -27,10 +29,10 @@
   margin-bottom: 1em;
 }
 
-.account-recovery-intro {
+.account-intro {
   margin-bottom: 1.5em;
   padding: 14px 18px;
-  background-color: #f8f9fa;
+  background-color: $almost-white;
   border-left: 4px solid $blue;
   border-radius: 4px;
   color: $darker-grey;
@@ -68,7 +70,7 @@
   }
 }
 
-.account-recovery-links {
+.account-links {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

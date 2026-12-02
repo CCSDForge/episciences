@@ -1,10 +1,15 @@
-// Shared circular avatar styling (user menu, edit profile, profile cards)
-@mixin circular-avatar($size) {
+// Square image cropped to a circle, whatever its proportions
+@mixin circular-crop($size) {
   width: $size;
   height: $size;
-  padding: 0;
   object-fit: cover;
   border-radius: 50% !important;
+}
+
+// Shared circular avatar styling (user menu, edit profile, profile cards)
+@mixin circular-avatar($size) {
+  @include circular-crop($size);
+  padding: 0;
   border: 2px solid $white;
   box-shadow: 0 0 0 1px $lighter-grey, 0 2px 6px rgba(0, 0, 0, 0.08);
 }

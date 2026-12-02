@@ -2696,7 +2696,8 @@ class UserDefaultController extends Zend_Controller_Action
             // The initials avatar is built from the name sent in the request: it is never written to disk,
             // otherwise the first request for a user would set the avatar served to everyone for that user
             $screenName = $this->getParam('name', '');
-            $screenName = is_string($screenName) ? html_entity_decode(urldecode($screenName), ENT_QUOTES | ENT_HTML5) : '';
+            // The router has already decoded the URL segment: decoding it again would turn a "+" of the name into a space
+            $screenName = is_string($screenName) ? html_entity_decode($screenName, ENT_QUOTES | ENT_HTML5) : '';
             $this->sendInitialsAvatar(Episciences_View_Helper_GetAvatar::asSvg($screenName, $backgroundColor));
             return;
         }

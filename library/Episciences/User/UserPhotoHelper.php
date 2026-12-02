@@ -48,16 +48,37 @@ final class UserPhotoHelper
 
     /**
      * Build the URL for a user's SVG initials avatar, respecting the front controller baseUrl (e.g. manager mode).
+     *
+     * The name is percent-encoded once (rawurlencode): the router decodes it once, so "+" and "%" in a name survive.
      */
     public static function initialsPhotoUrl(string $screenName, ?string $version = null, ?string $baseUrl = null): string
     {
         $prefix = rtrim($baseUrl ?? (string)Zend_Controller_Front::getInstance()->getBaseUrl(), '/');
-        $url = $prefix . '/user/photo/name/' . urlencode($screenName) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
+        $url = $prefix . '/user/photo/name/' . rawurlencode($screenName) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
         if ($version !== null && $version !== '') {
             $url .= '?v=' . rawurlencode($version);
         }
 
         return $url;
+    }
+
+    /**
+     * URL of the uploaded photo when the account has one, of its initials avatar otherwise.
+     *
+     * @param callable(): string $photoUrl builds the photo URL, called only when the account has a photo
+     */
+    public static function photoOrInitialsUrl(
+        int $uid,
+        string $screenName,
+        callable $photoUrl,
+        ?string $version = null,
+        ?string $baseUrl = null
+    ): string {
+        if ($uid > 0 && Ccsd_User_Models_User::hasPhoto($uid)) {
+            return $photoUrl();
+        }
+
+        return self::initialsPhotoUrl($screenName, $version, $baseUrl);
     }
 
     /**

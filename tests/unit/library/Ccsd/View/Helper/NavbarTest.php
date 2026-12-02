@@ -62,7 +62,7 @@ final class NavbarTest extends TestCase
         $html = $this->render(['isLogged' => false]);
 
         self::assertMatchesRegularExpression(
-            '#<button[^>]*class="[^"]*dropdown-toggle[^"]*"[^>]*aria-haspopup="true"[^>]*aria-expanded="false"[^>]*aria-label="[^"]+"#s',
+            '#<button[^>]*class="[^"]*dropdown-toggle[^"]*"[^>]*aria-controls="login-options-menu"[^>]*aria-expanded="false"[^>]*aria-label="[^"]+"#s',
             $html
         );
         self::assertStringContainsString('<span class="caret" aria-hidden="true"></span>', $html);

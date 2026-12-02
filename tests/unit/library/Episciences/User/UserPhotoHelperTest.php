@@ -75,23 +75,23 @@ final class UserPhotoHelperTest extends TestCase
     public function testInitialsPhotoUrlEncodesScreenNameAndOptionalVersion(): void
     {
         $this->assertSame(
-            '/user/photo/name/Jean+Dupont/size/initials',
+            '/user/photo/name/Jean%20Dupont/size/initials',
             UserPhotoHelper::initialsPhotoUrl('Jean Dupont')
         );
         $this->assertSame(
-            '/user/photo/name/Jean+Dupont/size/initials?v=42',
+            '/user/photo/name/Jean%20Dupont/size/initials?v=42',
             UserPhotoHelper::initialsPhotoUrl('Jean Dupont', '42')
         );
         $this->assertSame(
-            '/user/photo/name/Jean+Dupont/size/initials',
+            '/user/photo/name/Jean%20Dupont/size/initials',
             UserPhotoHelper::initialsPhotoUrl('Jean Dupont', '')
         );
         $this->assertSame(
-            '/dev/user/photo/name/Jean+Dupont/size/initials?v=42',
+            '/dev/user/photo/name/Jean%20Dupont/size/initials?v=42',
             UserPhotoHelper::initialsPhotoUrl('Jean Dupont', '42', '/dev')
         );
         $this->assertSame(
-            '/dev/user/photo/name/Jean+Dupont/size/initials',
+            '/dev/user/photo/name/Jean%20Dupont/size/initials',
             UserPhotoHelper::initialsPhotoUrl('Jean Dupont', null, '/dev/')
         );
     }
