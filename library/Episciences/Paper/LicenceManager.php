@@ -18,20 +18,12 @@ class Episciences_Paper_LicenceManager
     const DATACITE_DOI_API = Episciences_Repositories_Common::DATACITE_DOI_API;
 
     /**
-     * The repositories whose license is fetched by getApiResponseByRepoId(); for the other ones,
-     * the license comes from the enrichment of the record (Episciences\Paper\Spdx\EnrichmentLicense)
+     * The license of this repository is fetched by getApiResponseByRepoId(); for the other ones,
+     * it comes from the enrichment of the record (Episciences\Paper\Spdx\EnrichmentLicense)
      */
-    public const API_REPO_IDS = [
-        Episciences_Repositories::HAL_REPO_ID,
-        Episciences_Repositories::ARXIV_REPO_ID,
-        Episciences_Repositories::ZENODO_REPO_ID,
-        Episciences_Repositories::ARCHE_ID,
-        Episciences_Repositories::BAOBAB_REPO_ID,
-    ];
-
     public static function hasLicenceApi(string|int $repoId): bool
     {
-        return in_array((string)$repoId, self::API_REPO_IDS, true);
+        return self::licenceFetcher((string)$repoId) !== null;
     }
 
     /**
@@ -44,26 +36,37 @@ class Episciences_Paper_LicenceManager
      */
     public static function getApiResponseByRepoId($repoId, string $identifier, float $version): string
     {
-        if (empty(trim($identifier))) {
+        $repoId = (string)$repoId;
+        $fetcher = self::licenceFetcher($repoId);
+
+        if ($fetcher === null || empty(trim($identifier))) {
             return '';
         }
 
-        $repoId = (string)$repoId;
-
-        $response = match ($repoId) {
-            Episciences_Repositories::HAL_REPO_ID => self::getLicenceFromTeiHal($identifier, $version),
-            Episciences_Repositories::ARXIV_REPO_ID => self::getDataciteLicence(self::ARXIV_DOI_PREFIX . $identifier),
-            Episciences_Repositories::ZENODO_REPO_ID => self::getDataciteLicence(self::ZENODO_DOI_PREFIX . $identifier),
-            Episciences_Repositories::ARCHE_ID => self::getLicenceFromArcheDatacite($identifier),
-            Episciences_Repositories::BAOBAB_REPO_ID => self::getLicenceFromBaobab($identifier),
-            default => ''
-        };
+        $response = $fetcher($identifier, $version);
 
         if (self::shouldRateLimit($repoId)) {
             self::applyRateLimit();
         }
 
         return $response;
+    }
+
+    /**
+     * License fetcher of a repository; the only list of the repositories with a license API (see hasLicenceApi())
+     *
+     * @return (callable(string, float): string)|null
+     */
+    private static function licenceFetcher(string $repoId): ?callable
+    {
+        return match ($repoId) {
+            Episciences_Repositories::HAL_REPO_ID => static fn(string $identifier, float $version): string => self::getLicenceFromTeiHal($identifier, (int)$version),
+            Episciences_Repositories::ARXIV_REPO_ID => static fn(string $identifier): string => self::getDataciteLicence(self::ARXIV_DOI_PREFIX . $identifier),
+            Episciences_Repositories::ZENODO_REPO_ID => static fn(string $identifier): string => self::getDataciteLicence(self::ZENODO_DOI_PREFIX . $identifier),
+            Episciences_Repositories::ARCHE_ID => static fn(string $identifier): string => self::getLicenceFromArcheDatacite($identifier),
+            Episciences_Repositories::BAOBAB_REPO_ID => static fn(string $identifier): string => self::getLicenceFromBaobab($identifier),
+            default => null
+        };
     }
 
     /**

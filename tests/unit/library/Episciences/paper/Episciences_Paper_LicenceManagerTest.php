@@ -101,6 +101,37 @@ final class Episciences_Paper_LicenceManagerTest extends TestCase {
         ];
     }
 
+    /**
+     * hasLicenceApi() and getApiResponseByRepoId() share the same list of repositories
+     */
+    public function testHasLicenceApi(): void
+    {
+        foreach ([
+            Episciences_Repositories::HAL_REPO_ID,
+            Episciences_Repositories::ARXIV_REPO_ID,
+            Episciences_Repositories::ZENODO_REPO_ID,
+            Episciences_Repositories::ARCHE_ID,
+            Episciences_Repositories::BAOBAB_REPO_ID,
+        ] as $repoId) {
+            self::assertTrue(Episciences_Paper_LicenceManager::hasLicenceApi($repoId), $repoId);
+        }
+
+        foreach ([
+            Episciences_Repositories::BIO_RXIV_ID,
+            Episciences_Repositories::MED_RXIV_ID,
+            Episciences_Repositories::CRYPTOLOGY_EPRINT,
+            '14', // Dataverse
+            '20', // DSpace
+            Episciences_Repositories::EPISCIENCES_REPO_ID,
+        ] as $repoId) {
+            self::assertFalse(Episciences_Paper_LicenceManager::hasLicenceApi($repoId), $repoId);
+            // No call to the repository: the license comes from the enrichment
+            self::assertSame('', Episciences_Paper_LicenceManager::getApiResponseByRepoId($repoId, 'an-identifier', 1));
+        }
+
+        self::assertTrue(Episciences_Paper_LicenceManager::hasLicenceApi((int)Episciences_Repositories::HAL_REPO_ID));
+    }
+
     public function testGetApiResponseByRepoIdWithEmptyIdentifier()
     {
         $result = Episciences_Paper_LicenceManager::getApiResponseByRepoId(
