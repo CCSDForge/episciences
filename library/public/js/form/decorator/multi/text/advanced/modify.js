@@ -19,7 +19,7 @@ function %%FCT_NAME%% (btn, name) {
 	$(inputGroup).find(".glyphicon-plus").closest("span").hide();
 	$(clone).find(".glyphicon-plus").removeClass("glyphicon-plus").addClass("glyphicon-ok");
 	$(clone).find("button").attr('onclick', '%%VALID%%(this, "'+ name +'");');
-	$(clone).find("button").attr('title', 'Valider la modification').attr('aria-label', 'Valider la modification');
+	$(clone).find("button").attr('title', %%LABEL_VALIDATE_EDIT%%).attr('aria-label', %%LABEL_VALIDATE_EDIT%%);
 	
 	$(clone).insertAfter($(inputGroup).find(".glyphicon-plus").closest("span"));
 }

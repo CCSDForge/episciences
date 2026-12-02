@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\User\Form\MultiTextErrors;
+
 /**
  * Formulaire d'édition des données utilisateur
  * @author rtournoy
@@ -42,6 +44,7 @@ class Ccsd_User_Form_Accountedit extends Ccsd_Form
             if ($errors instanceof Zend_Form_Decorator_Abstract) {
                 $errors->setOption('id', $errorsId);
             }
+            MultiTextErrors::attach($element, $errorsId);
 
             if ((string)$element->getDescription() !== '' && !$element->getAttrib('aria-describedby')) {
                 $element->setAttrib('aria-describedby', $helpId);

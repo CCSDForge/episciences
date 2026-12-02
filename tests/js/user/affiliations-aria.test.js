@@ -47,6 +47,11 @@ describe('Affiliations autocomplete ARIA combobox', () => {
         expect(input.getAttribute('aria-controls')).toBe(
             'affiliations-results'
         );
+        // aria-controls must point to an element present in the DOM, hidden until there are results
+        const listbox = document.getElementById('affiliations-results');
+        expect(listbox).not.toBeNull();
+        expect(listbox.getAttribute('role')).toBe('listbox');
+        expect(listbox.style.display).toBe('none');
     });
 
     it('exposes listbox/option roles, tracks aria-activedescendant and announces results', async () => {

@@ -428,8 +428,6 @@ return [
     "Ajoutez des mots peu courants." => "Add uncommon words.",
     "Une phrase de plusieurs mots est longue et facile à retenir." => "A phrase of several words is long and easy to remember.",
     "%1\$d critères sur %2\$d remplis." => "%1\$d of %2\$d requirements met.",
-    "Les deux mots de passe sont identiques." => "The two passwords match.",
-    "Les deux mots de passe sont différents." => "The two passwords do not match.",
     "Profil indisponible" => "Profile unavailable",
     "Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This profile does not exist or you are not allowed to see it.",
     "Profil" => "Profile",

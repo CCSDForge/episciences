@@ -129,6 +129,75 @@ final class AccountEditFormTest extends TestCase
         self::assertStringContainsString('aria-label=', $rendered);
     }
 
+    public function testWrapperKeepsTextAfterALessThanSignAndDecodesLegacyEscapedValues(): void
+    {
+        $form = new Episciences_User_Form_Edit();
+        $affiliations = $form->getSubForm('episciences')?->getElement('AFFILIATIONS');
+        self::assertNotNull($affiliations);
+
+        $affiliations->setView(new Zend_View());
+        $affiliations->setValue(['Lab <Paris>', 'R&lt;D &amp; Co']);
+        $rendered = $affiliations->render();
+
+        self::assertStringContainsString('>Lab &lt;Paris&gt;', $rendered);
+        self::assertStringContainsString('>R&lt;D &amp; Co', $rendered);
+        self::assertStringNotContainsString('<Paris>', $rendered);
+    }
+
+    public function testMultiValueButtonsCreatedInJavascriptGetTranslatedLabels(): void
+    {
+        $form = new Episciences_User_Form_Edit();
+        $webSites = $form->getSubForm('episciences')?->getElement('WEB_SITES');
+        self::assertInstanceOf(\Ccsd_Form_Interface_Javascript::class, $webSites);
+        $webSites->setView(new Zend_View());
+        $webSites->render();
+
+        $functions = implode("\n", $webSites->getJavascript()['function']);
+        self::assertStringNotContainsString('%%LABEL_', $functions);
+        self::assertStringNotContainsString("'Modifier'", $functions);
+        self::assertMatchesRegularExpression("/setAttribute\\('aria-label', \"[^\"]+\"\\)/", $functions);
+        self::assertMatchesRegularExpression("/attr\\('aria-label', \"[^\"]+\"\\)/", $functions);
+    }
+
+    public function testBiographyCountsCrlfLineBreaksAsOneCharacter(): void
+    {
+        $form = new Episciences_User_Form_Edit();
+        $biography = $form->getSubForm('episciences')?->getElement('BIOGRAPHY');
+        self::assertNotNull($biography);
+
+        // 10 lines of 69 characters + 9 line breaks = 699 characters with LF, 708 with CRLF
+        $text = implode("\r\n", array_fill(0, 10, str_repeat('a', 69)));
+        self::assertTrue($biography->isValid($text));
+        self::assertSame(implode("\n", array_fill(0, 10, str_repeat('a', 69))), $biography->getValue());
+
+        self::assertFalse($biography->isValid(str_repeat('a', 701)));
+    }
+
+    public function testMultiValueFieldsRenderTheirErrorsInsideTheDescribedByContainer(): void
+    {
+        $form = new Episciences_User_Form_Edit();
+        $episciences = $form->getSubForm('episciences');
+        self::assertNotNull($episciences);
+        self::assertFalse($form->isValid([
+            'ccsd' => ['FIRSTNAME' => 'Jane', 'LASTNAME' => 'Doe'],
+            'episciences' => ['WEB_SITES' => ['not-a-url']],
+        ]));
+
+        $webSites = $episciences->getElement('WEB_SITES');
+        self::assertNotNull($webSites);
+        self::assertStringContainsString('WEB_SITES-errors', (string)$webSites->getAttrib('aria-describedby'));
+
+        $webSites->setView(new Zend_View());
+        $document = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="utf-8"?>' . $webSites->render());
+        libxml_clear_errors();
+        $xpath = new DOMXPath($document);
+
+        $errors = $this->single($xpath, '//*[@id="WEB_SITES-errors"]');
+        self::assertStringContainsString('not-a-url', $errors->textContent);
+    }
+
     public function testAccountEditFormHasNoOrphanDdAndLabelsPhotoPreviewInput(): void
     {
         $form = new Ccsd_User_Form_Accountedit();

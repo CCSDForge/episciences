@@ -106,6 +106,46 @@ describe('Account creation form progressive UX and a11y', () => {
         expect(submitBtn.hasAttribute('aria-disabled')).toBe(false);
     });
 
+    it('releases the submitting lock when the submission is cancelled or never completes', () => {
+        jest.useFakeTimers();
+        try {
+            document.body.innerHTML = `
+                <form id="accountcreate">
+                    <input id="USERNAME" type="text" required value="jdoe" />
+                    <button type="submit">Créer un compte</button>
+                </form>
+            `;
+            init(document);
+            const form = document.getElementById('accountcreate');
+
+            // Cancelled by another listener registered after the guard
+            const cancel = event => event.preventDefault();
+            form.addEventListener('submit', cancel);
+            form.dispatchEvent(new Event('submit', { cancelable: true }));
+            jest.advanceTimersByTime(0);
+            expect(form.dataset.submitting).toBeUndefined();
+            expect(form.hasAttribute('aria-busy')).toBe(false);
+            form.removeEventListener('submit', cancel);
+
+            // Already cancelled before reaching the guard: no lock at all
+            const preCancelled = new Event('submit', { cancelable: true });
+            preCancelled.preventDefault();
+            form.dispatchEvent(preCancelled);
+            expect(form.hasAttribute('aria-busy')).toBe(false);
+
+            // Submission stopped or failed: the form unlocks after a delay
+            form.dispatchEvent(new Event('submit', { cancelable: true }));
+            expect(form.getAttribute('aria-busy')).toBe('true');
+            jest.advanceTimersByTime(10000);
+            expect(form.hasAttribute('aria-busy')).toBe(false);
+            const retry = new Event('submit', { cancelable: true });
+            form.dispatchEvent(retry);
+            expect(retry.defaultPrevented).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('enhances the account edit form (#accountedit) with error focus and bio counter', () => {
         document.body.innerHTML = `
             <div id="accountedit-error-summary" role="alert" tabindex="-1">Errors</div>
@@ -119,9 +159,9 @@ describe('Account creation form progressive UX and a11y', () => {
         init(document);
 
         expect(focusSpy).toHaveBeenCalledTimes(1);
-        expect(document.getElementById('biography-counter').textContent).toContain(
-            '700 / 700'
-        );
+        expect(
+            document.getElementById('biography-counter').textContent
+        ).toContain('700 / 700');
     });
 
     it('flags untouched fields on invalid event and skips submit guard when invalid', () => {

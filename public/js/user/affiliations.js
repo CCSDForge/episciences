@@ -47,6 +47,10 @@ function initializeAffiliationsAutocomplete() {
         affiliationsElement.setAttribute('role', 'combobox');
         affiliationsElement.setAttribute('aria-autocomplete', 'list');
         affiliationsElement.setAttribute('aria-expanded', 'false');
+        // The listbox must exist (hidden) for aria-controls to point to a real element
+        if (!resultsContainer) {
+            createResultsContainer();
+        }
         affiliationsElement.setAttribute('aria-controls', LISTBOX_ID);
         ensureStatusRegion();
     }
@@ -249,6 +253,7 @@ function initializeAffiliationsAutocomplete() {
             translate("Suggestions d'affiliations")
         );
         resultsContainer.style.cssText = `
+            display: none;
             position: absolute;
             top: 100%;
             left: 0;

@@ -18,8 +18,8 @@ function %%FCT_NAME%% (btn, name) {
 		btn1.setAttribute("class",   "btn btn-xs btn-primary");
 		btn1.setAttribute("onclick", '%%MODIFY%%(this, \'' + name + '\');');
 		btn1.setAttribute("type",    "button");
-		btn1.setAttribute('title',   'Modifier');
-		btn1.setAttribute('aria-label', 'Modifier');
+		btn1.setAttribute('title',   %%LABEL_MODIFY%%);
+		btn1.setAttribute('aria-label', %%LABEL_MODIFY%%);
 		
 		var icon1 = document.createElement("I");
 		icon1.setAttribute("class", "glyphicon glyphicon-pencil");
@@ -32,8 +32,8 @@ function %%FCT_NAME%% (btn, name) {
 		btn2.setAttribute("class",   "btn btn-xs btn-primary");
 		btn2.setAttribute("onclick", '%%DELETE%%(this);');
 		btn2.setAttribute("type",    "button");
-		btn2.setAttribute('title',   'Supprimer');
-		btn2.setAttribute('aria-label', 'Supprimer');
+		btn2.setAttribute('title',   %%LABEL_DELETE%%);
+		btn2.setAttribute('aria-label', %%LABEL_DELETE%%);
 		
 		var icon2 = document.createElement("I");
 		icon2.setAttribute("class", "glyphicon glyphicon-trash");

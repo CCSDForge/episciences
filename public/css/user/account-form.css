@@ -1,13 +1,11 @@
-/* WCAG 2.1 AA contrast (>= 4.5:1 on white; #595959 provides 7.0:1) for account forms */
+/*
+ * WCAG 2.1 AA contrast for account forms: the global .help-block color (darkgray, 2.3:1 on white) fails 4.5:1.
+ * Use the Bootstrap text color instead of a one-off gray; fields in error keep Bootstrap's .has-error .help-block color.
+ */
 .account-form-notice.help-block,
-#accountcreate .help-block,
-#accountedit .help-block {
-    color: #595959;
-}
-
-#accountcreate .has-error .help-block,
-#accountedit .has-error .help-block {
-    color: #a94442;
+#accountcreate div:not(.has-error) > .help-block,
+#accountedit div:not(.has-error) > .help-block {
+    color: inherit;
 }
 
 .account-fieldset legend {

@@ -9,6 +9,8 @@
     'use strict';
 
     const ANNOUNCE_THRESHOLD = 50;
+    // Delay after which a submission that never navigated away unlocks the form
+    const SUBMIT_LOCK_MS = 10000;
 
     /**
      * @param {string} text
@@ -179,14 +181,17 @@
             }
         });
 
+        let releaseTimer = null;
+
         form.addEventListener('submit', function (event) {
             if (form.dataset.submitting === '1') {
                 event.preventDefault();
                 return;
             }
             if (
-                typeof form.checkValidity === 'function' &&
-                !form.checkValidity()
+                event.defaultPrevented ||
+                (typeof form.checkValidity === 'function' &&
+                    !form.checkValidity())
             ) {
                 return;
             }
@@ -198,6 +203,17 @@
             if (submit) {
                 submit.setAttribute('aria-disabled', 'true');
             }
+
+            // A listener running after this one may still cancel the submission
+            setTimeout(function () {
+                if (event.defaultPrevented) {
+                    resetSubmittingState();
+                }
+            }, 0);
+
+            // The request may fail or be stopped (network loss, Escape): never keep the form locked
+            clearTimeout(releaseTimer);
+            releaseTimer = setTimeout(resetSubmittingState, SUBMIT_LOCK_MS);
         });
     }
 

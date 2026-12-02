@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\User\Form\MultiTextErrors;
 use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\Validate\EmailAvailability;
 
@@ -72,6 +73,7 @@ class Ccsd_User_Form_Accountcreate extends Ccsd_Form
             if ($errors instanceof Zend_Form_Decorator_Abstract) {
                 $errors->setOption('id', $errorsId);
             }
+            MultiTextErrors::attach($element, $errorsId);
 
             if ((string)$element->getDescription() !== '' && !$element->getAttrib('aria-describedby')) {
                 $element->setAttrib('aria-describedby', $helpId);
