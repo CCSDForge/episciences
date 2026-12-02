@@ -1,9 +1,10 @@
+<?php $this->jQuery()->addJavascriptFile("/js/administratepaper/doi-reload-button.js"); ?>
 <?php $this->jQuery()->addJavascriptFile("/js/administratepaper/request-doi.js"); ?>
 
 <div id="doi-panel" class="panel panel-default collapsable"
-     data-doi-assign-mode="<?= $this->doiAssignMode ?>"
-     data-paperid="<?= $this->paperid ?>"
-     data-docid="<?= $this->docid ?>">
+     data-doi-assign-mode="<?= $this->escape($this->doiAssignMode) ?>"
+     data-paperid="<?= $this->escape($this->paperid) ?>"
+     data-docid="<?= $this->escape($this->docid) ?>">
     <div class="panel-heading">
         <h2 class="panel-title"><?php echo $this->translate('DOI'); ?></h2>
     </div>
@@ -32,7 +33,7 @@
         <?php if (($this->canBeAssignedDOI) && (Episciences_Auth::isAllowedToManageDoi())) : ?>
             <?php if ($this->doiQueueStatus === Episciences_Paper_DoiQueue::STATUS_MANUAL)  : ?>
                 <button id="doi-action" class="btn btn-default btn-sm popover-link edit-doi" style="margin-left: 5px"
-                        onclick="getDoiForm(this, <?php echo $this->paperid ?>)">
+                        onclick="getDoiForm(this, <?= (int) $this->paperid ?>)">
                     <span class="fas fa-edit" style="margin-right: 5px"></span><?php echo $doiActionText; ?>
                 </button>
             <?php endif; ?>
@@ -54,7 +55,7 @@
 
 
                     <button class="btn btn-default btn-sm popover-link edit-doi" style="margin-left: 5px"
-                            onclick="getDoiForm(this, <?= $this->paperid ?>)">
+                            onclick="getDoiForm(this, <?= (int) $this->paperid ?>)">
                         <span class="glyphicon glyphicon glyphicon-cog" style="margin-right: 5px"></span>
                         <?= $this->translate($doiActionText) ?>
                     </button>
@@ -66,11 +67,13 @@
         <?php endif; ?>
         <?php if ($this->doiQueueStatus === Episciences_Paper_DoiQueue::STATUS_ASSIGNED
             && Episciences_Auth::isAllowedToManageDoi()) : ?>
-            <button id="removeDoi" data-paperid="<?php echo $this->paperid ?>"
-                    data-docid="<?php echo $this->docid ?>"
+            <?php // The values go through escaped data attributes, never into the JS of onclick. ?>
+            <button type="button" id="removeDoi" data-paperid="<?= $this->escape($this->paperid) ?>"
+                    data-docid="<?= $this->escape($this->docid) ?>"
+                    data-doi="<?= $this->escape($this->paperDoi) ?>"
                     class="btn btn-default btn-sm popover-link"
                     style="margin-left: 5px"
-                    onclick="removeDoi(this,<?= $this->paperid ?>,<?= $this->docid ?>,'<?= $this->paperDoi ?>')">
+                    onclick="removeDoi(this, this.dataset.paperid, this.dataset.docid, this.dataset.doi)">
                 <span class="fa-solid fa-rotate-left"
                       style="margin-right: 5px"></span><?php echo $this->translate('Annuler le DOI'); ?>
             </button>
