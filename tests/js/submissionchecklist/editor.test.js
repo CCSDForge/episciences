@@ -40,7 +40,7 @@ function renderEditor(savedKeys, maxItems = 10) {
     document.body.innerHTML = `
         <form class="submission-checklist-editor" data-max-items="${maxItems}"
               data-legend="Déclaration __POSITION__" data-remove-label="Supprimer la déclaration __POSITION__"
-              data-remove-confirm="Supprimer la déclaration __POSITION__ ?">
+              data-remove-confirm="Supprimer la déclaration __POSITION__, « __TEXT__ » ?">
             <div class="submission-checklist-rows">${rows}</div>
             <template class="submission-checklist-row-template">${block('__INDEX__', '__POSITION__')}</template>
             <button type="button" class="js-submission-checklist-add" hidden>+ Add a statement</button>
@@ -281,12 +281,28 @@ describe('submission checklist editor: warning before deleting', () => {
 
         expect(dialog.open).toBe(true);
         expect(dialog.querySelector('p').textContent).toBe(
-            'Supprimer la déclaration 2 ?'
+            'Supprimer la déclaration 2, « I confirm... » ?'
         );
         expect(document.activeElement).toBe(
             dialog.querySelector('.js-submission-checklist-confirm-cancel')
         );
         expect(rows(form)).toHaveLength(2);
+    });
+
+    test('the message shows the start of the text, without marks, cut at a word', () => {
+        const form = renderEditor(['c_000001']);
+        const dialog = addDialog(form);
+        initChecklistEditor();
+        typeInto(
+            rows(form)[0],
+            'I acknowledge that **artificial intelligence** (AI) tools may be used to improve the language'
+        );
+
+        removeButton(rows(form)[0]).click();
+
+        expect(dialog.querySelector('p').textContent).toBe(
+            'Supprimer la déclaration 1, « I acknowledge that artificial intelligence (AI) tools may… » ?'
+        );
     });
 
     test('"Supprimer" in the dialog removes the block', () => {
@@ -343,7 +359,9 @@ describe('submission checklist editor: warning before deleting', () => {
 
         removeButton(rows(form)[1]).click();
 
-        expect(confirm).toHaveBeenCalledWith('Supprimer la déclaration 2 ?');
+        expect(confirm).toHaveBeenCalledWith(
+            'Supprimer la déclaration 2, « I confirm... » ?'
+        );
         expect(rows(form)).toHaveLength(1);
     });
 });

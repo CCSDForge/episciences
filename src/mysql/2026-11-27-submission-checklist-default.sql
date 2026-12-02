@@ -11,7 +11,7 @@
 -- Created: 2026-11-27
 
 INSERT INTO REVIEW_SETTING (RVID, SETTING, VALUE)
-SELECT 0, 'submissionChecklist', '{"version":1,"items":[{"key":"c_000001","labels":{"en":"I guarantee to be one of this article''s authors, or have the permission to submit in their name","fr":"Je certifie \\u00eatre l''auteur de cet article, ou \\u00eatre mandat\\u00e9 par l''un des auteurs"}},{"key":"c_000002","labels":{"en":"I guarantee not to have published or submitted this article anywhere else","fr":"Je certifie ne pas avoir publi\\u00e9\\/soumis cet article ailleurs"}}]}'
+SELECT 0, 'submissionChecklist', '{"version":1,"items":[{"key":"c_000001","labels":{"en":"I confirm that I am an author of this article, or am authorised to submit this article on behalf of the authors","fr":"Je certifie \\u00eatre l''auteur de cet article, ou \\u00eatre mandat\\u00e9 par l''un des auteurs"}},{"key":"c_000002","labels":{"en":"I confirm that this article has not been published or submitted elsewhere","fr":"Je certifie ne pas avoir publi\\u00e9\\/soumis cet article ailleurs"}}]}'
 WHERE EXISTS (
     SELECT 1 FROM REVIEW WHERE RVID = 0
 )

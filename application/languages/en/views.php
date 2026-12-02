@@ -653,8 +653,8 @@ return array(
     // Gestion d'un article (déposant)
 
     "Une erreur s'est produite pendant l'enregistrement de votre commentaire." => "An error occurred while saving your comment.",
-    "Je certifie être l'auteur de cet article, ou être mandaté par l'un des auteurs" => "I guarantee to be one of this article's authors, or have the permission to submit in their name",
-    "Je certifie ne pas avoir publié/soumis cet article ailleurs" => "I guarantee not to have published or submitted this article anywhere else",
+    "Je certifie être l'auteur de cet article, ou être mandaté par l'un des auteurs" => "I confirm that I am an author of this article, or am authorised to submit this article on behalf of the authors",
+    "Je certifie ne pas avoir publié/soumis cet article ailleurs" => "I confirm that this article has not been published or submitted elsewhere",
     "Je souhaite être relu par : " => "I'd like to be reviewed by: ",
     "Je ne souhaite pas être relu par : " => "I'd like not to be reviewed by: ",
     "Je souhaite que mon article soit supervisé par : " => "I'd like my article to be handled by: ",
@@ -2837,7 +2837,7 @@ return array(
     "The checklist has not been saved: please correct the errors." => "The checklist has not been saved: please correct the errors.",
     "Up to %1\$d statements, %2\$d characters per text (line breaks not counted)." => "Up to %1\$d statements, %2\$d characters per text (line breaks not counted).",
     "Delete statement %s" => "Delete statement %s",
-    "Delete statement %s? Its texts will be lost. The checklist only changes when you click \"Save the checklist\"." => "Delete statement %s? Its texts will be lost. The checklist only changes when you click \"Save the checklist\".",
+    "Delete statement %1\$s, \"%2\$s\"? Its texts will be lost. The checklist only changes when you click \"Save the checklist\"." => "Delete statement %1\$s, \"%2\$s\"? Its texts will be lost. The checklist only changes when you click \"Save the checklist\".",
     "Statement %s" => "Statement %s",
     "Move statement %s up" => "Move statement %s up",
     "Move statement %s down" => "Move statement %s down",

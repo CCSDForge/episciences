@@ -137,7 +137,7 @@ $renderRow = function (string $index, string $position, array $row, array $error
       data-format-too-long="<?php echo $this->escape(sprintf($this->translate('Not enough room left for the formatting: a text has %d characters at most, formatting marks included.'), $this->maxLength)); ?>"
       data-counter="<?php echo $this->escape(sprintf($this->translate('%1$s / %2$s characters'), '__COUNT__', '__MAX__')); ?>"
       data-moved-message="<?php echo $this->escape(sprintf($this->translate('Statement moved to position %1$s of %2$s'), '__POSITION__', '__TOTAL__')); ?>"
-      data-remove-confirm="<?php echo $this->escape(sprintf($this->translate('Delete statement %s? Its texts will be lost. The checklist only changes when you click "Save the checklist".'), '__POSITION__')); ?>"
+      data-remove-confirm="<?php echo $this->escape(sprintf($this->translate('Delete statement %1$s, "%2$s"? Its texts will be lost. The checklist only changes when you click "Save the checklist".'), '__POSITION__', '__TEXT__')); ?>"
       data-confirm-dialog="submission-checklist-confirm"<?php
       // A list refused with errors is not saved: leaving the page must warn (editor.js)
       echo ($listErrors !== [] || $rowErrors !== []) ? ' data-unsaved="1"' : ''; ?>>

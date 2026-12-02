@@ -533,7 +533,7 @@ return [
     "The checklist has not been saved: please correct the errors." => "La checklist n'a pas été enregistrée : veuillez corriger les erreurs.",
     "Up to %1\$d statements, %2\$d characters per text (line breaks not counted)." => "Jusqu'à %1\$d déclarations, %2\$d caractères par texte (retours à la ligne non comptés).",
     "Delete statement %s" => "Supprimer la déclaration %s",
-    "Delete statement %s? Its texts will be lost. The checklist only changes when you click \"Save the checklist\"." => "Supprimer la déclaration %s ? Ses textes seront perdus. La checklist ne change qu'au clic sur \"Enregistrer la checklist\".",
+    "Delete statement %1\$s, \"%2\$s\"? Its texts will be lost. The checklist only changes when you click \"Save the checklist\"." => "Supprimer la déclaration %1\$s, « %2\$s » ? Ses textes seront perdus. La checklist ne change qu'au clic sur \"Enregistrer la checklist\".",
     "Statement %s" => "Déclaration %s",
     "Move statement %s up" => "Monter la déclaration %s",
     "Move statement %s down" => "Descendre la déclaration %s",

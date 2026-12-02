@@ -243,12 +243,32 @@ function askChecklistConfirmation(
 /**
  * Asks before removing a block; calls onConfirm when the manager confirms.
  */
+// Start of the text in the confirmation message: about the excerpt of a folded block
+const CHECKLIST_CONFIRM_TEXT_LENGTH = 60;
+
+/** Start of the text of a block, without marks, cut at a word with "…" ("I acknowledge that…") */
+function checklistRowStart(form, row) {
+    const text = checklistMarkdownText(checklistPreviewText(form, row))
+        .replace(/\s+/g, ' ')
+        .trim();
+    const chars = Array.from(text);
+    if (chars.length <= CHECKLIST_CONFIRM_TEXT_LENGTH) {
+        return text;
+    }
+    const cut = chars.slice(0, CHECKLIST_CONFIRM_TEXT_LENGTH).join('');
+    const space = cut.lastIndexOf(' ');
+    return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '')}…`;
+}
+
+/**
+ * Asks before removing a block: its position and the start of its text, so the manager knows which
+ * statement goes (the block itself is behind the dialog). Shown with textContent: never HTML.
+ */
 function askChecklistRowRemoval(form, row, onConfirm, returnFocus = null) {
     const position = getChecklistRows(form).indexOf(row) + 1;
-    const message = (form.dataset.removeConfirm || '').replace(
-        '__POSITION__',
-        String(position)
-    );
+    const message = (form.dataset.removeConfirm || '')
+        .replace('__POSITION__', String(position))
+        .replace('__TEXT__', checklistRowStart(form, row));
     askChecklistConfirmation(
         document.getElementById(form.dataset.confirmDialog || ''),
         { message, onConfirm, returnFocus }
@@ -348,7 +368,7 @@ function setChecklistRowOpen(row, open) {
     syncChecklistToggle(toggle);
 }
 
-/** Start of the text in the fold button ("— I guarantee…"), cut by the CSS */
+/** Start of the text in the fold button ("— I confirm…"), cut by the CSS */
 function updateChecklistRowExcerpt(form, row) {
     const excerpt = row.querySelector('.submission-checklist-row-excerpt');
     if (!excerpt) {

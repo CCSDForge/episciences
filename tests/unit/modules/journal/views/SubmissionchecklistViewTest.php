@@ -141,7 +141,7 @@ final class SubmissionchecklistViewTest extends TestCase
         self::assertStringContainsString('<button type="button" class="btn btn-primary js-submission-checklist-confirm-ok">Supprimer</button>', $html);
         self::assertStringContainsString('aria-labelledby="submission-checklist-confirm-title" aria-describedby="submission-checklist-confirm-message"', $html);
         self::assertMatchesRegularExpression('/<h2 id="submission-checklist-confirm-title"[^>]*>\s*<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"><\/i>\s*Attention\s*<\/h2>/', $html);
-        self::assertStringContainsString('data-remove-confirm="Delete statement __POSITION__? Its texts will be lost. The checklist only changes when you click &quot;Save the checklist&quot;."', $html);
+        self::assertStringContainsString('data-remove-confirm="Delete statement __POSITION__, &quot;__TEXT__&quot;? Its texts will be lost. The checklist only changes when you click &quot;Save the checklist&quot;."', $html);
         // "Delete" on the saved block and in the template, hidden until editor.js shows it
         self::assertSame(2, preg_match_all('/<button type="button" class="btn btn-danger btn-sm js-submission-checklist-remove" hidden\s+aria-label="Delete statement (1|__POSITION__)">/', $html));
         self::assertStringContainsString('<a class="btn btn-default js-submission-checklist-cancel" href="/submissionchecklist">Annuler</a>', $html);
