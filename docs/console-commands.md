@@ -586,7 +586,7 @@ php scripts/console.php doi:manage [options]
 | `--update` | Re-send metadata to Crossref for already-registered DOIs (free update) |
 | `--retry-failed` | Re-send the deposits rejected by Crossref (`failed`, `update-failed`). Manual use only, never in a cron |
 | `--force` | Skip the confirmation asked above 20 DOIs (`--request`, `--update`, `--retry-failed`); no effect with the other actions |
-| `--fetch-journals` | Deprecated, use `--all`: fetch active journals list from the API (removed once the legacy crons are gone) |
+| `--fetch-journals` | Deprecated, use `--all`: fetch active journals list from the API (removed once the legacy crons are gone); refused with any target, action or `--paperid` |
 | `--dry-run` | Simulate without writing; uses Crossref test API for `--request`/`--check`/`--update` |
 
 Each call takes exactly one action and exactly one of `--all`, `--rvcode` and `--rvid`; `--paperid` is only accepted
@@ -615,7 +615,10 @@ failure code when a deposit was rejected or its status could not be read; the ot
   `Processing journal {rvcode}` written before each journal names the journal in cause; the random order keeps it from
   blocking the same journals at every run.
 - Every line logged while a journal is processed carries its code in the `rvcode` extra field.
-- An inactive journal that still has pending DOIs is skipped with a warning.
+- An inactive journal that still has pending DOIs is skipped, with a `debug` line only (the cron runs every minute):
+  handle its DOIs manually with `--rvcode`.
+- `--all` refuses to run when the `RVCODE` environment variable is set: its journal constants would apply to every
+  journal.
 - No pending DOI: exit code `0` and a single info line in the log.
 
 #### Confirmation above 20 DOIs
@@ -628,10 +631,17 @@ until someone sends them:
 {rvcode}: 25 DOIs pending, above the limit of 20. Run doi:manage --rvcode {rvcode} --request --force to send them.
 ```
 
+#### One run per journal and action
+
+Each journal is processed under a non-blocking lock per action
+(`{CACHE_PATH_METADATA}{rvcode}/doi_manage_{action}.lock`), taken by every `doi:manage` process. A manual
+`--rvcode X --request --force` and the `--all --request` cron therefore never send the same DOIs twice: the run that
+finds the lock held logs a warning, skips the journal and exits with `1`.
+
 #### Exit codes
 
 - `0`: every journal processed, including when no journal had pending DOIs.
-- `1`: invalid options, unknown journal, or at least one journal failed (exception, paper refused by `DoiUpdater`,
+- `1`: invalid options, unknown journal, or at least one journal failed (journal locked by another run, exception, paper refused by `DoiUpdater`,
   deposit rejected by Crossref or status not read by `--check`, confirmation refused above 20 DOIs). The failed journals and their cause are listed in a final `error` log line.
 
 A paper refused by `DoiUpdater` (most often a DOI that must not be deposited) is a real problem, not noise: it is

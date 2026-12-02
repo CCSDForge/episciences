@@ -111,8 +111,12 @@ class GetDoiCommand extends Command
             $ctx->io->note('Dry-run mode - no DOI will be assigned/saved; Crossref calls (if any) use the test API.');
         }
 
-        // In --all mode, constants would stay frozen to the first journal: they are left undefined
-        // so that any code still reading them fails loudly instead of using the wrong journal.
+        // A constant keeps its first value for the whole process: in --all mode RVCODE must stay empty,
+        // otherwise every journal would silently read the paths of the RVCODE environment variable.
+        if ($all && $this->hasJournalConstants()) {
+            $ctx->logger->error('--all cannot run with the RVCODE environment variable set: unset it.');
+            return Command::FAILURE;
+        }
         if (!$all) {
             $this->defineJournalConstants($journals[0]->getCode());
         }
@@ -128,7 +132,11 @@ class GetDoiCommand extends Command
     private function validateOptions(InputInterface $input): ?string
     {
         if ($input->getOption('fetch-journals')) {
-            return null;
+            $ignored = array_filter(
+                [...self::TARGETS, ...self::ACTIONS, 'paperid'],
+                static fn(string $option): bool => self::isOptionSet($input, $option)
+            );
+            return $ignored === [] ? null : '--fetch-journals cannot be combined with --' . implode(', --', $ignored) . '.';
         }
 
         $targets = array_filter(self::TARGETS, static fn(string $option): bool => self::isOptionSet($input, $option));
@@ -158,6 +166,16 @@ class GetDoiCommand extends Command
     private function selectedActions(InputInterface $input): array
     {
         return array_values(array_filter(self::ACTIONS, static fn(string $action): bool => (bool) $input->getOption($action)));
+    }
+
+    /**
+     * True when bootstrap() defined the journal constants (defineJournalConstants() in public/const.php)
+     * from the RVCODE environment variable.
+     */
+    protected function hasJournalConstants(): bool
+    {
+        $rvcode = getenv('RVCODE');
+        return is_string($rvcode) && $rvcode !== '';
     }
 
     private static function isOptionSet(InputInterface $input, string $option): bool
@@ -249,8 +267,10 @@ class GetDoiCommand extends Command
                 continue;
             }
 
+            // Debug level: logged at Info, this line would come back at every cron run.
+            // The DOIs of an inactive journal are handled manually with --rvcode.
             if ((int) $review->getStatus() !== Episciences_Review::STATUS_VALID) {
-                $logger->warning(sprintf('%s: journal is not active but has DOIs pending for --%s, skipped.', $review->getCode(), $action));
+                $logger->debug(sprintf('%s: journal is not active but has DOIs pending for --%s, skipped.', $review->getCode(), $action));
                 continue;
             }
 
@@ -324,7 +344,7 @@ class GetDoiCommand extends Command
                 }
             } catch (\Throwable $e) {
                 $failures[$rvcode] = sprintf('%s: %s', $e::class, $e->getMessage());
-                $ctx->logger->error(sprintf('%s: %s', $rvcode, $failures[$rvcode]));
+                $ctx->logger->error(sprintf('%s: %s', $rvcode, $failures[$rvcode]), ['exception' => $e]);
             } finally {
                 $ctx->logger->popProcessor();
                 $ctx->stdoutHandler?->setProgressBar(null);
@@ -349,10 +369,53 @@ class GetDoiCommand extends Command
 
     protected function processJournal(Episciences_Review $review, DoiCommandContext $ctx, string $action, ?int $paperId): int
     {
-        Episciences_Review::setCurrentReviewId($review->getRvid());
-        $review->loadSettings();
-        $this->ensureCacheDirectory($review->getCode(), $ctx->logger);
+        $rvcode = $review->getCode();
+        $this->ensureCacheDirectory($rvcode, $ctx->logger);
 
+        // A manual run (--rvcode ... --force) and the --all cron must never send the same DOIs twice.
+        $lock = $this->acquireJournalLock($rvcode, $action, $ctx->logger);
+        if ($lock === null) {
+            return Command::FAILURE;
+        }
+
+        try {
+            Episciences_Review::setCurrentReviewId($review->getRvid());
+            $review->loadSettings();
+
+            return $this->runAction($review, $ctx, $action, $paperId);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * Non-blocking lock on the journal and the action, shared by every doi:manage process.
+     *
+     * @return resource|null null when another process holds it or the lock file cannot be opened
+     */
+    private function acquireJournalLock(string $rvcode, string $action, Logger $logger)
+    {
+        $path = CACHE_PATH_METADATA . $rvcode . '/doi_manage_' . $action . '.lock';
+        // Read-only fallback: the file may belong to the user of the cron, flock() does not need write access.
+        $lock = @fopen($path, 'c') ?: @fopen($path, 'r');
+
+        if ($lock === false) {
+            $logger->error(sprintf('%s: cannot open the lock file %s.', $rvcode, $path));
+            return null;
+        }
+
+        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            fclose($lock);
+            $logger->warning(sprintf('%s: another doi:manage --%s run is processing this journal, skipped.', $rvcode, $action));
+            return null;
+        }
+
+        return $lock;
+    }
+
+    private function runAction(Episciences_Review $review, DoiCommandContext $ctx, string $action, ?int $paperId): int
+    {
         return match ($action) {
             self::ACTION_ASSIGN_ACCEPTED  => $this->assignDois($ctx, Episciences_Paper::STATUS_ACCEPTED, $review, $review->getDoiSettings()),
             self::ACTION_ASSIGN_PUBLISHED => $this->assignDois($ctx, Episciences_Paper::STATUS_PUBLISHED, $review, $review->getDoiSettings()),
@@ -609,7 +672,7 @@ class GetDoiCommand extends Command
                 $succeeded = $step($entry);
             } catch (\Throwable $e) {
                 $succeeded = false;
-                $ctx->logger->error(sprintf('%s: paper #%d: %s: %s', $rvcode, $entry['paper']->getPaperId(), $e::class, $e->getMessage()));
+                $ctx->logger->error(sprintf('%s: paper #%d: %s: %s', $rvcode, $entry['paper']->getPaperId(), $e::class, $e->getMessage()), ['exception' => $e]);
             }
             if (!$succeeded) {
                 $failed++;

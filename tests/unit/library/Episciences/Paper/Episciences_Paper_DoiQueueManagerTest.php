@@ -32,7 +32,7 @@ final class Episciences_Paper_DoiQueueManagerTest extends TestCase
         self::JOURNAL_NO_DOI,
     ];
 
-    private Zend_Db_Adapter_Abstract $db;
+    private ?Zend_Db_Adapter_Abstract $db = null;
     private int $nextPaperId = 999501;
 
     protected function setUp(): void
@@ -65,7 +65,7 @@ final class Episciences_Paper_DoiQueueManagerTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->db->rollBack();
+        $this->db?->rollBack();
     }
 
     private function insertPendingDoi(

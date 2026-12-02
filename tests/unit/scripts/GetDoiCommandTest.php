@@ -66,15 +66,24 @@ class GetDoiCommandTest extends TestCase
     /** @var list<string> cache directories created by the test */
     private array $cacheDirectories = [];
 
+    /** processJournal() sets the current journal: restored so that later tests keep theirs. */
+    private int $currentReviewId = 0;
+
     protected function setUp(): void
     {
-        $this->logs   = new TestHandler(Level::Debug);
-        $this->logger = new Logger('test', [$this->logs]);
+        $this->logs            = new TestHandler(Level::Debug);
+        $this->logger          = new Logger('test', [$this->logs]);
+        $this->currentReviewId = Episciences_Review::getCurrentReviewId();
     }
 
     protected function tearDown(): void
     {
+        Episciences_Review::setCurrentReviewId($this->currentReviewId);
+
         foreach ($this->cacheDirectories as $directory) {
+            foreach (glob($directory . 'doi_manage_*.lock') ?: [] as $lockFile) {
+                @unlink($lockFile);
+            }
             if (is_dir($directory)) {
                 @rmdir($directory);
             }
@@ -133,14 +142,25 @@ class GetDoiCommandTest extends TestCase
         );
     }
 
-    /** @param list<array<string, mixed>> $journalRows REVIEW rows returned for --all */
-    private function makeCommand(array $journalRows = []): GetDoiCommand
+    /**
+     * @param list<array<string, mixed>> $journalRows REVIEW rows returned for --all
+     * @param bool $journalConstants whether the RVCODE environment variable defined the journal constants
+     */
+    private function makeCommand(array $journalRows = [], bool $journalConstants = false): GetDoiCommand
     {
-        return new class($this->logger, $journalRows) extends GetDoiCommand {
+        return new class($this->logger, $journalRows, $journalConstants) extends GetDoiCommand {
             /** @param list<array<string, mixed>> $journalRows */
-            public function __construct(private readonly Logger $testLogger, private readonly array $journalRows)
-            {
+            public function __construct(
+                private readonly Logger $testLogger,
+                private readonly array $journalRows,
+                private readonly bool $journalConstants
+            ) {
                 parent::__construct('doi:manage');
+            }
+
+            protected function hasJournalConstants(): bool
+            {
+                return $this->journalConstants;
             }
 
             protected function bootstrap(): void
@@ -172,6 +192,12 @@ class GetDoiCommandTest extends TestCase
         $directory                = CACHE_PATH_METADATA . $rvcode . '/';
         $this->cacheDirectories[] = $directory;
         return $directory;
+    }
+
+    /** @return list<LogRecord> */
+    private function errorRecords(): array
+    {
+        return array_values(array_filter($this->logs->getRecords(), static fn(LogRecord $record): bool => $record->level === Level::Error));
     }
 
     /** @return list<string> */
@@ -354,6 +380,8 @@ class GetDoiCommandTest extends TestCase
             '--all --retry-failed'       => [['--all' => true, '--retry-failed' => true], $allActions],
             '--all --paperid'            => [['--all' => true, '--paperid' => '1', '--request' => true], $paperId],
             '--paperid with --request'   => [['--rvcode' => 'X', '--request' => true, '--paperid' => '1'], $paperId],
+            '--fetch-journals --all'     => [['--fetch-journals' => true, '--all' => true, '--request' => true], '--fetch-journals cannot be combined with --all, --request.'],
+            '--fetch-journals --paperid' => [['--fetch-journals' => true, '--paperid' => '1'], '--fetch-journals cannot be combined with --paperid.'],
         ];
     }
 
@@ -399,11 +427,52 @@ class GetDoiCommandTest extends TestCase
         $tester = $this->runCommand($command, ['--all' => true, '--check' => true]);
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        // Debug, not warning: the cron runs every minute and would repeat it.
+        $this->assertSame([], $this->logMessages(Level::Warning));
         $this->assertSame(
             ['inactive-test-journal: journal is not active but has DOIs pending for --check, skipped.'],
-            $this->logMessages(Level::Warning)
+            $this->logMessages(Level::Debug)
         );
         $this->assertNotContains('Processing journal portal', $this->logMessages(Level::Info));
+    }
+
+    public function testAll_WithTheRvcodeEnvironmentVariable_FailsWithoutProcessing(): void
+    {
+        $command = $this->makeCommand([['RVID' => self::UNKNOWN_RVID, 'CODE' => 'doi-all-test-env', 'STATUS' => 1]], true);
+
+        $tester = $this->runCommand($command, ['--all' => true, '--check' => true]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertSame(['--all cannot run with the RVCODE environment variable set: unset it.'], $this->logMessages(Level::Error));
+        $this->assertNotContains('Processing journal doi-all-test-env', $this->logMessages(Level::Info));
+    }
+
+    public function testProcessJournal_JournalLockedByAnotherRun_SkipsItAndFails(): void
+    {
+        $directory = $this->trackCacheDirectory('doi-lock-test');
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        $otherRun = fopen($directory . 'doi_manage_request.lock', 'c');
+        $this->assertNotFalse($otherRun);
+        $this->assertTrue(flock($otherRun, LOCK_EX | LOCK_NB));
+
+        try {
+            // No response queued: any Crossref request would make the test error.
+            $result = $this->invokePrivate(new GetDoiCommand(), 'processJournal', [
+                $this->makeReview(self::UNKNOWN_RVID, 'doi-lock-test'), $this->makeContext(), 'request', null,
+            ]);
+        } finally {
+            flock($otherRun, LOCK_UN);
+            fclose($otherRun);
+        }
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertSame(
+            ['doi-lock-test: another doi:manage --request run is processing this journal, skipped.'],
+            $this->logMessages(Level::Warning)
+        );
     }
 
     public function testAll_ProcessesEachActiveJournalAndCreatesItsCacheDirectory(): void
@@ -452,6 +521,7 @@ class GetDoiCommandTest extends TestCase
         $this->assertSame(['broken', 'guarded', 'fine'], $command->processed);
         $errors = $this->logMessages(Level::Error);
         $this->assertContains('broken: RuntimeException: Crossref is down', $errors);
+        $this->assertInstanceOf(RuntimeException::class, $this->errorRecords()[0]->context['exception'] ?? null, 'The trace must reach the log');
         $this->assertStringContainsString('DOI processing failed for 2 journal(s): broken (RuntimeException: Crossref is down); guarded (', (string) end($errors));
     }
 
@@ -527,6 +597,7 @@ class GetDoiCommandTest extends TestCase
         $this->assertSame(2, $failed);
         $this->assertSame([1, 2, 3], $visited);
         $this->assertSame(['journal: paper #1: RuntimeException: Deadlock found'], $this->logMessages(Level::Error));
+        $this->assertInstanceOf(RuntimeException::class, $this->errorRecords()[0]->context['exception'] ?? null, 'The trace must reach the log');
     }
 
     // -------------------------------------------------------------------------
