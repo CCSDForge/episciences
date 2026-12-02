@@ -766,19 +766,12 @@ function getDoiForm(button, docId, url = '/administratepaper/doiform') {
                     const data = await response.json();
 
                     if (!data.success) {
-                        const errEl = document.createElement('p');
-                        errEl.className = 'doi-form-error text-danger';
-                        errEl.setAttribute('role', 'alert');
-                        errEl.textContent = data.error || 'An error occurred.';
-                        form.prepend(errEl);
-                        if (data.reload === true) {
-                            // Retrying cannot succeed before the page is reloaded.
-                            errEl.appendChild(createDoiReloadButton());
-                            return;
-                        }
-                        if (submitBtn) {
-                            submitBtn.disabled = false;
-                        }
+                        showDoiRequestError(
+                            form,
+                            'doi-form-error text-danger',
+                            data,
+                            submitBtn
+                        );
                         return;
                     }
 
@@ -1039,6 +1032,63 @@ function getVersionEditingForm(button, docId) {
 }
 
 /**
+ * Show the refusal of a DOI request in place of the previous one, if any.
+ *
+ * When the server asks for a reload (expired session), retrying cannot
+ * succeed: the alert offers a "Reload the page" button and the button that
+ * sent the request stays disabled. Otherwise that button is enabled again.
+ *
+ * @param {HTMLElement} container - element the alert is prepended to
+ * @param {string} className - classes of the alert
+ * @param {{ error?: string, reload?: boolean }} data - server response
+ * @param {HTMLButtonElement|null} triggerBtn - button that sent the request
+ */
+function showDoiRequestError(container, className, data, triggerBtn) {
+    const previous = container.querySelector('.doi-request-error');
+    if (previous) {
+        previous.remove();
+    }
+
+    const errEl = document.createElement(
+        container.tagName === 'FORM' ? 'p' : 'div'
+    );
+    errEl.className = className + ' doi-request-error';
+    errEl.setAttribute('role', 'alert');
+    errEl.textContent = data.error || 'An error occurred.';
+
+    const needsReload = data.reload === true;
+    if (needsReload && typeof createDoiReloadButton === 'function') {
+        errEl.appendChild(createDoiReloadButton());
+    }
+    if (triggerBtn) {
+        triggerBtn.disabled = needsReload;
+    }
+    container.prepend(errEl);
+}
+
+/**
+ * Hide the loader and show why the DOI cancellation failed.
+ *
+ * @param {HTMLElement|null} loader
+ * @param {{ error?: string, reload?: boolean }} data - server response
+ * @param {HTMLButtonElement|null} button - the "Cancel DOI" button
+ */
+function showRemoveDoiError(loader, data, button) {
+    if (loader) {
+        loader.hidden = true;
+    }
+    const doiStatus = document.getElementById('doi-status');
+    if (doiStatus) {
+        showDoiRequestError(
+            doiStatus,
+            'alert alert-danger alert-dismissible',
+            data,
+            button instanceof HTMLButtonElement ? button : null
+        );
+    }
+}
+
+/**
  * Request the cancellation of a pending DOI assignment.
  *
  * Sends a POST request to remove the paper from the DOI queue and clear its
@@ -1049,27 +1099,6 @@ function getVersionEditingForm(button, docId) {
  * @param {string|number} docId
  * @param {string} doi
  */
-/**
- * Button offered when a DOI request cannot succeed without a page reload
- * (expired session, page left open too long).
- *
- * @returns {HTMLButtonElement}
- */
-function createDoiReloadButton() {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'btn btn-default btn-sm';
-    button.style.marginLeft = '5px';
-    button.textContent =
-        typeof translate === 'function'
-            ? translate('Recharger la page')
-            : 'Reload the page';
-    button.addEventListener('click', function () {
-        window.location.reload();
-    });
-    return button;
-}
-
 function removeDoi(button, paperId, docId, doi) {
     const loader = document.getElementById('doi-status-loader');
     if (loader) {
@@ -1184,33 +1213,14 @@ function removeDoi(button, paperId, docId, doi) {
 
                 return;
             }
-            if (loader) {
-                loader.hidden = true;
-            }
-            const doiStatus = document.getElementById('doi-status');
-            if (doiStatus) {
-                const errEl = document.createElement('div');
-                errEl.className = 'alert alert-danger alert-dismissible';
-                errEl.setAttribute('role', 'alert');
-                errEl.textContent = data.error || 'An error occurred.';
-                if (data.reload === true) {
-                    errEl.appendChild(createDoiReloadButton());
-                }
-                doiStatus.prepend(errEl);
-            }
+            showRemoveDoiError(loader, data, button);
         })
         .catch(function (err) {
-            if (loader) {
-                loader.hidden = true;
-            }
-            const doiStatus = document.getElementById('doi-status');
-            if (doiStatus) {
-                const errEl = document.createElement('div');
-                errEl.className = 'alert alert-danger alert-dismissible';
-                errEl.setAttribute('role', 'alert');
-                errEl.textContent = 'Network error. Please try again.';
-                doiStatus.prepend(errEl);
-            }
+            showRemoveDoiError(
+                loader,
+                { error: 'Network error. Please try again.' },
+                button
+            );
             console.error('[removeDoi] Fetch error:', err);
         });
 }
@@ -1456,7 +1466,6 @@ if (typeof module !== 'undefined' && module.exports) {
         profileMenuItem,
         getDoiForm,
         removeDoi,
-        createDoiReloadButton,
     };
 }
 

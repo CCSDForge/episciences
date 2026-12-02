@@ -69,6 +69,10 @@ global.isRequiredRevisionDeadline = false;
 global.htmlEntities = str =>
     String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// Shared "Reload the page" button (loaded before view.js in the page).
+global.createDoiReloadButton =
+    require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
+
 // ---------------------------------------------------------------------------
 // Load the module under test
 // ---------------------------------------------------------------------------
@@ -428,6 +432,35 @@ describe('removeDoi', () => {
         expect(document.getElementById('doi-link').textContent).toBe(
             '10.1/abc'
         );
+    });
+
+    test('replaces the previous alert and disables the button when the session has expired', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            error: 'Your session has expired.',
+            reload: true,
+        });
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(
+            document.querySelectorAll('#doi-status .alert-danger')
+        ).toHaveLength(1);
+        expect(button.disabled).toBe(true);
+    });
+
+    test('keeps the button enabled after another error', async () => {
+        global.fetch = jsonResponse({ success: false, error: 'Not found' });
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(button.disabled).toBe(false);
     });
 
     test('does not offer a reload button for other errors', async () => {

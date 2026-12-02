@@ -22,6 +22,10 @@ global.sanitizeHTML = jest.fn(html => `[sanitized:${html}]`);
 // Mock getLoader (referenced but not defined in this file).
 global.getLoader = jest.fn(() => '<span class="spinner"></span>');
 
+// Shared "Reload the page" button (loaded before request-doi.js in the page).
+global.createDoiReloadButton =
+    require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
+
 // ---------------------------------------------------------------------------
 // Load the module
 // ---------------------------------------------------------------------------
@@ -765,6 +769,31 @@ describe('expired session feedback', () => {
 
         document.querySelector('#doi-status .alert-danger button').click();
         expect(_internals.reload).toHaveBeenCalledTimes(1);
+    });
+
+    test('replaces the previous alert and disables the request button', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess(expiredPayload);
+        await clickAndWait();
+        // A disabled button ignores clicks: re-enable it to simulate a retry.
+        document.getElementById('requestNewDoi').disabled = false;
+        mockFetchSuccess(expiredPayload);
+        await clickAndWait();
+
+        expect(
+            document.querySelectorAll('#doi-status .alert-danger')
+        ).toHaveLength(1);
+        expect(document.getElementById('requestNewDoi').disabled).toBe(true);
+    });
+
+    test('keeps the request button enabled after another error', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess({ ...expiredPayload, reload: undefined });
+        await clickAndWait();
+
+        expect(document.getElementById('requestNewDoi').disabled).toBe(false);
     });
 
     test('does not add a reload button to other errors', async () => {

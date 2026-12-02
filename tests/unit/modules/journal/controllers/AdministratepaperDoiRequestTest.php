@@ -127,6 +127,8 @@ final class AdministratepaperDoiRequestTest extends ControllerTestCase
         $json = $result->json();
         self::assertIsArray($json);
         self::assertSame('Error', $json['doi']);
+        // The docid check answered: the token and access checks let the request through.
+        self::assertSame('Invalid document identifier.', $json['error_message']);
         self::assertArrayNotHasKey('reload', $json);
         self::assertSame([], $this->db->updates());
     }

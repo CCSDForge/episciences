@@ -5,7 +5,8 @@
  * On click of #requestNewDoi, sends a POST request to assign a new DOI,
  * then updates the UI on success or displays an error alert on failure.
  *
- * Requires: public/js/utils/sanitizer.js (sanitizeHTML global)
+ * Requires: public/js/utils/sanitizer.js (sanitizeHTML global),
+ *           public/js/administratepaper/doi-reload-button.js (createDoiReloadButton global)
  */
 
 (function () {
@@ -166,32 +167,12 @@
     }
 
     /**
-     * Create the button offered when the request cannot succeed without a page
-     * reload (expired session, page left open too long).
-     *
-     * @returns {HTMLButtonElement}
-     */
-    function createReloadButton() {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn btn-default btn-sm';
-        button.style.marginLeft = '5px';
-        button.textContent =
-            typeof translate === 'function'
-                ? translate('Recharger la page')
-                : 'Reload the page';
-        button.addEventListener('click', function () {
-            _internals.reload();
-        });
-        return button;
-    }
-
-    /**
      * Display an error alert and hide the loader.
      *
      * @param {string} errorMessage - Error text (may contain server-provided HTML)
      * @param {HTMLElement|null} loader
      * @param {boolean} [needsReload] - add a "Reload the page" button to the alert
+     *   and disable the request button: retrying cannot succeed before a reload
      */
     function handleError(errorMessage, loader, needsReload = false) {
         if (loader) {
@@ -200,11 +181,23 @@
 
         const doiStatus = document.getElementById('doi-status');
         if (doiStatus) {
+            // Replace the previous error instead of stacking alerts.
+            const previous = doiStatus.querySelector('.doi-request-error');
+            if (previous) {
+                previous.remove();
+            }
             const alert = createAlert('danger', errorMessage);
-            if (needsReload) {
-                alert.appendChild(createReloadButton());
+            alert.classList.add('doi-request-error');
+            if (needsReload && typeof createDoiReloadButton === 'function') {
+                // Defined in doi-reload-button.js.
+                alert.appendChild(createDoiReloadButton(_internals.reload));
             }
             doiStatus.prepend(alert);
+        }
+
+        const requestBtn = document.getElementById('requestNewDoi');
+        if (requestBtn && needsReload) {
+            requestBtn.disabled = true;
         }
     }
 
