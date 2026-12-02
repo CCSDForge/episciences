@@ -376,6 +376,8 @@ function jsonResponse(payload) {
 
 describe('removeDoi', () => {
     beforeEach(() => {
+        // JS_PREFIX_URL is defined in the layout at the bottom of <body>; simulate it here.
+        global.JS_PREFIX_URL = '/dev/';
         document.head.innerHTML =
             '<meta name="csrf-token" content="session-token">';
         document.body.innerHTML = `
@@ -387,6 +389,7 @@ describe('removeDoi', () => {
     });
 
     afterEach(() => {
+        delete global.JS_PREFIX_URL;
         document.head.innerHTML = '';
         document.body.innerHTML = '';
     });
@@ -398,7 +401,7 @@ describe('removeDoi', () => {
         await flushPromises();
 
         const [url, options] = global.fetch.mock.calls[0];
-        expect(url).toBe('/administratepaper/ajaxrequestremovedoi');
+        expect(url).toBe('/dev/administratepaper/ajaxrequestremovedoi');
         expect(options.headers['X-CSRF-Token']).toBe('session-token');
     });
 
@@ -481,7 +484,7 @@ describe('removeDoi', () => {
 
 describe('getDoiForm (DOI save)', () => {
     const formHtml = `
-        <form action="/administratepaper/savedoi">
+        <form action="/dev/administratepaper/savedoi">
             <input type="hidden" name="docid" value="7">
             <input type="text" name="doi" value="10.1234/abc">
             <button type="submit">Save</button>
@@ -502,11 +505,14 @@ describe('getDoiForm (DOI save)', () => {
     }
 
     beforeEach(() => {
+        // JS_PREFIX_URL is defined in the layout at the bottom of <body>; simulate it here.
+        global.JS_PREFIX_URL = '/dev/';
         document.head.innerHTML =
             '<meta name="csrf-token" content="session-token">';
     });
 
     afterEach(() => {
+        delete global.JS_PREFIX_URL;
         document.head.innerHTML = '';
         document.body.innerHTML = '';
         delete global.getCommonForm;
@@ -518,7 +524,7 @@ describe('getDoiForm (DOI save)', () => {
         await submitDoiForm();
 
         const [url, options] = global.fetch.mock.calls[0];
-        expect(url).toBe('/administratepaper/savedoi');
+        expect(url).toBe('/dev/administratepaper/savedoi');
         expect(options.headers['X-CSRF-Token']).toBe('session-token');
     });
 
