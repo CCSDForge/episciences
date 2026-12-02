@@ -55,6 +55,11 @@ class Episciences_Paper_DoiQueueManager
     }
 
     /**
+     * Saves the paper ID and the DOI status. The tracking columns (last_error, last_deposit_hash)
+     * are left unchanged: they are written with a status transition only
+     * (Episciences\Crossref\DoiDepositRepository::transitionStatus()), so a caller that builds
+     * the queue entry from scratch never erases them.
+     *
      * @param Episciences_Paper_DoiQueue $doiQueue
      * @return int
      */
@@ -123,4 +128,36 @@ class Episciences_Paper_DoiQueueManager
         return $result;
     }
 
+    /**
+     * Papers of a journal with the given paper status whose doi_queue status is one of $doiQueueStatuses.
+     *
+     * @param list<string> $doiQueueStatuses
+     * @return array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}>
+     */
+    public static function findDoisByStatuses(int $rvid, int $paperStatus, array $doiQueueStatuses): array
+    {
+        if ($doiQueueStatuses === []) {
+            return [];
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(['DQ' => T_DOI_QUEUE])
+            ->join(['P' => T_PAPERS], 'P.PAPERID = DQ.paperid')
+            ->where('P.RVID = ?', $rvid)
+            ->where("P.DOI != ''")
+            ->where('P.STATUS = ?', $paperStatus)
+            ->where('DQ.doi_status IN (?)', $doiQueueStatuses)
+            ->order('P.PAPERID ASC');
+
+        $result = [];
+        foreach ($db->fetchAll($select) as $row) {
+            $result[] = [
+                'paper' => new Episciences_Paper($row),
+                'doiq' => new Episciences_Paper_DoiQueue($row),
+            ];
+        }
+
+        return $result;
+    }
 }
