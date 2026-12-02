@@ -5,6 +5,7 @@ namespace Episciences\Console;
 
 use Episciences\Api\CrossrefSubmissionApiClient;
 use Episciences\Crossref\DoiCheckRecorder;
+use Episciences\Crossref\DoiDepositGuard;
 use Episciences\Crossref\DoiUpdater;
 use GuzzleHttp\Client;
 use Monolog\Logger;
@@ -22,6 +23,9 @@ final readonly class DoiCommandContext
         public CrossrefSubmissionApiClient $crossrefClient,
         public DoiUpdater                  $doiUpdater,
         public DoiCheckRecorder            $checkRecorder,
+        /** Rules of the deposits not sent through DoiUpdater: proceedings volume DOIs */
+        public DoiDepositGuard             $depositGuard,
+        public bool                        $hasCredentials,
         public bool                        $dryRun = false,
         public bool                        $force = false,
         public ?ProgressAwareStreamHandler $stdoutHandler = null,

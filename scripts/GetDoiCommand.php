@@ -9,7 +9,12 @@ use Episciences\Console\ProgressAwareStreamHandler;
 use Episciences\Crossref\CrossrefEnvironment;
 use Episciences\Crossref\DbDoiDepositRepository;
 use Episciences\Crossref\DoiCheckRecorder;
+use Episciences\Crossref\DoiDepositGuard;
 use Episciences\Crossref\DoiDepositOperation;
+use Episciences\Volume\CrossrefVolumeExporter;
+use Episciences\Volume\DoiQueue as VolumeDoiQueue;
+use Episciences\Volume\DoiQueueManager as VolumeDoiQueueManager;
+use Episciences\Volume\ProceedingsDoiLock;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Monolog\Handler\StreamHandler;
@@ -29,8 +34,12 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Symfony Console command: manage DOI assignment, submission and status checking via Crossref.
  *
  * Replaces: scripts/getDoi.php (JournalScript)
+ *
+ * @phpstan-type PaperEntry array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}
+ * @phpstan-type VolumeEntry array{volume: Episciences_Volume, doiq: VolumeDoiQueue}
+ * @phpstan-type DoiEntry PaperEntry|VolumeEntry
  */
-#[AsCommand(name: 'doi:manage', description: 'Manage DOI lifecycle: assign, submit to Crossref, check submission status, update metadata')]
+#[AsCommand(name: 'doi:manage', description: 'Manage DOI lifecycle: assign, submit to Crossref, check submission status, update metadata (papers, or proceedings volumes with --volumes)')]
 class GetDoiCommand extends Command
 {
     use BootstrapsCrossrefEnvironment;
@@ -44,6 +53,22 @@ class GetDoiCommand extends Command
     private const ACTION_UPDATE           = 'update';
     private const ACTION_RETRY_FAILED     = 'retry-failed';
 
+    /** Proceedings volume actions, named as typed: the messages show them as options ("--request --volumes"). */
+    private const ACTION_REQUEST_VOLUMES  = 'request --volumes';
+    private const ACTION_CHECK_VOLUMES    = 'check --volumes';
+
+    /** Batch status Crossref returns for a file name it never received. */
+    private const CROSSREF_UNKNOWN_SUBMISSION = 'unknown_submission';
+
+    /** Delay after which a claimed volume DOI that Crossref does not know is considered lost (seconds). */
+    private const VOLUME_CLAIM_GRACE_SECONDS = 3600;
+
+    /** Option action => its proceedings volume action, with --volumes. */
+    private const VOLUME_ACTIONS = [
+        self::ACTION_REQUEST => self::ACTION_REQUEST_VOLUMES,
+        self::ACTION_CHECK   => self::ACTION_CHECK_VOLUMES,
+    ];
+
     private const ACTIONS = [
         self::ACTION_ASSIGN_ACCEPTED,
         self::ACTION_ASSIGN_PUBLISHED,
@@ -53,7 +78,7 @@ class GetDoiCommand extends Command
         self::ACTION_RETRY_FAILED,
     ];
 
-    /** Actions allowed with --all: the ones run by cron, which never assign DOIs nor re-send deposits. */
+    /** Actions allowed with --all, with or without --volumes: the ones run by cron, which never assign DOIs nor re-send deposits. */
     private const ALL_JOURNALS_ACTIONS = [self::ACTION_REQUEST, self::ACTION_CHECK];
 
     /** Actions accepting --paperid. */
@@ -75,6 +100,7 @@ class GetDoiCommand extends Command
             ->addOption('update',           null, InputOption::VALUE_NONE,     'Re-send metadata to Crossref for already-registered DOIs (free update)')
             ->addOption('retry-failed',     null, InputOption::VALUE_NONE,     'Re-send the deposits rejected by Crossref (failed, update-failed). Manual use only: never schedule it, a rejected registration usually needs a metadata fix first')
             ->addOption('force',            null, InputOption::VALUE_NONE,     'Skip the confirmation prompt above ' . self::MAX_WITHOUT_CONFIRM . ' DOIs (--request, --update, --retry-failed)')
+            ->addOption('volumes',          null, InputOption::VALUE_NONE,     'With --request or --check: handle the DOIs of proceedings volumes instead of papers')
             ->addOption('fetch-journals',   null, InputOption::VALUE_NONE,     'Deprecated, use --all: fetch active journals list from the API')
             ->addOption('dry-run',          null, InputOption::VALUE_NONE,     'Simulate without writing: no DOI assigned/saved for --assign-*, Crossref test API used for --request/--check/--update');
     }
@@ -95,7 +121,7 @@ class GetDoiCommand extends Command
             return $this->fetchJournals($ctx->io, $ctx->http, $ctx->logger);
         }
 
-        $action   = $this->selectedActions($input)[0];
+        $action   = $this->resolveAction($input);
         $all      = (bool) $input->getOption('all');
         $journals = $this->resolveJournals($input, $action, $ctx->logger);
 
@@ -131,9 +157,11 @@ class GetDoiCommand extends Command
      */
     private function validateOptions(InputInterface $input): ?string
     {
+        $volumes = (bool) $input->getOption('volumes');
+
         if ($input->getOption('fetch-journals')) {
             $ignored = array_filter(
-                [...self::TARGETS, ...self::ACTIONS, 'paperid'],
+                [...self::TARGETS, ...self::ACTIONS, 'paperid', 'volumes'],
                 static fn(string $option): bool => self::isOptionSet($input, $option)
             );
             return $ignored === [] ? null : '--fetch-journals cannot be combined with --' . implode(', --', $ignored) . '.';
@@ -147,6 +175,10 @@ class GetDoiCommand extends Command
         $actions = $this->selectedActions($input);
         if (count($actions) !== 1) {
             return 'Provide exactly one action: --assign-accepted, --assign-published, --request, --check, --update or --retry-failed.';
+        }
+
+        if ($volumes && !isset(self::VOLUME_ACTIONS[$actions[0]])) {
+            return '--volumes can only be combined with --request or --check.';
         }
 
         if ($input->getOption('all') && !in_array($actions[0], self::ALL_JOURNALS_ACTIONS, true)) {
@@ -166,6 +198,16 @@ class GetDoiCommand extends Command
     private function selectedActions(InputInterface $input): array
     {
         return array_values(array_filter(self::ACTIONS, static fn(string $action): bool => (bool) $input->getOption($action)));
+    }
+
+    /**
+     * The selected action, its proceedings volume variant with --volumes. Call it once the options are validated.
+     */
+    private function resolveAction(InputInterface $input): string
+    {
+        $action = $this->selectedActions($input)[0];
+
+        return $input->getOption('volumes') ? self::VOLUME_ACTIONS[$action] : $action;
     }
 
     /**
@@ -217,6 +259,8 @@ class GetDoiCommand extends Command
             $crossrefClient,
             CrossrefEnvironment::createDoiUpdater($crossrefClient, $logger),
             new DoiCheckRecorder(new DbDoiDepositRepository(), $logger),
+            new DoiDepositGuard(CrossrefEnvironment::legacyPrefixes()),
+            CrossrefEnvironment::hasCredentials(),
             (bool) $input->getOption('dry-run'),
             (bool) $input->getOption('force'),
             $stdoutHandler,
@@ -260,7 +304,7 @@ class GetDoiCommand extends Command
     {
         $journals = [];
 
-        foreach ($this->findJournalRowsWithPendingDois(self::pendingDoiStatuses($action)) as $row) {
+        foreach ($this->findJournalRowsWithPendingDois($action) as $row) {
             $review = new Episciences_Review($row);
 
             if ($review->getRvid() === 0) {
@@ -286,12 +330,16 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * @param list<string> $doiStatuses
      * @return list<array<string, mixed>> REVIEW rows
      */
-    protected function findJournalRowsWithPendingDois(array $doiStatuses): array
+    protected function findJournalRowsWithPendingDois(string $action): array
     {
-        return Episciences_Paper_DoiQueueManager::findJournalsWithPendingDois($doiStatuses);
+        $volumeStatus = self::pendingVolumeDoiStatus($action);
+        if ($volumeStatus !== null) {
+            return VolumeDoiQueueManager::findJournalsWithPendingDois($volumeStatus);
+        }
+
+        return Episciences_Paper_DoiQueueManager::findJournalsWithPendingDois(self::pendingDoiStatuses($action));
     }
 
     /**
@@ -307,6 +355,18 @@ class GetDoiCommand extends Command
             self::ACTION_CHECK        => [Episciences_Paper_DoiQueue::STATUS_REQUESTED, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING],
             self::ACTION_RETRY_FAILED => [Episciences_Paper_DoiQueue::STATUS_FAILED, Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED],
             default                   => [],
+        };
+    }
+
+    /**
+     * doi_queue_volumes status a proceedings volume action works on, null for a paper action.
+     */
+    private static function pendingVolumeDoiStatus(string $action): ?string
+    {
+        return match ($action) {
+            self::ACTION_REQUEST_VOLUMES => VolumeDoiQueue::STATUS_ASSIGNED,
+            self::ACTION_CHECK_VOLUMES   => VolumeDoiQueue::STATUS_REQUESTED,
+            default                      => null,
         };
     }
 
@@ -396,7 +456,8 @@ class GetDoiCommand extends Command
      */
     private function acquireJournalLock(string $rvcode, string $action, Logger $logger)
     {
-        $path = CACHE_PATH_METADATA . $rvcode . '/doi_manage_' . $action . '.lock';
+        // "request --volumes" -> "request-volumes": no space nor "--" in the file name
+        $path = CACHE_PATH_METADATA . $rvcode . '/doi_manage_' . strtr($action, [' --' => '-']) . '.lock';
         // Read-only fallback: the file may belong to the user of the cron, flock() does not need write access.
         $lock = @fopen($path, 'c') ?: @fopen($path, 'r');
 
@@ -423,6 +484,8 @@ class GetDoiCommand extends Command
             self::ACTION_CHECK            => $this->checkDois($ctx, $review),
             self::ACTION_UPDATE           => $this->updateDois($ctx, $review, $paperId),
             self::ACTION_RETRY_FAILED     => $this->retryFailedDois($ctx, $review, $paperId),
+            self::ACTION_REQUEST_VOLUMES  => $this->requestVolumeDois($ctx, $review),
+            self::ACTION_CHECK_VOLUMES    => $this->checkVolumeDois($ctx, $review),
             default                       => throw new \InvalidArgumentException("Unknown action '{$action}'."),
         };
     }
@@ -616,18 +679,29 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
+     * @param array<int, DoiEntry> $entries
      */
     private function listDoisToSend(SymfonyStyle $io, array $entries, string $title): void
     {
         $rows = [];
         foreach ($entries as $entry) {
-            $paper  = $entry['paper'];
-            $rows[] = [$paper->getPaperId(), (string) $paper->getDoi(), (string) $paper->getPublication_date()];
+            $rows[] = isset($entry['paper'])
+                ? [self::describeEntry($entry), (string) $entry['paper']->getDoi(), (string) $entry['paper']->getPublication_date()]
+                : [self::describeEntry($entry), self::volumeDoi($entry['volume']), ''];
         }
 
         $io->section($title);
-        $io->table(['Paper', 'DOI', 'Publication date'], $rows);
+        $io->table(['Item', 'DOI', 'Publication date'], $rows);
+    }
+
+    /**
+     * @param DoiEntry $entry
+     */
+    private static function describeEntry(array $entry): string
+    {
+        return isset($entry['paper'])
+            ? sprintf('paper #%d', $entry['paper']->getPaperId())
+            : sprintf('volume #%d', (int) $entry['volume']->getVid());
     }
 
     /**
@@ -642,7 +716,7 @@ class GetDoiCommand extends Command
     private function submitAll(DoiCommandContext $ctx, Episciences_Review $review, array $entries, Closure $operationFor): array
     {
         $notRecorded = 0;
-        $failed = $this->forEachPaper($ctx, $review->getCode(), $entries, static function (array $entry) use ($ctx, $review, $operationFor, &$notRecorded): bool {
+        $failed = $this->forEachEntry($ctx, $review->getCode(), $entries, static function (array $entry) use ($ctx, $review, $operationFor, &$notRecorded): bool {
             $paper     = $entry['paper'];
             $operation = $operationFor($entry['doiq']);
             if ($operation === null) {
@@ -661,14 +735,15 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * Runs $step on each paper, with a progress bar. A paper that fails, even with an exception, is logged
-     * and counted, and the next papers are processed.
+     * Runs $step on each paper or volume, with a progress bar. An entry that fails, even with an exception,
+     * is logged and counted, and the next entries are processed.
      *
-     * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
-     * @param Closure(array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}): bool $step false when the paper failed
-     * @return int number of papers that failed
+     * @template T of DoiEntry
+     * @param array<int, T> $entries
+     * @param Closure(T): bool $step false when the entry failed
+     * @return int number of entries that failed
      */
-    private function forEachPaper(DoiCommandContext $ctx, string $rvcode, array $entries, Closure $step): int
+    private function forEachEntry(DoiCommandContext $ctx, string $rvcode, array $entries, Closure $step): int
     {
         $progressBar = $ctx->io->createProgressBar(count($entries));
         $ctx->stdoutHandler?->setProgressBar($progressBar);
@@ -680,7 +755,7 @@ class GetDoiCommand extends Command
                 $succeeded = $step($entry);
             } catch (\Throwable $e) {
                 $succeeded = false;
-                $ctx->logger->error(sprintf('%s: paper #%d: %s: %s', $rvcode, $entry['paper']->getPaperId(), $e::class, $e->getMessage()), ['exception' => $e]);
+                $ctx->logger->error(sprintf('%s: %s: %s: %s', $rvcode, self::describeEntry($entry), $e::class, $e->getMessage()), ['exception' => $e]);
             }
             if (!$succeeded) {
                 $failed++;
@@ -696,31 +771,43 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * A paper not sent is a real problem (most often a DOI that must not be deposited): it is logged as an error,
-     * so that it stays visible with --quiet; the other papers and journals are processed anyway.
+     * A paper or volume not sent is a real problem (most often a DOI that must not be deposited): it is logged
+     * as an error, so that it stays visible with --quiet; the other entries and journals are processed anyway.
      *
      * @param array{notSent: int, notRecorded: int} $outcome
      */
-    private function reportSubmission(DoiCommandContext $ctx, string $rvcode, int $total, array $outcome, string $successMessage): int
+    private function reportSubmission(DoiCommandContext $ctx, string $rvcode, int $total, array $outcome, string $successMessage, string $items = 'paper(s)'): int
     {
         if ($outcome['notRecorded'] > 0) {
             $message = sprintf(
-                '%d of %d paper(s) were sent to Crossref but their DOI status could not be saved: reconcile them by hand '
+                '%d of %d %s were sent to Crossref but their DOI status could not be saved: reconcile them by hand '
                 . 'before the next run (see docs/doi-management-workflow.md, Troubleshooting).',
                 $outcome['notRecorded'],
-                $total
+                $total,
+                $items
             );
             $ctx->logger->error("{$rvcode}: {$message}");
             $ctx->io->error($message);
+
+            if ($outcome['notSent'] === 0) {
+                return Command::FAILURE;
+            }
         }
 
-        if ($outcome['notSent'] > 0) {
-            $message = sprintf('%d of %d paper(s) were not sent to Crossref: see the log for the reason of each one.', $outcome['notSent'], $total);
-            $ctx->logger->error("{$rvcode}: {$message}");
-            $ctx->io->warning($message);
-        }
+        return $this->reportOutcome(
+            $ctx,
+            $rvcode,
+            $outcome['notSent'],
+            sprintf('%d of %d %s were not sent to Crossref: see the log for the reason of each one.', $outcome['notSent'], $total, $items),
+            $successMessage
+        );
+    }
 
-        if ($outcome['notSent'] + $outcome['notRecorded'] > 0) {
+    private function reportOutcome(DoiCommandContext $ctx, string $rvcode, int $failed, string $failureMessage, string $successMessage): int
+    {
+        if ($failed > 0) {
+            $ctx->logger->error("{$rvcode}: {$failureMessage}");
+            $ctx->io->warning($failureMessage);
             return Command::FAILURE;
         }
 
@@ -730,28 +817,25 @@ class GetDoiCommand extends Command
 
     private function checkDois(DoiCommandContext $ctx, Episciences_Review $review): int
     {
-        $io     = $ctx->io;
         $rvcode = $review->getCode();
 
         $collection = $this->findPendingDois($review->getRvid(), self::pendingDoiStatuses(self::ACTION_CHECK));
 
         $parser = new CrossrefDiagnosticParser();
-        $failed = $this->forEachPaper(
+        $failed = $this->forEachEntry(
             $ctx,
             $rvcode,
             $collection,
             fn(array $entry): bool => $this->checkOne($ctx, $rvcode, $entry['paper'], $entry['doiq'], $parser)
         );
 
-        if ($failed > 0) {
-            $message = sprintf('%d of %d paper(s) could not be checked or were rejected by Crossref: see the log for the reason of each one.', $failed, count($collection));
-            $ctx->logger->error("{$rvcode}: {$message}");
-            $io->warning($message);
-            return Command::FAILURE;
-        }
-
-        $io->success("DOI status check completed for journal {$rvcode}.");
-        return Command::SUCCESS;
+        return $this->reportOutcome(
+            $ctx,
+            $rvcode,
+            $failed,
+            sprintf('%d of %d paper(s) could not be checked or were rejected by Crossref: see the log for the reason of each one.', $failed, count($collection)),
+            "DOI status check completed for journal {$rvcode}."
+        );
     }
 
     /**
@@ -897,8 +981,288 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
-     * @return array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}>
+     * First registration of the DOIs of proceedings volumes (status assigned). A volume DOI does not depend
+     * on its papers: the conference and proceedings metadata are deposited on their own.
+     */
+    private function requestVolumeDois(DoiCommandContext $ctx, Episciences_Review $review): int
+    {
+        $rvcode  = $review->getCode();
+        $entries = $this->findVolumeDois($review->getRvid(), VolumeDoiQueue::STATUS_ASSIGNED);
+        $total   = count($entries);
+
+        if ($total === 0) {
+            $ctx->logger->info("{$rvcode}: no volume DOI to submit.");
+            $ctx->io->info('No volume DOIs to submit.');
+            return Command::SUCCESS;
+        }
+
+        $this->listDoisToSend($ctx->io, $entries, $ctx->dryRun ? 'Volume DOIs that would be registered (Crossref test API)' : 'Volume DOIs to register at Crossref');
+
+        if (!$this->isLargeSubmissionAllowed($ctx, $rvcode, $total, self::ACTION_REQUEST_VOLUMES)) {
+            return Command::FAILURE;
+        }
+
+        $ctx->logger->info(sprintf('%s: sending %d volume(s) to Crossref', $rvcode, $total));
+        $exporter = $this->createVolumeExporter();
+        $failed   = $this->forEachEntry(
+            $ctx,
+            $rvcode,
+            $entries,
+            fn(array $entry): bool => $this->requestVolumeDoi($ctx, $review, $exporter, $entry['volume'], $entry['doiq'])
+        );
+
+        return $this->reportSubmission($ctx, $rvcode, $total, ['notSent' => $failed, 'notRecorded' => 0], "Volume DOI submission completed for journal {$rvcode}.", 'volume(s)');
+    }
+
+    /**
+     * The DOI is claimed (requested) before it is checked and exported. A refused deposit becomes failed,
+     * for the managers to fix the volume; a failed upload is given back (assigned) to be sent on the next run.
+     *
+     * @return bool false when the volume was not sent
+     */
+    private function requestVolumeDoi(
+        DoiCommandContext      $ctx,
+        Episciences_Review     $review,
+        CrossrefVolumeExporter $exporter,
+        Episciences_Volume     $volume,
+        VolumeDoiQueue         $doiQueue
+    ): bool {
+        $vid = (int) $volume->getVid();
+
+        if (!$ctx->dryRun && !$this->claimVolumeDoi($volume, $doiQueue)) {
+            // Not an error: the form holds the lock or changed the DOI, the next run sends it.
+            $ctx->logger->warning(sprintf('Volume #%d skipped: its DOI is being edited or is no longer assigned, it will be sent on the next run.', $vid));
+            return true;
+        }
+
+        $response = null;
+        try {
+            $refusal = $this->volumeDepositRefusal($ctx, $review, $volume);
+            if ($refusal === null) {
+                $xml      = $exporter->export($volume, $review, true);
+                $response = $ctx->crossrefClient->postMetadata($xml, self::volumeXmlFileName($review->getCode(), $vid), $ctx->dryRun);
+            }
+        } catch (\Throwable $e) {
+            // Logged by forEachEntry(), with the exception class.
+            $this->giveVolumeDoiBack($ctx, $doiQueue, $vid);
+            throw $e;
+        }
+
+        if ($response === null) {
+            $ctx->logger->error(sprintf('Volume #%d: deposit refused, nothing sent to Crossref: %s. It will be sent again once the volume is saved.', $vid, rtrim((string) $refusal, '.')));
+            $this->markVolumeDoiFailed($ctx, $doiQueue, $vid);
+            return false;
+        }
+
+        $ctx->logger->info(sprintf('%sVolume #%d: DOI %s sent, Crossref answered: %s', $ctx->dryRun ? '[dry-run] ' : '', $vid, self::volumeDoi($volume), $response->getBody()));
+        return true;
+    }
+
+    /**
+     * Same journal and DOI rules as a paper registration (DoiDepositGuard), and what the Crossref schema requires.
+     *
+     * @return string|null the reason of the refusal, null when the volume can be deposited
+     */
+    private function volumeDepositRefusal(DoiCommandContext $ctx, Episciences_Review $review, Episciences_Volume $volume): ?string
+    {
+        try {
+            $doi = CrossrefVolumeExporter::getDepositableDoi($volume);
+        } catch (\InvalidArgumentException $e) {
+            return $e->getMessage();
+        }
+
+        return $ctx->depositGuard->checkProceedingsDoi($review, $doi, $ctx->hasCredentials);
+    }
+
+    /**
+     * Back to "assigned" when nothing reached Crossref for a technical reason: the next
+     * --request --volumes sends it again.
+     */
+    private function giveVolumeDoiBack(DoiCommandContext $ctx, VolumeDoiQueue $doiQueue, int $vid): void
+    {
+        if ($ctx->dryRun) {
+            return;
+        }
+
+        $doiQueue->setStatus(VolumeDoiQueue::STATUS_ASSIGNED);
+        if ($this->saveVolumeDoiQueue($doiQueue)) {
+            $ctx->logger->info(sprintf('Volume #%d: DOI status back to assigned.', $vid));
+            return;
+        }
+
+        $ctx->logger->error(sprintf('Volume #%d: DOI status still requested, set it back to assigned by hand.', $vid));
+    }
+
+    /**
+     * Refused before the deposit or rejected by Crossref: the cron no longer sends it, the volume form
+     * unlocks the DOI, and saving the volume queues it again.
+     */
+    private function markVolumeDoiFailed(DoiCommandContext $ctx, VolumeDoiQueue $doiQueue, int $vid): void
+    {
+        if ($ctx->dryRun) {
+            return;
+        }
+
+        $doiQueue->setStatus(VolumeDoiQueue::STATUS_FAILED);
+        if ($this->saveVolumeDoiQueue($doiQueue)) {
+            $ctx->logger->info(sprintf('Volume #%d: DOI status set to failed.', $vid));
+            return;
+        }
+
+        $ctx->logger->error(sprintf('Volume #%d: DOI status still requested, set it to failed by hand.', $vid));
+    }
+
+    /**
+     * Crossref processing of the deposited volume DOIs (status requested).
+     */
+    private function checkVolumeDois(DoiCommandContext $ctx, Episciences_Review $review): int
+    {
+        $rvcode  = $review->getCode();
+        $entries = $this->findVolumeDois($review->getRvid(), VolumeDoiQueue::STATUS_REQUESTED);
+        $parser  = new CrossrefDiagnosticParser();
+
+        $failed = $this->forEachEntry(
+            $ctx,
+            $rvcode,
+            $entries,
+            fn(array $entry): bool => $this->checkVolumeDoi($ctx, $rvcode, $parser, $entry['volume'], $entry['doiq'])
+        );
+
+        return $this->reportOutcome(
+            $ctx,
+            $rvcode,
+            $failed,
+            sprintf('%d of %d volume(s) could not be checked or were rejected by Crossref: see the log for the reason of each one.', $failed, count($entries)),
+            "Volume DOI status check completed for journal {$rvcode}."
+        );
+    }
+
+    /**
+     * @return bool false when the status could not be read or saved, or when Crossref rejected the deposit
+     */
+    private function checkVolumeDoi(
+        DoiCommandContext        $ctx,
+        string                   $rvcode,
+        CrossrefDiagnosticParser $parser,
+        Episciences_Volume       $volume,
+        VolumeDoiQueue           $doiQueue
+    ): bool {
+        $vid     = (int) $volume->getVid();
+        $doi     = self::volumeDoi($volume);
+        $xmlBody = $ctx->crossrefClient->fetchStatus(self::volumeXmlFileName($rvcode, $vid), $ctx->dryRun);
+        $result  = $xmlBody === null ? null : $parser->parse($xmlBody, $doi);
+
+        if ($result === null) {
+            $ctx->logger->error(sprintf('Volume #%d: Crossref status could not be fetched or parsed.', $vid));
+            return false;
+        }
+
+        if ($result->batchStatus === self::CROSSREF_UNKNOWN_SUBMISSION && self::isClaimExpired($doiQueue)) {
+            // Claimed but never received, e.g. the process stopped before the deposit: send it again.
+            $ctx->logger->error(sprintf('Volume #%d: Crossref has no deposit of DOI %s, it will be sent again on the next --request --volumes.', $vid, $doi));
+            $this->giveVolumeDoiBack($ctx, $doiQueue, $vid);
+            return false;
+        }
+
+        if (!$result->isCompleted()) {
+            $ctx->logger->info(sprintf('Volume #%d: batch not yet processed by Crossref, will retry on next --check --volumes.', $vid));
+            return true;
+        }
+
+        if (!$result->isSuccess()) {
+            $ctx->logger->error(sprintf('Volume #%d: deposit of DOI %s rejected by Crossref (status: %s, %s). It will be sent again once the volume is saved.', $vid, $doi, $result->doiStatus, $result->doiMsg));
+            $this->markVolumeDoiFailed($ctx, $doiQueue, $vid);
+            return false;
+        }
+
+        if ($ctx->dryRun) {
+            $ctx->logger->info(sprintf('[dry-run] Volume #%d: DOI %s status would become public.', $vid, $doi));
+            return true;
+        }
+
+        $doiQueue->setStatus(VolumeDoiQueue::STATUS_PUBLIC);
+        if (!$this->saveVolumeDoiQueue($doiQueue)) {
+            $ctx->logger->error(sprintf('Volume #%d: DOI %s registered but its status could not be saved, it will be checked again on the next run.', $vid, $doi));
+            return false;
+        }
+
+        $ctx->logger->info(sprintf('Volume #%d: DOI %s is now public.', $vid, $doi));
+        return true;
+    }
+
+    /**
+     * A deposit just sent may not be known to Crossref yet: give the DOI back only after a grace delay.
+     * An unknown claim date counts as expired, so that the DOI is never stuck.
+     */
+    private static function isClaimExpired(VolumeDoiQueue $doiQueue): bool
+    {
+        $claimedAt = $doiQueue->getDateUpdated();
+        $timestamp = $claimedAt === null ? false : strtotime($claimedAt);
+
+        return $timestamp === false || time() - $timestamp >= self::VOLUME_CLAIM_GRACE_SECONDS;
+    }
+
+    private static function volumeDoi(Episciences_Volume $volume): string
+    {
+        return trim((string) $volume->getSetting(Episciences_Volume::VOLUME_CONFERENCE_DOI));
+    }
+
+    /**
+     * Name of the deposited file: --check queries Crossref by file name, so it must differ
+     * from the paper files ({rvcode}-{paperid}.xml).
+     */
+    private static function volumeXmlFileName(string $rvcode, int $vid): string
+    {
+        return sprintf('%s-volume-%d.xml', $rvcode, $vid);
+    }
+
+    /**
+     * @return list<VolumeEntry>
+     */
+    protected function findVolumeDois(int $rvid, string $status): array
+    {
+        return VolumeDoiQueueManager::findByStatus($rvid, $status);
+    }
+
+    /**
+     * @return bool false on database error
+     */
+    protected function saveVolumeDoiQueue(VolumeDoiQueue $doiQueue): bool
+    {
+        return VolumeDoiQueueManager::update($doiQueue);
+    }
+
+    /**
+     * Claims the DOI of the volume under the journal DOI lock, then reloads the volume settings:
+     * the DOI deposited is the one stored when it was claimed, not the one read with the queue.
+     */
+    protected function claimVolumeDoi(Episciences_Volume $volume, VolumeDoiQueue $doiQueue): bool
+    {
+        $lock = ProceedingsDoiLock::acquire((int) $volume->getRvid());
+        if ($lock === null) {
+            return false;
+        }
+
+        try {
+            if (!VolumeDoiQueueManager::claim($doiQueue->getVid())) {
+                return false;
+            }
+            $volume->loadSettings();
+            $doiQueue->setStatus(VolumeDoiQueue::STATUS_REQUESTED);
+            return true;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    protected function createVolumeExporter(): CrossrefVolumeExporter
+    {
+        return new CrossrefVolumeExporter();
+    }
+
+    /**
+     * @param array<int, PaperEntry> $entries
+     * @return array<int, PaperEntry>
      */
     private function restrictToPaper(array $entries, ?int $paperId): array
     {

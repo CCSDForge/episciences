@@ -42,7 +42,7 @@ php scripts/console.php <command> --help
 | [`volume:merge-pdf`](#volumemerge-pdf) | Merge all volume PDFs for a journal |
 | [`doaj:export-volumes`](#doajexport-volumes) | Create DOAJ XML exports for journal volumes |
 | [`doaj:check-journals`](#doajcheck-journals) | Check journal indexing presence in DOAJ by ISSN |
-| [`doi:manage`](#doimanage) | Manage DOI lifecycle: assign, submit to Crossref, check status, update |
+| [`doi:manage`](#doimanage) | Manage DOI lifecycle (papers and proceedings volumes): assign, submit to Crossref, check status, update |
 | [`zbjats:zip`](#zbjatszip) | Package PDF + zbJATS XML into a ZIP archive per volume |
 | [`papers:update-document`](#papersupdate-document) | Update the `DOCUMENT` JSON column in `PAPERS` from `Paper::toJson()` |
 | [`papers:clean-hal-descriptions`](#papersclean-hal-descriptions) | Strip HAL non-abstract `dc:description` markers from `PAPERS.RECORD` |
@@ -567,7 +567,7 @@ php scripts/console.php doaj:check-journals
 
 ### `doi:manage`
 
-Manages the DOI lifecycle for articles: assigns DOIs to accepted or published papers, submits deposits to the Crossref API, checks submission status, and updates metadata. Replaces `scripts/getDoi.php`.
+Manages the DOI lifecycle for articles: assigns DOIs to accepted or published papers, submits deposits to the Crossref API, checks submission status, and updates metadata. With `--volumes`, registers and checks the DOIs of proceedings volumes. Replaces `scripts/getDoi.php`.
 
 ```bash
 php scripts/console.php doi:manage [options]
@@ -586,11 +586,12 @@ php scripts/console.php doi:manage [options]
 | `--update` | Re-send metadata to Crossref for already-registered DOIs (free update) |
 | `--retry-failed` | Re-send the deposits rejected by Crossref (`failed`, `update-failed`). Manual use only, never in a cron |
 | `--force` | Skip the confirmation asked above 20 DOIs (`--request`, `--update`, `--retry-failed`); no effect with the other actions |
-| `--fetch-journals` | Deprecated, use `--all`: fetch active journals list from the API (removed once the legacy crons are gone); refused with any target, action or `--paperid` |
+| `--volumes` | With `--request` or `--check` (and `--all`): handle the DOIs of proceedings volumes instead of papers |
+| `--fetch-journals` | Deprecated, use `--all`: fetch active journals list from the API (removed once the legacy crons are gone); refused with any target, action, `--paperid` or `--volumes` |
 | `--dry-run` | Simulate without writing; uses Crossref test API for `--request`/`--check`/`--update` |
 
 Each call takes exactly one action and exactly one of `--all`, `--rvcode` and `--rvid`; `--paperid` is only accepted
-with `--update` and `--retry-failed`. Inconsistent options are refused before any database connection, with a message
+with `--update` and `--retry-failed`, `--volumes` only with `--request` and `--check`. Inconsistent options are refused before any database connection, with a message
 on stderr (also with `--quiet`).
 
 Every deposit (`--request`, `--update`) goes through `Episciences\Crossref\DoiUpdater`: the Crossref XML is
@@ -604,10 +605,38 @@ keeps the Crossref message in `doi_queue.last_error`; `--retry-failed` sends the
 fixed. A rejection is logged as an error (also with `--dry-run`, which writes nothing), and `--check` exits with a
 failure code when a deposit was rejected or its status could not be read or saved; the other papers are checked anyway. See [DOI management workflow](doi-management-workflow.md).
 
+#### Proceedings volumes (`--volumes`)
+
+A DOI set in the volume form is queued in `doi_queue_volumes` with status `assigned`. From then on the form can no
+longer change it (`assigned`, `requested`, `public`); only a `failed` DOI can be changed or removed again.
+
+- `--request --volumes` claims the DOI (`assigned` -> `requested`, under the journal lock shared with the volume form,
+  so that the form cannot change it meanwhile), checks it, then deposits the volume (conference and proceedings
+  metadata, without its papers) as `{rvcode}-volume-{vid}.xml`. The XML is the one of `/volume/export/id/{vid}`.
+  A DOI being edited in the form is skipped with a warning and sent on the next run.
+- The deposit is refused (nothing sent, error logged, DOI set to `failed`) when the journal does not register its
+  DOIs with Crossref or has them disabled, when the DOI is not a valid DOI of the journal's current prefix
+  (`DoiDepositGuard::checkProceedingsDoi()`), or when the volume is not a proceedings or has no DOI, conference name or
+  title. A failed upload (network, Crossref error) gives the DOI back (`assigned`) to be sent on the next run.
+- `--check --volumes` sets the status to `public` once Crossref confirms the DOI. A deposit rejected by Crossref is
+  logged as an error and becomes `failed`, like a refused deposit: the cron no longer sends it, the volume form unlocks the DOI and shows
+  "Dépôt à reprendre", and saving the volume queues it again (`assigned`) for the next `--request --volumes`.
+- A DOI claimed but unknown to Crossref (`unknown_submission`) one hour after its claim, for instance because the
+  process stopped before the upload, is logged as an error and goes back to `assigned`, to be sent on the next run.
+- Before the first deployment, apply `src/mysql/2026-12-02-alter-doi_queue_volumes-failed-status.sql`: it adds the
+  `failed` status and sets aside the `assigned` rows written by the former volume form, so that the cron does not
+  deposit them without a decision.
+
+```bash
+php scripts/console.php doi:manage --rvcode=<code> --request --volumes [--dry-run]
+php scripts/console.php doi:manage --rvcode=<code> --check --volumes [--dry-run]
+```
+
 #### All journals (`--all`)
 
 `--all` only processes the active journals that have DOIs waiting for the action: `assigned` for `--request`,
-`requested` or `update-pending` for `--check`, on published papers. It is refused with `--assign-*` (mass assignment),
+`requested` or `update-pending` for `--check`, on published papers; with `--volumes`, `assigned` for `--request` and
+`requested` for `--check`, in `doi_queue_volumes`. It is refused with `--assign-*` (mass assignment),
 `--update` (one-off operation) and `--retry-failed` (manual use only).
 
 - Journals are processed in random order, in a single process. An exception on a journal is logged and the next
@@ -642,14 +671,16 @@ finds the lock held logs a warning, skips the journal and exits with `1`.
 #### Exit codes
 
 - `0`: every journal processed, including when no journal had pending DOIs.
-- `1`: invalid options, unknown journal, or at least one journal failed (journal locked by another run, exception, paper refused by `DoiUpdater`,
-  deposit rejected by Crossref or status not read by `--check`, confirmation refused above 20 DOIs). The failed journals and their cause are listed in a final `error` log line.
+- `1`: invalid options, unknown journal, or at least one journal failed (journal locked by another run, exception, paper
+  refused by `DoiUpdater`, deposit or volume rejected by Crossref, volume refused, status not fetched or not saved,
+  confirmation refused above 20 DOIs). The failed journals and their cause are listed in a final `error` log line.
 
 A paper refused by `DoiUpdater` (most often a DOI that must not be deposited) is a real problem, not noise: it is
 logged as an error (`{rvcode}: N of M paper(s) were not sent to Crossref`, after the reason given by `DoiUpdater`) at
 every run until the paper or its DOI is fixed, and keeps its `assigned` status. One error never stops the run: the
 other papers of the journal and the other journals are processed; only the exit code reports it. An exception on a
-paper (database error...) is handled the same way.
+paper or a volume (database error...) is handled the same way, and so is a proceedings volume refused or rejected by
+Crossref.
 
 #### Cron
 
@@ -659,6 +690,10 @@ paper (database error...) is handled the same way.
 
 # Check the Crossref status of the deposits of all active journals (every 5 minutes)
 */5 * * * * flock -n /var/lock/episciences_doi_check.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --check --no-interaction --quiet >> /path/to/episciences/logs/doi_check_cron.log 2>&1
+
+# Register, then check, the proceedings volume DOIs of all active journals (every 5 minutes)
+*/5 * * * * flock -n /var/lock/episciences_doi_volumes_request.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --request --volumes --no-interaction --quiet >> /path/to/episciences/logs/doi_volumes_cron.log 2>&1
+*/5 * * * * flock -n /var/lock/episciences_doi_volumes_check.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --check --volumes --no-interaction --quiet >> /path/to/episciences/logs/doi_volumes_cron.log 2>&1
 ```
 
 With `--quiet`, the reference log is `getDoi_YYYY-MM-DD.log`; the cron output file only receives what Monolog cannot

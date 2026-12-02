@@ -1,7 +1,7 @@
 # DOI management workflow (Crossref)
 
-How Episciences assigns article DOIs and deposits them with Crossref. Volume DOIs (`doi_queue_volumes`,
-manual per-volume deposit) are out of scope of this document.
+How Episciences assigns article DOIs and deposits them with Crossref. Proceedings volume DOIs
+(`doi_queue_volumes`, `doi:manage --volumes`) are described in [console commands](console-commands.md#proceedings-volumes---volumes).
 
 A DOI registered with Crossref is billed and cannot be deleted. Before each deposit, the code checks that the paper
 is published and that its DOI is consistent: the DOI shown to the operator, the DOI stored on the published version,

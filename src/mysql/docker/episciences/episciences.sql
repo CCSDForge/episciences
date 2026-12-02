@@ -95,7 +95,7 @@ CREATE TABLE `doi_queue` (
 CREATE TABLE `doi_queue_volumes` (
                                      `id` int UNSIGNED NOT NULL,
                                      `vid` int UNSIGNED NOT NULL,
-                                     `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
+                                     `doi_status` enum('assigned','requested','public','','failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
                                      `date_init` datetime NOT NULL,
                                      `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
