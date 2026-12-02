@@ -33,11 +33,18 @@ final class CrossrefEnvironment
      */
     public static function autoUpdateEnabled(): bool
     {
-        // The value comes from config/pwd.json (its type is not guaranteed): a string "false" must not turn it on.
         /** @var mixed $enabled */
         $enabled = defined('DOI_AUTO_UPDATE_ENABLED') ? constant('DOI_AUTO_UPDATE_ENABLED') : false;
 
-        return filter_var($enabled, FILTER_VALIDATE_BOOLEAN);
+        return self::isSwitchOn($enabled);
+    }
+
+    /**
+     * The value comes from config/pwd.json (its type is not guaranteed): a string "false" must not turn it on.
+     */
+    private static function isSwitchOn(mixed $value): bool
+    {
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
     }
 
     public static function createAutoUpdateResolver(): AutoUpdateResolver
