@@ -67,6 +67,8 @@ class Episciences_Mail extends Zend_Mail
     private ?int $uid = null;
     // Code of the journal this mail is sent for (RVCODE may be undefined or null in CLI)
     private ?string $_reviewCode = null;
+    // Whether this journal is served by the manager application (path-based URLs)
+    private bool $_isNewFrontSwitched = false;
     private static array $_cache = [];
 
     /**
@@ -88,6 +90,7 @@ class Episciences_Mail extends Zend_Mail
         if ($review instanceof Episciences_Review) {
             $review->loadSettings();
             $this->_reviewCode = $review->getCode();
+            $this->_isNewFrontSwitched = $review->isNewFrontSwitched();
         }
 
         if (defined('RVCODE')) {
@@ -727,7 +730,10 @@ class Episciences_Mail extends Zend_Mail
         $reviewCode = $this->_reviewCode ?? (defined('RVCODE') ? RVCODE : null);
 
         if (!empty($reviewCode)) {
-            $baseurl = SERVER_PROTOCOL . '://' . $reviewCode . '.' . DOMAIN;
+            $baseurl = self::processUri([
+                'rvCode' => $reviewCode,
+                Episciences_Review::IS_NEW_FRONT_SWITCHED => $this->_isNewFrontSwitched,
+            ]);
             $this->addTag(Episciences_Mail_Tags::TAG_PAPER_ADMINISTRATION_URL, $baseurl . '/administratepaper/view/id/' . $this->_docid);
             $this->addTag(Episciences_Mail_Tags::TAG_PAPER_VIEW_URL, $baseurl . '/' . $this->_docid);
             $this->addTag(Episciences_Mail_Tags::TAG_PAPER_RATING_URL, $baseurl . '/paper/rating/id/' . $this->_docid);

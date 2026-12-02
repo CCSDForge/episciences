@@ -724,6 +724,34 @@ final class Episciences_MailTest extends TestCase
         self::assertSame($baseUrl . '/paper/rating/id/42', $tags[Episciences_Mail_Tags::TAG_PAPER_RATING_URL]);
     }
 
+    public function testSetDocidBuildsManagerUrlsForMigratedJournal(): void
+    {
+        $previous = $_ENV['MANAGER_APPLICATION_URL'] ?? null;
+        $_ENV['MANAGER_APPLICATION_URL'] = 'https://manager.example.org/';
+
+        try {
+            $this->setReviewCode('myjournal');
+            $rp = new \ReflectionProperty(Episciences_Mail::class, '_isNewFrontSwitched');
+            $rp->setAccessible(true);
+            $rp->setValue($this->mail, true);
+
+            $this->mail->setDocid(42, 7);
+            $tags = $this->mail->getTags();
+        } finally {
+            if ($previous === null) {
+                unset($_ENV['MANAGER_APPLICATION_URL']);
+            } else {
+                $_ENV['MANAGER_APPLICATION_URL'] = $previous;
+            }
+        }
+
+        $baseUrl = 'https://manager.example.org/myjournal';
+
+        self::assertSame($baseUrl . '/42', $tags[Episciences_Mail_Tags::TAG_PAPER_VIEW_URL]);
+        self::assertSame($baseUrl . '/administratepaper/view/id/42', $tags[Episciences_Mail_Tags::TAG_PAPER_ADMINISTRATION_URL]);
+        self::assertSame($baseUrl . '/paper/rating/id/42', $tags[Episciences_Mail_Tags::TAG_PAPER_RATING_URL]);
+    }
+
     // =========================================================================
     // isInHistory: a single mail log entry is scoped like the history list
     // =========================================================================
