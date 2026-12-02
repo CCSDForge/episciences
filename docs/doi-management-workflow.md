@@ -193,7 +193,9 @@ When the metadata of a published paper change, its DOI metadata can be sent to C
   `doi:manage --update --rvcode X` when needed.
 - **Queued only when eligible** (`Episciences\Crossref\AutoUpdateResolver`): `doi_status` is `public`,
   `update-pending` or `update-failed`, the paper has a published version and every deposit rule that does not need
-  the XML passes (credentials, Crossref journal, prefix, DOI). A paper is queued once per request or batch.
+  the XML passes (credentials, Crossref journal, prefix, DOI). A paper is queued once per request or batch; a paper
+  not eligible is checked again at its next change. If the check itself fails (database error), the paper is queued
+  anyway and the worker check decides.
 - **The message holds the paper ID only**: the worker reads the paper and generates the XML at sending time, so the
   `<timestamp>` of the deposits follows the real sending order.
 - **Worker** (`UpdateDoiMetadataMessageHandler`): checks the switch and the eligibility again, then sends the deposit
