@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Validate\HttpUrl;
 
 class Episciences_User_Form_Edit extends Ccsd_User_Form_Accountedit
@@ -26,7 +27,7 @@ class Episciences_User_Form_Edit extends Ccsd_User_Form_Accountedit
                 $webSites->addValidator(new HttpUrl());
             }
             $episciences_sub_form->setLegend('Profil public (facultatif)');
-            $this->configureElementsAccessibility($episciences_sub_form);
+            AccountFieldsAccessibility::configure($episciences_sub_form);
             $episciences_sub_form->setDecorators([['ViewScript', ['viewScript' => 'user/form_edit.phtml', 'name' => 'episciences']]]);
             $this->addSubForms(["ccsd" => $ccsd_sub_form, "episciences" => $episciences_sub_form]);
             $this->setActions(true);

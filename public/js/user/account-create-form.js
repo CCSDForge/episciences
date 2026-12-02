@@ -9,6 +9,8 @@
     'use strict';
 
     const ANNOUNCE_THRESHOLD = 50;
+    // Screen readers hear the remaining characters once typing pauses, not at every keystroke
+    const ANNOUNCE_DELAY_MS = 1000;
     // Delay after which a submission that never navigated away unlocks the form
     const SUBMIT_LOCK_MS = 10000;
 
@@ -145,15 +147,20 @@
             bio.setAttribute('aria-describedby', ids.join(' '));
         }
 
+        let announceTimer = null;
+
         function update() {
             const remaining = Math.max(0, maxLength - bio.value.length);
             const label = `${remaining} / ${maxLength} ${translate('caractères restants')}`;
             counter.textContent = label;
-            if (remaining <= ANNOUNCE_THRESHOLD) {
-                live.textContent = label;
-            } else {
+            clearTimeout(announceTimer);
+            if (remaining > ANNOUNCE_THRESHOLD) {
                 live.textContent = '';
+                return;
             }
+            announceTimer = setTimeout(function () {
+                live.textContent = label;
+            }, ANNOUNCE_DELAY_MS);
         }
 
         bio.addEventListener('input', update);

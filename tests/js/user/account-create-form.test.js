@@ -72,8 +72,38 @@ describe('Account creation form progressive UX and a11y', () => {
         bio.value = 'a'.repeat(660);
         bio.dispatchEvent(new Event('input', { bubbles: true }));
         expect(counter.textContent).toContain('40 / 700');
-        const live = bio.parentElement.querySelector('[aria-live="polite"]');
-        expect(live.textContent).toContain('40 / 700');
+    });
+
+    it('announces the remaining characters once typing pauses, not at every keystroke', () => {
+        jest.useFakeTimers();
+        try {
+            document.body.innerHTML = `
+                <form id="accountcreate">
+                    <textarea id="biography" maxlength="700"></textarea>
+                </form>
+            `;
+            init(document);
+            const bio = document.getElementById('biography');
+            const live = bio.parentElement.querySelector('[aria-live="polite"]');
+
+            bio.value = 'a'.repeat(660);
+            bio.dispatchEvent(new Event('input', { bubbles: true }));
+            jest.advanceTimersByTime(500);
+            bio.value = 'a'.repeat(661);
+            bio.dispatchEvent(new Event('input', { bubbles: true }));
+            jest.advanceTimersByTime(500);
+            expect(live.textContent).toBe('');
+
+            jest.advanceTimersByTime(500);
+            expect(live.textContent).toContain('39 / 700');
+
+            bio.value = 'a'.repeat(10);
+            bio.dispatchEvent(new Event('input', { bubbles: true }));
+            jest.advanceTimersByTime(1000);
+            expect(live.textContent).toBe('');
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('prevents double submission while keeping submit button focusable', () => {

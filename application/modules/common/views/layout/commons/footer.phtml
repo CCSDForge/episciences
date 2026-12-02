@@ -56,6 +56,10 @@ $newWindowLabel = $this->escape($this->translate('nouvelle fenêtre'));
                                                                                       href="//www.<?php echo DOMAIN; ?>/privacy-and-personal-data"><?php echo $this->translate('Vie privée'); ?></a>
                     </li>
                     <li>
+                        <i aria-hidden="true" class="fas fa-universal-access"></i>&nbsp;<a
+                                href="<?= $this->escape($this->url(['controller' => 'accessibility', 'action' => 'index'], 'default', true)) ?>"><?= $this->escape($this->translate('Accessibilité : non conforme')) ?></a>
+                    </li>
+                    <li>
                         <a target="_blank" rel="noopener"
                            href="//status.<?php echo DOMAIN; ?>"><?php echo $this->translate('État des services'); ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span></a>
                     </li>
