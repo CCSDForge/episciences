@@ -9,9 +9,12 @@ use Episciences\Crossref\Enqueue\CrossrefDepositQueuePort;
 use Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage;
 use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
 use Episciences_Paper;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use ReflectionProperty;
+use RuntimeException;
 use unit\library\Episciences\Messenger\Enqueue\RestoresStaticQueuePort;
 use unit\library\Episciences\Messenger\Enqueue\SpyEnqueueFailureStore;
 use unit\library\Episciences\Messenger\Enqueue\SpyMessageBus;
@@ -85,6 +88,20 @@ final class UpdateLicensesCommandTest extends TestCase
         $sql = $this->db->selects()[0];
         self::assertStringContainsString('DOCID IN (11, 21)', $sql);
         self::assertStringContainsString('STATUS = ' . Episciences_Paper::STATUS_PUBLISHED, $sql);
+    }
+
+    public function testAFailedPaperLookupIsLoggedWithoutThrowing(): void
+    {
+        $this->db->respondTo('/FROM `PAPERS`/', static fn(): array => throw new RuntimeException('connection lost'));
+        $logger = new Logger('test', [$handler = new TestHandler()]);
+
+        $command = new UpdateLicensesCommand();
+        (new ReflectionProperty($command, 'db'))->setValue($command, $this->db);
+        (new ReflectionProperty($command, 'logger'))->setValue($command, $logger);
+        (new ReflectionMethod($command, 'enqueueCrossrefUpdates'))->invoke($command, [11]);
+
+        self::assertSame([], $this->crossrefUpdatedPapers());
+        self::assertTrue($handler->hasWarningThatContains('connection lost'));
     }
 
     public function testNothingChangedQueuesNothing(): void

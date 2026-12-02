@@ -55,6 +55,11 @@ class Episciences_Paper_DoiQueueManager
     }
 
     /**
+     * Saves the paper ID and the DOI status. The tracking columns (last_error, last_deposit_hash)
+     * are left unchanged: they are written with a status transition only
+     * (Episciences\Crossref\DoiDepositRepository::transitionStatus()), so a caller that builds
+     * the queue entry from scratch never erases them.
+     *
      * @param Episciences_Paper_DoiQueue $doiQueue
      * @return int
      */
@@ -66,8 +71,6 @@ class Episciences_Paper_DoiQueueManager
         $values = [
             'paperid' => $doiQueue->getPaperid(),
             'doi_status' => $doiQueue->getDoi_status(),
-            'last_error' => $doiQueue->getLast_error(),
-            'last_deposit_hash' => $doiQueue->getLast_deposit_hash(),
             'date_updated' => new Zend_DB_Expr('NOW()')
         ];
         try {

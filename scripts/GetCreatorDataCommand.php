@@ -186,14 +186,6 @@ class GetCreatorDataCommand extends Command
     }
 
     /**
-     * Merge HAL TEI data (names, ORCID, affiliations) into the paper authors.
-     * In dry-run mode the corrections are computed (and listed with -v) but not written;
-     * a paper without author record is then evaluated on the records an insertion would create.
-     *
-     * @throws JsonException
-     * @throws \Psr\Cache\InvalidArgumentException
-     */
-    /**
      * The authors, their ORCID and affiliations are part of the Crossref metadata: queues a Crossref
      * update of the paper when the enrichment changed them. A no-op unless automatic updates are on
      * and the DOI of the paper is registered at Crossref.
@@ -228,6 +220,14 @@ class GetCreatorDataCommand extends Command
         return array_values(array_map(strval(...), $db->fetchCol($select)));
     }
 
+    /**
+     * Merge HAL TEI data (names, ORCID, affiliations) into the paper authors.
+     * In dry-run mode the corrections are computed (and listed with -v) but not written;
+     * a paper without author record is then evaluated on the records an insertion would create.
+     *
+     * @throws JsonException
+     * @throws \Psr\Cache\InvalidArgumentException
+     */
     private function enrichFromHalTei(Episciences_Paper $paper, string $identifier, int $version, bool $dryRun): void
     {
         $paperId = (int) $paper->getPaperid();

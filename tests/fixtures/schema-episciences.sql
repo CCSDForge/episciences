@@ -676,7 +676,7 @@ DROP TABLE IF EXISTS `doi_queue`;
 CREATE TABLE `doi_queue` (
   `id_doi_queue` int unsigned NOT NULL AUTO_INCREMENT,
   `paperid` int unsigned NOT NULL,
-  `doi_status` enum('assigned','requested','public','update-pending','failed','update-failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+  `doi_status` enum('assigned','requested','public','','update-pending','failed','update-failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
   `last_error` text COLLATE utf8mb4_unicode_ci,
   `last_deposit_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `date_init` datetime NOT NULL,

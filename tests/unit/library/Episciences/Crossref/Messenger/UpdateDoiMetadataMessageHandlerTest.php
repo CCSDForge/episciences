@@ -184,4 +184,34 @@ final class UpdateDoiMetadataMessageHandlerTest extends TestCase
             self::assertSame([], $this->sentRequests, 'no request may reach Crossref');
         }
     }
+
+    public function testAPaperLockedByAnotherProcessIsRetried(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_PUBLIC);
+        $repository->lockAvailable = false;
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('another process');
+
+        try {
+            ($this->handler($repository, [new Response(200)]))($this->message());
+        } finally {
+            self::assertSame([], $this->sentRequests, 'no request may reach Crossref');
+        }
+    }
+
+    public function testADepositSentButNotRecordedIsNotRetried(): void
+    {
+        $repository = $this->repository(Episciences_Paper_DoiQueue::STATUS_PUBLIC);
+        $repository->transitionSucceeds = false;
+
+        $this->expectException(UnrecoverableMessageHandlingException::class);
+        $this->expectExceptionMessage('reconcile it by hand');
+
+        try {
+            ($this->handler($repository, [new Response(200)]))($this->message());
+        } finally {
+            self::assertCount(1, $this->sentRequests);
+        }
+    }
 }

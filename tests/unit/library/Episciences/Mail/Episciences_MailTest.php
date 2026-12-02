@@ -185,6 +185,23 @@ final class Episciences_MailTest extends TestCase
         self::assertStringNotContainsString('%%GHOST_TAG%%', $result);
     }
 
+    public function testReplaceTagsConvertsTheLineBreaksOfAPlainTextTemplate(): void
+    {
+        $this->mail->addTag('%%NAME%%', 'Alice');
+
+        self::assertSame('Dear Alice,<br />Thanks', $this->mail->replaceTags("Dear %%NAME%%,\nThanks"));
+    }
+
+    public function testReplaceTagsKeepsTheListsOfACustomisedTemplate(): void
+    {
+        $this->mail->addTag('%%MESSAGE%%', "line 1\nline 2");
+
+        self::assertSame(
+            '<p>Please send:</p><ul><li>sources</li><li>figures</li></ul><p>line 1<br />line 2</p>',
+            $this->mail->replaceTags("<p>Please send:</p>\n<ul>\n<li>sources</li>\n<li>figures</li>\n</ul>\n<p>%%MESSAGE%%</p>")
+        );
+    }
+
     public function testReplaceTagsReturnsFalsyUnchanged(): void
     {
         // replaceTags() only processes truthy $text

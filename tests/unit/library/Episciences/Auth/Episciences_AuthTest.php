@@ -386,27 +386,6 @@ class Episciences_AuthTest extends TestCase
         self::assertFalse(Episciences_Auth::isAllowedToUploadPaperReport());
     }
 
-    public function testIsAllowedToManageOrcidAuthorAsOwner(): void
-    {
-        self::assertTrue(Episciences_Auth::isAllowedToManageOrcidAuthor(true));
-    }
-
-    public function testIsAllowedToManageOrcidAuthorAsEditor(): void
-    {
-        $user = $this->createMockUser(1, [Episciences_Acl::ROLE_EDITOR]);
-        $this->loginUser($user);
-
-        self::assertTrue(Episciences_Auth::isAllowedToManageOrcidAuthor(false));
-    }
-
-    public function testIsAllowedToManageOrcidAuthorFalseForNonOwnerNonEditor(): void
-    {
-        $user = $this->createMockUser(1, [Episciences_Acl::ROLE_AUTHOR]);
-        $this->loginUser($user);
-
-        self::assertFalse(Episciences_Auth::isAllowedToManageOrcidAuthor(false));
-    }
-
     // ==================== hasOnlyAdministratorRole ====================
 
     public function testHasOnlyAdministratorRoleTrue(): void

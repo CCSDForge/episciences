@@ -213,7 +213,7 @@ class AdministratelinkeddataController extends Zend_Controller_Action
         }
     }
 
-        private function rejectUnknownRelationship(): void
+    private function rejectUnknownRelationship(): void
     {
         echo json_encode([false], JSON_THROW_ON_ERROR);
         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('Type de relation non reconnu');
@@ -251,11 +251,7 @@ class AdministratelinkeddataController extends Zend_Controller_Action
             return null;
         }
 
-        $isAllowed = Episciences_Auth::isSecretary()
-            || $paper->isEditor((int)Episciences_Auth::getUid())
-            || (!$paper->isPublished() && $paper->isOwnerOrCoAuthor());
-
-        return $isAllowed ? $paper : null;
+        return $paper->isAllowedToEditAuthorsAndLinkedData() ? $paper : null;
     }
 
     public function ajaxgetldformAction()

@@ -14,8 +14,10 @@ use Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage;
 use Episciences\Log\LoggerFactory;
 use Episciences\Messenger\Enqueue\AbstractDbalEnqueueFailureStore;
 use Episciences\Messenger\Transport\TransportConfig;
+use Episciences\Paper\Export;
 use Monolog\Logger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use Symfony\Component\Messenger\Retry\RetryStrategyInterface;
 
 /**
@@ -93,7 +95,9 @@ final class CrossrefDepositProfile implements TransportProfileInterface
 
     public function registerWorkerListeners(EventDispatcher $dispatcher): void
     {
-        // No per-message cache to clear: the journal settings are read again for each message.
+        // Export::getCrossref() keeps the journal settings, volumes and sections in Zend_Registry:
+        // cleared before every message, so a long-running worker never deposits a stale snapshot.
+        $dispatcher->addListener(WorkerMessageReceivedEvent::class, static fn () => Export::clearRegistryCache());
     }
 
     public function failureStore(DbalConnection $connection): AbstractDbalEnqueueFailureStore

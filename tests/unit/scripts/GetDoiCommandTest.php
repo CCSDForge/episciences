@@ -27,6 +27,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use unit\library\Episciences\Crossref\CrossrefTestFixtures;
+use unit\library\Episciences\Crossref\InMemoryDoiDepositRepository;
+use Episciences\Crossref\DoiDepositOperation;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Table_Abstract;
 use ReflectionMethod;
@@ -39,6 +41,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 require_once __DIR__ . '/../../../scripts/GetDoiCommand.php';
 require_once __DIR__ . '/../library/Episciences/Crossref/CrossrefTestFixtures.php';
+require_once __DIR__ . '/../library/Episciences/Crossref/InMemoryDoiDepositRepository.php';
 
 /**
  * Unit tests for GetDoiCommand.
@@ -844,6 +847,75 @@ class GetDoiCommandTest extends TestCase
     // -------------------------------------------------------------------------
     // updateDois() - empty registered-DOI queue guard
     // -------------------------------------------------------------------------
+
+    public function testReportSubmission_SentButNotRecorded_ReturnsFailureAndAsksForReconciliation(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $this->makeContext($io),
+            'jtest',
+            2,
+            ['notSent' => 0, 'notRecorded' => 1],
+            'Submission completed.',
+        ]);
+        $display = $output->fetch();
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertStringContainsString('1 of 2 paper(s) were sent to Crossref but their DOI status', $display);
+        $this->assertStringNotContainsString('were not sent to Crossref', $display);
+        $this->assertStringNotContainsString('Submission completed.', $display);
+    }
+
+    /**
+     * A deposit sent whose status could not be saved is counted apart from the papers not sent.
+     */
+    public function testSubmitAll_SentButNotRecorded_IsCountedApart(): void
+    {
+        $repository = new InMemoryDoiDepositRepository(
+            CrossrefTestFixtures::doiQueue(Episciences_Paper_DoiQueue::STATUS_ASSIGNED),
+            CrossrefTestFixtures::publishedPaper(),
+            false
+        );
+        $xml = CrossrefTestFixtures::depositXml();
+        $doiUpdater = new DoiUpdater(
+            $this->makeCrossrefClient([new Response(200)]),
+            $repository,
+            new Logger('test'),
+            true,
+            static fn(Episciences_Paper $paper, \DateTimeInterface $at): string => $xml
+        );
+        $entry = [
+            'paper' => CrossrefTestFixtures::publishedPaper(),
+            'doiq' => CrossrefTestFixtures::doiQueue(Episciences_Paper_DoiQueue::STATUS_ASSIGNED),
+        ];
+
+        $outcome = $this->invokePrivate(new GetDoiCommand(), 'submitAll', [
+            $this->makeContext(null, $doiUpdater),
+            CrossrefTestFixtures::journal(),
+            [$entry],
+            static fn(): DoiDepositOperation => DoiDepositOperation::Registration,
+        ]);
+
+        $this->assertSame(['notSent' => 0, 'notRecorded' => 1], $outcome);
+        $this->assertCount(1, $this->sentRequests);
+    }
+
+    public function testReportSubmission_AllSent_ReturnsSuccess(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $this->makeContext($io),
+            'jtest',
+            2,
+            ['notSent' => 0, 'notRecorded' => 0],
+            'Submission completed.',
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertStringContainsString('Submission completed.', $output->fetch());
+    }
 
     public function testUpdateDois_NoRegisteredDois_ReturnsSuccessWithoutCallingCrossref(): void
     {

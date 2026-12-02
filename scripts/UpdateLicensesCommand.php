@@ -453,8 +453,6 @@ class UpdateLicensesCommand extends AbstractCommand
             }
 
             $this->db->commit();
-            $this->enqueueCrossrefUpdates($changedDocIds);
-            return Command::SUCCESS;
         } catch (\Exception $e) {
             $message = 'Transaction failed: ' . $e->getMessage();
 
@@ -469,6 +467,10 @@ class UpdateLicensesCommand extends AbstractCommand
             $this->io->error($message);
             return Command::FAILURE;
         }
+
+        // After the try block: the codes are committed, a failure here must not trigger a rollback
+        $this->enqueueCrossrefUpdates($changedDocIds);
+        return Command::SUCCESS;
     }
 
     /**
@@ -479,19 +481,24 @@ class UpdateLicensesCommand extends AbstractCommand
      */
     private function enqueueCrossrefUpdates(array $docIds): void
     {
-        foreach (array_chunk($docIds, 500) as $chunk) {
-            $select = $this->db->select()
-                ->from(T_PAPERS, ['PAPERID'])
-                ->where('DOCID IN (?)', $chunk)
-                ->where('STATUS = ?', Episciences_Paper::STATUS_PUBLISHED);
+        try {
+            foreach (array_chunk($docIds, 500) as $chunk) {
+                $select = $this->db->select()
+                    ->from(T_PAPERS, ['PAPERID'])
+                    ->where('DOCID IN (?)', $chunk)
+                    ->where('STATUS = ?', Episciences_Paper::STATUS_PUBLISHED);
 
-            foreach ($this->db->fetchCol($select) as $paperId) {
-                CrossrefDeposit::enqueueUpdate((int)$paperId);
+                foreach ($this->db->fetchCol($select) as $paperId) {
+                    CrossrefDeposit::enqueueUpdate((int)$paperId);
+                }
             }
+        } catch (\Exception $e) {
+            // The license codes are already saved: only the Crossref updates are missed
+            $this->logger->warning('Crossref updates not queued after the license update: ' . $e->getMessage());
         }
     }
 
-        private function standardizationAudit(array $licensesResolved, array $noAssertion, string $action = null): void
+    private function standardizationAudit(array $licensesResolved, array $noAssertion, string $action = null): void
     {
         $this->io->writeln($action === 'resolve' ? 'Resolved Licenses list:' : 'Available licences list:');
         $this->showTable(['Licenses'], array_map(static fn($key) => [$key], $licensesResolved));

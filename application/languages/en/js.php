@@ -422,6 +422,8 @@ return [
     "Au moins %d caractères" => "At least %d characters",
     "Sans votre nom d'utilisateur, votre adresse e-mail ni le nom du site" => "Without your username, your e-mail address or the site name",
     "Difficile à deviner" => "Hard to guess",
+    "Différent du mot de passe actuel" => "Different from the current password",
+    "Le nouveau mot de passe doit être différent du mot de passe actuel." => "The new password must be different from the current password.",
     "Retirez votre nom d'utilisateur, votre adresse e-mail ou le nom du site." => "Remove your username, your e-mail address or the site name.",
     "Ajoutez des mots peu courants." => "Add uncommon words.",
     "Une phrase de plusieurs mots est longue et facile à retenir." => "A phrase of several words is long and easy to remember.",

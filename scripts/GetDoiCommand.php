@@ -610,9 +610,9 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: sending %d papers to Crossref', $rvcode, $total));
-        $failed = $this->submitAll($ctx, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Registration);
+        $outcome = $this->submitAll($ctx, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Registration);
 
-        return $this->reportSubmission($ctx, $rvcode, $total, $failed, "Submission completed for journal {$rvcode}.");
+        return $this->reportSubmission($ctx, $rvcode, $total, $outcome, "Submission completed for journal {$rvcode}.");
     }
 
     /**
@@ -631,25 +631,33 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * Sends each paper through DoiUpdater and returns the number of papers not submitted.
+     * Sends each paper through DoiUpdater.
      *
      * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
      * @param Closure(Episciences_Paper_DoiQueue): ?DoiDepositOperation $operationFor deposit to send
      *        for the doi_queue entry read with the list (DoiUpdater checks the status again)
+     * @return array{notSent: int, notRecorded: int} papers not sent to Crossref, and papers
+     *         sent whose DOI status could not be saved
      */
-    private function submitAll(DoiCommandContext $ctx, Episciences_Review $review, array $entries, Closure $operationFor): int
+    private function submitAll(DoiCommandContext $ctx, Episciences_Review $review, array $entries, Closure $operationFor): array
     {
-        return $this->forEachPaper($ctx, $review->getCode(), $entries, static function (array $entry) use ($ctx, $review, $operationFor): bool {
+        $notRecorded = 0;
+        $failed = $this->forEachPaper($ctx, $review->getCode(), $entries, static function (array $entry) use ($ctx, $review, $operationFor, &$notRecorded): bool {
             $paper     = $entry['paper'];
             $operation = $operationFor($entry['doiq']);
             if ($operation === null) {
                 return false;
             }
 
-            return $ctx->doiUpdater
-                ->submit($review, $paper->getPaperId(), (string) $paper->getDoi(), $operation, $ctx->dryRun, 'cli')
-                ->isSubmitted();
+            $result = $ctx->doiUpdater->submit($review, $paper->getPaperId(), (string) $paper->getDoi(), $operation, $ctx->dryRun, 'cli');
+            if ($result->isSentNotRecorded()) {
+                $notRecorded++;
+            }
+
+            return $result->isSubmitted();
         });
+
+        return ['notSent' => $failed - $notRecorded, 'notRecorded' => $notRecorded];
     }
 
     /**
@@ -690,13 +698,29 @@ class GetDoiCommand extends Command
     /**
      * A paper not sent is a real problem (most often a DOI that must not be deposited): it is logged as an error,
      * so that it stays visible with --quiet; the other papers and journals are processed anyway.
+     *
+     * @param array{notSent: int, notRecorded: int} $outcome
      */
-    private function reportSubmission(DoiCommandContext $ctx, string $rvcode, int $total, int $failed, string $successMessage): int
+    private function reportSubmission(DoiCommandContext $ctx, string $rvcode, int $total, array $outcome, string $successMessage): int
     {
-        if ($failed > 0) {
-            $message = sprintf('%d of %d paper(s) were not sent to Crossref: see the log for the reason of each one.', $failed, $total);
+        if ($outcome['notRecorded'] > 0) {
+            $message = sprintf(
+                '%d of %d paper(s) were sent to Crossref but their DOI status could not be saved: reconcile them by hand '
+                . 'before the next run (see docs/doi-management-workflow.md, Troubleshooting).',
+                $outcome['notRecorded'],
+                $total
+            );
+            $ctx->logger->error("{$rvcode}: {$message}");
+            $ctx->io->error($message);
+        }
+
+        if ($outcome['notSent'] > 0) {
+            $message = sprintf('%d of %d paper(s) were not sent to Crossref: see the log for the reason of each one.', $outcome['notSent'], $total);
             $ctx->logger->error("{$rvcode}: {$message}");
             $ctx->io->warning($message);
+        }
+
+        if ($outcome['notSent'] + $outcome['notRecorded'] > 0) {
             return Command::FAILURE;
         }
 
@@ -731,7 +755,7 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * @return bool false when the Crossref status could not be read, or when Crossref rejected the deposit
+     * @return bool false when the Crossref status could not be read or saved, or when Crossref rejected the deposit
      */
     private function checkOne(
         DoiCommandContext          $ctx,
@@ -764,7 +788,8 @@ class GetDoiCommand extends Command
 
         $recordedStatus = $ctx->checkRecorder->record($paperId, $articleDoi, $doiQueue->getDoi_status(), $result, $dryRun);
 
-        return !DoiCheckRecorder::isRejection($recordedStatus);
+        // A Crossref answer that could not be saved needs a manual check, like a rejection
+        return $recordedStatus !== false && !DoiCheckRecorder::isRejection($recordedStatus);
     }
 
     /**
@@ -812,13 +837,13 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: updating %d DOI(s) on Crossref', $rvcode, $total));
-        $failed = $this->submitAll($ctx, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Update);
+        $outcome = $this->submitAll($ctx, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Update);
 
         return $this->reportSubmission(
             $ctx,
             $rvcode,
             $total,
-            $failed,
+            $outcome,
             sprintf('DOI metadata update submitted for journal %s. Use --check to confirm.', $rvcode)
         );
     }
@@ -855,7 +880,7 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: sending %d rejected deposit(s) again to Crossref', $rvcode, $total));
-        $failed = $this->submitAll(
+        $outcome = $this->submitAll(
             $ctx,
             $review,
             $res,
@@ -866,7 +891,7 @@ class GetDoiCommand extends Command
             $ctx,
             $rvcode,
             $total,
-            $failed,
+            $outcome,
             sprintf('Rejected deposits sent again for journal %s. Use --check to confirm.', $rvcode)
         );
     }

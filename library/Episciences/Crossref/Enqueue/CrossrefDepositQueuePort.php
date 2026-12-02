@@ -17,10 +17,12 @@ use Throwable;
  * Only an eligible paper is queued (DOI registered at Crossref, published, journal set
  * up for Crossref): the worker checks it again before sending. A paper is queued once
  * for the lifetime of this instance, however many times it is updated in the same
- * request or batch: the worker reads the paper state at sending time anyway.
+ * request or batch: the worker reads the paper state at sending time anyway. A paper
+ * not eligible is checked again at its next change.
  *
  * Never throws: queueing is a best-effort side effect of a change already saved.
- * A failure of the eligibility check is logged and the paper is not queued;
+ * A failure of the eligibility check is logged and the paper is queued anyway (the
+ * worker check decides), so a database hiccup does not lose the update;
  * BoundedRetryDispatcher already catches every dispatch failure.
  */
 final class CrossrefDepositQueuePort
@@ -47,29 +49,33 @@ final class CrossrefDepositQueuePort
             return;
         }
 
+        if (!$this->isEligible($paperId)) {
+            return;
+        }
+
         if (count($this->seen) >= self::MAX_SEEN) {
             $this->seen = [];
         }
         $this->seen[$paperId] = true;
 
-        if (!$this->isEligible($paperId)) {
-            return;
-        }
-
         $this->dispatcher->dispatch(new UpdateDoiMetadataMessage($paperId), 'update', ['paperid' => $paperId]);
     }
 
+    /**
+     * A failed check counts as eligible: the worker checks the paper again before sending,
+     * and drops the message if the paper cannot be updated.
+     */
     private function isEligible(int $paperId): bool
     {
         try {
             return ($this->isEligible)($paperId);
         } catch (Throwable $e) {
-            $this->logger?->error(sprintf(
-                'Paper #%d: automatic Crossref update not queued, eligibility check failed: %s',
+            $this->logger?->warning(sprintf(
+                'Paper #%d: eligibility check for an automatic Crossref update failed, queued anyway for the worker to check: %s',
                 $paperId,
                 $e->getMessage()
             ));
-            return false;
+            return true;
         }
     }
 }
