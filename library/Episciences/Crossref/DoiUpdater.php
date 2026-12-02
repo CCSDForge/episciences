@@ -52,6 +52,8 @@ final class DoiUpdater
      * @param string $expectedDoi DOI the caller intends to deposit (shown to the operator);
      *                            the deposit is refused if the database holds another one
      * @param string $origin      who asked for the deposit, kept in the paper log (e.g. "cli")
+     * @param bool $skipIfUnchanged send nothing when the deposit is identical to the last one sent
+     *                              (doi_queue.last_deposit_hash); the console command always sends
      */
     public function submit(
         Episciences_Review $journal,
@@ -59,14 +61,18 @@ final class DoiUpdater
         string $expectedDoi,
         DoiDepositOperation $operation,
         bool $dryRun,
-        string $origin
+        string $origin,
+        bool $skipIfUnchanged = false
     ): DoiSubmitResult {
         if (!$this->repository->acquireDepositLock($paperId)) {
-            return $this->refuse($paperId, 'another process is sending a deposit for this paper');
+            $reason = 'another process is sending a deposit for this paper';
+            $this->logger->warning(sprintf('Paper #%d: nothing sent to Crossref: %s', $paperId, $reason));
+
+            return DoiSubmitResult::busy($reason);
         }
 
         try {
-            return $this->submitLocked($journal, $paperId, $expectedDoi, $operation, $dryRun, $origin);
+            return $this->submitLocked($journal, $paperId, $expectedDoi, $operation, $dryRun, $origin, $skipIfUnchanged);
         } finally {
             $this->repository->releaseDepositLock($paperId);
         }
@@ -78,7 +84,8 @@ final class DoiUpdater
         string $expectedDoi,
         DoiDepositOperation $operation,
         bool $dryRun,
-        string $origin
+        string $origin,
+        bool $skipIfUnchanged
     ): DoiSubmitResult {
         $doiQueue = $this->repository->findDoiQueue($paperId);
         $publishedVersion = $this->repository->findPublishedVersion($paperId);
@@ -105,6 +112,12 @@ final class DoiUpdater
         if ($xml === null || $xmlRefusal !== null) {
             $this->logger->error(sprintf('Paper #%d: deposit refused, nothing sent to Crossref: %s', $paperId, $xmlRefusal));
             return DoiSubmitResult::invalidXml((string) $xmlRefusal);
+        }
+
+        $hash = $this->inspector->depositHash($xml);
+        if ($skipIfUnchanged && $hash === $doiQueue->getLast_deposit_hash()) {
+            $this->logger->info(sprintf('Paper #%d: deposit identical to the last one sent, nothing sent to Crossref', $paperId));
+            return DoiSubmitResult::unchanged($hash);
         }
 
         return $this->post($journal, $publishedVersion, $doiQueue, $xml, $operation, $dryRun, $origin);

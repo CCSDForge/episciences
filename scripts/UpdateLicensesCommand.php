@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use scripts\Command\AbstractCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -442,12 +443,16 @@ class UpdateLicensesCommand extends AbstractCommand
                     "INSERT INTO `$tableName` (`docid`, `code`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `code` = ?"
             );
 
+            $changedDocIds = [];
             foreach ($codesByDocId as $docId => $code) {
                 $statement->execute([(int)$docId, $code, $code]);
+                // 1: inserted, 2: updated, 0: the same code was already stored
+                if ($statement->rowCount() > 0) {
+                    $changedDocIds[] = (int)$docId;
+                }
             }
 
             $this->db->commit();
-            return Command::SUCCESS;
         } catch (\Exception $e) {
             $message = 'Transaction failed: ' . $e->getMessage();
 
@@ -461,6 +466,35 @@ class UpdateLicensesCommand extends AbstractCommand
             $this->logger->error($message);
             $this->io->error($message);
             return Command::FAILURE;
+        }
+
+        // After the try block: the codes are committed, a failure here must not trigger a rollback
+        $this->enqueueCrossrefUpdates($changedDocIds);
+        return Command::SUCCESS;
+    }
+
+    /**
+     * The license is part of the Crossref metadata: queues a Crossref update of the published papers
+     * whose license code changed. A no-op unless automatic updates are on and their DOI is registered at Crossref.
+     *
+     * @param list<int> $docIds
+     */
+    private function enqueueCrossrefUpdates(array $docIds): void
+    {
+        try {
+            foreach (array_chunk($docIds, 500) as $chunk) {
+                $select = $this->db->select()
+                    ->from(T_PAPERS, ['PAPERID'])
+                    ->where('DOCID IN (?)', $chunk)
+                    ->where('STATUS = ?', Episciences_Paper::STATUS_PUBLISHED);
+
+                foreach ($this->db->fetchCol($select) as $paperId) {
+                    CrossrefDeposit::enqueueUpdate((int)$paperId);
+                }
+            }
+        } catch (\Exception $e) {
+            // The license codes are already saved: only the Crossref updates are missed
+            $this->logger->warning('Crossref updates not queued after the license update: ' . $e->getMessage());
         }
     }
 

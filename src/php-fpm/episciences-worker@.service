@@ -19,8 +19,8 @@ RestartSec=5
 StandardOutput=append:/var/www/logs/%i-worker.log
 StandardError=append:/var/www/logs/%i-worker.log
 
-# Hardening: this process only ever calls out to MySQL and Solr/Next.js over
-# HTTP(S) and reads/writes the app's own directories.
+# Hardening: this process only ever calls out to MySQL and Solr/Next.js/Crossref
+# over HTTP(S) and reads/writes the app's own directories.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full

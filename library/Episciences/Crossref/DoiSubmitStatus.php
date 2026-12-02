@@ -8,6 +8,10 @@ enum DoiSubmitStatus: string
 {
     /** Crossref accepted the deposit for processing (or would have, in dry-run mode). */
     case Submitted = 'submitted';
+    /** The deposit is identical to the last one sent (same hash): nothing was sent to Crossref. */
+    case Unchanged = 'unchanged';
+    /** Another process holds the deposit lock of the paper: nothing was sent, try again later. */
+    case Busy = 'busy';
     /** A deposit rule was not met: nothing was sent to Crossref. */
     case Refused = 'refused';
     /** The Crossref XML could not be built or does not match the paper: nothing was sent. */

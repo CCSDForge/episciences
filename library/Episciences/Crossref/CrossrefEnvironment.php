@@ -26,6 +26,36 @@ final class CrossrefEnvironment
             && self::constant('DOI_API') !== '';
     }
 
+    /**
+     * Automatic metadata updates through the crossref_deposit queue (DOI.AUTO_UPDATE_ENABLED in
+     * config/pwd.json, off when missing). Read when a paper is queued and again by the worker
+     * before each deposit, so turning it off also stops the messages already queued.
+     */
+    public static function autoUpdateEnabled(): bool
+    {
+        /** @var mixed $enabled */
+        $enabled = defined('DOI_AUTO_UPDATE_ENABLED') ? constant('DOI_AUTO_UPDATE_ENABLED') : false;
+
+        return self::isSwitchOn($enabled);
+    }
+
+    /**
+     * The value comes from config/pwd.json (its type is not guaranteed): a string "false" must not turn it on.
+     */
+    private static function isSwitchOn(mixed $value): bool
+    {
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public static function createAutoUpdateResolver(): AutoUpdateResolver
+    {
+        return new AutoUpdateResolver(
+            new DbDoiDepositRepository(),
+            new DoiDepositGuard(self::legacyPrefixes()),
+            self::hasCredentials()
+        );
+    }
+
     public static function createSubmissionClient(Client $http, LoggerInterface $logger): CrossrefSubmissionApiClient
     {
         return new CrossrefSubmissionApiClient(

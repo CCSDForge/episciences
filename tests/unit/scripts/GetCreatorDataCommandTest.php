@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace unit\scripts;
 
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
+use Episciences\Crossref\Enqueue\CrossrefDepositQueuePort;
+use Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage;
+use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
 use Episciences_Hal_TeiCacheManager;
 use Episciences_Paper;
 use Episciences_Paper_Authors_EnrichmentService;
@@ -16,8 +20,15 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Console\Input\InputDefinition;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Table_Abstract;
+use unit\library\Episciences\Messenger\Enqueue\RestoresStaticQueuePort;
+use unit\library\Episciences\Messenger\Enqueue\SpyEnqueueFailureStore;
+use unit\library\Episciences\Messenger\Enqueue\SpyMessageBus;
+use unit\modules\support\RecordingDbAdapter;
 
 require_once __DIR__ . '/../../../scripts/GetCreatorDataCommand.php';
+require_once __DIR__ . '/../library/Episciences/Messenger/Enqueue/SpyMessageBus.php';
+require_once __DIR__ . '/../library/Episciences/Messenger/Enqueue/SpyEnqueueFailureStore.php';
+require_once __DIR__ . '/../library/Episciences/Messenger/Enqueue/RestoresStaticQueuePort.php';
 
 /**
  * Unit tests for GetCreatorDataCommand.
@@ -26,10 +37,16 @@ require_once __DIR__ . '/../../../scripts/GetCreatorDataCommand.php';
  */
 class GetCreatorDataCommandTest extends TestCase
 {
+    use RestoresStaticQueuePort;
+
     private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
 
     protected function tearDown(): void
     {
+        if ($this->originalStaticQueuePorts !== []) {
+            $this->restoreStaticQueuePort(CrossrefDeposit::class);
+            CrossrefDeposit::setEnabled(null);
+        }
         if ($this->previousAdapter !== null) {
             Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
             $this->previousAdapter = null;
@@ -162,5 +179,76 @@ XML;
 
         self::assertSame(['paperid = ?' => $paperId], $capturedWhere, 'Update must target all rows for paperid, not only idauthors of the first row');
         self::assertSame($enrichedJson, $capturedValues['authors'] ?? null);
+    }
+
+    /**
+     * Automatic Crossref updates on, every paper eligible: returns the queue spy.
+     */
+    private function givenCrossrefQueue(): SpyMessageBus
+    {
+        $this->captureStaticQueuePort(CrossrefDeposit::class);
+        $bus = new SpyMessageBus();
+        CrossrefDeposit::setPort(new CrossrefDepositQueuePort(
+            new BoundedRetryDispatcher($bus, new SpyEnqueueFailureStore()),
+            static fn(int $paperId): bool => true
+        ));
+        CrossrefDeposit::setEnabled(true);
+
+        return $bus;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $authorRows
+     */
+    private function givenStoredAuthors(array $authorRows): RecordingDbAdapter
+    {
+        $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = new RecordingDbAdapter();
+        $db->respondTo('/FROM `' . T_PAPER_AUTHORS . '`/', $authorRows);
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
+
+        return $db;
+    }
+
+    /**
+     * @param list<string> $authorsBefore
+     */
+    private function enqueueIfAuthorsChanged(int $paperId, array $authorsBefore): void
+    {
+        $command = new GetCreatorDataCommand();
+        (new ReflectionMethod($command, 'enqueueCrossrefUpdateIfAuthorsChanged'))->invoke($command, $paperId, $authorsBefore);
+    }
+
+    public function testChangedAuthorsQueueACrossrefUpdate(): void
+    {
+        $bus = $this->givenCrossrefQueue();
+        $db = $this->givenStoredAuthors([['authors' => '{"0":{"fullname":"C. Hooley","orcid":"0000-0002-1825-0097"}}']]);
+
+        $this->enqueueIfAuthorsChanged(182, ['{"0":{"fullname":"C. Hooley"}}']);
+
+        self::assertCount(1, $bus->dispatched);
+        self::assertInstanceOf(UpdateDoiMetadataMessage::class, $bus->dispatched[0]);
+        self::assertSame(182, $bus->dispatched[0]->paperId);
+        self::assertStringContainsString('paperid = 182', $db->selects()[0]);
+    }
+
+    public function testUnchangedAuthorsQueueNothing(): void
+    {
+        $bus = $this->givenCrossrefQueue();
+        $this->givenStoredAuthors([['authors' => '{"0":{"fullname":"C. Hooley"}}']]);
+
+        $this->enqueueIfAuthorsChanged(182, ['{"0":{"fullname":"C. Hooley"}}']);
+
+        self::assertSame([], $bus->dispatched);
+    }
+
+    public function testAuthorsAddedToAPaperWithoutAuthorsQueueACrossrefUpdate(): void
+    {
+        $bus = $this->givenCrossrefQueue();
+        $this->givenStoredAuthors([['authors' => '{"0":{"fullname":"C. Hooley"}}']]);
+
+        $this->enqueueIfAuthorsChanged(182, []);
+
+        self::assertCount(1, $bus->dispatched);
     }
 }
