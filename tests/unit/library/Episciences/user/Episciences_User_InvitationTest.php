@@ -4,6 +4,7 @@ namespace unit\library\Episciences\user;
 
 use Episciences\Reviewer\InvitationToken;
 use Episciences_Review;
+use Episciences_User;
 use Episciences_User_Invitation;
 use Episciences_User_InvitationAnswer;
 use PHPUnit\Framework\TestCase;
@@ -22,6 +23,9 @@ use Zend_Db_Table_Abstract;
  */
 class Episciences_User_InvitationTest extends TestCase
 {
+    /** No fixture or real account uses this UID */
+    private const UNKNOWN_UID = 999999999;
+
     private Episciences_User_Invitation $invitation;
 
     protected function setUp(): void
@@ -387,13 +391,30 @@ class Episciences_User_InvitationTest extends TestCase
         $this->assertNull($invitation->getToken());
     }
 
-    /**
-     * The sender account may no longer exist (deleted account): the invitation page must still render
-     */
     public function testGetSenderReturnsNullWhenNoSenderIsLoaded(): void
     {
         $invitation = new Episciences_User_Invitation(['id' => 129, 'aid' => 5]);
 
         $this->assertNull($invitation->getSender());
+    }
+
+    /**
+     * The sender account may no longer exist (deleted account): the invitation page must still render
+     */
+    public function testGetSenderReturnsNullWhenTheSenderAccountDoesNotExist(): void
+    {
+        $invitation = new Episciences_User_Invitation(['id' => 129, 'aid' => 5, 'sender_uid' => self::UNKNOWN_UID]);
+
+        $this->assertSame(self::UNKNOWN_UID, $invitation->getSender_uid());
+        $this->assertNull($invitation->getSender());
+    }
+
+    public function testChangingToAnUnknownSenderUidDropsThePreviousSender(): void
+    {
+        $this->invitation->setSender(new Episciences_User(['UID' => 10]));
+
+        $this->invitation->setSender_uid(self::UNKNOWN_UID);
+
+        $this->assertNull($this->invitation->getSender());
     }
 }

@@ -300,6 +300,8 @@ class Episciences_User_Invitation
     {
         if (is_numeric($sender_uid)) {
             $this->_sender_uid = $sender_uid;
+            // a sender left over from a previous UID must not survive a failed lookup
+            $this->_sender = null;
             $sender = new Episciences_User();
             try {
                 if ($sender->findWithCAS($sender_uid)) {
