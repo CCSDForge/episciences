@@ -469,11 +469,17 @@ class Ccsd_ToolsTest extends TestCase
 
             $callback();
         } finally {
+            // Restore the registry exactly as it was, so later tests do not depend on execution order
+            $registry = \Zend_Registry::getInstance();
             if ($hadTranslator) {
                 \Zend_Registry::set('Zend_Translate', $previousTranslator);
+            } else {
+                $registry->offsetUnset('Zend_Translate');
             }
             if ($hadLang) {
                 \Zend_Registry::set('lang', $previousLang);
+            } else {
+                $registry->offsetUnset('lang');
             }
         }
     }
