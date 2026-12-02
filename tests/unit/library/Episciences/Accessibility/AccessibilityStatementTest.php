@@ -56,6 +56,25 @@ final class AccessibilityStatementTest extends TestCase
         self::assertStringContainsString('<a href="mailto:a11y@example.org">contact</a>', $html);
     }
 
+    public function testExternalLinksOpenSafelyInANewTabAnnouncedToScreenReaders(): void
+    {
+        $html = (new AccessibilityStatement(__DIR__ . '/fixtures'))->toHtml('en', '(new tab)');
+
+        self::assertStringContainsString(
+            '<a rel="noopener noreferrer" target="_blank" href="https://example.org/page">external<span class="sr-only"> (new tab)</span></a>',
+            $html
+        );
+        self::assertStringContainsString('<a href="/page">relative</a>', $html);
+        self::assertStringContainsString('<a href="mailto:a11y@example.org">contact</a>', $html);
+    }
+
+    public function testNewTabNoticeIsEscaped(): void
+    {
+        $html = (new AccessibilityStatement(__DIR__ . '/fixtures'))->toHtml('en', '<b>&</b>');
+
+        self::assertStringContainsString('<span class="sr-only"> &lt;b&gt;&amp;&lt;/b&gt;</span>', $html);
+    }
+
     public function testMissingFileGivesEmptyHtml(): void
     {
         self::assertSame('', (new AccessibilityStatement(__DIR__ . '/missing'))->toHtml('fr'));

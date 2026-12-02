@@ -13,6 +13,9 @@ class AccessibilityDefaultController extends Zend_Controller_Action
         $language = $statement->languageFor(Episciences_Tools::getLocale());
 
         $this->view->statementLanguage = $language;
-        $this->view->statementHtml = $statement->toHtml($language);
+        $this->view->statementHtml = $statement->toHtml(
+            $language,
+            $this->view->translate('(ouvre dans un nouvel onglet)')
+        );
     }
 }

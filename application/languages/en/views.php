@@ -2260,6 +2260,7 @@ return array(
     'Vie privée' => 'Privacy',
     'Accessibilité : non conforme' => 'Accessibility: non-compliant',
     "Déclaration d'accessibilité" => 'Accessibility statement',
+    '(ouvre dans un nouvel onglet)' => '(opens in a new tab)',
     'Remerciements' => 'Acknowledgements',
     'État des services' => 'Service status',
     'Paramètres généraux (affichés dans le pied de page)' => 'General settings (displayed in the footer)',

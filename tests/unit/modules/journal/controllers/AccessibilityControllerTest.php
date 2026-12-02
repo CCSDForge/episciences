@@ -36,16 +36,28 @@ final class AccessibilityControllerTest extends ControllerTestCase
     #[DataProvider('languageProvider')]
     public function testIndexShowsTheStatementInTheInterfaceLanguage(string $locale, string $language, string $expected): void
     {
-        Zend_Registry::set('Zend_Translate', new Zend_Translate([
+        $translate = new Zend_Translate([
             'adapter' => Zend_Translate::AN_ARRAY,
-            'content' => ['Accessibilité : non conforme' => 'Accessibilité : non conforme'],
+            'content' => ['(ouvre dans un nouvel onglet)' => '(notice ' . $locale . ')'],
             'locale' => $locale,
-        ]));
+        ]);
+        Zend_Registry::set('Zend_Translate', $translate);
 
         $controller = new AccessibilityController($this->getRequest(), new Zend_Controller_Response_HttpTestCase());
+        // The view and its translate helper are shared by the tests: give it this translator
+        $controller->view->getHelper('translate')->setTranslator($translate);
         $controller->indexAction();
 
         self::assertSame($language, $controller->view->statementLanguage);
         self::assertStringContainsString($expected, $controller->view->statementHtml);
+        self::assertStringContainsString(
+            'target="_blank"',
+            $controller->view->statementHtml,
+            'the Défenseur des droits links are external'
+        );
+        self::assertStringContainsString(
+            '<span class="sr-only"> (notice ' . $locale . ')</span>',
+            $controller->view->statementHtml
+        );
     }
 }
