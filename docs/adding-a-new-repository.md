@@ -80,10 +80,11 @@ OpenAIRE XML, DataCite XML, or JATS XML), Episciences uses a two-tier storage mo
      type (`IsSupplementTo`, `IsReviewedBy`, etc.) is stored in the Crossref vocabulary
      (`isSupplementTo`, `hasReview`), see [Linked Data Relationships](./linked-data-relationships.md).
      Any other plain URL is ignored.
-   - `PAPER_LICENCES` (via `Episciences_Paper_LicenceManager`): not from the
-     `$enrichment` array but from a per-repository lookup in
-     `getApiResponseByRepoId()`/`extractLicenceData()`; a repository missing from
-     both gets no licence.
+   - `PAPER_LICENCES` and `paper_license_code` (licence URL and SPDX code): from a
+     per-repository lookup in `Episciences_Paper_LicenceManager::getApiResponseByRepoId()`
+     /`extractLicenceData()` when the repository has one (`hasLicenceApi()`), otherwise
+     from `$enrichment['license']` (`Episciences\Paper\Spdx\EnrichmentLicense`: HTTP(S)
+     URL or SPDX identifier only). A licence chosen by the journal is never replaced.
    - `PAPER_CITATIONS`: parsed bibliographic reference strings from article reference lists.
 
 ### 2. Supported Metadata Formats
@@ -163,8 +164,11 @@ fallback when `base_url` is not set or OAI-PMH fails.
 - [ ] If the repository needs credentials (API token, OAuth), read them through
       `config/pwd.json` (see existing entries for the pattern) — never hardcode
       secrets in the hooks class.
-- [ ] Add the repository to `Episciences_Paper_LicenceManager::getApiResponseByRepoId()`
-      and `extractLicenceData()` if it exposes a licence.
+- [ ] If the repository exposes a licence, put it in the enrichment
+      (`$enrichment[Episciences_Repositories_Common::LICENSE_ENRICHMENT]`, an HTTP(S) URL
+      or an SPDX identifier). Only add a dedicated lookup to
+      `Episciences_Paper_LicenceManager::licenceFetcher()` and `extractLicenceData()`
+      if the licence must be fetched by another request.
 - [ ] Add `self::<NAME>_REPO_ID => '<example identifier>'` to
       `Episciences_Repositories::IDENTIFIER_EXEMPLES` so the submission form shows
       a placeholder.
@@ -192,9 +196,10 @@ fallback when `base_url` is not set or OAI-PMH fails.
       The `relation` is then normalized by `Episciences\Paper\RelationshipMapper::fromDataCite()`
       (see [Linked Data Relationships](./linked-data-relationships.md)).
       Also filter irrelevant related identifiers (e.g. community memberships) in the hook.
-- [ ] If papers from the repository need a licence, add it to the per-repository
-      lookup in `Episciences_Paper_LicenceManager::getApiResponseByRepoId()` and
-      `extractLicenceData()`; `$enrichment['license']` is not consumed.
+- [ ] If the hook builds its enrichment with `Episciences_Repositories_Common::assembleData()`,
+      pass the licence in the `$enrichment` argument: it is kept under
+      `LICENSE_ENRICHMENT`. `$enrichment['license']` is ignored for the repositories
+      with a licence lookup (`hasLicenceApi()`).
 - [ ] Manually submit a real paper from the new repository in a dev environment
       and confirm: metadata retrieval, file download link (or mirrored file, if
       `FilesEnrichmentInterface` is implemented), and the version field's
