@@ -189,6 +189,7 @@ When the metadata of a published paper change, its DOI metadata can be sent to C
   | `AdministratepaperController::savepublicationdateAction()` | publication date changed |
   | `AdministratepaperController::savespdxlicenseAction()` | license changed by the journal |
   | `PaperController::postorcidauthorAction()` | ORCID of the authors changed |
+  | `PaperController::addaffiliationsauthorAction()` | affiliations of an author changed |
   | `AdministratelinkeddataController` (`addld`, `removeld`, `setnewinfold`) | linked data added, removed or changed (sent as relations) |
   | `enrichment:creators` (`GetCreatorDataCommand`) | the stored authors (ORCID, affiliations) changed |
   | `enrichment:funding` (`GetFundingDataCommand`) | fundings inserted or updated (not `--refresh-all` alone) |

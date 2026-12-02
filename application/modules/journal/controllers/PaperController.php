@@ -1108,7 +1108,12 @@ class PaperController extends PaperDefaultController
         $newAuthorInfos->setAuthors(json_encode($jsonAuthorDecoded, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $newAuthorInfos->setPaperId($paperId);
         try {
-            Episciences_Paper_AuthorsManager::update($newAuthorInfos);
+            $updateAuthor = Episciences_Paper_AuthorsManager::update($newAuthorInfos);
+            if ($updateAuthor > 0 && $paper->isPublished()) {
+                // The affiliations are part of the Crossref metadata. A no-op unless automatic updates
+                // are on and the DOI of the paper is registered at Crossref.
+                CrossrefDeposit::enqueueUpdate($paperId);
+            }
             $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Modifications des affiliations bien prise en compte');
         } catch (Zend_Db_Exception $e) {
             trigger_error(sprintf('Affiliations update failed for paperid %s: %s', $paperId, $e->getMessage()), E_USER_WARNING);
