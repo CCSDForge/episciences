@@ -4,10 +4,11 @@ $screenName = $this->escape($rawScreenName);
 $isImpersonating = Episciences_Auth::isImpersonating();
 $roles = Episciences_Auth::getRoles();
 $photoVersion = Episciences_Auth::getPhotoVersion();
+$baseUrl = rtrim((string)Zend_Controller_Front::getInstance()->getBaseUrl(), '/');
 $hasPhoto = Ccsd_User_Models_User::hasPhoto(Episciences_Auth::getUid());
-$initialsPhotoUrl = \Episciences\User\UserPhotoHelper::initialsPhotoUrl($rawScreenName, (string)$photoVersion);
-$thumbPhotoUrl = $hasPhoto ? '/user/photo/size/thumb?v=' . $photoVersion : $initialsPhotoUrl;
-$normalPhotoUrl = $hasPhoto ? '/user/photo/size/normal?v=' . $photoVersion : $initialsPhotoUrl;
+$initialsPhotoUrl = \Episciences\User\UserPhotoHelper::initialsPhotoUrl($rawScreenName, (string)$photoVersion, $baseUrl);
+$thumbPhotoUrl = $hasPhoto ? $baseUrl . '/user/photo/size/thumb?v=' . $photoVersion : $initialsPhotoUrl;
+$normalPhotoUrl = $hasPhoto ? $baseUrl . '/user/photo/size/normal?v=' . $photoVersion : $initialsPhotoUrl;
 ?>
 <ul class="nav navbar-nav user-menu-nav">
     <li class="dropdown user-menu">
@@ -49,7 +50,7 @@ $normalPhotoUrl = $hasPhoto ? '/user/photo/size/normal?v=' . $photoVersion : $in
 
             <div class="user-menu__header">
                 <div class="user-menu__identity-row">
-                    <a href="/user"
+                    <a href="<?= $this->escape($baseUrl . '/user') ?>"
                        class="user-menu__avatar-link"
                        aria-label="<?= $this->escape($this->translate('Voir mon profil')) ?>">
                         <img src="<?= $this->escape($normalPhotoUrl) ?>"
@@ -93,25 +94,25 @@ $normalPhotoUrl = $hasPhoto ? '/user/photo/size/normal?v=' . $photoVersion : $in
             <?php if (!$isImpersonating): ?>
                 <ul class="user-menu__actions">
                     <li>
-                        <a href="/user" class="user-menu__action">
+                        <a href="<?= $this->escape($baseUrl . '/user') ?>" class="user-menu__action">
                             <i class="fas fa-tachometer-alt" aria-hidden="true"></i>
                             <span><?= $this->translate("Mon espace") ?></span>
                         </a>
                     </li>
                     <li>
-                        <a href="/user/edit" class="user-menu__action">
+                        <a href="<?= $this->escape($baseUrl . '/user/edit') ?>" class="user-menu__action">
                             <i class="fas fa-user-edit" aria-hidden="true"></i>
                             <span><?= $this->translate("Modifier mon profil") ?></span>
                         </a>
                     </li>
                     <li>
-                        <a href="/user/change_account_email" class="user-menu__action">
+                        <a href="<?= $this->escape($baseUrl . '/user/change_account_email') ?>" class="user-menu__action">
                             <i class="fas fa-envelope" aria-hidden="true"></i>
                             <span><?= $this->translate("Modifier mon courriel") ?></span>
                         </a>
                     </li>
                     <li>
-                        <a href="/user/changepassword" class="user-menu__action">
+                        <a href="<?= $this->escape($baseUrl . '/user/changepassword') ?>" class="user-menu__action">
                             <i class="fas fa-key" aria-hidden="true"></i>
                             <span><?= $this->translate("Modifier mon mot de passe") ?></span>
                         </a>
@@ -128,7 +129,7 @@ $normalPhotoUrl = $hasPhoto ? '/user/photo/size/normal?v=' . $photoVersion : $in
                         </button>
                     </form>
                 <?php endif; ?>
-                <a href="/user/logout" class="user-menu__action user-menu__action--logout">
+                <a href="<?= $this->escape($baseUrl . '/user/logout') ?>" class="user-menu__action user-menu__action--logout">
                     <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
                     <span><?= $this->translate("Déconnexion") ?></span>
                 </a>

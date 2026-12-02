@@ -86,5 +86,13 @@ final class UserPhotoHelperTest extends TestCase
             '/user/photo/name/Jean+Dupont/size/initials',
             UserPhotoHelper::initialsPhotoUrl('Jean Dupont', '')
         );
+        $this->assertSame(
+            '/dev/user/photo/name/Jean+Dupont/size/initials?v=42',
+            UserPhotoHelper::initialsPhotoUrl('Jean Dupont', '42', '/dev')
+        );
+        $this->assertSame(
+            '/dev/user/photo/name/Jean+Dupont/size/initials',
+            UserPhotoHelper::initialsPhotoUrl('Jean Dupont', null, '/dev/')
+        );
     }
 }

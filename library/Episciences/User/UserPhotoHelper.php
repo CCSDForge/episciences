@@ -11,6 +11,7 @@ use Intervention\Image\ImageManager;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Mime\MimeTypes;
 use Throwable;
+use Zend_Controller_Front;
 
 /**
  * Storage path sharding, validation, and JPEG thumbnail generation for user profile photos.
@@ -46,11 +47,12 @@ final class UserPhotoHelper
     }
 
     /**
-     * Build the URL for a user's SVG initials avatar.
+     * Build the URL for a user's SVG initials avatar, respecting the front controller baseUrl (e.g. manager mode).
      */
-    public static function initialsPhotoUrl(string $screenName, ?string $version = null): string
+    public static function initialsPhotoUrl(string $screenName, ?string $version = null, ?string $baseUrl = null): string
     {
-        $url = '/user/photo/name/' . urlencode($screenName) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
+        $prefix = rtrim($baseUrl ?? (string)Zend_Controller_Front::getInstance()->getBaseUrl(), '/');
+        $url = $prefix . '/user/photo/name/' . urlencode($screenName) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
         if ($version !== null && $version !== '') {
             $url .= '?v=' . rawurlencode($version);
         }
