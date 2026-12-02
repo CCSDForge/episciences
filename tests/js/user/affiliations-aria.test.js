@@ -111,4 +111,48 @@ describe('Affiliations autocomplete ARIA combobox', () => {
         expect(input.getAttribute('aria-expanded')).toBe('false');
         errorSpy.mockRestore();
     });
+
+    it('clears aria-activedescendant when replacing results and ignores superseded search failures', async () => {
+        const input = document.getElementById('affiliations');
+        let rejectFirst;
+        const firstPromise = new Promise((_, reject) => {
+            rejectFirst = reject;
+        });
+
+        const errorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+
+        global.fetch = jest
+            .fn()
+            .mockReturnValueOnce(firstPromise)
+            .mockReturnValueOnce(
+                Promise.resolve({
+                    ok: true,
+                    json: () => Promise.resolve(mockItems),
+                })
+            );
+
+        window.AffiliationsAutocomplete.searchAffiliations('old');
+        window.AffiliationsAutocomplete.searchAffiliations('CCSD');
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+        expect(input.getAttribute('aria-activedescendant')).toBe(
+            'affiliations-option-0'
+        );
+
+        // Superseded failure must not hide current results
+        rejectFirst(new Error('stale failure'));
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(input.getAttribute('aria-expanded')).toBe('true');
+
+        // Replacing results clears stale aria-activedescendant
+        window.AffiliationsAutocomplete.displayResults([
+            { label: 'INRIA', identifier: 'https://ror.org/02kvxyf05' },
+        ]);
+        expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+
+        errorSpy.mockRestore();
+    });
 });

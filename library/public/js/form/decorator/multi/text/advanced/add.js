@@ -6,8 +6,6 @@ function %%FCT_NAME%% (btn, name) {
 		span.className = "label label-primary";
 		span.style     = "font-size: inherit; display: inline-block; text-align: justify; white-space: normal; padding: 1px  0px 1px 10px;";
 
-		s = s.replace(new RegExp("(>)", "g"), '&gt;').replace(new RegExp("(<)", "g"), '&lt;');
-		
 		var text_value = s;
         if (%%LENGTH%%) {
         	text_value = text_value.substring(0,%%LENGTH%%) + (text_value.length > %%LENGTH%% ? '...' : '')

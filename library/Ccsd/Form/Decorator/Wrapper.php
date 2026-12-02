@@ -13,7 +13,8 @@ class Ccsd_Form_Decorator_Wrapper extends Zend_Form_Decorator_HtmlTag
         
             $element = $this->getElement ();
  
-            $value = strip_tags((string)$element->getValue());
+            $rawValue = html_entity_decode((string)$element->getValue(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $value = strip_tags($rawValue);
 
             $length = (int)$element->getLength();
             if ($length > 0 && mb_strlen($value) > $length) {

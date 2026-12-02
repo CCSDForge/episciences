@@ -119,10 +119,12 @@ final class AccountEditFormTest extends TestCase
         self::assertFalse($affiliations->isValid([str_repeat('a', 256)]));
 
         $affiliations->setView(new Zend_View());
-        $affiliations->setValue(['CNRS & "CCSD"']);
+        $affiliations->setValue(['CNRS & "CCSD"', 'CNRS &gt; CCSD']);
         $rendered = $affiliations->render();
 
-        self::assertStringContainsString('CNRS &amp; &quot;CCSD&quot;', $rendered);
+        self::assertStringContainsString('>CNRS &amp; &quot;CCSD&quot;', $rendered);
+        self::assertStringContainsString('>CNRS &gt; CCSD', $rendered);
+        self::assertStringNotContainsString('>CNRS &amp;gt; CCSD', $rendered);
         self::assertStringNotContainsString('CNRS &amp; &quot;CCSD&quot;...', $rendered);
         self::assertStringContainsString('aria-label=', $rendered);
     }

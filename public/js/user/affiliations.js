@@ -14,6 +14,7 @@ function initializeAffiliationsAutocomplete() {
     let activeIndex = -1;
     let resultsContainer = null;
     let statusRegion = null;
+    let searchSeq = 0;
 
     const LISTBOX_ID = 'affiliations-results';
 
@@ -47,6 +48,7 @@ function initializeAffiliationsAutocomplete() {
         affiliationsElement.setAttribute('aria-autocomplete', 'list');
         affiliationsElement.setAttribute('aria-expanded', 'false');
         affiliationsElement.setAttribute('aria-controls', LISTBOX_ID);
+        ensureStatusRegion();
     }
 
     // Create autocomplete functionality
@@ -76,12 +78,14 @@ function initializeAffiliationsAutocomplete() {
 
     function handleInput(term) {
         if (!term || term.length < 2) {
+            searchSeq++;
             hideResults();
             return;
         }
 
         // Check cache first
         if (cache.has(term)) {
+            searchSeq++;
             displayResults(cache.get(term));
             return;
         }
@@ -125,6 +129,7 @@ function initializeAffiliationsAutocomplete() {
     }
 
     function searchAffiliations(term) {
+        const seq = ++searchSeq;
         const url = `https://api.ror.org/v2/organizations?query=${encodeURIComponent(term)}`;
 
         fetch(url)
@@ -135,6 +140,9 @@ function initializeAffiliationsAutocomplete() {
                 return response.json();
             })
             .then(rorResponse => {
+                if (seq !== searchSeq) {
+                    return;
+                }
                 const availableAffiliations = [];
 
                 if (rorResponse.items) {
@@ -183,6 +191,9 @@ function initializeAffiliationsAutocomplete() {
             })
             .catch(error => {
                 console.error('Error fetching affiliations:', error);
+                if (seq !== searchSeq) {
+                    return;
+                }
                 hideResults();
                 announceStatus(
                     translate('Erreur lors de la recherche des affiliations.')
@@ -193,6 +204,7 @@ function initializeAffiliationsAutocomplete() {
     function displayResults(results) {
         currentResults = results;
         activeIndex = -1;
+        affiliationsElement.removeAttribute('aria-activedescendant');
 
         if (!resultsContainer) {
             createResultsContainer();

@@ -97,6 +97,13 @@ describe('Account creation form progressive UX and a11y', () => {
         const secondSubmit = new Event('submit', { cancelable: true });
         form.dispatchEvent(secondSubmit);
         expect(secondSubmit.defaultPrevented).toBe(true);
+
+        // Restoring from bfcache clears the submitting lock
+        const pageShow = new Event('pageshow');
+        Object.defineProperty(pageShow, 'persisted', { value: true });
+        window.dispatchEvent(pageShow);
+        expect(form.hasAttribute('aria-busy')).toBe(false);
+        expect(submitBtn.hasAttribute('aria-disabled')).toBe(false);
     });
 
     it('enhances the account edit form (#accountedit) with error focus and bio counter', () => {

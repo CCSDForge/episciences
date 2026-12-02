@@ -162,6 +162,23 @@
      * @param {HTMLFormElement} form
      */
     function initDoubleSubmitGuard(form) {
+        function resetSubmittingState() {
+            delete form.dataset.submitting;
+            form.removeAttribute('aria-busy');
+            const submit = form.querySelector(
+                'button[type="submit"], input[type="submit"]'
+            );
+            if (submit) {
+                submit.removeAttribute('aria-disabled');
+            }
+        }
+
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                resetSubmittingState();
+            }
+        });
+
         form.addEventListener('submit', function (event) {
             if (form.dataset.submitting === '1') {
                 event.preventDefault();
