@@ -1,0 +1,119 @@
+/**
+ * Tests for public/js/user/account-create-form.js
+ */
+const { init } = require('../../../public/js/user/account-create-form.js');
+
+describe('Account creation form progressive UX and a11y', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    it('focuses the error summary when present', () => {
+        document.body.innerHTML = `
+            <div id="accountcreate-error-summary" role="alert" tabindex="-1">Errors</div>
+            <form id="accountcreate"></form>
+        `;
+        const summary = document.getElementById('accountcreate-error-summary');
+        const focusSpy = jest.spyOn(summary, 'focus');
+
+        init(document);
+
+        expect(focusSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not flag an untouched field on blur, but updates aria-invalid after input + blur', () => {
+        document.body.innerHTML = `
+            <form id="accountcreate">
+                <div class="form-group">
+                    <input id="EMAIL" type="email" required value="" />
+                </div>
+            </form>
+        `;
+        init(document);
+
+        const email = document.getElementById('EMAIL');
+        const group = email.closest('.form-group');
+
+        // Blur without typing (e.g. clicking a password manager icon): must stay neutral
+        email.dispatchEvent(new Event('blur', { bubbles: true }));
+        expect(email.getAttribute('aria-invalid')).toBeNull();
+        expect(group.classList.contains('has-error')).toBe(false);
+
+        // Typing an invalid value then blurring flags the field
+        email.value = 'invalid-email';
+        email.dispatchEvent(new Event('input', { bubbles: true }));
+        email.dispatchEvent(new Event('blur', { bubbles: true }));
+        expect(email.getAttribute('aria-invalid')).toBe('true');
+        expect(group.classList.contains('has-error')).toBe(true);
+
+        // Fixing the value clears the error immediately
+        email.value = 'alice@example.org';
+        email.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(email.getAttribute('aria-invalid')).toBe('false');
+        expect(group.classList.contains('has-error')).toBe(false);
+    });
+
+    it('renders and updates an accessible biography character counter', () => {
+        document.body.innerHTML = `
+            <form id="accountcreate">
+                <textarea id="biography" maxlength="700" aria-describedby="BIOGRAPHY-help"></textarea>
+            </form>
+        `;
+        init(document);
+
+        const bio = document.getElementById('biography');
+        const counter = document.getElementById('biography-counter');
+        expect(counter).not.toBeNull();
+        expect(counter.textContent).toContain('700 / 700');
+        expect(bio.getAttribute('aria-describedby')).toBe(
+            'BIOGRAPHY-help biography-counter'
+        );
+
+        bio.value = 'a'.repeat(660);
+        bio.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(counter.textContent).toContain('40 / 700');
+        const live = bio.parentElement.querySelector('[aria-live="polite"]');
+        expect(live.textContent).toContain('40 / 700');
+    });
+
+    it('prevents double submission while keeping submit button focusable', () => {
+        document.body.innerHTML = `
+            <form id="accountcreate">
+                <input id="USERNAME" type="text" required value="jdoe" />
+                <button type="submit">Créer un compte</button>
+            </form>
+        `;
+        init(document);
+
+        const form = document.getElementById('accountcreate');
+        const submitBtn = form.querySelector('button[type="submit"]');
+
+        const firstSubmit = new Event('submit', { cancelable: true });
+        form.dispatchEvent(firstSubmit);
+        expect(firstSubmit.defaultPrevented).toBe(false);
+        expect(form.getAttribute('aria-busy')).toBe('true');
+        expect(submitBtn.getAttribute('aria-disabled')).toBe('true');
+
+        const secondSubmit = new Event('submit', { cancelable: true });
+        form.dispatchEvent(secondSubmit);
+        expect(secondSubmit.defaultPrevented).toBe(true);
+    });
+
+    it('enhances the account edit form (#accountedit) with error focus and bio counter', () => {
+        document.body.innerHTML = `
+            <div id="accountedit-error-summary" role="alert" tabindex="-1">Errors</div>
+            <form id="accountedit">
+                <textarea id="biography" maxlength="700"></textarea>
+            </form>
+        `;
+        const summary = document.getElementById('accountedit-error-summary');
+        const focusSpy = jest.spyOn(summary, 'focus');
+
+        init(document);
+
+        expect(focusSpy).toHaveBeenCalledTimes(1);
+        expect(document.getElementById('biography-counter').textContent).toContain(
+            '700 / 700'
+        );
+    });
+});

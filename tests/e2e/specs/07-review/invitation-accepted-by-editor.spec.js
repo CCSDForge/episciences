@@ -185,8 +185,7 @@ test.describe('Reviewer invitation accepted by the editor of the paper', () => {
                 const email = await mailpit.waitForEmail({ to: invitedEmail, subjectContains: ['Password reset request'] });
                 await page.goto(linkPath(mailpit, email, '/user/resetpassword/'));
                 await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
-                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_NEW_PASSWORD);
-                await page.locator('form:has(input[name="PASSWORD_VERIFY"]) [type="submit"]').click();
+                await page.locator('form:has(input[name="PASSWORD"]) [type="submit"]').click();
                 await expect(page.locator('.alert-success')).toBeVisible();
             });
 

@@ -1525,7 +1525,7 @@ return array(
     'Changer le mot de passe' => "Change your password",
     'Entre 2 et 100 caractères' => 'From 2 to 100 characters',
     "Vous n'avez pas les droits nécessaires pour modifier ce compte." => "You don't have the required permissions to edit this account.",
-    "Veuillez saisir votre identifiant, si vous en avez déjà un (16 chiffres). Le dernier caractère de l'ORCID iD doit être compris entre 0 et 9 ou la lettre majuscule X. Exemple : 0000-0001- 2345-678X" => "Please enter your ID, if you already have one (16 digits). The last character of the ORCID iD must be between 0 and 9 or the capital letter X. Example: 0000-0001- 2345-678X",
+    "Veuillez saisir votre identifiant, si vous en avez déjà un (16 chiffres). Le dernier caractère de l'ORCID iD doit être compris entre 0 et 9 ou la lettre majuscule X. Exemple : 0000-0001-2345-678X" => "Please enter your ID, if you already have one (16 digits). The last character of the ORCID iD must be between 0 and 9 or the capital letter X. Example: 0000-0001-2345-678X",
     "Veuillez saisir le nom ou l'acronyme de votre structure" => "Please enter the name or acronym of your organization",
 
 
@@ -2978,4 +2978,14 @@ return array(
     "Jamais rétroactivement" => "Never retroactively",
     "Les invitations déjà envoyées gardent leur délai et leur date limite, les rédacteurs déjà assignés restent assignés, les courriels déjà envoyés ne sont pas renvoyés." => "The invitations already sent keep their delay and deadline, the editors already assigned stay assigned, the emails already sent are not sent again.",
     "Paramètres des licences" => "License settings",
+
+    // Account creation form
+    "Informations du compte" => "Account information",
+    "Profil public (facultatif)" => "Public profile (optional)",
+    "Vous avez déjà un compte ?" => "Already have an account?",
+    "Les champs marqués d'un astérisque (*) sont obligatoires." => "Fields marked with an asterisk (*) are required.",
+    "Veuillez corriger les erreurs suivantes :" => "Please correct the following errors:",
+    "Veuillez cocher la case de vérification anti-robot avant de soumettre le formulaire." => "Please check the anti-robot verification box before submitting the form.",
+    "'%value%' n'est pas une URL valide (doit commencer par http:// ou https://)." => "'%value%' is not a valid URL (must start with http:// or https://).",
+    "Nom affiché publiquement sur la plateforme. S'il est laissé vide, vos prénom et nom seront utilisés." => "Name displayed publicly on the platform. If left empty, your first and last name will be used.",
 );

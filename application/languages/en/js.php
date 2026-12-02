@@ -433,4 +433,11 @@ return [
     "Profil indisponible" => "Profile unavailable",
     "Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This profile does not exist or you are not allowed to see it.",
     "Profil" => "Profile",
+
+    // Account creation & affiliations autocomplete
+    "Suggestions d'affiliations" => "Affiliation suggestions",
+    "Aucune affiliation trouvée." => "No affiliation found.",
+    "affiliation(s) disponible(s)." => "affiliation(s) available.",
+    "Erreur lors de la recherche des affiliations." => "Error while searching for affiliations.",
+    "caractères restants" => "characters remaining",
 ];
