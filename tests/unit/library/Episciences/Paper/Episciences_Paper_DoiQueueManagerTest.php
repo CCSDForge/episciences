@@ -12,9 +12,10 @@ use Zend_Db_Adapter_Abstract;
 use Zend_Db_Table_Abstract;
 
 /**
- * Journal selection of `doi:manage --all`. Rows are inserted in a transaction that is rolled back after each test.
+ * Journal selection of `doi:manage --all` and update of a queue entry. Rows are inserted in a transaction
+ * that is rolled back after each test.
  *
- * @covers Episciences_Paper_DoiQueueManager::findJournalsWithPendingDois
+ * @covers Episciences_Paper_DoiQueueManager
  */
 final class Episciences_Paper_DoiQueueManagerTest extends TestCase
 {
@@ -32,7 +33,7 @@ final class Episciences_Paper_DoiQueueManagerTest extends TestCase
         self::JOURNAL_NO_DOI,
     ];
 
-    private Zend_Db_Adapter_Abstract $db;
+    private ?Zend_Db_Adapter_Abstract $db = null;
     private int $nextPaperId = 999501;
 
     protected function setUp(): void
@@ -65,7 +66,7 @@ final class Episciences_Paper_DoiQueueManagerTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->db->rollBack();
+        $this->db?->rollBack();
     }
 
     private function insertPendingDoi(
@@ -138,5 +139,38 @@ final class Episciences_Paper_DoiQueueManagerTest extends TestCase
     public function testNoStatusReturnsNoJournal(): void
     {
         self::assertSame([], Episciences_Paper_DoiQueueManager::findJournalsWithPendingDois([]));
+    }
+
+    /**
+     * A caller that builds the queue entry from scratch (manual DOI save) changes the status
+     * only: the Crossref diagnostic and the hash of the last deposit are kept.
+     */
+    public function testUpdateLeavesTheTrackingColumnsUnchanged(): void
+    {
+        $paperId = $this->nextPaperId++;
+        $this->db->insert(T_DOI_QUEUE, [
+            'paperid' => $paperId,
+            'doi_status' => Episciences_Paper_DoiQueue::STATUS_FAILED,
+            'last_error' => 'Invalid ISSN',
+            'last_deposit_hash' => str_repeat('a', 64),
+            'date_init' => '2026-01-01 00:00:00',
+            'date_updated' => '2026-01-01 00:00:00',
+        ]);
+        $queueId = (int) $this->db->lastInsertId();
+
+        $doiQueue = new Episciences_Paper_DoiQueue([
+            'paperid' => $paperId,
+            'doi_status' => Episciences_Paper_DoiQueue::STATUS_ASSIGNED,
+        ]);
+        $doiQueue->setId_doi_queue($queueId);
+
+        self::assertSame(1, Episciences_Paper_DoiQueueManager::update($doiQueue));
+        self::assertSame(
+            ['doi_status' => 'assigned', 'last_error' => 'Invalid ISSN', 'last_deposit_hash' => str_repeat('a', 64)],
+            $this->db->fetchRow(
+                'SELECT doi_status, last_error, last_deposit_hash FROM ' . T_DOI_QUEUE . ' WHERE id_doi_queue = ?',
+                [$queueId]
+            )
+        );
     }
 }

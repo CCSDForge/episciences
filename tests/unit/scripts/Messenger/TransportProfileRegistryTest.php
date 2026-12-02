@@ -8,8 +8,12 @@ use Episciences\Next\Messenger\NextRevalidationTransport;
 use Episciences\Solr\Indexing\Messenger\SolrIndexTransport;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use TransportProfileInterface;
 use TransportProfileRegistry;
+use Zend_Registry;
 
 require_once __DIR__ . '/../../../../scripts/Messenger/TransportProfileRegistry.php';
 
@@ -68,5 +72,26 @@ class TransportProfileRegistryTest extends TestCase
         self::assertSame(42, $message->paperId);
         self::assertSame([UpdateDoiMetadataMessage::class], $profile->messageClasses());
         self::assertContains('paperid', $profile->dispatchFailureColumns());
+    }
+
+    public function testTheCrossrefDepositProfileClearsTheExportRegistryCacheBeforeEachMessage(): void
+    {
+        Zend_Registry::set('reviewSettings-1', 'journal');
+        Zend_Registry::set('volume-2', 'volume');
+        Zend_Registry::set('section-3', 'section');
+        Zend_Registry::set('unrelated-key', 'kept');
+
+        $dispatcher = new EventDispatcher();
+        TransportProfileRegistry::get('crossref_deposit')->registerWorkerListeners($dispatcher);
+        $dispatcher->dispatch(new WorkerMessageReceivedEvent(new Envelope(new UpdateDoiMetadataMessage(1)), 'crossref_deposit'));
+
+        try {
+            self::assertFalse(Zend_Registry::isRegistered('reviewSettings-1'));
+            self::assertFalse(Zend_Registry::isRegistered('volume-2'));
+            self::assertFalse(Zend_Registry::isRegistered('section-3'));
+            self::assertSame('kept', Zend_Registry::get('unrelated-key'));
+        } finally {
+            Zend_Registry::getInstance()->offsetUnset('unrelated-key');
+        }
     }
 }

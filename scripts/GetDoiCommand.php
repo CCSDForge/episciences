@@ -131,8 +131,12 @@ class GetDoiCommand extends Command
             $ctx->io->note('Dry-run mode - no DOI will be assigned/saved; Crossref calls (if any) use the test API.');
         }
 
-        // In --all mode, constants would stay frozen to the first journal: they are left undefined
-        // so that any code still reading them fails loudly instead of using the wrong journal.
+        // A constant keeps its first value for the whole process: in --all mode RVCODE must stay empty,
+        // otherwise every journal would silently read the paths of the RVCODE environment variable.
+        if ($all && $this->hasJournalConstants()) {
+            $ctx->logger->error('--all cannot run with the RVCODE environment variable set: unset it.');
+            return Command::FAILURE;
+        }
         if (!$all) {
             $this->defineJournalConstants($journals[0]->getCode());
         }
@@ -150,7 +154,11 @@ class GetDoiCommand extends Command
         $volumes = (bool) $input->getOption('volumes');
 
         if ($input->getOption('fetch-journals')) {
-            return $volumes ? '--volumes cannot be combined with --fetch-journals.' : null;
+            $ignored = array_filter(
+                [...self::TARGETS, ...self::ACTIONS, 'paperid', 'volumes'],
+                static fn(string $option): bool => self::isOptionSet($input, $option)
+            );
+            return $ignored === [] ? null : '--fetch-journals cannot be combined with --' . implode(', --', $ignored) . '.';
         }
 
         $targets = array_filter(self::TARGETS, static fn(string $option): bool => self::isOptionSet($input, $option));
@@ -194,6 +202,16 @@ class GetDoiCommand extends Command
         $action = $this->selectedActions($input)[0];
 
         return $input->getOption('volumes') ? self::VOLUME_ACTIONS[$action] : $action;
+    }
+
+    /**
+     * True when bootstrap() defined the journal constants (defineJournalConstants() in public/const.php)
+     * from the RVCODE environment variable.
+     */
+    protected function hasJournalConstants(): bool
+    {
+        $rvcode = getenv('RVCODE');
+        return is_string($rvcode) && $rvcode !== '';
     }
 
     private static function isOptionSet(InputInterface $input, string $option): bool
@@ -287,8 +305,10 @@ class GetDoiCommand extends Command
                 continue;
             }
 
+            // Debug level: logged at Info, this line would come back at every cron run.
+            // The DOIs of an inactive journal are handled manually with --rvcode.
             if ((int) $review->getStatus() !== Episciences_Review::STATUS_VALID) {
-                $logger->warning(sprintf('%s: journal is not active but has DOIs pending for --%s, skipped.', $review->getCode(), $action));
+                $logger->debug(sprintf('%s: journal is not active but has DOIs pending for --%s, skipped.', $review->getCode(), $action));
                 continue;
             }
 
@@ -378,7 +398,7 @@ class GetDoiCommand extends Command
                 }
             } catch (\Throwable $e) {
                 $failures[$rvcode] = sprintf('%s: %s', $e::class, $e->getMessage());
-                $ctx->logger->error(sprintf('%s: %s', $rvcode, $failures[$rvcode]));
+                $ctx->logger->error(sprintf('%s: %s', $rvcode, $failures[$rvcode]), ['exception' => $e]);
             } finally {
                 $ctx->logger->popProcessor();
                 $ctx->stdoutHandler?->setProgressBar(null);
@@ -403,10 +423,53 @@ class GetDoiCommand extends Command
 
     protected function processJournal(Episciences_Review $review, DoiCommandContext $ctx, string $action, ?int $paperId): int
     {
-        Episciences_Review::setCurrentReviewId($review->getRvid());
-        $review->loadSettings();
-        $this->ensureCacheDirectory($review->getCode(), $ctx->logger);
+        $rvcode = $review->getCode();
+        $this->ensureCacheDirectory($rvcode, $ctx->logger);
 
+        // A manual run (--rvcode ... --force) and the --all cron must never send the same DOIs twice.
+        $lock = $this->acquireJournalLock($rvcode, $action, $ctx->logger);
+        if ($lock === null) {
+            return Command::FAILURE;
+        }
+
+        try {
+            Episciences_Review::setCurrentReviewId($review->getRvid());
+            $review->loadSettings();
+
+            return $this->runAction($review, $ctx, $action, $paperId);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * Non-blocking lock on the journal and the action, shared by every doi:manage process.
+     *
+     * @return resource|null null when another process holds it or the lock file cannot be opened
+     */
+    private function acquireJournalLock(string $rvcode, string $action, Logger $logger)
+    {
+        $path = CACHE_PATH_METADATA . $rvcode . '/doi_manage_' . $action . '.lock';
+        // Read-only fallback: the file may belong to the user of the cron, flock() does not need write access.
+        $lock = @fopen($path, 'c') ?: @fopen($path, 'r');
+
+        if ($lock === false) {
+            $logger->error(sprintf('%s: cannot open the lock file %s.', $rvcode, $path));
+            return null;
+        }
+
+        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            fclose($lock);
+            $logger->warning(sprintf('%s: another doi:manage --%s run is processing this journal, skipped.', $rvcode, $action));
+            return null;
+        }
+
+        return $lock;
+    }
+
+    private function runAction(Episciences_Review $review, DoiCommandContext $ctx, string $action, ?int $paperId): int
+    {
         return match ($action) {
             self::ACTION_ASSIGN_ACCEPTED  => $this->assignDois($ctx, Episciences_Paper::STATUS_ACCEPTED, $review, $review->getDoiSettings()),
             self::ACTION_ASSIGN_PUBLISHED => $this->assignDois($ctx, Episciences_Paper::STATUS_PUBLISHED, $review, $review->getDoiSettings()),
@@ -603,9 +666,9 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: sending %d papers to Crossref', $rvcode, $total));
-        $failed = $this->submitAll($ctx, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Registration);
+        $outcome = $this->submitAll($ctx, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Registration);
 
-        return $this->reportSubmission($ctx, $rvcode, $total, $failed, "Submission completed for journal {$rvcode}.");
+        return $this->reportSubmission($ctx, $rvcode, $total, $outcome, "Submission completed for journal {$rvcode}.");
     }
 
     /**
@@ -635,25 +698,33 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * Sends each paper through DoiUpdater and returns the number of papers not submitted.
+     * Sends each paper through DoiUpdater.
      *
      * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
      * @param Closure(Episciences_Paper_DoiQueue): ?DoiDepositOperation $operationFor deposit to send
      *        for the doi_queue entry read with the list (DoiUpdater checks the status again)
+     * @return array{notSent: int, notRecorded: int} papers not sent to Crossref, and papers
+     *         sent whose DOI status could not be saved
      */
-    private function submitAll(DoiCommandContext $ctx, Episciences_Review $review, array $entries, Closure $operationFor): int
+    private function submitAll(DoiCommandContext $ctx, Episciences_Review $review, array $entries, Closure $operationFor): array
     {
-        return $this->forEachEntry($ctx, $review->getCode(), $entries, static function (array $entry) use ($ctx, $review, $operationFor): bool {
+        $notRecorded = 0;
+        $failed = $this->forEachEntry($ctx, $review->getCode(), $entries, static function (array $entry) use ($ctx, $review, $operationFor, &$notRecorded): bool {
             $paper     = $entry['paper'];
             $operation = $operationFor($entry['doiq']);
             if ($operation === null) {
                 return false;
             }
 
-            return $ctx->doiUpdater
-                ->submit($review, $paper->getPaperId(), (string) $paper->getDoi(), $operation, $ctx->dryRun, 'cli')
-                ->isSubmitted();
+            $result = $ctx->doiUpdater->submit($review, $paper->getPaperId(), (string) $paper->getDoi(), $operation, $ctx->dryRun, 'cli');
+            if ($result->isSentNotRecorded()) {
+                $notRecorded++;
+            }
+
+            return $result->isSubmitted();
         });
+
+        return ['notSent' => $failed - $notRecorded, 'notRecorded' => $notRecorded];
     }
 
     /**
@@ -677,7 +748,7 @@ class GetDoiCommand extends Command
                 $succeeded = $step($entry);
             } catch (\Throwable $e) {
                 $succeeded = false;
-                $ctx->logger->error(sprintf('%s: %s: %s: %s', $rvcode, self::describeEntry($entry), $e::class, $e->getMessage()));
+                $ctx->logger->error(sprintf('%s: %s: %s: %s', $rvcode, self::describeEntry($entry), $e::class, $e->getMessage()), ['exception' => $e]);
             }
             if (!$succeeded) {
                 $failed++;
@@ -695,14 +766,32 @@ class GetDoiCommand extends Command
     /**
      * A paper or volume not sent is a real problem (most often a DOI that must not be deposited): it is logged
      * as an error, so that it stays visible with --quiet; the other entries and journals are processed anyway.
+     *
+     * @param array{notSent: int, notRecorded: int} $outcome
      */
-    private function reportSubmission(DoiCommandContext $ctx, string $rvcode, int $total, int $failed, string $successMessage, string $items = 'paper(s)'): int
+    private function reportSubmission(DoiCommandContext $ctx, string $rvcode, int $total, array $outcome, string $successMessage, string $items = 'paper(s)'): int
     {
+        if ($outcome['notRecorded'] > 0) {
+            $message = sprintf(
+                '%d of %d %s were sent to Crossref but their DOI status could not be saved: reconcile them by hand '
+                . 'before the next run (see docs/doi-management-workflow.md, Troubleshooting).',
+                $outcome['notRecorded'],
+                $total,
+                $items
+            );
+            $ctx->logger->error("{$rvcode}: {$message}");
+            $ctx->io->error($message);
+
+            if ($outcome['notSent'] === 0) {
+                return Command::FAILURE;
+            }
+        }
+
         return $this->reportOutcome(
             $ctx,
             $rvcode,
-            $failed,
-            sprintf('%d of %d %s were not sent to Crossref: see the log for the reason of each one.', $failed, $total, $items),
+            $outcome['notSent'],
+            sprintf('%d of %d %s were not sent to Crossref: see the log for the reason of each one.', $outcome['notSent'], $total, $items),
             $successMessage
         );
     }
@@ -743,7 +832,7 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * @return bool false when the Crossref status could not be read, or when Crossref rejected the deposit
+     * @return bool false when the Crossref status could not be read or saved, or when Crossref rejected the deposit
      */
     private function checkOne(
         DoiCommandContext          $ctx,
@@ -776,7 +865,8 @@ class GetDoiCommand extends Command
 
         $recordedStatus = $ctx->checkRecorder->record($paperId, $articleDoi, $doiQueue->getDoi_status(), $result, $dryRun);
 
-        return !DoiCheckRecorder::isRejection($recordedStatus);
+        // A Crossref answer that could not be saved needs a manual check, like a rejection
+        return $recordedStatus !== false && !DoiCheckRecorder::isRejection($recordedStatus);
     }
 
     /**
@@ -824,13 +914,13 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: updating %d DOI(s) on Crossref', $rvcode, $total));
-        $failed = $this->submitAll($ctx, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Update);
+        $outcome = $this->submitAll($ctx, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Update);
 
         return $this->reportSubmission(
             $ctx,
             $rvcode,
             $total,
-            $failed,
+            $outcome,
             sprintf('DOI metadata update submitted for journal %s. Use --check to confirm.', $rvcode)
         );
     }
@@ -867,7 +957,7 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: sending %d rejected deposit(s) again to Crossref', $rvcode, $total));
-        $failed = $this->submitAll(
+        $outcome = $this->submitAll(
             $ctx,
             $review,
             $res,
@@ -878,7 +968,7 @@ class GetDoiCommand extends Command
             $ctx,
             $rvcode,
             $total,
-            $failed,
+            $outcome,
             sprintf('Rejected deposits sent again for journal %s. Use --check to confirm.', $rvcode)
         );
     }
@@ -914,7 +1004,7 @@ class GetDoiCommand extends Command
             fn(array $entry): bool => $this->requestVolumeDoi($ctx, $review, $exporter, $entry['volume'], $entry['doiq'])
         );
 
-        return $this->reportSubmission($ctx, $rvcode, $total, $failed, "Volume DOI submission completed for journal {$rvcode}.", 'volume(s)');
+        return $this->reportSubmission($ctx, $rvcode, $total, ['notSent' => $failed, 'notRecorded' => 0], "Volume DOI submission completed for journal {$rvcode}.", 'volume(s)');
     }
 
     /**

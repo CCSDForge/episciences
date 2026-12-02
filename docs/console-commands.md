@@ -587,7 +587,7 @@ php scripts/console.php doi:manage [options]
 | `--retry-failed` | Re-send the deposits rejected by Crossref (`failed`, `update-failed`). Manual use only, never in a cron |
 | `--force` | Skip the confirmation asked above 20 DOIs (`--request`, `--update`, `--retry-failed`); no effect with the other actions |
 | `--volumes` | With `--request` or `--check` (and `--all`): handle the DOIs of proceedings volumes instead of papers |
-| `--fetch-journals` | Deprecated, use `--all`: fetch active journals list from the API (removed once the legacy crons are gone) |
+| `--fetch-journals` | Deprecated, use `--all`: fetch active journals list from the API (removed once the legacy crons are gone); refused with any target, action, `--paperid` or `--volumes` |
 | `--dry-run` | Simulate without writing; uses Crossref test API for `--request`/`--check`/`--update` |
 
 Each call takes exactly one action and exactly one of `--all`, `--rvcode` and `--rvid`; `--paperid` is only accepted
@@ -597,12 +597,13 @@ on stderr (also with `--quiet`).
 Every deposit (`--request`, `--update`) goes through `Episciences\Crossref\DoiUpdater`: the Crossref XML is
 generated locally at sending time, and the deposit is refused (nothing sent, DOI status unchanged) when the paper
 does not meet the deposit rules (published version, DOI of the journal prefix, matching XML...). `--request` lists the
-DOIs to register before sending them. The command exits with a failure code when a paper was not sent.
+DOIs to register before sending them. The command exits with a failure code when a paper was not sent, or when a
+deposit was sent but its DOI status could not be saved.
 
 `--check` moves a deposit rejected by Crossref to `failed` (registration) or `update-failed` (metadata update) and
 keeps the Crossref message in `doi_queue.last_error`; `--retry-failed` sends these deposits again once their cause is
 fixed. A rejection is logged as an error (also with `--dry-run`, which writes nothing), and `--check` exits with a
-failure code when a deposit was rejected or its status could not be read; the other papers are checked anyway. See [DOI management workflow](doi-management-workflow.md).
+failure code when a deposit was rejected or its status could not be read or saved; the other papers are checked anyway. See [DOI management workflow](doi-management-workflow.md).
 
 #### Proceedings volumes (`--volumes`)
 
@@ -638,7 +639,10 @@ php scripts/console.php doi:manage --rvcode=<code> --check --volumes [--dry-run]
   `Processing journal {rvcode}` written before each journal names the journal in cause; the random order keeps it from
   blocking the same journals at every run.
 - Every line logged while a journal is processed carries its code in the `rvcode` extra field.
-- An inactive journal that still has pending DOIs is skipped with a warning.
+- An inactive journal that still has pending DOIs is skipped, with a `debug` line only (the cron runs every minute):
+  handle its DOIs manually with `--rvcode`.
+- `--all` refuses to run when the `RVCODE` environment variable is set: its journal constants would apply to every
+  journal.
 - No pending DOI: exit code `0` and a single info line in the log.
 
 #### Confirmation above 20 DOIs
@@ -651,12 +655,19 @@ until someone sends them:
 {rvcode}: 25 DOIs pending, above the limit of 20. Run doi:manage --rvcode {rvcode} --request --force to send them.
 ```
 
+#### One run per journal and action
+
+Each journal is processed under a non-blocking lock per action
+(`{CACHE_PATH_METADATA}{rvcode}/doi_manage_{action}.lock`), taken by every `doi:manage` process. A manual
+`--rvcode X --request --force` and the `--all --request` cron therefore never send the same DOIs twice: the run that
+finds the lock held logs a warning, skips the journal and exits with `1`.
+
 #### Exit codes
 
 - `0`: every journal processed, including when no journal had pending DOIs.
-- `1`: invalid options, unknown journal, or at least one journal failed (exception, paper refused by `DoiUpdater`,
-  deposit or volume rejected by Crossref, volume refused, status not fetched or not saved, confirmation refused above
-  20 DOIs). The failed journals and their cause are listed in a final `error` log line.
+- `1`: invalid options, unknown journal, or at least one journal failed (journal locked by another run, exception, paper
+  refused by `DoiUpdater`, deposit or volume rejected by Crossref, volume refused, status not fetched or not saved,
+  confirmation refused above 20 DOIs). The failed journals and their cause are listed in a final `error` log line.
 
 A paper refused by `DoiUpdater` (most often a DOI that must not be deposited) is a real problem, not noise: it is
 logged as an error (`{rvcode}: N of M paper(s) were not sent to Crossref`, after the reason given by `DoiUpdater`) at

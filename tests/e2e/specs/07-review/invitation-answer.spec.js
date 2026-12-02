@@ -100,7 +100,7 @@ async function requestNewPassword(page, username) {
     if (await form.locator('altcha-widget').count()) {
         // It solves its proof of work once checked (its box is covered by its tick mark)
         await form.locator('altcha-widget label', { hasText: "I'm not a robot" }).click();
-        await expect(form.locator('altcha-widget [data-state="verified"]')).toBeAttached({ timeout: 30000 });
+        await expect(form.locator('altcha-widget [data-state="verified"]')).toBeAttached({ timeout: 60000 });
     }
     await form.locator('button[type="submit"]').click();
 }

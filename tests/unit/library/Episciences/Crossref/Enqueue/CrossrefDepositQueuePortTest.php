@@ -74,7 +74,7 @@ final class CrossrefDepositQueuePortTest extends TestCase
         self::assertSame([], $this->bus->dispatched);
     }
 
-    public function testAFailingEligibilityCheckIsLoggedAndNothingIsQueued(): void
+    public function testAFailingEligibilityCheckIsLoggedAndThePaperIsQueuedForTheWorkerToCheck(): void
     {
         $logs = new TestHandler();
         $port = $this->port(
@@ -84,7 +84,22 @@ final class CrossrefDepositQueuePortTest extends TestCase
 
         $port->enqueueUpdate(42);
 
-        self::assertSame([], $this->bus->dispatched);
-        self::assertTrue($logs->hasErrorThatContains('database unavailable'));
+        self::assertCount(1, $this->bus->dispatched);
+        self::assertSame(42, $this->bus->dispatched[0]->paperId);
+        self::assertTrue($logs->hasWarningThatContains('database unavailable'));
+    }
+
+    public function testAPaperNotEligibleIsCheckedAgainAtItsNextChange(): void
+    {
+        $eligible = false;
+        $port = $this->port(static function (int $paperId) use (&$eligible): bool {
+            return $eligible;
+        });
+
+        $port->enqueueUpdate(42);
+        $eligible = true;
+        $port->enqueueUpdate(42);
+
+        self::assertCount(1, $this->bus->dispatched);
     }
 }

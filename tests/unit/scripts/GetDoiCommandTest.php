@@ -32,6 +32,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use unit\library\Episciences\Crossref\CrossrefTestFixtures;
+use unit\library\Episciences\Crossref\InMemoryDoiDepositRepository;
+use Episciences\Crossref\DoiDepositOperation;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Table_Abstract;
 use ReflectionMethod;
@@ -44,6 +46,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 require_once __DIR__ . '/../../../scripts/GetDoiCommand.php';
 require_once __DIR__ . '/../library/Episciences/Crossref/CrossrefTestFixtures.php';
+require_once __DIR__ . '/../library/Episciences/Crossref/InMemoryDoiDepositRepository.php';
 
 /**
  * Unit tests for GetDoiCommand.
@@ -71,15 +74,24 @@ class GetDoiCommandTest extends TestCase
     /** @var list<string> cache directories created by the test */
     private array $cacheDirectories = [];
 
+    /** processJournal() sets the current journal: restored so that later tests keep theirs. */
+    private int $currentReviewId = 0;
+
     protected function setUp(): void
     {
-        $this->logs   = new TestHandler(Level::Debug);
-        $this->logger = new Logger('test', [$this->logs]);
+        $this->logs            = new TestHandler(Level::Debug);
+        $this->logger          = new Logger('test', [$this->logs]);
+        $this->currentReviewId = Episciences_Review::getCurrentReviewId();
     }
 
     protected function tearDown(): void
     {
+        Episciences_Review::setCurrentReviewId($this->currentReviewId);
+
         foreach ($this->cacheDirectories as $directory) {
+            foreach (glob($directory . 'doi_manage_*.lock') ?: [] as $lockFile) {
+                @unlink($lockFile);
+            }
             if (is_dir($directory)) {
                 @rmdir($directory);
             }
@@ -140,14 +152,25 @@ class GetDoiCommandTest extends TestCase
         );
     }
 
-    /** @param list<array<string, mixed>> $journalRows REVIEW rows returned for --all */
-    private function makeCommand(array $journalRows = []): GetDoiCommand
+    /**
+     * @param list<array<string, mixed>> $journalRows REVIEW rows returned for --all
+     * @param bool $journalConstants whether the RVCODE environment variable defined the journal constants
+     */
+    private function makeCommand(array $journalRows = [], bool $journalConstants = false): GetDoiCommand
     {
-        return new class($this->logger, $journalRows) extends GetDoiCommand {
+        return new class($this->logger, $journalRows, $journalConstants) extends GetDoiCommand {
             /** @param list<array<string, mixed>> $journalRows */
-            public function __construct(private readonly Logger $testLogger, private readonly array $journalRows)
-            {
+            public function __construct(
+                private readonly Logger $testLogger,
+                private readonly array $journalRows,
+                private readonly bool $journalConstants
+            ) {
                 parent::__construct('doi:manage');
+            }
+
+            protected function hasJournalConstants(): bool
+            {
+                return $this->journalConstants;
             }
 
             protected function bootstrap(): void
@@ -179,6 +202,12 @@ class GetDoiCommandTest extends TestCase
         $directory                = CACHE_PATH_METADATA . $rvcode . '/';
         $this->cacheDirectories[] = $directory;
         return $directory;
+    }
+
+    /** @return list<LogRecord> */
+    private function errorRecords(): array
+    {
+        return array_values(array_filter($this->logs->getRecords(), static fn(LogRecord $record): bool => $record->level === Level::Error));
     }
 
     /** @return list<string> */
@@ -369,7 +398,9 @@ class GetDoiCommandTest extends TestCase
             '--volumes --update'         => [['--rvcode' => 'X', '--volumes' => true, '--update' => true], $volumes],
             '--volumes --retry-failed'   => [['--rvcode' => 'X', '--volumes' => true, '--retry-failed' => true], $volumes],
             '--volumes --paperid'        => [['--rvcode' => 'X', '--volumes' => true, '--request' => true, '--paperid' => '1'], $paperId],
-            '--volumes --fetch-journals' => [['--volumes' => true, '--fetch-journals' => true], '--volumes cannot be combined with --fetch-journals.'],
+            '--volumes --fetch-journals' => [['--volumes' => true, '--fetch-journals' => true], '--fetch-journals cannot be combined with --volumes.'],
+            '--fetch-journals --all'     => [['--fetch-journals' => true, '--all' => true, '--request' => true], '--fetch-journals cannot be combined with --all, --request.'],
+            '--fetch-journals --paperid' => [['--fetch-journals' => true, '--paperid' => '1'], '--fetch-journals cannot be combined with --paperid.'],
         ];
     }
 
@@ -415,11 +446,130 @@ class GetDoiCommandTest extends TestCase
         $tester = $this->runCommand($command, ['--all' => true, '--check' => true]);
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        // Debug, not warning: the cron runs every minute and would repeat it.
+        $this->assertSame([], $this->logMessages(Level::Warning));
         $this->assertSame(
             ['inactive-test-journal: journal is not active but has DOIs pending for --check, skipped.'],
-            $this->logMessages(Level::Warning)
+            $this->logMessages(Level::Debug)
         );
         $this->assertNotContains('Processing journal portal', $this->logMessages(Level::Info));
+    }
+
+    public function testAll_WithTheRvcodeEnvironmentVariable_FailsWithoutProcessing(): void
+    {
+        $command = $this->makeCommand([['RVID' => self::UNKNOWN_RVID, 'CODE' => 'doi-all-test-env', 'STATUS' => 1]], true);
+
+        $tester = $this->runCommand($command, ['--all' => true, '--check' => true]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertSame(['--all cannot run with the RVCODE environment variable set: unset it.'], $this->logMessages(Level::Error));
+        $this->assertNotContains('Processing journal doi-all-test-env', $this->logMessages(Level::Info));
+    }
+
+    public function testExecute_UnknownJournal_FailsWithoutProcessing(): void
+    {
+        $this->db();
+
+        $tester = $this->runCommand($this->makeCommand(), ['--rvcode' => 'doi-unknown-test-journal', '--check' => true]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertSame(["No journal found for identifier 'doi-unknown-test-journal'."], $this->logMessages(Level::Error));
+    }
+
+    public function testHasJournalConstants_ReadsTheRvcodeEnvironmentVariable(): void
+    {
+        $previous = getenv('RVCODE');
+
+        try {
+            putenv('RVCODE=doi-env-test');
+            $this->assertTrue($this->invokePrivate(new GetDoiCommand(), 'hasJournalConstants', []));
+            putenv('RVCODE');
+            $this->assertFalse($this->invokePrivate(new GetDoiCommand(), 'hasJournalConstants', []));
+        } finally {
+            putenv($previous === false ? 'RVCODE' : 'RVCODE=' . $previous);
+        }
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function manualActionProvider(): array
+    {
+        return [
+            '--assign-accepted'  => ['assign-accepted'],
+            '--assign-published' => ['assign-published'],
+            '--update'           => ['update'],
+            '--retry-failed'     => ['retry-failed'],
+        ];
+    }
+
+    #[DataProvider('manualActionProvider')]
+    public function testProcessJournal_JournalWithoutPendingDoi_RunsTheActionAndSucceeds(string $action): void
+    {
+        $this->db();
+        $this->trackCacheDirectory(self::UNKNOWN_CODE);
+
+        // No response queued: any Crossref request would make the test error.
+        $result = $this->invokePrivate(new GetDoiCommand(), 'processJournal', [
+            $this->makeReview(), $this->makeContext(), $action, null,
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertSame([], $this->logMessages(Level::Error));
+        $this->assertFileExists(CACHE_PATH_METADATA . self::UNKNOWN_CODE . '/doi_manage_' . $action . '.lock');
+    }
+
+    public function testProcessJournal_LockFileCannotBeOpened_FailsWithoutProcessing(): void
+    {
+        $directory = $this->trackCacheDirectory('doi-lock-unreadable-test');
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        $lockFile = $directory . 'doi_manage_request.lock';
+        touch($lockFile);
+        chmod($lockFile, 0000);
+        if (is_readable($lockFile)) {
+            unlink($lockFile);
+            self::markTestSkipped('File permissions are not enforced for this user.');
+        }
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'processJournal', [
+            $this->makeReview(self::UNKNOWN_RVID, 'doi-lock-unreadable-test'), $this->makeContext(), 'request', null,
+        ]);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertSame(
+            ['doi-lock-unreadable-test: cannot open the lock file ' . $lockFile . '.'],
+            $this->logMessages(Level::Error)
+        );
+    }
+
+    public function testProcessJournal_JournalLockedByAnotherRun_SkipsItAndFails(): void
+    {
+        $directory = $this->trackCacheDirectory('doi-lock-test');
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        $otherRun = fopen($directory . 'doi_manage_request.lock', 'c');
+        $this->assertNotFalse($otherRun);
+        $this->assertTrue(flock($otherRun, LOCK_EX | LOCK_NB));
+
+        try {
+            // No response queued: any Crossref request would make the test error.
+            $result = $this->invokePrivate(new GetDoiCommand(), 'processJournal', [
+                $this->makeReview(self::UNKNOWN_RVID, 'doi-lock-test'), $this->makeContext(), 'request', null,
+            ]);
+        } finally {
+            flock($otherRun, LOCK_UN);
+            fclose($otherRun);
+        }
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertSame(
+            ['doi-lock-test: another doi:manage --request run is processing this journal, skipped.'],
+            $this->logMessages(Level::Warning)
+        );
     }
 
     public function testAll_ProcessesEachActiveJournalAndCreatesItsCacheDirectory(): void
@@ -468,6 +618,7 @@ class GetDoiCommandTest extends TestCase
         $this->assertSame(['broken', 'guarded', 'fine'], $command->processed);
         $errors = $this->logMessages(Level::Error);
         $this->assertContains('broken: RuntimeException: Crossref is down', $errors);
+        $this->assertInstanceOf(RuntimeException::class, $this->errorRecords()[0]->context['exception'] ?? null, 'The trace must reach the log');
         $this->assertStringContainsString('DOI processing failed for 2 journal(s): broken (RuntimeException: Crossref is down); guarded (', (string) end($errors));
     }
 
@@ -543,17 +694,69 @@ class GetDoiCommandTest extends TestCase
         $this->assertSame(2, $failed);
         $this->assertSame([1, 2, 3], $visited);
         $this->assertSame(['journal: paper #1: RuntimeException: Deadlock found'], $this->logMessages(Level::Error));
+        $this->assertInstanceOf(RuntimeException::class, $this->errorRecords()[0]->context['exception'] ?? null, 'The trace must reach the log');
     }
 
     // -------------------------------------------------------------------------
     // Confirmation above MAX_WITHOUT_CONFIRM, --force
     // -------------------------------------------------------------------------
 
-    private function insertAssignedPapers(Zend_Db_Adapter_Abstract $db, int $count): void
+    private function insertAssignedPapers(Zend_Db_Adapter_Abstract $db, int $count, string $doiStatus = Episciences_Paper_DoiQueue::STATUS_ASSIGNED): void
     {
         for ($i = 1; $i <= $count; $i++) {
-            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_ASSIGNED, self::PAPER_ID - $i);
+            $this->insertPublishedPaper($db, $doiStatus, self::PAPER_ID - $i);
         }
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function largeSubmissionActionProvider(): array
+    {
+        return [
+            '--update'       => ['updateDois', Episciences_Paper_DoiQueue::STATUS_PUBLIC],
+            '--retry-failed' => ['retryFailedDois', Episciences_Paper_DoiQueue::STATUS_FAILED],
+        ];
+    }
+
+    #[DataProvider('largeSubmissionActionProvider')]
+    public function testAboveLimitWithoutForce_SendsNothing(string $method, string $doiStatus): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertAssignedPapers($db, 21, $doiStatus);
+
+            $result = $this->invokePrivate(new GetDoiCommand(), $method, [
+                $this->makeContext(null, $this->makeSendingDoiUpdater([])),
+                $this->makeDoiJournal(),
+                null,
+            ]);
+
+            $this->assertSame(Command::FAILURE, $result);
+            $this->assertSame([], $this->sentRequests);
+            $this->assertStringContainsString('21 DOIs pending, above the limit of 20.', $this->logMessages(Level::Warning)[0] ?? '');
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function testIsLargeSubmissionAllowed_ConfirmedInteractively(): void
+    {
+        $input = new ArrayInput([]);
+        $input->setInteractive(true);
+        $stream = fopen('php://memory', 'r+');
+        $this->assertNotFalse($stream);
+        fwrite($stream, "yes\n");
+        rewind($stream);
+        $input->setStream($stream);
+        $io = new SymfonyStyle($input, new BufferedOutput());
+
+        $allowed = $this->invokePrivate(new GetDoiCommand(), 'isLargeSubmissionAllowed', [
+            $this->makeContext($io), self::UNKNOWN_CODE, 21, 'request',
+        ]);
+
+        $this->assertTrue($allowed);
+        $this->assertSame([], $this->logMessages(Level::Warning));
     }
 
     public function testRequestDois_AboveLimitWithoutForce_SendsNothingAndTellsHowToUnblock(): void
@@ -660,6 +863,75 @@ class GetDoiCommandTest extends TestCase
     // -------------------------------------------------------------------------
     // updateDois() - empty registered-DOI queue guard
     // -------------------------------------------------------------------------
+
+    public function testReportSubmission_SentButNotRecorded_ReturnsFailureAndAsksForReconciliation(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $this->makeContext($io),
+            'jtest',
+            2,
+            ['notSent' => 0, 'notRecorded' => 1],
+            'Submission completed.',
+        ]);
+        $display = $output->fetch();
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertStringContainsString('1 of 2 paper(s) were sent to Crossref but their DOI status', $display);
+        $this->assertStringNotContainsString('were not sent to Crossref', $display);
+        $this->assertStringNotContainsString('Submission completed.', $display);
+    }
+
+    /**
+     * A deposit sent whose status could not be saved is counted apart from the papers not sent.
+     */
+    public function testSubmitAll_SentButNotRecorded_IsCountedApart(): void
+    {
+        $repository = new InMemoryDoiDepositRepository(
+            CrossrefTestFixtures::doiQueue(Episciences_Paper_DoiQueue::STATUS_ASSIGNED),
+            CrossrefTestFixtures::publishedPaper(),
+            false
+        );
+        $xml = CrossrefTestFixtures::depositXml();
+        $doiUpdater = new DoiUpdater(
+            $this->makeCrossrefClient([new Response(200)]),
+            $repository,
+            new Logger('test'),
+            true,
+            static fn(Episciences_Paper $paper, \DateTimeInterface $at): string => $xml
+        );
+        $entry = [
+            'paper' => CrossrefTestFixtures::publishedPaper(),
+            'doiq' => CrossrefTestFixtures::doiQueue(Episciences_Paper_DoiQueue::STATUS_ASSIGNED),
+        ];
+
+        $outcome = $this->invokePrivate(new GetDoiCommand(), 'submitAll', [
+            $this->makeContext(null, $doiUpdater),
+            CrossrefTestFixtures::journal(),
+            [$entry],
+            static fn(): DoiDepositOperation => DoiDepositOperation::Registration,
+        ]);
+
+        $this->assertSame(['notSent' => 0, 'notRecorded' => 1], $outcome);
+        $this->assertCount(1, $this->sentRequests);
+    }
+
+    public function testReportSubmission_AllSent_ReturnsSuccess(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $this->makeContext($io),
+            'jtest',
+            2,
+            ['notSent' => 0, 'notRecorded' => 0],
+            'Submission completed.',
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertStringContainsString('Submission completed.', $output->fetch());
+    }
 
     public function testUpdateDois_NoRegisteredDois_ReturnsSuccessWithoutCallingCrossref(): void
     {
@@ -1283,6 +1555,11 @@ final class InMemoryVolumeDoiCommand extends GetDoiCommand
         private readonly array $journalRows = []
     ) {
         parent::__construct('doi:manage');
+    }
+
+    protected function hasJournalConstants(): bool
+    {
+        return false;
     }
 
     protected function bootstrap(): void

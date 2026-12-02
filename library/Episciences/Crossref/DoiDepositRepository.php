@@ -13,6 +13,16 @@ use Episciences_Paper_DoiQueue;
  */
 interface DoiDepositRepository
 {
+    /**
+     * Takes the deposit lock of the paper without waiting: only one process may read, send
+     * and record a deposit of a given paper at a time.
+     *
+     * @return bool false when another process holds the lock (or it could not be taken)
+     */
+    public function acquireDepositLock(int $paperId): bool;
+
+    public function releaseDepositLock(int $paperId): void;
+
     public function findDoiQueue(int $paperId): ?Episciences_Paper_DoiQueue;
 
     /** The version of the paper whose status is "published", or null when there is none. */
