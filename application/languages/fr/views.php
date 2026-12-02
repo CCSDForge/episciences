@@ -289,7 +289,7 @@ return [
     "user-create" => "Créer un nouveau compte",
     "user-changepassword" => "Modifier son mot de passe",
     "user-edit" => "Modifier son profil",
-    "user-list" => "Gérer la revue : lister tous les utilistaeurs",
+    "user-list" => "Gérer la revue : lister tous les utilisateurs",
     "user-lostlogin" => "Recupérer son login",
     "user-lostpassword" => "Mot de passe oublié",
     "user-resetpassword" => "Réinitialiser son mot de passe",
@@ -383,6 +383,7 @@ return [
     "isDataBasisFor" => "Est une donnée de base pour",
     "hasRelatedMaterial" => "Dispose d'un contenu lié",
     "isRelatedMaterial" => "Est un contenu lié à",
+    'linked_data_other_relation' => 'Autre',
     "isCompiledBy" => "Est compilé par",
     "compiles" => "Compile",
     "isDocumentedBy" => "Est documenté par",
@@ -431,6 +432,7 @@ return [
     "Funding" => "Financement",
     "Part" => "Partie",
     "Peer review" => "Évaluation scientifique",
+    "Peerreview" => "Évaluation scientifique",
     "References" => "Références",
     "Related material" => "Travaux liés",
     "Reply" => "Réponse",
@@ -517,6 +519,10 @@ return [
     "Maintenance commencée le %s." => "Maintenance commencée le %s.",
     "Maintenance à venir : le site restera consultable, mais les connexions, soumissions et modifications seront temporairement suspendues." => "Maintenance à venir : le site restera consultable, mais les connexions, soumissions et modifications seront temporairement suspendues.",
     "Début de maintenance prévu : %s." => "Début de maintenance prévu : %s.",
+    // Mail recipients: French name of the Bcc field
+    "Bcc" => "Cci",
+    "%d destinataires au maximum (À, Cc et Bcc)." => "%d destinataires au maximum (À, Cc et Cci).",
+
     // Submission checklist (SubmissionchecklistController, ChecklistValidator)
     "Checklist de soumission" => "Checklist de soumission",
     "Your journal uses the default submission checklist. Authors must agree to all these statements before submitting an article:" => "Votre revue utilise la checklist de soumission par défaut. Les auteurs doivent accepter toutes ces déclarations avant de soumettre un article :",
@@ -569,4 +575,5 @@ return [
     "Insert a link" => "Insérer un lien",
     "To format a text, select it, then click B (bold), I (italic) or the link button. The marks added, such as **bold**, *italic* or [text](https://…), become formatting for authors: see the preview above." => "Pour mettre en forme un texte, sélectionnez-le, puis cliquez sur B (gras), I (italique) ou le bouton de lien. Les marques ajoutées, comme **gras**, *italique* ou [texte](https://…), deviennent une mise en forme pour les auteurs : voir l'aperçu au-dessus.",
     "The page has expired or was open in another tab: the checklist has not been saved. Your texts have been kept: check them, then save again." => "La page a expiré ou était ouverte dans un autre onglet : la checklist n'a pas été enregistrée. Vos textes ont été conservés : vérifiez-les, puis enregistrez à nouveau.",
+
 ];

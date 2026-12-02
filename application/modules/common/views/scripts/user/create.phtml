@@ -1,5 +1,6 @@
 <?php
 $this->jQuery()->addJavascriptFile('/js/user/affiliations.js');
+$this->jQuery()->addJavascriptFile('/js/user/password-visibility.js');
 $this->layout()->pageTitle = $this->translate("Créer un compte");
 $this->layout()->pageDescription = $this->translate("Création d'un compte sur le Service Central d'Authentification du CCSD");
 ?>
@@ -32,6 +33,7 @@ if ($this->form) {
         // Queued in <head> with the layout's webpack entries, so the shared runtime chunk is loaded only once
         $this->getHelper('webpackAssets')->queueScript('altcha');
     }
+    $this->getHelper('webpackAssets')->queueScript('password-strength');
 
     echo $this->form;
 }

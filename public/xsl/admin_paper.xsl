@@ -333,7 +333,7 @@
                                             <xsl:value-of select="$doc_rights"/>
                                         </xsl:attribute>
                                     </xsl:if>
-                                    <xsl:value-of select="php:function('Ccsd_Tools::translate', string($doc_rights))"/>
+                                    <xsl:value-of select="php:function('Ccsd_Tools::translateLicense', string($doc_rights))"/>
                                 </a>
                                 <xsl:if test="position() = last()">
                                     <!-- for-each changes the context node: the button needs the paper root -->

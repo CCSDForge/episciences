@@ -5,6 +5,9 @@ namespace unit\library\Episciences\Review;
 use Episciences_Review_DoiSettings;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use Zend_Db_Select;
+use Zend_Db_Statement_Interface;
+use Zend_Db_Table_Abstract;
 
 /**
  * Unit tests for Episciences_Review_DoiSettings.
@@ -214,6 +217,75 @@ class Episciences_Review_DoiSettingsTest extends TestCase
     }
 
     // =========================================================================
+    // replaceIntegersTag() — private, tested via reflection
+    // =========================================================================
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function callReplaceIntegersTag(string $doi, string $letter, string $name): array
+    {
+        $m = new ReflectionMethod(Episciences_Review_DoiSettings::class, 'replaceIntegersTag');
+        $m->setAccessible(true);
+        return $m->invoke(null, $doi, $letter, $name);
+    }
+
+    public function testSectionTagWithSeparatorKeepsTheNumbersOfTheSection(): void
+    {
+        self::assertSame(['jcode.2-4', ''], $this->callReplaceIntegersTag('jcode.%S_INT[-]%', 'S', 'Section 2 part 4'));
+    }
+
+    public function testVolumeTagWithSeparatorKeepsTheNumbersOfTheVolume(): void
+    {
+        self::assertSame(['jcode.12_3', ''], $this->callReplaceIntegersTag('jcode.%V_INT[_]%', 'V', 'Volume 12 issue 3'));
+    }
+
+    public function testSeparatorIsUsedLiterally(): void
+    {
+        self::assertSame(['1$2', ''], $this->callReplaceIntegersTag('%V_INT[$]%', 'V', 'Vol 1 no 2'));
+    }
+
+    public function testWithoutSeparatorTheIntegersTagValueIsReturned(): void
+    {
+        self::assertSame(['jcode.%S_INT%', '2.4'], $this->callReplaceIntegersTag('jcode.%S_INT%', 'S', 'Section 2 part 4'));
+    }
+
+    public function testWithoutVolumeTheTagWithSeparatorIsRemoved(): void
+    {
+        self::assertSame(['jcode.', ''], $this->callReplaceIntegersTag('jcode.%V_INT[-]%', 'V', ''));
+    }
+
+    public function testTheVolumeTagDoesNotReplaceTheSectionTag(): void
+    {
+        self::assertSame(['%S_INT[-]%.3', ''], $this->callReplaceIntegersTag('%S_INT[-]%.%V_INT[-]%', 'V', 'Volume 3'));
+    }
+
+    public function testEveryTagIsReplacedWithItsOwnSeparator(): void
+    {
+        self::assertSame(
+            ['12-3.12.3', ''],
+            $this->callReplaceIntegersTag('%V_INT[-]%.%V_INT[.]%', 'V', 'Volume 12, issue 3')
+        );
+    }
+
+    public function testWithoutVolumeEveryTagWithSeparatorIsRemoved(): void
+    {
+        self::assertSame(['jcode..', ''], $this->callReplaceIntegersTag('jcode.%V_INT[-]%.%V_INT[_]%', 'V', ''));
+    }
+
+    public function testCreateDoiWithTemplateWithoutVolumeNorSection(): void
+    {
+        $this->settings->setDoiPrefix('10.12345');
+        $this->settings->setDoiFormat('%R%.%V_INT[-]%%S_INT[-]%%P%');
+        $paper = $this->createMock(\Episciences_Paper::class);
+        $paper->method('getVid')->willReturn(0);
+        $paper->method('getSid')->willReturn(0);
+        $paper->method('getPaperid')->willReturn(123);
+
+        self::assertSame('10.12345/jcode.123', $this->settings->createDoiWithTemplate($paper, 'JCODE'));
+    }
+
+    // =========================================================================
     // createDoiWithTemplate — empty prefix guard (no DB needed)
     // =========================================================================
 
@@ -224,5 +296,42 @@ class Episciences_Review_DoiSettingsTest extends TestCase
 
         $result = $this->settings->createDoiWithTemplate($paper, 'testjournal');
         self::assertSame('', $result);
+    }
+
+    // =========================================================================
+    // getNextDoiAutoincrement — query built and sent to a mocked adapter
+    // =========================================================================
+
+    /**
+     * Since zf1-future 1.27.2, order() refuses a string that looks like an SQL
+     * function call: the CHAR_LENGTH() sort must be passed as a Zend_Db_Expr.
+     */
+    public function testGetNextDoiAutoincrementSortsByDoiLengthThenDoi(): void
+    {
+        $previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = $this->getMockBuilder($previousAdapter::class)
+            ->setConstructorArgs([$previousAdapter->getConfig()])
+            ->onlyMethods(['query'])
+            ->getMock();
+
+        $statement = $this->createMock(Zend_Db_Statement_Interface::class);
+        $statement->method('fetchAll')->willReturn(['10.12345/jcode.10']);
+
+        $sql = '';
+        $db->expects(self::once())->method('query')
+            ->willReturnCallback(static function (Zend_Db_Select $select) use (&$sql, $statement) {
+                $sql = $select->assemble();
+                return $statement;
+            });
+
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
+        try {
+            $result = Episciences_Review_DoiSettings::getNextDoiAutoincrement(1, '10.12345/jcode.');
+        } finally {
+            Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+        }
+
+        self::assertSame('10.12345/jcode.10', $result);
+        self::assertStringContainsString('ORDER BY CHAR_LENGTH(DOI) DESC, `DOI` DESC', $sql);
     }
 }

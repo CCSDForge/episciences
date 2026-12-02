@@ -12,12 +12,14 @@
 
                     <div class="col-sm-2">
                         <?php if ($this->isDisplayPhotos !== 0) : ?>
-                            <img style="width: 128px"
-                                 src="/user/photo/uid/<?= $this->escape($member->getUid()) ?>/size/large<?php
-                                 if (Episciences_Auth::getUid() === $member->getUid()) {
-                                     echo '?v=' . Episciences_Auth::getPhotoVersion();
-                                 } ?>"
-                                 class="user-photo-thumbnail img-responsive" alt="Photo"/>
+                            <?php
+                            $photoUrl = $this->profileLink()->photoUrl($member->getUuid(), Ccsd_User_Models_User::IMG_NAME_LARGE);
+                            if (Episciences_Auth::getUid() === $member->getUid()) {
+                                $photoUrl .= '?v=' . Episciences_Auth::getPhotoVersion();
+                            }
+                            ?>
+                            <img style="width: 128px" src="<?= $this->escape($photoUrl) ?>"
+                                 class="user-photo-thumbnail img-responsive" alt=""/>
                         <?php endif; ?>
 
                     </div>
@@ -25,7 +27,7 @@
                     <div class="details col-sm-10">
                         <div style="margin-top: 0.5em;">
                             <?= $this->partial('user/user_orcid.phtml', ['orcid' => $member->getOrcid()]) ?>
-                            <h2 style="display: inline;"><a href="/user/view/userid/<?= $this->escape($member->getUid()) ?>"><?= $this->escape($member->getScreenName()) ?></a></h2>
+                            <h2 style="display: inline;"><?= $this->profileLink()->name((int)$member->getUid(), $member->getUuid(), (string)$member->getScreenName()) ?></h2>
                         </div>
 
                         <div><?= $this->partial('user/user_affiliations.phtml', ['affiliations' => $member->getAffiliations()]) ?></div>
@@ -76,10 +78,6 @@ $this->jQuery()->addJavascriptFile(VENDOR_JQUERY_FILE_UPLOAD);
 $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE);
 $this->jQuery()->addJavascriptFile(TINYMCE_DIR . "tinymce_patch.js");
 $this->jQuery()->addJavascriptFile('/js/library/es.fileupload.js');
-$this->jQuery()->addJavascriptFile('/js/library/es.mail.js');
-// Security: DOMPurify for XSS prevention (needed by es.contacts-list.js)
-$this->jQuery()->addJavascriptFile("https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.7/purify.min.js");
-$this->jQuery()->addJavascriptFile("/js/utils/sanitizer.js");
-$this->jQuery()->addJavascriptFile("/js/library/es.contacts-list.js");
+$this->render('partials/mail_recipients_scripts.phtml');
 
 ?>

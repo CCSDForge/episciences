@@ -1,7 +1,10 @@
 <?php
 
+use Episciences\Hal\HalTeiSource;
+use Episciences\Mail\RecipientFieldDecorator;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
+use Episciences\Mail\HtmlBody;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LogLevel;
 
@@ -1837,25 +1840,6 @@ class Episciences_PapersManager
         return json_encode($out, JSON_UNESCAPED_UNICODE);
     }
 
-    private static function applyRecipientTagDecorators(\Zend_Form_Element $element, string $formId, string $field): void
-    {
-        $tagsId = $formId . '-' . $field . '-tags';
-        $decorators = $element->getDecorators();
-        $element->clearDecorators()
-            ->addDecorator(['openDiv' => 'HtmlTag'], [
-                'tag' => 'span',
-                'id' => $tagsId,
-                'placement' => 'APPEND',
-                'openOnly' => true,
-            ])
-            ->addDecorator(['closeDiv' => 'HtmlTag'], [
-                'tag' => 'span',
-                'placement' => 'APPEND',
-                'closeOnly' => true,
-            ])
-            ->addDecorators($decorators);
-    }
-
     /**
      * Tag containers + JSON hiddens for CC/BCC (aligned with administrate mail UI).
      *
@@ -1871,12 +1855,17 @@ class Episciences_PapersManager
         ?Ccsd_Form $hiddenFieldsForm = null
     ): void {
         $targetForm = $hiddenFieldsForm ?? $form;
+
+        // The main recipient of these paper modals, when there is one, is the author: tells the recipients
+        // script that a reviewer must not be added in Cc (es.mail.js, anonymity warning)
+        $form->getElement('to')?->setAttrib('data-paper-role', Episciences_Acl::ROLE_AUTHOR);
+
         foreach (['cc' => $ccDefaults, 'bcc' => $bccDefaults] as $field => $defaults) {
             $el = $form->getElement($field);
             if (!$el) {
                 continue;
             }
-            self::applyRecipientTagDecorators($el, $formId, $field);
+            RecipientFieldDecorator::apply($el, $field, $formId . '-' . $field . '-tags', $formId . '-hidden_' . $field);
             $targetForm->addElement('hidden', 'hidden_' . $field, [
                 'id' => $formId . '-hidden_' . $field,
                 'value' => self::recipientHiddenJsonFromSemicolonString($defaults),
@@ -1923,19 +1912,15 @@ class Episciences_PapersManager
             'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
         $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $formId . '-cc',
-            'class' => 'autocomplete'
         ]);
 
         // bcc
         $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $formId . '-bcc',
-            'class' => 'autocomplete'
         ]);
 
         self::addMailModalCcBccWithTags($form, $formId, '', '');
@@ -2017,19 +2002,15 @@ class Episciences_PapersManager
             'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
         $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $formId . '-cc',
-            'class' => 'autocomplete'
         ]);
 
         // bcc
         $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $formId . '-bcc',
-            'class' => 'autocomplete'
         ]);
 
         self::addMailModalCcBccWithTags($form, $formId, '', '');
@@ -2111,12 +2092,9 @@ class Episciences_PapersManager
             'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
         $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $formId . '-cc',
-            'class' => 'autocomplete'
         ]);
 
         $bccVal = '';
@@ -2130,10 +2108,9 @@ class Episciences_PapersManager
 
         // bcc
         $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $formId . '-bcc',
             'value' => $bccVal,
-            'class' => 'autocomplete'
         ]);
 
         self::addMailModalCcBccWithTags($form, $formId, '', $bccVal);
@@ -2222,19 +2199,15 @@ class Episciences_PapersManager
         ]);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
         $askeditors_subform->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $formId . '-cc',
-            'class' => 'autocomplete'
         ]);
 
         // bcc
         $askeditors_subform->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $formId . '-bcc',
-            'class' => 'autocomplete'
         ]);
 
         // Tags + hidden_cc/bcc on parent form (same form id as modal — required by es.mail.js)
@@ -2337,21 +2310,17 @@ class Episciences_PapersManager
             'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
         $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $formId . '-cc',
-            'class' => 'autocomplete'
         ]);
 
         // bcc
         $bccDefault = Episciences_Review::forYourInformation($docId);
         $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $formId . '-bcc',
             'value' => $bccDefault,
-            'class' => 'autocomplete'
         ]);
 
         self::addMailModalCcBccWithTags($form, $formId, '', $bccDefault);
@@ -3170,9 +3139,8 @@ class Episciences_PapersManager
             }
 
             if ($template['body']) {
-                $template['body'] = str_replace(array_keys($tags), array_values($tags), $template['body']);
-                $template['body'] = nl2br($template['body']);
-                $template['body'] = Ccsd_Tools::clear_nl($template['body']);
+                // a template customised by the journal is already HTML: its line breaks are not converted
+                $template['body'] = HtmlBody::render($template['body'], $tags);
             }
 
         }
@@ -3321,10 +3289,10 @@ class Episciences_PapersManager
         $context = self::initializeContext($params);
         $recordData = self::fetchRecordData($context); // as well as updating the version from the original archive
 
-        // before the licence, authors and funding steps, which all read the TEI of this version
+        // before the linked data, licence, authors and funding steps, which all read the TEI of this version
         $halTeiRefreshFailed = $refreshHalTei
-            && (string)$context['repoId'] === Episciences_Repositories::HAL_REPO_ID
-            && !Episciences_Hal_TeiCacheManager::refresh($context['identifier'], (int)$context['version']);
+            && Episciences_Repositories::isFromHalRepository((int)$context['repoId'])
+            && !Episciences_Hal_TeiCacheManager::refresh(self::halTeiSourceOf($context));
         $record = self::cleanRecord($recordData['record'], $context['repoId']);
         $enrichment = $recordData['enrichment'];
         // The record already loaded, if any: the files and the linked data hooks do not load it again
@@ -3332,7 +3300,8 @@ class Episciences_PapersManager
 
         $affectedRows = Episciences_Submit::runPostSaveSteps($paper, [
             'hookFilesProcessing' => static fn(): int => self::updateRecordDataProcessFilesHook($context, $enrichment, $response),
-            'linkedData' => static fn(): int => self::processLinkedDataOrDatasets($paper, $context, $response),
+            // HAL linked data: the TEI read again from HAL, unless it was just refreshed above
+            'linkedData' => static fn(): int => self::processLinkedDataOrDatasets($paper, $context, $response, !$refreshHalTei),
             'enrichmentProcess' => static fn(): int => Episciences_Submit::storeEnrichmentOrFail($paper, $enrichment),
             'verifyExistOrInsertAuthors' => static fn(): int => Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail(
                 $context['docId'], $context['paperId']
@@ -3472,12 +3441,13 @@ class Episciences_PapersManager
      * @param Episciences_Paper $paper
      * @param array<string, mixed> $context
      * @param array<string, mixed> $response repository record already loaded by fetchRecordData(), if any
+     * @param bool $refreshHalTei HAL papers: read the TEI from HAL again (see Episciences_Submit::datasetsProcessing())
      * @return int number of rows affected by this step
      * @throws Exception the linked data could not be loaded or stored
      */
 
     private static function processLinkedDataOrDatasets(
-        Episciences_Paper $paper, array $context, array $response = []
+        Episciences_Paper $paper, array $context, array $response = [], bool $refreshHalTei = false
     ): int
     {
         if (Episciences_Repositories::handlesOwnEnrichment((int)$context['repoId'])) {
@@ -3495,7 +3465,18 @@ class Episciences_PapersManager
             return (int)($hookData['affectedRows'] ?? 0);
         }
 
-        return Episciences_Submit::datasetsProcessing($paper);
+        // the version the record is updated to, which may be newer than the paper version (fetchRecordData())
+        return Episciences_Submit::datasetsProcessing($paper, $refreshHalTei, self::halTeiSourceOf($context));
+    }
+
+    /**
+     * HAL document version the record is updated to: the TEI refreshed and read by updateRecordData()
+     *
+     * @param array<string, mixed> $context
+     */
+    private static function halTeiSourceOf(array $context): HalTeiSource
+    {
+        return new HalTeiSource((int)$context['repoId'], (string)$context['identifier'], (int)$context['version']);
     }
 
     /**
@@ -3694,19 +3675,15 @@ class Episciences_PapersManager
             'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $contactsTitle = $translator->translate('Ajouter des destinataires');
         $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $contactsTitle . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $prefix . '-cc',
-            'class' => 'autocomplete',
         ]);
 
         // bcc
         $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $contactsTitle . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $prefix . '-bcc',
-            'class' => 'autocomplete',
         ]);
 
         self::addMailModalCcBccWithTags($form, $formElementId, '', '');
@@ -4177,6 +4154,7 @@ class Episciences_PapersManager
 
 
         $form->addElement('hidden', 'paperid', ['id' => 'paper-id-authors', 'name' => 'paper-id-authors', 'value' => $option['paperid']]);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 
         foreach ($form->getElements() as $element) {
@@ -4189,29 +4167,6 @@ class Episciences_PapersManager
         }
 
         return $form;
-
-    }
-
-    /**
-     * fetch a paper
-     * @param $identifier
-     * @return Episciences_Paper|null
-     * @throws Zend_Db_Statement_Exception
-     */
-    public static function findByIdentifier($identifier): ?Episciences_Paper
-    {
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-
-        $select = $db->select()
-            ->distinct()
-            ->from(['papers' => T_PAPERS])
-            ->where('identifier = ?', $identifier)
-            ->order('DOCID DESC')
-            ->order('WHEN DESC');
-
-        $data = $select->query()->fetch();
-
-        return !$data ? null : new Episciences_Paper($data);
 
     }
 
@@ -4753,7 +4708,9 @@ class Episciences_PapersManager
             'username' => $reviewer->getUsername(),
             'email' => $reviewer->getEmail(),
             'hasRoles' => !$isTmpUser && $reviewer->hasRoles($reviewer->getUid(), $rvId),
-            'isCasUserValid' => (bool)$reviewer->getValid()
+            'isCasUserValid' => (bool)$reviewer->getValid(),
+            // Public identifier of the profile link; a temporary reviewer has no account
+            'uuid' => $isTmpUser ? null : $reviewer->getUuid(),
         ];
 
     }

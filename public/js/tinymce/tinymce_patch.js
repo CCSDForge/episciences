@@ -37,7 +37,7 @@ function __initEditor(selectorName, context, options) {
     );
     const baseTinyMceOptions = {
         theme: 'silver',
-        plugins: 'link image code fullscreen table',
+        plugins: 'lists link image code fullscreen table',
         toolbar1:
             'bold italic underline | forecolor backcolor | styleselect | undo redo | ' +
             'alignleft aligncenter alignright alignjustify | bullist numlist | link image | fullscreen',

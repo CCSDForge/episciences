@@ -91,8 +91,8 @@ async function submitRepositoryPaper(page, { repoId, docId, version = 1, section
     await checkSubmissionChecklist(page);
     await page.locator('#submitPaper').click();
 
-    await expect(page).toHaveURL(/\/paper\/view\/id\/\d+/, { timeout: REPOSITORY_TIMEOUT });
-    return Number(page.url().match(/\/paper\/view\/id\/(\d+)/)[1]);
+    await expect(page).toHaveURL(/\/paper\/view(?:\/id\/|\?id=)\d+/, { timeout: REPOSITORY_TIMEOUT });
+    return Number(page.url().match(/\/paper\/view(?:\/id\/|\?id=)(\d+)/)[1]);
 }
 
 /**
@@ -222,8 +222,8 @@ async function inviteKnownReviewer(page, docid, username) {
     await page.locator(`#invite_reviewer_${docid}`).click();
     await expect(page).toHaveURL(/administratepaper\/invitereviewer/);
 
-    // The table is paged: a journal with many reviewers may not list this one on the first page
-    await page.locator('#known-reviewers_filter input').fill(username);
+    // The table is paginated: on a journal with many reviewers, the reviewer is not on its first page
+    await page.getByRole('searchbox', { name: 'Filter reviewers' }).fill(username);
     await page.locator('#known-reviewers tbody tr', { hasText: username }).click();
     await submitInvitation(page, docid);
 }
@@ -408,7 +408,7 @@ async function assignMasterVolume(page, docid, vid) {
  */
 async function createVolumeGrid(page, vid) {
     await page.goto('grid/list');
-    const form = page.locator('form[action="/grid/add"]');
+    const form = page.locator('form[action$="/grid/add"]');
     await form.locator('#volume').selectOption(String(vid));
     await form.locator('#submit').click();
     await expect(page.getByText('The new review grid has been successfully saved.').first()).toBeVisible();

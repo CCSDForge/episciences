@@ -18,6 +18,7 @@
     "ext-xml": "*",
     "ext-xsl": "*",
     "ext-zip": "*",
+    "ext-zlib": "*",
     "apereo/phpcas": "1.6.2",
     "cottagelabs/coarnotify": "dev-main",
     "defuse/php-encryption": "^2.3",
@@ -28,6 +29,7 @@
     "altcha-org/altcha": "^2.0",
     "guzzlehttp/guzzle": "^7.3",
     "html2text/html2text": "^4.3",
+    "intervention/image": "^4.4",
     "laminas/laminas-feed": "^2.18",
     "laravolt/avatar": "^6.0",
     "league/commonmark": "^2.4",
@@ -37,7 +39,7 @@
     "ramsey/uuid": "^4.7",
     "seboettg/citeproc-php": "^2.6",
     "shardj/zf1-extras-future": "^1.12",
-    "shardj/zf1-future": "1.27.0",
+    "shardj/zf1-future": "1.27.2",
     "smalot/pdfparser": "^2.2",
     "solarium/solarium": "^6.3.1",
     "symfony/cache": "^7.4",
@@ -50,10 +52,12 @@
     "symfony/polyfill-php84": "*",
     "symfony/property-access": "^7.4",
     "symfony/serializer": "^7.4",
+    "symfony/string": "^7.4",
     "symfony/yaml": "^7.4",
     "symfony/intl": "^7.4",
     "symfony/dotenv": "^7.4",
-    "symfony/mime": "^7.4"
+    "symfony/mime": "^7.4",
+    "bjeavons/zxcvbn-php": "^1.4"
   },
   "require-dev": {
     "fakerphp/faker": "^1.23",

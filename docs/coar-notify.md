@@ -94,10 +94,13 @@ php scripts/console.php notify:process-inbox [options]
    - `newVersion`: Author submitted an updated preprint version in response to a revision request.
    - `versionUpdate`: Metadata-only update.
 5. **Outdated State Protection (`STATUS_OUTDATED = -2`):**  
-   If a newer version of the paper has already been processed or if the manuscript is already accepted/published, older pending notifications are marked `STATUS_OUTDATED` rather than failing, preventing redundant database updates.
-6. **Account & Submission Ingestion:**  
+   If the notified version is not newer than the one already in the journal, the notification is marked `STATUS_OUTDATED` rather than failing, preventing redundant database updates.
+6. **Anticipated Versions (`STATUS_UNSOLICITED = -3`):**  
+   If the notified version is newer, but the paper is being processed and the journal has not asked for a new version (e.g. under review, copy editing), the version is not imported and the notification is marked `STATUS_UNSOLICITED`. It is never replayed automatically: authors often deposit a version before the journal asks for it, and it may not be the expected one. When the journal asks for a new version, the author sends it again from the repository. While the paper is still processed by the journal, the author gets `inbox_anticipated_version_author_copy` and the editors and copy editors of the paper get `inbox_anticipated_version_editor_copy`; nobody is notified for a published, refused, abandoned, obsolete, deleted or removed paper. These emails are sent once: if sending fails, the failure is logged and the notification is not processed again.  
+   Papers whose version can still be replaced (`Episciences_Paper::canBeReplaced()`: submitted, ok for reviewing, copy editing ready to publish, approved by the author waiting for final publication) are not affected: a newer version replaces the current one, as before.
+7. **Account & Submission Ingestion:**  
    Resolves the contributor from the author metadata (or creates a provisional account) and triggers the paper creation workflow in `Episciences\Paper`.
-7. **Email Notification:**  
+8. **Email Notification:**  
    Sends confirmation emails to the contributor and alerts editorial board secretaries (`application/languages/*/emails/inbox_paper_submission_author_copy.phtml`).
 
 ### Notification Status Codes
@@ -106,7 +109,8 @@ php scripts/console.php notify:process-inbox [options]
 |------|----------|---------|
 | `0` | `Notification::STATUS_PENDING` | Notification received, waiting to be processed |
 | `-1` | `Notification::STATUS_FAILED` | Processing failed due to validation or network error |
-| `-2` | `Notification::STATUS_OUTDATED` | Superseded by a newer notification; safely skipped |
+| `-2` | `Notification::STATUS_OUTDATED` | Version not newer than the journal's one; safely skipped, never processed again |
+| `-3` | `Notification::STATUS_UNSOLICITED` | Newer version not requested by the journal; not imported, never processed again |
 
 ---
 

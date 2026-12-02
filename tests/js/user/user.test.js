@@ -20,7 +20,7 @@ describe('Profile photo deletion', function () {
             '<meta name="csrf-token" content="session-token">';
         document.body.innerHTML = `
             <img class="user-photo-thumb" src="/user/photo/size/thumb" alt="">
-            <img class="user-photo" src="/user/photo/uid/42" alt="">
+            <img class="user-photo" src="/user/photo/uuid/0f8fad5b-d9cb-469f-a165-70867728950e/size/normal" alt="">
             <a href="#" id="delete-photo" attr-uid="42">Delete</a>
         `;
         global.message = jest.fn();

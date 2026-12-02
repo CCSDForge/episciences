@@ -130,6 +130,18 @@ final class CommonModuleAclCoverageTest extends TestCase
         self::assertContains('guest', $this->rolesFor('error-deny'), "'error-deny' must be declared for 'guest' in acl.ini");
     }
 
+    /**
+     * Profiles of the editorial staff are public: the profile page, the card of the profile dialog
+     * (an XHR request) and the photo are declared for guest, Episciences\User\ProfileAccessPolicy
+     * decides in the action which profile the visitor may see.
+     */
+    public function testProfileEndpointsAreDeclaredForGuest(): void
+    {
+        foreach (['user-view', 'user-card', 'user-photo'] as $resource) {
+            self::assertContains('guest', $this->rolesFor($resource), "'$resource' must be declared for 'guest' in acl.ini");
+        }
+    }
+
     public function testUserUnsuIsDeclaredUnderMember(): void
     {
         $roles = $this->rolesFor('user-unsu');

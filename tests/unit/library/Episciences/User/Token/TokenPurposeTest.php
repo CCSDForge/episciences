@@ -27,6 +27,9 @@ final class TokenPurposeTest extends TestCase
         self::assertSame('USER_TOKEN_PASSWORD_RESET_TTL', TokenPurpose::PASSWORD_RESET->ttlConstantName());
         self::assertSame('USER_TOKEN_ACCOUNT_ACTIVATION_TTL', TokenPurpose::ACCOUNT_ACTIVATION->ttlConstantName());
         self::assertSame('USER_TOKEN_ACCOUNT_SETUP_TTL', TokenPurpose::ACCOUNT_SETUP->ttlConstantName());
+        self::assertSame('USER_TOKEN_EMAIL_CHANGE_TTL', TokenPurpose::EMAIL_CHANGE->ttlConstantName());
+        // a cancellation link lives as long as the change link it cancels
+        self::assertSame('USER_TOKEN_EMAIL_CHANGE_TTL', TokenPurpose::EMAIL_CHANGE_CANCEL->ttlConstantName());
     }
 
     /**

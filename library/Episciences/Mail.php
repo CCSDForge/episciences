@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Mail\HtmlBody;
 
 class Episciences_Mail extends Zend_Mail
 {
@@ -10,6 +11,8 @@ class Episciences_Mail extends Zend_Mail
     /** Tags whose values must never be stored in the mail log (readable by journal staff) */
     private const LOG_REDACTED_TAGS = [
         Episciences_Mail_Tags::TAG_TOKEN_VALIDATION_LINK,
+        Episciences_Mail_Tags::TAG_CANCEL_LINK,
+        Episciences_Mail_Tags::TAG_REQUEST_IP,
         Episciences_Mail_Tags::TAG_MAIL_ACCOUNT_USERNAME_LIST,
         Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
         Episciences_Mail_Tags::TAG_INVITATION_URL,
@@ -226,7 +229,7 @@ class Episciences_Mail extends Zend_Mail
             $this->write($debug);
         } catch (Exception $e) {
             $message = $e->getCode() . ' - ' . $e->getMessage() . ' - ' . Zend_Json::encode($this->buildFailureDetails());
-            Ccsd_Log::message($message, false, Zend_Log::WARN, EPISCIENCES_EXCEPTIONS_LOG_PATH . $rvCode . '.mail');
+            AppRegistry::getMonoLogger()?->warning($message, ['rvcode' => $rvCode, 'context' => 'mail']);
             return false;
         }
 
@@ -236,7 +239,7 @@ class Episciences_Mail extends Zend_Mail
                 $this->setId($id);
             }
         } catch (Exception $e) {
-            Ccsd_Log::message($e->getMessage(), false, Zend_Log::WARN, EPISCIENCES_EXCEPTIONS_LOG_PATH . RVCODE . '.mail');
+            AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE, 'context' => 'mail']);
             throw $e;
         }
 
@@ -511,10 +514,8 @@ class Episciences_Mail extends Zend_Mail
     {
 
         if ($text){
-            $myTags = $this->getTags();
-            $text = str_replace(array_keys($myTags), array_values($myTags), $text);
-            $text = nl2br($text);
-            $text = Ccsd_Tools::clear_nl($text);
+            // a template customised by the journal is already HTML: its line breaks are not converted
+            $text = HtmlBody::render((string)$text, $this->getTags());
             $text = $this->cleanRemainingTags($text);
         }
 

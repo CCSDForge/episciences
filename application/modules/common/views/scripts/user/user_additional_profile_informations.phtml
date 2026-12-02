@@ -32,10 +32,17 @@
     <?php endforeach; ?>
 <?php endif; ?>
 
-<?php if (!empty($this->webSites)) : ?>
+<?php
+// Values stored before the http(s) check of Episciences_User::setWebSites() (e.g. a user kept in session)
+$webSites = array_filter(
+    (array)$this->webSites,
+    static fn($url): bool => is_string($url) && Episciences_Tools::isHttpUrl($url)
+);
+?>
+<?php if (!empty($webSites)) : ?>
     <p>
 
-        <?php foreach ($this->webSites as $webSite): ?>
+        <?php foreach ($webSites as $webSite): ?>
 
             &nbsp;<small> <a href="<?= $this->escape($webSite) ?>" target="_blank"> <span class="fas fa-link"
                                                                                           style="margin-right: 5px;"></span><?= $this->escape($webSite) ?>

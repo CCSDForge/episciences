@@ -40,7 +40,7 @@ class Ccsd_Form_Decorator_Bootstrap_InputIcon extends Zend_Form_Decorator_ViewHe
         }
     
         $elementContent  = '<div class="input-group">';
-        $elementContent .= '<span class="input-group-addon"><span class="glyphicon ' . $icon . '"></span></span>';
+        $elementContent .= '<span class="input-group-addon" aria-hidden="true"><span class="glyphicon ' . $icon . '"></span></span>';
 
         // Check list separator
         if (isset($attribs['listsep'])

@@ -15,6 +15,22 @@ return [
     "user_lost_password_tpl_name" => "Mot de passe perdu",
     "user_lost_password_mail_subject" => "%%REVIEW_CODE%% - Changement du mot de passe de votre compte",
 
+    // Changement d'adresse e-mail
+    "user_email_change_confirmation_tpl_name" => "Changement d'adresse e-mail - Confirmation de la nouvelle adresse",
+    "user_email_change_confirmation_mail_subject" => "%%REVIEW_CODE%% - Confirmez votre nouvelle adresse e-mail",
+    "user_email_change_requested_tpl_name" => "Changement d'adresse e-mail - Avis de demande",
+    "user_email_change_requested_mail_subject" => "%%REVIEW_CODE%% - Demande de changement de l'adresse e-mail de votre compte",
+    "user_email_changed_tpl_name" => "Changement d'adresse e-mail - Avis de changement",
+    "user_email_changed_mail_subject" => "%%REVIEW_CODE%% - L'adresse e-mail de votre compte a été changée",
+    "user_email_changed_by_administrator_tpl_name" => "Changement d'adresse e-mail par un administrateur - Ancienne adresse",
+    "user_email_changed_by_administrator_mail_subject" => "%%REVIEW_CODE%% - L'adresse e-mail de votre compte a été changée",
+    "user_email_changed_new_address_tpl_name" => "Changement d'adresse e-mail par un administrateur - Nouvelle adresse",
+    "user_email_changed_new_address_mail_subject" => "%%REVIEW_CODE%% - Nouvelle adresse e-mail de votre compte",
+
+    // Changement de mot de passe
+    "user_password_changed_tpl_name" => "Changement de mot de passe - Avis de changement",
+    "user_password_changed_mail_subject" => "%%REVIEW_CODE%% - Le mot de passe de votre compte a été changé",
+
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
     "paper_submission_tpl_group" => "Article - soumission",
@@ -50,6 +66,10 @@ return [
     // Confirmation de la soumission automatique d'un article depuis le serveur de preprint – copie destinée à l'auteur
     "inbox_paper_submission_author_copy_tpl_name" => "Votre soumission effectuée via le serveur de preprint - Copie à destination de l'auteur",
     "inbox_paper_submission_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Votre article a bien été soumis - merci de compléter votre soumission",
+    "inbox_anticipated_version_author_copy_tpl_name" => "Nouvelle version déposée pendant le traitement de l'article - Copie à destination de l'auteur",
+    "inbox_anticipated_version_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Votre article est en cours de traitement : votre nouvelle version n'a pas été prise en compte",
+    "inbox_anticipated_version_editor_copy_tpl_name" => "Nouvelle version déposée pendant le traitement de l'article - Copie à destination des rédacteurs",
+    "inbox_anticipated_version_editor_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Nouvelle version déposée sur l'archive ouverte pendant le traitement de l'article",
 
     // PAPER - ASSIGNATION DE REDACTEURS ***********************************************************************************************************
     "paper_editor_assign_tpl_group" => "Article - assignation de rédacteurs",

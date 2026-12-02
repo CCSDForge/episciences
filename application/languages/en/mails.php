@@ -17,6 +17,22 @@ return [
     "user_lost_password_tpl_name" => "Lost password",
     "user_lost_password_mail_subject" => "%%REVIEW_CODE%% - Password reset request",
 
+    // E-mail address change
+    "user_email_change_confirmation_tpl_name" => "E-mail address change - Confirmation of the new address",
+    "user_email_change_confirmation_mail_subject" => "%%REVIEW_CODE%% - Confirm your new e-mail address",
+    "user_email_change_requested_tpl_name" => "E-mail address change - Request notice",
+    "user_email_change_requested_mail_subject" => "%%REVIEW_CODE%% - Request to change the e-mail address of your account",
+    "user_email_changed_tpl_name" => "E-mail address change - Change notice",
+    "user_email_changed_mail_subject" => "%%REVIEW_CODE%% - The e-mail address of your account has been changed",
+    "user_email_changed_by_administrator_tpl_name" => "E-mail address change by an administrator - Former address",
+    "user_email_changed_by_administrator_mail_subject" => "%%REVIEW_CODE%% - The e-mail address of your account has been changed",
+    "user_email_changed_new_address_tpl_name" => "E-mail address change by an administrator - New address",
+    "user_email_changed_new_address_mail_subject" => "%%REVIEW_CODE%% - New e-mail address of your account",
+
+    // Password change
+    "user_password_changed_tpl_name" => "Password change - Change notice",
+    "user_password_changed_mail_subject" => "%%REVIEW_CODE%% - The password of your account has been changed",
+
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
     "paper_submission_tpl_group" => "Paper - submission",
@@ -456,6 +472,10 @@ return [
     // Confirmation de la soumission automatique d'un article depuis le serveur de preprint – copie destinée à l'auteur
     "inbox_paper_submission_author_copy_tpl_name" => "Your submission made via a preprint server - Author copy",
     "inbox_paper_submission_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Your article has been submitted - please complete your submission",
+    "inbox_anticipated_version_author_copy_tpl_name" => "New version deposited while the article is being processed - Author copy",
+    "inbox_anticipated_version_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Your article is being processed: your new version has not been taken into account",
+    "inbox_anticipated_version_editor_copy_tpl_name" => "New version deposited while the article is being processed - Editor copy",
+    "inbox_anticipated_version_editor_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - New version deposited on the open archive while the article is being processed",
 
     //templates
     "vous aviez envoyé" => "you have sent",

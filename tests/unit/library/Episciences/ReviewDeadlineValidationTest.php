@@ -256,4 +256,37 @@ final class ReviewDeadlineValidationTest extends TestCase
         self::assertStringContainsString('value="3"', $html);
         self::assertStringNotContainsString('selected="selected"', $html);
     }
+
+    /**
+     * @dataProvider deadlinePartsProvider
+     * @param array{0: string, 1: string} $expected
+     */
+    public function testDeadlinePartsAreTheNumberAndTheUnitShownByTheForm(mixed $value, array $expected): void
+    {
+        self::assertSame($expected, Episciences_Review::deadlineParts(Episciences_Review::SETTING_RATING_DEADLINE, $value));
+    }
+
+    /**
+     * @return array<string, array{mixed, array{0: string, 1: string}}>
+     */
+    public static function deadlinePartsProvider(): array
+    {
+        return [
+            'saved deadline' => ['3 week', ['3', 'week']],
+            'surrounding spaces' => [' 3 week ', ['3', 'week']],
+            'without unit' => ['3', ['3', '']],
+            'empty: the default deadline' => ['', ['2', 'month']],
+            'null: the default deadline' => [null, ['2', 'month']],
+            'not a scalar: the default deadline' => [['3 week'], ['2', 'month']],
+        ];
+    }
+
+    public function testEveryDeadlineSettingHasADefaultDeadline(): void
+    {
+        foreach (array_keys(Episciences_Review::DEADLINE_SETTINGS) as $name) {
+            [$number, $unit] = Episciences_Review::deadlineParts($name, '');
+            self::assertMatchesRegularExpression('/^\d+$/', $number, $name);
+            self::assertContains($unit, Episciences_Review::DEADLINE_UNITS, $name);
+        }
+    }
 }

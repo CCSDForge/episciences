@@ -17,7 +17,8 @@ use Zend_Db_Select;
  * method: fetchRow() returns the first one, fetchCol() their first column, fetchOne() the first
  * column of the first row, and so on. A query no rule matches gets no row.
  * Inserts, updates and deletes are recorded as they are called, with their table, values and
- * where clause, and are not turned into SQL.
+ * where clause, and are not turned into SQL. The SQL run on the raw connection (getConnection())
+ * is recorded with the queries.
  */
 final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
 {
@@ -187,6 +188,26 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
         $this->queries[] = ['sql' => (string)$sql, 'bind' => []];
 
         return $this->affectedRows;
+    }
+
+    /**
+     * Raw connection, for the code that runs its SQL on it ($db->getConnection()->query($sql)):
+     * its queries go through query(), so they are recorded and answered as the others.
+     */
+    public function getConnection(): object
+    {
+        $adapter = $this;
+
+        return new class ($adapter) {
+            public function __construct(private readonly RecordingDbAdapter $adapter)
+            {
+            }
+
+            public function query(string $sql): ArrayStatement
+            {
+                return $this->adapter->query($sql);
+            }
+        };
     }
 
     /**

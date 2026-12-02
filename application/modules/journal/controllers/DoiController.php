@@ -14,6 +14,11 @@ class DoiController extends Zend_Controller_Action
         $request = $this->getRequest();
 
         $journalDoiSettings = Episciences_Review_DoiSettingsManager::findByJournal(RVID);
+        $savedValues = $journalDoiSettings->__toArray();
+        // a format never saved is shown as the default one (doi/doi_format.phtml)
+        if (empty($savedValues[Episciences_Review_DoiSettings::SETTING_DOI_FORMAT])) {
+            $savedValues[Episciences_Review_DoiSettings::SETTING_DOI_FORMAT] = Episciences_Review_DoiSettings::SETTING_DOI_DEFAULT_DOI_FORMAT;
+        }
 
         if (($request->isPost() && array_key_exists('submit', $request->getPost()))) {
             $defaults = $request->getPost();
@@ -46,6 +51,12 @@ class DoiController extends Zend_Controller_Action
         if ($defaults) {
             $form->setDefaults($defaults);
         }
+
+        if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+            // refused: the form shows the posted values, the unsaved changes are those from the saved ones
+            \Episciences\Form\SavedValues::set($form, $savedValues);
+        }
+        \Episciences\Form\FieldDescriptions::link($form);
         $this->view->form = $form;
     }
 }
