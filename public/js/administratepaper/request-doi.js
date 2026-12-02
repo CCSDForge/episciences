@@ -5,7 +5,8 @@
  * On click of #requestNewDoi, sends a POST request to assign a new DOI,
  * then updates the UI on success or displays an error alert on failure.
  *
- * Requires: public/js/utils/sanitizer.js (sanitizeHTML global)
+ * Requires: public/js/utils/sanitizer.js (sanitizeHTML global),
+ *           public/js/administratepaper/doi-reload-button.js (createDoiReloadButton global)
  */
 
 (function () {
@@ -15,10 +16,13 @@
     let activeRequest = null;
 
     /**
-     * Exposed via _internals so tests can inspect internal state.
-     * (reload was removed: handleSuccess now updates the DOM directly.)
+     * Exposed via _internals so tests can replace the page reload.
      */
-    const _internals = {};
+    const _internals = {
+        reload: function () {
+            window.location.reload();
+        },
+    };
 
     /**
      * Parse the server response text as a JSON object.
@@ -165,15 +169,33 @@
      *
      * @param {string} errorMessage - Error text (may contain server-provided HTML)
      * @param {HTMLElement|null} loader
+     * @param {boolean} [needsReload] - add a "Reload the page" button to the alert
+     *   and disable the request button: retrying cannot succeed before a reload
      */
-    function handleError(errorMessage, loader) {
+    function handleError(errorMessage, loader, needsReload = false) {
         if (loader) {
             loader.hidden = true;
         }
 
         const doiStatus = document.getElementById('doi-status');
         if (doiStatus) {
-            doiStatus.prepend(createAlert('danger', errorMessage));
+            // Replace the previous error instead of stacking alerts.
+            const previous = doiStatus.querySelector('.doi-request-error');
+            if (previous) {
+                previous.remove();
+            }
+            const alert = createAlert('danger', errorMessage);
+            alert.classList.add('doi-request-error');
+            if (needsReload && typeof createDoiReloadButton === 'function') {
+                // Defined in doi-reload-button.js.
+                alert.appendChild(createDoiReloadButton(_internals.reload));
+            }
+            doiStatus.prepend(alert);
+        }
+
+        const requestBtn = document.getElementById('requestNewDoi');
+        if (requestBtn && needsReload) {
+            requestBtn.disabled = true;
         }
     }
 
@@ -195,6 +217,9 @@
                     // Required so the PHP controller can verify this is an XHR request
                     // via Zend_Controller_Request_Http::isXmlHttpRequest().
                     'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token':
+                        document.querySelector('meta[name="csrf-token"]')
+                            ?.content || '',
                 },
                 body: new URLSearchParams({ docid }),
                 signal,
@@ -253,7 +278,11 @@
         }
 
         if (data.doi === 'Error' || data.doi_status === 'Error') {
-            handleError(data.error_message || 'An error occurred.', loader);
+            handleError(
+                data.error_message || 'An error occurred.',
+                loader,
+                data.reload === true
+            );
         } else {
             handleSuccess(data, loader);
         }

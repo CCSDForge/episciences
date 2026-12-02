@@ -80,6 +80,23 @@ class DoiAsLinkTest extends TestCase
         $this->assertSame('https://doi.org/10.1016/j.cell.2013.05.039', $result);
     }
 
+    public function testHtmlLinkEscapesTheDoiAndTheLabel(): void
+    {
+        $result = Episciences_View_Helper_DoiAsLink::DoiAsLink("10.1234/a'b\"<x>", '<b>label</b>');
+
+        $this->assertSame(
+            '<a rel="noopener noreferrer" href="https://doi.org/10.1234/a&#039;b&quot;&lt;x&gt;">&lt;b&gt;label&lt;/b&gt;</a>',
+            $result
+        );
+    }
+
+    public function testHtmlLinkLabelEscapesTheDoi(): void
+    {
+        $result = Episciences_View_Helper_DoiAsLink::DoiAsLink('10.1234/<x>');
+
+        $this->assertStringContainsString('>https://doi.org/10.1234/&lt;x&gt;</a>', $result);
+    }
+
     /**
      * Test that null/false DOI returns empty string
      */

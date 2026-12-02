@@ -8,10 +8,8 @@
  *  - DOI_PATTERN: regex matches expected valid / invalid DOI strings
  *  - validateDoiInput: empty, pattern-mismatch, and valid cases
  *  - updateDoiDisplay: DOM updates for #doi-link and div.paper-doi a
- *
- * Excluded from this suite:
- *  - getDoiForm: depends on jQuery Bootstrap popovers (getCommunForm),
- *    tested at a higher level (integration/E2E).
+ *  - removeDoi / getDoiForm: request token header and expired-session
+ *    feedback (Bootstrap popover stubbed, form inserted directly)
  */
 
 // ---------------------------------------------------------------------------
@@ -71,6 +69,10 @@ global.isRequiredRevisionDeadline = false;
 global.htmlEntities = str =>
     String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// Shared "Reload the page" button (loaded before view.js in the page).
+global.createDoiReloadButton =
+    require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
+
 // ---------------------------------------------------------------------------
 // Load the module under test
 // ---------------------------------------------------------------------------
@@ -81,6 +83,8 @@ const {
     DOI_PATTERN,
     removeCoAuthor,
     profileMenuItem,
+    getDoiForm,
+    removeDoi,
 } = require('../../../public/js/administratepaper/view');
 
 // ---------------------------------------------------------------------------
@@ -353,5 +357,211 @@ describe('profileMenuItem', () => {
 
         expect(html).not.toContain('" onmouseover');
         expect(html).toContain('&quot;');
+    });
+});
+
+/** Let the fetch promise chains of removeDoi / getDoiForm settle. */
+async function flushPromises() {
+    for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+    }
+}
+
+/** Fetch mock resolving with a JSON payload. */
+function jsonResponse(payload) {
+    return jest
+        .fn()
+        .mockResolvedValue({ ok: true, json: () => Promise.resolve(payload) });
+}
+
+describe('removeDoi', () => {
+    beforeEach(() => {
+        document.head.innerHTML =
+            '<meta name="csrf-token" content="session-token">';
+        document.body.innerHTML = `
+            <div id="doi-status-loader" hidden></div>
+            <span id="doi-link">10.1/abc</span>
+            <div id="doi-status"></div>
+            <button id="removeDoi">Cancel DOI</button>
+        `;
+    });
+
+    afterEach(() => {
+        document.head.innerHTML = '';
+        document.body.innerHTML = '';
+    });
+
+    test('sends the session request token', async () => {
+        global.fetch = jsonResponse({ success: true, error: '' });
+
+        removeDoi(document.getElementById('removeDoi'), 1, 2, '10.1/abc');
+        await flushPromises();
+
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(url).toBe('/administratepaper/ajaxrequestremovedoi');
+        expect(options.headers['X-CSRF-Token']).toBe('session-token');
+    });
+
+    test('still sends the request with an empty token when the meta is missing', async () => {
+        document.head.innerHTML = '';
+        global.fetch = jsonResponse({ success: true, error: '' });
+
+        removeDoi(document.getElementById('removeDoi'), 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const [, options] = global.fetch.mock.calls[0];
+        expect(options.headers['X-CSRF-Token']).toBe('');
+    });
+
+    test('offers a reload button when the session has expired', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            error: 'Your session has expired.',
+            reload: true,
+        });
+
+        removeDoi(document.getElementById('removeDoi'), 1, 2, '10.1/abc');
+        await flushPromises();
+
+        const alert = document.querySelector('#doi-status .alert-danger');
+        expect(alert.getAttribute('role')).toBe('alert');
+        expect(alert.textContent).toContain('Your session has expired.');
+        const button = alert.querySelector('button');
+        expect(button).not.toBeNull();
+        expect(button.type).toBe('button');
+        expect(button.textContent).toBe('Recharger la page');
+        // The DOI is left untouched.
+        expect(document.getElementById('doi-link').textContent).toBe(
+            '10.1/abc'
+        );
+    });
+
+    test('replaces the previous alert and disables the button when the session has expired', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            error: 'Your session has expired.',
+            reload: true,
+        });
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(
+            document.querySelectorAll('#doi-status .alert-danger')
+        ).toHaveLength(1);
+        expect(button.disabled).toBe(true);
+    });
+
+    test('keeps the button enabled after another error', async () => {
+        global.fetch = jsonResponse({ success: false, error: 'Not found' });
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(button.disabled).toBe(false);
+    });
+
+    test('does not offer a reload button for other errors', async () => {
+        global.fetch = jsonResponse({ success: false, error: 'Not found' });
+
+        removeDoi(document.getElementById('removeDoi'), 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(
+            document.querySelector('#doi-status .alert-danger')
+        ).not.toBeNull();
+        expect(document.querySelector('#doi-status button')).toBeNull();
+    });
+});
+
+describe('getDoiForm (DOI save)', () => {
+    const formHtml = `
+        <form action="/administratepaper/savedoi">
+            <input type="hidden" name="docid" value="7">
+            <input type="text" name="doi" value="10.1234/abc">
+            <button type="submit">Save</button>
+        </form>`;
+
+    /** Open the form (popover stubbed: the form is put in the DOM directly) and submit it. */
+    async function submitDoiForm() {
+        document.body.innerHTML =
+            '<button id="editDoi">Edit</button>' + formHtml;
+        global.getCommonForm = jest.fn(() => Promise.resolve(formHtml));
+        getDoiForm(document.getElementById('editDoi'), 5);
+        await flushPromises();
+
+        const form = document.querySelector('form');
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flushPromises();
+        return form;
+    }
+
+    beforeEach(() => {
+        document.head.innerHTML =
+            '<meta name="csrf-token" content="session-token">';
+    });
+
+    afterEach(() => {
+        document.head.innerHTML = '';
+        document.body.innerHTML = '';
+        delete global.getCommonForm;
+    });
+
+    test('sends the session request token', async () => {
+        global.fetch = jsonResponse({ success: false, doi: '', error: 'x' });
+
+        await submitDoiForm();
+
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(url).toBe('/administratepaper/savedoi');
+        expect(options.headers['X-CSRF-Token']).toBe('session-token');
+    });
+
+    test('still sends the request with an empty token when the meta is missing', async () => {
+        document.head.innerHTML = '';
+        global.fetch = jsonResponse({ success: false, doi: '', error: 'x' });
+
+        await submitDoiForm();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const [, options] = global.fetch.mock.calls[0];
+        expect(options.headers['X-CSRF-Token']).toBe('');
+    });
+
+    test('offers a reload button and keeps the submit disabled when the session has expired', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            doi: '',
+            error: 'Your session has expired.',
+            reload: true,
+        });
+
+        const form = await submitDoiForm();
+
+        const error = form.querySelector('.doi-form-error');
+        expect(error.getAttribute('role')).toBe('alert');
+        expect(error.textContent).toContain('Your session has expired.');
+        expect(error.querySelector('button[type="button"]')).not.toBeNull();
+        expect(form.querySelector('[type="submit"]').disabled).toBe(true);
+    });
+
+    test('re-enables the submit without a reload button for other errors', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            doi: '',
+            error: 'Motif de DOI incorrect',
+        });
+
+        const form = await submitDoiForm();
+
+        const error = form.querySelector('.doi-form-error');
+        expect(error.textContent).toBe('Motif de DOI incorrect');
+        expect(error.querySelector('button')).toBeNull();
+        expect(form.querySelector('[type="submit"]').disabled).toBe(false);
     });
 });

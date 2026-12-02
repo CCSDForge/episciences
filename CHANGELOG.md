@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - E-mail address change: the account owner now confirms the new address from a single-use link sent to it (valid 24 hours by default, `USER_TOKEN.EMAIL_CHANGE_TTL` in `pwd.json`; the mail gives the configured validity); the current address is notified of the request (with its date, IP address and a link to cancel it) and the former one once it is confirmed. A change made by a root on another account stays immediate and notifies both addresses. The notices give the journal technical support address, or the platform one. Five new mail templates, in French and English, sent in the language of the account: run `src/mysql/2026-11-28-insert-email-change-mail-templates.sql`. The profile page shows the address as text with an "Edit" button instead of a read-only field, and the change page has an empty field with its current address shown, errors linked to the field and a button saying what happens.
 - Paper management page: the ORCID and affiliations of the authors can be edited by the same users as the linked data of the paper (secretaries, editors of the paper and, until publication, its owner and co-authors); the affiliations panel is shown only to them.
 - Dependencies: `composer.json` declares the `zlib` PHP extension, which `stats:import-logs` needs to read compressed (`.gz`) Apache logs.
+- [#1577](https://github.com/CCSDForge/episciences/pull/1577): Paper management page: when the session has expired or the page stayed open too long, assigning, saving or cancelling a DOI explains it, offers to reload the page and no longer offers to retry.
 
 ### Deprecated
 
@@ -72,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `shardj/zf1-future` to 1.27.2 (security release). `Zend_Db_Select::order()` and `group()` no longer accept a string that looks like an SQL function call: pass a `Zend_Db_Expr` instead.
 - [#1544](https://github.com/CCSDForge/episciences/pull/1544): User profiles: access checks are tightened.
 - Development dependencies (JavaScript tooling): upgrade `cross-spawn` to 7.1, and force `glob` 14 and `minimatch` 11 through `resolutions` (security releases).
+- [#1577](https://github.com/CCSDForge/episciences/pull/1577): Paper management page: the DOI panel escapes the values it outputs.
 
 ## v1.0.59 - 2026-11-25
 

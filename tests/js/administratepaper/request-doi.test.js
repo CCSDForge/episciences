@@ -22,6 +22,10 @@ global.sanitizeHTML = jest.fn(html => `[sanitized:${html}]`);
 // Mock getLoader (referenced but not defined in this file).
 global.getLoader = jest.fn(() => '<span class="spinner"></span>');
 
+// Shared "Reload the page" button (loaded before request-doi.js in the page).
+global.createDoiReloadButton =
+    require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
+
 // ---------------------------------------------------------------------------
 // Load the module
 // ---------------------------------------------------------------------------
@@ -701,5 +705,108 @@ describe('XSS safety', () => {
         const doiLink = document.getElementById('doi-link');
         // The mock returns '[sanitized:<input>]'; #doi-link must not be empty.
         expect(doiLink.innerHTML.trim()).not.toBe('');
+    });
+});
+
+// ===========================================================================
+// Session request token and expired-session feedback
+// ===========================================================================
+describe('session request token', () => {
+    afterEach(() => {
+        document.head.innerHTML = '';
+    });
+
+    test('sends the token from <meta name="csrf-token">', async () => {
+        document.head.innerHTML =
+            '<meta name="csrf-token" content="session-token">';
+        buildFixture();
+        init();
+        mockFetchSuccess({ doi: 'x', doi_status: 'y', feedback: '' });
+        await clickAndWait();
+
+        const callArgs = global.fetch.mock.calls[0][1];
+        expect(callArgs.headers['X-CSRF-Token']).toBe('session-token');
+    });
+
+    test('still sends the request with an empty token when the meta is missing', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess({ doi: 'x', doi_status: 'y', feedback: '' });
+        await clickAndWait();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const callArgs = global.fetch.mock.calls[0][1];
+        expect(callArgs.headers['X-CSRF-Token']).toBe('');
+    });
+});
+
+describe('expired session feedback', () => {
+    const expiredPayload = {
+        doi: 'Error',
+        doi_status: 'Error',
+        feedback: '',
+        error_message: 'Your session has expired.',
+        reload: true,
+    };
+
+    test('adds a reload button to the alert when the server asks for a reload', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess(expiredPayload);
+        await clickAndWait();
+
+        const button = document.querySelector(
+            '#doi-status .alert-danger button'
+        );
+        expect(button).not.toBeNull();
+        expect(button.type).toBe('button');
+        expect(button.textContent).toBe('Recharger la page');
+    });
+
+    test('the reload button reloads the page', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess(expiredPayload);
+        await clickAndWait();
+
+        document.querySelector('#doi-status .alert-danger button').click();
+        expect(_internals.reload).toHaveBeenCalledTimes(1);
+    });
+
+    test('replaces the previous alert and disables the request button', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess(expiredPayload);
+        await clickAndWait();
+        // A disabled button ignores clicks: re-enable it to simulate a retry.
+        document.getElementById('requestNewDoi').disabled = false;
+        mockFetchSuccess(expiredPayload);
+        await clickAndWait();
+
+        expect(
+            document.querySelectorAll('#doi-status .alert-danger')
+        ).toHaveLength(1);
+        expect(document.getElementById('requestNewDoi').disabled).toBe(true);
+    });
+
+    test('keeps the request button enabled after another error', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess({ ...expiredPayload, reload: undefined });
+        await clickAndWait();
+
+        expect(document.getElementById('requestNewDoi').disabled).toBe(false);
+    });
+
+    test('does not add a reload button to other errors', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess({ ...expiredPayload, reload: undefined });
+        await clickAndWait();
+
+        expect(document.querySelector('.alert-danger')).not.toBeNull();
+        expect(
+            document.querySelector('#doi-status .alert-danger button')
+        ).toBeNull();
     });
 });
