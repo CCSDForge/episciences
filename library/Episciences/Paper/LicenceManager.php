@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Paper\Spdx\LicenseCode;
+use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
@@ -271,7 +272,10 @@ class Episciences_Paper_LicenceManager
             return 0;
         }
 
-        if (self::isPreviouslyUpdatedManually($docId)) {
+        // A license chosen by the journal is never replaced by the repository license
+        $code = LicenseCodeManager::getCode($docId);
+
+        if (self::isJournalChoice(self::getLicenceObjectByDocId($docId), is_string($code) ? $code : null)) {
             return 0;
         }
 
@@ -543,8 +547,4 @@ class Episciences_Paper_LicenceManager
         return ($licence->getUid() ?? 0) > 0;
     }
 
-    private static function isPreviouslyUpdatedManually($docId): bool
-    {
-        return self::getLicenceObjectByDocId($docId)?->getUid() > 0;
-    }
 }

@@ -2,6 +2,7 @@
 
 namespace unit\library\Episciences;
 
+use Episciences_Paper_Licence;
 use Episciences_Paper_LicenceManager;
 use Episciences_Repositories;
 use PHPUnit\Framework\TestCase;
@@ -130,6 +131,19 @@ final class Episciences_Paper_LicenceManagerTest extends TestCase {
         }
 
         self::assertTrue(Episciences_Paper_LicenceManager::hasLicenceApi((int)Episciences_Repositories::HAL_REPO_ID));
+    }
+
+    public function testIsJournalChoice(): void
+    {
+        $fromRepository = new Episciences_Paper_Licence(['licence' => 'https://creativecommons.org/licenses/by/4.0', 'docid' => 1, 'sourceId' => 1]);
+        $savedByTheJournal = new Episciences_Paper_Licence(['licence' => 'https://creativecommons.org/licenses/by/4.0', 'docid' => 1, 'sourceId' => 1, 'uid' => 42]);
+
+        self::assertFalse(Episciences_Paper_LicenceManager::isJournalChoice(null, null));
+        self::assertFalse(Episciences_Paper_LicenceManager::isJournalChoice(null, ''));
+        self::assertFalse(Episciences_Paper_LicenceManager::isJournalChoice($fromRepository, 'CC-BY-4.0'));
+        self::assertTrue(Episciences_Paper_LicenceManager::isJournalChoice($savedByTheJournal, 'CC-BY-NC-4.0'));
+        // SPDX code saved by the journal without any repository license
+        self::assertTrue(Episciences_Paper_LicenceManager::isJournalChoice(null, 'MIT'));
     }
 
     public function testGetApiResponseByRepoIdWithEmptyIdentifier()
