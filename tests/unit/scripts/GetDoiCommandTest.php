@@ -447,6 +447,84 @@ class GetDoiCommandTest extends TestCase
         $this->assertNotContains('Processing journal doi-all-test-env', $this->logMessages(Level::Info));
     }
 
+    public function testExecute_UnknownJournal_FailsWithoutProcessing(): void
+    {
+        $this->db();
+
+        $tester = $this->runCommand($this->makeCommand(), ['--rvcode' => 'doi-unknown-test-journal', '--check' => true]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertSame(["No journal found for identifier 'doi-unknown-test-journal'."], $this->logMessages(Level::Error));
+    }
+
+    public function testHasJournalConstants_ReadsTheRvcodeEnvironmentVariable(): void
+    {
+        $previous = getenv('RVCODE');
+
+        try {
+            putenv('RVCODE=doi-env-test');
+            $this->assertTrue($this->invokePrivate(new GetDoiCommand(), 'hasJournalConstants', []));
+            putenv('RVCODE');
+            $this->assertFalse($this->invokePrivate(new GetDoiCommand(), 'hasJournalConstants', []));
+        } finally {
+            putenv($previous === false ? 'RVCODE' : 'RVCODE=' . $previous);
+        }
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function manualActionProvider(): array
+    {
+        return [
+            '--assign-accepted'  => ['assign-accepted'],
+            '--assign-published' => ['assign-published'],
+            '--update'           => ['update'],
+            '--retry-failed'     => ['retry-failed'],
+        ];
+    }
+
+    #[DataProvider('manualActionProvider')]
+    public function testProcessJournal_JournalWithoutPendingDoi_RunsTheActionAndSucceeds(string $action): void
+    {
+        $this->db();
+        $this->trackCacheDirectory(self::UNKNOWN_CODE);
+
+        // No response queued: any Crossref request would make the test error.
+        $result = $this->invokePrivate(new GetDoiCommand(), 'processJournal', [
+            $this->makeReview(), $this->makeContext(), $action, null,
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertSame([], $this->logMessages(Level::Error));
+        $this->assertFileExists(CACHE_PATH_METADATA . self::UNKNOWN_CODE . '/doi_manage_' . $action . '.lock');
+    }
+
+    public function testProcessJournal_LockFileCannotBeOpened_FailsWithoutProcessing(): void
+    {
+        $directory = $this->trackCacheDirectory('doi-lock-unreadable-test');
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        $lockFile = $directory . 'doi_manage_request.lock';
+        touch($lockFile);
+        chmod($lockFile, 0000);
+        if (is_readable($lockFile)) {
+            unlink($lockFile);
+            self::markTestSkipped('File permissions are not enforced for this user.');
+        }
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'processJournal', [
+            $this->makeReview(self::UNKNOWN_RVID, 'doi-lock-unreadable-test'), $this->makeContext(), 'request', null,
+        ]);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertSame(
+            ['doi-lock-unreadable-test: cannot open the lock file ' . $lockFile . '.'],
+            $this->logMessages(Level::Error)
+        );
+    }
+
     public function testProcessJournal_JournalLockedByAnotherRun_SkipsItAndFails(): void
     {
         $directory = $this->trackCacheDirectory('doi-lock-test');
@@ -604,11 +682,62 @@ class GetDoiCommandTest extends TestCase
     // Confirmation above MAX_WITHOUT_CONFIRM, --force
     // -------------------------------------------------------------------------
 
-    private function insertAssignedPapers(Zend_Db_Adapter_Abstract $db, int $count): void
+    private function insertAssignedPapers(Zend_Db_Adapter_Abstract $db, int $count, string $doiStatus = Episciences_Paper_DoiQueue::STATUS_ASSIGNED): void
     {
         for ($i = 1; $i <= $count; $i++) {
-            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_ASSIGNED, self::PAPER_ID - $i);
+            $this->insertPublishedPaper($db, $doiStatus, self::PAPER_ID - $i);
         }
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function largeSubmissionActionProvider(): array
+    {
+        return [
+            '--update'       => ['updateDois', Episciences_Paper_DoiQueue::STATUS_PUBLIC],
+            '--retry-failed' => ['retryFailedDois', Episciences_Paper_DoiQueue::STATUS_FAILED],
+        ];
+    }
+
+    #[DataProvider('largeSubmissionActionProvider')]
+    public function testAboveLimitWithoutForce_SendsNothing(string $method, string $doiStatus): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertAssignedPapers($db, 21, $doiStatus);
+
+            $result = $this->invokePrivate(new GetDoiCommand(), $method, [
+                $this->makeContext(null, $this->makeSendingDoiUpdater([])),
+                $this->makeDoiJournal(),
+                null,
+            ]);
+
+            $this->assertSame(Command::FAILURE, $result);
+            $this->assertSame([], $this->sentRequests);
+            $this->assertStringContainsString('21 DOIs pending, above the limit of 20.', $this->logMessages(Level::Warning)[0] ?? '');
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function testIsLargeSubmissionAllowed_ConfirmedInteractively(): void
+    {
+        $input = new ArrayInput([]);
+        $input->setInteractive(true);
+        $stream = fopen('php://memory', 'r+');
+        $this->assertNotFalse($stream);
+        fwrite($stream, "yes\n");
+        rewind($stream);
+        $input->setStream($stream);
+        $io = new SymfonyStyle($input, new BufferedOutput());
+
+        $allowed = $this->invokePrivate(new GetDoiCommand(), 'isLargeSubmissionAllowed', [
+            $this->makeContext($io), self::UNKNOWN_CODE, 21, 'request',
+        ]);
+
+        $this->assertTrue($allowed);
+        $this->assertSame([], $this->logMessages(Level::Warning));
     }
 
     public function testRequestDois_AboveLimitWithoutForce_SendsNothingAndTellsHowToUnblock(): void
