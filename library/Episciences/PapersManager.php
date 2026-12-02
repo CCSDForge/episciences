@@ -3487,6 +3487,11 @@ class Episciences_PapersManager
 
     private static function processLicence(array $context, int $affectedRows): int
     {
+        // The license of the other repositories comes from the enrichment (enrichmentProcess step)
+        if (!Episciences_Paper_LicenceManager::hasLicenceApi($context['repoId'])) {
+            return $affectedRows;
+        }
+
         return self::updateRecordDataProcessLicence(
             $context['repoId'], $context['identifier'], $context['version'], $context['docId'], $affectedRows
         );
