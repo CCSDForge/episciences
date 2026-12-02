@@ -88,8 +88,10 @@ if (!$id) {
             <!-- Attached file (if present) - on same line as buttons -->
             <?php if (!empty($comment['FILE'])) : ?>
                 <div class="timeline-comment-attachment-inline">
+                    <?php // FILE_URL: link given by the page when /docfiles does not apply (e.g. reviewer invitation)
+                    $fileUrl = $comment['FILE_URL'] ?? PREFIX_URL . 'docfiles/comments/' . $comment['DOCID'] . '/' . rawurlencode($comment['FILE']); ?>
                     <i class="glyphicon glyphicon-paperclip" aria-hidden="true"></i> <a
-                            href="<?= PREFIX_URL ?>docfiles/comments/<?= $comment['DOCID'] . '/' . rawurlencode($comment['FILE']) ?>"
+                            href="<?= $this->escape($fileUrl) ?>"
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label="<?= $this->translate('Télécharger le fichier'); ?> <?= $this->escape($comment['FILE']) ?>">
