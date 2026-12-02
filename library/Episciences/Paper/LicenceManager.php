@@ -547,4 +547,40 @@ class Episciences_Paper_LicenceManager
         return ($licence->getUid() ?? 0) > 0;
     }
 
+    /**
+     * Runs the writes of a raw license and of its SPDX code in one transaction: both are kept, or none.
+     * Within a transaction already started, the writes belong to it.
+     *
+     * @template T
+     * @param callable(): T $writes
+     * @return T
+     * @throws Throwable the error of the writes, after the rollback
+     */
+    public static function writeTogether(callable $writes): mixed
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        if (!$db) {
+            throw new RuntimeException('The database adapter has not been initialized correctly.');
+        }
+
+        $connection = $db->getConnection();
+
+        if ($connection instanceof PDO && $connection->inTransaction()) {
+            return $writes();
+        }
+
+        $db->beginTransaction();
+
+        try {
+            $result = $writes();
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        return $result;
+    }
+
 }

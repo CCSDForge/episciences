@@ -48,32 +48,48 @@ final class EnrichmentLicense
             return 0;
         }
 
-        // Replaces a license from the repository, or copied from the previous version
-        $stored = Episciences_Paper_LicenceManager::insertOrFail([['licence' => $licence, 'docid' => $docId, 'sourceId' => $repoId]]);
-
         $code = $this->resolver()->resolve($licence);
 
-        if ($code !== LicenseSpdxResolver::NO_ASSERTION) {
-            (new LicenseCode(['code' => $code, 'docid' => $docId]))->save();
-        } else {
-            // A code left from a previous license would replace the new one (see Episciences_Paper::getLicence())
-            LicenseCodeManager::delete($docId);
-        }
+        // Raw license and SPDX code together: a code alone would be taken for a journal choice (isJournalChoice())
+        return Episciences_Paper_LicenceManager::writeTogether(static function () use ($licence, $docId, $repoId, $code): int {
+            // Replaces a license from the repository, or copied from the previous version
+            $stored = Episciences_Paper_LicenceManager::insertOrFail([['licence' => $licence, 'docid' => $docId, 'sourceId' => $repoId]]);
 
-        return $stored;
+            if ($code !== LicenseSpdxResolver::NO_ASSERTION) {
+                (new LicenseCode(['code' => $code, 'docid' => $docId]))->save();
+            } else {
+                // A code left from a previous license would replace the new one (see Episciences_Paper::getLicence())
+                LicenseCodeManager::delete($docId);
+            }
+
+            return $stored;
+        });
     }
 
     /**
      * License to store: an HTTP(S) URL cleaned like a license fetched from a repository
-     * (Episciences_Paper_LicenceManager::cleanLicence()), an SPDX identifier as its SPDX URL; null otherwise
+     * (Episciences_Paper_LicenceManager::cleanLicence()), an SPDX identifier as its SPDX URL; null otherwise.
+     * Several values (e.g. several dc:rights, some of them a rights statement): the first accepted one
      */
     public function normalize(mixed $value): ?string
     {
-        if (is_array($value)) {
-            // e.g. several dc:rights: the first one
-            $value = reset($value);
+        if (!is_array($value)) {
+            return $this->normalizeOne($value);
         }
 
+        foreach ($value as $one) {
+            $licence = $this->normalizeOne($one);
+
+            if ($licence !== null) {
+                return $licence;
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeOne(mixed $value): ?string
+    {
         if (!is_string($value)) {
             return null;
         }

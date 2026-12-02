@@ -92,13 +92,16 @@ final class NewVersionLicense
         $fetched = Episciences_Paper_LicenceManager::getLicenceObjectByDocId($docId);
         $plan = self::plan($previous, $previousCode, $fetched?->getLicence());
 
-        if ($plan['licence'] && $previous !== null) {
-            Episciences_Paper_LicenceManager::insertOrFail([self::copyOf($previous, $docId)]);
-        }
+        // Raw license and SPDX code copied together, like they were stored for the previous version
+        Episciences_Paper_LicenceManager::writeTogether(static function () use ($plan, $previous, $previousCode, $docId): void {
+            if ($plan['licence'] && $previous !== null) {
+                Episciences_Paper_LicenceManager::insertOrFail([self::copyOf($previous, $docId)]);
+            }
 
-        if ($plan['code'] && $previousCode !== null) {
-            (new LicenseCode(['code' => $previousCode, 'docid' => $docId]))->save();
-        }
+            if ($plan['code'] && $previousCode !== null) {
+                (new LicenseCode(['code' => $previousCode, 'docid' => $docId]))->save();
+            }
+        });
     }
 
     /**

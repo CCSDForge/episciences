@@ -60,6 +60,18 @@ class EnrichmentLicenseTest extends TestCase
     /**
      * @covers ::normalize
      */
+    public function testFirstAcceptedOfSeveralValues(): void
+    {
+        self::assertSame(
+            'https://creativecommons.org/licenses/by/4.0',
+            $this->enrichmentLicense->normalize(['info:eu-repo/semantics/openAccess', ['nested'], self::CC_BY])
+        );
+        self::assertNull($this->enrichmentLicense->normalize(['info:eu-repo/semantics/openAccess', 'All rights reserved']));
+    }
+
+    /**
+     * @covers ::normalize
+     */
     public function testRefusedValues(): void
     {
         self::assertNull($this->enrichmentLicense->normalize(null));
