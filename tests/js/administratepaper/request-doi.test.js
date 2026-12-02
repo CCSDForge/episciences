@@ -701,3 +701,81 @@ describe('XSS safety', () => {
         expect(doiLink.innerHTML.trim()).not.toBe('');
     });
 });
+
+// ===========================================================================
+// Session request token and expired-session feedback
+// ===========================================================================
+describe('session request token', () => {
+    afterEach(() => {
+        document.head.innerHTML = '';
+    });
+
+    test('sends the token from <meta name="csrf-token">', async () => {
+        document.head.innerHTML =
+            '<meta name="csrf-token" content="session-token">';
+        buildFixture();
+        init();
+        mockFetchSuccess({ doi: 'x', doi_status: 'y', feedback: '' });
+        await clickAndWait();
+
+        const callArgs = global.fetch.mock.calls[0][1];
+        expect(callArgs.headers['X-CSRF-Token']).toBe('session-token');
+    });
+
+    test('still sends the request with an empty token when the meta is missing', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess({ doi: 'x', doi_status: 'y', feedback: '' });
+        await clickAndWait();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const callArgs = global.fetch.mock.calls[0][1];
+        expect(callArgs.headers['X-CSRF-Token']).toBe('');
+    });
+});
+
+describe('expired session feedback', () => {
+    const expiredPayload = {
+        doi: 'Error',
+        doi_status: 'Error',
+        feedback: '',
+        error_message: 'Your session has expired.',
+        reload: true,
+    };
+
+    test('adds a reload button to the alert when the server asks for a reload', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess(expiredPayload);
+        await clickAndWait();
+
+        const button = document.querySelector(
+            '#doi-status .alert-danger button'
+        );
+        expect(button).not.toBeNull();
+        expect(button.type).toBe('button');
+        expect(button.textContent).toBe('Recharger la page');
+    });
+
+    test('the reload button reloads the page', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess(expiredPayload);
+        await clickAndWait();
+
+        document.querySelector('#doi-status .alert-danger button').click();
+        expect(_internals.reload).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not add a reload button to other errors', async () => {
+        buildFixture();
+        init();
+        mockFetchSuccess({ ...expiredPayload, reload: undefined });
+        await clickAndWait();
+
+        expect(document.querySelector('.alert-danger')).not.toBeNull();
+        expect(
+            document.querySelector('#doi-status .alert-danger button')
+        ).toBeNull();
+    });
+});

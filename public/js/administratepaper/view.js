@@ -753,6 +753,8 @@ function getDoiForm(button, docId, url = '/administratepaper/doiform') {
                         headers: {
                             'Content-Type': 'application/x-www-form-urlencoded',
                             'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-Token':
+                                document.querySelector('meta[name="csrf-token"]')?.content || '',
                         },
                         body,
                     });
@@ -766,8 +768,14 @@ function getDoiForm(button, docId, url = '/administratepaper/doiform') {
                     if (!data.success) {
                         const errEl = document.createElement('p');
                         errEl.className = 'doi-form-error text-danger';
+                        errEl.setAttribute('role', 'alert');
                         errEl.textContent = data.error || 'An error occurred.';
                         form.prepend(errEl);
+                        if (data.reload === true) {
+                            // Retrying cannot succeed before the page is reloaded.
+                            errEl.appendChild(createDoiReloadButton());
+                            return;
+                        }
                         if (submitBtn) {
                             submitBtn.disabled = false;
                         }
@@ -1041,6 +1049,27 @@ function getVersionEditingForm(button, docId) {
  * @param {string|number} docId
  * @param {string} doi
  */
+/**
+ * Button offered when a DOI request cannot succeed without a page reload
+ * (expired session, page left open too long).
+ *
+ * @returns {HTMLButtonElement}
+ */
+function createDoiReloadButton() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-default btn-sm';
+    button.style.marginLeft = '5px';
+    button.textContent =
+        typeof translate === 'function'
+            ? translate('Recharger la page')
+            : 'Reload the page';
+    button.addEventListener('click', function () {
+        window.location.reload();
+    });
+    return button;
+}
+
 function removeDoi(button, paperId, docId, doi) {
     const loader = document.getElementById('doi-status-loader');
     if (loader) {
@@ -1053,6 +1082,8 @@ function removeDoi(button, paperId, docId, doi) {
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-Token':
+                document.querySelector('meta[name="csrf-token"]')?.content || '',
         },
         body: new URLSearchParams({
             paperId: String(paperId),
@@ -1162,6 +1193,9 @@ function removeDoi(button, paperId, docId, doi) {
                 errEl.className = 'alert alert-danger alert-dismissible';
                 errEl.setAttribute('role', 'alert');
                 errEl.textContent = data.error || 'An error occurred.';
+                if (data.reload === true) {
+                    errEl.appendChild(createDoiReloadButton());
+                }
                 doiStatus.prepend(errEl);
             }
         })
@@ -1420,6 +1454,9 @@ if (typeof module !== 'undefined' && module.exports) {
         DOI_PATTERN,
         removeCoAuthor,
         profileMenuItem,
+        getDoiForm,
+        removeDoi,
+        createDoiReloadButton,
     };
 }
 

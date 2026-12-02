@@ -71,6 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1544](https://github.com/CCSDForge/episciences/pull/1544): User profiles: access checks are tightened.
 - Development dependencies (JavaScript tooling): upgrade `cross-spawn` to 7.1, and force `glob` 14 and `minimatch` 11 through `resolutions` (security releases).
 
+### Changed
+
+- Paper management page: when the session has expired or the page stayed open too long, assigning, saving or cancelling a DOI explains it and offers to reload the page.
+
 ## v1.0.59 - 2026-11-25
 
 ### Added

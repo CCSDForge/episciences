@@ -17,10 +17,13 @@
     let activeRequest = null;
 
     /**
-     * Exposed via _internals so tests can inspect internal state.
-     * (reload was removed: handleSuccess now updates the DOM directly.)
+     * Exposed via _internals so tests can replace the page reload.
      */
-    const _internals = {};
+    const _internals = {
+        reload: function () {
+            window.location.reload();
+        },
+    };
 
     /**
      * Parse the server response text as a JSON object.
@@ -163,19 +166,45 @@
     }
 
     /**
+     * Create the button offered when the request cannot succeed without a page
+     * reload (expired session, page left open too long).
+     *
+     * @returns {HTMLButtonElement}
+     */
+    function createReloadButton() {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-default btn-sm';
+        button.style.marginLeft = '5px';
+        button.textContent =
+            typeof translate === 'function'
+                ? translate('Recharger la page')
+                : 'Reload the page';
+        button.addEventListener('click', function () {
+            _internals.reload();
+        });
+        return button;
+    }
+
+    /**
      * Display an error alert and hide the loader.
      *
      * @param {string} errorMessage - Error text (may contain server-provided HTML)
      * @param {HTMLElement|null} loader
+     * @param {boolean} [needsReload] - add a "Reload the page" button to the alert
      */
-    function handleError(errorMessage, loader) {
+    function handleError(errorMessage, loader, needsReload = false) {
         if (loader) {
             loader.hidden = true;
         }
 
         const doiStatus = document.getElementById('doi-status');
         if (doiStatus) {
-            doiStatus.prepend(createAlert('danger', errorMessage));
+            const alert = createAlert('danger', errorMessage);
+            if (needsReload) {
+                alert.appendChild(createReloadButton());
+            }
+            doiStatus.prepend(alert);
         }
     }
 
@@ -195,6 +224,9 @@
                 // Required so the PHP controller can verify this is an XHR request
                 // via Zend_Controller_Request_Http::isXmlHttpRequest().
                 'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token':
+                    document.querySelector('meta[name="csrf-token"]')
+                        ?.content || '',
             },
             body: new URLSearchParams({ docid }),
             signal,
@@ -252,7 +284,11 @@
         }
 
         if (data.doi === 'Error' || data.doi_status === 'Error') {
-            handleError(data.error_message || 'An error occurred.', loader);
+            handleError(
+                data.error_message || 'An error occurred.',
+                loader,
+                data.reload === true
+            );
         } else {
             handleSuccess(data, loader);
         }

@@ -239,6 +239,18 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        // 200 + JSON error (not 403) so request-doi.js displays the message and a reload button.
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            echo json_encode([
+                'doi' => 'Error',
+                'doi_status' => 'Error',
+                'feedback' => '',
+                'error_message' => $this->getExpiredDoiRequestMessage(),
+                'reload' => true,
+            ]);
+            return;
+        }
+
         if (!Episciences_Auth::isLogged() || !Episciences_Auth::isAllowedToManageDoi()) {
             trigger_error(
                 sprintf('Unauthorized access to requestNewDoi by uid=%s', Episciences_Auth::getUid()),
@@ -3261,6 +3273,12 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        // 200 + JSON error (not 403) so view.js displays the message and a reload button.
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            echo json_encode(['success' => false, 'doi' => '', 'error' => $this->getExpiredDoiRequestMessage(), 'reload' => true]);
+            return;
+        }
+
         if (!Episciences_Auth::isLogged() || !Episciences_Auth::isAllowedToManageDoi()) {
             echo json_encode(['success' => false, 'doi' => '', 'error' => 'Unauthorized access']);
             trigger_error(sprintf('Unauthorized access to savedoi by uid=%s', Episciences_Auth::getUid()), E_USER_WARNING);
@@ -5347,6 +5365,12 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        // 200 + JSON error (not 403) so view.js displays the message and a reload button.
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            echo json_encode(['success' => false, 'error' => $this->getExpiredDoiRequestMessage(), 'reload' => true]);
+            return;
+        }
+
         if (!Episciences_Auth::isLogged() || !Episciences_Auth::isAllowedToManageDoi()) {
             echo json_encode(['success' => false, 'error' => 'Unauthorized access']);
             trigger_error(sprintf('Unauthorized access to ajaxrequestremovedoi by uid=%s', Episciences_Auth::getUid()), E_USER_WARNING);
@@ -5394,6 +5418,17 @@ class AdministratepaperController extends PaperDefaultController
         );
 
         echo json_encode(['success' => true, 'error' => '']);
+    }
+
+    /**
+     * Message shown when a DOI request is refused because the session expired
+     * or the page stayed open too long: the user only has to reload the page.
+     */
+    private function getExpiredDoiRequestMessage(): string
+    {
+        return $this->view->translate(
+            "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le DOI n'a pas été modifié. Merci de recharger la page puis de recommencer."
+        );
     }
 
     public function addcoauthorAction()
