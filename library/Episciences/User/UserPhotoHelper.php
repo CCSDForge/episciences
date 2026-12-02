@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\User;
 
+use Ccsd_User_Models_User;
 use Episciences\AppRegistry;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
@@ -42,6 +43,19 @@ final class UserPhotoHelper
         $sliced = wordwrap($padded, $sliceLength, '/', true);
 
         return $rootDir . $sliced;
+    }
+
+    /**
+     * Build the URL for a user's SVG initials avatar.
+     */
+    public static function initialsPhotoUrl(string $screenName, ?string $version = null): string
+    {
+        $url = '/user/photo/name/' . urlencode($screenName) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
+        if ($version !== null && $version !== '') {
+            $url .= '?v=' . rawurlencode($version);
+        }
+
+        return $url;
     }
 
     /**

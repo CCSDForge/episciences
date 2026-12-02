@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace unit\library\Ccsd\Form\Decorator;
 
 use Ccsd_Form_Decorator_Picture;
-use Ccsd_User_Models_User;
 use Episciences_Auth;
 use Episciences_User;
 use PHPUnit\Framework\TestCase;
@@ -14,7 +13,7 @@ use Zend_Form_Element_File;
 use Zend_View;
 
 /**
- * Unit tests for Ccsd_Form_Decorator_Picture and Ccsd_User_Models_User::getInitialsPhotoUrl().
+ * Unit tests for Ccsd_Form_Decorator_Picture.
  */
 final class PictureTest extends TestCase
 {
@@ -27,18 +26,6 @@ final class PictureTest extends TestCase
     protected function tearDown(): void
     {
         Episciences_Auth::getInstance()->clearIdentity();
-    }
-
-    public function testGetInitialsPhotoUrlEncodesScreenNameAndOptionalVersion(): void
-    {
-        self::assertSame(
-            '/user/photo/name/Jean+Dupont/size/initials',
-            Ccsd_User_Models_User::getInitialsPhotoUrl('Jean Dupont')
-        );
-        self::assertSame(
-            '/user/photo/name/Jean+Dupont/size/initials?v=42',
-            Ccsd_User_Models_User::getInitialsPhotoUrl('Jean Dupont', '42')
-        );
     }
 
     private function makeDecorator(int $uid): Ccsd_Form_Decorator_Picture

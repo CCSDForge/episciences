@@ -53,7 +53,7 @@ class Ccsd_Form_Decorator_Picture extends Zend_Form_Decorator_Abstract
                 return $content;
             }
 
-            $initialsUrl = Ccsd_User_Models_User::getInitialsPhotoUrl($screenName, (string)Episciences_Auth::getPhotoVersion());
+            $initialsUrl = \Episciences\User\UserPhotoHelper::initialsPhotoUrl($screenName, (string)Episciences_Auth::getPhotoVersion());
             $image = "<div class='col-md-3' style='padding-left: 0px;'>"
                 . '<img src="' . htmlspecialchars($initialsUrl, ENT_QUOTES, 'UTF-8') . '" class="user-photo-normal img-responsive" alt=""/>'
                 . '</div>';

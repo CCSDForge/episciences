@@ -18,7 +18,7 @@ $uid = (int)($user['uid'] ?? 0);
 if ($uid > 0 && Ccsd_User_Models_User::hasPhoto($uid)) {
     $photoUrl = $this->profileLink()->photoUrl($user['uuid'] ?? null, Ccsd_User_Models_User::IMG_NAME_LARGE);
 } else {
-    $photoUrl = Ccsd_User_Models_User::getInitialsPhotoUrl((string)($user['SCREEN_NAME'] ?? ''));
+    $photoUrl = \Episciences\User\UserPhotoHelper::initialsPhotoUrl((string)($user['SCREEN_NAME'] ?? ''));
 }
 ?>
 <div class="profile-card">

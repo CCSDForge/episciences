@@ -71,4 +71,20 @@ final class UserPhotoHelperTest extends TestCase
             @rmdir($tmpDir);
         }
     }
+
+    public function testInitialsPhotoUrlEncodesScreenNameAndOptionalVersion(): void
+    {
+        $this->assertSame(
+            '/user/photo/name/Jean+Dupont/size/initials',
+            UserPhotoHelper::initialsPhotoUrl('Jean Dupont')
+        );
+        $this->assertSame(
+            '/user/photo/name/Jean+Dupont/size/initials?v=42',
+            UserPhotoHelper::initialsPhotoUrl('Jean Dupont', '42')
+        );
+        $this->assertSame(
+            '/user/photo/name/Jean+Dupont/size/initials',
+            UserPhotoHelper::initialsPhotoUrl('Jean Dupont', '')
+        );
+    }
 }

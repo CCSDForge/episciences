@@ -5,7 +5,7 @@ $isImpersonating = Episciences_Auth::isImpersonating();
 $roles = Episciences_Auth::getRoles();
 $photoVersion = Episciences_Auth::getPhotoVersion();
 $hasPhoto = Ccsd_User_Models_User::hasPhoto(Episciences_Auth::getUid());
-$initialsPhotoUrl = Ccsd_User_Models_User::getInitialsPhotoUrl($rawScreenName, (string)$photoVersion);
+$initialsPhotoUrl = \Episciences\User\UserPhotoHelper::initialsPhotoUrl($rawScreenName, (string)$photoVersion);
 $thumbPhotoUrl = $hasPhoto ? '/user/photo/size/thumb?v=' . $photoVersion : $initialsPhotoUrl;
 $normalPhotoUrl = $hasPhoto ? '/user/photo/size/normal?v=' . $photoVersion : $initialsPhotoUrl;
 ?>
