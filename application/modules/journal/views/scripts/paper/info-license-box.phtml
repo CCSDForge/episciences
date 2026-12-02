@@ -13,7 +13,9 @@ $isLicenceMissing = $status === Episciences_Paper::LICENSE_CHECK_MISSING;
 
 if ($isLicenceMissing) {
     $title = 'Licence manquante';
-    $message = 'Merci de préciser la licence pour cette publication avant sa mise en ligne.';
+    $message = $paper->isPublished()
+        ? 'Cette publication est en ligne sans licence : merci de préciser sa licence.'
+        : 'Merci de préciser la licence pour cette publication avant sa mise en ligne.';
 } elseif ($status === Episciences_Paper::LICENSE_CHECK_MISMATCH) {
     $title = 'Licence non conforme';
     $message = 'La licence de cette publication ne fait pas partie des licences acceptées par la revue.';
