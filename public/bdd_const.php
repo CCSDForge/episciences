@@ -57,6 +57,9 @@ defined('EPISCIENCES_READ_ONLY_MODE') || define('EPISCIENCES_READ_ONLY_MODE', fa
 defined('EPISCIENCES_READ_ONLY_MODE_START') || define('EPISCIENCES_READ_ONLY_MODE_START', '');
 defined('EPISCIENCES_READ_ONLY_MODE_END') || define('EPISCIENCES_READ_ONLY_MODE_END', '');
 
+// Former DOI prefixes by journal code, accepted for Crossref metadata updates only (see Episciences\Crossref\DoiDepositGuard)
+defined('DOI_LEGACY_PREFIXES') || define('DOI_LEGACY_PREFIXES', []);
+
 // arXiv submission: read the metadata from DataCite when the arXiv OAI-PMH server is unavailable, enabled unless set to false in pwd.json
 defined('EPISCIENCES_ARXIV_DATACITE_FALLBACK') || define('EPISCIENCES_ARXIV_DATACITE_FALLBACK', true);
 
