@@ -73,14 +73,11 @@ trait UrlBuilder
 
         if (isset($journalOptions['rvCode'])) {
 
-            if (
-                isset($journalOptions[Episciences_Review::IS_NEW_FRONT_SWITCHED], $_ENV['MANAGER_APPLICATION_URL']) &&
-                $journalOptions[Episciences_Review::IS_NEW_FRONT_SWITCHED]
-            ) {
-                $uri = rtrim($_ENV['MANAGER_APPLICATION_URL'], DIRECTORY_SEPARATOR);
-                $uri .= DIRECTORY_SEPARATOR;
-                $uri .= $journalOptions['rvCode'];
-                return $uri;
+            // An empty manager address would give links without a host: keep the sub-domain then
+            $managerUrl = trim((string)($_ENV['MANAGER_APPLICATION_URL'] ?? ''));
+
+            if ($managerUrl !== '' && !empty($journalOptions[Episciences_Review::IS_NEW_FRONT_SWITCHED])) {
+                return rtrim($managerUrl, '/') . '/' . $journalOptions['rvCode'];
             }
 
             $uri = SERVER_PROTOCOL . '://';

@@ -4,6 +4,7 @@ namespace unit\library\Episciences\Mail;
 
 use Episciences_Mail;
 use Episciences_Mail_Tags;
+use Episciences_Review;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use Zend_Db_Table_Abstract;
@@ -700,24 +701,54 @@ final class Episciences_MailTest extends TestCase
     }
 
     // =========================================================================
-    // setDocid: generated URLs use the mail's own journal code
-    // (RVCODE is null in CLI commands processing several journals)
+    // setDocid: generated URLs use the address of the mail's own journal
+    // (RVCODE is null in CLI commands processing several journals): the manager
+    // address for a journal migrated to it, its sub-domain otherwise
     // =========================================================================
 
-    private function setReviewCode(?string $code): void
+    /**
+     * @return iterable<string, array{string, ?string, ?string}>
+     */
+    public static function journalAddresses(): iterable
     {
-        $rp = new \ReflectionProperty(Episciences_Mail::class, '_reviewCode');
-        $rp->setAccessible(true);
-        $rp->setValue($this->mail, $code);
+        // [is_new_front_switched, MANAGER_APPLICATION_URL (null: not set), expected base URL (null: sub-domain)]
+        yield 'not migrated' => ['no', 'https://manager.example.org/', null];
+        yield 'migrated' => ['yes', 'https://manager.example.org/', 'https://manager.example.org/dev'];
+        yield 'migrated, manager address not set' => ['yes', null, null];
+        yield 'migrated, manager address empty' => ['yes', '', null];
     }
 
-    public function testSetDocidBuildsUrlsWithMailReviewCode(): void
+    /**
+     * @dataProvider journalAddresses
+     */
+    public function testSetDocidBuildsUrlsWithTheJournalAddress(string $switched, ?string $managerUrl, ?string $expectedBaseUrl): void
     {
-        $this->setReviewCode('myjournal');
-        $this->mail->setDocid(42, 7);
+        $review = new Episciences_Review();
+        $review->setCode('dev');
+        $review->setIsNewFrontSwitched($switched);
+
+        $hadManagerUrl = array_key_exists('MANAGER_APPLICATION_URL', $_ENV);
+        $previous = $_ENV['MANAGER_APPLICATION_URL'] ?? null;
+
+        if ($managerUrl === null) {
+            unset($_ENV['MANAGER_APPLICATION_URL']);
+        } else {
+            $_ENV['MANAGER_APPLICATION_URL'] = $managerUrl;
+        }
+
+        try {
+            (new ReflectionMethod(Episciences_Mail::class, 'applyReview'))->invoke($this->mail, $review);
+            $this->mail->setDocid(42, 7);
+        } finally {
+            if ($hadManagerUrl) {
+                $_ENV['MANAGER_APPLICATION_URL'] = $previous;
+            } else {
+                unset($_ENV['MANAGER_APPLICATION_URL']);
+            }
+        }
 
         $tags = $this->mail->getTags();
-        $baseUrl = SERVER_PROTOCOL . '://myjournal.' . DOMAIN;
+        $baseUrl = $expectedBaseUrl ?? SERVER_PROTOCOL . '://dev.' . DOMAIN;
 
         self::assertSame($baseUrl . '/42', $tags[Episciences_Mail_Tags::TAG_PAPER_VIEW_URL]);
         self::assertSame($baseUrl . '/administratepaper/view/id/42', $tags[Episciences_Mail_Tags::TAG_PAPER_ADMINISTRATION_URL]);

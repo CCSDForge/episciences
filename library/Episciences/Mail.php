@@ -65,8 +65,8 @@ class Episciences_Mail extends Zend_Mail
     private $_rawBody;
     protected bool $_isAutomatic = false;
     private ?int $uid = null;
-    // Code of the journal this mail is sent for (RVCODE may be undefined or null in CLI)
-    private ?string $_reviewCode = null;
+    // Address of the journal this mail is sent for, used in the paper links (RVCODE may be undefined or null in CLI)
+    private ?string $_journalUrl = null;
     private static array $_cache = [];
 
     /**
@@ -87,7 +87,7 @@ class Episciences_Mail extends Zend_Mail
         $review = Episciences_ReviewsManager::find($rvCode);
         if ($review instanceof Episciences_Review) {
             $review->loadSettings();
-            $this->_reviewCode = $review->getCode();
+            $this->applyReview($review);
         }
 
         if (defined('RVCODE')) {
@@ -708,7 +708,7 @@ class Episciences_Mail extends Zend_Mail
      * @param int|null $paperId Permanent article id, when the caller already has it (avoids a DB lookup).
      * @return $this
      */
-    public function setDocid($docid, int $paperId = null): self
+    public function setDocid($docid, ?int $paperId = null): self
     {
         $this->_docid = (int)$docid;
 
@@ -724,16 +724,29 @@ class Episciences_Mail extends Zend_Mail
             $this->removeTag(Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID);
         }
 
-        $reviewCode = $this->_reviewCode ?? (defined('RVCODE') ? RVCODE : null);
+        $baseurl = $this->_journalUrl;
 
-        if (!empty($reviewCode)) {
-            $baseurl = SERVER_PROTOCOL . '://' . $reviewCode . '.' . DOMAIN;
+        if ($baseurl === null && defined('RVCODE') && !empty(RVCODE)) {
+            // Journal not found by the constructor: its migration status is unknown, keep its sub-domain
+            $baseurl = self::processUri(['rvCode' => RVCODE]);
+        }
+
+        if ($baseurl !== null) {
             $this->addTag(Episciences_Mail_Tags::TAG_PAPER_ADMINISTRATION_URL, $baseurl . '/administratepaper/view/id/' . $this->_docid);
             $this->addTag(Episciences_Mail_Tags::TAG_PAPER_VIEW_URL, $baseurl . '/' . $this->_docid);
             $this->addTag(Episciences_Mail_Tags::TAG_PAPER_RATING_URL, $baseurl . '/paper/rating/id/' . $this->_docid);
         }
 
         return $this;
+    }
+
+    /**
+     * Journal this mail is sent for: the paper links use the manager address of a journal
+     * migrated to it, its sub-domain otherwise.
+     */
+    private function applyReview(Episciences_Review $review): void
+    {
+        $this->_journalUrl = $review->getBackEndUrl();
     }
 
     private function getPaperId(): ?int
