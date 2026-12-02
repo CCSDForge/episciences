@@ -10,6 +10,8 @@ use InvalidArgumentException;
  *
  * Lifecycle: not-assigned (no row) -> assigned (volume form) -> requested (doi:manage --request
  * --volumes) -> public (doi:manage --check --volumes).
+ * The DOI can no longer be changed once saved (assigned), only a deposit rejected by Crossref (failed)
+ * unlocks it: the cron no longer sends it, and saving the volume form queues it again (assigned).
  */
 final class DoiQueue
 {
@@ -18,26 +20,33 @@ final class DoiQueue
     public const STATUS_ASSIGNED = 'assigned';
     public const STATUS_REQUESTED = 'requested';
     public const STATUS_PUBLIC = 'public';
+    /** Rejected by Crossref, or set aside before the deposit was automated: waits for the managers */
+    public const STATUS_FAILED = 'failed';
 
     /** Statuses stored in doi_queue_volumes.doi_status */
-    public const STORED_STATUSES = [self::STATUS_ASSIGNED, self::STATUS_REQUESTED, self::STATUS_PUBLIC];
+    public const STORED_STATUSES = [self::STATUS_ASSIGNED, self::STATUS_REQUESTED, self::STATUS_PUBLIC, self::STATUS_FAILED];
 
-    /** The DOI was sent to Crossref: it can no longer change */
-    public const LOCKED_STATUSES = [self::STATUS_REQUESTED, self::STATUS_PUBLIC];
+    /** Saved for the deposit, being deposited or registered: the volume form can no longer change it */
+    public const LOCKED_STATUSES = [self::STATUS_ASSIGNED, self::STATUS_REQUESTED, self::STATUS_PUBLIC];
 
     /** Label (to translate) and Bootstrap badge of each stored status */
     public const STATUS_BADGES = [
         self::STATUS_ASSIGNED => ['label' => 'Dépôt programmé', 'class' => 'label-primary'],
         self::STATUS_REQUESTED => ['label' => 'Dépôt en cours', 'class' => 'label-warning'],
         self::STATUS_PUBLIC => ['label' => 'DOI enregistré', 'class' => 'label-success'],
+        self::STATUS_FAILED => ['label' => 'Dépôt à reprendre', 'class' => 'label-danger'],
     ];
 
     private string $status;
 
+    /**
+     * @param string|null $dateUpdated date_updated column, when it was read
+     */
     public function __construct(
         private readonly int $vid,
         string $status = self::STATUS_NOT_ASSIGNED,
-        private readonly ?int $id = null
+        private readonly ?int $id = null,
+        private readonly ?string $dateUpdated = null
     ) {
         $this->setStatus($status);
     }
@@ -50,7 +59,8 @@ final class DoiQueue
         return new self(
             (int)($row['vid'] ?? 0),
             (string)($row['doi_status'] ?? '') ?: self::STATUS_NOT_ASSIGNED,
-            isset($row['id']) ? (int)$row['id'] : null
+            isset($row['id']) ? (int)$row['id'] : null,
+            isset($row['date_updated']) ? (string)$row['date_updated'] : null
         );
     }
 
@@ -67,6 +77,14 @@ final class DoiQueue
     public function getVid(): int
     {
         return $this->vid;
+    }
+
+    /**
+     * Last status change (Y-m-d H:i:s, server time), null when it was not read.
+     */
+    public function getDateUpdated(): ?string
+    {
+        return $this->dateUpdated;
     }
 
     public function getStatus(): string

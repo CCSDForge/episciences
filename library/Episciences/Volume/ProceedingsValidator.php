@@ -30,7 +30,7 @@ final class ProceedingsValidator
     public const MSG_END_BEFORE_START = 'La date de fin de la conférence doit être identique ou postérieure à la date de début.';
     public const MSG_DOI_SUFFIX_FORMAT = 'Le suffixe du DOI accepte uniquement les lettres sans accent, les chiffres, le point, le tiret et le tiret bas (20 caractères au maximum).';
     public const MSG_DOI_ALREADY_USED = 'Ce DOI est déjà utilisé par un autre volume de la revue.';
-    public const MSG_DOI_LOCKED_PROCEEDINGS = 'Le DOI de ces actes a été transmis à Crossref : le volume doit rester un volume d\'actes de conférence.';
+    public const MSG_DOI_LOCKED_PROCEEDINGS = 'Le DOI de ces actes est enregistré pour le dépôt auprès de Crossref : le volume doit rester un volume d\'actes de conférence.';
 
     private const REQUIRED_FIELDS = [
         Episciences_Volume::VOLUME_CONFERENCE_NAME,

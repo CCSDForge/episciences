@@ -57,6 +57,12 @@ class GetDoiCommand extends Command
     private const ACTION_REQUEST_VOLUMES  = 'request --volumes';
     private const ACTION_CHECK_VOLUMES    = 'check --volumes';
 
+    /** Batch status Crossref returns for a file name it never received. */
+    private const CROSSREF_UNKNOWN_SUBMISSION = 'unknown_submission';
+
+    /** Delay after which a claimed volume DOI that Crossref does not know is considered lost (seconds). */
+    private const VOLUME_CLAIM_GRACE_SECONDS = 3600;
+
     /** Option action => its proceedings volume action, with --volumes. */
     private const VOLUME_ACTIONS = [
         self::ACTION_REQUEST => self::ACTION_REQUEST_VOLUMES,
@@ -450,7 +456,8 @@ class GetDoiCommand extends Command
      */
     private function acquireJournalLock(string $rvcode, string $action, Logger $logger)
     {
-        $path = CACHE_PATH_METADATA . $rvcode . '/doi_manage_' . $action . '.lock';
+        // "request --volumes" -> "request-volumes": no space nor "--" in the file name
+        $path = CACHE_PATH_METADATA . $rvcode . '/doi_manage_' . strtr($action, [' --' => '-']) . '.lock';
         // Read-only fallback: the file may belong to the user of the cron, flock() does not need write access.
         $lock = @fopen($path, 'c') ?: @fopen($path, 'r');
 
@@ -1008,8 +1015,8 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * The DOI is claimed (requested) before it is checked and exported, so that the volume form cannot change it
-     * while it is deposited; a DOI that is not sent is given back (assigned).
+     * The DOI is claimed (requested) before it is checked and exported. A refused deposit becomes failed,
+     * for the managers to fix the volume; a failed upload is given back (assigned) to be sent on the next run.
      *
      * @return bool false when the volume was not sent
      */
@@ -1042,8 +1049,8 @@ class GetDoiCommand extends Command
         }
 
         if ($response === null) {
-            $ctx->logger->error(sprintf('Volume #%d: deposit refused, nothing sent to Crossref: %s', $vid, $refusal));
-            $this->giveVolumeDoiBack($ctx, $doiQueue, $vid);
+            $ctx->logger->error(sprintf('Volume #%d: deposit refused, nothing sent to Crossref: %s. It will be sent again once the volume is saved.', $vid, rtrim((string) $refusal, '.')));
+            $this->markVolumeDoiFailed($ctx, $doiQueue, $vid);
             return false;
         }
 
@@ -1068,8 +1075,8 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * Back to "assigned": the volume form unlocks the DOI so that managers can fix the volume,
-     * and the next --request --volumes sends it again.
+     * Back to "assigned" when nothing reached Crossref for a technical reason: the next
+     * --request --volumes sends it again.
      */
     private function giveVolumeDoiBack(DoiCommandContext $ctx, VolumeDoiQueue $doiQueue, int $vid): void
     {
@@ -1084,6 +1091,25 @@ class GetDoiCommand extends Command
         }
 
         $ctx->logger->error(sprintf('Volume #%d: DOI status still requested, set it back to assigned by hand.', $vid));
+    }
+
+    /**
+     * Refused before the deposit or rejected by Crossref: the cron no longer sends it, the volume form
+     * unlocks the DOI, and saving the volume queues it again.
+     */
+    private function markVolumeDoiFailed(DoiCommandContext $ctx, VolumeDoiQueue $doiQueue, int $vid): void
+    {
+        if ($ctx->dryRun) {
+            return;
+        }
+
+        $doiQueue->setStatus(VolumeDoiQueue::STATUS_FAILED);
+        if ($this->saveVolumeDoiQueue($doiQueue)) {
+            $ctx->logger->info(sprintf('Volume #%d: DOI status set to failed.', $vid));
+            return;
+        }
+
+        $ctx->logger->error(sprintf('Volume #%d: DOI status still requested, set it to failed by hand.', $vid));
     }
 
     /**
@@ -1131,14 +1157,21 @@ class GetDoiCommand extends Command
             return false;
         }
 
+        if ($result->batchStatus === self::CROSSREF_UNKNOWN_SUBMISSION && self::isClaimExpired($doiQueue)) {
+            // Claimed but never received, e.g. the process stopped before the deposit: send it again.
+            $ctx->logger->error(sprintf('Volume #%d: Crossref has no deposit of DOI %s, it will be sent again on the next --request --volumes.', $vid, $doi));
+            $this->giveVolumeDoiBack($ctx, $doiQueue, $vid);
+            return false;
+        }
+
         if (!$result->isCompleted()) {
             $ctx->logger->info(sprintf('Volume #%d: batch not yet processed by Crossref, will retry on next --check --volumes.', $vid));
             return true;
         }
 
         if (!$result->isSuccess()) {
-            $ctx->logger->error(sprintf('Volume #%d: deposit of DOI %s rejected by Crossref (status: %s, %s).', $vid, $doi, $result->doiStatus, $result->doiMsg));
-            $this->giveVolumeDoiBack($ctx, $doiQueue, $vid);
+            $ctx->logger->error(sprintf('Volume #%d: deposit of DOI %s rejected by Crossref (status: %s, %s). It will be sent again once the volume is saved.', $vid, $doi, $result->doiStatus, $result->doiMsg));
+            $this->markVolumeDoiFailed($ctx, $doiQueue, $vid);
             return false;
         }
 
@@ -1155,6 +1188,18 @@ class GetDoiCommand extends Command
 
         $ctx->logger->info(sprintf('Volume #%d: DOI %s is now public.', $vid, $doi));
         return true;
+    }
+
+    /**
+     * A deposit just sent may not be known to Crossref yet: give the DOI back only after a grace delay.
+     * An unknown claim date counts as expired, so that the DOI is never stuck.
+     */
+    private static function isClaimExpired(VolumeDoiQueue $doiQueue): bool
+    {
+        $claimedAt = $doiQueue->getDateUpdated();
+        $timestamp = $claimedAt === null ? false : strtotime($claimedAt);
+
+        return $timestamp === false || time() - $timestamp >= self::VOLUME_CLAIM_GRACE_SECONDS;
     }
 
     private static function volumeDoi(Episciences_Volume $volume): string

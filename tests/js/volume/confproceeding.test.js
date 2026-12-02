@@ -115,10 +115,11 @@ describe('ConferenceProceeding', () => {
             });
         });
 
-        test('only requested and public DOIs are locked', () => {
+        test('a saved DOI is locked, unless Crossref rejected it', () => {
+            expect(ConferenceProceeding.isLocked('assigned')).toBe(true);
             expect(ConferenceProceeding.isLocked('requested')).toBe(true);
             expect(ConferenceProceeding.isLocked('public')).toBe(true);
-            expect(ConferenceProceeding.isLocked('assigned')).toBe(false);
+            expect(ConferenceProceeding.isLocked('failed')).toBe(false);
             expect(ConferenceProceeding.isLocked('not-assigned')).toBe(false);
         });
     });
@@ -196,6 +197,18 @@ describe('ConferenceProceeding', () => {
             fire(input, 'input');
             expect(byId('conference_proceedings_doi-preview').textContent).toBe(
                 'No DOI'
+            );
+        });
+
+        test('a "$" typed in the suffix is shown as typed', () => {
+            render({ checked: true });
+            ConferenceProceeding.init(document);
+            const input = byId('conference_proceedings_doi');
+
+            input.value = 'a$&b';
+            fire(input, 'input');
+            expect(byId('conference_proceedings_doi-preview').textContent).toBe(
+                `DOI to deposit: ${PREFIX}a$&b`
             );
         });
 

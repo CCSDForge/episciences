@@ -53,7 +53,7 @@ if ($hasError) {
                                name="<?= $this->escape($inputId) ?>"
                                value="<?= $this->escape($doi['suffix']) ?>"
                                class="form-control"
-                               maxlength="<?= ProceedingsValidator::DOI_SUFFIX_MAX_LENGTH ?>"
+                               maxlength="<?= $this->escape((string)ProceedingsValidator::DOI_SUFFIX_MAX_LENGTH) ?>"
                                pattern="<?= $this->escape(ProceedingsValidator::DOI_SUFFIX_PATTERN) ?>"
                                autocomplete="off"
                                spellcheck="false"
@@ -84,9 +84,12 @@ if ($hasError) {
                 <div class="panel-footer clearfix">
                     <p id="<?= $this->escape($inputId) ?>-note" class="small">
                         <span class="glyphicon glyphicon-info-sign" aria-hidden="true"></span>
-                        <?= $this->escape($doi['locked']
-                            ? $this->translate('Ce DOI a été transmis à Crossref et ne peut plus être modifié.')
-                            : $this->translate("Après l'enregistrement du volume, le DOI sera déposé auprès de Crossref lors du prochain dépôt des DOI de la revue et ne pourra plus être modifié ensuite.")) ?>
+                        <?= $this->escape(match (true) {
+                            $doi['status'] === DoiQueue::STATUS_ASSIGNED => $this->translate('Ce DOI sera déposé auprès de Crossref lors du prochain dépôt des DOI de la revue et ne peut plus être modifié.'),
+                            $doi['locked'] => $this->translate('Ce DOI a été transmis à Crossref et ne peut plus être modifié.'),
+                            $doi['status'] === DoiQueue::STATUS_FAILED => $this->translate("Le dépôt de ce DOI n'a pas abouti. Corrigez le volume si nécessaire puis enregistrez-le : le DOI sera de nouveau déposé auprès de Crossref lors du prochain dépôt des DOI de la revue."),
+                            default => $this->translate("Une fois le volume enregistré, le DOI ne pourra plus être modifié : il sera déposé auprès de Crossref lors du prochain dépôt des DOI de la revue."),
+                        }) ?>
                     </p>
                     <?php if ($doi['vid'] !== null && $doi['doi'] !== '') : ?>
                         <a class="btn btn-default btn-sm pull-right" href="<?= $this->escape('/volume/export/id/' . $doi['vid']) ?>">

@@ -1254,7 +1254,7 @@ class GetDoiCommandTest extends TestCase
     private const VOLUME_DOI = '10.12345/' . self::UNKNOWN_CODE . '.proceedings.51';
 
     /** @return array{volume: Episciences_Volume, doiq: VolumeDoiQueue} */
-    private function makeVolumeEntry(int $vid, string $status, string $doi = self::VOLUME_DOI): array
+    private function makeVolumeEntry(int $vid, string $status, string $doi = self::VOLUME_DOI, ?string $dateUpdated = null): array
     {
         $volume = new Episciences_Volume();
         $volume->setVid($vid);
@@ -1268,7 +1268,7 @@ class GetDoiCommandTest extends TestCase
         $volume->setEditors([]);
         $volume->markEditorsLoaded();
 
-        return ['volume' => $volume, 'doiq' => VolumeDoiQueue::fromRow(['id' => $vid, 'vid' => $vid, 'doi_status' => $status])];
+        return ['volume' => $volume, 'doiq' => VolumeDoiQueue::fromRow(['id' => $vid, 'vid' => $vid, 'doi_status' => $status, 'date_updated' => $dateUpdated])];
     }
 
     /**
@@ -1337,10 +1337,10 @@ class GetDoiCommandTest extends TestCase
     /** @return iterable<string, array{string, string}> */
     public static function refusedVolumeDois(): iterable
     {
-        yield 'no DOI' => ['', 'Volume #1: deposit refused, nothing sent to Crossref: Volume #1 has no proceedings DOI.'];
+        yield 'no DOI' => ['', 'Volume #1: deposit refused, nothing sent to Crossref: Volume #1 has no proceedings DOI. It will be sent again once the volume is saved.'];
         yield 'DOI of another prefix' => [
             '10.99999/' . self::UNKNOWN_CODE . '.proceedings.51',
-            'Volume #1: deposit refused, nothing sent to Crossref: the DOI 10.99999/' . self::UNKNOWN_CODE . '.proceedings.51 does not start with a prefix accepted for a registration (10.12345)',
+            'Volume #1: deposit refused, nothing sent to Crossref: the DOI 10.99999/' . self::UNKNOWN_CODE . '.proceedings.51 does not start with a prefix accepted for a registration (10.12345). It will be sent again once the volume is saved.',
         ];
     }
 
@@ -1357,9 +1357,9 @@ class GetDoiCommandTest extends TestCase
         $this->assertSame(Command::FAILURE, $result);
         $this->assertCount(1, $this->sentRequests, 'Only the second volume is sent');
         $this->assertSame(
-            [['1', VolumeDoiQueue::STATUS_REQUESTED], ['1', VolumeDoiQueue::STATUS_ASSIGNED], ['2', VolumeDoiQueue::STATUS_REQUESTED]],
+            [['1', VolumeDoiQueue::STATUS_REQUESTED], ['1', VolumeDoiQueue::STATUS_FAILED], ['2', VolumeDoiQueue::STATUS_REQUESTED]],
             $command->saved,
-            'The refused DOI is given back to the volume form'
+            'The refused DOI is unlocked for the volume form, and not sent again by the cron'
         );
         $errors = $this->logMessages(Level::Error);
         $this->assertContains($error, $errors);
@@ -1470,17 +1470,62 @@ class GetDoiCommandTest extends TestCase
         $this->assertSame([], $command->saved);
     }
 
-    public function testCheckVolumeDois_RejectedDeposit_IsAnErrorAndGoesBackToAssigned(): void
+    public function testCheckVolumeDois_RejectedDeposit_IsAnErrorAndBecomesFailed(): void
     {
         $command = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED)]);
 
         [$result] = $this->runVolumeAction($command, 'checkVolumeDois', [self::volumeDiagnostic('completed', 'Failure')]);
 
         $this->assertSame(Command::FAILURE, $result);
-        $this->assertSame([['1134', VolumeDoiQueue::STATUS_ASSIGNED]], $command->saved, 'Unlocked so that the volume can be fixed and sent again');
+        $this->assertSame([['1134', VolumeDoiQueue::STATUS_FAILED]], $command->saved, 'Not sent again by the cron until the volume is saved');
         $errors = $this->logMessages(Level::Error);
-        $this->assertContains('Volume #1134: deposit of DOI ' . self::VOLUME_DOI . ' rejected by Crossref (status: Failure, done).', $errors);
+        $this->assertContains('Volume #1134: deposit of DOI ' . self::VOLUME_DOI . ' rejected by Crossref (status: Failure, done). It will be sent again once the volume is saved.', $errors);
         $this->assertContains(self::UNKNOWN_CODE . ': 1 of 1 volume(s) could not be checked or were rejected by Crossref: see the log for the reason of each one.', $errors);
+    }
+
+    public function testCheckVolumeDois_DepositUnknownToCrossrefAfterTheGraceDelay_GoesBackToAssigned(): void
+    {
+        $claimedAt = date('Y-m-d H:i:s', time() - 2 * 3600);
+        $command   = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED, self::VOLUME_DOI, $claimedAt)]);
+
+        [$result] = $this->runVolumeAction($command, 'checkVolumeDois', [self::unknownSubmission()]);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertSame([['1134', VolumeDoiQueue::STATUS_ASSIGNED]], $command->saved, 'Sent again on the next --request --volumes');
+        $this->assertContains(
+            'Volume #1134: Crossref has no deposit of DOI ' . self::VOLUME_DOI . ', it will be sent again on the next --request --volumes.',
+            $this->logMessages(Level::Error)
+        );
+    }
+
+    public function testCheckVolumeDois_DepositJustClaimedAndUnknownToCrossref_KeepsTheStatus(): void
+    {
+        $claimedAt = date('Y-m-d H:i:s', time() - 60);
+        $command   = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED, self::VOLUME_DOI, $claimedAt)]);
+
+        [$result] = $this->runVolumeAction($command, 'checkVolumeDois', [self::unknownSubmission()]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame([], $command->saved);
+        $this->assertSame([], $this->logMessages(Level::Error));
+    }
+
+    private static function unknownSubmission(): Response
+    {
+        return new Response(200, [], '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<doi_batch_diagnostic status="unknown_submission" sp="test"><submission_id>0</submission_id><batch_id/></doi_batch_diagnostic>');
+    }
+
+    public function testProcessJournal_VolumeAction_LockFileNameHasNoSpace(): void
+    {
+        $this->trackCacheDirectory(self::UNKNOWN_CODE);
+
+        $result = $this->invokePrivate(new InMemoryVolumeDoiCommand([]), 'processJournal', [
+            $this->makeReview(), $this->makeContext(), 'request --volumes', null,
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertFileExists(CACHE_PATH_METADATA . self::UNKNOWN_CODE . '/doi_manage_request-volumes.lock');
     }
 
     public function testCheckVolumeDois_DryRunRejectedDeposit_KeepsTheStatus(): void

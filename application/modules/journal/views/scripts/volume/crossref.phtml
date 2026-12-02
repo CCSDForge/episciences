@@ -56,7 +56,7 @@ $contributors = $this->contributors;
                 <conference_location><?= $this->escape($conference['location']) ?></conference_location>
             <?php endif; ?>
             <?php if ($conference['date'] !== null) : ?>
-                <conference_date<?php foreach ($conference['date'] as $attribute => $value) : ?> <?= $attribute ?>="<?= $this->escape($value) ?>"<?php endforeach; ?>/>
+                <conference_date<?php foreach ($conference['date'] as $attribute => $value) : ?> <?= $this->escape($attribute) ?>="<?= $this->escape($value) ?>"<?php endforeach; ?>/>
             <?php endif; ?>
         </event_metadata>
         <proceedings_metadata language="<?= $this->escape($this->proceedingsTitle['language']) ?>">

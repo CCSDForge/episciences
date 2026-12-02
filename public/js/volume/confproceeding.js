@@ -19,7 +19,8 @@ const ConferenceProceeding = (() => {
     const START_ID = 'conference_start';
     const END_ID = 'conference_end';
     const ERROR_SUMMARY_ID = 'form-error-summary';
-    const LOCKED_STATUSES = ['requested', 'public'];
+    // Same as Episciences\Volume\DoiQueue::LOCKED_STATUSES
+    const LOCKED_STATUSES = ['assigned', 'requested', 'public'];
     const SUFFIX_PATTERN = /^[A-Za-z0-9._-]{1,20}$/;
 
     /**
@@ -101,7 +102,8 @@ const ConferenceProceeding = (() => {
         preview.textContent =
             doi === ''
                 ? group.dataset.textEmpty || ''
-                : (group.dataset.textPreview || '%s').replace('%s', doi);
+                : // Replacer function: a "$" typed in the suffix is not a replacement pattern
+                  (group.dataset.textPreview || '%s').replace('%s', () => doi);
     }
 
     /**

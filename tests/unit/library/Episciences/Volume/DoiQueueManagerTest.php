@@ -21,7 +21,7 @@ final class DoiQueueManagerTest extends TestCase
 {
     private const RVID = 42;
 
-    private RecordingDbAdapter $db;
+    private ?RecordingDbAdapter $db = null;
 
     private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
 
@@ -140,7 +140,7 @@ final class DoiQueueManagerTest extends TestCase
         self::assertStringStartsWith('INSERT INTO `doi_queue_volumes`', $sql);
         self::assertStringContainsString("VALUES (1134, 'assigned', NOW(), NOW()) AS new_row", $sql);
         self::assertStringContainsString(
-            "IF(`doi_queue_volumes`.`doi_status` IN ('requested', 'public'), `doi_queue_volumes`.`doi_status`, new_row.`doi_status`)",
+            "IF(`doi_queue_volumes`.`doi_status` IN ('assigned', 'requested', 'public'), `doi_queue_volumes`.`doi_status`, new_row.`doi_status`)",
             $sql
         );
     }
@@ -165,29 +165,30 @@ final class DoiQueueManagerTest extends TestCase
     {
         return [
             'no entry' => [null, false],
-            'assigned' => [DoiQueue::STATUS_ASSIGNED, false],
+            'assigned' => [DoiQueue::STATUS_ASSIGNED, true],
+            'failed' => [DoiQueue::STATUS_FAILED, false],
             'requested' => [DoiQueue::STATUS_REQUESTED, true],
             'public' => [DoiQueue::STATUS_PUBLIC, true],
         ];
     }
 
-    public function testRemoveAssignedOnlyDeletesAnAssignedEntry(): void
+    public function testRemoveFailedOnlyDeletesAFailedEntry(): void
     {
-        DoiQueueManager::removeAssigned(1134);
+        DoiQueueManager::removeFailed(1134);
 
         self::assertSame(
-            [['table' => T_DOI_QUEUE_VOLUMES, 'where' => ['vid = ?' => 1134, 'doi_status = ?' => DoiQueue::STATUS_ASSIGNED]]],
+            [['table' => T_DOI_QUEUE_VOLUMES, 'where' => ['vid = ?' => 1134, 'doi_status = ?' => DoiQueue::STATUS_FAILED]]],
             $this->db->deletes()
         );
     }
 
-    public function testRemoveAssignedReturnsZeroOnDatabaseError(): void
+    public function testRemoveFailedReturnsZeroOnDatabaseError(): void
     {
         $failingDb = $this->createMock(Zend_Db_Adapter_Abstract::class);
         $failingDb->method('delete')->willThrowException(new \Zend_Db_Statement_Exception('Lock wait timeout exceeded'));
         Zend_Db_Table_Abstract::setDefaultAdapter($failingDb);
 
-        self::assertSame(0, DoiQueueManager::removeAssigned(1134));
+        self::assertSame(0, DoiQueueManager::removeFailed(1134));
     }
 
     public function testClaimOnlyMovesAnAssignedDoiToRequested(): void

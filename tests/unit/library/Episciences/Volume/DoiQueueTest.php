@@ -20,6 +20,8 @@ final class DoiQueueTest extends TestCase
         self::assertSame(3, $doiQueue->getId());
         self::assertSame(1134, $doiQueue->getVid());
         self::assertSame(DoiQueue::STATUS_REQUESTED, $doiQueue->getStatus());
+        self::assertNull($doiQueue->getDateUpdated());
+        self::assertSame('2026-11-02 08:00:00', DoiQueue::fromRow(['vid' => '1', 'doi_status' => 'failed', 'date_updated' => '2026-11-02 08:00:00'])->getDateUpdated());
     }
 
     public function testEmptyStoredStatusMeansNotAssigned(): void
@@ -45,9 +47,10 @@ final class DoiQueueTest extends TestCase
     {
         return [
             'not assigned' => [DoiQueue::STATUS_NOT_ASSIGNED, false],
-            'assigned' => [DoiQueue::STATUS_ASSIGNED, false],
+            'assigned' => [DoiQueue::STATUS_ASSIGNED, true],
             'requested' => [DoiQueue::STATUS_REQUESTED, true],
             'public' => [DoiQueue::STATUS_PUBLIC, true],
+            'failed, editable until saved again' => [DoiQueue::STATUS_FAILED, false],
         ];
     }
 

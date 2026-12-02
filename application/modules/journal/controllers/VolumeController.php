@@ -592,8 +592,8 @@ class VolumeController extends Zend_Controller_Action
     }
 
     /**
-     * Queue the DOI of a saved proceedings volume for the deposit, or forget an assigned one
-     * that is no longer wanted. A requested or registered DOI is left alone.
+     * Queue the DOI of a saved proceedings volume for the deposit, or forget a failed one
+     * that is no longer wanted. A locked DOI (assigned, requested, registered) is left alone.
      *
      * @param bool $isDoiLocked status read before the save: the save keeps a locked DOI as is
      */
@@ -610,7 +610,7 @@ class VolumeController extends Zend_Controller_Action
             return;
         }
 
-        DoiQueueManager::removeAssigned($vid);
+        DoiQueueManager::removeFailed($vid);
     }
 
     public function exportAction()
@@ -645,7 +645,11 @@ class VolumeController extends Zend_Controller_Action
             $xml = (new CrossrefVolumeExporter())->export($volume, $journal);
         } catch (InvalidArgumentException|RuntimeException $exception) {
             AppRegistry::getMonoLogger()?->warning(sprintf('Crossref export of volume #%d refused: %s', $volume->getVid(), $exception->getMessage()));
-            $errorMessage = "Type de volume non pris en charge pour l'export Crossref.";
+            $errorMessage = match (true) {
+                !$volume->isProceeding() => "Type de volume non pris en charge pour l'export Crossref.",
+                $exception instanceof InvalidArgumentException => "Le DOI, le nom de la conférence ou le titre du volume manque : complétez le volume avant l'export Crossref.",
+                default => "Le XML Crossref du volume n'a pas pu être généré.",
+            };
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage('<strong>' . $this->view->translate($errorMessage) . '</strong>');
             $this->redirect('/browse/volumes');
             return;

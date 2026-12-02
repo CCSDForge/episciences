@@ -16,7 +16,7 @@ final class ProceedingsValidatorTest extends TestCase
 {
     private const RVID = 42;
 
-    private RecordingDbAdapter $db;
+    private ?RecordingDbAdapter $db = null;
 
     protected function setUp(): void
     {

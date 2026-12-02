@@ -34,9 +34,9 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
     private const PREFIX = '10.46298';
     private const STORED_SUFFIX = '51';
 
-    private mixed $previousRevalidationPort;
+    private mixed $previousRevalidationPort = null;
 
-    private int $previousReviewId;
+    private ?int $previousReviewId = null;
 
     protected function setUp(): void
     {
@@ -56,7 +56,7 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
 
     protected function tearDown(): void
     {
-        Episciences_Review::setCurrentReviewId($this->previousReviewId);
+        Episciences_Review::setCurrentReviewId((int)$this->previousReviewId);
         self::writeStaticQueuePort(RevalidationService::class, $this->previousRevalidationPort);
     }
 
@@ -65,8 +65,9 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
         return ProceedingsValidator::buildDoi(self::PREFIX, (string)RVCODE, self::STORED_SUFFIX);
     }
 
-    private function givenProceedingsVolume(string $doiStatus, bool $isProceeding = true): void
+    private function givenProceedingsVolume(string $doiStatus, bool $isProceeding = true, bool $withDoi = true): void
     {
+        $doiSettings = $withDoi ? [['SETTING' => Episciences_Volume::VOLUME_CONFERENCE_DOI, 'VALUE' => self::storedDoi()]] : [];
         $this->db
             ->respondTo('/GET_LOCK/', [['lock' => '1']])
             ->respondTo("/FROM `VOLUME` WHERE \\(VID = '?" . self::VID . "'?\\)/", [[
@@ -77,7 +78,7 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
                 ['SETTING' => Episciences_Volume::VOLUME_CONFERENCE_NAME, 'VALUE' => 'MFPS'],
                 ['SETTING' => Episciences_Volume::VOLUME_CONFERENCE_START_DATE, 'VALUE' => '2026-10-27'],
                 ['SETTING' => Episciences_Volume::VOLUME_CONFERENCE_END_DATE, 'VALUE' => '2026-10-29'],
-                ['SETTING' => Episciences_Volume::VOLUME_CONFERENCE_DOI, 'VALUE' => self::storedDoi()],
+                ...$doiSettings,
             ])
             ->respondTo('/FROM `doi_queue_volumes`/', $doiStatus === DoiQueue::STATUS_NOT_ASSIGNED ? [] : [[
                 'id' => 1, 'vid' => self::VID, 'doi_status' => $doiStatus, 'date_init' => '2026-11-01 10:00:00', 'date_updated' => '2026-11-01 10:00:00',
@@ -188,9 +189,33 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
         self::assertSame([], $this->db->updates());
     }
 
-    public function testAssignedDoiFollowsTheNewSuffix(): void
+    public function testAssignedDoiIsKeptWhateverIsPosted(): void
     {
         $this->givenProceedingsVolume(DoiQueue::STATUS_ASSIGNED);
+
+        $result = $this->postEdit(['conference_proceedings_doi' => 'mfps.40']);
+
+        self::assertNotNull($result->redirectUrl(), 'Saved and redirected');
+        self::assertSame(self::storedDoi(), $this->writtenDoi(T_VOLUME_SETTINGS));
+        self::assertSame(self::storedDoi(), $this->writtenDoi(T_VOLUME_PROCEEDING));
+        self::assertSame([], $this->queuedStatuses());
+        self::assertSame([], $this->db->deletes());
+    }
+
+    public function testAssignedDoiForbidsUncheckingProceedings(): void
+    {
+        $this->givenProceedingsVolume(DoiQueue::STATUS_ASSIGNED);
+
+        $result = $this->postEdit(['is_proceeding' => '0']);
+
+        self::assertNull($result->redirectUrl());
+        self::assertSame([], $this->writtenSettings(T_VOLUME_SETTINGS));
+        self::assertSame([], $this->db->deletes());
+    }
+
+    public function testNewDoiIsQueuedAsAssigned(): void
+    {
+        $this->givenProceedingsVolume(DoiQueue::STATUS_NOT_ASSIGNED, true, false);
 
         $result = $this->postEdit(['conference_proceedings_doi' => 'mfps.40']);
 
@@ -204,7 +229,7 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
 
     public function testSuffixIsIgnoredWhenTheVolumeIsNotAProceedings(): void
     {
-        $this->givenProceedingsVolume(DoiQueue::STATUS_ASSIGNED);
+        $this->givenProceedingsVolume(DoiQueue::STATUS_FAILED);
 
         $result = $this->postEdit(['is_proceeding' => '0', 'conference_proceedings_doi' => 'a/b?x']);
 
@@ -216,7 +241,7 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
     public function testFormIsRefusedWhileTheDoiLockIsHeld(): void
     {
         $this->db->respondTo('/GET_LOCK/', [['lock' => '0']]);
-        $this->givenProceedingsVolume(DoiQueue::STATUS_ASSIGNED);
+        $this->givenProceedingsVolume(DoiQueue::STATUS_FAILED);
 
         $result = $this->postEdit(['conference_proceedings_doi' => 'mfps.40']);
 
@@ -227,7 +252,7 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
 
     public function testTheDoiLockIsReleasedAfterTheSave(): void
     {
-        $this->givenProceedingsVolume(DoiQueue::STATUS_ASSIGNED);
+        $this->givenProceedingsVolume(DoiQueue::STATUS_FAILED);
 
         $this->postEdit(['conference_proceedings_doi' => 'mfps.40']);
 
@@ -236,15 +261,27 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
         self::assertGreaterThan(strpos($sql, 'INSERT INTO `doi_queue_volumes`'), strrpos($sql, 'RELEASE_LOCK'), 'Released once the DOI is queued');
     }
 
-    public function testRemovingTheSuffixForgetsTheAssignedDoi(): void
+    public function testRemovingTheSuffixForgetsTheFailedDoi(): void
     {
-        $this->givenProceedingsVolume(DoiQueue::STATUS_ASSIGNED);
+        $this->givenProceedingsVolume(DoiQueue::STATUS_FAILED);
 
         $this->postEdit(['conference_proceedings_doi' => '']);
 
         self::assertSame('', $this->writtenDoi(T_VOLUME_SETTINGS));
         self::assertSame([], $this->queuedStatuses());
-        self::assertSame([['table' => T_DOI_QUEUE_VOLUMES, 'where' => ['vid = ?' => self::VID, 'doi_status = ?' => 'assigned']]], $this->db->deletes());
+        self::assertSame([['table' => T_DOI_QUEUE_VOLUMES, 'where' => ['vid = ?' => self::VID, 'doi_status = ?' => 'failed']]], $this->db->deletes());
+    }
+
+    public function testSavingAFailedDoiQueuesItAgain(): void
+    {
+        $this->givenProceedingsVolume(DoiQueue::STATUS_FAILED);
+
+        $result = $this->postEdit(['conference_proceedings_doi' => 'mfps.40']);
+
+        self::assertNotNull($result->redirectUrl());
+        self::assertSame(ProceedingsValidator::buildDoi(self::PREFIX, (string)RVCODE, 'mfps.40'), $this->writtenDoi(T_VOLUME_SETTINGS), 'A failed DOI can be changed');
+        self::assertCount(1, $this->queuedStatuses());
+        self::assertStringContainsString("'assigned'", $this->queuedStatuses()[0]);
     }
 
     /**
@@ -252,7 +289,7 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
      */
     public function testInvalidSuffixIsRefused(string $suffix): void
     {
-        $this->givenProceedingsVolume(DoiQueue::STATUS_ASSIGNED);
+        $this->givenProceedingsVolume(DoiQueue::STATUS_FAILED);
 
         $result = $this->postEdit(['conference_proceedings_doi' => $suffix]);
 
@@ -279,7 +316,7 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
 
     public function testSuffixUsedByAnotherVolumeIsRefused(): void
     {
-        $this->givenProceedingsVolume(DoiQueue::STATUS_ASSIGNED);
+        $this->givenProceedingsVolume(DoiQueue::STATUS_FAILED);
         $this->db->respondTo('/FROM `VOLUME_SETTING` AS `S`/', [['COUNT(*)' => '1']]);
 
         $result = $this->postEdit(['conference_proceedings_doi' => '52']);
@@ -321,5 +358,31 @@ final class VolumeControllerProceedingsTest extends ControllerTestCase
 
         self::assertSame('/browse/volumes', $result->redirectUrl());
         self::assertStringNotContainsString('<doi_batch', $result->body());
+        self::assertSame(["<strong>Type de volume non pris en charge pour l'export Crossref.</strong>"], $this->flashErrors());
+    }
+
+    public function testExportOfAProceedingsWithoutDoiNamesTheMissingData(): void
+    {
+        $this->givenProceedingsVolume(DoiQueue::STATUS_NOT_ASSIGNED, true, false);
+
+        $result = $this->dispatch(\VolumeController::class, 'export', $this->getRequest([], ['id' => (string)self::VID]));
+
+        self::assertSame('/browse/volumes', $result->redirectUrl());
+        self::assertSame(
+            ["<strong>Le DOI, le nom de la conférence ou le titre du volume manque : complétez le volume avant l'export Crossref.</strong>"],
+            $this->flashErrors()
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function flashErrors(): array
+    {
+        $flash = new \Zend_Controller_Action_Helper_FlashMessenger();
+        $messages = $flash->getCurrentMessages(\Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR);
+        $flash->clearCurrentMessages(\Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR);
+
+        return array_values($messages);
     }
 }

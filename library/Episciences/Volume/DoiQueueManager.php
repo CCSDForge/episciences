@@ -45,7 +45,7 @@ final class DoiQueueManager
     {
         $db = self::db();
         $select = self::queuedVolumesSelect($status)
-            ->columns(['DOIQ_ID' => 'DQ.id', 'DOIQ_STATUS' => 'DQ.doi_status'])
+            ->columns(['DOIQ_ID' => 'DQ.id', 'DOIQ_STATUS' => 'DQ.doi_status', 'DOIQ_DATE_UPDATED' => 'DQ.date_updated'])
             ->columns('*', 'V')
             ->where('V.RVID = ?', $rvid)
             ->order('DQ.vid ASC');
@@ -54,8 +54,13 @@ final class DoiQueueManager
         $queue = [];
         foreach ($db->fetchAll($select) as $row) {
             $vid = (int)$row['VID'];
-            $queue[$vid] = new DoiQueue($vid, (string)$row['DOIQ_STATUS'], (int)$row['DOIQ_ID']);
-            unset($row['DOIQ_ID'], $row['DOIQ_STATUS']);
+            $queue[$vid] = new DoiQueue(
+                $vid,
+                (string)$row['DOIQ_STATUS'],
+                (int)$row['DOIQ_ID'],
+                isset($row['DOIQ_DATE_UPDATED']) ? (string)$row['DOIQ_DATE_UPDATED'] : null
+            );
+            unset($row['DOIQ_ID'], $row['DOIQ_STATUS'], $row['DOIQ_DATE_UPDATED']);
             Episciences_VolumesAndSectionsManager::dataProcess($row, 'decode');
             $volumes[$vid] = new Episciences_Volume($row);
         }
@@ -172,16 +177,17 @@ final class DoiQueueManager
     }
 
     /**
-     * Forget a DOI that was assigned but not sent yet (DOI removed, volume no longer a proceedings).
+     * Forget a DOI rejected by Crossref that the managers removed (DOI removed, volume no longer a proceedings).
+     * A locked DOI (assigned, requested, public) is never removed.
      *
      * @return int affected rows, 0 on error
      */
-    public static function removeAssigned(int $vid): int
+    public static function removeFailed(int $vid): int
     {
         try {
             return self::db()->delete(T_DOI_QUEUE_VOLUMES, [
                 'vid = ?' => $vid,
-                'doi_status = ?' => DoiQueue::STATUS_ASSIGNED,
+                'doi_status = ?' => DoiQueue::STATUS_FAILED,
             ]);
         } catch (Throwable $e) {
             self::logError('removing', $vid, $e);

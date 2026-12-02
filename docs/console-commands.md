@@ -607,19 +607,25 @@ failure code when a deposit was rejected or its status could not be read or save
 
 #### Proceedings volumes (`--volumes`)
 
-A DOI set in the volume form is queued in `doi_queue_volumes` with status `assigned`.
+A DOI set in the volume form is queued in `doi_queue_volumes` with status `assigned`. From then on the form can no
+longer change it (`assigned`, `requested`, `public`); only a `failed` DOI can be changed or removed again.
 
 - `--request --volumes` claims the DOI (`assigned` -> `requested`, under the journal lock shared with the volume form,
   so that the form cannot change it meanwhile), checks it, then deposits the volume (conference and proceedings
   metadata, without its papers) as `{rvcode}-volume-{vid}.xml`. The XML is the one of `/volume/export/id/{vid}`.
   A DOI being edited in the form is skipped with a warning and sent on the next run.
-- The deposit is refused (nothing sent, error logged, DOI back to `assigned`) when the journal does not register its
+- The deposit is refused (nothing sent, error logged, DOI set to `failed`) when the journal does not register its
   DOIs with Crossref or has them disabled, when the DOI is not a valid DOI of the journal's current prefix
   (`DoiDepositGuard::checkProceedingsDoi()`), or when the volume is not a proceedings or has no DOI, conference name or
-  title. A failed upload also gives the DOI back.
+  title. A failed upload (network, Crossref error) gives the DOI back (`assigned`) to be sent on the next run.
 - `--check --volumes` sets the status to `public` once Crossref confirms the DOI. A deposit rejected by Crossref is
-  logged as an error and goes back to `assigned`: the volume form unlocks the DOI, and the next `--request --volumes`
-  sends it again.
+  logged as an error and becomes `failed`, like a refused deposit: the cron no longer sends it, the volume form unlocks the DOI and shows
+  "Dépôt à reprendre", and saving the volume queues it again (`assigned`) for the next `--request --volumes`.
+- A DOI claimed but unknown to Crossref (`unknown_submission`) one hour after its claim, for instance because the
+  process stopped before the upload, is logged as an error and goes back to `assigned`, to be sent on the next run.
+- Before the first deployment, apply `src/mysql/2026-12-02-alter-doi_queue_volumes-failed-status.sql`: it adds the
+  `failed` status and sets aside the `assigned` rows written by the former volume form, so that the cron does not
+  deposit them without a decision.
 
 ```bash
 php scripts/console.php doi:manage --rvcode=<code> --request --volumes [--dry-run]

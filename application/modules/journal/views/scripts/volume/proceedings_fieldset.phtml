@@ -72,8 +72,8 @@ $hasError = static fn(array $names): bool => array_filter(
             </div>
         <?php else : ?>
             <?php $groupId = 'conference-group-' . $index; ?>
-            <div class="form-group" role="group" aria-labelledby="<?= $groupId ?>">
-                <span id="<?= $groupId ?>" class="col-md-3 control-label"><?= $this->escape($this->translate($row['label'])) ?></span>
+            <div class="form-group" role="group" aria-labelledby="<?= $this->escape($groupId) ?>">
+                <span id="<?= $this->escape($groupId) ?>" class="col-md-3 control-label"><?= $this->escape($this->translate($row['label'])) ?></span>
                 <div class="col-md-9">
                     <div class="row">
                         <?php foreach ($row['fields'] as $name => $options) : ?>
