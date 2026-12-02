@@ -5,3 +5,75 @@
   z-index: 1;
   background: $white;
 }
+
+#accountedit .user-photo-normal {
+  @include circular-avatar(90px);
+}
+
+// Photo (or initials avatar) next to the upload field of the account form (Ccsd_Form_Decorator_Picture)
+.user-photo-picture {
+  padding-left: 0;
+}
+
+// Affiliations and social media of a profile (user_affiliations.phtml, user_additional_profile_informations.phtml)
+.user-affiliation-item {
+  padding-top: 5px;
+}
+
+.user-profile-social {
+  margin-bottom: 0.5em;
+}
+
+.account-fieldset legend {
+  font-size: 1.15em;
+  margin-bottom: 1em;
+}
+
+.account-intro {
+  margin-bottom: 1.5em;
+  padding: 14px 18px;
+  background-color: $almost-white;
+  border-left: 4px solid $blue;
+  border-radius: 4px;
+  color: $darker-grey;
+
+  &__title {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: $almost-black;
+
+    i {
+      margin-right: 6px;
+      color: $blue;
+    }
+  }
+
+  &__text {
+    margin: 0;
+    line-height: 1.5;
+
+    i {
+      margin-right: 6px;
+      color: $blue;
+    }
+  }
+
+  &__steps {
+    margin: 0;
+    padding-left: 20px;
+    line-height: 1.5;
+
+    li + li {
+      margin-top: 4px;
+    }
+  }
+}
+
+.account-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 1.25em;
+}

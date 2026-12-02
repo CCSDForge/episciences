@@ -1358,7 +1358,7 @@ class Episciences_Review
                 'label' => 'Page de contact de la revue',
                 'description' => 'Adresse web complète (https://…), affichée dans le pied de page du site',
                 'filters' => ['StringTrim'],
-                'validators' => [new Zend_Validate_StringLength(['max' => 255])],
+                'validators' => [new Zend_Validate_StringLength(['max' => 255]), new \Episciences\User\Validate\HttpUrl()],
                 'decorators' => self::settingsFieldDecorators(),
             ]
         );
@@ -1367,7 +1367,7 @@ class Episciences_Review
                 'label' => 'Page de la notice dans le catalogue',
                 'description' => "Adresse web complète (https://…) de la notice de la revue dans un catalogue (ex. : le portail ISSN), affichée dans le pied de page du site",
                 'filters' => ['StringTrim'],
-                'validators' => [new Zend_Validate_StringLength(['max' => 255])],
+                'validators' => [new Zend_Validate_StringLength(['max' => 255]), new \Episciences\User\Validate\HttpUrl()],
                 'decorators' => self::settingsFieldDecorators(),
             ]
         );

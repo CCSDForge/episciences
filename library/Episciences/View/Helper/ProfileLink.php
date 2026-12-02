@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Episciences\View\Helper;
 
+use Ccsd_User_Models_User;
 use Episciences\User\ProfileAccess;
 use Episciences\User\ProfileAccessPolicy;
+use Episciences\User\UserPhotoHelper;
+use Episciences_Auth;
 use Zend_View_Helper_Abstract;
 
 /**
@@ -62,6 +65,25 @@ final class ProfileLink extends Zend_View_Helper_Abstract
         }
 
         return $this->route('photo', ['uuid' => strtolower((string)$uuid), 'size' => $size]);
+    }
+
+    /**
+     * URL of the large photo of the account, of its initials avatar when it has no photo.
+     * One's own photo carries its version: it changes with each upload, the version keeps the browser cache fresh.
+     */
+    public function avatarUrl(int $uid, mixed $uuid, string $screenName): string
+    {
+        return UserPhotoHelper::photoOrInitialsUrl(
+            $uid,
+            $screenName,
+            function () use ($uid, $uuid): string {
+                $url = $this->photoUrl($uuid, Ccsd_User_Models_User::IMG_NAME_LARGE);
+                if ($uid === (int)Episciences_Auth::getUid()) {
+                    $url .= '?v=' . Episciences_Auth::getPhotoVersion();
+                }
+                return $url;
+            }
+        );
     }
 
     /**

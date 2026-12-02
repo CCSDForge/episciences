@@ -59,14 +59,14 @@ final class UserEditViewTest extends TestCase
         self::assertSame('/user/edit/userid/1788032', $formElement->getAttribute('action'));
     }
 
-    public function testTheStylesAndScriptsOfTheFormAreQueuedOnTheHelperOutputByTheLayout(): void
+    public function testTheScriptsOfTheFormAreQueuedOnTheHelperOutputByTheLayout(): void
     {
         $view = $this->view();
         $view->form = new Zend_Form();
 
         $view->render('user/edit.phtml');
 
-        self::assertContains('/css/user/account-form.css', $view->jQuery()->getStylesheets());
+        // The account form styles are compiled into the main stylesheet (sass/pages/_users.scss)
         self::assertContains('/js/user/account-create-form.js', $view->jQuery()->getJavascriptFiles());
     }
 
