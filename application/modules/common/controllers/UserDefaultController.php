@@ -13,6 +13,7 @@ use Episciences\User\EmailChangeMailer;
 use Episciences\User\EmailChangeService;
 use Episciences\User\EmailChangeStatus;
 use Episciences\User\EmailPolicy;
+use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\ImpersonationPolicy;
 use Episciences\User\PasswordChangeMailer;
@@ -22,6 +23,7 @@ use Episciences\User\SuLogger;
 use Episciences\User\Token\AccountToken;
 use Episciences\User\Token\AccountTokenRepository;
 use Episciences\User\Token\TokenPurpose;
+use Episciences\User\Validate\EmailAvailability;
 use Monolog\Level;
 
 
@@ -1017,13 +1019,17 @@ class UserDefaultController extends Zend_Controller_Action
             // Revalidate against the value actually stored: the form validator alone
             // cannot see a conflict created between its check and this write.
             if (EmailPolicy::findConflictingUid($user->getEmail(), 0) !== null) {
-                $form->getElement('EMAIL')->addError(
-                    str_replace(
-                        '%value%',
-                        $user->getEmail(),
-                        $this->view->translate('A record matching email (%value%) was found.  Use login retrieve tools')
-                    )
-                );
+                $emailElement = $form->getElement('EMAIL');
+                if ($emailElement instanceof Zend_Form_Element) {
+                    $emailElement->addError(
+                        str_replace(
+                            '%value%',
+                            $user->getEmail(),
+                            $this->view->translate(EmailAvailability::DEFAULT_MESSAGE)
+                        )
+                    );
+                    AccountFieldsAccessibility::flagErrors($form);
+                }
                 $this->view->form = $form;
                 $this->render('create');
                 return;
@@ -1045,7 +1051,9 @@ class UserDefaultController extends Zend_Controller_Action
                 // regular user: new account is not valid, a mail is sent with an activation link
 
                 if ($displayCaptcha && !$this->verifyAltchaToken($request->getPost('altcha', ''))) {
-                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('Merci de compléter le <a target="_blank" rel="noopener" href="https://fr.wikipedia.org/wiki/CAPTCHA">CAPTCHA</a>');
+                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage(
+                        $this->view->translate('Veuillez cocher la case de vérification anti-robot avant de soumettre le formulaire.')
+                    );
                     $this->view->form = $form;
                     $this->render('create');
                     return;
@@ -1440,10 +1448,8 @@ class UserDefaultController extends Zend_Controller_Action
                     'challenge' => '/user/altcha-challenge',
                     'language' => Zend_Registry::get('lang'),
                 ]),
-                new Zend_Form_Decorator_HtmlTag([
-                    'tag' => 'div',
-                    'style' => 'clear:both; padding-left:25%; padding-right:15px; margin-bottom:10px',
-                ]),
+                [['altchaCol' => 'HtmlTag'], ['tag' => 'div', 'class' => 'col-md-offset-3 col-md-9']],
+                [['altchaRow' => 'HtmlTag'], ['tag' => 'div', 'class' => 'form-group clearfix']],
             ],
         ]);
     }

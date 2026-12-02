@@ -13,6 +13,47 @@ function initializeAffiliationsAutocomplete() {
     let currentResults = [];
     let activeIndex = -1;
     let resultsContainer = null;
+    let statusRegion = null;
+    let searchSeq = 0;
+
+    const LISTBOX_ID = 'affiliations-results';
+
+    function translate(text) {
+        return typeof window.translate === 'function'
+            ? window.translate(text)
+            : text;
+    }
+
+    function ensureStatusRegion() {
+        if (statusRegion) {
+            return statusRegion;
+        }
+        statusRegion = document.createElement('div');
+        statusRegion.id = 'affiliations-status';
+        statusRegion.className = 'sr-only';
+        statusRegion.setAttribute('aria-live', 'polite');
+        statusRegion.setAttribute('aria-atomic', 'true');
+        affiliationsElement.parentNode.appendChild(statusRegion);
+        return statusRegion;
+    }
+
+    function announceStatus(message) {
+        const region = ensureStatusRegion();
+        region.textContent = '';
+        region.textContent = message;
+    }
+
+    function initComboboxAria() {
+        affiliationsElement.setAttribute('role', 'combobox');
+        affiliationsElement.setAttribute('aria-autocomplete', 'list');
+        affiliationsElement.setAttribute('aria-expanded', 'false');
+        // The listbox must exist (hidden) for aria-controls to point to a real element
+        if (!resultsContainer) {
+            createResultsContainer();
+        }
+        affiliationsElement.setAttribute('aria-controls', LISTBOX_ID);
+        ensureStatusRegion();
+    }
 
     // Create autocomplete functionality
     function createAutocomplete() {
@@ -41,12 +82,14 @@ function initializeAffiliationsAutocomplete() {
 
     function handleInput(term) {
         if (!term || term.length < 2) {
+            searchSeq++;
             hideResults();
             return;
         }
 
         // Check cache first
         if (cache.has(term)) {
+            searchSeq++;
             displayResults(cache.get(term));
             return;
         }
@@ -90,6 +133,7 @@ function initializeAffiliationsAutocomplete() {
     }
 
     function searchAffiliations(term) {
+        const seq = ++searchSeq;
         const url = `https://api.ror.org/v2/organizations?query=${encodeURIComponent(term)}`;
 
         fetch(url)
@@ -100,6 +144,9 @@ function initializeAffiliationsAutocomplete() {
                 return response.json();
             })
             .then(rorResponse => {
+                if (seq !== searchSeq) {
+                    return;
+                }
                 const availableAffiliations = [];
 
                 if (rorResponse.items) {
@@ -148,12 +195,20 @@ function initializeAffiliationsAutocomplete() {
             })
             .catch(error => {
                 console.error('Error fetching affiliations:', error);
+                if (seq !== searchSeq) {
+                    return;
+                }
+                hideResults();
+                announceStatus(
+                    translate('Erreur lors de la recherche des affiliations.')
+                );
             });
     }
 
     function displayResults(results) {
         currentResults = results;
         activeIndex = -1;
+        affiliationsElement.removeAttribute('aria-activedescendant');
 
         if (!resultsContainer) {
             createResultsContainer();
@@ -161,6 +216,7 @@ function initializeAffiliationsAutocomplete() {
 
         if (results.length === 0) {
             hideResults();
+            announceStatus(translate('Aucune affiliation trouvée.'));
             return;
         }
 
@@ -169,6 +225,9 @@ function initializeAffiliationsAutocomplete() {
         results.forEach((result, index) => {
             const item = document.createElement('div');
             item.className = 'autocomplete-item';
+            item.id = `affiliations-option-${index}`;
+            item.setAttribute('role', 'option');
+            item.setAttribute('aria-selected', 'false');
             item.textContent = result.label;
             item.addEventListener('click', () => selectItem(result));
             item.addEventListener('mouseenter', () => {
@@ -179,12 +238,22 @@ function initializeAffiliationsAutocomplete() {
         });
 
         showResults();
+        announceStatus(
+            `${results.length} ${translate('affiliation(s) disponible(s).')}`
+        );
     }
 
     function createResultsContainer() {
         resultsContainer = document.createElement('div');
+        resultsContainer.id = LISTBOX_ID;
         resultsContainer.className = 'autocomplete-results';
+        resultsContainer.setAttribute('role', 'listbox');
+        resultsContainer.setAttribute(
+            'aria-label',
+            translate("Suggestions d'affiliations")
+        );
         resultsContainer.style.cssText = `
+            display: none;
             position: absolute;
             top: 100%;
             left: 0;
@@ -224,12 +293,15 @@ function initializeAffiliationsAutocomplete() {
         if (resultsContainer) {
             resultsContainer.style.display = 'block';
         }
+        affiliationsElement.setAttribute('aria-expanded', 'true');
     }
 
     function hideResults() {
         if (resultsContainer) {
             resultsContainer.style.display = 'none';
         }
+        affiliationsElement.setAttribute('aria-expanded', 'false');
+        affiliationsElement.removeAttribute('aria-activedescendant');
         currentResults = [];
         activeIndex = -1;
     }
@@ -239,8 +311,20 @@ function initializeAffiliationsAutocomplete() {
 
         const items = resultsContainer.querySelectorAll('.autocomplete-item');
         items.forEach((item, index) => {
-            item.classList.toggle('active', index === activeIndex);
+            const isActive = index === activeIndex;
+            item.classList.toggle('active', isActive);
+            item.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            if (isActive && item.id) {
+                affiliationsElement.setAttribute(
+                    'aria-activedescendant',
+                    item.id
+                );
+            }
         });
+
+        if (activeIndex < 0) {
+            affiliationsElement.removeAttribute('aria-activedescendant');
+        }
     }
 
     function selectItem(item) {
@@ -287,6 +371,7 @@ function initializeAffiliationsAutocomplete() {
     }
 
     // Initialize
+    initComboboxAria();
     createAutocomplete();
     handleAddButton();
 
@@ -303,6 +388,10 @@ function initializeAffiliationsAutocomplete() {
 
 // Make the function globally available
 window.initializeAffiliationsAutocomplete = initializeAffiliationsAutocomplete;
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { initializeAffiliationsAutocomplete };
+}
 
 // Initialize on DOM ready for pages that have the form initially
 document.addEventListener(

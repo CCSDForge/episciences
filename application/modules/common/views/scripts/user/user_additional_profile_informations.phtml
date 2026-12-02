@@ -44,7 +44,7 @@ $webSites = array_filter(
 
         <?php foreach ($webSites as $webSite): ?>
 
-            &nbsp;<small> <a href="<?= $this->escape($webSite) ?>" target="_blank"> <span class="fas fa-link"
+            &nbsp;<small> <a href="<?= $this->escape($webSite) ?>" target="_blank" rel="noopener noreferrer"> <span class="fas fa-link"
                                                                                           style="margin-right: 5px;"></span><?= $this->escape($webSite) ?>
                 </a></small>
 

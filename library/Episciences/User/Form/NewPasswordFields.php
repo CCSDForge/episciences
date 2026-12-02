@@ -11,14 +11,13 @@ use Zend_Form_Decorator_Abstract;
 use Zend_Form_Element;
 
 /**
- * Fields of a new password (PASSWORD, confirmed by PASSWORD_VERIFY) and, when there is one, of the current password
+ * Fields of a new password (PASSWORD, without a confirmation field) and, when there is one, of the current password
  * (PREVIOUS_PASSWORD): the password policy, the autofill hints of browsers and password managers, and the help and
  * error messages tied to each field (WCAG 1.3.1, 3.3.1).
  */
 final class NewPasswordFields
 {
     public const PASSWORD = 'PASSWORD';
-    public const PASSWORD_VERIFY = 'PASSWORD_VERIFY';
     public const PREVIOUS_PASSWORD = 'PREVIOUS_PASSWORD';
 
     /** Fields with a show/hide button (see public/js/user/password-visibility.js) */
@@ -53,11 +52,9 @@ final class NewPasswordFields
             ]));
         }
 
-        foreach ([self::PASSWORD_VERIFY => 'new-password', self::PREVIOUS_PASSWORD => 'current-password'] as $name => $autocomplete) {
-            $element = $form->getElement($name);
-            if ($element instanceof Zend_Form_Element) {
-                self::describe($element, $autocomplete);
-            }
+        $previous = $form->getElement(self::PREVIOUS_PASSWORD);
+        if ($previous instanceof Zend_Form_Element) {
+            self::describe($previous, 'current-password');
         }
     }
 
@@ -84,7 +81,7 @@ final class NewPasswordFields
      */
     public static function flagErrors(Zend_Form $form): void
     {
-        foreach ([self::PASSWORD, self::PASSWORD_VERIFY, self::PREVIOUS_PASSWORD] as $name) {
+        foreach ([self::PASSWORD, self::PREVIOUS_PASSWORD] as $name) {
             $element = $form->getElement($name);
             if ($element instanceof Zend_Form_Element && $element->hasErrors()) {
                 $element->setAttrib('aria-invalid', 'true');

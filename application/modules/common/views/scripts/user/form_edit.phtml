@@ -1,6 +1,11 @@
 <?php $this->jQuery()->addJavascriptFile('/js/user/user.js'); ?>
 <?php $this->jQuery()->addJavascriptFile('/js/user/affiliations.js'); ?>
-    <div id="message-<?= $this->name ?>"></div> <?php // avoid duplicate IDs ?>
+<fieldset class="account-fieldset">
+    <?php $legend = trim((string)$this->element->getLegend()); ?>
+    <?php if ($legend !== '') : ?>
+        <legend><?= $this->escape($this->translate($legend)) ?></legend>
+    <?php endif; ?>
+    <div id="message-<?= $this->escape((string)$this->name) ?>"></div> <?php // avoid duplicate IDs ?>
 <?php
 /** @var Zend_Form_Element $element */
 foreach ($this->element->getElements() as $element) {
@@ -27,11 +32,11 @@ foreach ($this->element->getElements() as $element) {
     }
 
     if ($element->getDecorator('HtmlTag')) {
-        $element->getDecorator('HtmlTag')->setOption("class", "col-md-9 form-group");
+        $htmlTagClass = 'col-md-9 form-group' . ($element->hasErrors() ? ' has-error' : '');
+        $element->getDecorator('HtmlTag')->setOption('class', $htmlTagClass);
     }
 
     echo $element;
-    if ($element->getName() === 'LANGUEID') {
-        echo '<hr style="padding:0.5em;">';
-    }
 }
+?>
+</fieldset>
