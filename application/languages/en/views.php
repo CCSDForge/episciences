@@ -491,6 +491,7 @@ return array(
     'La licence de cette publication ne fait pas partie des licences acceptées par la revue.' => 'The license of this publication is not one of the licenses accepted by the journal.',
     "La licence de cette publication n'a pas pu être identifiée parmi les licences SPDX." => 'The license of this publication could not be identified among the SPDX licenses.',
     'Merci de préciser la licence pour cette publication avant sa mise en ligne.' => 'Kindly indicate the license for this publication before it is published.',
+    'Cette publication est en ligne sans licence : merci de préciser sa licence.' => 'This publication is online without a license: kindly indicate its license.',
     "Opter pour un autre fichier principal" => "Opt for a different primary file",
     'Fichier principal' => "Primary file",
     "Aucun fichier PDF n'est joint à ce dépôt." => "No PDF file is attached to this submission.",
