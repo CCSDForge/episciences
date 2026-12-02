@@ -1,7 +1,7 @@
 <?php if ($this->form) : ?>
     <?php
     $this->headLink()->appendStylesheet('/css/user/account-form.css');
-    $this->jQuery()->addJavascriptFile('/js/user/account-create-form.js');
+    $this->headScript()->appendFile('/js/user/account-create-form.js');
 
     $formErrors = [];
     $collectErrors = static function (Zend_Form $form) use (&$formErrors, &$collectErrors): void {
