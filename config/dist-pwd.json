@@ -81,7 +81,9 @@
     "BRAND": "ALTCHA"
   },
   "ALTCHA": {
-    "HMAC_SECRET": "generate-a-long-random-secret-eg-openssl-rand-hex-32"
+    "HMAC_SECRET": "generate-a-long-random-secret-eg-openssl-rand-hex-32",
+    "COST": 2,
+    "MEMORY_COST": 16384
   },
   "REVIEWER_INVITATION": {
     "HMAC_SECRET": ""

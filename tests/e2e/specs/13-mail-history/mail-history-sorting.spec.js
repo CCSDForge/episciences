@@ -3,7 +3,7 @@ const { submitArxivPaper, openPaperManagement } = require('../../helpers/editori
 const { sortByColumn, answerColumnTexts, columnTexts, isSorted } = require('../../helpers/datatables');
 
 // A preprint can be submitted once only: each spec uses its own
-const ARXIV_ID = '1409.4842';
+const ARXIV_ID = '1503.02531';
 
 const HISTORY_PATH = 'administratemail/history';
 const SUBJECT = 0;

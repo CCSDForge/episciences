@@ -434,6 +434,7 @@ return [
     "Funding" => "Financement",
     "Part" => "Partie",
     "Peer review" => "Évaluation scientifique",
+    "Peerreview" => "Évaluation scientifique",
     "References" => "Références",
     "Related material" => "Travaux liés",
     "Reply" => "Réponse",
