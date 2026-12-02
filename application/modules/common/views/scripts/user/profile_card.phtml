@@ -14,7 +14,12 @@ if (count($roles) > 1) {
     // "member" says nothing next to another role
     $roles = array_values(array_diff($roles, [Episciences_Acl::ROLE_MEMBER]));
 }
-$photoUrl = $this->profileLink()->photoUrl($user['uuid'] ?? null, Ccsd_User_Models_User::IMG_NAME_LARGE);
+$uid = (int)($user['uid'] ?? 0);
+if ($uid > 0 && Ccsd_User_Models_User::hasPhoto($uid)) {
+    $photoUrl = $this->profileLink()->photoUrl($user['uuid'] ?? null, Ccsd_User_Models_User::IMG_NAME_LARGE);
+} else {
+    $photoUrl = '/user/photo/name/' . urlencode((string)($user['SCREEN_NAME'] ?? '')) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
+}
 ?>
 <div class="profile-card">
     <h2 class="h4" data-profile-card-title><?= $this->escape($user['SCREEN_NAME']) ?></h2>

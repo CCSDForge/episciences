@@ -3,10 +3,15 @@
     <div class="col-md-2">
         <?php
         // Photo of the profile shown, not of the logged-in user (e.g. root viewing another account)
-        $photoUrl = $this->profileLink()->photoUrl($this->user['uuid'] ?? null, Ccsd_User_Models_User::IMG_NAME_LARGE);
-        if ((int)($this->user['uid'] ?? 0) === (int)Episciences_Auth::getUid()) {
-            // One's own photo changes with each upload: the version keeps the browser cache fresh
-            $photoUrl .= '?v=' . Episciences_Auth::getPhotoVersion();
+        $profileUid = (int)($this->user['uid'] ?? 0);
+        if ($profileUid > 0 && Ccsd_User_Models_User::hasPhoto($profileUid)) {
+            $photoUrl = $this->profileLink()->photoUrl($this->user['uuid'] ?? null, Ccsd_User_Models_User::IMG_NAME_LARGE);
+            if ($profileUid === (int)Episciences_Auth::getUid()) {
+                // One's own photo changes with each upload: the version keeps the browser cache fresh
+                $photoUrl .= '?v=' . Episciences_Auth::getPhotoVersion();
+            }
+        } else {
+            $photoUrl = '/user/photo/name/' . urlencode((string)($this->user['SCREEN_NAME'] ?? '')) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
         }
         ?>
         <img src="<?= $this->escape($photoUrl) ?>" class="user-photo-normal" alt=""/>

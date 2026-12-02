@@ -1,23 +1,20 @@
 <?php if (!empty($this->affiliations)) : ?>
     <?php foreach ($this->affiliations as $index => $affiliation): ?>
-        <small>
-            <?php if (isset($affiliation['label']) && $affiliation['label'] !== '') : ?>
-                <div style="padding-top: 5px;">
+        <?php if (isset($affiliation['label']) && $affiliation['label'] !== '') : ?>
+            <div class="user-affiliation-item">
+                <small>
                     <?php if (isset($affiliation['rorId']) && $affiliation['rorId'] !== '') : ?>
-                        <a href="<?= $this->escape($affiliation['rorId']) ?>" target="_blank">
-                            <img src="/img/ROR-iD.png" alt="ROR-iD" height="<?= $this->height ?? 20 ?>px"/>
-                            <?= $this->escape($affiliation['label']) ?>
+                        <a href="<?= $this->escape($affiliation['rorId']) ?>" target="_blank" rel="noopener noreferrer">
+                            <img src="/img/ROR-iD.png" alt="" height="<?= $this->height ?? 20 ?>px"/>
+                            <?= $this->escape($affiliation['label']) ?><span class="sr-only"> (<?= $this->escape($this->translate('nouvelle fenêtre')) ?>)</span>
                         </a>
                     <?php else: ?>
-                        <img src="/img/NO-ROR-iD.png" alt="NO-ROR-iD" height="<?= $this->height ?? 20 ?>px"/>
+                        <img src="/img/NO-ROR-iD.png" alt="" height="<?= $this->height ?? 20 ?>px"/>
                         <?= $this->escape($affiliation['label']) ?>
                     <?php endif; ?>
-
-                </div>
-            <?php endif; ?>
-
-        </small>
-
+                </small>
+            </div>
+        <?php endif; ?>
     <?php endforeach; ?>
 <?php endif; ?>
 

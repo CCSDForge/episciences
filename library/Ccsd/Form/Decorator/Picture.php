@@ -36,17 +36,35 @@ class Ccsd_Form_Decorator_Picture extends Zend_Form_Decorator_Abstract
             return $content;
         }
 
-        if (!Ccsd_User_Models_User::hasPhoto($this->getUID())) {
-            return $content;
-        }
-
         $placement = $this->getPlacement();
+        $originalIdentity = Episciences_Auth::getOriginalIdentity();
+        $hasPhoto = Ccsd_User_Models_User::hasPhoto($this->getUID());
+
+        if (!$hasPhoto) {
+            if ($originalIdentity && $originalIdentity->getUid() !== $this->getUID()) {
+                $target = new Episciences_User();
+                $target->find((int)$this->getUID());
+                $screenName = (string)$target->getScreenName();
+            } else {
+                $screenName = Episciences_Auth::isLogged() ? (string)Episciences_Auth::getScreenName() : '';
+            }
+
+            if ($screenName === '') {
+                return $content;
+            }
+
+            $initialsUrl = '/user/photo/name/' . urlencode($screenName)
+                . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS
+                . '?v=' . Episciences_Auth::getPhotoVersion();
+            $image = "<div class='col-md-3' style='padding-left: 0px;'>"
+                . '<img src="' . htmlspecialchars($initialsUrl, ENT_QUOTES, 'UTF-8') . '" class="user-photo-normal img-responsive" alt=""/>'
+                . '</div>';
+
+            return $placement === self::PREPEND ? $image . $content : $content . $image;
+        }
 
         $image = "<div class='col-md-3' style='padding-left: 0px;'>";
         $image .= '<img src="/user/photo/';
-
-        $originalIdentity =Episciences_Auth::getOriginalIdentity();
-
 
         if ($originalIdentity && $originalIdentity->getUid() !== $this->getUID()) {
             // Photo of the account being edited: addressed by its UUID, never by its sequential UID

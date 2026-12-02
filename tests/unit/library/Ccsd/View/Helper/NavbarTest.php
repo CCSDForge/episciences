@@ -57,6 +57,18 @@ final class NavbarTest extends TestCase
         self::assertStringNotContainsString('href="/user/logout"', $html);
     }
 
+    public function testLoginDropdownButtonHasAccessibleNameAndAriaAttributes(): void
+    {
+        $html = $this->render(['isLogged' => false]);
+
+        self::assertMatchesRegularExpression(
+            '#<button[^>]*class="[^"]*dropdown-toggle[^"]*"[^>]*aria-haspopup="true"[^>]*aria-expanded="false"[^>]*aria-label="[^"]+"#s',
+            $html
+        );
+        self::assertStringContainsString('<span class="caret" aria-hidden="true"></span>', $html);
+        self::assertStringNotContainsString('href="#"', $html);
+    }
+
     public function testLoginFormSendsThePageToReturnToInTheUrl(): void
     {
         $html = $this->render(['isLogged' => false]);

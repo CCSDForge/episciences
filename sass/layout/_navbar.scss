@@ -1,4 +1,17 @@
 /* Navbar de services */
+#nav-services > .navbar-nav.navbar-right {
+  margin-right: 8px;
+}
+
+#nav-services .navbar-nav > li > a {
+  color: $darker-grey;
+
+  &:hover,
+  &:focus {
+    color: $almost-black;
+  }
+}
+
 #nav-services > .navbar-nav > .active > a {
   font-weight: bold;
 }
@@ -77,6 +90,10 @@
     font-size: 10px;
     opacity: 0.7;
     transition: transform 0.2s ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   &__btn[aria-expanded="true"] &__chevron {
@@ -227,4 +244,256 @@
   margin-bottom: 6px;
   font-weight: bold;
   width: 100%;
+}
+
+// Accessible user account dropdown (click/keyboard toggle, no hover-only trap)
+.user-menu.dropdown:hover > .dropdown-menu {
+  display: none;
+}
+
+.user-menu.dropdown.open > .dropdown-menu {
+  display: block;
+}
+
+.user-menu {
+  &__trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 50px;
+    padding: 0 15px;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    color: $darker-grey;
+    font-size: 14px;
+    font-family: inherit;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      color: $almost-black;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $blue;
+      outline-offset: -2px;
+    }
+
+    .user-photo-thumb {
+      width: 22px;
+      height: 22px;
+      object-fit: cover;
+      border-radius: 50% !important;
+    }
+  }
+
+  &__chevron {
+    font-size: 10px;
+    opacity: 0.7;
+    transition: transform 0.2s ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  &.open &__chevron,
+  &__trigger[aria-expanded="true"] &__chevron {
+    transform: rotate(180deg);
+  }
+
+  &__panel {
+    width: 320px;
+    max-width: calc(100vw - 24px);
+    right: 8px;
+    padding: 0;
+    margin-top: 2px;
+    background-color: $white;
+    border: 1px solid $lighter-grey;
+    border-radius: 6px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+  }
+
+  &__header {
+    padding: 14px 16px;
+    border-bottom: 1px solid $almost-white;
+  }
+
+  &__identity-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__avatar-link {
+    flex-shrink: 0;
+    display: inline-block;
+    border-radius: 50%;
+
+    .user-photo-normal {
+      width: 56px;
+      height: 56px;
+      padding: 0;
+      object-fit: cover;
+      border-radius: 50% !important;
+      border: 2px solid $white;
+      box-shadow: 0 0 0 1px $lighter-grey, 0 2px 6px rgba(0, 0, 0, 0.08);
+      transition: box-shadow 0.15s ease;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    &:hover .user-photo-normal {
+      box-shadow: 0 0 0 2px $blue, 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    &:focus-visible {
+      outline: 2px solid $blue;
+      outline-offset: 2px;
+    }
+  }
+
+  &__identity {
+    min-width: 0;
+    flex: 1;
+  }
+
+  &__identity-name {
+    display: block;
+    color: $almost-black;
+    line-height: 1.35;
+    word-break: break-word;
+
+    small {
+      margin-right: 4px;
+    }
+
+    img {
+      vertical-align: -2px;
+    }
+  }
+
+  &__meta {
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.45;
+    word-break: break-word;
+
+    small {
+      font-size: 100%;
+    }
+
+    .user-affiliation-item {
+      padding-top: 4px;
+    }
+
+    .user-profile-social,
+    .user-profile-websites {
+      margin: 4px 0 0;
+    }
+
+    .user-profile-websites small {
+      display: block;
+    }
+  }
+
+  &__roles {
+    padding: 10px 16px;
+    border-bottom: 1px solid $almost-white;
+  }
+
+  &__section-title {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $dark-grey;
+  }
+
+  &__roles-list {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+
+    .label {
+      display: inline-flex;
+      align-items: center;
+      line-height: 1.3;
+      padding: 3px 8px;
+    }
+  }
+
+  &__actions {
+    list-style: none;
+    margin: 0;
+    padding: 6px 0;
+    border-bottom: 1px solid $almost-white;
+  }
+
+  &__action {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 8px 16px;
+    color: $darker-grey;
+    font-size: 14px;
+    text-decoration: none;
+    transition: background-color 0.12s ease, color 0.12s ease;
+
+    i {
+      width: 16px;
+      text-align: center;
+      color: $dark-grey;
+    }
+
+    &:hover,
+    &:focus-visible {
+      background-color: #f5f5f5;
+      color: $almost-black;
+      text-decoration: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $blue;
+      outline-offset: -2px;
+    }
+
+    &--logout {
+      &:hover,
+      &:focus-visible {
+        background-color: #fdf2f2;
+        color: #a91b1b;
+
+        i {
+          color: #a91b1b;
+        }
+      }
+    }
+  }
+
+  &__footer {
+    padding: 6px 0;
+
+    form {
+      padding: 4px 12px;
+    }
+  }
+}
+
+.user-affiliation-item {
+  padding-top: 5px;
+}
+
+.user-profile-social {
+  margin-bottom: 0.5em;
 }
