@@ -10,10 +10,17 @@ enum DoiSubmitStatus: string
     case Submitted = 'submitted';
     /** The deposit is identical to the last one sent (same hash): nothing was sent to Crossref. */
     case Unchanged = 'unchanged';
+    /** Another process holds the deposit lock of the paper: nothing was sent, try again later. */
+    case Busy = 'busy';
     /** A deposit rule was not met: nothing was sent to Crossref. */
     case Refused = 'refused';
     /** The Crossref XML could not be built or does not match the paper: nothing was sent. */
     case InvalidXml = 'invalid-xml';
     /** The deposit was sent but the HTTP request failed. */
     case HttpError = 'http-error';
+    /**
+     * Crossref accepted the deposit but its DOI status could not be saved: the paper must be
+     * reconciled by hand (see docs/doi-management-workflow.md, Troubleshooting).
+     */
+    case SentNotRecorded = 'sent-not-recorded';
 }

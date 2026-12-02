@@ -26,6 +26,16 @@ final class DoiSubmitResult
         return new self(DoiSubmitStatus::Unchanged, 'identical to the last deposit sent', $xmlHash);
     }
 
+    public static function sentNotRecorded(string $message, string $xmlHash): self
+    {
+        return new self(DoiSubmitStatus::SentNotRecorded, $message, $xmlHash);
+    }
+
+    public static function busy(string $reason): self
+    {
+        return new self(DoiSubmitStatus::Busy, $reason);
+    }
+
     public static function refused(string $reason): self
     {
         return new self(DoiSubmitStatus::Refused, $reason);
@@ -44,5 +54,11 @@ final class DoiSubmitResult
     public function isSubmitted(): bool
     {
         return $this->status === DoiSubmitStatus::Submitted;
+    }
+
+    /** The deposit reached Crossref but its DOI status was not saved. */
+    public function isSentNotRecorded(): bool
+    {
+        return $this->status === DoiSubmitStatus::SentNotRecorded;
     }
 }

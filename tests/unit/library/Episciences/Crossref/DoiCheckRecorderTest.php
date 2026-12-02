@@ -26,7 +26,7 @@ final class DoiCheckRecorderTest extends TestCase
         $this->repository = new InMemoryDoiDepositRepository(null, null);
     }
 
-    private function record(string $currentStatus, CrossrefDiagnosticResult $result, bool $dryRun = false): ?string
+    private function record(string $currentStatus, CrossrefDiagnosticResult $result, bool $dryRun = false): string|false|null
     {
         return (new DoiCheckRecorder($this->repository, new Logger('test', [$this->logs])))
             ->record(CrossrefTestFixtures::PAPER_ID, CrossrefTestFixtures::DOI, $currentStatus, $result, $dryRun);
@@ -131,8 +131,18 @@ final class DoiCheckRecorderTest extends TestCase
 
         $status = $this->record(Episciences_Paper_DoiQueue::STATUS_REQUESTED, self::diagnosticResult('Success'));
 
-        self::assertNull($status);
+        self::assertFalse($status);
         self::assertTrue($this->logs->hasErrorThatContains('not saved'));
+    }
+
+    public function testARejectionThatCannotBeSavedIsReported(): void
+    {
+        $this->repository->transitionSucceeds = false;
+
+        $status = $this->record(Episciences_Paper_DoiQueue::STATUS_REQUESTED, self::diagnosticResult('Failure', 'Invalid ISSN'));
+
+        self::assertFalse($status);
+        self::assertTrue($this->logs->hasErrorThatContains('"requested" -> "failed" not saved'));
     }
 
     public function testAFailedDepositIsSentAgainWithTheMatchingOperation(): void

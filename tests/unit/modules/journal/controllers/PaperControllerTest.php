@@ -225,31 +225,7 @@ final class PaperControllerTest extends TestCase
         );
     }
 
-    // -----------------------------------------------------------------------
-    // addaffiliationsauthorAction
-    // -----------------------------------------------------------------------
-
-    public function testAddaffiliationsauthorActionValidatesRorDomain(): void
-    {
-        $method = $this->extractMethod('addaffiliationsauthorAction');
-
-        self::assertStringContainsString(
-            'https://ror.org/',
-            $method,
-            'addaffiliationsauthorAction must validate affiliations against the ROR domain'
-        );
-    }
-
-    public function testAddaffiliationsauthorActionReadsFromPost(): void
-    {
-        $method = $this->extractMethod('addaffiliationsauthorAction');
-
-        self::assertStringContainsString(
-            "getPost('affiliations')",
-            $method,
-            "addaffiliationsauthorAction must read 'affiliations' from POST"
-        );
-    }
+    // addaffiliationsauthorAction: see PaperAffiliationsAuthorTest
 
     // -----------------------------------------------------------------------
     // postorcidauthorAction

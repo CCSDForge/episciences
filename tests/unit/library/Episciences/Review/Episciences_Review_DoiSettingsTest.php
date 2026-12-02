@@ -5,6 +5,9 @@ namespace unit\library\Episciences\Review;
 use Episciences_Review_DoiSettings;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use Zend_Db_Select;
+use Zend_Db_Statement_Interface;
+use Zend_Db_Table_Abstract;
 
 /**
  * Unit tests for Episciences_Review_DoiSettings.
@@ -293,5 +296,42 @@ class Episciences_Review_DoiSettingsTest extends TestCase
 
         $result = $this->settings->createDoiWithTemplate($paper, 'testjournal');
         self::assertSame('', $result);
+    }
+
+    // =========================================================================
+    // getNextDoiAutoincrement — query built and sent to a mocked adapter
+    // =========================================================================
+
+    /**
+     * Since zf1-future 1.27.2, order() refuses a string that looks like an SQL
+     * function call: the CHAR_LENGTH() sort must be passed as a Zend_Db_Expr.
+     */
+    public function testGetNextDoiAutoincrementSortsByDoiLengthThenDoi(): void
+    {
+        $previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = $this->getMockBuilder($previousAdapter::class)
+            ->setConstructorArgs([$previousAdapter->getConfig()])
+            ->onlyMethods(['query'])
+            ->getMock();
+
+        $statement = $this->createMock(Zend_Db_Statement_Interface::class);
+        $statement->method('fetchAll')->willReturn(['10.12345/jcode.10']);
+
+        $sql = '';
+        $db->expects(self::once())->method('query')
+            ->willReturnCallback(static function (Zend_Db_Select $select) use (&$sql, $statement) {
+                $sql = $select->assemble();
+                return $statement;
+            });
+
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
+        try {
+            $result = Episciences_Review_DoiSettings::getNextDoiAutoincrement(1, '10.12345/jcode.');
+        } finally {
+            Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+        }
+
+        self::assertSame('10.12345/jcode.10', $result);
+        self::assertStringContainsString('ORDER BY CHAR_LENGTH(DOI) DESC, `DOI` DESC', $sql);
     }
 }

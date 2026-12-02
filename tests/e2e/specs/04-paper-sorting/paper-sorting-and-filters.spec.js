@@ -1,5 +1,6 @@
 const { test, expect } = require('../../fixtures/e2e-fixtures');
 const { submitArxivPaper } = require('../../helpers/editorial-workflow');
+const { sortByColumn, isSorted } = require('../../helpers/datatables');
 
 // Two papers of the list are known, whatever the journal already holds
 const SEARCHED_PAPER = { arxivId: '1608.06993', titleWords: 'Densely Connected Convolutional' };
@@ -19,20 +20,24 @@ test.describe('Paper DataTables Sorting, Search & Length Pagination', () => {
             rows.filter({ has: secretaryPage.locator('td:first-child', { hasText: new RegExp(`^\\s*${docid}\\s*$`) }) });
         await expect(rows.first()).toBeVisible();
 
-        // 1. Column Sorting: Click on Permanent Id column header. With horizontal scrolling, DataTables
-        // renders a visible copy of the header and keeps the original one collapsed: the first match is the copy.
-        const docIdHeader = secretaryPage
-            .locator('#papers_wrapper')
-            .getByRole('columnheader', { name: /^Permanent Id/ })
-            .first();
-        await expect(docIdHeader).toBeVisible();
-        await docIdHeader.click();
-        // DataTables adds sorting_asc or sorting_desc class
-        await expect(docIdHeader).toHaveClass(/sorting_asc|sorting_desc/, { timeout: 5000 });
+        // 1. Column sorting: the server answers each direction and the rows follow it
+        const sortPermanentId = expectedDirection =>
+            sortByColumn(secretaryPage, {
+                tableId: 'papers',
+                header: /^Permanent Id/,
+                column: 0,
+                expectedDirection,
+                requestPath: 'administratepaper/list',
+            });
+        const byNumber = (a, b) => Number(a) - Number(b);
 
-        // Click again to toggle sort order
-        await docIdHeader.click();
-        await expect(docIdHeader).toHaveClass(/sorting_asc|sorting_desc/, { timeout: 5000 });
+        const ascending = await sortPermanentId('asc');
+        expect(ascending.length).toBeGreaterThan(1);
+        expect(isSorted(ascending, byNumber)).toBe(true);
+
+        const descending = await sortPermanentId('desc');
+        expect(descending.length).toBeGreaterThan(1);
+        expect(isSorted([...descending].reverse(), byNumber)).toBe(true);
         await expect(processingIndicator).toBeHidden({ timeout: 5000 });
 
         // 2. Search: the list is filtered by the server, the search starts on a key press

@@ -304,6 +304,39 @@ class GetDoiCommandTest extends TestCase
     // updateDois() — empty registered-DOI queue guard
     // -------------------------------------------------------------------------
 
+    public function testReportSubmission_SentButNotRecorded_ReturnsFailureAndAsksForReconciliation(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $io,
+            2,
+            ['notSent' => 0, 'notRecorded' => 1],
+            'Submission completed.',
+        ]);
+        $display = $output->fetch();
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertStringContainsString('1 of 2 paper(s) were sent to Crossref but their DOI status', $display);
+        $this->assertStringNotContainsString('were not sent to Crossref', $display);
+        $this->assertStringNotContainsString('Submission completed.', $display);
+    }
+
+    public function testReportSubmission_AllSent_ReturnsSuccess(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $io,
+            2,
+            ['notSent' => 0, 'notRecorded' => 0],
+            'Submission completed.',
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertStringContainsString('Submission completed.', $output->fetch());
+    }
+
     public function testUpdateDois_NoRegisteredDois_ReturnsSuccessWithoutCallingCrossref(): void
     {
         [$io, $output] = $this->makeIo();

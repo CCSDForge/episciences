@@ -73,8 +73,14 @@ final class UpdateDoiMetadataMessageHandler
 
         match ($result->status) {
             DoiSubmitStatus::Submitted, DoiSubmitStatus::Unchanged => null,
-            DoiSubmitStatus::HttpError => throw new RuntimeException($failure),
+            DoiSubmitStatus::HttpError, DoiSubmitStatus::Busy => throw new RuntimeException($failure),
             DoiSubmitStatus::Refused, DoiSubmitStatus::InvalidXml => throw new UnrecoverableMessageHandlingException($failure),
+            // Sent: a retry would send it again; the failed message keeps the paper visible for the reconciliation
+            DoiSubmitStatus::SentNotRecorded => throw new UnrecoverableMessageHandlingException(sprintf(
+                'Paper #%d: Crossref update of %s sent but its DOI status was not saved: reconcile it by hand',
+                $paperId,
+                $target->doi
+            )),
         };
     }
 }

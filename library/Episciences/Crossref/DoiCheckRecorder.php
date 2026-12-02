@@ -46,9 +46,10 @@ final class DoiCheckRecorder
     }
 
     /**
-     * @return string|null the status written (or that would be written in dry-run mode), null when unchanged
+     * @return string|false|null the status written (or that would be written in dry-run mode), null when
+     *         unchanged, false when the change could not be saved (database error, status changed meanwhile)
      */
-    public function record(int $paperId, string $doi, string $currentStatus, CrossrefDiagnosticResult $result, bool $dryRun): ?string
+    public function record(int $paperId, string $doi, string $currentStatus, CrossrefDiagnosticResult $result, bool $dryRun): string|false|null
     {
         if (!$result->isCompleted()) {
             $this->logger->info(sprintf('Paper #%d: batch not yet processed by Crossref, will retry on next --check.', $paperId));
@@ -77,7 +78,7 @@ final class DoiCheckRecorder
 
         if (!$this->repository->transitionStatus($paperId, $currentStatus, $toStatus, $tracking)) {
             $this->logger->error(sprintf('Paper #%d: DOI status "%s" -> "%s" not saved (changed by another process?).', $paperId, $currentStatus, $toStatus));
-            return null;
+            return false;
         }
 
         $this->logStatusChange($paperId, $toStatus, $result);

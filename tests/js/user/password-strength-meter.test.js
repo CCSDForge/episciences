@@ -270,6 +270,48 @@ describe('password strength meter', function () {
         expect(ruleState('personal')).toBe('missed');
     });
 
+    test('the "different from the current password" rule is only shown on a password change', function () {
+        expect(document.querySelector('[data-rule="different"]')).toBeNull();
+    });
+
+    test('on a password change, the new password must differ from the current one', async function () {
+        document.body.innerHTML = `
+            <form>
+                <input type="password" id="PREVIOUS_PASSWORD" name="PREVIOUS_PASSWORD">
+                <input type="password" id="PASSWORD" name="PASSWORD"
+                    data-password-rules='${JSON.stringify(RULES)}'>
+            </form>`;
+        meter.init(document, estimate);
+        const live = document.querySelector(
+            '.password-strength [aria-live="polite"]'
+        );
+
+        await type('PREVIOUS_PASSWORD', 'le chat mange 3 pommes');
+        await type('PASSWORD', 'le chat mange 3 pommes');
+
+        expect(ruleState('different')).toBe('missed');
+        expect(
+            document.getElementById('PASSWORD-strength-level').textContent
+        ).toBe('Robustesse : faible');
+        expect(
+            document.querySelector('.password-strength-advice').textContent
+        ).toBe(
+            'Le nouveau mot de passe doit être différent du mot de passe actuel.'
+        );
+        jest.advanceTimersByTime(1200);
+        expect(live.textContent).toBe(
+            'Robustesse : faible. 3 critères sur 4 remplis.'
+        );
+
+        // the current password typed after the new one is checked again
+        await type('PREVIOUS_PASSWORD', 'an old password');
+
+        expect(ruleState('different')).toBe('met');
+        expect(document.querySelector('.progress-bar').className).toContain(
+            'progress-bar-success'
+        );
+    });
+
     test('adds a single meter when initialised twice', function () {
         meter.init(document, estimate);
 

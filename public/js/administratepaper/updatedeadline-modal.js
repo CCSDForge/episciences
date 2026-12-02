@@ -58,7 +58,7 @@ $(document).ready(function () {
         //init_instance_callback : function(editor) {editor.setContent(nl2br(body));},
         menubar: false,
         height: 400,
-        plugins: 'link code',
+        plugins: 'lists link code',
         external_plugins: {
             inserttag: '/js/tinymce/plugins/es_tags/plugin.min.js',
         },

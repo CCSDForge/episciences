@@ -590,12 +590,13 @@ php scripts/console.php doi:manage [options]
 Every deposit (`--request`, `--update`) goes through `Episciences\Crossref\DoiUpdater`: the Crossref XML is
 generated locally at sending time, and the deposit is refused (nothing sent, DOI status unchanged) when the paper
 does not meet the deposit rules (published version, DOI of the journal prefix, matching XML...). `--request` lists the
-DOIs to register before sending them. The command exits with a failure code when a paper was not sent.
+DOIs to register before sending them. The command exits with a failure code when a paper was not sent, or when a
+deposit was sent but its DOI status could not be saved.
 
 `--check` moves a deposit rejected by Crossref to `failed` (registration) or `update-failed` (metadata update) and
 keeps the Crossref message in `doi_queue.last_error`; `--retry-failed` sends these deposits again once their cause is
 fixed. A rejection is logged as an error (also with `--dry-run`, which writes nothing), and `--check` exits with a
-failure code when a deposit was rejected or its status could not be read; the other papers are checked anyway. See [DOI management workflow](doi-management-workflow.md).
+failure code when a deposit was rejected or its status could not be read or saved; the other papers are checked anyway. See [DOI management workflow](doi-management-workflow.md).
 
 ---
 
