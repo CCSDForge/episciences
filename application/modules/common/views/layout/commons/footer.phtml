@@ -16,7 +16,8 @@ $newWindowLabel = $this->escape($this->translate('nouvelle fenêtre'));
                     if (isset($journalSettings[Episciences_Review::SETTING_CONTACT_JOURNAL_EMAIL]) && $journalSettings[Episciences_Review::SETTING_CONTACT_JOURNAL_EMAIL] !== '') {
                         printf('<li><i aria-hidden="true" class="fas fa-envelope"></i>&nbsp;<a href="mailto:%s">%s</a></li>', $this->escape($journalSettings[Episciences_Review::SETTING_CONTACT_JOURNAL_EMAIL]), $this->translate('Courriel'));
                     }
-                    if (isset($journalSettings[Episciences_Review::SETTING_CONTACT_JOURNAL]) && $journalSettings[Episciences_Review::SETTING_CONTACT_JOURNAL] !== '') {
+                    // http(s) only: a value saved before the form check could hold a javascript: URL
+                    if (is_string($journalSettings[Episciences_Review::SETTING_CONTACT_JOURNAL] ?? null) && Episciences_Tools::isHttpUrl($journalSettings[Episciences_Review::SETTING_CONTACT_JOURNAL])) {
                         printf('<li><i aria-hidden="true" class="fas fa-address-book"></i>&nbsp;<a href="%s">%s</a></li>', $this->escape($journalSettings[Episciences_Review::SETTING_CONTACT_JOURNAL]), $this->translate('Contact'));
                     }
                     if (isset($journalSettings[Episciences_Review::SETTING_ISSN]) && $journalSettings[Episciences_Review::SETTING_ISSN] !== '') {

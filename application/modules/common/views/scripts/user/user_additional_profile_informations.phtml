@@ -3,30 +3,30 @@ $newWindowLabel = $this->escape($this->translate('nouvelle fenêtre'));
 ?>
 <?php if (!empty($this->socialMedias)) : ?>
     <?php foreach ($this->socialMedias as $socialMedia): ?>
-        <?php if (!empty($socialMedia)) : ?>
-            <?php $socialMedia = $this->escape($socialMedia) ?>
-            <?php $socialMediaTruncated = Ccsd_Tools_String::truncate($socialMedia, 40, "&hellip;") ?>
+        <?php if (is_string($socialMedia) && $socialMedia !== '') : ?>
+            <?php
+            // URL built from the raw value, then escaped once on output (as is the truncated label)
+            if (substr_count($socialMedia, '@') > 1) {
+                $socialMediaClass = 'mastodon';
+                $socialMediaIcon = 'fa-mastodon';
+                $socialMediaUrl = Episciences_Tools::getMastodonUrl($socialMedia);
+            } elseif (str_contains($socialMedia, '.')) {
+                $socialMediaClass = 'bluesky';
+                $socialMediaIcon = 'fa-bluesky';
+                $socialMediaUrl = Episciences_Tools::getBlueskyUrl($socialMedia);
+            } else {
+                $socialMediaClass = 'twitter';
+                $socialMediaIcon = 'fa-x-twitter';
+                $socialMediaUrl = 'https://x.com/' . rawurlencode(ltrim($socialMedia, '@'));
+            }
+            ?>
             <p class="user-profile-social">
                 <small>
-                    <?php if (substr_count($socialMedia, "@") > 1) : ?>
-                        <a rel="noopener noreferrer" class="mastodon" href="<?= Episciences_Tools::getMastodonUrl($socialMedia) ?>"
-                           target="_blank">
-                            <span class="fa-brands fa-mastodon" aria-hidden="true"></span>
-                            <?= $socialMediaTruncated ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span>
-                        </a>
-                    <?php elseif (str_contains($socialMedia, '.')): ?>
-                        <a rel="noopener noreferrer" class="bluesky" href="<?= Episciences_Tools::getBlueskyUrl($socialMedia) ?>"
-                           target="_blank">
-                            <span class="fa-brands fa-bluesky" aria-hidden="true"></span>
-                            <?= $socialMediaTruncated ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span>
-                        </a>
-                    <?php else: ?>
-                        <a rel="noopener noreferrer" class="twitter" href="https://x.com/<?= $socialMedia ?>"
-                           target="_blank">
-                            <span class="fa-brands fa-x-twitter" aria-hidden="true"></span>
-                            <?= $socialMediaTruncated ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span>
-                        </a>
-                    <?php endif; ?>
+                    <a rel="noopener noreferrer" class="<?= $socialMediaClass ?>" href="<?= $this->escape($socialMediaUrl) ?>"
+                       target="_blank">
+                        <span class="fa-brands <?= $socialMediaIcon ?>" aria-hidden="true"></span>
+                        <?= $this->escape(Ccsd_Tools_String::truncate($socialMedia, 40, '…')) ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span>
+                    </a>
                 </small>
             </p>
         <?php endif; ?>

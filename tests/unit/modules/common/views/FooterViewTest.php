@@ -93,4 +93,17 @@ final class FooterViewTest extends TestCase
             self::assertSame(1, $srOnly->length, 'target="_blank" link should have a screen-reader new-window hint');
         }
     }
+
+    public function testContactLinkIsRenderedForHttpUrlsOnly(): void
+    {
+        Zend_Registry::set('reviewSettings', [Episciences_Review::SETTING_CONTACT_JOURNAL => 'https://example.org/contact?a=1&b=2']);
+        $links = $this->renderFooter()->query('//a[@href="https://example.org/contact?a=1&b=2"]');
+        self::assertNotFalse($links);
+        self::assertSame(1, $links->length);
+
+        Zend_Registry::set('reviewSettings', [Episciences_Review::SETTING_CONTACT_JOURNAL => 'javascript:alert(1)']);
+        $scriptLinks = $this->renderFooter()->query('//a[starts-with(@href, "javascript")]');
+        self::assertNotFalse($scriptLinks);
+        self::assertSame(0, $scriptLinks->length);
+    }
 }
