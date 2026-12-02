@@ -63,9 +63,8 @@ class Episciences_User_Invitation
 
     /**
      * Détails de l'expéditeur de l'invitation
-     * @var Episciences_User
      */
-    protected $_sender;
+    protected ?Episciences_User $_sender = null;
 
     /**
      * Réponse à l'invitation
@@ -244,9 +243,9 @@ class Episciences_User_Invitation
     }
 
     /**
-     * @return Episciences_User
+     * Null when the sender account cannot be found (deleted account, missing SENDER_UID)
      */
-    public function getSender(): \Episciences_User
+    public function getSender(): ?\Episciences_User
     {
         return $this->_sender;
     }

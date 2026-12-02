@@ -386,4 +386,14 @@ class Episciences_User_InvitationTest extends TestCase
         $this->assertSame($status, $inserted['STATUS']);
         $this->assertNull($invitation->getToken());
     }
+
+    /**
+     * The sender account may no longer exist (deleted account): the invitation page must still render
+     */
+    public function testGetSenderReturnsNullWhenNoSenderIsLoaded(): void
+    {
+        $invitation = new Episciences_User_Invitation(['id' => 129, 'aid' => 5]);
+
+        $this->assertNull($invitation->getSender());
+    }
 }
