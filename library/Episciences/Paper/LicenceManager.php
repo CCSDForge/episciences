@@ -18,6 +18,23 @@ class Episciences_Paper_LicenceManager
     const DATACITE_DOI_API = Episciences_Repositories_Common::DATACITE_DOI_API;
 
     /**
+     * The repositories whose license is fetched by getApiResponseByRepoId(); for the other ones,
+     * the license comes from the enrichment of the record (Episciences\Paper\Spdx\EnrichmentLicense)
+     */
+    public const API_REPO_IDS = [
+        Episciences_Repositories::HAL_REPO_ID,
+        Episciences_Repositories::ARXIV_REPO_ID,
+        Episciences_Repositories::ZENODO_REPO_ID,
+        Episciences_Repositories::ARCHE_ID,
+        Episciences_Repositories::BAOBAB_REPO_ID,
+    ];
+
+    public static function hasLicenceApi(string|int $repoId): bool
+    {
+        return in_array((string)$repoId, self::API_REPO_IDS, true);
+    }
+
+    /**
      * @param string|int $repoId
      * @param string $identifier
      * @param float $version
@@ -508,6 +525,20 @@ class Episciences_Paper_LicenceManager
 
     }
 
+
+    /**
+     * The license was chosen by the journal: a saved raw license with the user who saved it,
+     * or only an SPDX code without any repository license. The author accepted the license of the journal
+     * when submitting: this choice applies to every version and is never replaced by the repository license.
+     */
+    public static function isJournalChoice(?Episciences_Paper_Licence $licence, ?string $code): bool
+    {
+        if ($licence === null) {
+            return $code !== null && $code !== '';
+        }
+
+        return ($licence->getUid() ?? 0) > 0;
+    }
 
     private static function isPreviouslyUpdatedManually($docId): bool
     {

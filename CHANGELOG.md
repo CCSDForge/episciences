@@ -61,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DOI cron scripts (`run_getDoi_request.sh`, `run_getDoi_check.sh`): they read the journal list in both the plain array and the JSON-LD collection formats returned by the API, and call the Symfony command `doi:manage` instead of `getDoi.php`. The daily journal list fetch becomes `console.php doi:manage --fetch-journals`.
 - Data tables: the sort direction sent by the table is restricted to ascending or descending; malformed sort entries and draw counters are ignored instead of ending in an error.
 - Reviewer invitation page: the file of the author's cover letter opens for the invitee before they answer, including a reviewer without an account. It was refused (page not found) until the invitation was accepted; it is now served through the invitation link.
+- Paper license: a new version of a paper keeps a license. It is fetched from the repository like for a first version, otherwise carried over from the previous version; a license chosen by the journal applies to every version and is never replaced by the repository license.
+- Paper license: the license found in the repository metadata is stored for bioRxiv, medRxiv, Dataverse (DaRUS, Recherche Data Gouv), DSpace (RepositóriUM) and Cryptology ePrint, which had no license until the journal set one. Only HTTP(S) URLs and SPDX identifiers are accepted.
 
 ### Removed
 

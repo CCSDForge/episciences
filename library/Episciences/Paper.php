@@ -13,6 +13,7 @@ use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
+use Episciences\Paper\Spdx\NewVersionLicense;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
@@ -1336,6 +1337,8 @@ class Episciences_Paper
                     // keep linkeddata and insert line with the new doc id
                     Episciences_Paper_DatasetsManager::updateAllByDocId($this);
                     $this->setPosition($this->applyPositioningStrategy());
+                    // the license is stored per docid: fetch it again or carry it over from the previous version
+                    (new NewVersionLicense())->import($this);
                 }
 
                 return true;

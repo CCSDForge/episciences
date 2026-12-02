@@ -507,4 +507,26 @@ final class Episciences_Repositories_Dataverse_HooksTest extends TestCase
         self::assertArrayNotHasKey('orcid', $authors[0]);
         self::assertSame('0000-0001-8113-0111', $authors[1]['orcid']);
     }
+
+    /**
+     * The license of the dataset is also in the enrichment, to be stored as the paper license.
+     */
+    public function testDataProcessPutsTheLicenseInTheEnrichment(): void
+    {
+        $data = [
+            'versionNumber' => 1,
+            'versionMinorNumber' => 0,
+            'datasetPersistentId' => 'doi:10.57745/1HLI7X',
+            'license' => ['name' => 'CC BY 4.0', 'uri' => 'http://creativecommons.org/licenses/by/4.0'],
+            'metadataBlocks' => ['citation' => ['fields' => []]],
+        ];
+
+        $method = new ReflectionMethod(Episciences_Repositories_Dataverse_Hooks::class, 'dataProcess');
+        $method->invokeArgs(null, [&$data, []]);
+
+        self::assertSame(
+            'http://creativecommons.org/licenses/by/4.0',
+            $data[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] ?? null
+        );
+    }
 }

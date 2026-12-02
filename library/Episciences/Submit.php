@@ -8,6 +8,7 @@ use Episciences\Paper\DataDescriptor;
 use Episciences\Paper\DataDescriptorManager;
 use Episciences\Paper\LinkedDataNotStoredException;
 use Episciences\Paper\PartiallyStoredException;
+use Episciences\Paper\Spdx\EnrichmentLicense;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Paper\RelationshipMapper;
 use Episciences\Repositories\HAL\TeiLinkedDataParser;
@@ -3233,6 +3234,11 @@ class Episciences_Submit
         // The submitted enrichment is client controlled: processDatasets() takes an array
         if ($key === Episciences_Repositories_Common::RELATED_IDENTIFIERS && is_array($values)) {
             return self::processDatasets($paper->getDocid(), $values);
+        }
+
+        if ($key === Episciences_Repositories_Common::LICENSE_ENRICHMENT) {
+            // Only for the repositories whose license is not fetched from their API; validated (HTTP(S) URL or SPDX identifier)
+            return (new EnrichmentLicense())->store($paper, $values);
         }
 
         return 0;
