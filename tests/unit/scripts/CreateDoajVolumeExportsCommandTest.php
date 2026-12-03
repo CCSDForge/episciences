@@ -230,6 +230,14 @@ class CreateDoajVolumeExportsCommandTest extends TestCase
         $this->assertSame([], $command->retrieveJournalCodes());
     }
 
+    public function testRetrieveJournalCodes_NonArrayJson_ReturnsEmpty(): void
+    {
+        $history = [];
+        $command = $this->makeCommandWithClient([new Response(200, [], 'null')], $history);
+
+        $this->assertSame([], $command->retrieveJournalCodes());
+    }
+
     // -------------------------------------------------------------------------
     // mergeDoajExportFromVolume() - cache check before the per-paper API calls
     // -------------------------------------------------------------------------
@@ -248,7 +256,7 @@ class CreateDoajVolumeExportsCommandTest extends TestCase
 
             $this->assertSame([], $history);
         } finally {
-            (new \Symfony\Component\Cache\Adapter\FilesystemAdapter('doaj-volume-export', 0, CACHE_PATH_METADATA . $rvCode))->clear();
+            (new \Symfony\Component\Filesystem\Filesystem())->remove(CACHE_PATH_METADATA . $rvCode);
         }
     }
 }

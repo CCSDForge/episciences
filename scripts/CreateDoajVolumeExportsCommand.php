@@ -118,8 +118,14 @@ class CreateDoajVolumeExportsCommand extends Command
                 'query'   => ['pagination' => 'false'],
             ]);
             $journals = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
+            $members  = is_array($journals) ? ($journals['hydra:member'] ?? $journals) : null;
 
-            return array_values(array_filter(array_column($journals['hydra:member'] ?? $journals, 'code')));
+            if (!is_array($members)) {
+                $this->logger->error('Failed to retrieve journal codes: unexpected API response format');
+                return [];
+            }
+
+            return array_values(array_filter(array_column($members, 'code')));
         } catch (GuzzleException|\JsonException $e) {
             $this->logger->error('Failed to retrieve journal codes: ' . $e->getMessage());
             return [];
