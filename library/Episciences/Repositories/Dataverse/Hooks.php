@@ -448,6 +448,10 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         $result[self::TO_COMPILE_OAI_DC]['creators'] = $creators;
         $result[self::TO_COMPILE_OAI_DC]['license'] = $license;
 
+        if ($license !== '') {
+            $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $license;
+        }
+
         $files = $data['files'] ?? [];
 
         $result[Episciences_Repositories_Common::ENRICHMENT]['files'] = self::processFiles($files, $hookParams);
