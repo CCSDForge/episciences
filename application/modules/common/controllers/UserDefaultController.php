@@ -897,7 +897,7 @@ class UserDefaultController extends Zend_Controller_Action
         $this->view->jQuery()->addStylesheet(VENDOR_JQUERY_UI_THEME_CSS);
 
         $form = new Ccsd_Form;
-        $form->setAction('/user/create')
+        $form->setAction($this->userUrl('create'))
             ->setAttrib('id', 'fuser')
             ->setAttrib('class', 'form-horizontal');
 
@@ -3198,7 +3198,7 @@ class UserDefaultController extends Zend_Controller_Action
                     $successMsg = "Votre mot de passe API a bien été réinitialisé";
 
                     $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage($successMsg);
-                    $this->redirect('/user/dashboard');
+                    $this->redirectToUser('dashboard');
 
                 } else {
                     $this->view->resultMessage = $this->view->message(

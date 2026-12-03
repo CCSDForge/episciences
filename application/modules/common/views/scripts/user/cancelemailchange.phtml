@@ -21,9 +21,9 @@ $outcome = $this->status !== null
     <?php if ($outcome[0] === 'success') : ?>
         <p><?= $this->escape($this->translate("Si vous n'êtes pas à l'origine de cette demande, changez sans attendre le mot de passe de votre compte.")) ?></p>
         <?php if (!empty($this->isLogged)) : ?>
-            <a class="btn btn-primary" href="/user/changepassword"><?= $this->escape($this->translate('Modifier mon mot de passe')) ?></a>
+            <a class="btn btn-primary" href="<?= $this->escape($this->url(['controller' => 'user', 'action' => 'changepassword'], 'default', true)) ?>"><?= $this->escape($this->translate('Modifier mon mot de passe')) ?></a>
         <?php else : ?>
-            <a class="btn btn-primary" href="/user/lostpassword"><?= $this->escape($this->translate('Réinitialiser mon mot de passe')) ?></a>
+            <a class="btn btn-primary" href="<?= $this->escape($this->url(['controller' => 'user', 'action' => 'lostpassword'], 'default', true)) ?>"><?= $this->escape($this->translate('Réinitialiser mon mot de passe')) ?></a>
         <?php endif; ?>
     <?php endif; ?>
 <?php else : ?>
@@ -34,7 +34,7 @@ $outcome = $this->status !== null
     <?php endif; ?>
     <p><?= $this->escape($this->translate("Annulez si vous n'êtes pas à l'origine de cette demande : le lien envoyé à la nouvelle adresse ne fonctionnera plus et l'adresse de votre compte restera inchangée.")) ?></p>
     <?php
-    $this->form->setAction('/user/cancelemailchange');
+    $this->form->setAction($this->url(['controller' => 'user', 'action' => 'cancelemailchange'], 'default', true));
     echo $this->form;
     ?>
 <?php endif; ?>
