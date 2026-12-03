@@ -126,6 +126,7 @@ class UpdateGeoIpCommand extends Command
         $this->tempFiles[] = $mmdbPath;
 
         // Step 5: Backup existing database
+        $backupPath = null;
         if (file_exists($destPath)) {
             $backupPath = $this->buildBackupPath($destPath, date('Ymd_His'));
             if (!rename($destPath, $backupPath)) {
@@ -160,7 +161,7 @@ class UpdateGeoIpCommand extends Command
         $logger->info('GeoIP database installed at: ' . $destPath);
 
         // Step 7: Keep only the previous database as a backup
-        foreach ($this->pruneOldBackups($destPath) as $deleted => $ok) {
+        foreach ($this->pruneOldBackups($destPath, $backupPath) as $deleted => $ok) {
             if ($ok) {
                 $logger->info('Deleted old backup: ' . $deleted);
             } else {
@@ -196,15 +197,20 @@ class UpdateGeoIpCommand extends Command
     }
 
     /**
-     * Deletes every dated backup of the database except the most recent one.
+     * Deletes every dated backup of the database except one.
      *
      * Backups are named "<database>.YYYYmmdd" or "<database>.YYYYmmdd_HHiiss";
      * any other file in the directory is left untouched.
      *
-     * @param string $destPath Full path to the current database file
+     * The backup kept is $keepPath when given (the one made by the current run),
+     * otherwise the one whose name sorts last. Suffixes use local time, so after
+     * a DST fall-back or a clock correction an older backup can sort last.
+     *
+     * @param string      $destPath Full path to the current database file
+     * @param string|null $keepPath Backup made by the current run, always kept
      * @return array<string, bool> Deleted backup paths => true on success, false on failure
      */
-    public function pruneOldBackups(string $destPath): array
+    public function pruneOldBackups(string $destPath, ?string $keepPath = null): array
     {
         $pattern = '/^' . preg_quote(basename($destPath), '/') . '\.\d{8}(?:_\d{6})?$/';
         $dir     = dirname($destPath);
@@ -221,9 +227,13 @@ class UpdateGeoIpCommand extends Command
                 && is_file($path)
                 && preg_match($pattern, basename($path)) === 1
         ));
-        // Date suffixes sort chronologically as strings
-        sort($backups, SORT_STRING);
-        array_pop($backups);
+        if ($keepPath !== null && in_array($keepPath, $backups, true)) {
+            $backups = array_values(array_diff($backups, [$keepPath]));
+        } else {
+            // Date suffixes sort chronologically as strings
+            sort($backups, SORT_STRING);
+            array_pop($backups);
+        }
 
         $result = [];
         foreach ($backups as $backup) {
