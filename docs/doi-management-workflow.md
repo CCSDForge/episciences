@@ -19,6 +19,9 @@ flowchart LR
     C --> P[DOI public]
     P --> U[Metadata update<br/>doi:manage --update]
     U --> C
+    C --> F[Rejected deposit<br/>failed / update-failed]
+    F --> RF[doi:manage --retry-failed]
+    RF --> C
 ```
 
 - `PAPERS.DOI` holds the DOI of each version of a paper.
@@ -74,7 +77,7 @@ status unchanged, an error in the log with the reason, and a failure exit code f
 | Rule | Checks |
 |---|---|
 | Journal | Crossref credentials configured (`DOI` section of `config/pwd.json`); DOI settings loaded; agency `crossref`; assign mode not `disabled`; valid prefix (`10.NNNN`) |
-| Status | registration only from `assigned`; update only from `public` or `update-pending` |
+| Status | registration only from `assigned` (or from `failed` with `--retry-failed`); update only from `public`, `update-pending` or `update-failed` |
 | Published version | a version with status published exists, belongs to the same paper and journal, and has a publication date |
 | DOI | not empty (the XML builder is never called without one: `Export::getCrossref()` would create one); valid syntax; starts with the journal prefix (or, for an update only, with a former prefix of the journal, see below); same as the DOI shown to the operator |
 | XML | well formed; exactly one `journal_article`; its `<doi>` is the expected DOI; its `<resource>` is the article page on the journal site |
@@ -110,19 +113,58 @@ stateDiagram-v2
     [*] --> assigned: assignment
     assigned --> requested: --request
     requested --> public: --check (Success)
+    requested --> failed: --check (Failure)
+    failed --> requested: --retry-failed
     public --> update_pending: --update
     update_pending --> public: --check (Success)
+    update_pending --> update_failed: --check (Failure)
+    update_failed --> update_pending: --retry-failed, --update --paperid
+    update_pending --> update_pending: --update --paperid
 ```
 
-| `doi_status` | Meaning | Set by |
-|---|---|---|
-| `assigned` | DOI assigned locally, not sent yet | assignment |
-| `requested` | registration sent, waiting for `--check` | `--request` |
-| `public` | DOI registered and active at Crossref | `--check` |
-| `update-pending` | metadata update sent, waiting for `--check` | `--update` |
-| `failed`, `update-failed` | registration / update rejected by Crossref (allowed by the schema, not set yet) | `--check` (planned) |
+| `doi_status` | Meaning | Set by | Shown to the journal as |
+|---|---|---|---|
+| `assigned` | DOI assigned locally, not sent yet | assignment | `assigned` |
+| `requested` | registration sent, waiting for `--check` | `--request`, `--retry-failed` | `requested` |
+| `failed` | registration rejected by Crossref: the DOI is not active | `--check` | `failed` (red) |
+| `public` | DOI registered and active at Crossref | `--check` | `public` |
+| `update-pending` | metadata update sent, waiting for `--check` | `--update`, `--retry-failed` | `public` |
+| `update-failed` | metadata update rejected by Crossref: the DOI is still registered and resolves | `--check` | `public` |
 
 `not-assigned` and `manual` are computed for display, never stored.
+
+The journal sees `public` for `update-pending` and `update-failed`
+(`Episciences_Paper_DoiQueue::getJournalDisplayStatus()`): the DOI resolves during and after a metadata update,
+whatever its outcome. A rejected update is followed by the support team (command, `last_error`), not by the journal.
+
+Rules:
+
+- a paper whose registration is not confirmed (`requested`, `failed`) always stays on the registration path: it is
+  never sent as an update, otherwise a rejection would become `update-failed`, shown as `public` for a DOI that does
+  not exist;
+- only `--check` confirms a deposit (`public`, `failed`, `update-failed`);
+- no status ever goes back to `assigned`.
+
+### Tracking columns
+
+| Column | Content |
+|---|---|
+| `last_error` | message of the last deposit rejected by Crossref, written by `--check`; cleared when a deposit is accepted |
+| `last_deposit_hash` | sha256 of the last XML sent, `<timestamp>` and `<doi_batch_id>` excluded; written by every deposit sent, cleared by `--check` when Crossref rejects the deposit (Crossref does not hold these metadata, so the same XML must be sent again) |
+
+### What `--check` does
+
+The status of each `requested` and `update-pending` paper is read from Crossref (`{rvcode}-{paperid}.xml`):
+
+| Crossref answer | Result |
+|---|---|
+| batch not processed yet | unchanged, checked again next time |
+| DOI not in the answer | unchanged, warning in the log |
+| record `Success` | `public`, `last_error` cleared |
+| record `Failure` | `requested` -> `failed`, `update-pending` -> `update-failed`; Crossref message in `last_error`, `last_deposit_hash` cleared; error in the log, exit code 1 |
+| other record status (`Warning`...) | unchanged, warning in the log |
+
+A status change that cannot be saved (database error, status changed by another process in the meantime) is logged as an error and also makes `--check` exit with code 1: the paper must be checked by hand.
 
 ## Sequences
 
@@ -161,10 +203,19 @@ bill an update of an existing DOI.
 |---|---|
 | `doi:manage --request --rvcode X` | registration of the assigned DOIs of published papers (billed) |
 | `doi:manage --check --rvcode X` | confirmation of the deposits sent |
-| `doi:manage --update --rvcode X [--paperid N]` | re-sends the metadata of public DOIs |
+| `doi:manage --update --rvcode X` | re-sends the metadata of public DOIs |
+| `doi:manage --update --rvcode X --paperid N` | re-sends the metadata of one paper, also when its update is pending or was rejected (`update-pending`, `update-failed`); refused for a registration not confirmed |
+| `doi:manage --retry-failed --rvcode X [--paperid N]` | sends again the rejected deposits: `failed` as a registration (back to `requested`), `update-failed` as an update (back to `update-pending`) |
 | any of the above with `--dry-run` | Crossref test API, no database write |
 
-`--request` prints the DOIs to register before sending them, and asks for confirmation above 20 papers.
+`--request` and `--retry-failed` print the DOIs to send before sending them, and ask for confirmation above 20
+papers. The commands sent by hand ignore `last_deposit_hash`: the deposit is always sent, and its hash saved.
+
+Recommended cron order for a journal: `--request`, then `--check` later (Crossref processes the deposits
+asynchronously); `--update` when needed.
+
+**Never schedule `--retry-failed`**: a rejected registration usually comes from the metadata (ISSN, title,
+authors...) and is rejected again until they are fixed. Read `last_error`, fix the metadata, then run it by hand.
 
 ## Troubleshooting
 
@@ -182,3 +233,12 @@ bill an update of an existing DOI.
 - `another process is sending a deposit for this paper`: two runs overlapped; the paper is sent by the other run.
 - `submitted version <= previously submitted version` from Crossref: should no longer happen with the local XML;
   if it does, check the server clock.
+- Rejected deposit: the Crossref message is in `doi_queue.last_error` and in the log
+  (`deposit rejected by Crossref, DOI status is now ...`):
+  ```sql
+  SELECT paperid, doi_status, last_error, date_updated FROM doi_queue WHERE doi_status IN ('failed', 'update-failed');
+  ```
+  Fix the cause, then `doi:manage --retry-failed --rvcode X --paperid N` (or `--update --paperid N` for a rejected
+  update), and `--check` later.
+- A paper stuck in `requested` or `update-pending`: run `--check`; if the DOI is not in the Crossref answer, the
+  status stays unchanged (see the log).

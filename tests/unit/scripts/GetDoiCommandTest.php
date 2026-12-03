@@ -4,8 +4,10 @@ namespace unit\scripts;
 
 use Episciences\Api\CrossrefSubmissionApiClient;
 use Episciences\Crossref\DbDoiDepositRepository;
+use Episciences\Crossref\DoiCheckRecorder;
 use Episciences\Crossref\DoiUpdater;
 use Episciences_Paper;
+use Episciences_Paper_DoiQueue;
 use Episciences_Review;
 use Episciences_Review_DoiSettings;
 use GetDoiCommand;
@@ -15,8 +17,13 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use GuzzleHttp\Middleware;
 use PHPUnit\Framework\TestCase;
+use unit\library\Episciences\Crossref\CrossrefTestFixtures;
+use Zend_Db_Adapter_Abstract;
+use Zend_Db_Table_Abstract;
 use ReflectionMethod;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -24,6 +31,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 require_once __DIR__ . '/../../../scripts/GetDoiCommand.php';
+require_once __DIR__ . '/../library/Episciences/Crossref/CrossrefTestFixtures.php';
 
 /**
  * Unit tests for GetDoiCommand.
@@ -40,6 +48,14 @@ class GetDoiCommandTest extends TestCase
 {
     private const UNKNOWN_RVID = 999999999;
     private const UNKNOWN_CODE = 'unknown-test-journal';
+    private const PAPER_ID = 999999903;
+    private const DOI = '10.12345/' . self::UNKNOWN_CODE . '.' . self::PAPER_ID;
+
+    /** @var list<array{request: \Psr\Http\Message\RequestInterface}> */
+    private array $sentRequests = [];
+
+    /** Logs of the last runCheck() */
+    private ?TestHandler $logs = null;
 
     // -------------------------------------------------------------------------
     // Helpers
@@ -68,10 +84,16 @@ class GetDoiCommandTest extends TestCase
         return $review;
     }
 
-    /** Never actually invoked in the guard-clause branches under test. */
-    private function makeCrossrefClient(): CrossrefSubmissionApiClient
+    /**
+     * Crossref client answering with $responses in order; with none, any request makes the test error.
+     *
+     * @param list<Response> $responses
+     */
+    private function makeCrossrefClient(array $responses = []): CrossrefSubmissionApiClient
     {
-        $client = new Client(['handler' => HandlerStack::create(new MockHandler([]))]);
+        $stack = HandlerStack::create(new MockHandler($responses));
+        $stack->push(Middleware::history($this->sentRequests));
+        $client = new Client(['handler' => $stack]);
 
         return new CrossrefSubmissionApiClient(
             $client,
@@ -91,6 +113,94 @@ class GetDoiCommandTest extends TestCase
         return new DoiUpdater($this->makeCrossrefClient(), new DbDoiDepositRepository(), new Logger('test'), true);
     }
 
+    /** A journal registering its DOIs with Crossref under the 10.12345 prefix. */
+    private function makeDoiJournal(): Episciences_Review
+    {
+        $journal = CrossrefTestFixtures::journal();
+        $journal->setRvid(self::UNKNOWN_RVID);
+        $journal->setCode(self::UNKNOWN_CODE);
+
+        return $journal;
+    }
+
+    /** @param list<Response> $responses */
+    private function makeSendingDoiUpdater(array $responses): DoiUpdater
+    {
+        $journal = $this->makeDoiJournal();
+        $xmlBuilder = static fn(Episciences_Paper $paper): string => CrossrefTestFixtures::depositXml(
+            [(string) $paper->getDoi()],
+            $journal->getUrl() . '/' . $paper->getPaperid()
+        );
+
+        return new DoiUpdater($this->makeCrossrefClient($responses), new DbDoiDepositRepository(), new Logger('test'), true, $xmlBuilder);
+    }
+
+    private function db(): Zend_Db_Adapter_Abstract
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        if (!$db instanceof Zend_Db_Adapter_Abstract) {
+            self::markTestSkipped('No database adapter available.');
+        }
+
+        return $db;
+    }
+
+    /** A published paper of the test journal with its doi_queue entry, inside the current transaction. */
+    private function insertPublishedPaper(Zend_Db_Adapter_Abstract $db, string $doiStatus): void
+    {
+        $db->insert(T_PAPERS, [
+            'PAPERID' => self::PAPER_ID, 'RVID' => self::UNKNOWN_RVID, 'UID' => 1,
+            'STATUS' => Episciences_Paper::STATUS_PUBLISHED, 'IDENTIFIER' => 'get-doi-command-test',
+            'VERSION' => 1, 'REPOID' => 1, 'RECORD' => '<record/>', 'DOI' => self::DOI,
+            'WHEN' => '2026-01-01 00:00:00', 'SUBMISSION_DATE' => '2026-01-01 00:00:00',
+            'PUBLICATION_DATE' => '2026-01-15 00:00:00',
+        ]);
+        $db->insert(T_DOI_QUEUE, [
+            'paperid' => self::PAPER_ID, 'doi_status' => $doiStatus,
+            'last_deposit_hash' => str_repeat('a', 64),
+            'date_init' => '2026-01-01 00:00:00', 'date_updated' => '2026-01-01 00:00:00',
+        ]);
+    }
+
+    /** @return array{doi_status: string, last_error: string|null, last_deposit_hash: string|null} */
+    private function storedQueue(Zend_Db_Adapter_Abstract $db): array
+    {
+        /** @var array{doi_status: string, last_error: string|null, last_deposit_hash: string|null} $row */
+        $row = $db->fetchRow(
+            'SELECT doi_status, last_error, last_deposit_hash FROM ' . T_DOI_QUEUE . ' WHERE paperid = ?',
+            [self::PAPER_ID]
+        );
+
+        return $row;
+    }
+
+    private static function diagnostic(string $recordStatus, string $message, string $doi = self::DOI): Response
+    {
+        return new Response(200, [], '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<doi_batch_diagnostic status="completed" sp="test">'
+            . '<record_diagnostic status="' . $recordStatus . '"><doi>' . $doi . '</doi><msg>' . $message . '</msg></record_diagnostic>'
+            . '<batch_data><record_count>1</record_count><success_count>0</success_count>'
+            . '<warning_count>0</warning_count><failure_count>1</failure_count></batch_data>'
+            . '</doi_batch_diagnostic>');
+    }
+
+    /** @param list<Response> $responses */
+    private function runCheck(array $responses, bool $dryRun = false): int
+    {
+        [$io] = $this->makeIo();
+        $this->logs = new TestHandler();
+        $logger     = new Logger('test', [$this->logs]);
+
+        return $this->invokePrivate(new GetDoiCommand(), 'checkDois', [
+            $io,
+            $this->makeReview(),
+            $dryRun,
+            $this->makeCrossrefClient($responses),
+            new DoiCheckRecorder(new DbDoiDepositRepository(), $logger),
+            $logger,
+        ]);
+    }
+
     // -------------------------------------------------------------------------
     // Command metadata
     // -------------------------------------------------------------------------
@@ -106,7 +216,7 @@ class GetDoiCommandTest extends TestCase
 
         foreach ([
             'rvcode', 'rvid', 'paperid', 'assign-accepted', 'assign-published',
-            'request', 'check', 'update', 'fetch-journals', 'dry-run',
+            'request', 'check', 'update', 'retry-failed', 'fetch-journals', 'dry-run',
         ] as $option) {
             $this->assertTrue($definition->hasOption($option), "Missing option: --{$option}");
         }
@@ -227,27 +337,6 @@ class GetDoiCommandTest extends TestCase
         $this->assertStringContainsString('Submission completed.', $output->fetch());
     }
 
-    public function testMarkPublic_StatusNotSaved_ReturnsFalseAndDoesNotReportPublic(): void
-    {
-        if (!\Zend_Db_Table_Abstract::getDefaultAdapter() instanceof \Zend_Db_Adapter_Abstract) {
-            self::markTestSkipped('No database adapter available.');
-        }
-
-        $logs = new \Monolog\Handler\TestHandler();
-        // No doi_queue row has this id: the UPDATE changes nothing.
-        $doiQueue = new \Episciences_Paper_DoiQueue([
-            'id_doi_queue' => 999999903,
-            'paperid' => 999999903,
-            'doi_status' => \Episciences_Paper_DoiQueue::STATUS_REQUESTED,
-        ]);
-
-        $saved = $this->invokePrivate(new GetDoiCommand(), 'markPublic', [$doiQueue, 999999903, false, new Logger('test', [$logs])]);
-
-        $this->assertFalse($saved);
-        $this->assertTrue($logs->hasErrorThatContains('could not be saved'));
-        $this->assertFalse($logs->hasInfoThatContains('DOI status is now public'));
-    }
-
     public function testUpdateDois_NoRegisteredDois_ReturnsSuccessWithoutCallingCrossref(): void
     {
         [$io, $output] = $this->makeIo();
@@ -278,11 +367,234 @@ class GetDoiCommandTest extends TestCase
             $this->makeReview(),
             false,
             $this->makeCrossrefClient(),
+            new DoiCheckRecorder(new DbDoiDepositRepository(), new Logger('test')),
             new Logger('test'),
         ]);
 
         $this->assertSame(Command::SUCCESS, $result);
         $this->assertStringContainsString('DOI status check completed', $output->fetch());
+    }
+
+    public function testCheckDois_RejectedRegistration_BecomesFailedWithTheCrossrefMessage(): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_REQUESTED);
+
+            $this->assertSame(Command::FAILURE, $this->runCheck([self::diagnostic('Failure', 'Invalid ISSN')]));
+
+            $this->assertSame(
+                ['doi_status' => 'failed', 'last_error' => 'Invalid ISSN', 'last_deposit_hash' => null],
+                $this->storedQueue($db)
+            );
+            $this->assertTrue($this->logs->hasErrorThatContains(self::UNKNOWN_CODE . ': 1 of 1 paper(s) could not be checked or were rejected by Crossref'));
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function testCheckDois_RejectedUpdate_BecomesUpdateFailed(): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING);
+
+            $this->runCheck([self::diagnostic('Failure', 'Timestamp too old')]);
+
+            $this->assertSame(
+                ['doi_status' => 'update-failed', 'last_error' => 'Timestamp too old', 'last_deposit_hash' => null],
+                $this->storedQueue($db)
+            );
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function testCheckDois_AcceptedDeposit_BecomesPublicAndClearsTheLastError(): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING);
+            $db->update(T_DOI_QUEUE, ['last_error' => 'previous rejection'], ['paperid = ?' => self::PAPER_ID]);
+
+            $this->assertSame(Command::SUCCESS, $this->runCheck([self::diagnostic('Success', 'Successfully updated')]));
+
+            $this->assertSame(
+                ['doi_status' => 'public', 'last_error' => null, 'last_deposit_hash' => str_repeat('a', 64)],
+                $this->storedQueue($db)
+            );
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function testCheckDois_DoiMissingFromTheAnswer_LeavesTheStatusUnchanged(): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_REQUESTED);
+
+            $this->assertSame(Command::SUCCESS, $this->runCheck([self::diagnostic('Failure', 'Invalid ISSN', '10.12345/another')]), 'Not a rejection of this DOI: checked again next time');
+
+            $this->assertSame('requested', $this->storedQueue($db)['doi_status']);
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function testCheckDois_DryRun_WritesNothing(): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_REQUESTED);
+
+            $this->runCheck([self::diagnostic('Failure', 'Invalid ISSN')], dryRun: true);
+
+            $this->assertSame(
+                ['doi_status' => 'requested', 'last_error' => null, 'last_deposit_hash' => str_repeat('a', 64)],
+                $this->storedQueue($db)
+            );
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // retryFailedDois() and updateDois() --paperid
+    // -------------------------------------------------------------------------
+
+    /** @return iterable<string, array{string, string}> */
+    public static function rejectedDeposits(): iterable
+    {
+        yield 'registration' => [Episciences_Paper_DoiQueue::STATUS_FAILED, Episciences_Paper_DoiQueue::STATUS_REQUESTED];
+        yield 'update' => [Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING];
+    }
+
+    /** @dataProvider rejectedDeposits */
+    public function testRetryFailedDois_SendsTheRejectedDepositAgain(string $rejectedStatus, string $pendingStatus): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, $rejectedStatus);
+            [$io, $output] = $this->makeIo();
+
+            $result = $this->invokePrivate(new GetDoiCommand(), 'retryFailedDois', [
+                $io, $this->makeDoiJournal(), false, $this->makeSendingDoiUpdater([new Response(200)]), new Logger('test'), null,
+            ]);
+
+            $this->assertSame(Command::SUCCESS, $result, $output->fetch());
+            $this->assertCount(1, $this->sentRequests);
+            $stored = $this->storedQueue($db);
+            $this->assertSame($pendingStatus, $stored['doi_status']);
+            $this->assertNotSame(str_repeat('a', 64), $stored['last_deposit_hash']);
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function testRetryFailedDois_IgnoresAPaperWhoseDepositWasNotRejected(): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_REQUESTED);
+            [$io, $output] = $this->makeIo();
+
+            $result = $this->invokePrivate(new GetDoiCommand(), 'retryFailedDois', [
+                $io, $this->makeDoiJournal(), false, $this->makeSendingDoiUpdater([]), new Logger('test'), self::PAPER_ID,
+            ]);
+
+            $this->assertSame(Command::SUCCESS, $result);
+            $this->assertStringContainsString('No rejected deposit to send again', $output->fetch());
+            $this->assertSame([], $this->sentRequests);
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    /** @dataProvider updatableStatuses */
+    public function testUpdateDois_WithPaperId_SendsAPendingOrRejectedUpdateAgain(string $status): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, $status);
+            [$io, $output] = $this->makeIo();
+
+            $result = $this->invokePrivate(new GetDoiCommand(), 'updateDois', [
+                $io, $this->makeDoiJournal(), false, $this->makeSendingDoiUpdater([new Response(200)]), new Logger('test'), self::PAPER_ID,
+            ]);
+
+            $this->assertSame(Command::SUCCESS, $result, $output->fetch());
+            $this->assertCount(1, $this->sentRequests);
+            $this->assertSame('update-pending', $this->storedQueue($db)['doi_status']);
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function updatableStatuses(): iterable
+    {
+        yield 'update pending' => [Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING];
+        yield 'update failed' => [Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED];
+    }
+
+    public function testUpdateDois_WithoutPaperId_IgnoresRejectedUpdates(): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED);
+            [$io] = $this->makeIo();
+
+            $result = $this->invokePrivate(new GetDoiCommand(), 'updateDois', [
+                $io, $this->makeDoiJournal(), false, $this->makeSendingDoiUpdater([]), new Logger('test'), null,
+            ]);
+
+            $this->assertSame(Command::SUCCESS, $result);
+            $this->assertSame([], $this->sentRequests);
+            $this->assertSame('update-failed', $this->storedQueue($db)['doi_status']);
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    public function testUpdateDois_WithPaperId_RefusesAnUnconfirmedRegistration(): void
+    {
+        $db = $this->db();
+        $db->beginTransaction();
+
+        try {
+            $this->insertPublishedPaper($db, Episciences_Paper_DoiQueue::STATUS_REQUESTED);
+            [$io, $output] = $this->makeIo();
+
+            $result = $this->invokePrivate(new GetDoiCommand(), 'updateDois', [
+                $io, $this->makeDoiJournal(), false, $this->makeSendingDoiUpdater([]), new Logger('test'), self::PAPER_ID,
+            ]);
+
+            $this->assertSame(Command::FAILURE, $result);
+            $this->assertStringContainsString('nothing sent', $output->fetch());
+            $this->assertSame([], $this->sentRequests);
+            $this->assertSame('requested', $this->storedQueue($db)['doi_status']);
+        } finally {
+            $db->rollBack();
+        }
     }
 
     // -------------------------------------------------------------------------
