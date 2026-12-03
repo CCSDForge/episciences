@@ -71,7 +71,8 @@ final class NewVersionLicenseTest extends TestCase
 
         (new NewVersionLicense())->import($this->tmpVersion());
 
-        self::assertSame(['beginTransaction', 'query', 'prepare', 'commit'], $this->calls);
+        // The license and the code of the previous version are read in the transaction of the copy
+        self::assertSame(['read', 'beginTransaction', 'read', 'read', 'query', 'prepare', 'commit'], $this->calls);
         // The uid is copied too: the journal choice stays protected
         self::assertStringContainsString("('" . self::CC_BY . "', " . self::TMP_DOCID . ', 1,42)', $this->lastQuery);
         self::assertSame([':docId' => self::TMP_DOCID, ':code' => 'CC-BY-4.0'], $this->codeWritten);
@@ -86,7 +87,7 @@ final class NewVersionLicenseTest extends TestCase
 
         (new NewVersionLicense())->import($this->tmpVersion());
 
-        self::assertSame([], $this->calls);
+        self::assertSame(['read', 'beginTransaction', 'read', 'read', 'commit'], $this->calls);
     }
 
     private function tmpVersion(): Episciences_Paper
@@ -124,8 +125,15 @@ final class NewVersionLicenseTest extends TestCase
         }
 
         // MAX(DOCID) of the previous version, then its SPDX code
-        $db->method('fetchOne')->willReturnOnConsecutiveCalls((string)self::PREVIOUS_DOCID, $previousCode);
-        $db->method('fetchAll')->willReturn($previousLicence === null ? [] : [$previousLicence]);
+        $fetchOne = [(string)self::PREVIOUS_DOCID, $previousCode];
+        $db->method('fetchOne')->willReturnCallback(function () use (&$fetchOne): string|false {
+            $this->calls[] = 'read';
+            return array_shift($fetchOne) ?? false;
+        });
+        $db->method('fetchAll')->willReturnCallback(function () use ($previousLicence): array {
+            $this->calls[] = 'read';
+            return $previousLicence === null ? [] : [$previousLicence];
+        });
 
         $statement = $this->createMock(Zend_Db_Statement_Interface::class);
         $statement->method('rowCount')->willReturn(1);

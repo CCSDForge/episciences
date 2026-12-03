@@ -70,15 +70,12 @@ final class NewVersionLicense
             return;
         }
 
-        $previous = Episciences_Paper_LicenceManager::getLicenceObjectByDocId($previousDocId);
-        $previousCode = LicenseCodeManager::getCode($previousDocId);
-        $previousCode = is_string($previousCode) && $previousCode !== '' ? $previousCode : null;
+        Episciences_Paper_LicenceManager::writeTogether(static function () use ($previousDocId, $docId): void {
+            // Read in the transaction of the writes: the raw license and the SPDX code come from one snapshot
+            $previous = Episciences_Paper_LicenceManager::getLicenceObjectByDocId($previousDocId);
+            $previousCode = LicenseCodeManager::getCode($previousDocId);
+            $previousCode = is_string($previousCode) && $previousCode !== '' ? $previousCode : null;
 
-        if ($previous === null && $previousCode === null) {
-            return;
-        }
-
-        Episciences_Paper_LicenceManager::writeTogether(static function () use ($previous, $previousCode, $docId): void {
             if ($previous !== null) {
                 Episciences_Paper_LicenceManager::insertOrFail([self::copyOf($previous, $docId)]);
             }
