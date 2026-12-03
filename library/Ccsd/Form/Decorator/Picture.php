@@ -71,7 +71,7 @@ class Ccsd_Form_Decorator_Picture extends Zend_Form_Decorator_Abstract
      */
     private function photoHtml(int $uid, ?Episciences_User $editedUser): string
     {
-        $src = '/user/photo';
+        $src = PREFIX_URL . 'user/photo';
 
         if ($editedUser !== null) {
             // Photo of the account being edited: addressed by its UUID, never by its sequential UID

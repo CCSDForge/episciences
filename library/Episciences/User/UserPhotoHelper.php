@@ -47,13 +47,13 @@ final class UserPhotoHelper
     }
 
     /**
-     * Build the URL for a user's SVG initials avatar, respecting the front controller baseUrl (e.g. manager mode).
+     * Build the URL for a user's SVG initials avatar, under the journal path prefix (PREFIX_URL) on the journal manager.
      *
      * The name is percent-encoded once (rawurlencode): the router decodes it once, so "+" and "%" in a name survive.
      */
     public static function initialsPhotoUrl(string $screenName, ?string $version = null, ?string $baseUrl = null): string
     {
-        $prefix = rtrim($baseUrl ?? (string)Zend_Controller_Front::getInstance()->getBaseUrl(), '/');
+        $prefix = rtrim($baseUrl ?? (defined('PREFIX_URL') ? PREFIX_URL : (string)Zend_Controller_Front::getInstance()->getBaseUrl()), '/');
         $url = $prefix . '/user/photo/name/' . rawurlencode($screenName) . '/size/' . Ccsd_User_Models_User::IMG_NAME_INITIALS;
         if ($version !== null && $version !== '') {
             $url .= '?v=' . rawurlencode($version);

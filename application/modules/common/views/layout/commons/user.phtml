@@ -4,7 +4,8 @@ $screenName = $this->escape($rawScreenName);
 $isImpersonating = Episciences_Auth::isImpersonating();
 $roles = Episciences_Auth::getRoles();
 $photoVersion = Episciences_Auth::getPhotoVersion();
-$baseUrl = rtrim((string)Zend_Controller_Front::getInstance()->getBaseUrl(), '/');
+// On the journal manager the journal code is a path prefix (PREFIX_URL), not the front controller baseUrl
+$baseUrl = rtrim(PREFIX_URL, '/');
 $ownPhotoUrl = static fn(string $size): string => \Episciences\User\UserPhotoHelper::photoOrInitialsUrl(
     (int)Episciences_Auth::getUid(),
     $rawScreenName,
