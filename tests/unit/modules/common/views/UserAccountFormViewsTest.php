@@ -151,7 +151,7 @@ final class UserAccountFormViewsTest extends TestCase
 
         $xpath = $this->xpath($view->render('user/change-account-email.phtml'));
 
-        self::assertSame('/user/edit/userid/7', $this->single($xpath, '//p[@class="text-center"]/a')->getAttribute('href'));
+        self::assertSame('/user/edit?userid=7', $this->single($xpath, '//p[@class="text-center"]/a')->getAttribute('href'));
         $this->single($xpath, '//form[@id="accounteditemail"][@data-account-form="1"]');
         $input = $this->single($xpath, '//input[@name="EMAIL"]');
         self::assertSame('required', $input->getAttribute('required'));

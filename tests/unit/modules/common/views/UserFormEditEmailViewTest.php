@@ -83,7 +83,7 @@ final class UserFormEditEmailViewTest extends TestCase
         $xpath = $this->render('someone@example.org');
 
         $link = $this->single($xpath, '//p[@class="form-control-static"]/a');
-        self::assertSame('/user/change_account_email/userid/1788032', $link->getAttribute('href'));
+        self::assertSame('/user/change_account_email?userid=1788032', $link->getAttribute('href'));
         // WCAG 2.5.3: the accessible name contains the visible text
         self::assertStringStartsWith(trim($link->textContent), $link->getAttribute('aria-label'));
     }
