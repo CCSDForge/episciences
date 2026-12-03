@@ -179,9 +179,17 @@ final class RepositoryHooksTest extends TestCase
     public function testSavedPaperDocumentIsRebuiltAfterTheProcessing(): void
     {
         Episciences_Repositories_NewVersionSpy_Hooks::$exceptions['hookLinkedDataProcessing'] = new Ccsd_Error('linked data unavailable');
+        $hooksRunBeforeRefresh = [];
+        Episciences_Submit::setJsonDocumentRefresher(function (int $docId) use (&$hooksRunBeforeRefresh): bool {
+            $hooksRunBeforeRefresh = array_keys(Episciences_Repositories_NewVersionSpy_Hooks::$calls);
+            $this->refreshedDocuments[] = $docId;
+            return true;
+        });
 
         $this->collectErrors(fn() => Episciences_Submit::processSavedPaper($this->spyPaper(), []));
 
+        self::assertContains('hookFilesProcessing', $hooksRunBeforeRefresh, 'rebuilt after the files are stored');
+        self::assertContains('hookLinkedDataProcessing', $hooksRunBeforeRefresh, 'rebuilt after the linked data step');
         // Also after a failed step: the data stored by the other steps are served
         self::assertSame([self::DOCID], $this->refreshedDocuments);
     }
