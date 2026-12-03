@@ -138,26 +138,19 @@ class MergePdfVolCommand extends Command
     /**
      * @return array<string>
      */
-    public function retrieveJournalCodes(Client $client, int $itemsPerPage = 30): array
+    public function retrieveJournalCodes(Client $client): array
     {
-        $page     = 1;
-        $allCodes = [];
-
         try {
-            do {
-                $response = $client->request('GET', EPISCIENCES_API_URL . 'journals/', [
-                    'query' => [
-                        'page'         => $page,
-                        'itemsPerPage' => $itemsPerPage,
-                        'pagination'   => 'false',
-                    ],
-                ]);
-                $journals = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
-                $allCodes = array_merge($allCodes, array_column($journals, 'code'));
-                $page++;
-            } while (count($journals) === $itemsPerPage);
+            // Without "Accept: application/json" the API answers in JSON-LD (Hydra) and the journal
+            // list is nested under "hydra:member": reading the codes at the top level returned nothing.
+            // "pagination=false" returns every journal in one response.
+            $response = $client->request('GET', EPISCIENCES_API_URL . 'journals/', [
+                'headers' => ['Accept' => 'application/json'],
+                'query'   => ['pagination' => 'false'],
+            ]);
+            $journals = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
 
-            return $allCodes;
+            return array_values(array_filter(array_column($journals['hydra:member'] ?? $journals, 'code')));
         } catch (\Throwable $e) {
             $this->logger->error('Failed to retrieve journal codes: ' . $e->getMessage());
             return [];
