@@ -494,7 +494,7 @@ describe('submission checklist: preview list and order', () => {
             )
             .join('');
         document.body.innerHTML = `
-            <p class="lead" id="submission-checklist-intro" data-preview-text="Preview (not saved)">Saved intro</p>
+            <p id="submission-checklist-intro" data-preview-text="Preview (not saved)">Saved intro</p>
             <ul class="submission-checklist-preview" id="submission-checklist-preview"
                 data-intro="submission-checklist-intro" data-order-help="submission-checklist-order-help">
                 <li class="saved">Saved statement</li>

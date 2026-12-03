@@ -1,5 +1,12 @@
 // Submission checklist settings (submissionchecklist/index.phtml, editor.phtml)
 
+// The recommended subjects close to the sentence introducing the list: the usual space between two
+// paragraphs (Bootstrap), not the 1.25em of .journal-settings-intro (/css/review/settings.css); two
+// classes, to win whatever the loading order
+.submission-checklist .submission-checklist-subjects {
+  margin-bottom: 10px;
+}
+
 // Confirmation before deleting a checkbox or reverting to the default list: replaces window.confirm(), whose colors cannot be set
 .submission-checklist-confirm {
   width: min(440px, 92vw);
@@ -48,6 +55,9 @@
 // Read-only default list (index.phtml, journal without own list): space between the items, and
 // before the "Customise" button
 .submission-checklist-preview {
+  // more than the 10px between the statements: the sentence above introduces the list, it is not
+  // one of its statements (collapses with the 10px under the sentence)
+  margin-top: 16px;
   margin-bottom: 24px;
 
   li + li {

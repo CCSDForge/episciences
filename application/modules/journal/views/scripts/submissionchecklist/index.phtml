@@ -41,7 +41,7 @@ $editor = $this->partial('submissionchecklist/editor.phtml', [
         : 'Your journal uses the default submission checklist. Authors must agree to all these statements before submitting an article:';
     ?>
     <!-- Recommended subjects of the statements; outside the intro, whose text editor.js replaces -->
-    <p class="lead submission-checklist-subjects">
+    <p class="journal-settings-intro submission-checklist-subjects">
         <?php
         // Each topic in bold ("and" is not): every text escaped, only the <strong> tags are HTML
         $topic = fn(string $text): string => '<strong>' . $this->escape($this->translate($text)) . '</strong>';
@@ -54,7 +54,7 @@ $editor = $this->partial('submissionchecklist/editor.phtml', [
     </p>
     <!-- Editor open, editor.js rebuilds this list from the blocks: preview of the changes, with
          the controls to change the order; data-preview-text replaces the intro once changed -->
-    <p class="lead" id="submission-checklist-intro"
+    <p id="submission-checklist-intro"
        data-preview-text="<?php echo $this->escape($this->translate('Preview of your changes (not saved yet). Authors must agree to all these statements before submitting an article:')); ?>"><?php echo $this->escape($this->translate($intro)); ?></p>
     <ul class="submission-checklist-preview" id="submission-checklist-preview"
         data-intro="submission-checklist-intro" data-order-help="submission-checklist-order-help">

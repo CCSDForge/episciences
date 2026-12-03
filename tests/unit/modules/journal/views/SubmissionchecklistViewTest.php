@@ -69,7 +69,7 @@ final class SubmissionchecklistViewTest extends TestCase
         // Same layout as the default list: intro, list read-only, "Edit" opening the editor
         self::assertStringContainsString('Your journal uses its own submission checklist.', $html);
         // The three recommended subjects, outside the intro replaced by editor.js
-        self::assertMatchesRegularExpression('/<p class="lead submission-checklist-subjects">\s*We recommend including statements covering three topics: <strong>authorship<\/strong>, <strong>exclusive submission<\/strong>, and <strong>the use of artificial intelligence \(AI\)<\/strong>\.\s*<\/p>\s*<!--[^>]*-->\s*<p class="lead" id="submission-checklist-intro"/', $html);
+        self::assertMatchesRegularExpression('/<p class="journal-settings-intro submission-checklist-subjects">\s*We recommend including statements covering three topics: <strong>authorship<\/strong>, <strong>exclusive submission<\/strong>, and <strong>the use of artificial intelligence \(AI\)<\/strong>\.\s*<\/p>\s*<!--[^>]*-->\s*<p id="submission-checklist-intro"/', $html);
         self::assertMatchesRegularExpression('/<ul class="submission-checklist-preview" id="submission-checklist-preview"[^>]*>\s*<li>.*?<span class="submission-checklist-preview-text">Journal "EN"<\/span>\s*<\/li>/s', $html);
         // A drawn box before each statement, hidden from screen readers; no input to tick
         self::assertMatchesRegularExpression('/<li>\s*<!--[^>]*-->\s*<span class="submission-checklist-preview-box" aria-hidden="true"><\/span>/', $html);
@@ -152,7 +152,7 @@ final class SubmissionchecklistViewTest extends TestCase
         $html = $this->render(['isCustomised' => true, 'editorOpen' => false, 'rows' => [self::DEFAULT_ROW], 'locale' => 'fr']);
 
         // The list, its intro and the order help, found by editor.js through these ids
-        self::assertMatchesRegularExpression('/<p class="lead" id="submission-checklist-intro"\s+data-preview-text="Preview of your changes \(not saved yet\)\. Authors must agree to all these statements before submitting an article:">/', $html);
+        self::assertMatchesRegularExpression('/<p id="submission-checklist-intro"\s+data-preview-text="Preview of your changes \(not saved yet\)\. Authors must agree to all these statements before submitting an article:">/', $html);
         self::assertStringContainsString('data-intro="submission-checklist-intro" data-order-help="submission-checklist-order-help"', $html);
         self::assertMatchesRegularExpression('/<p class="help-block" id="submission-checklist-order-help" hidden>\s*To change the order, drag a statement or use its arrows\.\s*<\/p>/', $html);
         // Texts of the controls built by editor.js, and the language of the preview
