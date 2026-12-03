@@ -13,11 +13,12 @@ use Zend_Db_Table_Abstract;
 /**
  * License of a new version of a paper (new DOCID).
  *
- * The license is stored per DOCID (raw license and SPDX code). A license chosen by the journal on the
- * previous version applies to the new one: the author accepted the license of the journal when submitting.
- * Otherwise, the new version gets the license returned by the repository, like a first version, or else
- * the license of the previous version. The license of the repositories without license API comes later,
- * from the enrichment (EnrichmentLicense).
+ * The license is stored per DOCID (raw license and SPDX code). A new version gets the license of the
+ * repository, like a first version, even if the journal chose the license of the previous version:
+ * the new deposit prevails. Without a repository license, the new version has none, and the journal can set it.
+ * The license of the repositories without license API comes later, from the enrichment (EnrichmentLicense).
+ *
+ * A tmp version is not a new deposit (no repository): it keeps the license of the version it comes from.
  */
 final class NewVersionLicense
 {
@@ -27,55 +28,30 @@ final class NewVersionLicense
     public function import(Episciences_Paper $paper): void
     {
         $docId = (int)$paper->getDocid();
-        $previous = null;
-        $previousCode = null;
 
         try {
-            [$previous, $previousCode] = $this->previousLicense($paper->getPaperid(), $docId);
-        } catch (Throwable $e) {
-            $this->logFailure('read the previous version', $docId, $e);
-        }
-
-        if (!Episciences_Paper_LicenceManager::isJournalChoice($previous, $previousCode)) {
-            try {
-                $this->fetchFromRepository($paper);
-            } catch (Throwable $e) {
-                $this->logFailure('fetch from the repository', $docId, $e);
+            if ($paper->isTmp()) {
+                $this->copyFromPreviousVersion($paper->getPaperid(), $docId);
+                return;
             }
-        }
 
-        try {
-            $this->carryOver($docId, $previous, $previousCode);
+            $this->fetchFromRepository($paper);
         } catch (Throwable $e) {
-            $this->logFailure('copy from the previous version', $docId, $e);
+            AppRegistry::getMonoLogger()?->warning(sprintf(
+                'License of the new version docid %d failed: %s: %s',
+                $docId,
+                $e::class,
+                $e->getMessage()
+            ));
         }
-    }
-
-    /**
-     * What to copy from the previous version to the new one
-     *
-     * @param Episciences_Paper_Licence|null $previous raw license of the previous version
-     * @param string|null $previousCode SPDX code of the previous version
-     * @param string|null $fetchedLicence license returned by the repository for the new version
-     * @return array{licence: bool, code: bool}
-     */
-    public static function plan(?Episciences_Paper_Licence $previous, ?string $previousCode, ?string $fetchedLicence): array
-    {
-        // The journal choice applies to every version; otherwise the repository license prevails
-        $copy = Episciences_Paper_LicenceManager::isJournalChoice($previous, $previousCode) || ($fetchedLicence ?? '') === '';
-
-        return [
-            'licence' => $copy && ($previous?->getLicence() ?? '') !== '',
-            'code' => $copy && $previousCode !== null,
-        ];
     }
 
     private function fetchFromRepository(Episciences_Paper $paper): void
     {
         $repoId = $paper->getRepoid();
 
-        // A tmp version has no repository; the license of the other repositories comes from the enrichment
-        if ($repoId <= 0 || !Episciences_Paper_LicenceManager::hasLicenceApi($repoId)) {
+        // The license of the repositories without license API comes from the enrichment
+        if (!Episciences_Paper_LicenceManager::hasLicenceApi($repoId)) {
             return;
         }
 
@@ -83,41 +59,34 @@ final class NewVersionLicense
         Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoIdOrFail((string)$repoId, $response, (int)$paper->getDocid(), $paper->getIdentifier());
     }
 
-    private function carryOver(int $docId, ?Episciences_Paper_Licence $previous, ?string $previousCode): void
-    {
-        if ($previous === null && $previousCode === null) {
-            return;
-        }
-
-        $fetched = Episciences_Paper_LicenceManager::getLicenceObjectByDocId($docId);
-        $plan = self::plan($previous, $previousCode, $fetched?->getLicence());
-
-        // Raw license and SPDX code copied together, like they were stored for the previous version
-        Episciences_Paper_LicenceManager::writeTogether(static function () use ($plan, $previous, $previousCode, $docId): void {
-            if ($plan['licence'] && $previous !== null) {
-                Episciences_Paper_LicenceManager::insertOrFail([self::copyOf($previous, $docId)]);
-            }
-
-            if ($plan['code'] && $previousCode !== null) {
-                (new LicenseCode(['code' => $previousCode, 'docid' => $docId]))->save();
-            }
-        });
-    }
-
     /**
-     * Raw license and SPDX code of the previous version; [null, null] without previous version
-     *
-     * @return array{0: Episciences_Paper_Licence|null, 1: string|null}
+     * Raw license and SPDX code copied together, like they were stored for the previous version
      */
-    private function previousLicense(int $paperId, int $docId): array
+    private function copyFromPreviousVersion(int $paperId, int $docId): void
     {
         $previousDocId = $this->findPreviousDocId($paperId, $docId);
 
         if ($previousDocId === null) {
-            return [null, null];
+            return;
         }
 
-        return [Episciences_Paper_LicenceManager::getLicenceObjectByDocId($previousDocId), self::code($previousDocId)];
+        $previous = Episciences_Paper_LicenceManager::getLicenceObjectByDocId($previousDocId);
+        $previousCode = LicenseCodeManager::getCode($previousDocId);
+        $previousCode = is_string($previousCode) && $previousCode !== '' ? $previousCode : null;
+
+        if ($previous === null && $previousCode === null) {
+            return;
+        }
+
+        Episciences_Paper_LicenceManager::writeTogether(static function () use ($previous, $previousCode, $docId): void {
+            if ($previous !== null) {
+                Episciences_Paper_LicenceManager::insertOrFail([self::copyOf($previous, $docId)]);
+            }
+
+            if ($previousCode !== null) {
+                (new LicenseCode(['code' => $previousCode, 'docid' => $docId]))->save();
+            }
+        });
     }
 
     /**
@@ -154,23 +123,5 @@ final class NewVersionLicense
         $previousDocId = $select ? (int)$db->fetchOne($select) : 0;
 
         return $previousDocId > 0 ? $previousDocId : null;
-    }
-
-    private static function code(int $docId): ?string
-    {
-        $code = LicenseCodeManager::getCode($docId);
-
-        return is_string($code) && $code !== '' ? $code : null;
-    }
-
-    private function logFailure(string $step, int $docId, Throwable $e): void
-    {
-        AppRegistry::getMonoLogger()?->warning(sprintf(
-            'License of the new version docid %d (%s) failed: %s: %s',
-            $docId,
-            $step,
-            $e::class,
-            $e->getMessage()
-        ));
     }
 }

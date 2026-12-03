@@ -1,70 +1,149 @@
 <?php
 
+declare(strict_types=1);
+
 namespace unit\library\Episciences\Paper\Spdx;
 
 use Episciences\Paper\Spdx\NewVersionLicense;
-use Episciences_Paper_Licence;
+use Episciences_Paper;
+use Episciences_Repositories;
+use PDO;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Zend_Db_Adapter_Abstract;
+use Zend_Db_Statement_Interface;
+use Zend_Db_Table_Abstract;
 
 /**
+ * A new version gets its license from the repository only; a tmp version keeps the license of the
+ * version it comes from
+ *
  * @coversDefaultClass \Episciences\Paper\Spdx\NewVersionLicense
  */
-class NewVersionLicenseTest extends TestCase
+final class NewVersionLicenseTest extends TestCase
 {
-    private const CC_BY = 'https://creativecommons.org/licenses/by/4.0';
-    private const CC_BY_NC = 'https://creativecommons.org/licenses/by-nc/4.0';
+    private const string CC_BY = 'https://creativecommons.org/licenses/by/4.0';
+    private const int PAPER_ID = 5;
+    private const int PREVIOUS_DOCID = 10;
+    private const int TMP_DOCID = 12;
 
-    private static function licence(string $licence, ?int $uid = null): Episciences_Paper_Licence
+    private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
+
+    /** @var list<string> database calls, in order */
+    private array $calls = [];
+
+    private string $lastQuery = '';
+
+    /** @var array<string, mixed> SPDX code write parameters */
+    private array $codeWritten = [];
+
+    protected function setUp(): void
     {
-        $options = ['licence' => $licence, 'docid' => 1, 'sourceId' => 1];
+        $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+    }
 
-        if ($uid !== null) {
-            $options['uid'] = $uid;
+    protected function tearDown(): void
+    {
+        Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
+    }
+
+    /**
+     * @covers ::import
+     */
+    public function testRepositoryWithoutLicenseApiLeftToTheEnrichment(): void
+    {
+        $paper = $this->createMock(Episciences_Paper::class);
+        $paper->method('isTmp')->willReturn(false);
+        $paper->method('getRepoid')->willReturn((int)Episciences_Repositories::BIO_RXIV_ID);
+        // The repository is not called, nothing is copied from the previous version
+        $paper->expects(self::never())->method('getIdentifier');
+        $paper->expects(self::never())->method('getPaperid');
+
+        (new NewVersionLicense())->import($paper);
+    }
+
+    /**
+     * @covers ::import
+     */
+    public function testTmpVersionKeepsTheLicenseOfThePreviousVersion(): void
+    {
+        $this->useAdapter(['licence' => self::CC_BY, 'docid' => self::PREVIOUS_DOCID, 'source_id' => 1, 'uid' => 42], 'CC-BY-4.0');
+
+        (new NewVersionLicense())->import($this->tmpVersion());
+
+        self::assertSame(['beginTransaction', 'query', 'prepare', 'commit'], $this->calls);
+        // The uid is copied too: the journal choice stays protected
+        self::assertStringContainsString("('" . self::CC_BY . "', " . self::TMP_DOCID . ', 1,42)', $this->lastQuery);
+        self::assertSame([':docId' => self::TMP_DOCID, ':code' => 'CC-BY-4.0'], $this->codeWritten);
+    }
+
+    /**
+     * @covers ::import
+     */
+    public function testTmpVersionWithoutPreviousLicenseGetsNone(): void
+    {
+        $this->useAdapter(null, false);
+
+        (new NewVersionLicense())->import($this->tmpVersion());
+
+        self::assertSame([], $this->calls);
+    }
+
+    private function tmpVersion(): Episciences_Paper
+    {
+        $paper = $this->createMock(Episciences_Paper::class);
+        $paper->method('isTmp')->willReturn(true);
+        $paper->method('getRepoid')->willReturn((int)Episciences_Repositories::EPISCIENCES_REPO_ID);
+        $paper->method('getPaperid')->willReturn(self::PAPER_ID);
+        $paper->method('getDocid')->willReturn(self::TMP_DOCID);
+
+        return $paper;
+    }
+
+    /**
+     * @param array<string, mixed>|null $previousLicence row of the raw license of the previous version
+     * @param string|false $previousCode SPDX code of the previous version
+     */
+    private function useAdapter(?array $previousLicence, string|false $previousCode): void
+    {
+        $connection = $this->createMock(PDO::class);
+        $connection->method('inTransaction')->willReturn(false);
+
+        /** @var Zend_Db_Adapter_Abstract&MockObject $db */
+        $db = $this->getMockBuilder(Zend_Db_Adapter_Abstract::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getConnection', 'beginTransaction', 'commit', 'rollBack', 'query', 'prepare', 'fetchOne', 'fetchAll', 'lastInsertId'])
+            ->getMockForAbstractClass();
+        $db->method('getConnection')->willReturn($connection);
+
+        foreach (['beginTransaction', 'commit', 'rollBack'] as $method) {
+            $db->method($method)->willReturnCallback(function () use ($method, $db): Zend_Db_Adapter_Abstract {
+                $this->calls[] = $method;
+                return $db;
+            });
         }
 
-        return new Episciences_Paper_Licence($options);
-    }
+        // MAX(DOCID) of the previous version, then its SPDX code
+        $db->method('fetchOne')->willReturnOnConsecutiveCalls((string)self::PREVIOUS_DOCID, $previousCode);
+        $db->method('fetchAll')->willReturn($previousLicence === null ? [] : [$previousLicence]);
 
-    /**
-     * @covers ::plan
-     */
-    public function testNothingToCopyWithoutPreviousLicense(): void
-    {
-        self::assertSame(['licence' => false, 'code' => false], NewVersionLicense::plan(null, null, null));
-    }
+        $statement = $this->createMock(Zend_Db_Statement_Interface::class);
+        $statement->method('rowCount')->willReturn(1);
+        $statement->method('execute')->willReturnCallback(function (array $params): bool {
+            $this->codeWritten = $params;
+            return true;
+        });
 
-    /**
-     * @covers ::plan
-     */
-    public function testPreviousLicenseCopiedWhenTheRepositoryReturnsNothing(): void
-    {
-        self::assertSame(['licence' => true, 'code' => true], NewVersionLicense::plan(self::licence(self::CC_BY), 'CC-BY-4.0', null));
-        self::assertSame(['licence' => true, 'code' => false], NewVersionLicense::plan(self::licence('https://example.org/license'), null, ''));
-    }
+        $db->method('query')->willReturnCallback(function (string $sql) use ($statement): Zend_Db_Statement_Interface {
+            $this->calls[] = 'query';
+            $this->lastQuery = $sql;
+            return $statement;
+        });
+        $db->method('prepare')->willReturnCallback(function () use ($statement): Zend_Db_Statement_Interface {
+            $this->calls[] = 'prepare';
+            return $statement;
+        });
 
-    /**
-     * @covers ::plan
-     */
-    public function testRepositoryLicensePrevailsOverALicenseFromTheRepository(): void
-    {
-        self::assertSame(['licence' => false, 'code' => false], NewVersionLicense::plan(self::licence(self::CC_BY), 'CC-BY-4.0', self::CC_BY_NC));
-    }
-
-    /**
-     * @covers ::plan
-     */
-    public function testJournalChoiceKeptWhateverTheRepositoryLicense(): void
-    {
-        // The journal chose CC-BY-NC-4.0: kept, even if the repository returns another license
-        self::assertSame(['licence' => true, 'code' => true], NewVersionLicense::plan(self::licence(self::CC_BY, 42), 'CC-BY-NC-4.0', self::CC_BY));
-        self::assertSame(['licence' => true, 'code' => true], NewVersionLicense::plan(self::licence(self::CC_BY, 42), 'CC-BY-NC-4.0', null));
-    }
-
-    /**
-     * @covers ::plan
-     */
-    public function testJournalCodeWithoutRepositoryLicenseKept(): void
-    {
-        self::assertSame(['licence' => false, 'code' => true], NewVersionLicense::plan(null, 'MIT', self::CC_BY));
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
     }
 }

@@ -1339,7 +1339,7 @@ class Episciences_Paper
                     // keep linkeddata and insert line with the new doc id
                     Episciences_Paper_DatasetsManager::updateAllByDocId($this);
                     $this->setPosition($this->applyPositioningStrategy());
-                    // the license is stored per docid: fetch it again or carry it over from the previous version
+                    // the license is stored per docid: fetched from the repository like for a first version (tmp version: copied)
                     (new NewVersionLicense())->import($this);
                 }
 

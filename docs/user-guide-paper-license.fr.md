@@ -11,7 +11,7 @@ quand une alerte s'affiche sur la page de gestion de l'article.
 |---|---|
 | D'où vient la licence ? | De l'archive où l'article est déposé (HAL, arXiv, Zenodo…), récupérée à la soumission. |
 | Qui peut la modifier ? | Les secrétaires de rédaction, administrateurs et rédacteurs en chef de la revue, depuis la page de gestion de l'article. |
-| Et pour une nouvelle version ? | Une licence choisie par la revue s'applique à toutes les versions. Sinon, la nouvelle version reprend la licence de l'archive, ou à défaut celle de la version précédente. |
+| Et pour une nouvelle version ? | Elle reçoit la licence de l'archive, comme une 1re version, même si la revue avait choisi la licence de la version précédente. Sans licence dans l'archive, elle reste sans licence. Une version temporaire reprend la licence de la version dont elle est issue. |
 | Quand une alerte s'affiche-t-elle ? | Une fois l'article accepté, si sa licence manque, n'est pas reconnue ou ne fait pas partie des licences autorisées par la revue. |
 
 ## D'où vient la licence d'un article ?
@@ -32,12 +32,11 @@ La licence est aussi mise à jour quand on met à jour les métadonnées de l'ar
 
 ## Une licence choisie par la revue
 
-En soumettant un article à une revue, l'auteur accepte la licence de la revue. Quand la revue modifie la
-licence d'un article (voir [Modifier la licence](#modifier-la-licence-dun-article)), ce choix :
+Quand la revue modifie la licence d'un article (voir [Modifier la licence](#modifier-la-licence-dun-article)), ce choix :
 
-- s'applique à **toutes les versions** suivantes de l'article ;
-- n'est **jamais remplacé** par la licence de l'archive, ni à la soumission d'une nouvelle version,
-  ni lors d'une mise à jour des métadonnées.
+- n'est **jamais remplacé** par la licence de l'archive lors d'une mise à jour des métadonnées ;
+- ne vaut que pour **cette version** : une nouvelle version reçoit la licence de l'archive
+  (voir [Nouvelle version d'un article](#nouvelle-version-dun-article)).
 
 ## Nouvelle version d'un article
 
@@ -45,12 +44,12 @@ Chaque version a sa propre licence. Quand l'auteur dépose une nouvelle version 
 
 | Situation | Licence de la nouvelle version |
 |---|---|
-| La revue avait choisi la licence de la version précédente | Celle choisie par la revue |
-| L'archive renvoie une licence | Celle de l'archive |
-| L'archive ne renvoie rien | Celle de la version précédente |
+| L'archive renvoie une licence | Celle de l'archive, même si la revue avait choisi la licence de la version précédente |
+| L'archive ne renvoie rien | Aucune : la revue peut la définir (voir [Modifier la licence](#modifier-la-licence-dun-article)) |
 
-Une version temporaire (réponse à une demande de modifications sans nouveau dépôt) reprend la licence
-de la version précédente.
+La licence de la version précédente n'est pas recopiée. Seule exception : une version temporaire (réponse
+à une demande de modifications sans nouveau dépôt dans l'archive) reprend la licence de la version dont
+elle est issue, y compris une licence choisie par la revue.
 
 ## Modifier la licence d'un article
 

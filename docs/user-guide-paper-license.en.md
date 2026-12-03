@@ -11,7 +11,7 @@ next, and when an alert is shown on the paper management page.
 |---|---|
 | Where does the license come from? | From the repository where the paper is deposited (HAL, arXiv, Zenodo…), retrieved at submission. |
 | Who can change it? | The editorial secretaries, administrators and chief editors of the journal, from the paper management page. |
-| What about a new version? | A license chosen by the journal applies to every version. Otherwise, the new version gets the repository license, or else the license of the previous version. |
+| What about a new version? | It gets the repository license, like a first version, even if the journal chose the license of the previous version. Without a repository license, it has none. A temporary version gets the license of the version it comes from. |
 | When is an alert shown? | Once the paper is accepted, if its license is missing, not recognized, or not one of the licenses allowed by the journal. |
 
 ## Where does the license of a paper come from?
@@ -32,12 +32,11 @@ The license is also updated when the metadata of the paper are updated from its 
 
 ## A license chosen by the journal
 
-By submitting a paper to a journal, the author accepts the license of the journal. When the journal changes
-the license of a paper (see [Change the license](#change-the-license-of-a-paper)), this choice:
+When the journal changes the license of a paper (see [Change the license](#change-the-license-of-a-paper)), this choice:
 
-- applies to **every following version** of the paper;
-- is **never replaced** by the repository license, neither when a new version is submitted nor when the
-  metadata are updated.
+- is **never replaced** by the repository license when the metadata are updated;
+- applies to **this version only**: a new version gets the repository license
+  (see [New version of a paper](#new-version-of-a-paper)).
 
 ## New version of a paper
 
@@ -45,12 +44,12 @@ Each version has its own license. When the author deposits a new version:
 
 | Situation | License of the new version |
 |---|---|
-| The journal chose the license of the previous version | The one chosen by the journal |
-| The repository returns a license | The repository license |
-| The repository returns nothing | The license of the previous version |
+| The repository returns a license | The repository license, even if the journal chose the license of the previous version |
+| The repository returns nothing | None: the journal can set it (see [Change the license](#change-the-license-of-a-paper)) |
 
-A temporary version (answer to a revision request without a new deposit) gets the license of the previous
-version.
+The license of the previous version is not copied. One exception: a temporary version (answer to a revision
+request without a new deposit in the repository) gets the license of the version it comes from, including a
+license chosen by the journal.
 
 ## Change the license of a paper
 
