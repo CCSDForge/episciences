@@ -140,18 +140,14 @@ class Episciences_Paper_DoiQueueManager
             return [];
         }
 
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $select = $db->select()
-            ->from(['DQ' => T_DOI_QUEUE])
-            ->join(['P' => T_PAPERS], 'P.PAPERID = DQ.paperid')
+        $select = self::queuedDoisSelect($paperStatus, $doiQueueStatuses)
+            ->columns('*', 'DQ')
+            ->columns('*', 'P')
             ->where('P.RVID = ?', $rvid)
-            ->where("P.DOI != ''")
-            ->where('P.STATUS = ?', $paperStatus)
-            ->where('DQ.doi_status IN (?)', $doiQueueStatuses)
             ->order('P.PAPERID ASC');
 
         $result = [];
-        foreach ($db->fetchAll($select) as $row) {
+        foreach ($select->getAdapter()->fetchAll($select) as $row) {
             $result[] = [
                 'paper' => new Episciences_Paper($row),
                 'doiq' => new Episciences_Paper_DoiQueue($row),
@@ -159,5 +155,43 @@ class Episciences_Paper_DoiQueueManager
         }
 
         return $result;
+    }
+
+    /**
+     * Journals owning at least one published paper whose doi_queue status is one of $doiQueueStatuses:
+     * the journals for which findDoisByStatuses() with the published paper status finds work.
+     * Inactive journals are returned too: the caller decides how to report them.
+     *
+     * @param list<string> $doiQueueStatuses
+     * @return list<array<string, mixed>> REVIEW rows, ordered by RVID
+     * @throws Zend_Db_Select_Exception
+     */
+    public static function findJournalsWithPendingDois(array $doiQueueStatuses): array
+    {
+        if ($doiQueueStatuses === []) {
+            return [];
+        }
+
+        $select = self::queuedDoisSelect(Episciences_Paper::STATUS_PUBLISHED, $doiQueueStatuses)
+            ->distinct()
+            ->join(['R' => T_REVIEW], 'R.RVID = P.RVID', ['R.*'])
+            ->order('R.RVID ASC');
+
+        return array_values($select->getAdapter()->fetchAll($select));
+    }
+
+    /**
+     * doi_queue entries with a DOI, of papers with the given status, without any selected column.
+     *
+     * @param list<string> $doiQueueStatuses
+     */
+    private static function queuedDoisSelect(int $paperStatus, array $doiQueueStatuses): Zend_Db_Select
+    {
+        return Zend_Db_Table_Abstract::getDefaultAdapter()->select()
+            ->from(['DQ' => T_DOI_QUEUE], [])
+            ->join(['P' => T_PAPERS], 'P.PAPERID = DQ.paperid', [])
+            ->where("P.DOI != ''")
+            ->where('P.STATUS = ?', $paperStatus)
+            ->where('DQ.doi_status IN (?)', $doiQueueStatuses);
     }
 }
