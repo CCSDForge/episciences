@@ -1,12 +1,15 @@
 <?php
+use Episciences\User\Form\AccountFieldsAccessibility;
+
 $this->jQuery()->addJavascriptFile('/js/user/affiliations.js');
 $this->jQuery()->addJavascriptFile('/js/user/password-visibility.js');
+$this->jQuery()->addJavascriptFile('/js/user/account-create-form.js');
 $this->layout()->pageTitle = $this->translate("Créer un compte");
 $this->layout()->pageDescription = $this->translate("Création d'un compte sur le Service Central d'Authentification du CCSD");
 ?>
 <?php if (Ccsd_User_Models_User::ACCOUNT_CREATE_SUCCESS == $this->resultMessage) : ?>
-    <div class="alert alert-info alert-fixed">
-        <p><?php echo $this->translate("Le compte %s a bien été créé.", $this->fullUserName); ?></p><br/>
+    <div class="alert alert-info alert-fixed" role="status">
+        <p><?php echo $this->translate("Le compte %s a bien été créé.", $this->escape($this->fullUserName)); ?></p>
         <p><?php echo $this->translate('Vous devez valider votre compte avant de pouvoir vous authentifier.'); ?></p>
         <p><?php echo $this->translate("Nous venons de vous envoyer un e-mail à l'adresse : "); ?><a
                     href="mailto:<?php echo $this->escape($this->userEmail); ?>"
@@ -18,11 +21,9 @@ $this->layout()->pageDescription = $this->translate("Création d'un compte sur l
     </div>
 
     <p>
-        <a href="<?php echo $this->url([], null, true); ?>">
-            <button class="btn btn-default">
-                <span class="glyphicon glyphicon-home" style="margin-right: 5px"></span>
-                <?php echo $this->translate("Retourner à l'accueil"); ?>
-            </button>
+        <a href="<?php echo $this->escape($this->url([], null, true)); ?>" class="btn btn-default">
+            <span class="glyphicon glyphicon-home" aria-hidden="true" style="margin-right: 5px"></span>
+            <?php echo $this->translate("Retourner à l'accueil"); ?>
         </a>
     </p>
 <?php endif; ?>
@@ -35,5 +36,25 @@ if ($this->form) {
     }
     $this->getHelper('webpackAssets')->queueScript('password-strength');
 
+    ?>
+    <?php if (!Episciences_Auth::isLogged()) : ?>
+        <p class="text-muted">
+            <?php echo $this->translate('Vous avez déjà un compte ?'); ?>
+            <a href="<?php echo $this->escape($this->url(['controller' => 'user', 'action' => 'login'], 'default', true)); ?>">
+                <?php echo $this->translate('Se connecter'); ?>
+            </a>
+        </p>
+    <?php endif; ?>
+
+    <p class="help-block account-form-notice">
+        <?php echo $this->translate('Les champs marqués d\'un astérisque (*) sont obligatoires.'); ?>
+    </p>
+
+    <?= $this->partial('user/error_summary.phtml', [
+        'summaryId' => 'accountcreate-error-summary',
+        'errors' => AccountFieldsAccessibility::errorSummary($this->form),
+    ]) ?>
+
+    <?php
     echo $this->form;
 }

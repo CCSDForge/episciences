@@ -1,4 +1,21 @@
+<?php
+
+use Episciences\User\Form\AccountFieldsAccessibility;
+
+?>
 <?php if ($this->form) : ?>
-	<?php // The form action is set by UserDefaultController::editAction() ?>
-	<?php echo $this->form; ?>
+    <?php
+    $this->jQuery()->addJavascriptFile('/js/user/account-create-form.js');
+    ?>
+    <p class="help-block account-form-notice">
+        <?php echo $this->translate("Les champs marqués d'un astérisque (*) sont obligatoires."); ?>
+    </p>
+
+    <?= $this->partial('user/error_summary.phtml', [
+        'summaryId' => 'accountedit-error-summary',
+        'errors' => AccountFieldsAccessibility::errorSummary($this->form),
+    ]) ?>
+
+    <?php // The form action is set by UserDefaultController::editAction() ?>
+    <?php echo $this->form; ?>
 <?php endif; ?>

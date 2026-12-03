@@ -586,7 +586,6 @@ test.describe('Reviewer invitation answer', () => {
                 await expect(accountForm).toBeVisible();
                 await accountForm.locator('#USERNAME').fill(username);
                 await accountForm.locator('#PASSWORD').fill(E2E_NEW_PASSWORD);
-                await accountForm.locator('#PASSWORD_VERIFY').fill(E2E_NEW_PASSWORD);
                 await accountForm.locator('#FIRSTNAME').fill('E2E');
                 await accountForm.locator('#LASTNAME').fill(`Createdreviewer${suffix}`);
                 await accountForm.locator('[name="submitaccept"]').click();
@@ -731,8 +730,7 @@ test.describe('Reviewer invitation answer', () => {
 
                 await page.goto(toAppPath(resetUrl));
                 await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
-                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_NEW_PASSWORD);
-                await page.locator('form:has(input[name="PASSWORD_VERIFY"]) [type="submit"]').click();
+                await page.locator('form:has(input[name="PASSWORD"]) [type="submit"]').click();
                 await expect(page.locator('.alert-success').first()).toBeVisible();
             });
 
@@ -815,7 +813,6 @@ test.describe('Reviewer invitation answer', () => {
                 await page.goto(toAppPath(activationUrl));
                 await expect(page.getByRole('heading', { name: 'Account activation' })).toBeVisible();
                 await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
-                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_NEW_PASSWORD);
                 await page.getByRole('button', { name: 'Activate my account' }).click();
                 await expect(page.getByText('Your account is activated: you can sign in with this password.')).toBeVisible();
             });

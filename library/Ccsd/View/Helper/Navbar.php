@@ -200,7 +200,7 @@ class Ccsd_View_Helper_Navbar extends Zend_View_Helper_Abstract
                             <?php if (defined('RVCODE') && RVCODE !== 'portal'): ?>
 
                                 <a class="btn btn-default navbar-btn"
-                                   href="/user/create"> <i class="fas fa-plus"></i>&nbsp;<?= $view->translate('Créer un compte') ?>
+                                   href="/user/create"> <i class="fas fa-plus" aria-hidden="true"></i>&nbsp;<?= $view->translate('Créer un compte') ?>
                                 </a>
 
                             <?php endif; ?>
@@ -228,17 +228,19 @@ class Ccsd_View_Helper_Navbar extends Zend_View_Helper_Abstract
                                 <div class="btn-group">
 
 
-                                    <button class="btn btn-small btn-primary" type="button"
-                                            onclick="$('#form-login').submit();" accesskey="l"> <i class="fas fa-sign-in-alt"></i> &nbsp;<?php echo $view->translate('Connexion'); ?></button>
-                                    <button class="btn btn-small btn-primary dropdown-toggle" data-toggle="dropdown" type="button">
-                                        <span class="caret" style=""></span>
+                                    <button class="btn btn-small btn-primary" type="submit">
+                                        <i class="fas fa-sign-in-alt" aria-hidden="true"></i>&nbsp;<?php echo $view->translate('Connexion'); ?>
+                                    </button>
+                                    <button class="btn btn-small btn-primary dropdown-toggle"
+                                            data-toggle="dropdown"
+                                            type="button"
+                                            aria-controls="login-options-menu"
+                                            aria-expanded="false"
+                                            aria-label="<?= $view->escape($view->translate('Options de connexion')) ?>">
+                                        <span class="caret" aria-hidden="true"></span>
                                     </button>
 
-                                    <ul class="dropdown-menu pull-right">
-                                        <li><a href="#"
-                                               onclick="$('#form-login').submit();"><?= $this->view->translate('Connexion') ?></a>
-                                        </li>
-                                        <li class="divider"></li>
+                                    <ul class="dropdown-menu pull-right" id="login-options-menu">
                                         <li>
                                             <a href="/user/lostpassword"><?php echo $view->translate('Mot de passe oublié ?'); ?></a>
                                         </li>

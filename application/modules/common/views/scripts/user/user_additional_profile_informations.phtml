@@ -1,33 +1,34 @@
+<?php
+$newWindowLabel = $this->escape($this->translate('nouvelle fenêtre'));
+?>
 <?php if (!empty($this->socialMedias)) : ?>
     <?php foreach ($this->socialMedias as $socialMedia): ?>
-        <?php if (!empty($socialMedia)) : ?>
-            <?php $socialMedia = $this->escape($socialMedia) ?>
-            <?php $socialMediaTruncated = Ccsd_Tools_String::truncate($socialMedia, 40, "&hellip;") ?>
-            <p style="margin-bottom: 0.5em;">
+        <?php if (is_string($socialMedia) && $socialMedia !== '') : ?>
+            <?php
+            // URL built from the raw value, then escaped once on output (as is the truncated label)
+            if (substr_count($socialMedia, '@') > 1) {
+                $socialMediaClass = 'mastodon';
+                $socialMediaIcon = 'fa-mastodon';
+                $socialMediaUrl = Episciences_Tools::getMastodonUrl($socialMedia);
+            } elseif (str_contains($socialMedia, '.')) {
+                $socialMediaClass = 'bluesky';
+                $socialMediaIcon = 'fa-bluesky';
+                $socialMediaUrl = Episciences_Tools::getBlueskyUrl($socialMedia);
+            } else {
+                $socialMediaClass = 'twitter';
+                $socialMediaIcon = 'fa-x-twitter';
+                $socialMediaUrl = 'https://x.com/' . rawurlencode(ltrim($socialMedia, '@'));
+            }
+            ?>
+            <p class="user-profile-social">
                 <small>
-                    <?php if (substr_count($socialMedia, "@") > 1) : ?>
-                        <span class="fa-brands fa-mastodon" style="margin-left: 10px;"></span>
-                        <a rel="noopener" class="mastodon" href="<?= Episciences_Tools::getMastodonUrl($socialMedia) ?>"
-                           target="_blank">
-                            <?= $socialMediaTruncated ?>
-                        </a>
-                    <?php elseif (str_contains($socialMedia, '.')): ?>
-                            <a rel="noopener" class="bluesky" href="<?= Episciences_Tools::getBlueskyUrl($socialMedia) ?>"
-                                    target="_blank"> <span
-                                    class="fa-brands fa-bluesky" style="margin-left: 10px;"></span>
-                                    <?= $socialMediaTruncated ?>
-                            </a>
-                    <?php else: ?>
-                        <a rel="noopener" class="twitter" href="https://x.com/<?= $socialMedia ?>"
-                           target="_blank"> <span
-                                    class="fa-brands fa-x-twitter" style="margin-left: 10px;"></span>
-                            <?= $socialMediaTruncated ?>
-                        </a>
-
-                    <?php endif; ?>
+                    <a rel="noopener noreferrer" class="<?= $socialMediaClass ?>" href="<?= $this->escape($socialMediaUrl) ?>"
+                       target="_blank">
+                        <span class="fa-brands <?= $socialMediaIcon ?>" aria-hidden="true"></span>
+                        <?= $this->escape(Ccsd_Tools_String::truncate($socialMedia, 40, '…')) ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span>
+                    </a>
                 </small>
             </p>
-
         <?php endif; ?>
     <?php endforeach; ?>
 <?php endif; ?>
@@ -40,17 +41,14 @@ $webSites = array_filter(
 );
 ?>
 <?php if (!empty($webSites)) : ?>
-    <p>
-
+    <p class="user-profile-websites">
         <?php foreach ($webSites as $webSite): ?>
-
-            &nbsp;<small> <a href="<?= $this->escape($webSite) ?>" target="_blank"> <span class="fas fa-link"
-                                                                                          style="margin-right: 5px;"></span><?= $this->escape($webSite) ?>
-                </a></small>
-
+            <small>
+                <a href="<?= $this->escape($webSite) ?>" target="_blank" rel="noopener noreferrer">
+                    <span class="fas fa-link" aria-hidden="true"></span>
+                    <?= $this->escape($webSite) ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span>
+                </a>
+            </small>
         <?php endforeach; ?>
     </p>
-
 <?php endif; ?>
-
-

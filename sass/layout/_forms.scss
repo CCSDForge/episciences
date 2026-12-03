@@ -117,7 +117,7 @@ input[type="checkbox"].form-control {
   margin: 0 0 5px;
   font-size: 12px;
   line-height: 14px;
-  color: darkgray;
+  color: $dark-grey;
   /* end cf ccsd.css .form dd p.description */
 }
 
@@ -127,18 +127,18 @@ input[type="checkbox"].form-control {
   font-weight: bold;
 }
 
-.form dd p.description, .ccsd_form_required {
+.form dd p.description {
   font-style: italic;
   font-size: 12px;
   line-height: 14px;
-  color: darkgray;
+  color: $dark-grey;
 }
 
 .help-block {
   font-style: italic !important;
   font-size: 12px !important;
   line-height: 14px !important;
-  color: darkgray;
+  color: $dark-grey;
 }
 
 .errors ~ input {

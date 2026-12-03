@@ -247,4 +247,34 @@ class Ccsd_Website_HeaderTest extends TestCase
 
         self::assertStringContainsString('href="https://example.org/"', $html);
     }
+
+    public function testDecorativeImageLogoAlwaysHasEmptyAltAttribute(): void
+    {
+        $html = $this->render([
+            'type' => 'img',
+            'align' => 'left',
+            'img' => 'logo.png',
+            'img_href' => '',
+            'img_width' => '',
+            'img_height' => '',
+            'img_alt' => '',
+        ]);
+
+        self::assertStringContainsString('alt=""', $html);
+    }
+
+    public function testLinkedImageLogoAlwaysHasAltAttribute(): void
+    {
+        $html = $this->render([
+            'type' => 'img',
+            'align' => 'left',
+            'img' => 'logo.png',
+            'img_href' => 'https://example.org/',
+            'img_width' => '',
+            'img_height' => '',
+            'img_alt' => '',
+        ]);
+
+        self::assertMatchesRegularExpression('/<img[^>]*\salt="[^"]*"/', $html);
+    }
 }

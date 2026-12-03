@@ -13,13 +13,19 @@ class Ccsd_Form_Decorator_Wrapper extends Zend_Form_Decorator_HtmlTag
         
             $element = $this->getElement ();
  
-            $value = strip_tags($element->getValue());
-            
-            if ($element->getLength() && $value > $element->getLength()) {
-                $value = substr($value, 0, $element->getLength()) . '...';    
+            // Decode legacy values stored HTML-escaped, then escape once on output.
+            // No strip_tags(): it would truncate plain text such as "R<D" at the "<".
+            $value = html_entity_decode((string)$element->getValue(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+            $length = (int)$element->getLength();
+            if ($length > 0 && mb_strlen($value) > $length) {
+                $value = mb_substr($value, 0, $length) . '...';
             }
-            
-            $content .= $value;
+
+            $view = $element->getView();
+            $content .= $view instanceof Zend_View_Interface
+                ? $view->escape($value)
+                : htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             
             if ($element instanceof Ccsd_Form_Element_MultiTextLang) {
 
