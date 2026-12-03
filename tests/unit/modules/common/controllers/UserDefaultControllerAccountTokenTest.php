@@ -14,6 +14,7 @@ use Episciences_User;
 use Monolog\Level;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Zend_Controller_Front;
 use unit\library\Episciences\User\Token\UserTokenTestDatabase;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
@@ -573,6 +574,12 @@ final class UserDefaultControllerAccountTokenTest extends TestCase
      */
     private function renderPasswordPage(array $vars): array
     {
+        // The url() view helper needs a router holding the default route
+        $router = Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
+
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts/');
         $view->addHelperPath(dirname(APPLICATION_PATH) . '/library/Episciences/View/Helper', 'Episciences_View_Helper_');

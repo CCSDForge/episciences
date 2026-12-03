@@ -1,6 +1,7 @@
 const { test, expect } = require('../../fixtures/e2e-fixtures');
 const {
     REPOSITORY_TIMEOUT,
+    checkSubmissionChecklist,
     submitArxivPaper,
     openPaperManagement,
     statusPanel,
@@ -45,8 +46,7 @@ test.describe('Revisions', () => {
             await modal.locator('#search_doc-version').fill('2');
             await modal.locator('#search_doc-getPaper').click();
             await expect(modal.locator('#submitForm')).toBeVisible({ timeout: REPOSITORY_TIMEOUT });
-            await modal.locator('#disclaimers-disclaimer1').check();
-            await modal.locator('#disclaimers-disclaimer2').check();
+            await checkSubmissionChecklist(modal);
             await modal.locator('#submitPaper').click();
 
             await expect(authorPage).toHaveURL(/paper\/submitted/, { timeout: REPOSITORY_TIMEOUT });

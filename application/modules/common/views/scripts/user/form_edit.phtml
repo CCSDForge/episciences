@@ -1,6 +1,11 @@
 <?php $this->jQuery()->addJavascriptFile('/js/user/user.js'); ?>
 <?php $this->jQuery()->addJavascriptFile('/js/user/affiliations.js'); ?>
-    <div id="message-<?= $this->name ?>"></div> <?php // avoid duplicate IDs ?>
+<fieldset class="account-fieldset">
+    <?php $legend = trim((string)$this->element->getLegend()); ?>
+    <?php if ($legend !== '') : ?>
+        <legend><?= $this->escape($this->translate($legend)) ?></legend>
+    <?php endif; ?>
+    <div id="message-<?= $this->escape((string)$this->name) ?>"></div> <?php // avoid duplicate IDs ?>
 <?php
 /** @var Zend_Form_Element $element */
 foreach ($this->element->getElements() as $element) {
@@ -9,7 +14,7 @@ foreach ($this->element->getElements() as $element) {
         // Display-only: the address is changed on a dedicated page, so show it as
         // text next to the action instead of a read-only field that looks locked.
         $uid = (int)$this->element->getElements()['UID']->getValue();
-        $changeEmailUrl = $this->url(['controller' => 'user', 'action' => 'change_account_email', 'userid' => $uid], null, true);
+        $changeEmailUrl = $this->url(['controller' => 'user', 'action' => 'change_account_email', 'userid' => $uid], 'default', true);
         ?>
         <div class="col-md-3 control-label"><?= $this->escape((string)$element->getLabel()) ?></div>
         <div class="col-md-9 form-group">
@@ -17,7 +22,7 @@ foreach ($this->element->getElements() as $element) {
                 <span class="glyphicon glyphicon-envelope" aria-hidden="true"></span>
                 <span class="user-email"><?= $this->escape((string)$element->getValue()) ?></span>
                 <a class="btn btn-default btn-sm" href="<?= $this->escape($changeEmailUrl) ?>"
-                   aria-label="<?= $this->escape($this->translate("Modifier l'adresse e-mail")) ?>">
+                   aria-label="<?= $this->escape($this->translate("Modifier l'adresse de courriel")) ?>">
                     <span class="glyphicon glyphicon-pencil" aria-hidden="true"></span>
                     <?= $this->escape($this->translate('Modifier')) ?>
                 </a>
@@ -28,11 +33,11 @@ foreach ($this->element->getElements() as $element) {
     }
 
     if ($element->getDecorator('HtmlTag')) {
-        $element->getDecorator('HtmlTag')->setOption("class", "col-md-9 form-group");
+        $htmlTagClass = 'col-md-9 form-group' . ($element->hasErrors() ? ' has-error' : '');
+        $element->getDecorator('HtmlTag')->setOption('class', $htmlTagClass);
     }
 
     echo $element;
-    if ($element->getName() === 'LANGUEID') {
-        echo '<hr style="padding:0.5em;">';
-    }
 }
+?>
+</fieldset>

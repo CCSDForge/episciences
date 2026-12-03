@@ -1,5 +1,8 @@
 <?php
 
+use Episciences\User\Form\AccountFieldsAccessibility;
+use Episciences\User\Validate\HttpUrl;
+
 class Episciences_User_Form_Create extends Ccsd_User_Form_Accountcreate
 {
     /**
@@ -15,6 +18,38 @@ class Episciences_User_Form_Create extends Ccsd_User_Form_Accountcreate
         } catch (Zend_Config_Exception $zend_Config_Exception) {
             trigger_error($zend_Config_Exception->getMessage());
         }
+
+        $webSites = $this->getElement('WEB_SITES');
+        if ($webSites instanceof Zend_Form_Element) {
+            $webSites->addValidator(new HttpUrl());
+        }
+
+        AccountFieldsAccessibility::configure($this);
+
+        $this->addDisplayGroup(
+            ['USERNAME', 'PASSWORD', 'FIRSTNAME', 'LASTNAME', 'EMAIL'],
+            'account_info',
+            [
+                'legend' => 'Informations du compte',
+                'decorators' => [
+                    'FormElements',
+                    ['Fieldset', ['class' => 'account-fieldset']],
+                ],
+            ]
+        );
+
+        $this->addDisplayGroup(
+            ['SCREEN_NAME', 'ORCID', 'AFFILIATIONS', 'SOCIAL_MEDIAS', 'WEB_SITES', 'BIOGRAPHY', 'LANGUEID'],
+            'public_profile',
+            [
+                'legend' => 'Profil public (facultatif)',
+                'decorators' => [
+                    'FormElements',
+                    ['Fieldset', ['class' => 'account-fieldset']],
+                ],
+            ]
+        );
+
         return $this;
     }
 }

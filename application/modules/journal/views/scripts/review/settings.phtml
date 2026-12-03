@@ -1,7 +1,8 @@
 <?php
 /**
  * Journal settings page: see ReviewController::settingsAction() and Episciences_Review::settingsForm().
- * The DOI settings (doi/settings) and the licenses (review/licenses) have their own page: they are summed up here.
+ * The licenses (review/licenses), the submission checklist (submissionchecklist/index) and the DOI
+ * settings (doi/settings) have their own page, reached by the tabs.
  * @var Zend_View $this
  */
 
@@ -11,23 +12,6 @@ $this->jQuery()
 
 $escape = fn(?string $text): string => $this->escape((string)$text);
 $sections = $this->sections ?? [];
-
-/** @var Episciences_Review_DoiSettings|null $doiSettings */
-$doiSettings = $this->doiSettings ?? null;
-$doiModes = [
-    Episciences_Review_DoiSettings::DOI_ASSIGN_MODE_AUTO => 'Automatique',
-    Episciences_Review_DoiSettings::DOI_ASSIGN_MODE_MANUAL => 'Manuel',
-    Episciences_Review_DoiSettings::DOI_ASSIGN_MODE_DISABLED => 'Désactivé',
-];
-$allowedLicenses = $this->allowedLicenses ?? [];
-// SPDX codes are case-insensitive: "cc-by-4.0" is the default license "CC-BY-4.0"
-$isDefaultLicense = fn(string $code): bool => strcasecmp($code, (string)$this->defaultLicense) === 0;
-// the default license first, then the others in the order of the names
-$licenseNames = $this->licenseNames ?? [];
-usort($allowedLicenses, fn(string $a, string $b): int => [!$isDefaultLicense($a), $licenseNames[$a] ?? $a] <=> [!$isDefaultLicense($b), $licenseNames[$b] ?? $b]);
-$licenseLabel = fn(string $code): string => isset($licenseNames[$code])
-    ? '<span class="journal-settings-license-name">' . $escape($licenseNames[$code]) . '</span> <code>' . $escape($code) . '</code>'
-    : '<code>' . $escape($code) . '</code>';
 ?>
 
 <?= $this->partial('partials/journal_settings_tabs.phtml', ['active' => 'general', 'canEditDoiSettings' => $this->canEditDoiSettings]) ?>
@@ -55,89 +39,6 @@ $licenseLabel = fn(string $code): string => isset($licenseNames[$code])
             <dd><?= $this->translate('Les invitations déjà envoyées gardent leur délai et leur date limite, les rédacteurs déjà assignés restent assignés, les courriels déjà envoyés ne sont pas renvoyés.') ?></dd>
         </dl>
     </details>
-
-    <div class="row journal-settings-related">
-        <div class="col-md-6">
-            <section class="journal-settings-card" aria-labelledby="journal-settings-licenses-title">
-                <h2 id="journal-settings-licenses-title" class="journal-settings-card-title">
-                    <span class="fa-solid fa-scale-balanced" aria-hidden="true"></span>
-                    <?= $this->translate('Licences') ?>
-                </h2>
-                <dl class="journal-settings-summary">
-                    <dt><?= $this->translate('Licence par défaut') ?></dt>
-                    <dd>
-                        <?php if ($this->defaultLicense) : ?>
-                            <?= $licenseLabel($this->defaultLicense) ?>
-                        <?php else : ?>
-                            <em><?= $this->translate('Non renseignée') ?></em>
-                        <?php endif; ?>
-                    </dd>
-                    <dt><?= $this->translate('Licences autorisées') ?></dt>
-                    <dd>
-                        <?php if ($allowedLicenses !== []) : ?>
-                            <details class="journal-settings-licenses-allowed">
-                                <summary>
-                                    <span class="fa-solid fa-chevron-right journal-settings-chevron" aria-hidden="true"></span>
-                                    <?= $escape(sprintf($this->translate(count($allowedLicenses) === 1 ? '%d licence' : '%d licences'), count($allowedLicenses))) ?>
-                                </summary>
-                                <ul class="journal-settings-license-list">
-                                    <?php foreach ($allowedLicenses as $code) : ?>
-                                        <li>
-                                            <?= $licenseLabel($code) ?>
-                                            <?php if ($isDefaultLicense($code)) : ?>
-                                                <span class="label label-primary"><?= $this->translate('par défaut') ?></span>
-                                            <?php endif; ?>
-                                        </li>
-                                    <?php endforeach; ?>
-                                </ul>
-                            </details>
-                        <?php else : ?>
-                            <em><?= $this->translate('Toutes les licences recommandées') ?></em>
-                        <?php endif; ?>
-                    </dd>
-                </dl>
-                <a class="btn btn-default btn-sm" href="<?= $this->escape($this->url(['controller' => 'review', 'action' => 'licenses'], null, true)) ?>">
-                    <span class="fa-solid fa-pen" aria-hidden="true"></span>
-                    <?= $this->translate('Modifier les licences') ?>
-                </a>
-            </section>
-        </div>
-
-        <?php if ($doiSettings instanceof Episciences_Review_DoiSettings) : ?>
-            <div class="col-md-6">
-                <section class="journal-settings-card" aria-labelledby="journal-settings-doi-title">
-                    <h2 id="journal-settings-doi-title" class="journal-settings-card-title">
-                        <span class="fa-solid fa-fingerprint" aria-hidden="true"></span>
-                        <?= $this->translate('DOI des articles') ?>
-                    </h2>
-                    <dl class="journal-settings-summary">
-                        <dt><?= $this->translate('Assignation') ?></dt>
-                        <dd><?= $escape($this->translate($doiModes[$doiSettings->getDoiAssignMode()] ?? $doiSettings->getDoiAssignMode())) ?></dd>
-                        <dt><?= $this->translate('Préfixe DOI') ?></dt>
-                        <dd>
-                            <?php if ($doiSettings->getDoiPrefix() !== '') : ?>
-                                <code><?= $escape($doiSettings->getDoiPrefix()) ?></code>
-                            <?php else : ?>
-                                <em><?= $this->translate('Non renseigné : aucun DOI ne peut être attribué') ?></em>
-                            <?php endif; ?>
-                        </dd>
-                        <dt><?= $this->translate('Format du DOI') ?></dt>
-                        <dd><code><?= $escape($doiSettings->getDoiFormat()) ?></code></dd>
-                    </dl>
-                    <?php if ($this->canEditDoiSettings) : ?>
-                        <a class="btn btn-default btn-sm" href="<?= $this->escape($this->url(['controller' => 'doi', 'action' => 'settings'], null, true)) ?>">
-                            <span class="fa-solid fa-pen" aria-hidden="true"></span>
-                            <?= $this->translate('Modifier les paramètres DOI') ?>
-                        </a>
-                    <?php else : ?>
-                        <p class="journal-settings-card-note">
-                            <?= $this->translate("Ces paramètres sont gérés par l'équipe d'Episciences : contactez-la pour les modifier.") ?>
-                        </p>
-                    <?php endif; ?>
-                </section>
-            </div>
-        <?php endif; ?>
-    </div>
 
     <div class="row">
         <?php if ($sections !== []) : ?>

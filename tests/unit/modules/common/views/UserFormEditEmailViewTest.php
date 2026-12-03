@@ -21,6 +21,12 @@ final class UserFormEditEmailViewTest extends TestCase
 {
     private function render(string $email): DOMXPath
     {
+        // The url() view helper needs a router holding the default route
+        $router = \Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
+
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts');
         $view->addHelperPath('ZendX/JQuery/View/Helper', 'ZendX_JQuery_View_Helper');
@@ -77,7 +83,7 @@ final class UserFormEditEmailViewTest extends TestCase
         $xpath = $this->render('someone@example.org');
 
         $link = $this->single($xpath, '//p[@class="form-control-static"]/a');
-        self::assertSame('/user/change_account_email?userid=1788032', $link->getAttribute('href'));
+        self::assertSame('/user/change_account_email/userid/1788032', $link->getAttribute('href'));
         // WCAG 2.5.3: the accessible name contains the visible text
         self::assertStringStartsWith(trim($link->textContent), $link->getAttribute('aria-label'));
     }

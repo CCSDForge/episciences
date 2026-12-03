@@ -353,7 +353,10 @@ php scripts/console.php enrichment:creators [options]
 
 ### `enrichment:licences`
 
-Enriches licence data for all papers by querying the source repository APIs.
+Enriches licence data of the published papers by querying the source repository APIs
+(HAL, arXiv, Zenodo, ARCHE, BAOBAB). The licence of the other repositories comes from the
+metadata of the record, at submission or when the metadata of the paper are updated.
+A licence chosen by the journal is never replaced.
 
 ```bash
 php scripts/console.php enrichment:licences [options]

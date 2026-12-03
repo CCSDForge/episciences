@@ -2,6 +2,7 @@
 
 // variables (available colors)
 @import "abstracts/variables";
+@import "abstracts/mixins";
 @import "abstracts/bootstrap5-theme";
 // theme configuration (text colors, size, backgrounds...)
 @import "themes/theme";
@@ -58,6 +59,7 @@
 @import "pages/dashboard";
 @import "pages/license";
 @import "pages/reviewer-invitation";
+@import "pages/submission-checklist";
 @import "pages/users";
 
 

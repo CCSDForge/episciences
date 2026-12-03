@@ -4,14 +4,12 @@ function %%FCT_NAME%% (btn, name, fct) {
     if (!empty) {
     	var textNode = $(btn).closest('div').parent().find('.label-warning').contents().first();
 
-    	s = s.replace(new RegExp("(>)", "g"), '&gt;').replace(new RegExp("(<)", "g"), '&lt;');
-		
         var text_value = s;
         if (%%LENGTH%%) {
         	text_value = text_value.substring(0,%%LENGTH%%) + (text_value.length > %%LENGTH%% ? '...' : '')
         }
 
-    	textNode.replaceWith(text_value);
+    	textNode.replaceWith(document.createTextNode(text_value));
     	
     	$(btn).closest('div').parent().find('.label-warning').find("input").val(s);
 

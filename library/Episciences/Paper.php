@@ -13,6 +13,7 @@ use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
+use Episciences\Paper\Spdx\NewVersionLicense;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
@@ -1324,18 +1325,22 @@ class Episciences_Paper
                     $this->setPaperid($this->getDocid());
                     $this->save();
 
-                    //insert licence when save paper
-                    try {
-                        $callArrayResp = Episciences_Paper_LicenceManager::getApiResponseByRepoId($this->getRepoid(), $this->getIdentifier(), $this->getVersion());
-                        Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId($this->getRepoid(), $callArrayResp, $this->getDocid(), $this->getIdentifier());
+                    // insert licence when save paper; the license of the other repositories comes from the enrichment
+                    if (Episciences_Paper_LicenceManager::hasLicenceApi($this->getRepoid())) {
+                        try {
+                            $callArrayResp = Episciences_Paper_LicenceManager::getApiResponseByRepoId($this->getRepoid(), $this->getIdentifier(), $this->getVersion());
+                            Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId($this->getRepoid(), $callArrayResp, $this->getDocid(), $this->getIdentifier());
 
-                    } catch (\GuzzleHttp\Exception\GuzzleException|JsonException $e) {
-                        trigger_error($e->getMessage());
+                        } catch (\GuzzleHttp\Exception\GuzzleException|JsonException $e) {
+                            trigger_error($e->getMessage());
+                        }
                     }
                 } else {
                     // keep linkeddata and insert line with the new doc id
                     Episciences_Paper_DatasetsManager::updateAllByDocId($this);
                     $this->setPosition($this->applyPositioningStrategy());
+                    // the license is stored per docid: fetched from the repository like for a first version (tmp version: copied)
+                    (new NewVersionLicense())->import($this);
                 }
 
                 return true;

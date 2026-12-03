@@ -435,9 +435,8 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
 
     /**
      * @param array<string, mixed> $settings
-     * @param array<string, string> $licenseNames code => name, as set by the controller
      */
-    private function renderPage(array $settings = [], bool $canEditDoiSettings = false, string $language = 'fr', array $licenseNames = []): string
+    private function renderPage(array $settings = [], bool $canEditDoiSettings = false, string $language = 'fr'): string
     {
         $previousTranslate = Zend_Registry::isRegistered('Zend_Translate') ? Zend_Registry::get('Zend_Translate') : null;
         $content = $language === 'en' ? require APPLICATION_PATH . '/languages/en/views.php' : ['x' => 'x'];
@@ -456,11 +455,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
             $form->setView($view);
             $view->form = $form;
             $view->sections = Episciences_Review::SETTINGS_FORM_SECTIONS;
-            $view->doiSettings = $journal->getDoiSettings();
             $view->canEditDoiSettings = $canEditDoiSettings;
-            $view->defaultLicense = $journal->getDefaultLicense();
-            $view->allowedLicenses = $journal->getAllowedLicenses();
-            $view->licenseNames = $licenseNames;
 
             return $view->render('review/settings.phtml');
         } finally {
@@ -496,87 +491,22 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
         }
     }
 
-    public function testTheDoiSettingsAreSummedUp(): void
+    /**
+     * The licenses, the submission checklist and the DOI settings are only reached by the tabs:
+     * the page does not sum them up
+     */
+    public function testThePageShowsNoSummaryCard(): void
     {
         $html = $this->renderPage([
             Episciences_Review_DoiSettings::SETTING_DOI_PREFIX => self::DOI_PREFIX,
-            Episciences_Review_DoiSettings::SETTING_DOI_ASSIGN_MODE => Episciences_Review_DoiSettings::DOI_ASSIGN_MODE_MANUAL,
-        ]);
-
-        self::assertStringContainsString('<code>' . self::DOI_PREFIX . '</code>', $html);
-        self::assertStringContainsString('Manuel', $html);
-        self::assertStringContainsString(
-            '<code>' . Episciences_Review_DoiSettings::SETTING_DOI_DEFAULT_DOI_FORMAT . '</code>',
-            $html
-        );
-    }
-
-    public function testOnlyTheUsersAllowedToEditTheDoiSettingsGetTheLink(): void
-    {
-        self::assertStringNotContainsString('href="/doi/settings"', $this->renderPage());
-        self::assertStringContainsString('href="/doi/settings"', $this->renderPage([], true));
-    }
-
-    public function testAJournalWithoutDoiPrefixIsReported(): void
-    {
-        self::assertStringContainsString('aucun DOI ne peut être attribué', $this->renderPage());
-    }
-
-    public function testTheLicensesAreSummedUp(): void
-    {
-        $html = $this->renderPage([
             Episciences_Review::SETTING_LICENSE_DEFAULT => self::LICENSE,
-            Episciences_Review::SETTING_LICENSES_ALLOWED => json_encode(['CC0-1.0', 'MIT', self::LICENSE]),
-        ], false, 'fr', [self::LICENSE => 'Creative Commons Attribution 4.0', 'CC0-1.0' => 'Creative Commons Zero <v1.0>']);
+        ], true);
 
-        // folded by default, the summary tells how many licenses are allowed
-        self::assertMatchesRegularExpression('#<details class="journal-settings-licenses-allowed">\s*<summary>.*?3 licences\s*</summary>\s*<ul class="journal-settings-license-list">#s', $html);
-
-        preg_match('#<ul class="journal-settings-license-list">(.*?)</ul>#s', $html, $list);
-        preg_match_all('#<li>\s*(.*?)\s*</li>#s', $list[1] ?? '', $items);
-        $items = array_map(static fn(string $item): string => preg_replace('#\s+#', ' ', $item), $items[1]);
-
-        // the default license first, then the others by name; an unknown license shows its code only
-        self::assertSame([
-            '<span class="journal-settings-license-name">Creative Commons Attribution 4.0</span> <code>CC-BY-4.0</code> <span class="label label-primary">par défaut</span>',
-            '<span class="journal-settings-license-name">Creative Commons Zero &lt;v1.0&gt;</span> <code>CC0-1.0</code>',
-            '<code>MIT</code>',
-        ], $items);
-        self::assertStringContainsString('href="/review/licenses"', $html);
-    }
-
-    /**
-     * SPDX codes are case-insensitive: the default license is found whatever the case of the codes,
-     * which are shown as saved.
-     */
-    public function testTheDefaultLicenseIsFoundWhateverTheCase(): void
-    {
-        $html = $this->renderPage([
-            Episciences_Review::SETTING_LICENSE_DEFAULT => 'cc-by-4.0',
-            Episciences_Review::SETTING_LICENSES_ALLOWED => json_encode(['CC0-1.0', self::LICENSE]),
-        ]);
-
-        preg_match('#<ul class="journal-settings-license-list">(.*?)</ul>#s', $html, $list);
-        preg_match_all('#<li>\s*(.*?)\s*</li>#s', $list[1] ?? '', $items);
-
-        self::assertSame([
-            '<code>CC-BY-4.0</code> <span class="label label-primary">par défaut</span>',
-            '<code>CC0-1.0</code>',
-        ], array_map(static fn(string $item): string => (string)preg_replace('#\s+#', ' ', $item), $items[1]));
-        self::assertStringContainsString('<code>cc-by-4.0</code>', $html, 'the default license as saved');
-    }
-
-    public function testTheSummariesFollowTheOrderOfTheTabs(): void
-    {
-        $html = $this->renderPage([], true);
-
-        self::assertNotFalse(strpos($html, 'journal-settings-doi-title'));
-        self::assertLessThan(strpos($html, 'journal-settings-doi-title'), strpos($html, 'journal-settings-licenses-title'), 'licenses first, then DOI');
-    }
-
-    public function testWithoutAllowedLicensesAllTheRecommendedOnesAreOffered(): void
-    {
-        self::assertStringContainsString('Toutes les licences recommandées', $this->renderPage());
+        self::assertStringNotContainsString('journal-settings-card', $html);
+        self::assertStringNotContainsString('<code>' . self::DOI_PREFIX . '</code>', $html);
+        self::assertStringNotContainsString('<code>' . self::LICENSE . '</code>', $html);
+        // the other pages stay one click away, in the tabs
+        self::assertSame(['/review/settings', '/review/licenses', '/submissionchecklist', '/doi/settings'], $this->tabUrls($html));
     }
 
     public function testEveryCheckboxIsInsideItsLabel(): void
@@ -632,7 +562,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
     {
         $html = $this->renderPage([], false, 'en');
 
-        foreach (['Journal identity', 'Contents', 'When does a change take effect?', 'Never retroactively', 'Article DOIs', 'Conflicts of interest', 'Statistics start date', 'Forward to the reviewers the rejection message sent to the authors'] as $text) {
+        foreach (['Journal identity', 'Contents', 'When does a change take effect?', 'Never retroactively', 'Conflicts of interest', 'Statistics start date', 'Forward to the reviewers the rejection message sent to the authors'] as $text) {
             self::assertStringContainsString($text, $html);
         }
         self::assertStringNotContainsString('Identité de la revue', $html);
@@ -666,16 +596,16 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
         $view->form = '<form></form>';
         $view->canEditDoiSettings = true;
 
-        self::assertSame(['/review/settings', '/review/licenses', '/doi/settings'], $this->tabUrls($view->render('review/licenses.phtml')));
+        self::assertSame(['/review/settings', '/review/licenses', '/submissionchecklist', '/doi/settings'], $this->tabUrls($view->render('review/licenses.phtml')));
     }
 
     public function testTheSettingsPageShowsTheDoiTabOnlyToThoseWhoCanEditTheDoiSettings(): void
     {
         $html = $this->renderPage();
-        self::assertSame(['/review/settings', '/review/licenses'], $this->tabUrls($html));
+        self::assertSame(['/review/settings', '/review/licenses', '/submissionchecklist'], $this->tabUrls($html));
         self::assertSame(['/review/settings'], $this->activeTabUrls($html));
 
-        self::assertSame(['/review/settings', '/review/licenses', '/doi/settings'], $this->tabUrls($this->renderPage([], true)));
+        self::assertSame(['/review/settings', '/review/licenses', '/submissionchecklist', '/doi/settings'], $this->tabUrls($this->renderPage([], true)));
     }
 
     /**
@@ -706,8 +636,8 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
     {
         return [
             // the DOI tab is shown to those who can edit the DOI settings, hence always on the DOI page
-            'licenses' => ['review/licenses.phtml', '/review/licenses', ['/review/settings', '/review/licenses']],
-            'DOI settings' => ['doi/settings.phtml', '/doi/settings', ['/review/settings', '/review/licenses', '/doi/settings']],
+            'licenses' => ['review/licenses.phtml', '/review/licenses', ['/review/settings', '/review/licenses', '/submissionchecklist']],
+            'DOI settings' => ['doi/settings.phtml', '/doi/settings', ['/review/settings', '/review/licenses', '/submissionchecklist', '/doi/settings']],
         ];
     }
 }

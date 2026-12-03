@@ -3,25 +3,25 @@
  * Confirmation of a new e-mail address (UserDefaultController::confirmemailchangeAction()).
  * GET: a button, so that opening the link alone changes nothing; POST: the outcome.
  */
-$changePageUrl = $this->url(['controller' => 'user', 'action' => 'change_account_email'], null, true);
+$changePageUrl = $this->url(['controller' => 'user', 'action' => 'change_account_email'], 'default', true);
 $messages = [
-    'CHANGED' => ['success', "L'adresse e-mail de votre compte a été changée."],
+    'CHANGED' => ['success', "L'adresse de courriel de votre compte a été changée."],
     'INVALID_LINK' => ['danger', "Ce lien n'existe pas, a expiré ou a déjà été utilisé."],
-    'ADDRESS_TAKEN' => ['danger', 'Cette adresse e-mail est déjà utilisée par un autre compte.'],
-    'FAILED' => ['danger', "L'adresse e-mail n'a pas pu être changée. Merci de réessayer plus tard."],
+    'ADDRESS_TAKEN' => ['danger', 'Cette adresse de courriel est déjà utilisée par un autre compte.'],
+    'FAILED' => ['danger', "L'adresse de courriel n'a pas pu être changée. Merci de réessayer plus tard."],
 ];
 $outcome = $this->status !== null
     ? ($messages[$this->status] ?? $messages['FAILED'])
     : (!$this->validLink ? $messages['INVALID_LINK'] : null);
 ?>
-<h2><?= $this->escape($this->translate('Confirmation de votre nouvelle adresse e-mail')) ?></h2>
+<h2><?= $this->escape($this->translate('Confirmation de votre nouvelle adresse de courriel')) ?></h2>
 
 <?php if ($outcome !== null) : ?>
     <div class="alert alert-<?= $outcome[0] ?>" role="<?= $outcome[0] === 'success' ? 'status' : 'alert' ?>">
         <?= $this->escape($this->translate($outcome[1])) ?>
     </div>
     <?php if ($outcome[0] === 'success') : ?>
-        <a class="btn btn-primary" href="<?= $this->escape($this->url(['controller' => 'user', 'action' => 'dashboard'], null, true)) ?>"><?= $this->escape($this->translate('Aller à mon compte')) ?></a>
+        <a class="btn btn-primary" href="<?= $this->escape($this->url(['controller' => 'user', 'action' => 'dashboard'], 'default', true)) ?>"><?= $this->escape($this->translate('Aller à mon compte')) ?></a>
     <?php else : ?>
         <a class="btn btn-default" href="<?= $this->escape($changePageUrl) ?>"><?= $this->escape($this->translate('Demander un nouveau lien')) ?></a>
     <?php endif; ?>
@@ -32,12 +32,12 @@ $outcome = $this->status !== null
         </div>
     <?php endif; ?>
     <p>
-        <?= $this->escape($this->translate('Nouvelle adresse e-mail :')) ?>
+        <?= $this->escape($this->translate('Nouvelle adresse de courriel :')) ?>
         <strong><?= $this->escape((string)$this->pendingAddress) ?></strong>
     </p>
     <p><?= $this->escape($this->translate("Confirmez pour que cette adresse devienne celle de votre compte.")) ?></p>
     <?php
-    $this->form->setAction($this->url(['controller' => 'user', 'action' => 'confirmemailchange'], null, true));
+    $this->form->setAction($this->url(['controller' => 'user', 'action' => 'confirmemailchange'], 'default', true));
     echo $this->form;
     ?>
 <?php endif; ?>

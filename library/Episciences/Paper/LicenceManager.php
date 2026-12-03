@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Paper\Spdx\LicenseCode;
+use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
@@ -18,6 +19,15 @@ class Episciences_Paper_LicenceManager
     const DATACITE_DOI_API = Episciences_Repositories_Common::DATACITE_DOI_API;
 
     /**
+     * The license of this repository is fetched by getApiResponseByRepoId(); for the other ones,
+     * it comes from the enrichment of the record (Episciences\Paper\Spdx\EnrichmentLicense)
+     */
+    public static function hasLicenceApi(string|int $repoId): bool
+    {
+        return self::licenceFetcher((string)$repoId) !== null;
+    }
+
+    /**
      * @param string|int $repoId
      * @param string $identifier
      * @param float $version
@@ -27,26 +37,37 @@ class Episciences_Paper_LicenceManager
      */
     public static function getApiResponseByRepoId($repoId, string $identifier, float $version): string
     {
-        if (empty(trim($identifier))) {
+        $repoId = (string)$repoId;
+        $fetcher = self::licenceFetcher($repoId);
+
+        if ($fetcher === null || empty(trim($identifier))) {
             return '';
         }
 
-        $repoId = (string)$repoId;
-
-        $response = match ($repoId) {
-            Episciences_Repositories::HAL_REPO_ID => self::getLicenceFromTeiHal($identifier, $version),
-            Episciences_Repositories::ARXIV_REPO_ID => self::getDataciteLicence(self::ARXIV_DOI_PREFIX . $identifier),
-            Episciences_Repositories::ZENODO_REPO_ID => self::getDataciteLicence(self::ZENODO_DOI_PREFIX . $identifier),
-            Episciences_Repositories::ARCHE_ID => self::getLicenceFromArcheDatacite($identifier),
-            Episciences_Repositories::BAOBAB_REPO_ID => self::getLicenceFromBaobab($identifier),
-            default => ''
-        };
+        $response = $fetcher($identifier, $version);
 
         if (self::shouldRateLimit($repoId)) {
             self::applyRateLimit();
         }
 
         return $response;
+    }
+
+    /**
+     * License fetcher of a repository; the only list of the repositories with a license API (see hasLicenceApi())
+     *
+     * @return (callable(string, float): string)|null
+     */
+    private static function licenceFetcher(string $repoId): ?callable
+    {
+        return match ($repoId) {
+            Episciences_Repositories::HAL_REPO_ID => static fn(string $identifier, float $version): string => self::getLicenceFromTeiHal($identifier, (int)$version),
+            Episciences_Repositories::ARXIV_REPO_ID => static fn(string $identifier): string => self::getDataciteLicence(self::ARXIV_DOI_PREFIX . $identifier),
+            Episciences_Repositories::ZENODO_REPO_ID => static fn(string $identifier): string => self::getDataciteLicence(self::ZENODO_DOI_PREFIX . $identifier),
+            Episciences_Repositories::ARCHE_ID => static fn(string $identifier): string => self::getLicenceFromArcheDatacite($identifier),
+            Episciences_Repositories::BAOBAB_REPO_ID => static fn(string $identifier): string => self::getLicenceFromBaobab($identifier),
+            default => null
+        };
     }
 
     /**
@@ -251,7 +272,10 @@ class Episciences_Paper_LicenceManager
             return 0;
         }
 
-        if (self::isPreviouslyUpdatedManually($docId)) {
+        // A license chosen by the journal is never replaced by the repository license
+        $code = LicenseCodeManager::getCode($docId);
+
+        if (self::isJournalChoice(self::getLicenceObjectByDocId($docId), is_string($code) ? $code : null)) {
             return 0;
         }
 
@@ -264,33 +288,56 @@ class Episciences_Paper_LicenceManager
 
         self::cacheLicenceData($identifier, $licenceData['cacheData']);
 
-        $licences = [
-                [
-                        'licence' => $licenceData['licence'],
-                        'docid' => $docId,
-                        'sourceId' => $licenceData['sourceId']
-                ]
+        $licence = [
+                'licence' => $licenceData['licence'],
+                'docid' => $docId,
+                'sourceId' => $licenceData['sourceId']
         ];
-        $paperLicenseResult = $orFail ? self::insertOrFail($licences) : self::insert($licences);
+        $code = self::resolveSpdxCode($licenceData['licence'], $docId);
 
-        // Insert also into "paper_license_code" if the license code has an SPDX equivalent
-        // A failure here must not abort the paper submission: the paper row is already saved
+        $write = static fn(): int => self::storeWithCode($licence, $code);
+
+        // Without $orFail, a failure must not abort the paper submission: the paper row is already saved
+        return $orFail ? $write() : WriteFailure::reportAsWarning(__METHOD__, $write);
+    }
+
+    /**
+     * @return string|null SPDX code, LicenseSpdxResolver::NO_ASSERTION without equivalent, null if the resolution failed
+     */
+    private static function resolveSpdxCode(string $licence, int $docId): ?string
+    {
         try {
-            $resolved = (new LicenseSpdxResolver())->resolve($licenceData['licence']);
-
-            if ($resolved !== LicenseSpdxResolver::NO_ASSERTION) {
-
-                (new LicenseCode([
-                        'code' => $resolved,
-                        'docid' => $docId
-                ]))->save();
-
-            }
+            return (new LicenseSpdxResolver())->resolve($licence);
         } catch (Throwable $e) {
             trigger_error(sprintf('SPDX license resolution failed for docid %d: %s', $docId, $e->getMessage()), E_USER_WARNING);
+            return null;
         }
+    }
 
-        return $paperLicenseResult;
+    /**
+     * Stores a raw license (replacing the previous one) and its SPDX code in one transaction:
+     * a code alone would be taken for a journal choice (isJournalChoice())
+     *
+     * @param array{licence: string, docid: int, sourceId: int|string} $licence
+     * @param string|null $code SPDX code; LicenseSpdxResolver::NO_ASSERTION: the previous code is deleted;
+     *                          null (resolution failed): the code is left as is
+     * @return int number of stored raw license rows
+     * @throws Zend_Db_Exception
+     */
+    public static function storeWithCode(array $licence, ?string $code): int
+    {
+        return self::writeTogether(static function () use ($licence, $code): int {
+            $stored = self::insertOrFail([$licence]);
+
+            if ($code === LicenseSpdxResolver::NO_ASSERTION) {
+                // A code left from a previous license would replace the new one (see Episciences_Paper::getLicence())
+                LicenseCodeManager::delete($licence['docid']);
+            } elseif ($code !== null) {
+                (new LicenseCode(['code' => $code, 'docid' => $licence['docid']]))->save();
+            }
+
+            return $stored;
+        });
     }
 
     /**
@@ -509,8 +556,54 @@ class Episciences_Paper_LicenceManager
     }
 
 
-    private static function isPreviouslyUpdatedManually($docId): bool
+    /**
+     * The license was chosen by the journal: a saved raw license with the user who saved it,
+     * or only an SPDX code without any repository license. The author accepted the license of the journal
+     * when submitting: this choice applies to every version and is never replaced by the repository license.
+     */
+    public static function isJournalChoice(?Episciences_Paper_Licence $licence, ?string $code): bool
     {
-        return self::getLicenceObjectByDocId($docId)?->getUid() > 0;
+        if ($licence === null) {
+            return $code !== null && $code !== '';
+        }
+
+        return ($licence->getUid() ?? 0) > 0;
     }
+
+    /**
+     * Runs the writes of a raw license and of its SPDX code in one transaction: both are kept, or none.
+     * Within a transaction already started, the writes belong to it.
+     *
+     * @template T
+     * @param callable(): T $writes
+     * @return T
+     * @throws Throwable the error of the writes, after the rollback
+     */
+    public static function writeTogether(callable $writes): mixed
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        if (!$db) {
+            throw new RuntimeException('The database adapter has not been initialized correctly.');
+        }
+
+        $connection = $db->getConnection();
+
+        if ($connection instanceof PDO && $connection->inTransaction()) {
+            return $writes();
+        }
+
+        $db->beginTransaction();
+
+        try {
+            $result = $writes();
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        return $result;
+    }
+
 }

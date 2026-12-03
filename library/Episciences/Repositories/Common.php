@@ -35,7 +35,8 @@ class Episciences_Repositories_Common
         self::CITATIONS,
         self::PROJECTS,
         self::RESOURCE_TYPE_ENRICHMENT,
-        self::RELATED_IDENTIFIERS
+        self::RELATED_IDENTIFIERS,
+        self::LICENSE_ENRICHMENT
     ];
     public const META_IDENTIFIER = 'identifier';
     public const XML_LANG_ATTR = 'xml:lang';
@@ -580,6 +581,10 @@ class Episciences_Repositories_Common
 
         if(isset($enrichment[self::RELATED_IDENTIFIERS])) {
             $assembled[self::ENRICHMENT][self::RELATED_IDENTIFIERS] = $enrichment[self::RELATED_IDENTIFIERS];
+        }
+
+        if (!empty($enrichment[self::LICENSE_ENRICHMENT])) {
+            $assembled[self::ENRICHMENT][self::LICENSE_ENRICHMENT] = $enrichment[self::LICENSE_ENRICHMENT];
         }
     }
 

@@ -290,6 +290,10 @@ class Episciences_Repositories_Dspace_Hooks implements CommonHooksInterface, Fil
             $enrichment[Episciences_Repositories_Common::RELATED_IDENTIFIERS] = $relatedIdentifiers;
         }
 
+        if ($license !== '') {
+            $enrichment[Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $license;
+        }
+
         Episciences_Repositories_Common::assembleData(['headers' => $header, 'body' => $body], $enrichment, $data);
         return $data;
     }
