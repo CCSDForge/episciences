@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Paper\RelationshipMapper;
 
 class AdministratelinkeddataController extends Zend_Controller_Action
@@ -146,6 +147,7 @@ class AdministratelinkeddataController extends Zend_Controller_Action
 
         if (Episciences_Paper_DatasetsManager::addDatasetFromSubmission($docId, $typeLd, $valueLd, $inputTypeLd, $idMetaDataLastId, ['relationship' => $relationship]) > 0) {
             Episciences_PapersManager::updateJsonDocumentData($docId);
+            $this->enqueueCrossrefUpdate($paper);
             Episciences_Paper_Logger::log($paperId,$docId,Episciences_Paper_Logger::CODE_LD_ADDED,Episciences_Auth::getUid(), json_encode(['typeLd' => $typeLd,'valueLd' => $valueLd,'relationship' => $relationship,'docId'=>$docId,'paperId' => $paperId,'username' => Episciences_Auth::getFullName()]));
             echo json_encode([true], JSON_THROW_ON_ERROR);
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_SUCCESS)->addMessage('Ajout de la donnée liée bien prise en compte');
@@ -189,6 +191,7 @@ class AdministratelinkeddataController extends Zend_Controller_Action
         }
         if ($isDeleted) {
             Episciences_PapersManager::updateJsonDocumentData($docId);
+            $this->enqueueCrossrefUpdate($paper);
             Episciences_Paper_Logger::log($paperId,$docId,Episciences_Paper_Logger::CODE_LD_REMOVED,Episciences_Auth::getUid(), json_encode(['typeLd' => $typeLd,'valueLd' => $valueLd,'docId'=>$docId,'paperId' => $paperId,'username' => Episciences_Auth::getFullName()]));
             ob_clean();
             echo json_encode([true], JSON_THROW_ON_ERROR);
@@ -197,6 +200,17 @@ class AdministratelinkeddataController extends Zend_Controller_Action
             echo json_encode([false], JSON_THROW_ON_ERROR);
         }
     $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_SUCCESS)->addMessage('Suppression de la donnée liée bien prise en compte');
+    }
+
+    /**
+     * The linked data are part of the Crossref metadata (relations): queues a Crossref update of a
+     * published paper. A no-op unless automatic updates are on and its DOI is registered at Crossref.
+     */
+    private function enqueueCrossrefUpdate(Episciences_Paper $paper): void
+    {
+        if ($paper->isPublished()) {
+            CrossrefDeposit::enqueueUpdate($paper->getPaperid());
+        }
     }
 
     private function rejectUnknownRelationship(): void
@@ -310,6 +324,7 @@ class AdministratelinkeddataController extends Zend_Controller_Action
         $ld->setCode($typeLd);
         $ld->setSourceId(Episciences_Repositories::EPI_USER_ID);
         if (Episciences_Paper_DatasetsManager::updateRelationAndTypeById($ld) > 0){
+            $this->enqueueCrossrefUpdate($paper);
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_SUCCESS)->addMessage("Modification de la donnée liée bien prise en compte");
             Episciences_Paper_Logger::log($paperId, $docId, Episciences_Paper_Logger::CODE_LD_CHANGED, Episciences_Auth::getUid(),
                 json_encode(['typeLd' => $typeLd,

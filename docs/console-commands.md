@@ -60,7 +60,7 @@ php scripts/console.php <command> --help
 | [`geoip:update`](#geoipupdate) | Download or update the GeoLite2-City.mmdb database |
 | [`solr:index`](#solrindex) | Enqueue (or synchronously run) Solr re-indexing for one or more papers |
 | [`solr:delete`](#solrdelete) | Enqueue (or synchronously run) a Solr deletion, by DOCID or by raw query |
-| [`episciences:worker`](#episciencesworker) | Continuously consume one Messenger queue (`solr_index` or `next_revalidation`) |
+| [`episciences:worker`](#episciencesworker) | Continuously consume one Messenger queue (`solr_index`, `next_revalidation` or `crossref_deposit`) |
 | [`episciences:queue`](#episciencesqueue) | Inspect and manage one Messenger queue |
 | [`next:revalidate-cache`](#nextrevalidate-cache) | Immediately trigger (or enqueue) Next.js cache revalidation for a journal and one or more tags |
 | [`episciences:manuscript:probe`](#episciencesmanuscriptprobe) | Resolve and download the manuscript of a paper version, as it will be submitted to Turnitin (diagnostic) |
@@ -1094,7 +1094,7 @@ php scripts/console.php next:revalidate-cache --queue epijinfo articles articles
 
 ## Messenger queues
 
-Two independent queues share the same generic Symfony Messenger + Doctrine
+Three independent queues share the same generic Symfony Messenger + Doctrine
 DBAL transport infrastructure (`library/Episciences/Messenger/*`), each with
 its own `messenger_messages`/`messenger_failed` rows (scoped by the
 `queue_name` column) and its own dispatch-failure table:
@@ -1103,6 +1103,7 @@ its own `messenger_messages`/`messenger_failed` rows (scoped by the
 |---|---|---|---|
 | `solr_index` | `Episciences\Solr\Indexing\Enqueue\SolrIndexing` | Index/delete a paper in Solr | `solr_enqueue_failures` |
 | `next_revalidation` | `Episciences\Next\RevalidationService` | POST a Next.js `revalidateTag()` request | `next_revalidation_enqueue_failures` |
+| `crossref_deposit` | `Episciences\Crossref\Enqueue\CrossrefDeposit` | Send a Crossref metadata update of a registered DOI (off unless `DOI.AUTO_UPDATE_ENABLED`, see [DOI management workflow](doi-management-workflow.md#automatic-metadata-updates)) | `crossref_deposit_enqueue_failures` |
 
 Both are consumed and administered by the same two generic commands,
 `episciences:worker` and `episciences:queue`, selected via `--transport`
@@ -1129,6 +1130,7 @@ message is still worth:
 |---|---|---|---|
 | `solr_index` | 5 | 5s, 15s, 45s, ... (×3, capped at 30min) | up to ~30min |
 | `next_revalidation` | 4 | 1s, 4s, 16s, 60s (×4) | ~81s |
+| `crossref_deposit` | 5 | 1min, 3min, 9min, 27min, 1h (×3, capped at 1h) | ~1h40 |
 
 Each delay is randomised by ±10% (the default jitter of Messenger's
 `MultiplierRetryStrategy`), so retries of messages that failed together do
@@ -1151,7 +1153,14 @@ tables the first one already created — see `--setup` below):
 ```bash
 php scripts/console.php episciences:queue --transport=solr_index --setup
 php scripts/console.php episciences:queue --transport=next_revalidation --setup
+php scripts/console.php episciences:queue --transport=crossref_deposit --setup
 ```
+
+The `crossref_deposit` worker is only needed where automatic Crossref updates
+are on (`DOI.AUTO_UPDATE_ENABLED`). It is not part of the Docker Compose stack,
+so that a development environment never sends a deposit to Crossref; on a
+server, enable `episciences-worker@crossref_deposit`. It refuses to start
+without the Crossref credentials.
 
 ### Deploying the workers
 

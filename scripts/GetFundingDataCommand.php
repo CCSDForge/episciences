@@ -12,6 +12,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Hal\HalTeiSource;
 
@@ -182,6 +183,12 @@ class GetFundingDataCommand extends Command
 
             if (!$dryRun && ($fundingRowsChanged > 0 || $refreshAll)) {
                 $this->refreshFundingConsumers($paperId, $docId, $logger);
+            }
+
+            if (!$dryRun && $fundingRowsChanged > 0) {
+                // The funding is part of the Crossref metadata. A no-op unless automatic updates
+                // are on and the DOI of the paper is registered at Crossref.
+                CrossrefDeposit::enqueueUpdate($paperId);
             }
 
             if (!$dryRun) {

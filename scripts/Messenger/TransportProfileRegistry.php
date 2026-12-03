@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/TransportProfileInterface.php';
 require_once __DIR__ . '/SolrIndexProfile.php';
 require_once __DIR__ . '/NextRevalidationProfile.php';
+require_once __DIR__ . '/CrossrefDepositProfile.php';
 
 /**
  * Maps a --transport name to its TransportProfileInterface. Deliberately
@@ -36,7 +37,8 @@ final class TransportProfileRegistry
 
     /**
      * Keys are deliberately literal strings, not
-     * SolrIndexTransport::NAME / NextRevalidationTransport::NAME: those
+     * SolrIndexTransport::NAME / NextRevalidationTransport::NAME /
+     * CrossrefDepositTransport::NAME: those
      * Episciences\* classes are only autoloadable once a profile's
      * bootstrap() has registered the Zend fallback autoloader, but names()
      * and get() both need to work *before* any bootstrap() call (that's the
@@ -51,6 +53,7 @@ final class TransportProfileRegistry
         return [
             'solr_index' => new SolrIndexProfile(),
             'next_revalidation' => new NextRevalidationProfile(),
+            'crossref_deposit' => new CrossrefDepositProfile(),
         ];
     }
 }

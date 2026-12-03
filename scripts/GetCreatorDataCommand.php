@@ -12,6 +12,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 
 /**
@@ -115,6 +116,7 @@ class GetCreatorDataCommand extends Command
             $docId   = (int) $value['DOCID'];
             $doiTrim = trim($value['DOI']);
             Episciences_Paper_Authors_EnrichmentService::resetCorrections();
+            $authorsBefore = $dryRun ? [] : $this->storedAuthors($paperId);
 
             if ($noCache && $doiTrim !== '') {
                 $cacheDir = dirname(APPLICATION_PATH) . '/cache/';
@@ -156,6 +158,8 @@ class GetCreatorDataCommand extends Command
                 } catch (Exception $e) {
                     $logger->error("Solr enqueue error for paper {$docId}: " . $e->getMessage());
                 }
+
+                $this->enqueueCrossrefUpdateIfAuthorsChanged($paperId, $authorsBefore);
             }
 
             $progressBar->advance();
@@ -179,6 +183,41 @@ class GetCreatorDataCommand extends Command
         $logger->info('Author enrichment completed');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * The authors, their ORCID and affiliations are part of the Crossref metadata: queues a Crossref
+     * update of the paper when the enrichment changed them. A no-op unless automatic updates are on
+     * and the DOI of the paper is registered at Crossref.
+     *
+     * @param list<string> $authorsBefore the author rows read before the enrichment
+     */
+    private function enqueueCrossrefUpdateIfAuthorsChanged(int $paperId, array $authorsBefore): void
+    {
+        if ($this->storedAuthors($paperId) !== $authorsBefore) {
+            CrossrefDeposit::enqueueUpdate($paperId);
+        }
+    }
+
+    /**
+     * The author rows of the paper as stored, read from the database rather than from the authors
+     * cache, which some enrichment writes do not refresh.
+     *
+     * @return list<string>
+     */
+    private function storedAuthors(int $paperId): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        if ($db === null) {
+            return [];
+        }
+
+        $select = $db->select()
+            ->from(T_PAPER_AUTHORS, ['authors'])
+            ->where('paperid = ?', $paperId)
+            ->order('idauthors ASC');
+
+        return array_values(array_map(strval(...), $db->fetchCol($select)));
     }
 
     /**
