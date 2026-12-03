@@ -153,12 +153,8 @@ class ReviewController extends Zend_Controller_Action
         \Episciences\Form\FieldDescriptions::link($form);
         $this->view->form = $form;
         $this->view->sections = Episciences_Review::SETTINGS_FORM_SECTIONS;
-        // the DOI settings and the licenses have their own page: the settings page sums them up
-        $this->view->doiSettings = $review->getDoiSettings();
+        // tabs of the journal settings: the DOI tab is only shown to those who can edit the DOI settings
         $this->view->canEditDoiSettings = Episciences_Auth::isRoot();
-        $this->view->defaultLicense = $review->getDefaultLicense();
-        $this->view->allowedLicenses = $review->getAllowedLicenses();
-        $this->view->licenseNames = self::licenseNames(array_merge(array_filter([$review->getDefaultLicense()]), $review->getAllowedLicenses()));
     }
 
     /**
@@ -183,23 +179,6 @@ class ReviewController extends Zend_Controller_Action
         }
 
         return $values;
-    }
-
-    /**
-     * @param string[] $codes SPDX codes
-     * @return array<string, string> code => name of the known licenses (unknown codes are left out)
-     */
-    private static function licenseNames(array $codes): array
-    {
-        $names = [];
-        foreach (array_unique($codes) as $code) {
-            $name = \Episciences\Paper\Spdx\LicenseManager::getNameByIdentifier($code);
-            if ($name !== null && trim($name) !== '' && strcasecmp(trim($name), $code) !== 0) {
-                $names[$code] = trim($name);
-            }
-        }
-
-        return $names;
     }
 
     /**

@@ -1,0 +1,194 @@
+<?php
+/**
+ *
+ * @var Zend_View $this
+ * @var string $this->action form URL
+ * @var string $this->cancelUrl page URL (Cancel)
+ * @var array{name: string, value: string} $this->token form token
+ * @var list<array<string, mixed>> $this->rows [{key, labels: {en, fr}}]
+ * @var list<array{message: string, item: ?int}> $this->errors item = 1-based row position
+ * @var int $this->maxItems
+ * @var int $this->maxLength
+ * @var string $this->locale UI language: language of the preview list
+ * @var string $this->previewId id of the preview list of the page (editor.js updates it and moves the statements from it)
+ *
+ */
+
+$listErrors = [];
+$rowErrors = [];
+foreach ($this->errors as $error) {
+    if ($error['item'] === null) {
+        $listErrors[] = $error['message'];
+    } else {
+        $rowErrors[(int)$error['item']][] = $error['message'];
+    }
+}
+
+$rows = array_values($this->rows);
+// No row to show (not expected: an empty list is saved as the default list): one empty block, so
+// the list can still be typed without JavaScript (the "+" button needs it).
+if ($rows === []) {
+    $rows = [['key' => null, 'labels' => ['en' => '', 'fr' => '']]];
+}
+$locales = ['en' => 'English text', 'fr' => 'French text'];
+// Buttons above each text: Markdown marks around the selection (editor.js); icon-only, named by aria-label
+$formats = ['bold' => ['Bold', 'fa-bold'], 'italic' => ['Italic', 'fa-italic'], 'link' => ['Insert a link', 'fa-link']];
+
+/**
+ * One block. $index (name of the fields) and $position (label, ids) are strings so that the
+ * <template> can use the placeholders __INDEX__ / __POSITION__ replaced by the JS.
+ *
+ * @param array<string, mixed> $row
+ * @param list<string> $errors
+ */
+$renderRow = function (string $index, string $position, array $row, array $errors) use ($locales, $formats): string {
+    $rowId = 'submission-checklist-' . $position;
+    // Every text is described by the formatting help and its character counter; with errors, by its errors too
+    $describedBy = fn(string $locale): string => ' aria-describedby="submission-checklist-format-help '
+        . $this->escape($rowId . '-' . $locale . '-counter')
+        . ($errors !== [] ? ' ' . $this->escape($rowId . '-errors') . '" aria-invalid="true"' : '"');
+    $key = is_string($row['key'] ?? null) ? $row['key'] : '';
+
+    ob_start(); ?>
+    <fieldset class="panel panel-default submission-checklist-row">
+        <!-- The order is changed in the preview list of the page (editor.js), not here.
+             The legend names the fieldset; editor.js hides it visually (sr-only) once the bar below
+             is shown: without JavaScript, the legend is the heading and every block stays open -->
+        <legend class="panel-heading">
+            <span class="submission-checklist-row-title"><?php echo $this->escape(sprintf($this->translate('Statement %s'), $position)); ?></span>
+        </legend>
+        <!-- Shown by editor.js: fold / unfold button (title + start of the text) and "Delete", which
+             stays visible when the block is folded. Not inside the legend: their labels would be
+             read with the name of the block. Folding is the Bootstrap 3 collapse (data-toggle), as
+             the other collapsible panels; editor.js adds the "collapse" class to the body, so
+             every block stays open without JavaScript -->
+        <div class="panel-heading submission-checklist-row-bar" hidden>
+            <button type="button" class="submission-checklist-toggle js-submission-checklist-toggle"
+                    data-toggle="collapse" data-target="#<?php echo $this->escape($rowId . '-body'); ?>"
+                    aria-expanded="true" aria-controls="<?php echo $this->escape($rowId . '-body'); ?>">
+                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                <span class="submission-checklist-row-title"><?php echo $this->escape(sprintf($this->translate('Statement %s'), $position)); ?></span>
+                <span class="submission-checklist-row-excerpt"></span>
+            </button>
+            <button type="button" class="btn btn-danger btn-sm js-submission-checklist-remove" hidden
+                    aria-label="<?php echo $this->escape(sprintf($this->translate('Delete statement %s'), $position)); ?>">
+                <?php echo $this->escape($this->translate('Supprimer')); ?>
+            </button>
+        </div>
+        <div class="panel-body" id="<?php echo $this->escape($rowId . '-body'); ?>">
+
+            <input type="hidden" name="items[<?php echo $this->escape($index); ?>][key]" value="<?php echo $this->escape($key); ?>">
+
+            <?php foreach ($locales as $locale => $label): ?>
+                <?php $text = is_string($row['labels'][$locale] ?? null) ? $row['labels'][$locale] : ''; ?>
+                <div class="form-group">
+                    <!-- Label on the left, formatting buttons on the right, on one line -->
+                    <div class="submission-checklist-text-head">
+                        <label for="<?php echo $this->escape($rowId . '-' . $locale); ?>"><?php echo $this->escape($this->translate($label)); ?></label>
+                        <!-- Shown by editor.js; without JavaScript the marks can be typed (see the formatting help) -->
+                        <div class="submission-checklist-format" role="group" hidden
+                             aria-label="<?php echo $this->escape($this->translate('Text formatting')); ?>">
+                            <?php foreach ($formats as $format => [$formatLabel, $icon]): ?>
+                                <button type="button" class="btn btn-default btn-xs js-submission-checklist-format"
+                                        data-format="<?php echo $this->escape($format); ?>"
+                                        aria-controls="<?php echo $this->escape($rowId . '-' . $locale); ?>"
+                                        aria-label="<?php echo $this->escape($this->translate($formatLabel)); ?>"
+                                        title="<?php echo $this->escape($this->translate($formatLabel)); ?>">
+                                    <i class="fa-solid <?php echo $this->escape($icon); ?>" aria-hidden="true"></i>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                    <textarea class="form-control" rows="2"
+                              id="<?php echo $this->escape($rowId . '-' . $locale); ?>"
+                              name="items[<?php echo $this->escape($index); ?>][<?php echo $locale; ?>]"
+                              data-max-length="<?php echo (int)$this->maxLength; ?>"<?php echo $describedBy($locale); ?>><?php echo $this->escape($text); ?></textarea>
+                    <!-- Filled by editor.js ("452 / 2000 characters", line breaks not counted); empty
+                         without JavaScript. No maxlength on the textarea: browsers count line breaks
+                         in it; the server checks the length (ChecklistValidator::textLength()) -->
+                    <div class="submission-checklist-counter" id="<?php echo $this->escape($rowId . '-' . $locale . '-counter'); ?>"></div>
+                </div>
+            <?php endforeach; ?>
+
+            <?php if ($errors !== []): ?>
+                <ul class="text-danger" id="<?php echo $this->escape($rowId . '-errors'); ?>">
+                    <?php foreach ($errors as $message): ?>
+                        <li><?php echo $this->escape($this->translate($message)); ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
+    </fieldset>
+    <?php
+    return (string)ob_get_clean();
+};
+?>
+<form method="post" action="<?php echo $this->escape($this->action); ?>" class="submission-checklist-editor"
+      data-max-items="<?php echo (int)$this->maxItems; ?>"
+      data-legend="<?php echo $this->escape(sprintf($this->translate('Statement %s'), '__POSITION__')); ?>"
+      data-remove-label="<?php echo $this->escape(sprintf($this->translate('Delete statement %s'), '__POSITION__')); ?>"
+      data-up-label="<?php echo $this->escape(sprintf($this->translate('Move statement %s up'), '__POSITION__')); ?>"
+      data-down-label="<?php echo $this->escape(sprintf($this->translate('Move statement %s down'), '__POSITION__')); ?>"
+      data-empty-label="<?php echo $this->escape(sprintf($this->translate('Statement %s (empty)'), '__POSITION__')); ?>"
+      data-edit-label="<?php echo $this->escape(sprintf($this->translate('Edit statement %s:'), '__POSITION__')); ?>"
+      data-locale="<?php echo $this->escape($this->locale); ?>"
+      data-preview="<?php echo $this->escape($this->previewId); ?>"
+      data-format-too-long="<?php echo $this->escape(sprintf($this->translate('Not enough room left for the formatting: a text has %d characters at most, formatting marks included.'), $this->maxLength)); ?>"
+      data-counter="<?php echo $this->escape(sprintf($this->translate('%1$s / %2$s characters'), '__COUNT__', '__MAX__')); ?>"
+      data-moved-message="<?php echo $this->escape(sprintf($this->translate('Statement moved to position %1$s of %2$s'), '__POSITION__', '__TOTAL__')); ?>"
+      data-remove-confirm="<?php echo $this->escape(sprintf($this->translate('Delete statement %1$s, "%2$s"? Its texts will be lost. The checklist only changes when you click "Save the checklist".'), '__POSITION__', '__TEXT__')); ?>"
+      data-confirm-dialog="submission-checklist-confirm"<?php
+      // A list refused with errors is not saved: leaving the page must warn (editor.js)
+      echo ($listErrors !== [] || $rowErrors !== []) ? ' data-unsaved="1"' : ''; ?>>
+    <input type="hidden" name="<?php echo $this->escape($this->token['name']); ?>" value="<?php echo $this->escape($this->token['value']); ?>">
+
+    <?php if ($listErrors !== [] || $rowErrors !== []): ?>
+        <div class="alert alert-danger" role="alert">
+            <p><?php echo $this->escape($this->translate('The checklist has not been saved: please correct the errors.')); ?></p>
+            <?php if ($listErrors !== []): ?>
+                <ul>
+                    <?php foreach ($listErrors as $message): ?>
+                        <li><?php echo $this->escape($this->translate($message)); ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <p class="help-block">
+        <?php echo $this->escape(sprintf(
+            $this->translate('Up to %1$d statements, %2$d characters per text (line breaks not counted).'),
+            $this->maxItems,
+            $this->maxLength
+        )); ?>
+    </p>
+    <p class="help-block" id="submission-checklist-format-help">
+        <?php echo $this->escape($this->translate('To format a text, select it, then click B (bold), I (italic) or the link button. The marks added, such as **bold**, *italic* or [text](https://…), become formatting for authors: see the preview above.')); ?>
+    </p>
+    <p class="help-block" id="submission-checklist-default-help">
+        <?php echo $this->escape($this->translate('To go back to the default checklist, delete every statement, then save. Your journal will then follow the default checklist, including its future corrections. This also happens if you save a list identical to the default checklist.')); ?>
+    </p>
+
+    <div class="submission-checklist-rows">
+        <?php foreach ($rows as $index => $row): ?>
+            <?php echo $renderRow((string)$index, (string)($index + 1), $row, $rowErrors[$index + 1] ?? []); ?>
+        <?php endforeach; ?>
+    </div>
+    <!-- Once per page, outside the blocks (they move): editor.js announces each move here -->
+    <div class="sr-only" aria-live="polite" id="submission-checklist-announce"></div>
+
+    <template class="submission-checklist-row-template">
+        <?php echo $renderRow('__INDEX__', '__POSITION__', ['key' => null, 'labels' => ['en' => '', 'fr' => '']], []); ?>
+    </template>
+
+    <p class="submission-checklist-add">
+        <!-- Shown by editor.js: adding a block needs JavaScript -->
+        <button type="button" class="btn btn-default js-submission-checklist-add" hidden>
+            <span aria-hidden="true">+</span> <?php echo $this->escape($this->translate('Add a statement')); ?>
+        </button>
+    </p>
+
+    <a class="btn btn-default js-submission-checklist-cancel" href="<?php echo $this->escape($this->cancelUrl); ?>"><?php echo $this->escape($this->translate('Annuler')); ?></a>
+    <button type="submit" class="btn btn-primary" aria-describedby="submission-checklist-default-help"><?php echo $this->escape($this->translate('Save the checklist')); ?></button>
+
+</form>

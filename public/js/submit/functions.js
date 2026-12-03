@@ -13,8 +13,6 @@ $(function () {
     let $suggest_editors = $('#suggestEditors');
     let $sectionsElement = $('#sections-element');
     let $suggestEditorsElement = $('#suggestEditors-element');
-    let $firstDisclaimersDisclaimer = $('#disclaimers-disclaimer1');
-    let $secondDisclaimersDisclaimer = $('#disclaimers-disclaimer2');
     let $specialIssuesAccessCodeElement = $('#specialIssueAccessCode-element');
     let $searchDocVersion = $('#' + subform + '-version');
     let $searchPaperPassword = $('#' + subform + '-paperPassword');
@@ -41,13 +39,18 @@ $(function () {
         activateDeactivateSubmitButton();
     });
 
-    $firstDisclaimersDisclaimer.off(ns).on('change' + ns, function () {
-        activateDeactivateSubmitButton();
-    });
-
-    $secondDisclaimersDisclaimer.off(ns).on('change' + ns, function () {
-        activateDeactivateSubmitButton();
-    });
+    // Checklist checkboxes (any number, any ID): see public/js/submit/checklist.js
+    // The new version modal loads this file again at each opening: .off() first, so that
+    // handlers bound to the previous (removed) form do not pile up on document.
+    $(document)
+        .off('change.submitChecklist', SUBMISSION_CHECKLIST_SELECTOR)
+        .on(
+            'change.submitChecklist',
+            SUBMISSION_CHECKLIST_SELECTOR,
+            function () {
+                activateDeactivateSubmitButton();
+            }
+        );
 
     $fileDescriptor.off(ns).on('change' + ns, function () {
         activateDeactivateSubmitButton();
@@ -533,11 +536,8 @@ $(function () {
             }
         }
 
-        //Disclaimers check
-        if (
-            !$firstDisclaimersDisclaimer.is(':checked') ||
-            !$secondDisclaimersDisclaimer.is(':checked')
-        ) {
+        // Checklist check: every checkbox must be checked
+        if (!areChecklistBoxesChecked()) {
             return false;
         }
 
@@ -575,9 +575,6 @@ $(function () {
     }
 
     function doSearching() {
-        let $checkBoxCondition1 = $('#disclaimers-disclaimer1');
-        let $checkBoxCondition2 = $('#disclaimers-disclaimer2');
-
         let version;
         let $isRequiredVersion = $searchDocVersion.length > 0;
 
@@ -586,13 +583,7 @@ $(function () {
         }
 
         // submission error: attempt to re-submit
-        if ($checkBoxCondition1.is(':checked')) {
-            $checkBoxCondition1.prop('checked', false);
-        }
-
-        if ($checkBoxCondition2.is(':checked')) {
-            $checkBoxCondition2.prop('checked', false);
-        }
+        uncheckChecklistBoxes();
 
         if (
             $isRequiredVersion &&
