@@ -61,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DOI cron scripts (`run_getDoi_request.sh`, `run_getDoi_check.sh`): they read the journal list in both the plain array and the JSON-LD collection formats returned by the API, and call the Symfony command `doi:manage` instead of `getDoi.php`. The daily journal list fetch becomes `console.php doi:manage --fetch-journals`.
 - Data tables: the sort direction sent by the table is restricted to ascending or descending; malformed sort entries and draw counters are ignored instead of ending in an error.
 - Reviewer invitation page: the file of the author's cover letter opens for the invitee before they answer, including a reviewer without an account. It was refused (page not found) until the invitation was accepted; it is now served through the invitation link.
+- Account activation and password recovery: links now require the expected account status (`VALID` = `0` for activation or setup, `1` for password reset). Activation links for an account not awaiting activation are refused before updating the account and revoked (recorded in the security log unless the account is already active), and password reset requests ignore accounts that are neither active nor awaiting activation.
+- Paper page: the missing license alert on an already published paper no longer asks to set the license before publication.
 
 ### Removed
 
