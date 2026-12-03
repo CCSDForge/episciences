@@ -50,20 +50,8 @@ final class EnrichmentLicense
 
         $code = $this->resolver()->resolve($licence);
 
-        // Raw license and SPDX code together: a code alone would be taken for a journal choice (isJournalChoice())
-        return Episciences_Paper_LicenceManager::writeTogether(static function () use ($licence, $docId, $repoId, $code): int {
-            // Replaces a license from the repository, or copied from the previous version
-            $stored = Episciences_Paper_LicenceManager::insertOrFail([['licence' => $licence, 'docid' => $docId, 'sourceId' => $repoId]]);
-
-            if ($code !== LicenseSpdxResolver::NO_ASSERTION) {
-                (new LicenseCode(['code' => $code, 'docid' => $docId]))->save();
-            } else {
-                // A code left from a previous license would replace the new one (see Episciences_Paper::getLicence())
-                LicenseCodeManager::delete($docId);
-            }
-
-            return $stored;
-        });
+        // Replaces a license from the repository, or copied from the previous version
+        return Episciences_Paper_LicenceManager::storeWithCode(['licence' => $licence, 'docid' => $docId, 'sourceId' => $repoId], $code);
     }
 
     /**

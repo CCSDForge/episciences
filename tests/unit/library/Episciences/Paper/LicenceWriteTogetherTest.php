@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Paper;
 
+use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Episciences_Paper_LicenceManager;
 use PDO;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Zend_Db_Adapter_Abstract;
+use Zend_Db_Exception;
+use Zend_Db_Statement_Interface;
 use Zend_Db_Table_Abstract;
 
 /**
@@ -19,6 +22,8 @@ use Zend_Db_Table_Abstract;
  */
 final class LicenceWriteTogetherTest extends TestCase
 {
+    private const array LICENCE = ['licence' => 'https://creativecommons.org/licenses/by/4.0', 'docid' => 12, 'sourceId' => 1];
+
     private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
 
     /** @var list<string> transaction calls, in order */
@@ -84,7 +89,61 @@ final class LicenceWriteTogetherTest extends TestCase
         self::assertSame(['writes'], $this->calls);
     }
 
-    private function useAdapter(bool $inTransaction): void
+    /**
+     * @covers ::storeWithCode
+     */
+    public function testStoresTheLicenseAndItsCodeInOneTransaction(): void
+    {
+        $this->useAdapter(false);
+
+        $stored = Episciences_Paper_LicenceManager::storeWithCode(self::LICENCE, 'CC-BY-4.0');
+
+        self::assertSame(1, $stored);
+        self::assertSame(['beginTransaction', 'query: licence', 'prepare: code', 'commit'], $this->calls);
+    }
+
+    /**
+     * @covers ::storeWithCode
+     */
+    public function testDeletesTheCodeOfAPreviousLicenseWithoutSpdxEquivalent(): void
+    {
+        $this->useAdapter(false);
+
+        Episciences_Paper_LicenceManager::storeWithCode(self::LICENCE, LicenseSpdxResolver::NO_ASSERTION);
+
+        self::assertSame(['beginTransaction', 'query: licence', 'delete: code', 'commit'], $this->calls);
+    }
+
+    /**
+     * @covers ::storeWithCode
+     */
+    public function testLeavesTheCodeAsIsWhenItsResolutionFailed(): void
+    {
+        $this->useAdapter(false);
+
+        Episciences_Paper_LicenceManager::storeWithCode(self::LICENCE, null);
+
+        self::assertSame(['beginTransaction', 'query: licence', 'commit'], $this->calls);
+    }
+
+    /**
+     * @covers ::storeWithCode
+     */
+    public function testNoCodeWithoutTheLicense(): void
+    {
+        $this->useAdapter(false, true);
+
+        try {
+            Episciences_Paper_LicenceManager::storeWithCode(self::LICENCE, 'CC-BY-4.0');
+            self::fail('The failure of the license write must be thrown');
+        } catch (Zend_Db_Exception $e) {
+            $this->calls[] = 'thrown';
+        }
+
+        self::assertSame(['beginTransaction', 'query: licence', 'rollBack', 'thrown'], $this->calls);
+    }
+
+    private function useAdapter(bool $inTransaction, bool $licenceWriteFails = false): void
     {
         $connection = $this->createMock(PDO::class);
         $connection->method('inTransaction')->willReturn($inTransaction);
@@ -92,7 +151,7 @@ final class LicenceWriteTogetherTest extends TestCase
         /** @var Zend_Db_Adapter_Abstract&MockObject $db */
         $db = $this->getMockBuilder(Zend_Db_Adapter_Abstract::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['getConnection', 'beginTransaction', 'commit', 'rollBack'])
+            ->onlyMethods(['getConnection', 'beginTransaction', 'commit', 'rollBack', 'query', 'prepare', 'delete', 'lastInsertId'])
             ->getMockForAbstractClass();
         $db->method('getConnection')->willReturn($connection);
 
@@ -102,6 +161,28 @@ final class LicenceWriteTogetherTest extends TestCase
                 return $db;
             });
         }
+
+        $statement = $this->createMock(Zend_Db_Statement_Interface::class);
+        $statement->method('rowCount')->willReturn(1);
+        $statement->method('execute')->willReturn(true);
+
+        $db->method('query')->willReturnCallback(function () use ($statement, $licenceWriteFails): Zend_Db_Statement_Interface {
+            $this->calls[] = 'query: licence';
+
+            if ($licenceWriteFails) {
+                throw new Zend_Db_Exception('license not stored');
+            }
+
+            return $statement;
+        });
+        $db->method('prepare')->willReturnCallback(function () use ($statement): Zend_Db_Statement_Interface {
+            $this->calls[] = 'prepare: code';
+            return $statement;
+        });
+        $db->method('delete')->willReturnCallback(function (): int {
+            $this->calls[] = 'delete: code';
+            return 1;
+        });
 
         Zend_Db_Table_Abstract::setDefaultAdapter($db);
     }

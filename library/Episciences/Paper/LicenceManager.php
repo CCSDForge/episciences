@@ -288,33 +288,56 @@ class Episciences_Paper_LicenceManager
 
         self::cacheLicenceData($identifier, $licenceData['cacheData']);
 
-        $licences = [
-                [
-                        'licence' => $licenceData['licence'],
-                        'docid' => $docId,
-                        'sourceId' => $licenceData['sourceId']
-                ]
+        $licence = [
+                'licence' => $licenceData['licence'],
+                'docid' => $docId,
+                'sourceId' => $licenceData['sourceId']
         ];
-        $paperLicenseResult = $orFail ? self::insertOrFail($licences) : self::insert($licences);
+        $code = self::resolveSpdxCode($licenceData['licence'], $docId);
 
-        // Insert also into "paper_license_code" if the license code has an SPDX equivalent
-        // A failure here must not abort the paper submission: the paper row is already saved
+        $write = static fn(): int => self::storeWithCode($licence, $code);
+
+        // Without $orFail, a failure must not abort the paper submission: the paper row is already saved
+        return $orFail ? $write() : WriteFailure::reportAsWarning(__METHOD__, $write);
+    }
+
+    /**
+     * @return string|null SPDX code, LicenseSpdxResolver::NO_ASSERTION without equivalent, null if the resolution failed
+     */
+    private static function resolveSpdxCode(string $licence, int $docId): ?string
+    {
         try {
-            $resolved = (new LicenseSpdxResolver())->resolve($licenceData['licence']);
-
-            if ($resolved !== LicenseSpdxResolver::NO_ASSERTION) {
-
-                (new LicenseCode([
-                        'code' => $resolved,
-                        'docid' => $docId
-                ]))->save();
-
-            }
+            return (new LicenseSpdxResolver())->resolve($licence);
         } catch (Throwable $e) {
             trigger_error(sprintf('SPDX license resolution failed for docid %d: %s', $docId, $e->getMessage()), E_USER_WARNING);
+            return null;
         }
+    }
 
-        return $paperLicenseResult;
+    /**
+     * Stores a raw license (replacing the previous one) and its SPDX code in one transaction:
+     * a code alone would be taken for a journal choice (isJournalChoice())
+     *
+     * @param array{licence: string, docid: int, sourceId: int|string} $licence
+     * @param string|null $code SPDX code; LicenseSpdxResolver::NO_ASSERTION: the previous code is deleted;
+     *                          null (resolution failed): the code is left as is
+     * @return int number of stored raw license rows
+     * @throws Zend_Db_Exception
+     */
+    public static function storeWithCode(array $licence, ?string $code): int
+    {
+        return self::writeTogether(static function () use ($licence, $code): int {
+            $stored = self::insertOrFail([$licence]);
+
+            if ($code === LicenseSpdxResolver::NO_ASSERTION) {
+                // A code left from a previous license would replace the new one (see Episciences_Paper::getLicence())
+                LicenseCodeManager::delete($licence['docid']);
+            } elseif ($code !== null) {
+                (new LicenseCode(['code' => $code, 'docid' => $licence['docid']]))->save();
+            }
+
+            return $stored;
+        });
     }
 
     /**
