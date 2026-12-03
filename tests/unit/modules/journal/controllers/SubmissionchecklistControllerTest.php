@@ -13,6 +13,7 @@ use SubmissionchecklistController;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
 use unit\modules\support\ResponseSent;
+use Zend_Controller_Action_Helper_FlashMessenger;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
@@ -51,6 +52,11 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
         });
 
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        // The flash messages are kept for the whole PHPUnit process: drop those left by other tests
+        foreach (['success', 'error'] as $namespace) {
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace($namespace)->clearCurrentMessages();
+        }
     }
 
     // ------------------------------------------------------------------
