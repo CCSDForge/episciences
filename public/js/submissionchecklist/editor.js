@@ -807,8 +807,9 @@ function createChecklistDragHandle() {
     const handle = document.createElement('span');
     handle.className = 'submission-checklist-drag js-submission-checklist-drag';
     handle.setAttribute('aria-hidden', 'true');
-    const icon = document.createElement('i');
-    icon.className = 'fa-solid fa-grip-vertical';
+    // Same icon as the other reorderable lists (volumes, sections, review grids, website menu)
+    const icon = document.createElement('span');
+    icon.className = 'glyphicon glyphicon-move';
     handle.append(icon);
     return handle;
 }
