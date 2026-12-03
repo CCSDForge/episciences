@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [#1582](https://github.com/CCSDForge/episciences/pull/1582): Accessibility statement page (`/accessibility`) on journal websites, rendered from Markdown in French and English, linked from the journal footer ("Accessibility: non-compliant").
 - [#1544](https://github.com/CCSDForge/episciences/pull/1544): User profiles: a profile link opens the profile card in a dialog (photo, ORCID, roles, affiliations, web sites) instead of a new tab; a modified click (Ctrl, Cmd, middle button) still opens the profile page. Profile links and photos use the public identifier of the account, and are shown only to the visitors who may see the profile.
 - COAR Notify inbox (`notify:process-inbox`): a new version deposited on an open archive while the article is being processed, before the journal has asked for it, is no longer marked as outdated. The notification gets a new status, `Notification::STATUS_UNSOLICITED` (-3): the version is not imported and the notification is never processed again, as an anticipated version is not necessarily the one the journal will expect. While the paper is still processed by the journal, two new automatic templates tell the author (co-authors in copy) that the version was not taken into account, and the editors and copy editors of the paper (according to the journal's notification settings) that an anticipated version exists on the open archive: `inbox_anticipated_version_author_copy` and `inbox_anticipated_version_editor_copy`. `STATUS_OUTDATED` is now kept for versions that are not newer than the journal's one. Run `src/mysql/2026-11-27-insert-inbox-anticipated-version-mail-templates.sql`. See `docs/user-guide-anticipated-version.en.md`.
 
@@ -45,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Paper management page: the ORCID and affiliations of the authors can be edited by the same users as the linked data of the paper (secretaries, editors of the paper and, until publication, its owner and co-authors); the affiliations panel is shown only to them.
 - Dependencies: `composer.json` declares the `zlib` PHP extension, which `stats:import-logs` needs to read compressed (`.gz`) Apache logs.
 - [#1577](https://github.com/CCSDForge/episciences/pull/1577): Paper management page: when the session has expired or the page stayed open too long, assigning, saving or cancelling a DOI explains it, offers to reload the page and no longer offers to retry.
+- [#1583](https://github.com/CCSDForge/episciences/pull/1583): Account creation and profile editing forms: improved UX, accessibility (ARIA attributes, error summary linking to invalid fields, accessible affiliations combobox) and client-side validation.
+- [#1584](https://github.com/CCSDForge/episciences/pull/1584): Navigation bar, user menu, footer, avatars and account recovery forms (lost login, lost password, change e-mail, change password): improved UX and accessibility (keyboard navigation, ARIA attributes, harmonized info callouts, consistent initials avatars, validated journal contact links).
 
 ### Deprecated
 
@@ -52,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Account forms (password change and reset, e-mail address change, lost login and lost password): same accessibility as the account creation and edition forms. Required fields are marked as such, help and error messages are tied to their field, a field in error is highlighted, an error summary linked to the fields gets the focus, and a second submission is blocked while the first is being sent. The forms share the same layout and, in French, the same term "courriel" ("adresse de courriel") instead of "e-mail" or "email", also on the e-mail change confirmation and cancellation pages and in the address validation errors; the "address already used" error is translated in French. The required fields notice is no longer shown twice on the account creation page. The links and redirections of these pages are built by the router.
 - [#1566](https://github.com/CCSDForge/episciences/pull/1566): E-mail change page: the address already on the account is now rejected with an error on the field, instead of a success message that changed nothing.
 - [#1548](https://github.com/CCSDForge/episciences/issues/1548): Journal settings. Settings page: the license summary finds the default license among the allowed ones whatever the case of the codes (`cc-by-4.0` and `CC-BY-4.0`), without changing the codes shown; when scrolling up, the table of contents no longer keeps highlighting a section that has left the screen. Settings, license and DOI settings pages: after a refused save, the typed values stay in the form and are compared with the saved ones, so leaving the page asks for a confirmation again. DOI preview: it now gives the DOI computed by the server when `%V_INT%` (`%S_INT%`) follows a `%V_INT[c]%` (`%S_INT[c]%`) tag (empty), when `%%` follows `%AUTOINCREMENT%`, and for non-ASCII letters, left unchanged by the lower case conversion.
 - mail templates: templates customised by a journal keep their lists and spacing in the mail editors and in the mails sent (no more empty lines between paragraphs, a list is no longer split in two); the bulleted and numbered list buttons of the editors are available again.
@@ -63,18 +67,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reviewer invitation page: the file of the author's cover letter opens for the invitee before they answer, including a reviewer without an account. It was refused (page not found) until the invitation was accepted; it is now served through the invitation link.
 - Paper license: a new version of a paper gets its license from the repository, like a first version, even when the journal chose the license of the previous version; nothing is copied from the previous version, except for a temporary version, which keeps the license of the version it comes from. Within a version, a license chosen by the journal is never replaced by the repository license.
 - Paper license: the license found in the repository metadata is stored for bioRxiv, medRxiv, Dataverse (DaRUS, Recherche Data Gouv), DSpace (RepositóriUM) and Cryptology ePrint, which had no license until the journal set one. Only HTTP(S) URLs and SPDX identifiers are accepted (the first accepted value when the record gives several); the license and its SPDX code are stored together.
+- Account activation and password recovery: links now require the expected account status (`VALID` = `0` for activation or setup, `1` for password reset). Activation links for an account not awaiting activation are refused before updating the account and revoked (recorded in the security log unless the account is already active), and password reset requests ignore accounts that are neither active nor awaiting activation.
+- Paper page: the missing license alert on an already published paper no longer asks to set the license before publication.
+- [#1579](https://github.com/CCSDForge/episciences/pull/1579): Reviewer invitation page: handle invitations whose sender account no longer exists instead of failing with a `TypeError`.
+- [#1571](https://github.com/CCSDForge/episciences/pull/1571): License labels and translations: normalize license URLs in `Ccsd_Tools::translateLicense()` (used by paper XSL templates) so unknown external license URLs no longer log missing translations, and add the missing `Peerreview` translation.
+- [#1532](https://github.com/CCSDForge/episciences/pull/1532): HAL TEI enrichment: read the TEI of the exact paper version from the repository OAI-PMH server (`GetRecord`, `metadataPrefix=xml-tei`) instead of the HAL search API, so authors, licence, fundings, linked data and import publication dates are enriched for papers published from older HAL versions as well (`Episciences\Hal\HalTeiSource`, `OaiTeiResponse`).
+- [#1533](https://github.com/CCSDForge/episciences/pull/1533): Author enrichment (`enrichment:creators`): update all author rows for a `paperid` when duplicate rows exist, instead of updating only the first row.
 
 ### Removed
 
 - [#1425](https://github.com/CCSDForge/episciences/pull/1425): Remove the abandoned Z-Submit integration: the "Submit in Zenodo" link on the submission form, the submissions and new versions handed over by the Z-Submit application (`episciences_form` POST, `z-identifier` parameter) and the `EPISCIENCES.Z_SUBMIT` key of `pwd.json`, which can be deleted from deployed configurations. The now unused `Episciences_Paper::isFormattingCompleted()` and `Episciences_PapersManager::findByIdentifier()` are removed too.
 - Configuration: the unused `EPISCIENCES.SECRET_KEY` and `EPISCIENCES.API_SECRET_KEY` settings are dropped from the `pwd.json` templates; they can be removed from existing `pwd.json` files.
+- [#1540](https://github.com/CCSDForge/episciences/pull/1540): Remove unused legacy `Ccsd_*` classes (`Ccsd_Cache`, `Episciences_Cache`, `Ccsd_Log`, `Ccsd_File`, `Ccsd_Db`, `Ccsd_Locale`, `Ccsd_Detectlanguage`, `Ccsd_Lang`, `Ccsd_Daemon`, `Ccsd_Queue`, `Ccsd_Script`, `Ccsd_Runable`, `Episciences_OpenAireResearchGraphTools`, unused form filters, validators and view helpers); replace `Ccsd_Locale` with `Episciences\Locale` (Symfony Intl) and remaining `Ccsd_Log::message()` calls with Monolog.
 
 ### Security
 
 - Upgrade `shardj/zf1-future` to 1.27.2 (security release). `Zend_Db_Select::order()` and `group()` no longer accept a string that looks like an SQL function call: pass a `Zend_Db_Expr` instead.
-- [#1544](https://github.com/CCSDForge/episciences/pull/1544): User profiles: access checks are tightened.
 - Development dependencies (JavaScript tooling): upgrade `cross-spawn` to 7.1, and force `glob` 14 and `minimatch` 11 through `resolutions` (security releases).
-- [#1577](https://github.com/CCSDForge/episciences/pull/1577): Paper management page: the DOI panel escapes the values it outputs.
 
 ## v1.0.59 - 2026-11-25
 

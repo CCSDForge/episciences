@@ -42,17 +42,34 @@ class Ccsd_Form_Decorator_Bootstrap_InputIcon extends Zend_Form_Decorator_ViewHe
         $elementContent  = '<div class="input-group">';
         $elementContent .= '<span class="input-group-addon" aria-hidden="true"><span class="glyphicon ' . $icon . '"></span></span>';
 
+        $customType = null;
+        if (isset($attribs['type']) && is_string($attribs['type']) && $helper === 'formText') {
+            $customType = $attribs['type'];
+            unset($attribs['type']);
+        }
+
         // Check list separator
         if (isset($attribs['listsep'])
                 && in_array($helper, array('formMulticheckbox', 'formRadio', 'formSelect'))
         ) {
             $listsep = $attribs['listsep'];
             unset($attribs['listsep']);
-    
-            $elementContent .= $view->$helper($name, $value, $attribs, $element->options, $listsep);
+
+            $renderedInput = $view->$helper($name, $value, $attribs, $element->options, $listsep);
         } else {
-            $elementContent .= $view->$helper($name, $value, $attribs, $element->options);
+            $renderedInput = $view->$helper($name, $value, $attribs, $element->options);
         }
+
+        if ($customType !== null) {
+            $renderedInput = preg_replace(
+                '/^<input type="text"/',
+                '<input type="' . $view->escape($customType) . '"',
+                $renderedInput,
+                1
+            ) ?? $renderedInput;
+        }
+
+        $elementContent .= $renderedInput;
 
         $elementContent .= '</div>';
     

@@ -244,6 +244,15 @@ final class UserDefaultControllerProfileAccessTest extends ControllerTestCase
         self::assertStringContainsString('<svg', $result->body());
         self::assertSame([], $this->db->queries());
     }
+
+    public function testInitialsAvatarNameIsNotDecodedTwice(): void
+    {
+        // The router hands over the name already decoded: a "+" is part of the name, not an encoded space
+        $plusName = $this->call('photo', ['name' => 'Zed+Quinn', 'size' => 'initials'])->body();
+        $spaceName = $this->call('photo', ['name' => 'Zed Quinn', 'size' => 'initials'])->body();
+
+        self::assertNotSame($spaceName, $plusName);
+    }
 }
 
 /**

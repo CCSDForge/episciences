@@ -421,7 +421,8 @@ class Ccsd_Website_Header
         foreach ($this->_logos as $logo) {
             $content .= "<td align=\"" . self::safeAlign($logo['align'] ?? '') . "\">";
             if ($logo['type'] == self::LOGO_IMG) {
-                if ($logo['img_href'] != "") {
+                $hasHref = ($logo['img_href'] ?? '') !== '';
+                if ($hasHref) {
                     $content .= "<a href=\"" . self::safeHref($logo['img_href']) . "\" border=\"0\" target=\"_self\">";
                 }
                 if (substr($logo['img'], 0, 4) != "/img") {
@@ -429,17 +430,19 @@ class Ccsd_Website_Header
                 }
 
                 $content .= "<img src=\"" . self::esc($logo['img']) . "\"";
-                if ($logo['img_width'] != "") {
+                if (($logo['img_width'] ?? '') != "") {
                     $content .= " width=\"" . self::esc($logo['img_width']) . "\"";
                 }
-                if ($logo['img_height'] != "") {
+                if (($logo['img_height'] ?? '') != "") {
                     $content .= " height=\"" . self::esc($logo['img_height']) . "\"";
                 }
-                if ($logo['img_alt'] != "") {
-                    $content .= " alt=\"" . self::esc($logo['img_alt']) . "\"";
+                $alt = (string)($logo['img_alt'] ?? '');
+                if ($alt === '' && $hasHref && defined('RVNAME') && RVNAME !== '') {
+                    $alt = (string)RVNAME;
                 }
+                $content .= " alt=\"" . self::esc($alt) . "\"";
                 $content .= " />";
-                if ($logo['img_href'] != "") {
+                if ($hasHref) {
                     $content .= "</a>";
                 }
             } else {
