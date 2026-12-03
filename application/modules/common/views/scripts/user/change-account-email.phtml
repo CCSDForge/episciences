@@ -1,6 +1,6 @@
 <?php if ($this->confirmationRequired === false) : ?>
     <?= $this->partial('user/account_intro.phtml', ['text' => [
-        "Modification de l'adresse e-mail d'un autre compte utilisateur",
+        "Modification de l'adresse de courriel d'un autre compte utilisateur",
         "Le changement est immédiat ; l'ancienne et la nouvelle adresse en sont prévenues.",
     ]]) ?>
 <?php elseif ($this->confirmationRequired === true && !$this->isNotAllowedToChangeEmail) : ?>
@@ -19,7 +19,7 @@
 
 <?php if ($this->currentEmail) : ?>
     <p>
-        <?= $this->escape($this->translate('Adresse e-mail actuelle :')) ?>
+        <?= $this->escape($this->translate('Adresse de courriel actuelle :')) ?>
         <strong><?= $this->escape($this->currentEmail) ?></strong>
     </p>
 <?php endif; ?>

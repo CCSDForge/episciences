@@ -59,7 +59,7 @@ final class UserChangeAccountEmailViewTest extends TestCase
         $html = $this->render([
             'confirmationRequired' => true,
             'isNotAllowedToChangeEmail' => true,
-            'infoMsg' => 'Plusieurs comptes ont été crées avec cette adresse email.',
+            'infoMsg' => 'Plusieurs comptes ont été créés avec cette adresse de courriel.',
             'userloginsStr' => '',
         ]);
 

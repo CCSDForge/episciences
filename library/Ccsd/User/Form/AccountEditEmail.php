@@ -64,7 +64,7 @@ class Ccsd_User_Form_AccountEditEmail extends Ccsd_Form
                 || !EmailPolicy::isSameAddress(EmailPolicy::normalize((string)$value), $currentEmail)
         );
         $validator->setMessage(
-            Zend_Registry::get('Zend_Translate')->translate("La nouvelle adresse e-mail doit être différente de l'adresse actuelle."),
+            Zend_Registry::get('Zend_Translate')->translate("La nouvelle adresse de courriel doit être différente de l'adresse actuelle."),
             Zend_Validate_Callback::INVALID_VALUE
         );
 

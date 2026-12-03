@@ -1601,8 +1601,8 @@ class UserDefaultController extends Zend_Controller_Action
 
         if ($targetUid === 0) {
             $error = Episciences_Auth::isImpersonating()
-                ? "Vous ne pouvez pas modifier l'adresse email d'un utilisateur lorsque vous utilisez la fonctionnalité de changement d'identité."
-                : "Vous n'êtes pas autorisé à modifier l'adresse email d'un autre utilisateur.";
+                ? "Vous ne pouvez pas modifier l'adresse de courriel d'un utilisateur lorsque vous utilisez la fonctionnalité de changement d'identité."
+                : "Vous n'êtes pas autorisé à modifier l'adresse de courriel d'un autre utilisateur.";
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage(
                 Zend_Registry::get('Zend_Translate')->translate($error)
             );
@@ -1628,7 +1628,7 @@ class UserDefaultController extends Zend_Controller_Action
 
         $form->setAction($this->view->url());
         $form->setActions(true)->createSubmitButton('submit', [
-            'label' => $confirmationRequired ? 'Envoyer le lien de confirmation' : "Changer l'adresse e-mail",
+            'label' => $confirmationRequired ? 'Envoyer le lien de confirmation' : "Changer l'adresse de courriel",
             'class' => 'btn btn-primary'
         ]);
 
@@ -2835,7 +2835,7 @@ class UserDefaultController extends Zend_Controller_Action
         if ($isNotAllowedToChangeEmail) {
 
 
-            $infoMsg = $this->view->translate('Plusieurs comptes ont été crées avec cette adresse email.');
+            $infoMsg = $this->view->translate('Plusieurs comptes ont été créés avec cette adresse de courriel.');
 
             $infoMsg .= '<blockquote>';
             $infoMsg .= $this->view->translate('Dans un premier temps, vous devriez procéder à la fusion de tous vos comptes.');

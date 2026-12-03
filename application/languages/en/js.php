@@ -210,7 +210,7 @@ return [
     // Alerts détection de doublons( invitation de relecteurs)
     "Aucun compte n'est associé à cette adresse email." => "There are no accounts associated with this email address.",
     "Cette adresse email existe déjà. Pour rappel, l'identifiant associé a cette adresse est: " => "This email address already exists. For reminder, the identifier associated with this address is: ",
-    "Plusieurs comptes ont été crées avec cette adresse email." => "Several accounts have been created with this email address.",
+    "Plusieurs comptes ont été créés avec cette adresse de courriel." => "Several accounts have been created with this email address.",
     "Pour modifier le choix par défaut, merci de sélectionner un autre identifiant." => "To modify the default choice, please select another identifier.",
 
     "Une erreur s'est produite pendant la récupération des informations. Parfois l'archive ouverte ne répond pas assez vite. Nous vous suggérons de ré-essayer dans quelques instants. Si le problème persiste vous devriez contacter le support de la revue." => "An error happened when getting information about the document. Sometimes the open archive repository is too slow to reply. We suggest you try again in a few moments. If doesn't work after a few minutes please contact the support.",

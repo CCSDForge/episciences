@@ -7,12 +7,12 @@ $this->layout()->pageDescription = $this->translate("Création d'un compte sur l
     <div class="alert alert-info alert-fixed" role="status">
         <p><?php echo $this->translate("Le compte %s a bien été créé.", $this->escape($this->fullUserName)); ?></p>
         <p><?php echo $this->translate('Vous devez valider votre compte avant de pouvoir vous authentifier.'); ?></p>
-        <p><?php echo $this->translate("Nous venons de vous envoyer un e-mail à l'adresse : "); ?><a
+        <p><?php echo $this->translate("Nous venons de vous envoyer un courriel à l'adresse : "); ?><a
                     href="mailto:<?php echo $this->escape($this->userEmail); ?>"
             ><?php echo $this->escape($this->userEmail); ?></a>
         </p>
         <p>
-            <strong><?php echo $this->translate('Cet e-mail contient un lien de validation sur lequel vous devez cliquer pour valider votre compte.'); ?></strong>
+            <strong><?php echo $this->translate('Ce courriel contient un lien de validation sur lequel vous devez cliquer pour valider votre compte.'); ?></strong>
         </p>
     </div>
 
