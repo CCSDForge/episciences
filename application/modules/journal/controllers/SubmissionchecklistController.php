@@ -128,6 +128,8 @@ class SubmissionchecklistController extends Zend_Controller_Action
         $isCustomised = $this->provider()->isCustomised(RVID);
 
         $view->isCustomised = $isCustomised;
+        // Tabs of the journal settings: same rule as ReviewController
+        $view->canEditDoiSettings = Episciences_Auth::isRoot();
         $view->locale = Episciences_Tools::getLocale() ?? ChecklistItem::DEFAULT_LOCALE;
         $view->maxItems = ChecklistValidator::MAX_ITEMS;
         $view->maxLength = ChecklistValidator::MAX_LABEL_LENGTH;

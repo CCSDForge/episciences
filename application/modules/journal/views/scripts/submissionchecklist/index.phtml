@@ -10,12 +10,15 @@
  * @var list<array{message: string, item: ?int}> $this->errors
  * @var bool $this->editorOpen editor shown open (list refused with errors)
  * @var array{save: array{name: string, value: string}} $this->tokens form token of the editor
+ * @var bool $this->canEditDoiSettings whether the DOI tab of the journal settings is shown
  */
 
 // Statements are a Markdown subset (bold, italic, http(s) links): rendered as filtered HTML
 $labelRenderer = new \Episciences\Submit\Checklist\ChecklistLabelRenderer();
 $url = fn(string $action): string => $this->url(['controller' => 'submissionchecklist', 'action' => $action], null, true);
-$this->jQuery()->addJavascriptFile('/js/submissionchecklist/editor.js');
+$this->jQuery()
+    ->addStylesheet('/css/review/settings.css') // style of the journal settings tabs
+    ->addJavascriptFile('/js/submissionchecklist/editor.js');
 $editor = $this->partial('submissionchecklist/editor.phtml', [
     'action' => $url('save'),
     'cancelUrl' => $url('index'),
@@ -28,6 +31,8 @@ $editor = $this->partial('submissionchecklist/editor.phtml', [
     'previewId' => 'submission-checklist-preview',
 ]);
 ?>
+<?= $this->partial('partials/journal_settings_tabs.phtml', ['active' => 'checklist', 'canEditDoiSettings' => $this->canEditDoiSettings]) ?>
+
 <div class="submission-checklist">
     <?php
     // Same layout in both cases: the list as authors see it, then a button opening the editor
