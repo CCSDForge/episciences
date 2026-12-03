@@ -67,7 +67,7 @@ final class UserEditViewTest extends TestCase
         $view->render('user/edit.phtml');
 
         // The account form styles are compiled into the main stylesheet (sass/pages/_users.scss)
-        self::assertContains('/js/user/account-create-form.js', $view->jQuery()->getJavascriptFiles());
+        self::assertContains('/js/user/account-form.js', $view->jQuery()->getJavascriptFiles());
     }
 
     public function testTheErrorSummaryLinksTheFieldsInErrorOfEverySubFormButNotTheHiddenOnes(): void
@@ -76,7 +76,7 @@ final class UserEditViewTest extends TestCase
         Zend_Session::$_unitTestEnabled = true;
         try {
             $view = $this->view();
-            $form = new Zend_Form();
+            $form = new Zend_Form(['id' => 'accountedit']);
             $form->setView($view);
             $subForm = new Ccsd_Form_SubForm();
             $subForm->addElement('text', 'FIRSTNAME', ['label' => 'First name']);
@@ -105,5 +105,21 @@ final class UserEditViewTest extends TestCase
         self::assertSame('#FIRSTNAME', $anchor->getAttribute('href'));
         self::assertStringContainsString('First name', $anchor->textContent);
         self::assertStringContainsString('The form has expired', (string)$items->item(0)?->textContent);
+    }
+
+    public function testTheRequiredMarkerOfTheSubFormFieldsIsExplained(): void
+    {
+        $view = $this->view();
+        $form = new \Ccsd_Form(['id' => 'accountedit']);
+        $form->setView($view);
+        $subForm = new Ccsd_Form_SubForm();
+        $subForm->addElement('text', 'FIRSTNAME', ['label' => 'First name', 'required' => true]);
+        $form->addSubForm($subForm, 'ccsd');
+        $view->form = $form;
+
+        $notices = $this->xpath($view->render('user/edit.phtml'))->query('//p[contains(., "(*)")]');
+
+        self::assertNotFalse($notices);
+        self::assertSame(1, $notices->length, 'FormRequired does not see the fields of the subforms');
     }
 }

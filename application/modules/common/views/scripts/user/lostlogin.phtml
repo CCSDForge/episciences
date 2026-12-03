@@ -1,6 +1,6 @@
 <?php
-$loginUrl = $this->url(['controller' => 'user', 'action' => 'login'], null, true);
-$lostPasswordUrl = $this->url(['controller' => 'user', 'action' => 'lostpassword'], null, true);
+$loginUrl = $this->url(['controller' => 'user', 'action' => 'login'], 'default', true);
+$lostPasswordUrl = $this->url(['controller' => 'user', 'action' => 'lostpassword'], 'default', true);
 ?>
 
 <?php if (Ccsd_User_Models_User::ACCOUNT_LOST_LOGIN_FOUND == $this->resultMessage) : ?>
@@ -9,38 +9,27 @@ $lostPasswordUrl = $this->url(['controller' => 'user', 'action' => 'lostpassword
         <p><?= $this->escape($this->translate("Pensez à vérifier votre dossier de courriers indésirables (spam) si vous ne recevez rien dans les prochaines minutes.")) ?></p>
     </div>
     <p class="account-links">
-        <a class="btn btn-primary" href="<?= $this->escape($loginUrl) ?>"><?= $this->escape($this->translate('Connexion')) ?></a>
+        <a class="btn btn-primary" href="<?= $this->escape($loginUrl) ?>"><?= $this->escape($this->translate('Retour à la connexion')) ?></a>
         <a class="btn btn-default" href="<?= $this->escape($lostPasswordUrl) ?>"><?= $this->escape($this->translate('Mot de passe oublié ?')) ?></a>
     </p>
 <?php endif; ?>
 
 <?php if ($this->form) : ?>
-    <?php
-    if (CAPTCHA_BRAND === 'ALTCHA') {
-        // Queued in <head> with the layout's webpack entries, so the shared runtime chunk is loaded only once
-        $this->getHelper('webpackAssets')->queueScript('altcha');
-    }
-    ?>
-    <section class="account-intro" aria-labelledby="lostlogin-process-heading">
-        <h2 id="lostlogin-process-heading" class="account-intro__title">
-            <i class="fas fa-info-circle" aria-hidden="true"></i>
-            <?= $this->escape($this->translate('Comment retrouver votre login ?')) ?>
-        </h2>
-        <ol class="account-intro__steps">
-            <li><?= $this->escape($this->translate("Saisissez l'adresse courriel associée à votre compte CCSD (Episciences, HAL ou Sciencesconf) et validez le formulaire.")) ?></li>
-            <li><?= $this->escape($this->translate("Si un ou plusieurs comptes correspondent, vous recevrez un courriel listant vos noms d'utilisateur (pensez à vérifier vos courriers indésirables).")) ?></li>
-            <li><?= $this->escape($this->translate("Par mesure de sécurité, le message de confirmation affiché est identique que cette adresse corresponde ou non à un compte.")) ?></li>
-        </ol>
-    </section>
+    <?= $this->partial('user/account_intro.phtml', [
+        'title' => 'Comment retrouver votre login ?',
+        'titleId' => 'lostlogin-process-heading',
+        'steps' => [
+            "Saisissez l'adresse e-mail associée à votre compte CCSD (Episciences, HAL ou Sciencesconf) et validez le formulaire.",
+            "Si un ou plusieurs comptes correspondent, vous recevrez un e-mail listant vos noms d'utilisateur (pensez à vérifier vos courriers indésirables).",
+            'Par mesure de sécurité, le message de confirmation affiché est identique que cette adresse corresponde ou non à un compte.',
+        ],
+    ]) ?>
 
-    <?php
-    $this->form->setAction($this->url());
-    echo $this->form;
-    ?>
+    <?php $this->form->setAction($this->url()); ?>
+    <?= $this->partial('user/account_form.phtml', ['form' => $this->form]) ?>
 
-    <nav class="account-links" aria-label="<?= $this->escape($this->translate('Autres options de connexion')) ?>">
-        <a href="<?= $this->escape($lostPasswordUrl) ?>"><?= $this->escape($this->translate('Mot de passe oublié ?')) ?></a>
-        <span aria-hidden="true">·</span>
-        <a href="<?= $this->escape($loginUrl) ?>"><?= $this->escape($this->translate('Retour à la connexion')) ?></a>
-    </nav>
+    <?= $this->partial('user/account_links.phtml', ['links' => [
+        ['action' => 'lostpassword', 'label' => 'Mot de passe oublié ?'],
+        ['action' => 'login', 'label' => 'Retour à la connexion'],
+    ]]) ?>
 <?php endif; ?>

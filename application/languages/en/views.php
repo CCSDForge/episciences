@@ -1014,7 +1014,7 @@ return array(
 
     // Lost login
     "Courriel" => "E-mail",
-    "Courriel utilisé pour vous inscrire" => "E-mail address used for subscription",
+    "Adresse e-mail utilisée pour vous inscrire" => "E-mail address used for subscription",
     "Recevoir mon login" => "Receive my username",
     "Si des comptes sont associés à cette adresse e-mail, la liste de leurs noms d'utilisateur vient d'y être envoyée" => 'If accounts are linked to this e-mail address, the list of their usernames has just been sent to it',
 
@@ -2999,13 +2999,13 @@ return array(
     "Autres options de connexion" => "Other sign-in options",
     "Retour à la connexion" => "Back to sign in",
     "Comment retrouver votre login ?" => "How to recover your username?",
-    "Saisissez l'adresse courriel associée à votre compte CCSD (Episciences, HAL ou Sciencesconf) et validez le formulaire." => "Enter the e-mail address associated with your CCSD account (Episciences, HAL or Sciencesconf) and submit the form.",
-    "Si un ou plusieurs comptes correspondent, vous recevrez un courriel listant vos noms d'utilisateur (pensez à vérifier vos courriers indésirables)." => "If one or more accounts match, you will receive an e-mail listing your usernames (remember to check your spam folder).",
+    "Saisissez l'adresse e-mail associée à votre compte CCSD (Episciences, HAL ou Sciencesconf) et validez le formulaire." => "Enter the e-mail address associated with your CCSD account (Episciences, HAL or Sciencesconf) and submit the form.",
+    "Si un ou plusieurs comptes correspondent, vous recevrez un e-mail listant vos noms d'utilisateur (pensez à vérifier vos courriers indésirables)." => "If one or more accounts match, you will receive an e-mail listing your usernames (remember to check your spam folder).",
     "Par mesure de sécurité, le message de confirmation affiché est identique que cette adresse corresponde ou non à un compte." => "For security reasons, the confirmation message displayed is the same whether or not this address matches an account.",
     "Pensez à vérifier votre dossier de courriers indésirables (spam) si vous ne recevez rien dans les prochaines minutes." => "Remember to check your spam folder if you do not receive anything within the next few minutes.",
     "Comment réinitialiser votre mot de passe ?" => "How to reset your password?",
     "Saisissez votre nom d'utilisateur (login) CCSD, puis validez le formulaire." => "Enter your CCSD username (login) and submit the form.",
-    "Si ce compte existe et est actif, vous recevrez un courriel contenant un lien à usage unique et à durée limitée pour choisir un nouveau mot de passe (pensez à vérifier vos courriers indésirables)." => "If this account exists and is active, you will receive an e-mail with a single-use, time-limited link to choose a new password (remember to check your spam folder).",
+    "Si ce compte existe et est actif, vous recevrez un e-mail contenant un lien à usage unique et à durée limitée pour choisir un nouveau mot de passe (pensez à vérifier vos courriers indésirables)." => "If this account exists and is active, you will receive an e-mail with a single-use, time-limited link to choose a new password (remember to check your spam folder).",
     "Par mesure de sécurité, le message de confirmation affiché est identique que ce nom d'utilisateur existe ou non." => "For security reasons, the confirmation message displayed is the same whether or not this username exists.",
     "Pensez à vérifier votre dossier de courriers indésirables (spam). Le lien reçu est à usage unique et valable pour une durée limitée." => "Remember to check your spam folder. The link you receive is single-use and valid for a limited time.",
 );

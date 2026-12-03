@@ -1,0 +1,38 @@
+<?php
+/**
+ * Information box above an account form: a single text, or a titled list of steps
+ *
+ * @var string|list<string>|null $this->text text of the box, or its sentences
+ * @var string|null $this->title title of the box (with $this->steps)
+ * @var string|null $this->titleId id of the title
+ * @var list<string>|null $this->steps steps of the process
+ *
+ * Texts are translated and escaped here.
+ */
+$title = (string)$this->title;
+$titleId = (string)$this->titleId;
+$sentences = array_filter((array)$this->text, static fn($sentence): bool => (string)$sentence !== '');
+?>
+<section class="account-intro" role="note"<?php if ($title !== '' && $titleId !== '') : ?> aria-labelledby="<?= $this->escape($titleId) ?>"<?php endif; ?>>
+    <?php if ($title !== '') : ?>
+        <h2<?php if ($titleId !== '') : ?> id="<?= $this->escape($titleId) ?>"<?php endif; ?> class="account-intro__title">
+            <i class="fas fa-info-circle" aria-hidden="true"></i>
+            <?= $this->escape($this->translate($title)) ?>
+        </h2>
+    <?php endif; ?>
+    <?php if ($sentences !== []) : ?>
+        <p class="account-intro__text">
+            <?php if ($title === '') : ?><i class="fas fa-info-circle" aria-hidden="true"></i><?php endif; ?>
+            <?php foreach ($sentences as $sentence) : ?>
+                <?= $this->escape($this->translate((string)$sentence)) ?>
+            <?php endforeach; ?>
+        </p>
+    <?php endif; ?>
+    <?php if (!empty($this->steps)) : ?>
+        <ol class="account-intro__steps">
+            <?php foreach ($this->steps as $step) : ?>
+                <li><?= $this->escape($this->translate($step)) ?></li>
+            <?php endforeach; ?>
+        </ol>
+    <?php endif; ?>
+</section>

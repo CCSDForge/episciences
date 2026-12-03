@@ -11,9 +11,9 @@ use Zend_Form_Element_Hash;
 use Zend_Form_Element_Hidden;
 
 /**
- * Accessibility of the fields of the account forms (creation, edition), subforms included (WCAG 1.3.1, 3.3.1):
- * each visible field refers to its help text and, once in error, to its error messages, and exposes the HTML5
- * required semantics. Ids are derived from the field name, like NewPasswordFields.
+ * Accessibility of the fields of the account forms (creation, edition, password, e-mail address, lost login and
+ * password), subforms included (WCAG 1.3.1, 3.3.1): each visible field refers to its help text and, once in error,
+ * to its error messages, and exposes the HTML5 required semantics. Ids are derived from the field name.
  *
  * Episciences\Form\FieldDescriptions does the same for the settings forms, without the "required" attribute
  * (the browser would then block their submission) and without the multi-value fields of the account forms.
@@ -33,21 +33,29 @@ final class AccountFieldsAccessibility
             if ($element->isRequired()) {
                 $element->setAttrib('required', 'required');
             }
+            self::describeElement($element);
+        }
+    }
 
-            $description = $element->getDecorator('Description');
-            if ($description instanceof Zend_Form_Decorator_Abstract) {
-                $description->setOption('id', self::helpId($element));
-            }
+    /**
+     * Gives the help text and the error messages of a field their ids, and makes the field refer to its help text;
+     * without the "required" attribute, for the forms that only use the ids (see NewPasswordFields)
+     */
+    public static function describeElement(Zend_Form_Element $element): void
+    {
+        $description = $element->getDecorator('Description');
+        if ($description instanceof Zend_Form_Decorator_Abstract) {
+            $description->setOption('id', self::helpId($element));
+        }
 
-            $errors = $element->getDecorator('Errors');
-            if ($errors instanceof Zend_Form_Decorator_Abstract) {
-                $errors->setOption('id', self::errorsId($element));
-            }
-            MultiTextErrors::attach($element, self::errorsId($element));
+        $errors = $element->getDecorator('Errors');
+        if ($errors instanceof Zend_Form_Decorator_Abstract) {
+            $errors->setOption('id', self::errorsId($element));
+        }
+        MultiTextErrors::attach($element, self::errorsId($element));
 
-            if ((string)$element->getDescription() !== '' && !$element->getAttrib('aria-describedby')) {
-                $element->setAttrib('aria-describedby', self::helpId($element));
-            }
+        if ((string)$element->getDescription() !== '' && !$element->getAttrib('aria-describedby')) {
+            $element->setAttrib('aria-describedby', self::helpId($element));
         }
     }
 
@@ -97,6 +105,24 @@ final class AccountFieldsAccessibility
         return $summary;
     }
 
+    /**
+     * Whether the page must explain the required marker itself: Ccsd_Form_Decorator_FormRequired only explains it
+     * when one of the direct fields of the form is required, never for the fields of its subforms (account edition)
+     */
+    public static function needsRequiredNotice(Zend_Form $form): bool
+    {
+        $hasRequired = static fn(array $elements): bool => array_filter(
+            $elements,
+            static fn($element): bool => $element instanceof Zend_Form_Element && $element->isRequired()
+        ) !== [];
+
+        if ($form->getDecorator('FormRequired') && $hasRequired($form->getElements())) {
+            return false;
+        }
+
+        return $hasRequired(self::visibleElements($form));
+    }
+
     public static function helpId(Zend_Form_Element $element): string
     {
         return $element->getName() . '-help';
@@ -107,7 +133,10 @@ final class AccountFieldsAccessibility
         return $element->getName() . '-errors';
     }
 
-    private static function flagElement(Zend_Form_Element $element): void
+    /**
+     * Flags a field in error: aria-invalid, a reference to its error messages (help text kept) and has-error
+     */
+    public static function flagElement(Zend_Form_Element $element): void
     {
         $element->setAttrib('aria-invalid', 'true');
 

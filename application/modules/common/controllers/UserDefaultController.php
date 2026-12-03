@@ -14,6 +14,7 @@ use Episciences\User\EmailChangeService;
 use Episciences\User\EmailChangeStatus;
 use Episciences\User\EmailPolicy;
 use Episciences\User\Form\AccountFieldsAccessibility;
+use Episciences\User\Form\AccountFormAssets;
 use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\ImpersonationPolicy;
 use Episciences\User\PasswordChangeMailer;
@@ -956,7 +957,7 @@ class UserDefaultController extends Zend_Controller_Action
         $displayCaptcha = CAPTCHA_BRAND === 'ALTCHA' && !$isAllowedToAddUserAccounts;
 
         $form = new Episciences_User_Form_Create();
-        $form->setAction('/user/create');
+        $form->setAction($this->userUrl('create'));
         $form->setActions(true)->createSubmitButton('submit', [
             'label' => 'Créer un compte',
             'class' => 'btn btn-primary'
@@ -1001,7 +1002,7 @@ class UserDefaultController extends Zend_Controller_Action
                 }
             }
 
-            $this->_helper->redirector('list', 'user');
+            $this->redirectToUser('list');
             return;
         }
 
@@ -1090,7 +1091,7 @@ class UserDefaultController extends Zend_Controller_Action
             $this->view->resultMessage = Ccsd_User_Models_User::ACCOUNT_CREATE_SUCCESS;
 
             if ($isAllowedToAddUserAccounts) {
-                $this->_helper->redirector('list', 'user');
+                $this->redirectToUser('list');
             } else {
                 $this->render('create');
             }
@@ -1150,7 +1151,7 @@ class UserDefaultController extends Zend_Controller_Action
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage(
                 Zend_Registry::get('Zend_Translate')->translate($error)
             );
-            $this->_helper->redirector('dashboard', 'user');
+            $this->redirectToUser('dashboard');
             return;
         }
 
@@ -1163,7 +1164,7 @@ class UserDefaultController extends Zend_Controller_Action
 
         if ($accountData === null) {
             $this->_helper->FlashMessenger->setNamespace('danger')->addMessage('No user');
-            $this->_helper->redirector('list', 'user');
+            $this->redirectToUser('list');
             return;
         }
 
@@ -1261,9 +1262,9 @@ class UserDefaultController extends Zend_Controller_Action
                 if ($returnUri !== null) {
                     $this->_helper->redirector->gotoUrl($returnUri, ['prependBase' => false]);
                 } elseif ($isRoot && Episciences_Auth::getUid() !== $user->getUid()) {
-                    $this->_helper->redirector('list', 'user');
+                    $this->redirectToUser('list');
                 } else {
-                    $this->_helper->redirector('dashboard', 'user');
+                    $this->redirectToUser('dashboard');
                 }
 
             }
@@ -1436,16 +1437,37 @@ class UserDefaultController extends Zend_Controller_Action
         $this->_helper->layout()->disableLayout();
     }
 
+    /**
+     * URL of an action of this controller, built by the router so that it follows the route of the site
+     * (on the journal manager, the review code prefix)
+     * @param array<string, int|string> $params
+     */
+    private function userUrl(string $action, array $params = []): string
+    {
+        return $this->view->url(['controller' => 'user', 'action' => $action] + $params, 'default', true);
+    }
+
+    /**
+     * Redirects to an action of this controller (see userUrl())
+     * @param array<string, int|string> $params route parameters
+     * @param array<string, int|string> $query query string parameters
+     */
+    private function redirectToUser(string $action, array $params = [], array $query = []): void
+    {
+        $url = $this->userUrl($action, $params);
+        $this->redirect($query === [] ? $url : $url . '?' . http_build_query($query));
+    }
+
     private function addAltchaWidgetToForm(Zend_Form $form): void
     {
-        $form->addElement('hidden', 'a-fake-element', [
+        $form->addElement('hidden', AccountFormAssets::ALTCHA_ELEMENT, [
             'required' => false,
             'ignore' => true,
             'autoInsertNotEmptyValidator' => false,
             'decorators' => [
                 new Episciences_Form_Decorator_CustomHtmlTag([
                     'tag' => 'altcha-widget',
-                    'challenge' => '/user/altcha-challenge',
+                    'challenge' => $this->userUrl('altcha-challenge'),
                     'language' => Zend_Registry::get('lang'),
                 ]),
                 [['altchaCol' => 'HtmlTag'], ['tag' => 'div', 'class' => 'col-md-offset-3 col-md-9']],
@@ -1527,7 +1549,7 @@ class UserDefaultController extends Zend_Controller_Action
     public function lostpasswordAction()
     {
         if (Episciences_Auth::isLogged()) {
-            $this->_helper->redirector('/user/dashboard');
+            $this->redirectToUser('dashboard');
         }
         $form = new Ccsd_User_Form_Accountlostpassword();
 
@@ -1568,7 +1590,7 @@ class UserDefaultController extends Zend_Controller_Action
 
 
         if (!Episciences_Auth::isLogged()) {
-            $this->redirect('user/login?forward-controller=user&forward-action=' . $this->getRequest()->getActionName());
+            $this->redirectToUser('login', [], ['forward-controller' => 'user', 'forward-action' => $this->getRequest()->getActionName()]);
         }
 
         /** @var Zend_Controller_Request_Http $request */
@@ -1584,7 +1606,7 @@ class UserDefaultController extends Zend_Controller_Action
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage(
                 Zend_Registry::get('Zend_Translate')->translate($error)
             );
-            $this->_helper->redirector('dashboard', 'user');
+            $this->redirectToUser('dashboard');
             return;
         }
 
@@ -1614,7 +1636,8 @@ class UserDefaultController extends Zend_Controller_Action
         $form->setDefault('USER_UID', $target->getUid());
         $this->view->confirmationRequired = $confirmationRequired;
         $this->view->currentEmail = (string)$target->getEmail();
-        $this->view->cancelUrl = '/user/edit' . ($confirmationRequired ? '' : '/userid/' . $targetUid);
+        // parameters of the profile edition page, whose URL is built by the view
+        $this->view->cancelParams = $confirmationRequired ? [] : ['userid' => $targetUid];
 
         $this->processChangeEmail($request, $form, $target);
 
@@ -1650,7 +1673,7 @@ class UserDefaultController extends Zend_Controller_Action
     public function lostloginAction(): void
     {
         if (Episciences_Auth::isLogged()) {
-            $this->redirect('/user/dashboard');
+            $this->redirectToUser('dashboard');
             return;
         }
 
@@ -2285,7 +2308,7 @@ class UserDefaultController extends Zend_Controller_Action
         if (Episciences_Auth::isImpersonating()) {
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
                 ->addMessage($this->view->translate('Modification de compte interdite sous switch-user.'));
-            $this->_helper->redirector('dashboard', 'user');
+            $this->redirectToUser('dashboard');
             return;
         }
 
@@ -2323,7 +2346,7 @@ class UserDefaultController extends Zend_Controller_Action
 
             if ($fieldError !== null) {
                 $form->getElement($fieldError[0])?->addError($this->view->translate($fieldError[1]));
-                NewPasswordFields::flagErrors($form);
+                AccountFieldsAccessibility::flagErrors($form);
                 $this->view->form = $form;
                 $this->render('changepassword');
                 return;
@@ -2332,7 +2355,7 @@ class UserDefaultController extends Zend_Controller_Action
             try {
 
                 if ($this->saveNewPassword((int)Episciences_Auth::getUid(), (string)$form->getValue('PASSWORD'))) {
-                    $this->redirect('/user/logout/reason/passwordupdated/lang/' . Episciences_Auth::getLangueid());
+                    $this->redirectToUser('logout', ['reason' => 'passwordupdated', 'lang' => Episciences_Auth::getLangueid()]);
                 } else {
                     $this->view->resultMessage = $this->view->message("Échec de la modification. Votre mot de passe n'a pas été changé.", 'danger');
                     $this->render('changepassword');

@@ -29,6 +29,7 @@
   margin-bottom: 1em;
 }
 
+// Information box above an account form (user/account_intro.phtml)
 .account-intro {
   margin-bottom: 1.5em;
   padding: 14px 18px;
@@ -37,26 +38,22 @@
   border-radius: 4px;
   color: $darker-grey;
 
+  // Info icon of the title or of the text (user/account_intro.phtml)
+  i {
+    margin-right: 6px;
+    color: $blue;
+  }
+
   &__title {
     margin: 0 0 8px;
     font-size: 15px;
     font-weight: 700;
     color: $almost-black;
-
-    i {
-      margin-right: 6px;
-      color: $blue;
-    }
   }
 
   &__text {
     margin: 0;
     line-height: 1.5;
-
-    i {
-      margin-right: 6px;
-      color: $blue;
-    }
   }
 
   &__steps {
@@ -70,6 +67,7 @@
   }
 }
 
+// Links below a recovery form (user/account_links.phtml) or after its confirmation
 .account-links {
   display: flex;
   align-items: center;

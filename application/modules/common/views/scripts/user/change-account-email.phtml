@@ -1,18 +1,12 @@
 <?php if ($this->confirmationRequired === false) : ?>
-    <section class="account-intro" role="note">
-        <p class="account-intro__text">
-            <i class="fas fa-info-circle" aria-hidden="true"></i>
-            <?= $this->escape($this->translate("Modification de l'adresse e-mail d'un autre compte utilisateur")) ?>
-            <?= $this->escape($this->translate("Le changement est immédiat ; l'ancienne et la nouvelle adresse en sont prévenues.")) ?>
-        </p>
-    </section>
+    <?= $this->partial('user/account_intro.phtml', ['text' => [
+        "Modification de l'adresse e-mail d'un autre compte utilisateur",
+        "Le changement est immédiat ; l'ancienne et la nouvelle adresse en sont prévenues.",
+    ]]) ?>
 <?php elseif ($this->confirmationRequired === true && !$this->isNotAllowedToChangeEmail) : ?>
-    <section class="account-intro" role="note">
-        <p class="account-intro__text">
-            <i class="fas fa-info-circle" aria-hidden="true"></i>
-            <?= $this->escape($this->translate("Un lien de confirmation sera envoyé à la nouvelle adresse : l'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé. Votre adresse actuelle sera prévenue de la demande.")) ?>
-        </p>
-    </section>
+    <?= $this->partial('user/account_intro.phtml', [
+        'text' => "Un lien de confirmation sera envoyé à la nouvelle adresse : l'adresse de votre compte ne changera qu'une fois ce lien ouvert et confirmé. Votre adresse actuelle sera prévenue de la demande.",
+    ]) ?>
 <?php endif; ?>
 
 <?php if ($this->isNotAllowedToChangeEmail): ?>
@@ -30,15 +24,13 @@
     </p>
 <?php endif; ?>
 
-<?php
-if ($this->form) {
-    $this->form->setAction($this->url());
-    echo $this->form;
-}
-?>
+<?php if ($this->form) : ?>
+    <?php $this->form->setAction($this->url()); ?>
+    <?= $this->partial('user/account_form.phtml', ['form' => $this->form]) ?>
+<?php endif; ?>
 
-<?php if ($this->cancelUrl) : ?>
+<?php if ($this->cancelParams !== null) : ?>
     <p class="text-center">
-        <a href="<?= $this->escape($this->cancelUrl) ?>"><?= $this->escape($this->translate('Annuler et revenir au profil')) ?></a>
+        <a href="<?= $this->escape($this->url(['controller' => 'user', 'action' => 'edit'] + $this->cancelParams, 'default', true)) ?>"><?= $this->escape($this->translate('Annuler et revenir au profil')) ?></a>
     </p>
 <?php endif; ?>
