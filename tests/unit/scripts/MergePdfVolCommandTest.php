@@ -2,7 +2,15 @@
 
 namespace unit\scripts;
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
 use MergePdfVolCommand;
+use Monolog\Handler\NullHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Input\InputDefinition;
 
@@ -132,5 +140,113 @@ class MergePdfVolCommandTest extends TestCase
     {
         $this->assertStringStartsWith('volumes', MergePdfVolCommand::APICALLVOL);
         $this->assertStringContainsString('rvcode=', MergePdfVolCommand::APICALLVOL);
+    }
+
+    // -------------------------------------------------------------------------
+    // retrieveJournalCodes() - "allJournals" mode
+    // -------------------------------------------------------------------------
+
+    /**
+     * Build a command with a silent logger, and an HTTP client answering with the given responses.
+     *
+     * @param list<Response> $responses
+     * @param array<int, array<string, mixed>> $history Filled with the sent requests
+     * @return array{0: MergePdfVolCommand, 1: Client}
+     */
+    private function makeCommandAndClient(array $responses, array &$history): array
+    {
+        if (!defined('EPISCIENCES_API_URL')) {
+            define('EPISCIENCES_API_URL', 'https://api.episciences.org/api/');
+        }
+
+        $stack = HandlerStack::create(new MockHandler($responses));
+        $stack->push(Middleware::history($history));
+
+        $command = new MergePdfVolCommand();
+        $logger  = new Logger('test');
+        $logger->pushHandler(new NullHandler());
+        (new \ReflectionProperty(MergePdfVolCommand::class, 'logger'))->setValue($command, $logger);
+
+        return [$command, new Client(['handler' => $stack])];
+    }
+
+    public function testRetrieveJournalCodes_PlainJsonList_ReturnsCodes(): void
+    {
+        $history = [];
+        $body    = json_encode([['rvid' => 1, 'code' => 'dmtcs'], ['rvid' => 2, 'code' => 'jdmdh']], JSON_THROW_ON_ERROR);
+        [$command, $client] = $this->makeCommandAndClient([new Response(200, [], $body)], $history);
+
+        $this->assertSame(['dmtcs', 'jdmdh'], $command->retrieveJournalCodes($client));
+        $this->assertCount(1, $history);
+        $this->assertSame('application/json', $history[0]['request']->getHeaderLine('Accept'));
+        $this->assertStringContainsString('pagination=false', $history[0]['request']->getUri()->getQuery());
+    }
+
+    public function testRetrieveJournalCodes_HydraResponse_ReturnsCodes(): void
+    {
+        $history = [];
+        $body    = json_encode([
+            '@type'        => 'hydra:Collection',
+            'hydra:member' => [['rvid' => 1, 'code' => 'dmtcs'], ['rvid' => 2, 'code' => 'jdmdh']],
+        ], JSON_THROW_ON_ERROR);
+        [$command, $client] = $this->makeCommandAndClient([new Response(200, [], $body)], $history);
+
+        $this->assertSame(['dmtcs', 'jdmdh'], $command->retrieveJournalCodes($client));
+    }
+
+    public function testRetrieveJournalCodes_HttpError_ReturnsEmpty(): void
+    {
+        $history = [];
+        [$command, $client] = $this->makeCommandAndClient([new Response(500)], $history);
+
+        $this->assertSame([], $command->retrieveJournalCodes($client));
+    }
+
+    public function testRetrieveJournalCodes_NonArrayJson_ReturnsEmpty(): void
+    {
+        $history = [];
+        [$command, $client] = $this->makeCommandAndClient([new Response(200, [], 'null')], $history);
+
+        $this->assertSame([], $command->retrieveJournalCodes($client));
+    }
+
+    // -------------------------------------------------------------------------
+    // mergePdfFromVolume() - cache check before the per-paper API calls
+    // -------------------------------------------------------------------------
+
+    public function testMergePdfFromVolume_UnchangedVolume_MakesNoApiCall(): void
+    {
+        $rvCode = 'test-pdf-cache-' . uniqid('', true);
+        MergePdfVolCommand::setCacheDocIdsList('42', [101, 102], $rvCode);
+
+        try {
+            // Count the requests: getDocIdsSortedByPosition() swallows HTTP errors, so a failing
+            // handler alone would not reveal a call
+            $calls   = 0;
+            $handler = static function () use (&$calls) {
+                $calls++;
+                return Create::promiseFor(new Response(404));
+            };
+
+            $command = new MergePdfVolCommand();
+            $logger  = new Logger('test');
+            $logger->pushHandler(new NullHandler());
+            (new \ReflectionProperty(MergePdfVolCommand::class, 'logger'))->setValue($command, $logger);
+
+            $method = new \ReflectionMethod(MergePdfVolCommand::class, 'mergePdfFromVolume');
+            $result = $method->invoke(
+                $command,
+                ['vid' => 42, 'papers' => [['paperid' => 101], ['paperid' => 102]]],
+                new Client(['handler' => $handler]),
+                $rvCode,
+                false,
+                true
+            );
+
+            $this->assertSame('skipped', $result);
+            $this->assertSame(0, $calls);
+        } finally {
+            (new \Symfony\Component\Filesystem\Filesystem())->remove(CACHE_PATH_METADATA . $rvCode);
+        }
     }
 }
