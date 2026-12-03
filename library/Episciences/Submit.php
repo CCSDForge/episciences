@@ -21,6 +21,9 @@ use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 
 class Episciences_Submit
 {
+    /** @var (callable(int): bool)|null see setJsonDocumentRefresher() */
+    private static $jsonDocumentRefresher = null;
+
     public const SUBMIT_DOCUMENT_LABEL = 'Proposer un document';
 
     public const CSRF_TOKEN_ELEMENT_NAME = 'csrf_token';
@@ -1945,7 +1948,7 @@ class Episciences_Submit
 
     /**
      * Processing of a saved paper, shared by an initial submission and a new version (PaperController):
-     * repository hooks, submitted enrichment, then authors from the HAL TEI.
+     * repository hooks, submitted enrichment, authors from the HAL TEI, then PAPERS.DOCUMENT rebuilt.
      * The paper is already saved and notified: a failed step is reported as a warning and
      * does not stop the following ones.
      *
@@ -1973,7 +1976,36 @@ class Episciences_Submit
         $failedSteps = [];
         self::runPostSaveSteps($paper, $steps, $failedSteps);
 
+        self::refreshJsonDocument($paper);
+
         return $repositoryProcessed && $failedSteps === [];
+    }
+
+    /**
+     * PAPERS.DOCUMENT is built when the paper is inserted, before the data stored since then
+     * (files, linked data, authors, enrichment, license): rebuilt so that the API serves them.
+     * A failure is only reported: the author cannot act on it, and the next save of the paper rebuilds the document.
+     *
+     * @param Episciences_Paper|DataSet $paper
+     */
+    private static function refreshJsonDocument(Episciences_Paper|DataSet $paper): void
+    {
+        $refresher = self::$jsonDocumentRefresher ?? Episciences_PapersManager::updateJsonDocumentData(...);
+
+        self::runPostSaveStep('refreshJsonDocument', $paper, static function () use ($paper, $refresher): void {
+            if (!$refresher((int)$paper->getDocid())) {
+                throw new RuntimeException('PAPERS.DOCUMENT not rebuilt');
+            }
+        });
+    }
+
+    /**
+     * @param (callable(int): bool)|null $refresher rebuilds PAPERS.DOCUMENT of a docid;
+     *                                              null: Episciences_PapersManager::updateJsonDocumentData()
+     */
+    public static function setJsonDocumentRefresher(?callable $refresher): void
+    {
+        self::$jsonDocumentRefresher = $refresher;
     }
 
     /**
