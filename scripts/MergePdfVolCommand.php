@@ -197,7 +197,6 @@ class MergePdfVolCommand extends Command
     ): string {
         $listOfPdfFilesToMerge = '';
         $paperIdCollection     = self::getPaperIdCollection($res['papers']);
-        $docIdCollection       = $this->getDocIdsSortedByPosition($client, $paperIdCollection);
         $volumeId              = $res['vid'];
 
         $cachedDocIds = json_decode(self::getCacheDocIdsList((string) $volumeId, $rvCode), true, 512, JSON_THROW_ON_ERROR);
@@ -223,6 +222,8 @@ class MergePdfVolCommand extends Command
             $this->logger->info('Processing volume: document IDs have changed', ['VolId' => $volumeId]);
         }
 
+        // One API call per paper: only made once the cache says the volume must be merged again
+        $docIdCollection = $this->getDocIdsSortedByPosition($client, $paperIdCollection);
         foreach ($docIdCollection as $docId) {
             $listOfPdfFilesToMerge = $this->fetchPdfFiles($docId, $rvCode, $client, $listOfPdfFilesToMerge, $dryRun);
         }

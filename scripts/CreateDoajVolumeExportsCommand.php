@@ -156,7 +156,6 @@ class CreateDoajVolumeExportsCommand extends Command
         bool $dryRun
     ): void {
         $paperIdCollection = self::getPaperIdCollection($res['papers']);
-        $docIdCollection   = $this->getDocIdsSortedByPosition($paperIdCollection);
         $volumeId          = $res['vid'];
 
         // Bug A fix: was (string)(json_decode() !== $collection), a bool-to-string coercion
@@ -168,6 +167,8 @@ class CreateDoajVolumeExportsCommand extends Command
             return;
         }
 
+        // One API call per paper: only made once the cache says the volume must be exported again
+        $docIdCollection   = $this->getDocIdsSortedByPosition($paperIdCollection);
         $listOfDoajExports = [];
         foreach ($docIdCollection as $docId) {
             $listOfDoajExports[] = $this->fetchDoajExport($docId);

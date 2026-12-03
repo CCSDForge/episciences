@@ -229,4 +229,26 @@ class CreateDoajVolumeExportsCommandTest extends TestCase
 
         $this->assertSame([], $command->retrieveJournalCodes());
     }
+
+    // -------------------------------------------------------------------------
+    // mergeDoajExportFromVolume() - cache check before the per-paper API calls
+    // -------------------------------------------------------------------------
+
+    public function testMergeDoajExportFromVolume_UnchangedVolume_MakesNoApiCall(): void
+    {
+        $rvCode = 'test-doaj-cache-' . uniqid('', true);
+        CreateDoajVolumeExportsCommand::setCacheDocIdsList('42', [101, 102], $rvCode);
+
+        try {
+            $history = [];
+            // No queued response: any HTTP request would throw
+            $command = $this->makeCommandWithClient([], $history);
+            $method  = new \ReflectionMethod(CreateDoajVolumeExportsCommand::class, 'mergeDoajExportFromVolume');
+            $method->invoke($command, ['vid' => 42, 'papers' => [['paperid' => 101], ['paperid' => 102]]], $rvCode, false, true);
+
+            $this->assertSame([], $history);
+        } finally {
+            (new \Symfony\Component\Cache\Adapter\FilesystemAdapter('doaj-volume-export', 0, CACHE_PATH_METADATA . $rvCode))->clear();
+        }
+    }
 }

@@ -2,7 +2,12 @@
 
 namespace unit\scripts;
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
 use MergePdfVolCommand;
+use Monolog\Handler\NullHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Input\InputDefinition;
 
@@ -132,5 +137,45 @@ class MergePdfVolCommandTest extends TestCase
     {
         $this->assertStringStartsWith('volumes', MergePdfVolCommand::APICALLVOL);
         $this->assertStringContainsString('rvcode=', MergePdfVolCommand::APICALLVOL);
+    }
+
+    // -------------------------------------------------------------------------
+    // mergePdfFromVolume() - cache check before the per-paper API calls
+    // -------------------------------------------------------------------------
+
+    public function testMergePdfFromVolume_UnchangedVolume_MakesNoApiCall(): void
+    {
+        $rvCode = 'test-pdf-cache-' . uniqid('', true);
+        MergePdfVolCommand::setCacheDocIdsList('42', [101, 102], $rvCode);
+
+        try {
+            // Count the requests: getDocIdsSortedByPosition() swallows HTTP errors, so a failing
+            // handler alone would not reveal a call
+            $calls   = 0;
+            $handler = static function () use (&$calls) {
+                $calls++;
+                return Create::promiseFor(new Response(404));
+            };
+
+            $command = new MergePdfVolCommand();
+            $logger  = new Logger('test');
+            $logger->pushHandler(new NullHandler());
+            (new \ReflectionProperty(MergePdfVolCommand::class, 'logger'))->setValue($command, $logger);
+
+            $method = new \ReflectionMethod(MergePdfVolCommand::class, 'mergePdfFromVolume');
+            $result = $method->invoke(
+                $command,
+                ['vid' => 42, 'papers' => [['paperid' => 101], ['paperid' => 102]]],
+                new Client(['handler' => $handler]),
+                $rvCode,
+                false,
+                true
+            );
+
+            $this->assertSame('skipped', $result);
+            $this->assertSame(0, $calls);
+        } finally {
+            (new \Symfony\Component\Cache\Adapter\FilesystemAdapter('volume-pdf', 0, CACHE_PATH_METADATA . $rvCode))->clear();
+        }
     }
 }
