@@ -1,9 +1,5 @@
 <?php
-use Episciences\User\Form\AccountFieldsAccessibility;
-
 $this->jQuery()->addJavascriptFile('/js/user/affiliations.js');
-$this->jQuery()->addJavascriptFile('/js/user/password-visibility.js');
-$this->jQuery()->addJavascriptFile('/js/user/account-create-form.js');
 $this->layout()->pageTitle = $this->translate("Créer un compte");
 $this->layout()->pageDescription = $this->translate("Création d'un compte sur le Service Central d'Authentification du CCSD");
 ?>
@@ -11,32 +7,24 @@ $this->layout()->pageDescription = $this->translate("Création d'un compte sur l
     <div class="alert alert-info alert-fixed" role="status">
         <p><?php echo $this->translate("Le compte %s a bien été créé.", $this->escape($this->fullUserName)); ?></p>
         <p><?php echo $this->translate('Vous devez valider votre compte avant de pouvoir vous authentifier.'); ?></p>
-        <p><?php echo $this->translate("Nous venons de vous envoyer un e-mail à l'adresse : "); ?><a
+        <p><?php echo $this->translate("Nous venons de vous envoyer un courriel à l'adresse : "); ?><a
                     href="mailto:<?php echo $this->escape($this->userEmail); ?>"
             ><?php echo $this->escape($this->userEmail); ?></a>
         </p>
         <p>
-            <strong><?php echo $this->translate('Cet e-mail contient un lien de validation sur lequel vous devez cliquer pour valider votre compte.'); ?></strong>
+            <strong><?php echo $this->translate('Ce courriel contient un lien de validation sur lequel vous devez cliquer pour valider votre compte.'); ?></strong>
         </p>
     </div>
 
     <p>
-        <a href="<?php echo $this->escape($this->url([], null, true)); ?>" class="btn btn-default">
-            <span class="glyphicon glyphicon-home" aria-hidden="true" style="margin-right: 5px"></span>
+        <a href="<?php echo $this->escape($this->url([], 'default', true)); ?>" class="btn btn-default">
+            <span class="glyphicon glyphicon-home" aria-hidden="true"></span>
             <?php echo $this->translate("Retourner à l'accueil"); ?>
         </a>
     </p>
 <?php endif; ?>
 
-<?php
-if ($this->form) {
-    if (CAPTCHA_BRAND === 'ALTCHA') {
-        // Queued in <head> with the layout's webpack entries, so the shared runtime chunk is loaded only once
-        $this->getHelper('webpackAssets')->queueScript('altcha');
-    }
-    $this->getHelper('webpackAssets')->queueScript('password-strength');
-
-    ?>
+<?php if ($this->form) : ?>
     <?php if (!Episciences_Auth::isLogged()) : ?>
         <p class="text-muted">
             <?php echo $this->translate('Vous avez déjà un compte ?'); ?>
@@ -46,15 +34,5 @@ if ($this->form) {
         </p>
     <?php endif; ?>
 
-    <p class="help-block account-form-notice">
-        <?php echo $this->translate('Les champs marqués d\'un astérisque (*) sont obligatoires.'); ?>
-    </p>
-
-    <?= $this->partial('user/error_summary.phtml', [
-        'summaryId' => 'accountcreate-error-summary',
-        'errors' => AccountFieldsAccessibility::errorSummary($this->form),
-    ]) ?>
-
-    <?php
-    echo $this->form;
-}
+    <?= $this->partial('user/account_form.phtml', ['form' => $this->form]) ?>
+<?php endif; ?>

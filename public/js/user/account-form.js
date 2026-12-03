@@ -1,8 +1,9 @@
 /**
- * Progressive UX and accessibility enhancements for the account creation form (#accountcreate):
+ * Progressive UX and accessibility enhancements for the account forms (form[data-account-form], see
+ * application/modules/common/views/scripts/user/account_form.phtml):
  * - Moves focus to the server-side error summary when present.
  * - Syncs aria-invalid after user interaction (blur / invalid / input).
- * - Adds an accessible live character counter to the biography textarea.
+ * - Adds an accessible live character counter to the biography textarea, when there is one.
  * - Prevents accidental double submission while keeping the submit button focusable.
  */
 (function () {
@@ -28,9 +29,7 @@
      * @param {Document|Element} root
      */
     function focusErrorSummary(root) {
-        const summary = root.querySelector(
-            '#accountcreate-error-summary, #accountedit-error-summary'
-        );
+        const summary = root.querySelector('[data-error-summary]');
         if (summary && typeof summary.focus === 'function') {
             summary.focus();
         }
@@ -231,11 +230,11 @@
         const scope = root || document;
         focusErrorSummary(scope);
 
-        const form = scope.querySelector('#accountcreate, #accountedit');
-        if (!form || form.dataset.accountCreateEnhanced === '1') {
+        const form = scope.querySelector('form[data-account-form]');
+        if (!form || form.dataset.accountFormEnhanced === '1') {
             return;
         }
-        form.dataset.accountCreateEnhanced = '1';
+        form.dataset.accountFormEnhanced = '1';
 
         initAriaValidation(form);
         initBiographyCounter(form);

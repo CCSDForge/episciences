@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\User\EmailPolicy;
+use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Validate\EmailAvailability;
 
 /**
@@ -10,10 +11,6 @@ use Episciences\User\Validate\EmailAvailability;
  */
 class Ccsd_User_Form_AccountEditEmail extends Ccsd_Form
 {
-    /** Identifiers of the help and of the error messages of the address (see account_edit_email.ini) */
-    private const EMAIL_HELP_ID = 'EMAIL-help';
-    private const EMAIL_ERRORS_ID = 'EMAIL-errors';
-
     /** UID excluded from the email-availability check: the account being edited. */
     private int $_excludeUid = 0;
 
@@ -50,9 +47,10 @@ class Ccsd_User_Form_AccountEditEmail extends Ccsd_Form
                 'inputmode' => 'email',
                 'spellcheck' => 'false',
                 'autocapitalize' => 'off',
-                'aria-describedby' => self::EMAIL_HELP_ID,
             ]);
         }
+
+        AccountFieldsAccessibility::configure($this);
     }
 
     /**
@@ -66,7 +64,7 @@ class Ccsd_User_Form_AccountEditEmail extends Ccsd_Form
                 || !EmailPolicy::isSameAddress(EmailPolicy::normalize((string)$value), $currentEmail)
         );
         $validator->setMessage(
-            Zend_Registry::get('Zend_Translate')->translate("La nouvelle adresse e-mail doit être différente de l'adresse actuelle."),
+            Zend_Registry::get('Zend_Translate')->translate("La nouvelle adresse de courriel doit être différente de l'adresse actuelle."),
             Zend_Validate_Callback::INVALID_VALUE
         );
 
@@ -80,12 +78,7 @@ class Ccsd_User_Form_AccountEditEmail extends Ccsd_Form
     public function isValid($data): bool
     {
         $valid = parent::isValid($data);
-        $email = $this->getElement('EMAIL');
-
-        if ($email && $email->hasErrors()) {
-            $email->setAttrib('aria-invalid', 'true');
-            $email->setAttrib('aria-describedby', self::EMAIL_HELP_ID . ' ' . self::EMAIL_ERRORS_ID);
-        }
+        AccountFieldsAccessibility::flagErrors($this);
 
         return $valid;
     }

@@ -7,13 +7,12 @@ namespace Episciences\User\Form;
 use Episciences\User\PasswordPolicy;
 use Episciences\User\Validate\NewPassword;
 use Zend_Form;
-use Zend_Form_Decorator_Abstract;
 use Zend_Form_Element;
 
 /**
  * Fields of a new password (PASSWORD, without a confirmation field) and, when there is one, of the current password
  * (PREVIOUS_PASSWORD): the password policy, the autofill hints of browsers and password managers, and the help and
- * error messages tied to each field (WCAG 1.3.1, 3.3.1).
+ * error messages tied to each field (WCAG 1.3.1, 3.3.1, see AccountFieldsAccessibility).
  */
 final class NewPasswordFields
 {
@@ -78,26 +77,16 @@ final class NewPasswordFields
 
     /**
      * Flags the password fields in error, which then also refer to their error messages; to call after validation
+     * on the forms that are not entirely described by AccountFieldsAccessibility (reviewer invitation)
      */
     public static function flagErrors(Zend_Form $form): void
     {
         foreach ([self::PASSWORD, self::PREVIOUS_PASSWORD] as $name) {
             $element = $form->getElement($name);
             if ($element instanceof Zend_Form_Element && $element->hasErrors()) {
-                $element->setAttrib('aria-invalid', 'true');
-                $element->setAttrib('aria-describedby', self::helpId($element) . ' ' . self::errorsId($element));
+                AccountFieldsAccessibility::flagElement($element);
             }
         }
-    }
-
-    public static function helpId(Zend_Form_Element $element): string
-    {
-        return $element->getName() . '-help';
-    }
-
-    public static function errorsId(Zend_Form_Element $element): string
-    {
-        return $element->getName() . '-errors';
     }
 
     private static function describe(Zend_Form_Element $element, string $autocomplete): void
@@ -106,20 +95,10 @@ final class NewPasswordFields
             'autocomplete' => $autocomplete,
             'spellcheck' => 'false',
             'autocapitalize' => 'off',
-            'aria-describedby' => self::helpId($element),
             self::TOGGLE_ATTRIBUTE => '1',
         ]);
         $element->setAttrib('maxlength', (string)PasswordPolicy::MAX_LENGTH);
-
-        $description = $element->getDecorator('Description');
-        if ($description instanceof Zend_Form_Decorator_Abstract) {
-            $description->setOption('id', self::helpId($element));
-        }
-
-        $errors = $element->getDecorator('Errors');
-        if ($errors instanceof Zend_Form_Decorator_Abstract) {
-            $errors->setOption('id', self::errorsId($element));
-        }
+        AccountFieldsAccessibility::describeElement($element);
     }
 
     /**

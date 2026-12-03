@@ -45,7 +45,7 @@ class Episciences_User_Form_Create extends Ccsd_User_Form_Accountcreate
                 'legend' => 'Profil public (facultatif)',
                 'decorators' => [
                     'FormElements',
-                    ['Fieldset', ['class' => 'account-fieldset account-fieldset-optional']],
+                    ['Fieldset', ['class' => 'account-fieldset']],
                 ],
             ]
         );

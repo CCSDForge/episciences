@@ -1,7 +1,7 @@
 /**
- * Tests for public/js/user/account-create-form.js
+ * Tests for public/js/user/account-form.js
  */
-const { init } = require('../../../public/js/user/account-create-form.js');
+const { init } = require('../../../public/js/user/account-form.js');
 
 describe('Account creation form progressive UX and a11y', () => {
     beforeEach(() => {
@@ -10,8 +10,8 @@ describe('Account creation form progressive UX and a11y', () => {
 
     it('focuses the error summary when present', () => {
         document.body.innerHTML = `
-            <div id="accountcreate-error-summary" role="alert" tabindex="-1">Errors</div>
-            <form id="accountcreate"></form>
+            <div id="accountcreate-error-summary" role="alert" tabindex="-1" data-error-summary>Errors</div>
+            <form id="accountcreate" data-account-form="1"></form>
         `;
         const summary = document.getElementById('accountcreate-error-summary');
         const focusSpy = jest.spyOn(summary, 'focus');
@@ -23,7 +23,7 @@ describe('Account creation form progressive UX and a11y', () => {
 
     it('does not flag an untouched field on blur, but updates aria-invalid after input + blur', () => {
         document.body.innerHTML = `
-            <form id="accountcreate">
+            <form id="accountcreate" data-account-form="1">
                 <div class="form-group">
                     <input id="EMAIL" type="email" required value="" />
                 </div>
@@ -55,7 +55,7 @@ describe('Account creation form progressive UX and a11y', () => {
 
     it('renders and updates an accessible biography character counter', () => {
         document.body.innerHTML = `
-            <form id="accountcreate">
+            <form id="accountcreate" data-account-form="1">
                 <textarea id="biography" maxlength="700" aria-describedby="BIOGRAPHY-help"></textarea>
             </form>
         `;
@@ -78,13 +78,15 @@ describe('Account creation form progressive UX and a11y', () => {
         jest.useFakeTimers();
         try {
             document.body.innerHTML = `
-                <form id="accountcreate">
+                <form id="accountcreate" data-account-form="1">
                     <textarea id="biography" maxlength="700"></textarea>
                 </form>
             `;
             init(document);
             const bio = document.getElementById('biography');
-            const live = bio.parentElement.querySelector('[aria-live="polite"]');
+            const live = bio.parentElement.querySelector(
+                '[aria-live="polite"]'
+            );
 
             bio.value = 'a'.repeat(660);
             bio.dispatchEvent(new Event('input', { bubbles: true }));
@@ -108,7 +110,7 @@ describe('Account creation form progressive UX and a11y', () => {
 
     it('prevents double submission while keeping submit button focusable', () => {
         document.body.innerHTML = `
-            <form id="accountcreate">
+            <form id="accountcreate" data-account-form="1">
                 <input id="USERNAME" type="text" required value="jdoe" />
                 <button type="submit">Créer un compte</button>
             </form>
@@ -140,7 +142,7 @@ describe('Account creation form progressive UX and a11y', () => {
         jest.useFakeTimers();
         try {
             document.body.innerHTML = `
-                <form id="accountcreate">
+                <form id="accountcreate" data-account-form="1">
                     <input id="USERNAME" type="text" required value="jdoe" />
                     <button type="submit">Créer un compte</button>
                 </form>
@@ -178,8 +180,8 @@ describe('Account creation form progressive UX and a11y', () => {
 
     it('enhances the account edit form (#accountedit) with error focus and bio counter', () => {
         document.body.innerHTML = `
-            <div id="accountedit-error-summary" role="alert" tabindex="-1">Errors</div>
-            <form id="accountedit">
+            <div id="accountedit-error-summary" role="alert" tabindex="-1" data-error-summary>Errors</div>
+            <form id="accountedit" data-account-form="1">
                 <textarea id="biography" maxlength="700"></textarea>
             </form>
         `;
@@ -197,7 +199,7 @@ describe('Account creation form progressive UX and a11y', () => {
     it('flags untouched fields on invalid event and skips submit guard when invalid', () => {
         window.translate = text => text;
         document.body.innerHTML = `
-            <form id="accountcreate">
+            <form id="accountcreate" data-account-form="1">
                 <div class="form-group">
                     <input id="USERNAME" type="text" required value="" />
                     <input type="hidden" name="csrf_token" value="abc" />
@@ -227,5 +229,39 @@ describe('Account creation form progressive UX and a11y', () => {
         expect(form.hasAttribute('aria-busy')).toBe(false);
 
         delete window.translate;
+    });
+
+    it('enhances any marked account form, such as the password change form', () => {
+        document.body.innerHTML = `
+            <div id="changepassword-error-summary" role="alert" tabindex="-1" data-error-summary>Errors</div>
+            <form id="changepassword" data-account-form="1">
+                <input id="PASSWORD" type="password" required>
+                <button type="submit">Save</button>
+            </form>
+        `;
+        const summary = document.getElementById('changepassword-error-summary');
+        const focusSpy = jest.spyOn(summary, 'focus');
+        const form = document.getElementById('changepassword');
+        form.querySelector('#PASSWORD').value = 'a long enough password';
+
+        init(document);
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+
+        expect(focusSpy).toHaveBeenCalledTimes(1);
+        expect(form.getAttribute('aria-busy')).toBe('true');
+        expect(document.getElementById('biography-counter')).toBeNull();
+    });
+
+    it('leaves the forms that are not marked as account forms untouched', () => {
+        document.body.innerHTML = `
+            <form id="other"><button type="submit">Go</button></form>
+        `;
+        const form = document.getElementById('other');
+
+        init(document);
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+
+        expect(form.hasAttribute('aria-busy')).toBe(false);
+        expect(form.dataset.accountFormEnhanced).toBeUndefined();
     });
 });
