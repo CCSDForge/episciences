@@ -302,6 +302,18 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         self::assertSame([], $this->db->updates(), 'nothing is updated');
     }
 
+    public function testRatingPageCommentFormContainsSessionRequestToken(): void
+    {
+        $this->givenCommentableRatingPage();
+
+        $result = $this->dispatch(PaperController::class, 'rating', $this->getRequest([], ['id' => self::DOCID]));
+
+        $commentForm = $result->view?->comment_form;
+        self::assertInstanceOf(\Zend_Form::class, $commentForm);
+        self::assertSame($this->requestToken(), $commentForm->getElement('csrf_token')?->getValue());
+        self::assertStringContainsString('name="csrf_token"', $commentForm->render($this->journalView()));
+    }
+
     public function testRatingCommentPostWithInvalidFormHashIsNotSaved(): void
     {
         $this->givenCommentableRatingPage();

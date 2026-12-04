@@ -3173,6 +3173,7 @@ class PaperController extends PaperDefaultController
             $this->view->comments = $comments;
 
             $comment_form = Episciences_CommentsManager::getForm();
+            Episciences_Csrf_Helper::addSessionTokenElement($comment_form);
             $this->view->comment_form = $comment_form;
 
             // save comment
