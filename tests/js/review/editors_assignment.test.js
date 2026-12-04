@@ -164,6 +164,29 @@ describe('review/editors_assignment.js', () => {
         expect(alertMock).toHaveBeenCalledWith('Page expired');
     });
 
+    test('an expired page is explained by a bootbox alert, without the browser alert', () => {
+        const alertMock = jest
+            .spyOn(window, 'alert')
+            .mockImplementation(() => {});
+        global.bootbox.alert = jest.fn();
+        selectElement.value = 'advanced';
+        selectElement.dispatchEvent(new Event('change'));
+
+        ajaxDeferred._fail(
+            { status: 403, responseJSON: { message: 'Page expired' } },
+            'error'
+        );
+
+        expect(global.bootbox.alert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                message: expect.stringContaining(
+                    "le mode d'assignation n'a pas été modifié"
+                ),
+            })
+        );
+        expect(alertMock).not.toHaveBeenCalled();
+    });
+
     test('alerts a generic message when the server gives none', () => {
         const alertMock = jest
             .spyOn(window, 'alert')

@@ -47,6 +47,18 @@ $(document).ready(function () {
                         $details.append(html);
                     });
                     request.fail(function (jqXHR, textStatus) {
+                        if (jqXHR.status === 403) {
+                            // Nothing was saved: reload to show the saved mode again
+                            bootbox.alert({
+                                message: translate(
+                                    "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mode d'assignation n'a pas été modifié. La page va être rechargée."
+                                ),
+                                callback: function () {
+                                    window.location.reload();
+                                },
+                            });
+                            return;
+                        }
                         $mode.val(oldVal);
                         console.log(
                             'SYSTEM_AUTO_EDITORS_ASSIGNMENT: ' + textStatus

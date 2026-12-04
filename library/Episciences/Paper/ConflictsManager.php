@@ -190,6 +190,8 @@ class Episciences_Paper_ConflictsManager
             'type' => 'submit'
         ]));
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
 
 

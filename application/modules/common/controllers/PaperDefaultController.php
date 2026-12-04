@@ -1063,6 +1063,14 @@ class PaperDefaultController extends DefaultController
     }
 
     /**
+     * Show an error message on the next page displayed; the message is translated when it is displayed
+     */
+    protected function addErrorFlashMessage(string $message): void
+    {
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+    }
+
+    /**
      * @param Episciences_Paper $paper
      * @return array
      * @throws Zend_Db_Statement_Exception

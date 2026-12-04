@@ -11,6 +11,8 @@ include_once APPLICATION_PATH . '/modules/journal/controllers/PaperController.ph
  */
 class CommentsController extends PaperController
 {
+    /** Untranslated message of a cover letter form rejected for its request token */
+    private const COVER_LETTER_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre lettre d'accompagnement n'a pas été enregistrée. Le texte saisi a été conservé, merci de sélectionner à nouveau votre fichier, le cas échéant, puis de valider le formulaire.";
     /**
      * Remove a file comment
      * Security: Requires POST method with CSRF token
@@ -314,9 +316,10 @@ class CommentsController extends PaperController
      */
     public function editcommentAction(): void
     {
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $pcid = (int)$request?->getParam('pcid');
+        $pcid = (int)$request->getParam('pcid');
         $paper = null;
         $url = '/';
 
@@ -348,42 +351,42 @@ class CommentsController extends PaperController
             return;
         }
 
-        /** @var Zend_Controller_Request_Http $request */
         // Defined before the try so it is still set if the form build throws below.
         $form = null;
         try {
             $form = Episciences_CommentsManager::getEditAuthorCommentForm($oldComment);
-            if (
-                $request?->isPost() &&
-                $form->isValid($request?->getPost())
-            ) {
+            if ($request->isPost()) {
+                if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                    $this->rejectCoverLetterRequestToken($form, $request->getPost());
+                } elseif ($form->isValid($request->getPost())) {
 
-                $formValues = $form->getValues();
-                $newComment = new Episciences_Comment($oldComment);
-                $newComment->setMessage($formValues['author_comment'] ?? null);
+                    $formValues = $form->getValues();
+                    $newComment = new Episciences_Comment($oldComment);
+                    $newComment->setMessage($formValues['author_comment'] ?? null);
 
-                if (isset($formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME])) { // Chargement d'un nouveau fichier
-                    $newComment->setFile($formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME]);
-                }
+                    if (isset($formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME])) { // Chargement d'un nouveau fichier
+                        $newComment->setFile($formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME]);
+                    }
 
-                if ($newComment->getFile() === $oldComment['FILE'] && $newComment->getMessage() === $oldComment['MESSAGE']) {
+                    if ($newComment->getFile() === $oldComment['FILE'] && $newComment->getMessage() === $oldComment['MESSAGE']) {
+                        $this->_helper->redirector->gotoUrl($url);
+                        return;
+                    }
+
+                    $newComment = Episciences_CommentsManager::saveCoverLetter($paper, $newComment);
+
+                    if (!$newComment) {
+                        $message = $this->view->translate("Une erreur est survenue lors de l'enregistrement de votre commentaire.");
+                        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+                    } else {
+                        $this->newCommentNotifyManager($paper, $newComment);
+                        $message = $this->view->translate("Vos changements ont été enregistrés.");
+                        $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
+                    }
+
                     $this->_helper->redirector->gotoUrl($url);
                     return;
                 }
-
-                $newComment = Episciences_CommentsManager::saveCoverLetter($paper, $newComment);
-
-                if (!$newComment) {
-                    $message = $this->view->translate("Une erreur est survenue lors de l'enregistrement de votre commentaire.");
-                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-                } else {
-                    $this->newCommentNotifyManager($paper, $newComment);
-                    $message = $this->view->translate("Vos changements ont été enregistrés.");
-                    $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
-                }
-
-                $this->_helper->redirector->gotoUrl($url);
-                return;
             }
         } catch (Zend_Form_Exception|Zend_Exception  $e) {
             AppRegistry::getMonoLogger()?->critical($e->getMessage());
@@ -403,9 +406,10 @@ class CommentsController extends PaperController
      */
     public function addcommentAction(): void
     {
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $docId = (int)$request?->getParam('docid');
+        $docId = (int)$request->getParam('docid');
 
         $paper = Episciences_PapersManager::get($docId, false, RVID);
 
@@ -436,32 +440,33 @@ class CommentsController extends PaperController
 
                 $form = Episciences_CommentsManager::getEditAuthorCommentForm();
 
-                if (
-                    $request?->isPost() &&
-                    $form->isValid($request?->getPost()
-                    )
-                ) {
+                if ($request->isPost()) {
+                    if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                        $this->rejectCoverLetterRequestToken($form, $request->getPost());
+                    } elseif ($form->isValid($request->getPost())) {
 
-                    $formValues = $form->getValues();
+                        $formValues = $form->getValues();
 
-                    $coverLetter = [
-                        "message" => $formValues[Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME] ?? '',
-                        "attachedFile" => $formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME] ?? null
-                    ];
+                        $coverLetter = [
+                            "message" => $formValues[Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME] ?? '',
+                            "attachedFile" => $formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME] ?? null
+                        ];
 
-                    $savedComment = Episciences_CommentsManager::saveCoverLetter($paper, $coverLetter);
+                        $savedComment = Episciences_CommentsManager::saveCoverLetter($paper, $coverLetter);
 
-                    if ($savedComment) {
-                        $this->newCommentNotifyManager($paper, $savedComment);
-                        $message = $this->view->translate("Vos changements ont été enregistrés.");
-                        $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
+                        if ($savedComment) {
+                            $this->newCommentNotifyManager($paper, $savedComment);
+                            $message = $this->view->translate("Vos changements ont été enregistrés.");
+                            $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
 
-                    } else {
-                        $message = $this->view->translate("Une erreur est survenue lors de l'enregistrement de votre commentaire.");
-                        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+                        } else {
+                            $message = $this->view->translate("Une erreur est survenue lors de l'enregistrement de votre commentaire.");
+                            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+                        }
+
+                        $this->_helper->redirector->gotoUrl($url);
+                        return;
                     }
-
-                    $this->_helper->redirector->gotoUrl($url);
                 }
 
                 $this->view->form = $form;
@@ -526,4 +531,17 @@ class CommentsController extends PaperController
         return true;
     }
 
+    /**
+     * Cover letter form rejected for its request token (logged by the helper): the form is shown again
+     * with the typed text and a valid token; a selected file cannot be kept.
+     * @param array<string, mixed> $post
+     */
+    private function rejectCoverLetterRequestToken(Zend_Form $form, array $post): void
+    {
+        $comment = $post[Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME] ?? null;
+        if (is_string($comment)) {
+            $form->setDefaults([Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME => $comment]);
+        }
+        $this->addErrorFlashMessage(self::COVER_LETTER_EXPIRED_TOKEN_MESSAGE);
+    }
 }
