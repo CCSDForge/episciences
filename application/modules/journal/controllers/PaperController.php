@@ -24,6 +24,17 @@ class PaperController extends PaperDefaultController
     use Episciences_Paper_AuthorEditorCommunicationControllerTrait;
 
     /**
+     * Untranslated messages of a form rejected by Episciences_Csrf_Helper::validateRequestToken():
+     * each one says what was not saved and what to do next.
+     */
+    public const EXPIRED_TOKEN_ANSWER_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre réponse n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de saisir à nouveau votre réponse.";
+    public const EXPIRED_TOKEN_NEW_VERSION_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre nouvelle version n'a pas été enregistrée. Merci de recharger cette page puis de soumettre à nouveau votre nouvelle version.";
+    public const EXPIRED_TOKEN_PASSWORD_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mot de passe n'a pas été enregistré. Merci de le saisir à nouveau.";
+    public const EXPIRED_TOKEN_COMMENT_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre commentaire n'a pas été envoyé. Merci de saisir à nouveau votre commentaire.";
+    public const EXPIRED_TOKEN_RATING_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre relecture n'a pas été enregistrée. Vos réponses sont toujours affichées : merci de valider à nouveau le formulaire.";
+    public const EXPIRED_TOKEN_METADATA_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, les métadonnées n'ont pas été mises à jour. Merci de recharger cette page puis de recommencer.";
+
+    /**
      *  display paper pdf
      * @throws GuzzleException
      * @throws Zend_Db_Adapter_Exception
@@ -415,7 +426,7 @@ class PaperController extends PaperDefaultController
             foreach ($copyEditingReplyForms as $id => $ceForm) {
                 if ($request->isPost() && !empty($request->getPost('ce_reply_' . $id))) {
                     if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-                        $this->rejectInvalidRequestToken(self::PAPER_URL_STR . $paper->getDocid());
+                        $this->rejectInvalidRequestToken(self::PAPER_URL_STR . $paper->getDocid(), self::EXPIRED_TOKEN_ANSWER_MESSAGE);
                         return;
                     }
                     if ($ceForm->isValid($request->getPost())) {
@@ -515,7 +526,7 @@ class PaperController extends PaperDefaultController
 
             if (!empty($params['savePaperPassword'])) {
                 if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-                    $this->rejectInvalidRequestToken('/' . self::CONTROLLER_NAME . '/view?id=' . $paper->getDocid());
+                    $this->rejectInvalidRequestToken('/' . self::CONTROLLER_NAME . '/view?id=' . $paper->getDocid(), self::EXPIRED_TOKEN_PASSWORD_MESSAGE);
                     return;
                 }
 
@@ -1284,8 +1295,13 @@ class PaperController extends PaperDefaultController
             return;
         }
 
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->rejectInvalidRequestToken($url);
+        if (!$request->isPost()) {
+            $this->getResponse()->setHttpResponseCode(405);
+            return;
+        }
+
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->rejectInvalidRequestToken($url, self::EXPIRED_TOKEN_ANSWER_MESSAGE);
             return;
         }
 
@@ -1479,8 +1495,13 @@ class PaperController extends PaperDefaultController
             return;
         }
 
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->rejectInvalidRequestToken(self::PAPER_URL_STR . $docId);
+        if (!$request->isPost()) {
+            $this->getResponse()->setHttpResponseCode(405);
+            return;
+        }
+
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->rejectInvalidRequestToken(self::PAPER_URL_STR . $docId, self::EXPIRED_TOKEN_NEW_VERSION_MESSAGE);
             return;
         }
 
@@ -1991,10 +2012,7 @@ class PaperController extends PaperDefaultController
         }
 
         if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->redirectWithError(
-                "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre nouvelle version n'a pas été enregistrée. Merci de recharger cette page puis de soumettre à nouveau votre nouvelle version.",
-                $paper
-            );
+            $this->redirectWithError(self::EXPIRED_TOKEN_NEW_VERSION_MESSAGE, $paper);
             return;
         }
 
@@ -3159,6 +3177,10 @@ class PaperController extends PaperDefaultController
 
             // save comment
             if ($request->isPost() && $request->getPost('postComment') !== null) {
+                if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                    $this->rejectInvalidRequestToken('/paper/rating?id=' . $paper->getDocid(), self::EXPIRED_TOKEN_COMMENT_MESSAGE);
+                    return;
+                }
                 if ($comment_form->isValid($request->getPost()) && $this->save_reviewer_comment($paper)) {
                     $message = $this->view->translate("Votre commentaire a bien été envoyé.");
                     $this->_helper->FlashMessenger->setNamespace(self::SUCCESS)->addMessage($message);
@@ -3550,9 +3572,10 @@ class PaperController extends PaperDefaultController
                 $this->view->rating_form = $rating_form;
                 if ($request->isPost() && ($request->getPost('submitRatingForm') !== null || $request->getPost('validateRating') !== null)) {
                     if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                        $this->keepRejectedFormInput($rating_form, $request->getPost());
                         $this->_helper->FlashMessenger
                             ->setNamespace(self::ERROR)
-                            ->addMessage($this->view->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'));
+                            ->addMessage($this->view->translate(self::EXPIRED_TOKEN_RATING_MESSAGE));
                         return;
                     }
                     if ($rating_form->isValid($request->getPost())) {
@@ -4463,7 +4486,14 @@ class PaperController extends PaperDefaultController
             }
 
             if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-                $this->getResponse()->setHttpResponseCode(403);
+                // the failure is logged by the helper; updateMetaData.js displays the message of an error answer
+                $this->getResponse()
+                    ->setHttpResponseCode(403)
+                    ->setHeader('Content-Type', 'application/json', true)
+                    ->setBody(Zend_Json::encode([
+                        'error' => true,
+                        'message' => $this->view->translate(self::EXPIRED_TOKEN_METADATA_MESSAGE),
+                    ]));
                 return;
             }
 
@@ -4615,12 +4645,27 @@ class PaperController extends PaperDefaultController
         $response->setBody($this->getCsl($paper));
     }
 
-    private function rejectInvalidRequestToken(string $redirectUrl): void
+    /**
+     * Answer a form rejected by Episciences_Csrf_Helper::validateRequestToken(), which has logged the failure.
+     * @param string $message untranslated message saying what was not saved
+     */
+    private function rejectInvalidRequestToken(string $redirectUrl, string $message): void
     {
         $this->_helper->FlashMessenger
             ->setNamespace(self::ERROR)
-            ->addMessage($this->view->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'));
+            ->addMessage($this->view->translate($message));
         $this->_helper->redirector->gotoUrl($redirectUrl);
+    }
+
+    /**
+     * Display again what was typed in a form rejected for its request token, with a valid token:
+     * the posted one would be rejected again.
+     * @param array<string, mixed> $post
+     */
+    private function keepRejectedFormInput(Zend_Form $form, array $post): void
+    {
+        $form->populate($post);
+        $form->getElement('csrf_token')?->setValue(Episciences_Csrf_Helper::getSessionToken());
     }
 
     /**

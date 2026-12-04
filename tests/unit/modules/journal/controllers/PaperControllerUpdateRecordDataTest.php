@@ -6,6 +6,7 @@ namespace unit\modules\journal\controllers;
 
 use Ccsd_Error;
 use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
+use Episciences\Security\AccessLog;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexQueuePort;
 use Episciences_Acl;
@@ -20,6 +21,7 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use unit\library\Episciences\Messenger\Enqueue\RestoresStaticQueuePort;
 use unit\library\Episciences\Messenger\Enqueue\SpyEnqueueFailureStore;
 use unit\library\Episciences\Messenger\Enqueue\SpyMessageBus;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
 use Zend_Db_Statement_Exception;
@@ -33,6 +35,7 @@ use Zend_Db_Statement_Exception;
 final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
 {
     use RestoresStaticQueuePort;
+    use SecurityLogCaptureTrait;
 
     private const DOCID = 12;
     private const SPY_REPO_ID = 9998;
@@ -45,6 +48,7 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
     public static function setUpBeforeClass(): void
     {
         require_once dirname(__DIR__, 2) . '/support/NewVersionSpyHooks.php';
+        require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
     }
 
     protected function setUp(): void
@@ -155,24 +159,34 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
         self::assertSame([], $this->db->updates(), 'nothing is recorded');
     }
 
-    public function testMissingTokenIsRefusedWith403(): void
+    /**
+     * @return iterable<string, array{?string, string}> X-CSRF-Token header, logged reason
+     */
+    public static function rejectedRequestTokens(): iterable
     {
-        $result = $this->dispatch(\PaperController::class, 'updaterecorddata', $this->xhrPostRequest(['docid' => (string)self::DOCID]));
-
-        self::assertSame(403, $result->statusCode());
-        self::assertSame([], Episciences_Repositories_NewVersionSpy_Hooks::$calls, 'the repository is not queried');
-        self::assertSame([], $this->db->inserts(), 'nothing is recorded');
-        self::assertSame([], $this->db->updates(), 'nothing is recorded');
+        yield 'missing token' => [null, AccessLog::REASON_CSRF_MISSING];
+        yield 'invalid token' => ['invalid-token', AccessLog::REASON_CSRF_MISMATCH];
     }
 
-    public function testInvalidTokenIsRefusedWith403(): void
+    /**
+     * The refusal is logged, and its message tells to reload the page: updateMetaData.js displays it.
+     *
+     * @dataProvider rejectedRequestTokens
+     */
+    public function testMissingOrInvalidTokenIsRefusedWith403AndAMessage(?string $token, string $reason): void
     {
+        $this->requestToken();
         $request = $this->xhrPostRequest(['docid' => (string)self::DOCID]);
-        $request->setHeader('X-CSRF-Token', 'invalid-token');
+        if ($token !== null) {
+            $request->setHeader('X-CSRF-Token', $token);
+        }
 
         $result = $this->dispatch(\PaperController::class, 'updaterecorddata', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame('application/json', $result->header('Content-Type'));
+        self::assertSame(['error' => true, 'message' => \PaperController::EXPIRED_TOKEN_METADATA_MESSAGE], $result->json());
+        self::assertSame([[AccessLog::CSRF_FAILED, $reason]], $this->loggedEvents());
         self::assertSame([], Episciences_Repositories_NewVersionSpy_Hooks::$calls, 'the repository is not queried');
         self::assertSame([], $this->db->inserts(), 'nothing is recorded');
         self::assertSame([], $this->db->updates(), 'nothing is recorded');

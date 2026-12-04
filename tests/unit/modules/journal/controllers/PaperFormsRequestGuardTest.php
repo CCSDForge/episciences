@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_CommentsManager;
 use Episciences_Csrf_Helper;
@@ -20,11 +21,14 @@ use PaperController;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Registry;
 use Zend_View;
+
+require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
 /**
  * Request token checks on PaperController forms and views:
@@ -33,6 +37,8 @@ use Zend_View;
  */
 final class PaperFormsRequestGuardTest extends ControllerTestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const DOCID = 1234;
     private const PCID = 5678;
     private const OWNER_UID = 1111;
@@ -53,6 +59,8 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         Episciences_User_AssignmentsManager::getCachePool()->clear();
         $this->clearFlashMessages();
         $this->ensureDefaultRoutes();
+        // a session token exists, as on any page displaying these forms: a rejected token is missing or mismatched
+        $this->requestToken();
     }
 
     protected function tearDown(): void
@@ -196,46 +204,63 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
     // ------------------------------------------------------------------
 
     /**
-     * @return iterable<string, array{string, string, ?string}> action, HTTP method, submitted csrf_token
+     * @return iterable<string, array{string}>
+     */
+    public static function revisionAnswerActions(): iterable
+    {
+        yield 'saveanswer' => ['saveanswer'];
+        yield 'savetmpversion' => ['savetmpversion'];
+    }
+
+    /**
+     * @dataProvider revisionAnswerActions
+     */
+    public function testSaveAnswerAndSaveTmpVersionRefuseGetWith405(string $action): void
+    {
+        $this->givenRevisionRequestOfOwnPaper();
+
+        $result = $this->dispatch(PaperController::class, $action, $this->getRequest(['docid' => self::DOCID, 'pcid' => self::PCID]));
+
+        self::assertSame(405, $result->statusCode());
+        self::assertNull($result->redirectUrl());
+        self::assertSame([], $this->flashMessages(PaperController::ERROR), 'no token message for a wrong method');
+        self::assertSame([], $this->db->inserts(), 'nothing is inserted');
+        self::assertSame([], $this->db->updates(), 'nothing is updated');
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, string, string}> action, submitted csrf_token, message, logged reason
      */
     public static function rejectedRevisionAnswerRequests(): iterable
     {
-        yield 'saveanswer GET' => ['saveanswer', 'GET', null];
-        yield 'saveanswer POST without token' => ['saveanswer', 'POST', null];
-        yield 'saveanswer POST with invalid token' => ['saveanswer', 'POST', 'invalid-token'];
-        yield 'savetmpversion GET' => ['savetmpversion', 'GET', null];
-        yield 'savetmpversion POST without token' => ['savetmpversion', 'POST', null];
-        yield 'savetmpversion POST with invalid token' => ['savetmpversion', 'POST', 'invalid-token'];
+        // data providers run before setUp()
+        self::loadController('journal', 'PaperController');
+
+        yield 'saveanswer without token' => ['saveanswer', null, PaperController::EXPIRED_TOKEN_ANSWER_MESSAGE, AccessLog::REASON_CSRF_MISSING];
+        yield 'saveanswer with invalid token' => ['saveanswer', 'invalid-token', PaperController::EXPIRED_TOKEN_ANSWER_MESSAGE, AccessLog::REASON_CSRF_MISMATCH];
+        yield 'savetmpversion without token' => ['savetmpversion', null, PaperController::EXPIRED_TOKEN_NEW_VERSION_MESSAGE, AccessLog::REASON_CSRF_MISSING];
+        yield 'savetmpversion with invalid token' => ['savetmpversion', 'invalid-token', PaperController::EXPIRED_TOKEN_NEW_VERSION_MESSAGE, AccessLog::REASON_CSRF_MISMATCH];
     }
 
     /**
      * @dataProvider rejectedRevisionAnswerRequests
      */
-    public function testSaveAnswerAndSaveTmpVersionRejectMissingOrInvalidToken(string $action, string $method, ?string $token): void
+    public function testSaveAnswerAndSaveTmpVersionRejectMissingOrInvalidToken(string $action, ?string $token, string $message, string $reason): void
     {
-        $this->givenJournal();
-        $this->givenComment(Episciences_CommentsManager::TYPE_REVISION_REQUEST);
-        $this->givenPaper(Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION, (int)Episciences_Repositories::ARXIV_REPO_ID, self::OWNER_UID);
-        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_AUTHOR], self::OWNER_UID);
+        $this->givenRevisionRequestOfOwnPaper();
 
-        if ($method === 'GET') {
-            $request = $this->getRequest(['docid' => self::DOCID, 'pcid' => self::PCID]);
-        } else {
-            $post = ['comment' => 'My answer'];
-            if ($token !== null) {
-                $post['csrf_token'] = $token;
-            }
-            $request = $this->postRequest($post)->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
+        $post = ['comment' => 'My answer'];
+        if ($token !== null) {
+            $post['csrf_token'] = $token;
         }
+        $request = $this->postRequest($post)->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
 
         $result = $this->dispatch(PaperController::class, $action, $request);
 
         self::assertNotNull($result->redirectUrl());
         self::assertStringContainsString('paper/view?id=' . self::DOCID, $result->redirectUrl());
-        self::assertSame(
-            ['Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'],
-            $this->flashMessages(PaperController::ERROR)
-        );
+        self::assertSame([$message], $this->flashMessages(PaperController::ERROR));
+        self::assertSame([[AccessLog::CSRF_FAILED, $reason]], $this->loggedEvents());
         self::assertSame([], $this->db->inserts(), 'nothing is inserted');
         self::assertSame([], $this->db->updates(), 'nothing is updated');
     }
@@ -244,21 +269,48 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
     // ratingAction (postComment & rating grid)
     // ------------------------------------------------------------------
 
-    public function testRatingCommentPostWithoutValidFormTokenIsRejected(): void
+    /**
+     * @return iterable<string, array{?string, string}> submitted csrf_token, logged reason
+     */
+    public static function rejectedRequestTokens(): iterable
     {
-        $this->givenJournal([
-            Episciences_Review::SETTING_REVIEWERS_CAN_COMMENT_ARTICLES => '1',
-            Episciences_Review::SETTING_REPOSITORIES => '[1]',
-        ]);
-        $this->givenPaper(Episciences_Paper::STATUS_BEING_REVIEWED, 1, self::OWNER_UID);
-        $this->givenAssignment(Episciences_User_Assignment::ROLE_REVIEWER);
-        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_REVIEWER]);
+        yield 'missing token' => [null, AccessLog::REASON_CSRF_MISSING];
+        yield 'invalid token' => ['invalid-token', AccessLog::REASON_CSRF_MISMATCH];
+    }
+
+    /**
+     * @dataProvider rejectedRequestTokens
+     */
+    public function testRatingCommentPostWithoutValidRequestTokenIsRejectedAndLogged(?string $token, string $reason): void
+    {
+        $this->givenCommentableRatingPage();
+
+        $post = [
+            'postComment' => 'Enregistrer',
+            'comment' => 'Reviewer note',
+        ];
+        if ($token !== null) {
+            $post['csrf_token'] = $token;
+        }
+
+        $result = $this->dispatch(PaperController::class, 'rating', $this->postRequest($post, false, ['id' => self::DOCID]));
+
+        self::assertSame('/paper/rating?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame([PaperController::EXPIRED_TOKEN_COMMENT_MESSAGE], $this->flashMessages(PaperController::ERROR));
+        self::assertSame([[AccessLog::CSRF_FAILED, $reason]], $this->loggedEvents());
+        self::assertSame([], $this->db->inserts(), 'nothing is inserted');
+        self::assertSame([], $this->db->updates(), 'nothing is updated');
+    }
+
+    public function testRatingCommentPostWithInvalidFormHashIsNotSaved(): void
+    {
+        $this->givenCommentableRatingPage();
 
         $request = $this->postRequest([
             'postComment' => 'Enregistrer',
             'comment' => 'Reviewer note',
             'no_csrf_foo' => 'invalid-hash',
-        ], false, ['id' => self::DOCID]);
+        ], true, ['id' => self::DOCID]);
 
         $result = $this->dispatch(PaperController::class, 'rating', $request);
 
@@ -269,20 +321,20 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
     }
 
     /**
-     * @return iterable<string, array{string, ?string}> submit button, csrf_token
+     * @return iterable<string, array{string, ?string, string}> submit button, csrf_token, logged reason
      */
     public static function rejectedRatingGridRequests(): iterable
     {
-        yield 'save without token' => ['submitRatingForm', null];
-        yield 'save with invalid token' => ['submitRatingForm', 'invalid-token'];
-        yield 'validate without token' => ['validateRating', null];
-        yield 'validate with invalid token' => ['validateRating', 'invalid-token'];
+        yield 'save without token' => ['submitRatingForm', null, AccessLog::REASON_CSRF_MISSING];
+        yield 'save with invalid token' => ['submitRatingForm', 'invalid-token', AccessLog::REASON_CSRF_MISMATCH];
+        yield 'validate without token' => ['validateRating', null, AccessLog::REASON_CSRF_MISSING];
+        yield 'validate with invalid token' => ['validateRating', 'invalid-token', AccessLog::REASON_CSRF_MISMATCH];
     }
 
     /**
      * @dataProvider rejectedRatingGridRequests
      */
-    public function testRatingGridPostRejectsMissingOrInvalidRequestToken(string $submitButton, ?string $token): void
+    public function testRatingGridPostRejectsMissingOrInvalidRequestToken(string $submitButton, ?string $token, string $reason): void
     {
         $this->givenJournal([
             Episciences_Review::SETTING_REVIEWERS_CAN_COMMENT_ARTICLES => '0',
@@ -308,9 +360,16 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         );
 
         self::assertNull($result->redirectUrl());
+        self::assertSame([PaperController::EXPIRED_TOKEN_RATING_MESSAGE], $this->flashMessages(PaperController::ERROR));
+        self::assertSame([[AccessLog::CSRF_FAILED, $reason]], $this->loggedEvents());
+
+        $ratingForm = $result->view?->rating_form;
+        self::assertInstanceOf(\Zend_Form::class, $ratingForm);
+        self::assertSame('Attempted rating', $ratingForm->getElement('comment_item_0')?->getValue(), 'the typed answers are displayed again');
         self::assertSame(
-            ['Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'],
-            $this->flashMessages(PaperController::ERROR)
+            $this->requestToken(),
+            $ratingForm->getElement('csrf_token')?->getValue(),
+            'the form can be submitted again with a valid token'
         );
         self::assertSame([], $this->db->inserts(), 'nothing is inserted');
         self::assertSame([], $this->db->updates(), 'nothing is updated');
@@ -321,18 +380,9 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
     // ------------------------------------------------------------------
 
     /**
-     * @return iterable<string, array{?string}>
+     * @dataProvider rejectedRequestTokens
      */
-    public static function invalidOrMissingTokens(): iterable
-    {
-        yield 'missing token' => [null];
-        yield 'invalid token' => ['invalid-token'];
-    }
-
-    /**
-     * @dataProvider invalidOrMissingTokens
-     */
-    public function testSavePaperPasswordRejectsMissingOrInvalidRequestToken(?string $token): void
+    public function testSavePaperPasswordRejectsMissingOrInvalidRequestToken(?string $token, string $reason): void
     {
         $this->givenPaperPage([
             Episciences_Review::SETTING_REPOSITORIES => '[' . Episciences_Repositories::ARXIV_REPO_ID . ']',
@@ -360,17 +410,15 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         );
 
         self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
-        self::assertSame(
-            ['Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'],
-            $this->flashMessages(PaperController::ERROR)
-        );
+        self::assertSame([PaperController::EXPIRED_TOKEN_PASSWORD_MESSAGE], $this->flashMessages(PaperController::ERROR));
+        self::assertSame([[AccessLog::CSRF_FAILED, $reason]], $this->loggedEvents());
         self::assertSame([], $this->db->updates(), 'password is not saved');
     }
 
     /**
-     * @dataProvider invalidOrMissingTokens
+     * @dataProvider rejectedRequestTokens
      */
-    public function testCopyEditingReplyRejectsMissingOrInvalidRequestToken(?string $token): void
+    public function testCopyEditingReplyRejectsMissingOrInvalidRequestToken(?string $token, string $reason): void
     {
         $this->givenPaperPage([
             Episciences_Review::SETTING_REPOSITORIES => '[1]',
@@ -399,10 +447,8 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         );
 
         self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
-        self::assertSame(
-            ['Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'],
-            $this->flashMessages(PaperController::ERROR)
-        );
+        self::assertSame([PaperController::EXPIRED_TOKEN_ANSWER_MESSAGE], $this->flashMessages(PaperController::ERROR));
+        self::assertSame([[AccessLog::CSRF_FAILED, $reason]], $this->loggedEvents());
         self::assertSame([], $this->db->inserts(), 'nothing is inserted');
         self::assertSame([], $this->db->updates(), 'nothing is updated');
     }
@@ -422,6 +468,25 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
             $decoded[Episciences_Review::SETTING_REPOSITORIES] = json_decode($decoded[Episciences_Review::SETTING_REPOSITORIES], true);
         }
         Zend_Registry::set('reviewSettings', $decoded);
+    }
+
+    private function givenRevisionRequestOfOwnPaper(): void
+    {
+        $this->givenJournal();
+        $this->givenComment(Episciences_CommentsManager::TYPE_REVISION_REQUEST);
+        $this->givenPaper(Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION, (int)Episciences_Repositories::ARXIV_REPO_ID, self::OWNER_UID);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_AUTHOR], self::OWNER_UID);
+    }
+
+    private function givenCommentableRatingPage(): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_REVIEWERS_CAN_COMMENT_ARTICLES => '1',
+            Episciences_Review::SETTING_REPOSITORIES => '[1]',
+        ]);
+        $this->givenPaper(Episciences_Paper::STATUS_BEING_REVIEWED, 1, self::OWNER_UID);
+        $this->givenAssignment(Episciences_User_Assignment::ROLE_REVIEWER);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_REVIEWER]);
     }
 
     private function givenPaper(int $status, int $repoid, int $ownerUid): void
