@@ -21,6 +21,9 @@ class UpdateGeoIpCommandTest extends TestCase
     /** @var list<string> Temp files created during tests, cleaned up in tearDown. */
     private array $createdFiles = [];
 
+    /** @var list<string> Temp directories created during tests, removed in tearDown. */
+    private array $createdDirs = [];
+
     protected function setUp(): void
     {
         $this->command = new UpdateGeoIpCommand();
@@ -42,6 +45,34 @@ class UpdateGeoIpCommandTest extends TestCase
             }
         }
         $this->createdFiles = [];
+
+        // Children are registered after their parent: remove in reverse order.
+        // scandir() rather than glob(): directory names may contain glob metacharacters.
+        foreach (array_reverse($this->createdDirs) as $dir) {
+            foreach (array_diff(scandir($dir) ?: [], ['.', '..']) as $entry) {
+                unlink($dir . '/' . $entry);
+            }
+            rmdir($dir);
+        }
+        $this->createdDirs = [];
+    }
+
+    private function makeTempDir(): string
+    {
+        $dir = sys_get_temp_dir() . '/geoip_test_' . bin2hex(random_bytes(8));
+        mkdir($dir, 0700);
+        $this->createdDirs[] = $dir;
+        return $dir;
+    }
+
+    /**
+     * @param list<string> $paths
+     */
+    private function touchFiles(array $paths): void
+    {
+        foreach ($paths as $path) {
+            file_put_contents($path, 'x');
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -114,6 +145,114 @@ class UpdateGeoIpCommandTest extends TestCase
         $dest   = '/data/geoip/GeoLite2-City.mmdb';
         $backup = $this->command->buildBackupPath($dest, '20260301');
         $this->assertStringStartsWith($dest, $backup);
+    }
+
+    // -------------------------------------------------------------------------
+    // pruneOldBackups()
+    // -------------------------------------------------------------------------
+
+    public function testPruneOldBackups_KeepsOnlyMostRecentBackup(): void
+    {
+        $dir  = $this->makeTempDir();
+        $dest = $dir . '/GeoLite2-City.mmdb';
+        $this->touchFiles([
+            $dest,
+            $dest . '.20260301',
+            $dest . '.20261107_000504',
+            $dest . '.20261128_000503',
+            $dest . '.20261202_000505',
+        ]);
+
+        $deleted = $this->command->pruneOldBackups($dest);
+
+        $this->assertSame([
+            $dest . '.20260301'        => true,
+            $dest . '.20261107_000504' => true,
+            $dest . '.20261128_000503' => true,
+        ], $deleted);
+        $this->assertFileExists($dest);
+        $this->assertFileExists($dest . '.20261202_000505');
+        $this->assertFileDoesNotExist($dest . '.20261128_000503');
+    }
+
+    public function testPruneOldBackups_KeepPathGiven_KeepsItEvenIfAnOlderBackupSortsLast(): void
+    {
+        $dir  = $this->makeTempDir();
+        $dest = $dir . '/GeoLite2-City.mmdb';
+        // DST fall-back: the backup made just now has a smaller suffix than the previous one
+        $previous = $dest . '.20261025_024500';
+        $justMade = $dest . '.20261025_023000';
+        $this->touchFiles([$dest, $dest . '.20261024_000500', $previous, $justMade]);
+
+        $deleted = $this->command->pruneOldBackups($dest, $justMade);
+
+        $this->assertSame([
+            $dest . '.20261024_000500' => true,
+            $previous                  => true,
+        ], $deleted);
+        $this->assertFileExists($justMade);
+        $this->assertFileExists($dest);
+    }
+
+    public function testPruneOldBackups_KeepPathMissing_KeepsMostRecentBackup(): void
+    {
+        $dir  = $this->makeTempDir();
+        $dest = $dir . '/GeoLite2-City.mmdb';
+        $this->touchFiles([$dest . '.20261128_000503', $dest . '.20261202_000505']);
+
+        $deleted = $this->command->pruneOldBackups($dest, $dest . '.20261203_000505');
+
+        $this->assertSame([$dest . '.20261128_000503' => true], $deleted);
+        $this->assertFileExists($dest . '.20261202_000505');
+    }
+
+    public function testPruneOldBackups_IgnoresUnrelatedFiles(): void
+    {
+        $dir  = $this->makeTempDir();
+        $dest = $dir . '/GeoLite2-City.mmdb';
+        $this->touchFiles([
+            $dest,
+            $dest . '.20261202_000505',
+            $dest . '.manual',
+            $dir . '/GeoLiteCity.dat',
+            $dir . '/GeoLite2-Country.mmdb.20260101_000000',
+        ]);
+
+        $this->assertSame([], $this->command->pruneOldBackups($dest));
+        $this->assertFileExists($dest . '.manual');
+        $this->assertFileExists($dir . '/GeoLiteCity.dat');
+        $this->assertFileExists($dir . '/GeoLite2-Country.mmdb.20260101_000000');
+    }
+
+    public function testPruneOldBackups_GlobMetacharactersInPath_IgnoresOtherDirectories(): void
+    {
+        $parent = $this->makeTempDir();
+        // "geoip_[ab]" as a glob pattern also matches the sibling directory "geoip_a"
+        $dbDir    = $parent . '/geoip_[ab]';
+        $otherDir = $parent . '/geoip_a';
+        mkdir($dbDir, 0700);
+        mkdir($otherDir, 0700);
+        $this->createdDirs[] = $dbDir;
+        $this->createdDirs[] = $otherDir;
+
+        $this->touchFiles([
+            $otherDir . '/GeoLite2-City.mmdb.20261107_000504',
+            $otherDir . '/GeoLite2-City.mmdb.20261202_000505',
+        ]);
+
+        $this->assertSame([], $this->command->pruneOldBackups($dbDir . '/GeoLite2-City.mmdb'));
+        $this->assertFileExists($otherDir . '/GeoLite2-City.mmdb.20261107_000504');
+        $this->assertFileExists($otherDir . '/GeoLite2-City.mmdb.20261202_000505');
+    }
+
+    public function testPruneOldBackups_NoBackup_DeletesNothing(): void
+    {
+        $dir  = $this->makeTempDir();
+        $dest = $dir . '/GeoLite2-City.mmdb';
+        $this->touchFiles([$dest]);
+
+        $this->assertSame([], $this->command->pruneOldBackups($dest));
+        $this->assertFileExists($dest);
     }
 
     // -------------------------------------------------------------------------

@@ -3,6 +3,11 @@
 namespace unit\scripts;
 
 use CreateDoajVolumeExportsCommand;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
 use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Input\InputDefinition;
@@ -154,5 +159,104 @@ class CreateDoajVolumeExportsCommandTest extends TestCase
     {
         $this->assertStringStartsWith('volumes', CreateDoajVolumeExportsCommand::APICALLVOL);
         $this->assertStringContainsString('rvcode=', CreateDoajVolumeExportsCommand::APICALLVOL);
+    }
+
+    // -------------------------------------------------------------------------
+    // retrieveJournalCodes() - "allJournals" mode
+    // -------------------------------------------------------------------------
+
+    /**
+     * Build a command whose HTTP client answers with the given responses.
+     *
+     * @param list<Response> $responses
+     * @param array<int, array<string, mixed>> $history Filled with the sent requests
+     */
+    private function makeCommandWithClient(array $responses, array &$history): CreateDoajVolumeExportsCommand
+    {
+        if (!defined('EPISCIENCES_API_URL')) {
+            define('EPISCIENCES_API_URL', 'https://api.episciences.org/api/');
+        }
+
+        $stack = HandlerStack::create(new MockHandler($responses));
+        $stack->push(Middleware::history($history));
+
+        $command = new CreateDoajVolumeExportsCommand();
+        $logger  = new Logger('test');
+        $logger->pushHandler(new \Monolog\Handler\NullHandler());
+
+        (new \ReflectionProperty(CreateDoajVolumeExportsCommand::class, 'logger'))->setValue($command, $logger);
+        (new \ReflectionProperty(CreateDoajVolumeExportsCommand::class, 'client'))->setValue($command, new Client(['handler' => $stack]));
+
+        return $command;
+    }
+
+    public function testRetrieveJournalCodes_PlainJsonList_ReturnsCodes(): void
+    {
+        $history = [];
+        $body    = json_encode([['rvid' => 1, 'code' => 'dmtcs'], ['rvid' => 2, 'code' => 'jdmdh']], JSON_THROW_ON_ERROR);
+        $command = $this->makeCommandWithClient([new Response(200, [], $body)], $history);
+
+        $this->assertSame(['dmtcs', 'jdmdh'], $command->retrieveJournalCodes());
+        $this->assertCount(1, $history);
+        $this->assertSame('application/json', $history[0]['request']->getHeaderLine('Accept'));
+        $this->assertStringContainsString('pagination=false', $history[0]['request']->getUri()->getQuery());
+    }
+
+    public function testRetrieveJournalCodes_HydraResponse_ReturnsCodes(): void
+    {
+        $history = [];
+        $body    = json_encode([
+            '@type'        => 'hydra:Collection',
+            'hydra:member' => [['rvid' => 1, 'code' => 'dmtcs'], ['rvid' => 2, 'code' => 'jdmdh']],
+        ], JSON_THROW_ON_ERROR);
+        $command = $this->makeCommandWithClient([new Response(200, [], $body)], $history);
+
+        $this->assertSame(['dmtcs', 'jdmdh'], $command->retrieveJournalCodes());
+    }
+
+    public function testRetrieveJournalCodes_HttpError_ReturnsEmpty(): void
+    {
+        $history = [];
+        $command = $this->makeCommandWithClient([new Response(500)], $history);
+
+        $this->assertSame([], $command->retrieveJournalCodes());
+    }
+
+    public function testRetrieveJournalCodes_InvalidJson_ReturnsEmpty(): void
+    {
+        $history = [];
+        $command = $this->makeCommandWithClient([new Response(200, [], 'not json')], $history);
+
+        $this->assertSame([], $command->retrieveJournalCodes());
+    }
+
+    public function testRetrieveJournalCodes_NonArrayJson_ReturnsEmpty(): void
+    {
+        $history = [];
+        $command = $this->makeCommandWithClient([new Response(200, [], 'null')], $history);
+
+        $this->assertSame([], $command->retrieveJournalCodes());
+    }
+
+    // -------------------------------------------------------------------------
+    // mergeDoajExportFromVolume() - cache check before the per-paper API calls
+    // -------------------------------------------------------------------------
+
+    public function testMergeDoajExportFromVolume_UnchangedVolume_MakesNoApiCall(): void
+    {
+        $rvCode = 'test-doaj-cache-' . uniqid('', true);
+        CreateDoajVolumeExportsCommand::setCacheDocIdsList('42', [101, 102], $rvCode);
+
+        try {
+            $history = [];
+            // No queued response: any HTTP request would throw
+            $command = $this->makeCommandWithClient([], $history);
+            $method  = new \ReflectionMethod(CreateDoajVolumeExportsCommand::class, 'mergeDoajExportFromVolume');
+            $method->invoke($command, ['vid' => 42, 'papers' => [['paperid' => 101], ['paperid' => 102]]], $rvCode, false, true);
+
+            $this->assertSame([], $history);
+        } finally {
+            (new \Symfony\Component\Filesystem\Filesystem())->remove(CACHE_PATH_METADATA . $rvCode);
+        }
     }
 }

@@ -99,7 +99,8 @@ async function requestNewPassword(page, username) {
     // Environment setting: the Altcha widget is only displayed when it is the configured CAPTCHA
     if (await form.locator('altcha-widget').count()) {
         // It solves its proof of work once checked (its box is covered by its tick mark)
-        await form.locator('altcha-widget label', { hasText: "I'm not a robot" }).click();
+        // Straight or typographic apostrophe, depending on the Altcha version
+        await form.locator('altcha-widget label', { hasText: /I.m not a robot/ }).click();
         await expect(form.locator('altcha-widget [data-state="verified"]')).toBeAttached({ timeout: 60000 });
     }
     await form.locator('button[type="submit"]').click();

@@ -3067,4 +3067,5 @@ return array(
     "Insert a link" => "Insert a link",
     "To format a text, select it, then click B (bold), I (italic) or the link button. The marks added, such as **bold**, *italic* or [text](https://…), become formatting for authors: see the preview above." => "To format a text, select it, then click B (bold), I (italic) or the link button. The marks added, such as **bold**, *italic* or [text](https://…), become formatting for authors: see the preview above.",
     "The page has expired or was open in another tab: the checklist has not been saved. Your texts have been kept: check them, then save again." => "The page has expired or was open in another tab: the checklist has not been saved. Your texts have been kept: check them, then save again.",
+    "DOI réservé, il sera activé lors de la publication" => "Reserved DOI, it will be activated upon publication",
 );
