@@ -3533,7 +3533,7 @@ class AdministratepaperController extends PaperDefaultController
         $refusal = MutationRequestGuard::checkPostWithToken($request);
         if ($refusal !== null) {
             $this->getResponse()->setHttpResponseCode($refusal->httpStatusCode());
-            $result['message'] = $translator->translate('Requête invalide');
+            $result['message'] = $translator->translate('Invalid request');
             echo Zend_Json::encode($result);
             return;
         }
@@ -4070,7 +4070,34 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        // unassign current editor
+        // Only an editor assigned to the paper hands it over: a secretary, an admin
+        // or a chief editor who is not assigned simply adds the target editor.
+        if ($oPaper->getEditor($actingUid)) {
+            $this->unassignActingEditorAndNotify($oPaper, $docId);
+        }
+
+        // load new editor
+        $editor = new Episciences_Editor;
+        $editor->findWithCAS($targetEditorUid);
+
+        // assign new editor
+        $oPaper->assign($targetEditorUid, Episciences_User_Assignment::ROLE_EDITOR);
+
+        // send the mail
+        $mail = new Episciences_Mail('UTF-8');
+        $mail->setDocid($docId);
+        $mail->setFromReview();
+        $mail->setTo($editor);
+        $mail->setSubject((string)($post['subject'] ?? ''));
+        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
+        $mail->writeMail();
+    }
+
+    /**
+     * Unassign the acting editor from the paper and send them the unassignment mail.
+     */
+    private function unassignActingEditorAndNotify(Episciences_Paper $oPaper, int $docId): void
+    {
         $oPaper->unassign(Episciences_Auth::getUid(), Episciences_User_Assignment::ROLE_EDITOR);
 
         // load template
@@ -4099,23 +4126,6 @@ class AdministratepaperController extends PaperDefaultController
         $mail->setTo(Episciences_Auth::getUser());
         $mail->setSubject($template->getSubject());
         $mail->setTemplate($template->getPath(), $template->getKey() . '.phtml');
-        $mail->writeMail();
-
-
-        // load new editor
-        $editor = new Episciences_Editor;
-        $editor->findWithCAS($targetEditorUid);
-
-        // assign new editor
-        $oPaper->assign($targetEditorUid, Episciences_User_Assignment::ROLE_EDITOR);
-
-        // send the mail
-        $mail = new Episciences_Mail('UTF-8');
-        $mail->setDocid($docId);
-        $mail->setFromReview();
-        $mail->setTo($editor);
-        $mail->setSubject((string)($post['subject'] ?? ''));
-        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->writeMail();
     }
 

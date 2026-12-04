@@ -550,6 +550,7 @@ return array(
     "Statut actuel" => 'Current status',
     "Commentaire général" => 'Overall comment',
     "Changer le statut de l'article" => "Change article status",
+    "Vous n'avez pas les droits suffisants pour gérer les relecteurs de cet article" => "You don't have the required permissions to manage the reviewers of this article",
     "Vous n'avez pas les droits suffisants pour changer le statut de cette relecture" => "You don't have the required permissions to change the status of this review",
     "Accepter l'article" => 'Accept this article',
     "Publier l'article" => 'Publish this article',

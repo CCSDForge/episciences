@@ -85,7 +85,10 @@ function submit() {
         url: $('#reviewer-removal-form').attr('action'),
         type: 'POST',
         dataType: 'json',
-        headers: { 'X-CSRF-Token': typeof getCsrfToken === 'function' ? getCsrfToken() : '' },
+        headers: {
+            'X-CSRF-Token':
+                typeof getCsrfToken === 'function' ? getCsrfToken() : '',
+        },
         data: $('#modal-box form').serialize(),
         success: function (response) {
             if (response.status == 1) {
@@ -124,9 +127,22 @@ function submit() {
                     },
                 });
             } else {
-                $('#modal-box .errors-message').html('* ' + response.message);
-                $('#modal-box .errors').fadeIn();
+                showModalError(response.message);
             }
         },
+        error: function (xhr) {
+            let message = xhr.responseJSON && xhr.responseJSON.message;
+            showModalError(
+                message ||
+                    translate(
+                        "Une erreur interne s'est produite, veuillez recommencer."
+                    )
+            );
+        },
     });
+}
+
+function showModalError(message) {
+    $('#modal-box .errors-message').text('* ' + message);
+    $('#modal-box .errors').fadeIn();
 }

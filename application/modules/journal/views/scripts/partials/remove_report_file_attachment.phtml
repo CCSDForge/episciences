@@ -4,7 +4,9 @@ if(!$this->report->isCompleted() &&
   ): ?>
     <?php
     $file_delete_url = '/paper/deleteattachmentreport/docid/' . (int)$this->report->getDocid()
-        . '/uid/' . (int)$this->report->getUid() . '/file/' . rawurlencode((string)$this->criterion->getAttachment());
+        . '/uid/' . (int)$this->report->getUid()
+        . '/cid/' . rawurlencode((string)$this->criterion->getId())
+        . '/file/' . rawurlencode((string)$this->criterion->getAttachment());
     $js = "if(confirm(translate('Voulez-vous supprimer ce fichier ?'))){submitPostWithCsrf(" . json_encode($file_delete_url, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) . ");}return false;";
     ?>
     <a class="btn btn-danger btn-xs pull-right" href="#" onclick="<?php echo $this->escape($js); ?>">

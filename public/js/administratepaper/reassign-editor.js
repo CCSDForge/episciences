@@ -133,7 +133,10 @@ function submit() {
     $.ajax({
         url: $('#paper-reassignment-form').attr('action'),
         type: 'POST',
-        headers: { 'X-CSRF-Token': typeof getCsrfToken === 'function' ? getCsrfToken() : '' },
+        headers: {
+            'X-CSRF-Token':
+                typeof getCsrfToken === 'function' ? getCsrfToken() : '',
+        },
         data: $('#modal-box form').serialize(),
         success: function (response) {
             $('#modal-box').modal('hide');
@@ -155,6 +158,15 @@ function submit() {
                     $(container).fadeIn();
                 },
             });
+        },
+        error: function () {
+            $('#modal-box .errors-message').text(
+                '* ' +
+                    translate(
+                        "Une erreur interne s'est produite, veuillez recommencer."
+                    )
+            );
+            $('#modal-box .errors').fadeIn();
         },
     });
 
