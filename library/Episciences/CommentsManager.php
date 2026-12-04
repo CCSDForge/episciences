@@ -450,6 +450,8 @@ class Episciences_CommentsManager
             ]
         );
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -701,6 +703,8 @@ class Episciences_CommentsManager
                     'id' => 'request_comment_type' . $id,
                     'value' => $comment['TYPE']
                 ]);
+
+                Episciences_Csrf_Helper::addSessionTokenElement($form);
 
                 // Important : en cas d'ajout des elements hidden, l'élement ci-dessous doit être le dernier, sinon on écrasera
                 // l'initialisation de certaines valeurs dans copy_editing_form.phtml

@@ -12,9 +12,13 @@ use Episciences\Mail\HtmlBody;
 
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
+use Episciences\Http\MutationRequestGuard;
+use Episciences\Http\MutationRequestRefusal;
+use Episciences\Paper\ReassignmentRefusal;
+use Episciences\Security\AccessLog;
 use Episciences\Mail\RecipientSuggestions;
 use Episciences\Paper\ManagementRefusal;
-use Episciences\Security\AccessLog;
+use Episciences\Paper\ReassignmentPolicy;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Paper\RepositoryVersionsService;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
@@ -3584,12 +3588,21 @@ class AdministratepaperController extends PaperDefaultController
     {
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+
+        $refusal = MutationRequestGuard::checkPostWithToken($request);
+        if ($refusal !== null) {
+            $this->getResponse()->setHttpResponseCode($refusal->httpStatusCode());
+            return;
+        }
+
         $docId = (int)$request->getParam('id');
         $reviewerUid = (int)$request->getParam('reviewer_uid');
 
         if (empty($docId) || empty($reviewerUid)) {
             $this->_helper->redirector->goToUrl('/');
+            return;
         }
 
         $report = Episciences_Rating_Report::find($docId, $reviewerUid);
@@ -3635,10 +3648,18 @@ class AdministratepaperController extends PaperDefaultController
         $translator = Zend_Registry::get('Zend_Translate');
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+        $result = ['status' => 0];
+
+        $refusal = MutationRequestGuard::checkPostWithToken($request);
+        if ($refusal !== null) {
+            $this->getResponse()->setHttpResponseCode($refusal->httpStatusCode());
+            $result['message'] = $translator->translate(self::mutationRefusalMessage($refusal));
+            echo Zend_Json::encode($result);
+            return;
+        }
+
         $status = $request->getParam('status');
         $isUninvited = $status && ($status === Episciences_Reviewer::STATUS_UNINVITED);
-
-        $result = ['status' => 0];
 
         //assignment id
         $id = $request->getParam('aid');
@@ -3673,6 +3694,17 @@ class AdministratepaperController extends PaperDefaultController
 
         if (!$paper) {
             $result['message'] = $translator->translate("Impossible de retrouver l'article");
+            echo Zend_Json::encode($result);
+            return;
+        }
+
+        if (!$this->isAllowedToManagePaperReviewing($paper)) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'reviewer_removal_scope', [
+                'docid' => (int)$paper->getDocid(),
+                'aid' => (int)$id,
+            ]);
+            $this->getResponse()->setHttpResponseCode(403);
+            $result['message'] = $translator->translate("Vous n'avez pas les droits suffisants pour gérer les relecteurs de cet article");
             echo Zend_Json::encode($result);
             return;
         }
@@ -4021,13 +4053,24 @@ class AdministratepaperController extends PaperDefaultController
         ];
 
         // Récupération du volume
-        $oVolume = Episciences_VolumesManager::find($oPaper->getVid());
-        $oVolume->loadSettings();
+        $oVolume = $oPaper->getVid() ? Episciences_VolumesManager::find($oPaper->getVid()) : false;
+        $isSpecialIssue = false;
+        if ($oVolume instanceof Episciences_Volume) {
+            $oVolume->loadSettings();
+            $isSpecialIssue = (bool)$oVolume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE);
+        }
 
-        // On vérifie si la revue autorise le rédacteur à réassigner l'article
-        if (!$oVolume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE) ||
-            !$oReview->getSetting(Episciences_Review::SETTING_EDITORS_CAN_REASSIGN_ARTICLES)
-        ) {
+        $actingUid = (int)Episciences_Auth::getUid();
+        $accessRefusal = ReassignmentPolicy::canOpenReassignment(
+            $isSpecialIssue,
+            (bool)$oReview->getSetting(Episciences_Review::SETTING_EDITORS_CAN_REASSIGN_ARTICLES),
+            $actingUid,
+            Episciences_Auth::isSecretary(),
+            (bool)$oPaper->getEditor($actingUid),
+            (int)$oPaper->getUid()
+        );
+
+        if ($accessRefusal !== null) {
             $errors[] = "Vous n'avez pas les droits nécessaires pour réassigner cet article";
             $this->view->errors = $errors;
             return false;
@@ -4036,19 +4079,22 @@ class AdministratepaperController extends PaperDefaultController
         // Récupération des rédacteurs du volume
         $volume_editors = $oVolume->getEditors();
         $paper_editors = $oPaper->getEditors();
+        $eligibleUids = ReassignmentPolicy::filterEligibleEditorUids(
+            array_keys($volume_editors),
+            array_keys($paper_editors),
+            $actingUid
+        );
+        $eligibleLookup = array_flip($eligibleUids);
+
         $editors = [];
         $js_editors = [];
-        foreach ($volume_editors as $editor) {
-            // on ne peut pas se réassigner l'article
-            if ($editor->getUid() == Episciences_Auth::getUid()) {
+        foreach ($volume_editors as $editorUid => $editor) {
+            $editorUid = (int)$editorUid;
+            if (!isset($eligibleLookup[$editorUid])) {
                 continue;
             }
-            // on ne peut pas réassigner l'article à un rédacteur déjà en charge de l'article
-            if (array_key_exists($editor->getUid(), $paper_editors)) {
-                continue;
-            }
-            $editors[$editor->getUid()] = $editor->getFullname();
-            $js_editors[$editor->getUid()] = [
+            $editors[$editorUid] = $editor->getFullname();
+            $js_editors[$editorUid] = [
                 'locale' => $editor->getLangueid(),
                 'full_name' => $editor->getFullname(),
                 'user_name' => $editor->getUsername(),
@@ -4096,20 +4142,125 @@ class AdministratepaperController extends PaperDefaultController
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+
+        $refusal = MutationRequestGuard::checkPostWithToken($request);
+        if ($refusal !== null) {
+            $this->replyJson(0, self::mutationRefusalMessage($refusal), $refusal->httpStatusCode());
+            return;
+        }
+
         $post = $request->getPost();
 
-        $docId = $request->getParam('docid');
-        if (!$docId) {
-            return;
-        }
-
+        $docId = (int)$request->getParam('docid');
         // load paper
-        $oPaper = Episciences_PapersManager::get($docId);
+        $oPaper = $docId > 0 ? Episciences_PapersManager::get($docId) : false;
         if (!$oPaper) {
+            $this->replyJson(0, "Impossible de retrouver l'article", 404);
             return;
         }
 
-        // unassign current editor
+        $oReview = Episciences_ReviewsManager::find(RVID);
+        $oVolume = $oPaper->getVid() ? Episciences_VolumesManager::find($oPaper->getVid()) : false;
+        $isSpecialIssue = false;
+        $volumeEditorUids = [];
+        if ($oVolume instanceof Episciences_Volume) {
+            $oVolume->loadSettings();
+            $isSpecialIssue = (bool)$oVolume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE);
+            // Editors are keyed by UID, which getUid() only holds once the account is found
+            $volumeEditorUids = array_keys($oVolume->getEditors());
+        }
+
+        $actingUid = (int)Episciences_Auth::getUid();
+        $targetEditorUid = (int)($post['editor'] ?? 0);
+        $reassignmentRefusal = ReassignmentPolicy::checkReassignment(
+            $isSpecialIssue,
+            $oReview instanceof Episciences_Review && (bool)$oReview->getSetting(Episciences_Review::SETTING_EDITORS_CAN_REASSIGN_ARTICLES),
+            $actingUid,
+            Episciences_Auth::isSecretary(),
+            (bool)$oPaper->getEditor($actingUid),
+            (int)$oPaper->getUid(),
+            $targetEditorUid,
+            $volumeEditorUids,
+            array_keys($oPaper->getEditors())
+        );
+
+        if ($reassignmentRefusal !== null) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'reassignment_' . strtolower($reassignmentRefusal->name), [
+                'docid' => $docId,
+                'target_uid' => $targetEditorUid,
+            ]);
+            $this->replyJson(0, self::reassignmentRefusalMessage($reassignmentRefusal), 403);
+            return;
+        }
+
+        // Only an editor assigned to the paper hands it over: a secretary, an admin
+        // or a chief editor who is not assigned simply adds the target editor.
+        if ($oPaper->getEditor($actingUid)) {
+            $this->unassignActingEditorAndNotify($oPaper, $docId);
+        }
+
+        // load new editor
+        $editor = new Episciences_Editor;
+        $editor->findWithCAS($targetEditorUid);
+
+        // assign new editor
+        $oPaper->assign($targetEditorUid, Episciences_User_Assignment::ROLE_EDITOR);
+
+        // send the mail
+        $mail = new Episciences_Mail('UTF-8');
+        $mail->setDocid($docId);
+        $mail->setFromReview();
+        $mail->setTo($editor);
+        $mail->setSubject((string)($post['subject'] ?? ''));
+        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
+        $mail->writeMail();
+
+        $this->replyJson(1);
+    }
+
+    /**
+     * Untranslated message shown to the user when a state-changing request is rejected
+     */
+    private static function mutationRefusalMessage(MutationRequestRefusal $refusal): string
+    {
+        return match ($refusal) {
+            MutationRequestRefusal::INVALID_TOKEN => "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée. Merci de recharger cette page puis de recommencer.",
+            MutationRequestRefusal::METHOD_NOT_ALLOWED => 'Invalid request',
+        };
+    }
+
+    /**
+     * Untranslated message shown to the user when a paper reassignment is refused
+     */
+    private static function reassignmentRefusalMessage(ReassignmentRefusal $refusal): string
+    {
+        return match ($refusal) {
+            ReassignmentRefusal::NOT_ALLOWED_BY_SETTINGS => "Les paramètres de la revue ne permettent pas de réassigner cet article",
+            ReassignmentRefusal::NOT_AUTHORIZED_ON_PAPER => "Vous n'avez pas les droits suffisants pour réassigner cet article",
+            ReassignmentRefusal::INVALID_TARGET_EDITOR => "La personne sélectionnée ne fait pas partie des rédacteurs pouvant recevoir cet article",
+        };
+    }
+
+    /**
+     * Answer an Ajax action with {status, message}; the message is translated here
+     */
+    private function replyJson(int $status, string $message = '', int $httpCode = 200): void
+    {
+        $result = ['status' => $status];
+        if ($message !== '') {
+            $result['message'] = Zend_Registry::get('Zend_Translate')->translate($message);
+        }
+        $this->getResponse()
+            ->setHttpResponseCode($httpCode)
+            ->setHeader('Content-Type', 'application/json', true);
+        echo Zend_Json::encode($result);
+    }
+
+    /**
+     * Unassign the acting editor from the paper and send them the unassignment mail.
+     */
+    private function unassignActingEditorAndNotify(Episciences_Paper $oPaper, int $docId): void
+    {
         $oPaper->unassign(Episciences_Auth::getUid(), Episciences_User_Assignment::ROLE_EDITOR);
 
         // load template
@@ -4136,25 +4287,8 @@ class AdministratepaperController extends PaperDefaultController
         $mail->addTag(Episciences_Mail_Tags::TAG_SENDER_FULL_NAME, Episciences_Auth::getFullName());
         $mail->setFromReview();
         $mail->setTo(Episciences_Auth::getUser());
-        $mail->setSubject($template->getSubject());
+        $mail->setSubject((string)$template->getSubject());
         $mail->setTemplate($template->getPath(), $template->getKey() . '.phtml');
-        $mail->writeMail();
-
-
-        // load new editor
-        $editor = new Episciences_Editor;
-        $editor->findWithCAS($post['editor']);
-
-        // assign new editor
-        $oPaper->assign($post['editor'], Episciences_User_Assignment::ROLE_EDITOR);
-
-        // send the mail
-        $mail = new Episciences_Mail('UTF-8');
-        $mail->setDocid($docId);
-        $mail->setFromReview();
-        $mail->setTo($editor);
-        $mail->setSubject($post['subject']);
-        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->writeMail();
     }
 
