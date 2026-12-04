@@ -3963,7 +3963,7 @@ class AdministratepaperController extends PaperDefaultController
         $volume_editors = $oVolume->getEditors();
         $paper_editors = $oPaper->getEditors();
         $eligibleUids = ReassignmentPolicy::filterEligibleEditorUids(
-            array_map(static fn (Episciences_Editor $e): int => (int)$e->getUid(), $volume_editors),
+            array_keys($volume_editors),
             array_keys($paper_editors),
             $actingUid
         );
@@ -3971,8 +3971,8 @@ class AdministratepaperController extends PaperDefaultController
 
         $editors = [];
         $js_editors = [];
-        foreach ($volume_editors as $editor) {
-            $editorUid = (int)$editor->getUid();
+        foreach ($volume_editors as $editorUid => $editor) {
+            $editorUid = (int)$editorUid;
             if (!isset($eligibleLookup[$editorUid])) {
                 continue;
             }
@@ -4049,10 +4049,8 @@ class AdministratepaperController extends PaperDefaultController
         if ($oVolume instanceof Episciences_Volume) {
             $oVolume->loadSettings();
             $isSpecialIssue = (bool)$oVolume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE);
-            $volumeEditorUids = array_map(
-                static fn (Episciences_Editor $e): int => (int)$e->getUid(),
-                $oVolume->getEditors()
-            );
+            // Editors are keyed by UID, which getUid() only holds once the account is found
+            $volumeEditorUids = array_keys($oVolume->getEditors());
         }
 
         $actingUid = (int)Episciences_Auth::getUid();
