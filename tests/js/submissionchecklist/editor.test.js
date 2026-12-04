@@ -453,9 +453,23 @@ describe('submission checklist editor: unsaved changes', () => {
 
 describe('submission checklist: preview list and order', () => {
     /**
-     * One block with its two texts, as rendered by editor.phtml.
+     * One block with its texts, as rendered by editor.phtml: both, or only those of the languages
+     * of the journal.
      */
-    function textBlock(index, en, fr = '', invalid = false) {
+    function textBlock(
+        index,
+        en,
+        fr = '',
+        invalid = false,
+        languages = ['en', 'fr']
+    ) {
+        const english = `
+                    <textarea id="submission-checklist-${index + 1}-en" name="items[${index}][en]" data-max-length="2000"
+                              aria-describedby="submission-checklist-format-help submission-checklist-${index + 1}-en-counter"${invalid ? ' aria-invalid="true"' : ''}>${en}</textarea>
+                    <div class="submission-checklist-counter" id="submission-checklist-${index + 1}-en-counter"></div>`;
+        const french = `
+                    <textarea id="submission-checklist-${index + 1}-fr" name="items[${index}][fr]" data-max-length="2000">${fr}</textarea>
+                    <div class="submission-checklist-counter" id="submission-checklist-${index + 1}-fr-counter"></div>`;
         return `
             <fieldset class="submission-checklist-row">
                 <legend><span class="submission-checklist-row-title">Déclaration ${index + 1}</span></legend>
@@ -470,27 +484,36 @@ describe('submission checklist: preview list and order', () => {
                     <button type="button" class="js-submission-checklist-remove" hidden>Supprimer</button>
                 </div>
                 <div class="panel-body" id="submission-checklist-${index + 1}-body">
-                    <input type="hidden" name="items[${index}][key]" value="c_00000${index}">
-                    <textarea id="submission-checklist-${index + 1}-en" name="items[${index}][en]" data-max-length="2000"
-                              aria-describedby="submission-checklist-format-help submission-checklist-${index + 1}-en-counter"${invalid ? ' aria-invalid="true"' : ''}>${en}</textarea>
-                    <div class="submission-checklist-counter" id="submission-checklist-${index + 1}-en-counter"></div>
-                    <textarea id="submission-checklist-${index + 1}-fr" name="items[${index}][fr]" data-max-length="2000">${fr}</textarea>
-                    <div class="submission-checklist-counter" id="submission-checklist-${index + 1}-fr-counter"></div>
+                    <input type="hidden" name="items[${index}][key]" value="c_00000${index}">${languages.includes('en') ? english : ''}${languages.includes('fr') ? french : ''}
                 </div>
             </fieldset>`;
     }
 
     /**
      * index.phtml: intro, saved list, order help, then the editor in a <details>.
-     * @param {string[]} texts English texts of the blocks
+     * @param {string[]} texts English texts of the blocks (French ones with languages ['fr'])
      */
     function renderPage(
         texts,
-        { open = true, firstMovable = null, invalid = [], refused = false } = {}
+        {
+            open = true,
+            firstMovable = null,
+            invalid = [],
+            refused = false,
+            languages = ['en', 'fr'],
+            locale = 'en',
+        } = {}
     ) {
+        const frenchOnly = !languages.includes('en');
         const blocks = texts
             .map((text, index) =>
-                textBlock(index, text, '', invalid.includes(index))
+                textBlock(
+                    index,
+                    frenchOnly ? '' : text,
+                    frenchOnly ? text : '',
+                    invalid.includes(index),
+                    languages
+                )
             )
             .join('');
         document.body.innerHTML = `
@@ -509,12 +532,12 @@ describe('submission checklist: preview list and order', () => {
                       data-empty-label="Déclaration __POSITION__ (vide)"
                       data-edit-label="Modifier la déclaration __POSITION__ :"
                       data-moved-message="Déplacée en position __POSITION__ sur __TOTAL__"
-                      data-locale="en" data-preview="submission-checklist-preview" data-counter="__COUNT__ / __MAX__ caractères"
+                      data-locale="${locale}" data-preview="submission-checklist-preview" data-counter="__COUNT__ / __MAX__ caractères"
                       ${firstMovable === null ? '' : `data-first-movable="${firstMovable}"`}
                       ${refused ? 'data-unsaved="1"' : ''}>
                     <div class="submission-checklist-rows">${blocks}</div>
                     <div class="sr-only" aria-live="polite"></div>
-                    <template class="submission-checklist-row-template">${textBlock('__INDEX__', '')}</template>
+                    <template class="submission-checklist-row-template">${textBlock('__INDEX__', '', '', false, languages)}</template>
                     <button type="button" class="js-submission-checklist-add" hidden>+</button>
                 </form>
             </details>`;
@@ -664,6 +687,22 @@ describe('submission checklist: preview list and order', () => {
         french.dispatchEvent(new Event('input', { bubbles: true }));
 
         expect(previewTexts()).toEqual(['A', 'Texte FR']);
+    });
+
+    test('a journal in French only: the preview shows the French texts, an added block has the French text only', () => {
+        const form = renderPage(['A FR'], { languages: ['fr'], locale: 'fr' });
+        expect(previewTexts()).toEqual(['A FR']);
+
+        const added = addChecklistRow(form);
+        expect(added.querySelectorAll('textarea')).toHaveLength(1);
+        expect(added.querySelector('textarea').name).toBe('items[1][fr]');
+
+        added.querySelector('textarea').value = 'B FR';
+        added
+            .querySelector('textarea')
+            .dispatchEvent(new Event('input', { bubbles: true }));
+
+        expect(previewTexts()).toEqual(['A FR', 'B FR']);
     });
 
     test('deleting a block removes it from the preview', () => {

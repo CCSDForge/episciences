@@ -24,11 +24,20 @@ final readonly class ChecklistItem
     }
 
     /**
-     * Label in the given locale, English for any other locale.
+     * Label in the given locale; when it is empty or unknown, the English one, then the first text
+     * that is not empty. A journal with one language only fills the texts of that language
+     * (ChecklistValidator): if it adds a language later, the authors see the existing text instead
+     * of an empty checkbox until the new texts are typed.
      */
     public function getLabel(string $locale): string
     {
-        return $this->labels[$locale] ?? $this->labels[self::DEFAULT_LOCALE];
+        foreach ([$this->labels[$locale] ?? '', $this->labels[self::DEFAULT_LOCALE], ...array_values($this->labels)] as $label) {
+            if ($label !== '') {
+                return $label;
+            }
+        }
+
+        return '';
     }
 
     public function withKey(string $key): self

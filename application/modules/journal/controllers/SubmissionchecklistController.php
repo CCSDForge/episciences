@@ -15,6 +15,8 @@ use Episciences\Submit\Checklist\JournalChecklist;
  * - Journal without own list: the default list and a "Customise" button, which opens an editor
  *   pre-filled with the default list. Nothing is written until "Save".
  * - Journal with its own list: its list and an "Edit" button opening the editor (same layout).
+ * - The texts are typed in the languages of the journal only (Site web > Général): a journal in
+ *   one language does not type the texts of the other one.
  * - Going back to the default list has no button: saving an empty list (every statement deleted
  *   or emptied), or a list with the same texts as the default list, deletes the journal row, so
  *   the journal follows the default list (and its later changes) again.
@@ -67,14 +69,15 @@ class SubmissionchecklistController extends Zend_Controller_Action
             return;
         }
 
-        $result = (new ChecklistValidator())->validate($rows, $this->currentList());
+        $locales = self::journalLocales();
+        $result = (new ChecklistValidator(requiredLocales: $locales))->validate($rows, $this->currentList());
 
         if ($result['checklist'] === null) {
             $this->showPosted($rows, $result['errors']);
             return;
         }
 
-        if ($result['checklist']->hasSameLabelsAs($this->provider()->defaultItems())) {
+        if ($result['checklist']->hasSameLabelsAs($this->provider()->defaultItems(), $locales)) {
             $this->saveAsDefault();
             return;
         }
@@ -133,6 +136,8 @@ class SubmissionchecklistController extends Zend_Controller_Action
         $view->locale = Episciences_Tools::getLocale() ?? ChecklistItem::DEFAULT_LOCALE;
         $view->maxItems = ChecklistValidator::MAX_ITEMS;
         $view->maxLength = ChecklistValidator::MAX_LABEL_LENGTH;
+        // the editor shows the texts of the languages of the journal only
+        $view->locales = self::journalLocales();
 
         $items = $this->editedItems($isCustomised);
         $view->listItems = $items;
@@ -156,6 +161,16 @@ class SubmissionchecklistController extends Zend_Controller_Action
     {
         $this->showPage(['rows' => $rows, 'errors' => $errors]);
         $this->_helper->viewRenderer->setRender('index');
+    }
+
+    /**
+     * Languages of the journal the checklist is typed in (Site web > Général).
+     *
+     * @return list<string>
+     */
+    private static function journalLocales(): array
+    {
+        return ChecklistValidator::locales(Episciences_Tools::getRequiredLanguages());
     }
 
     private function hasValidToken(string $tokenName): bool
