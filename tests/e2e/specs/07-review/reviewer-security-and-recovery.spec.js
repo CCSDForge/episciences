@@ -54,7 +54,8 @@ async function requestLostLogin(page, email) {
     await form.locator('input#EMAIL').fill(email);
     // Environment setting: the Altcha widget is only displayed when it is the configured CAPTCHA
     if (await form.locator('altcha-widget').count()) {
-        await form.locator('altcha-widget label', { hasText: "I'm not a robot" }).click();
+        // Straight or typographic apostrophe, depending on the Altcha version
+        await form.locator('altcha-widget label', { hasText: /I.m not a robot/ }).click();
         await expect(form.locator('altcha-widget [data-state="verified"]')).toBeAttached({
             timeout: 60000,
         });
