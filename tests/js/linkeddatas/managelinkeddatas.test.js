@@ -11,6 +11,35 @@ describe('linkeddatas/managelinkeddatas.js', () => {
     );
 
     let ajaxMock;
+    let reloadMock;
+    let alertMock;
+    // Requests sent by the script, whose answer is given by each test
+    let pendingRequests;
+
+    /**
+     * jqXHR-like stub: done()/fail() keep their callbacks, so that a test can answer the request
+     */
+    function createPendingRequest(options) {
+        const request = {
+            options,
+            doneCallbacks: [],
+            failCallbacks: [],
+            done(cb) {
+                request.doneCallbacks.push(cb);
+                return request;
+            },
+            fail(cb) {
+                request.failCallbacks.push(cb);
+                return request;
+            },
+        };
+        pendingRequests.push(request);
+        return request;
+    }
+
+    function lastRequestTo(url) {
+        return pendingRequests.filter(r => r.options.url === url).pop();
+    }
 
     function createJqWrapper(elements) {
         const wrapper = {
@@ -120,9 +149,7 @@ describe('linkeddatas/managelinkeddatas.js', () => {
                         `),
                 };
             }
-            return {
-                success: jest.fn(),
-            };
+            return createPendingRequest(options);
         });
 
         const jq = jest.fn(selector => {
@@ -153,7 +180,16 @@ describe('linkeddatas/managelinkeddatas.js', () => {
             })
         );
 
-        eval(source);
+        pendingRequests = [];
+        reloadMock = jest.fn();
+        alertMock = jest.fn();
+        // jsdom cannot reload: the script gets a window whose location and alert are stubbed
+        const fakeWindow = Object.create(window);
+        fakeWindow.location = { hash: '', reload: reloadMock };
+        fakeWindow.alert = alertMock;
+        fakeWindow.confirm = () => true;
+        fakeWindow.scroll = jest.fn();
+        new Function('window', source)(fakeWindow);
     });
 
     afterEach(() => {
@@ -209,5 +245,98 @@ describe('linkeddatas/managelinkeddatas.js', () => {
                 }),
             })
         );
+    });
+
+    function submitAddForm() {
+        document.getElementById('add-linkdata').click();
+        document
+            .getElementById('addld')
+            .dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+
+    test('a refused addition shows the message of the server in the form', () => {
+        submitAddForm();
+        const request = lastRequestTo('/administratelinkeddata/addld/');
+
+        request.failCallbacks.forEach(cb =>
+            cb({ responseJSON: { result: false, message: 'Page expired' } })
+        );
+
+        const errorBox = document.getElementById('error-ld-request');
+        expect(errorBox).not.toBeNull();
+        expect(errorBox.getAttribute('role')).toBe('alert');
+        expect(errorBox.textContent).toBe('Page expired');
+        expect(reloadMock).not.toHaveBeenCalled();
+    });
+
+    test('a refused addition without a message shows a generic one, once', () => {
+        submitAddForm();
+        const request = lastRequestTo('/administratelinkeddata/addld/');
+
+        request.failCallbacks.forEach(cb => cb({}));
+        request.failCallbacks.forEach(cb => cb({}));
+
+        const errorBoxes = document.querySelectorAll('#error-ld-request');
+        expect(errorBoxes).toHaveLength(1);
+        expect(errorBoxes[0].textContent).toBe('Une erreur est survenue.');
+    });
+
+    test('an accepted addition reloads the page', () => {
+        submitAddForm();
+        const request = lastRequestTo('/administratelinkeddata/addld/');
+
+        request.doneCallbacks.forEach(cb => cb([true]));
+
+        expect(reloadMock).toHaveBeenCalled();
+    });
+
+    test('a refused update shows the message of the server in the form', () => {
+        document.querySelector('a.edit-ld').click();
+        document
+            .getElementById('modifyLd')
+            .dispatchEvent(new Event('submit', { cancelable: true }));
+        const request = lastRequestTo('/administratelinkeddata/setnewinfold/');
+
+        request.failCallbacks.forEach(cb =>
+            cb({ responseJSON: { result: false, message: 'Not allowed' } })
+        );
+
+        expect(document.getElementById('error-ld-request').textContent).toBe(
+            'Not allowed'
+        );
+    });
+
+    async function clickRemove(answer) {
+        global.fetch = jest.fn(answer);
+        document.querySelector('button.btn[data-ld]').click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+    }
+
+    test('a refused removal alerts the message of the server', async () => {
+        await clickRemove(() =>
+            Promise.resolve({
+                json: () =>
+                    Promise.resolve({ result: false, message: 'Page expired' }),
+            })
+        );
+
+        expect(alertMock).toHaveBeenCalledWith('Page expired');
+        expect(reloadMock).not.toHaveBeenCalled();
+    });
+
+    test('a removal that failed in the database reloads the page to show the flash message', async () => {
+        await clickRemove(() =>
+            Promise.resolve({ json: () => Promise.resolve([false]) })
+        );
+
+        expect(reloadMock).toHaveBeenCalled();
+        expect(alertMock).not.toHaveBeenCalled();
+    });
+
+    test('a removal whose answer cannot be read alerts a generic message', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        await clickRemove(() => Promise.reject(new Error('network')));
+
+        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
     });
 });

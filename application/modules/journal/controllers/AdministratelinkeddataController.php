@@ -1,19 +1,28 @@
 <?php
 
 use Episciences\Paper\RelationshipMapper;
+use Episciences\Security\AccessLog;
 
 class AdministratelinkeddataController extends Zend_Controller_Action
 {
+    /** Untranslated message of a linked data change refused for the permissions of the user on the paper */
+    private const PERMISSIONS_MESSAGE = "Vous n'avez pas les droits suffisants pour modifier cet article";
+    /** Untranslated message of a linked data change refused because the paper has been published */
+    private const PUBLISHED_PAPER_MESSAGE = "Les données liées d'un article publié ne peuvent plus être modifiées par ses auteurs : merci de contacter la revue.";
+
     public function addldAction(){
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
+        if (!$this->acceptsAjaxPost()) {
+            return;
+        }
+
         $docId = (int)$request->getPost('docId');
-        $paper = $this->getManageablePaper($docId);
+        $paper = $this->findManageablePaper($docId);
         if ($paper === null) {
-            $this->denyLinkedDataChange();
             return;
         }
         $inputTypeLd = filter_var(trim($this->getRequest()->getPost('typeld') ?? ''), FILTER_SANITIZE_SPECIAL_CHARS);
@@ -160,23 +169,20 @@ class AdministratelinkeddataController extends Zend_Controller_Action
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        if (!$this->isAuthenticatedAjaxPost()) {
-            $this->denyLinkedDataChange();
+        if (!$this->acceptsAjaxPost()) {
             return;
         }
 
         $idLd = filter_var($request->getPost('id'), FILTER_SANITIZE_NUMBER_INT);
-        $datasetInDb = Episciences_Paper_DatasetsManager::findById((int)$idLd);
-        if (!$datasetInDb instanceof Episciences_Paper_Dataset) {
-            $this->denyLinkedDataChange();
+        $datasetInDb = $this->findDataset((int)$idLd);
+        if ($datasetInDb === null) {
             return;
         }
 
         // The paper is derived from the stored dataset, never from the request
         $docId = $datasetInDb->getDocId();
-        $paper = $this->getManageablePaper($docId);
+        $paper = $this->findManageablePaper($docId);
         if ($paper === null) {
-            $this->denyLinkedDataChange();
             return;
         }
         $paperId = (string)$paper->getPaperid();
@@ -192,11 +198,12 @@ class AdministratelinkeddataController extends Zend_Controller_Action
             Episciences_Paper_Logger::log($paperId,$docId,Episciences_Paper_Logger::CODE_LD_REMOVED,Episciences_Auth::getUid(), json_encode(['typeLd' => $typeLd,'valueLd' => $valueLd,'docId'=>$docId,'paperId' => $paperId,'username' => Episciences_Auth::getFullName()]));
             ob_clean();
             echo json_encode([true], JSON_THROW_ON_ERROR);
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_SUCCESS)->addMessage('Suppression de la donnée liée bien prise en compte');
         } else {
             ob_clean();
             echo json_encode([false], JSON_THROW_ON_ERROR);
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('La suppression de la donnée liée a échoué.');
         }
-    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_SUCCESS)->addMessage('Suppression de la donnée liée bien prise en compte');
     }
 
     private function rejectUnknownRelationship(): void
@@ -205,43 +212,93 @@ class AdministratelinkeddataController extends Zend_Controller_Action
         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('Type de relation non reconnu');
     }
 
-    private function denyLinkedDataChange(): void
+    /**
+     * Answers a refused linked data change with {result: false, message}: the page shows the message
+     * at once, instead of a flash message displayed by a later page.
+     * @param string $message untranslated message
+     */
+    private function denyLinkedDataChange(int $httpCode, string $message): void
     {
         if (ob_get_level() > 0) {
             ob_clean();
         }
-        $this->getResponse()?->setHttpResponseCode(403);
-        echo json_encode([false], JSON_THROW_ON_ERROR);
-        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('Erreur: modification non autorisée');
-    }
-
-    private function isAuthenticatedAjaxPost(): bool
-    {
-        $request = $this->getRequest();
-
-        return $request->isXmlHttpRequest()
-            && $request->isPost()
-            && Episciences_Auth::isLogged()
-            && Episciences_Csrf_Helper::validateRequestToken($request);
+        $this->getResponse()
+            ->setHttpResponseCode($httpCode)
+            ->setHeader('Content-Type', 'application/json', true);
+        echo json_encode(['result' => false, 'message' => $this->view->translate($message)], JSON_THROW_ON_ERROR);
     }
 
     /**
-     * Returns the paper of the current journal when the request is an AJAX POST
-     * and the user is a secretary, an editor assigned to the paper, or, as long as the paper
-     * is not published, its owner or a co-author.
+     * Checks that the request is an AJAX POST of a logged-in user with a valid request token;
+     * a refused request is answered here.
      */
-    private function getManageablePaper(int $docId): ?Episciences_Paper
+    private function acceptsAjaxPost(): bool
     {
-        if (!$this->isAuthenticatedAjaxPost()) {
-            return null;
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            $this->denyLinkedDataChange(405, 'Invalid request');
+            return false;
         }
 
-        $paper = Episciences_PapersManager::get($docId, false, RVID);
+        // Logged out in another tab, or the session has expired since the page was loaded
+        if (!Episciences_Auth::isLogged()) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'not_logged_in');
+            $this->denyLinkedDataChange(403, Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE);
+            return false;
+        }
+
+        // A failure is logged by the helper
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->denyLinkedDataChange(403, Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE);
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Returns the stored linked data, or answers the refusal when it does not exist
+     */
+    private function findDataset(int $id): ?Episciences_Paper_Dataset
+    {
+        $dataset = Episciences_Paper_DatasetsManager::findById($id);
+        if ($dataset instanceof Episciences_Paper_Dataset) {
+            return $dataset;
+        }
+
+        $this->denyLinkedDataChange(404, 'La donnée liée demandée n’existe pas.');
+        return null;
+    }
+
+    /**
+     * Returns the paper of the current journal when the user is a secretary, an editor assigned to the
+     * paper, or, as long as the paper is not published, its owner or a co-author. A refusal is logged in
+     * the security log and answered here.
+     */
+    private function findManageablePaper(int $docId): ?Episciences_Paper
+    {
+        $paper = $docId > 0 ? Episciences_PapersManager::get($docId, false, RVID) : null;
         if (!$paper instanceof Episciences_Paper) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            $this->denyLinkedDataChange(404, 'Le document demandé n’existe pas.');
             return null;
         }
 
-        return $paper->isAllowedToEditAuthorsAndLinkedData() ? $paper : null;
+        if ($paper->isAllowedToEditAuthorsAndLinkedData()) {
+            return $paper;
+        }
+
+        $publishedByItsAuthor = $paper->isPublished() && $paper->isOwnerOrCoAuthor();
+        AccessLog::denied(
+            AccessLog::HTTP_FORBIDDEN,
+            $publishedByItsAuthor ? 'published_paper' : 'paper_permissions',
+            ['docid' => $paper->getDocid()]
+        );
+        $this->denyLinkedDataChange(403, $publishedByItsAuthor ? self::PUBLISHED_PAPER_MESSAGE : self::PERMISSIONS_MESSAGE);
+        return null;
     }
 
     public function ajaxgetldformAction()
@@ -287,13 +344,19 @@ class AdministratelinkeddataController extends Zend_Controller_Action
         $request = $this->getRequest();
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
-        $ldId = (int)filter_var($request->getPost('ldId'), FILTER_SANITIZE_NUMBER_INT);
-        $datasetInDb = $this->isAuthenticatedAjaxPost() ? Episciences_Paper_DatasetsManager::findById($ldId) : null;
-        // The paper is derived from the stored dataset, never from the request
-        $paper = $datasetInDb instanceof Episciences_Paper_Dataset ? $this->getManageablePaper($datasetInDb->getDocId()) : null;
+        if (!$this->acceptsAjaxPost()) {
+            return;
+        }
 
+        $ldId = (int)filter_var($request->getPost('ldId'), FILTER_SANITIZE_NUMBER_INT);
+        $datasetInDb = $this->findDataset($ldId);
+        if ($datasetInDb === null) {
+            return;
+        }
+
+        // The paper is derived from the stored dataset, never from the request
+        $paper = $this->findManageablePaper($datasetInDb->getDocId());
         if ($paper === null) {
-            $this->denyLinkedDataChange();
             return;
         }
 

@@ -219,11 +219,14 @@ class CoiController extends PaperDefaultController
         $request = $this->getRequest();
 
         if (Episciences_Auth::isSecretary() && $request->isXmlHttpRequest() && $request->isPost()) {
+            // A failure is logged by the helper
             if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
                 $this->_helper->viewRenderer->setNoRender();
                 $this->_helper->getHelper('layout')->disableLayout();
-                $this->getResponse()?->setHttpResponseCode(403);
-                echo false;
+                $this->getResponse()
+                    ->setHttpResponseCode(403)
+                    ->setHeader('Content-Type', 'application/json', true);
+                echo Zend_Json::encode(['message' => $this->view->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE)]);
                 return;
             }
 

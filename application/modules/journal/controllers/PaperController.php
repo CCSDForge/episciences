@@ -927,14 +927,19 @@ class PaperController extends PaperDefaultController
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $body = $request->getRawBody();
         $data = json_decode($body, true, JSON_UNESCAPED_UNICODE);
 
         if ($request->isXmlHttpRequest() && $request->isPost()) {
 
+            // A failure is logged by the helper
             if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-                $this->getResponse()?->setHttpResponseCode(403);
+                $this->getResponse()
+                    ->setHttpResponseCode(403)
+                    ->setHeader('Content-Type', 'application/json', true);
+                $this->jsonEncodedResult(['message' => $this->view->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE)]);
                 return;
             }
 
@@ -4780,8 +4785,10 @@ class PaperController extends PaperDefaultController
             return;
         }
 
+        // A failure is logged by the helper
         if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->getResponse()?->setHttpResponseCode(403);
+            $this->getResponse()->setHttpResponseCode(403);
+            $result['message'] = $this->view->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE);
             $this->jsonEncodedResult($result);
             return;
         }

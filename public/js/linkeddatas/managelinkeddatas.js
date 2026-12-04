@@ -2,6 +2,39 @@ function getLinkedDataCsrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.content || '';
 }
 
+/**
+ * Message explaining why the server refused a linked data change, or a generic one
+ * @param {{message?: string}|undefined|null} response
+ * @returns {string}
+ */
+function getLinkedDataRefusalMessage(response) {
+    return (
+        (response && response.message) || translate('Une erreur est survenue.')
+    );
+}
+
+/**
+ * Shows why the server refused a linked data change, below the fields of the open form
+ * @param {{responseJSON?: {message?: string}}|undefined} jqXHR
+ */
+function showLinkedDataRefusal(jqXHR) {
+    const message = getLinkedDataRefusalMessage(jqXHR && jqXHR.responseJSON);
+    const fields = document.getElementById('container-datasets');
+    if (!fields) {
+        window.alert(message);
+        return;
+    }
+    let errorBox = document.getElementById('error-ld-request');
+    if (!errorBox) {
+        errorBox = document.createElement('div');
+        errorBox.id = 'error-ld-request';
+        errorBox.className = 'alert alert-danger';
+        errorBox.setAttribute('role', 'alert');
+        fields.after(errorBox);
+    }
+    errorBox.textContent = message;
+}
+
 $(function () {
     let flagError = 0;
 
@@ -129,10 +162,12 @@ $(function () {
                     ldId: ldId,
                     relationship: newRelationship,
                 },
-            }).success(function () {
-                window.location.hash = 'manage-linked-data';
-                window.location.reload();
-            });
+            })
+                .done(function () {
+                    window.location.hash = 'manage-linked-data';
+                    window.location.reload();
+                })
+                .fail(showLinkedDataRefusal);
         });
     }
 
@@ -214,10 +249,12 @@ $(function () {
                     paperId: paperId,
                     relationship: relationship,
                 },
-            }).success(function () {
-                window.location.hash = 'manage-linked-data';
-                window.location.reload();
-            });
+            })
+                .done(function () {
+                    window.location.hash = 'manage-linked-data';
+                    window.location.reload();
+                })
+                .fail(showLinkedDataRefusal);
         });
     }
 
@@ -278,12 +315,20 @@ document.addEventListener('click', function (e) {
             })
                 .then(response => response.json())
                 .then(data => {
-                    if (data[0] === true) {
+                    if (Array.isArray(data) && data[0] === true) {
                         window.location.hash = '';
                         window.location.reload();
+                    } else if (Array.isArray(data)) {
+                        // Not removed for a reason given by a flash message
+                        window.location.reload();
+                    } else {
+                        window.alert(getLinkedDataRefusalMessage(data));
                     }
                 })
-                .catch(error => console.error('Error:', error));
+                .catch(error => {
+                    console.error('Error:', error);
+                    window.alert(getLinkedDataRefusalMessage());
+                });
         }
     }
 });

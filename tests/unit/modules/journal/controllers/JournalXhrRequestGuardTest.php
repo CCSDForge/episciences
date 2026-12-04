@@ -8,12 +8,15 @@ use CoiController;
 use DateTimeImmutable;
 use Episciences_Acl;
 use Episciences_CommentsManager;
+use Episciences_Csrf_Helper;
 use Episciences_Paper;
 use Episciences_Paper_Logger;
 use Episciences_Review;
 use PaperController;
 use ReviewController;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
+use unit\modules\support\DispatchResult;
 use unit\modules\support\WrittenReviewSettings;
 use Zend_Controller_Action_Helper_FlashMessenger;
 use Zend_Locale;
@@ -24,10 +27,14 @@ use Zend_Registry;
  */
 final class JournalXhrRequestGuardTest extends ControllerTestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const int DOCID = 321;
     private const int PAPERID = 320;
     private const int CONFLICT_ID = 77;
     private const int COMMENT_ID = 55;
+    /** No translation is loaded by these tests: messages are answered untranslated */
+    private const string EXPIRED_TOKEN = Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE;
 
     private mixed $previousLocale = null;
 
@@ -67,6 +74,17 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
     }
 
     /**
+     * The refusal is explained by the {message} of a JSON answer, which the page displays
+     */
+    private function assertRefusedWith(DispatchResult $result, int $httpCode, string $message): void
+    {
+        self::assertSame($httpCode, $result->statusCode());
+        $answer = json_decode($result->output, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($answer);
+        self::assertSame($message, $answer['message'] ?? null);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function paperRow(int $status = Episciences_Paper::STATUS_SUBMITTED, ?string $publicationDate = null): array
@@ -102,7 +120,7 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
         ]);
 
         $getResult = $this->dispatch(ReviewController::class, 'assignationmode', $this->getRequest());
-        self::assertSame(405, $getResult->statusCode());
+        $this->assertRefusedWith($getResult, 405, 'Invalid request');
 
         $nonXhrPost = $this->dispatch(
             ReviewController::class,
@@ -120,18 +138,21 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
         $this->givenJournal([
             Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT => Episciences_Review::ASSIGNMENT_EDITORS_MODE['predefined'],
         ]);
+        // The page holds a session token, which these requests do not send
+        $this->requestToken();
 
         $missing = $this->dispatch(
             ReviewController::class,
             'assignationmode',
             $this->xhrPostRequest(['editors_assignment_mode' => 'advanced'], false)
         );
-        self::assertSame(403, $missing->statusCode());
+        $this->assertRefusedWith($missing, 403, self::EXPIRED_TOKEN);
 
         $invalidRequest = $this->xhrPostRequest(['editors_assignment_mode' => 'advanced'], false);
         $invalidRequest->setHeader('X-CSRF-Token', 'invalid-token');
         $invalid = $this->dispatch(ReviewController::class, 'assignationmode', $invalidRequest);
-        self::assertSame(403, $invalid->statusCode());
+        $this->assertRefusedWith($invalid, 403, self::EXPIRED_TOKEN);
+        self::assertSame([['csrf_failed', 'missing'], ['csrf_failed', 'mismatch']], $this->loggedEvents());
 
         self::assertSame([], $this->db->inserts());
         self::assertSame([], $this->db->updates());
@@ -166,20 +187,22 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenJournal();
+        // The page holds a session token, which these requests do not send
+        $this->requestToken();
 
         $missing = $this->dispatch(
             PaperController::class,
             'savemasterfile',
             $this->xhrPostRequest(['docid' => (string)self::DOCID, 'master-file' => '99'], false)
         );
-        self::assertSame(403, $missing->statusCode());
-        self::assertSame('{"success":false}', $missing->output);
+        $this->assertRefusedWith($missing, 403, self::EXPIRED_TOKEN);
+        self::assertFalse(json_decode($missing->output, true)['success']);
 
         $invalidRequest = $this->xhrPostRequest(['docid' => (string)self::DOCID, 'master-file' => '99'], false);
         $invalidRequest->setHeader('X-CSRF-Token', 'invalid-token');
         $invalid = $this->dispatch(PaperController::class, 'savemasterfile', $invalidRequest);
-        self::assertSame(403, $invalid->statusCode());
-        self::assertSame('{"success":false}', $invalid->output);
+        $this->assertRefusedWith($invalid, 403, self::EXPIRED_TOKEN);
+        self::assertSame([['csrf_failed', 'missing'], ['csrf_failed', 'mismatch']], $this->loggedEvents());
 
         self::assertSame([], $this->db->updates());
     }
@@ -192,14 +215,15 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenJournal();
+        // The page holds a session token, which these requests do not send
+        $this->requestToken();
 
         $missing = $this->dispatch(
             CoiController::class,
             'delete',
             $this->xhrPostRequest(['ajax' => '1', 'conflictId' => (string)self::CONFLICT_ID, 'docId' => (string)self::DOCID], false)
         );
-        self::assertSame(403, $missing->statusCode());
-        self::assertSame('', $missing->output);
+        $this->assertRefusedWith($missing, 403, self::EXPIRED_TOKEN);
 
         $invalidRequest = $this->xhrPostRequest(
             ['ajax' => '1', 'conflictId' => (string)self::CONFLICT_ID, 'docId' => (string)self::DOCID],
@@ -207,8 +231,8 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
         );
         $invalidRequest->setHeader('X-CSRF-Token', 'invalid-token');
         $invalid = $this->dispatch(CoiController::class, 'delete', $invalidRequest);
-        self::assertSame(403, $invalid->statusCode());
-        self::assertSame('', $invalid->output);
+        $this->assertRefusedWith($invalid, 403, self::EXPIRED_TOKEN);
+        self::assertSame([['csrf_failed', 'missing'], ['csrf_failed', 'mismatch']], $this->loggedEvents());
 
         self::assertSame([], $this->db->deletes());
     }
@@ -251,9 +275,11 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenJournal();
+        // The page holds a session token, which these requests do not send
+        $this->requestToken();
 
         $getResult = $this->dispatch(\AdministratepaperController::class, 'savepublicationdate', $this->getRequest(['docid' => self::DOCID]));
-        self::assertSame(405, $getResult->statusCode());
+        $this->assertRefusedWith($getResult, 405, 'Invalid request');
 
         $nonXhrPost = $this->dispatch(
             \AdministratepaperController::class,
@@ -267,12 +293,13 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
             'savepublicationdate',
             $this->xhrPostRequest(['docid' => (string)self::DOCID], false)
         );
-        self::assertSame(403, $missingToken->statusCode());
+        $this->assertRefusedWith($missingToken, 403, self::EXPIRED_TOKEN);
 
         $invalidRequest = $this->xhrPostRequest(['docid' => (string)self::DOCID], false);
         $invalidRequest->setHeader('X-CSRF-Token', 'invalid-token');
         $invalidToken = $this->dispatch(\AdministratepaperController::class, 'savepublicationdate', $invalidRequest);
-        self::assertSame(403, $invalidToken->statusCode());
+        $this->assertRefusedWith($invalidToken, 403, self::EXPIRED_TOKEN);
+        self::assertSame([['csrf_failed', 'missing'], ['csrf_failed', 'mismatch']], $this->loggedEvents());
 
         self::assertSame([], $this->db->updates());
     }
@@ -316,9 +343,11 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenJournal();
+        // The page holds a session token, which these requests do not send
+        $this->requestToken();
 
         $getResult = $this->dispatch(\AdministratepaperController::class, 'updaterevisiondeadline', $this->getRequest(['docid' => self::DOCID]));
-        self::assertSame(405, $getResult->statusCode());
+        $this->assertRefusedWith($getResult, 405, 'Invalid request');
 
         $nonXhrPost = $this->dispatch(
             \AdministratepaperController::class,
@@ -332,12 +361,13 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
             'updaterevisiondeadline',
             $this->xhrPostRequest(['docid' => (string)self::DOCID], false)
         );
-        self::assertSame(403, $missingToken->statusCode());
+        $this->assertRefusedWith($missingToken, 403, self::EXPIRED_TOKEN);
 
         $invalidRequest = $this->xhrPostRequest(['docid' => (string)self::DOCID], false);
         $invalidRequest->setHeader('X-CSRF-Token', 'invalid-token');
         $invalidToken = $this->dispatch(\AdministratepaperController::class, 'updaterevisiondeadline', $invalidRequest);
-        self::assertSame(403, $invalidToken->statusCode());
+        $this->assertRefusedWith($invalidToken, 403, self::EXPIRED_TOKEN);
+        self::assertSame([['csrf_failed', 'missing'], ['csrf_failed', 'mismatch']], $this->loggedEvents());
 
         self::assertSame([], $this->db->updates());
     }
@@ -371,7 +401,11 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
             ], true)
         );
 
-        self::assertSame(403, $result->statusCode());
+        $this->assertRefusedWith($result, 403, 'Invalid request');
+        self::assertSame(
+            [['http_forbidden', 'comment_of_another_paper', self::DOCID, self::COMMENT_ID]],
+            $this->loggedEvents('reason', 'docid', 'pcid')
+        );
         self::assertSame([], $this->db->updates());
     }
 
@@ -418,5 +452,79 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
         self::assertCount(1, $commentUpdates);
         $updatedValues = array_values($commentUpdates)[0]['values'];
         self::assertSame($newDeadline, $updatedValues['DEADLINE'] ?? null);
+    }
+
+    /**
+     * @param array<string, string> $post
+     */
+    private function postRevisionDeadline(array $post = []): DispatchResult
+    {
+        return $this->dispatch(
+            \AdministratepaperController::class,
+            'updaterevisiondeadline',
+            $this->xhrPostRequest($post + [
+                'docid' => (string)self::DOCID,
+                'pcid' => (string)self::COMMENT_ID,
+                'revision-deadline-value-' . self::DOCID => (new DateTimeImmutable('+5 days'))->format('Y-m-d'),
+            ], true)
+        );
+    }
+
+    public function testUpdateRevisionDeadlineOfAnUnknownPaperOrOfAnotherJournalIsAnsweredAsUnknown(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenJournal();
+
+        $result = $this->postRevisionDeadline();
+
+        $this->assertRefusedWith($result, 404, 'Le document demandé n’existe pas.');
+        self::assertSame([['not_found_masked', 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        self::assertSame([], $this->db->updates());
+    }
+
+    public function testUpdateRevisionDeadlineIsRefusedToAnEditorNotInChargeOfThePaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $this->givenJournal();
+        $this->db->respondTo('/FROM `PAPERS`/', [
+            $this->paperRow(Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION),
+        ]);
+
+        $result = $this->postRevisionDeadline();
+
+        $this->assertRefusedWith($result, 403, "Vous n'avez pas les droits suffisants pour modifier cet article");
+        self::assertSame([['http_forbidden', 'paper_permissions', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        self::assertSame([], $this->db->updates());
+    }
+
+    public function testUpdateRevisionDeadlineOfAPaperNoLongerAwaitingRevisionAsksToReload(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenJournal();
+        $this->db->respondTo('/FROM `PAPERS`/', [
+            $this->paperRow(Episciences_Paper::STATUS_SUBMITTED),
+        ]);
+
+        $result = $this->postRevisionDeadline();
+
+        $this->assertRefusedWith($result, 409, "Cet article n'est plus en attente de modifications : merci de recharger la page.");
+        self::assertSame([], $this->loggedEvents(), 'a page left open is not a security event');
+        self::assertSame([], $this->db->updates());
+    }
+
+    public function testSavePublicationDateOfAnUnknownPaperOrOfAnotherJournalIsAnsweredAsUnknown(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenJournal();
+
+        $result = $this->dispatch(
+            \AdministratepaperController::class,
+            'savepublicationdate',
+            $this->xhrPostRequest(['docid' => (string)self::DOCID], true)
+        );
+
+        $this->assertRefusedWith($result, 404, 'Le document demandé n’existe pas.');
+        self::assertSame([['not_found_masked', 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        self::assertSame([], $this->db->updates());
     }
 }

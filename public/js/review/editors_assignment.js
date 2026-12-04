@@ -51,6 +51,11 @@ $(document).ready(function () {
                         console.log(
                             'SYSTEM_AUTO_EDITORS_ASSIGNMENT: ' + textStatus
                         );
+                        const response = jqXHR && jqXHR.responseJSON;
+                        alert(
+                            (response && response.message) ||
+                                translate('Une erreur est survenue.')
+                        );
                     });
                 } else {
                     $mode.val(oldVal);

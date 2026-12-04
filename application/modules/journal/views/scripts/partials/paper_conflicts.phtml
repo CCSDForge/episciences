@@ -138,8 +138,9 @@ $displayConflictsSection = isset($this->paperConflicts) && Episciences_Auth::isA
                             bootbox.alert(translate("La suppression a échoué : ") + respond);
                         }
                     })
-                    .fail(function () {
-                        bootbox.alert(translate("La suppression a échoué : "));
+                    .fail(function (jqXHR) {
+                        const response = jqXHR && jqXHR.responseJSON;
+                        bootbox.alert((response && response.message) || translate("La suppression a échoué."));
                     });
             }
         });

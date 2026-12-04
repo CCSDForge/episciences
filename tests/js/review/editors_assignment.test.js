@@ -140,11 +140,39 @@ describe('review/editors_assignment.js', () => {
     });
 
     test('restores the previous mode when the request fails', () => {
+        jest.spyOn(window, 'alert').mockImplementation(() => {});
         selectElement.value = 'advanced';
         selectElement.dispatchEvent(new Event('change'));
 
         ajaxDeferred._fail({}, 'error');
 
         expect(selectElement.value).toBe('predefined');
+    });
+
+    test('alerts the message of the server when the change is refused', () => {
+        const alertMock = jest
+            .spyOn(window, 'alert')
+            .mockImplementation(() => {});
+        selectElement.value = 'advanced';
+        selectElement.dispatchEvent(new Event('change'));
+
+        ajaxDeferred._fail(
+            { responseJSON: { message: 'Page expired' } },
+            'error'
+        );
+
+        expect(alertMock).toHaveBeenCalledWith('Page expired');
+    });
+
+    test('alerts a generic message when the server gives none', () => {
+        const alertMock = jest
+            .spyOn(window, 'alert')
+            .mockImplementation(() => {});
+        selectElement.value = 'advanced';
+        selectElement.dispatchEvent(new Event('change'));
+
+        ajaxDeferred._fail({}, 'error');
+
+        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
     });
 });

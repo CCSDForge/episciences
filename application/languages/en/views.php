@@ -532,6 +532,9 @@ return array(
     "Vous ne pouvez pas voir les relecteurs d'un article que vous avez déposé vous-même" => "You cannot see the reviewers of an article submitted by yourself",
     "Vous ne pouvez pas voir les rédacteurs d'un article que vous avez déposé vous-même" => "You cannot see the editors of an article submitted by yourself",
     "Le document demandé n’existe pas." => "The required document does not exist.",
+    "Cet article n'est plus en attente de modifications : merci de recharger la page." => "This article is no longer awaiting revision: please reload the page.",
+    "La donnée liée demandée n’existe pas." => "The requested linked data does not exist.",
+    "Les données liées d'un article publié ne peuvent plus être modifiées par ses auteurs : merci de contacter la revue." => "The linked data of a published article can no longer be changed by its authors: please contact the journal.",
     "Vous n'avez pas accès à cet article." => "You do not have access to this article.",
     'Volume principal' => 'Main volume',
     'conflit signalé' => 'reported conflict',
@@ -1640,6 +1643,10 @@ return array(
     "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre article n'a pas été enregistré. Les informations saisies ont été conservées, merci de sélectionner à nouveau vos fichiers puis de valider le formulaire." => "Your session has expired or the page has been open for too long: for security reasons, your article was not saved. The information you entered has been kept; please select your files again and submit the form.",
     "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre nouvelle version n'a pas été enregistrée. Merci de recharger cette page puis de soumettre à nouveau votre nouvelle version." => "Your session has expired or the page has been open for too long: for security reasons, your new version was not saved. Please reload this page and submit your new version again.",
     "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, la soumission n'a pas été supprimée. Merci de recharger cette page puis de recommencer." => "Your session has expired or the page has been open for too long: for security reasons, the submission was not deleted. Please reload this page and try again.",
+    "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée. Merci de recharger cette page puis de recommencer." => "Your session has expired or the page has been open for too long: for security reasons, your request was not saved. Please reload this page and try again.",
+    "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer." => "Your session has expired or the page has been open for too long: for security reasons, your request was not saved and no email was sent. Please try again.",
+    "Vous ne pouvez pas modifier cet article, car vous avez déclaré un conflit d'intérêts avec cette soumission." => "You cannot edit this article because you declared a conflict of interest with this submission.",
+    "Vous n'avez pas les droits suffisants pour modifier cet article" => "You don't have the required permissions to edit this article",
     //Soumission d'une notice vide
     "Vous ne pouvez pas soumettre ce document; le fichier est non disponible; fin d'embargo : " => "You can not submit this document; the file is not available; the end date of the embargo: ",
     //suggestions de l'auteur
@@ -2443,6 +2450,7 @@ return array(
     'Modification de la donnée liée bien prise en compte' => 'Relationship updated successfully',
     'Donnée liée déjà existante, veuillez changer ses informations via le formulaire' => 'The relationship already exists, please modify the information using the form',
     'Suppression de la donnée liée bien prise en compte' => 'The relationship has been deleted successfully',
+    'La suppression de la donnée liée a échoué.' => 'The relationship could not be deleted.',
     'Voulez-vous supprimer la donnée liée ?' => 'Do you want to delete the relationship?',
     'Type de relation non reconnu' => 'The relationship type is not recognised',
     'Format de donnée non reconnu' => 'The supplied data format is not recognised, please make sure to enter a valid identifier: URL, DOI, SWHID',
