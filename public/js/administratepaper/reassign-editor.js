@@ -182,3 +182,7 @@ function showModalError(message) {
     $('#modal-box .errors-message').text('* ' + message);
     $('#modal-box .errors').fadeIn();
 }
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { submit, showModalError };
+}

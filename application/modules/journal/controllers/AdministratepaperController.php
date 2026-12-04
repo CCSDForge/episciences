@@ -4172,7 +4172,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail->addTag(Episciences_Mail_Tags::TAG_SENDER_FULL_NAME, Episciences_Auth::getFullName());
         $mail->setFromReview();
         $mail->setTo(Episciences_Auth::getUser());
-        $mail->setSubject($template->getSubject());
+        $mail->setSubject((string)$template->getSubject());
         $mail->setTemplate($template->getPath(), $template->getKey() . '.phtml');
         $mail->writeMail();
     }

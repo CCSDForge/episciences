@@ -53,6 +53,9 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
             'PUBLICATION_DATE' => null,
+            'RECORD' => '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"'
+                . ' xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                . '<dc:title>A paper</dc:title><dc:creator>Doe, Jane</dc:creator></oai_dc:dc>',
         ]]);
     }
 
@@ -291,6 +294,137 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
             $this->loggedEvents('reason', 'docid')
         );
         $this->assertNothingWritten();
+    }
+
+    public function testSaveReassignmentAnswersNotFoundForUnknownPaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $request = $this->postRequest([
+            'docid' => (string)self::DOCID,
+            'editor' => (string)self::OTHER_EDITOR_UID,
+        ], true);
+
+        $result = $this->dispatch(\AdministratepaperController::class, 'savereassignment', $request);
+
+        self::assertSame(404, $result->statusCode());
+        $this->assertRefusedWithMessage($result->output);
+        $this->assertNothingWritten();
+    }
+
+    public function testSaveReassignmentByAssignedEditorHandsThePaperOver(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenReassignableSpecialIssuePaper([self::UID]);
+        // The unassignment mail formats the submission date
+        if (!\Zend_Registry::isRegistered('Zend_Locale')) {
+            \Zend_Registry::set('Zend_Locale', new \Zend_Locale('en'));
+        }
+
+        $result = $this->dispatchValidReassignment();
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['status' => 1], json_decode($result->output, true));
+        self::assertSame([
+            [self::UID, Episciences_User_Assignment::STATUS_INACTIVE],
+            [self::OTHER_EDITOR_UID, Episciences_User_Assignment::STATUS_ACTIVE],
+        ], $this->paperEditorAssignmentsWritten());
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testSaveReassignmentByUnassignedSecretaryOnlyAddsTheTargetEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenReassignableSpecialIssuePaper([]);
+
+        $result = $this->dispatchValidReassignment();
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['status' => 1], json_decode($result->output, true));
+        self::assertSame(
+            [[self::OTHER_EDITOR_UID, Episciences_User_Assignment::STATUS_ACTIVE]],
+            $this->paperEditorAssignmentsWritten()
+        );
+    }
+
+    /**
+     * A paper of a special issue whose journal lets editors reassign papers; OTHER_EDITOR_UID is an editor
+     * of the volume.
+     *
+     * @param list<int> $paperEditorUids editors currently assigned to the paper
+     */
+    private function givenReassignableSpecialIssuePaper(array $paperEditorUids): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_EDITORS_CAN_REASSIGN_ARTICLES => '1',
+        ]);
+        $this->givenPaper();
+        $this->db->respondTo('/FROM `VOLUME` WHERE \(VID = ' . self::VID . '\)/', [[
+            'VID' => self::VID,
+            'RVID' => RVID,
+            'POSITION' => 1,
+        ]]);
+        $this->db->respondTo('/FROM `VOLUME_SETTING` WHERE \(VID = ' . self::VID . '\)/', [[
+            'SETTING' => Episciences_Volume::SETTING_SPECIAL_ISSUE,
+            'VALUE' => '1',
+        ]]);
+        $this->db->respondTo(
+            "/WHERE \\(ITEM = 'volume'\\) AND \\(ITEMID = " . self::VID . '\)/',
+            [self::editorAssignmentRow(self::OTHER_EDITOR_UID)]
+        );
+        $this->db->respondTo(
+            "/WHERE \\(ITEM = 'paper'\\) AND \\(ITEMID = " . self::DOCID . "\\) AND \\(ROLEID = 'editor'\\)/",
+            array_map(self::editorAssignmentRow(...), $paperEditorUids)
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function editorAssignmentRow(int $uid): array
+    {
+        return [
+            'UID' => $uid,
+            'STATUS' => Episciences_User_Assignment::STATUS_ACTIVE,
+            'WHEN' => '2026-01-01 00:00:00',
+            'LANGUEID' => 'en',
+            'SCREEN_NAME' => 'Editor ' . $uid,
+            'RVID' => RVID,
+            'ROLEID' => Episciences_Acl::ROLE_EDITOR,
+        ];
+    }
+
+    private function dispatchValidReassignment(): \unit\modules\support\DispatchResult
+    {
+        $request = $this->postRequest([
+            'docid' => (string)self::DOCID,
+            'editor' => (string)self::OTHER_EDITOR_UID,
+            'subject' => 'New paper',
+            'body' => '<p>Please handle this paper</p>',
+        ], true);
+
+        return $this->dispatch(\AdministratepaperController::class, 'savereassignment', $request);
+    }
+
+    /**
+     * Editor assignments written on the paper, in order: [uid, status]
+     *
+     * @return list<array{0: int, 1: mixed}>
+     */
+    private function paperEditorAssignmentsWritten(): array
+    {
+        $written = [];
+        foreach ($this->db->inserts() as $insert) {
+            $values = $insert['values'];
+            if ($insert['table'] === T_ASSIGNMENTS
+                && ($values['ITEM'] ?? null) === Episciences_User_Assignment::ITEM_PAPER
+                && ($values['ROLEID'] ?? null) === Episciences_User_Assignment::ROLE_EDITOR
+            ) {
+                $written[] = [(int)$values['UID'], $values['STATUS']];
+            }
+        }
+
+        return $written;
     }
 
     // ------------------------------------------------------------------
