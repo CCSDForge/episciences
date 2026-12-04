@@ -7,6 +7,7 @@
                 xmlns="http://www.openarchives.org/OAI/2.0/">
 
     <xsl:import href="abandon_continue_publication_process_button.xsl"/>
+    <xsl:import href="paper_doi.xsl"/>
     
     <!-- Key for grouping subjects by language -->
     <xsl:key name="subjects-by-lang" match="metadata/oai_dc:dc/dc:subject[@xml:lang]" use="@xml:lang"/>
@@ -118,12 +119,7 @@
 
                 <xsl:if test="episciences/doi and episciences/doi != ''">
                     -
-                    <a rel="noopener" target="_blank">
-                        <xsl:attribute name="href">
-                            <xsl:text>https://doi.org/</xsl:text><xsl:value-of select="episciences/doi"/>
-                        </xsl:attribute>
-                        https://doi.org/<xsl:value-of select="episciences/doi"/>
-                    </a>
+                    <xsl:call-template name="paper-doi"/>
                 </xsl:if>
             </div>
 
@@ -213,12 +209,7 @@
 
                 <xsl:if test="episciences/doi and episciences/doi != ''">
                     <div class="paper-doi small">
-                        <a rel="noopener" target="_blank">
-                            <xsl:attribute name="href">
-                                <xsl:text>https://doi.org/</xsl:text><xsl:value-of select="episciences/doi"/>
-                            </xsl:attribute>
-                            https://doi.org/<xsl:value-of select="episciences/doi"/>
-                        </a>
+                        <xsl:call-template name="paper-doi"/>
                     </div>
                 </xsl:if>
 
