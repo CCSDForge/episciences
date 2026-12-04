@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use Episciences_Acl;
+use Episciences_Csrf_Helper;
 use Episciences_Paper;
 use Episciences_Paper_Authors_Repository;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
 
@@ -20,6 +22,8 @@ use unit\modules\support\DispatchResult;
  */
 final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const int DOCID = 12;
     private const int PAPERID = 10;
     private const string AUTHORS = '{"0":{"fullname":"C. Hooley"},"1":{"fullname":"A. Author"}}';
@@ -261,13 +265,36 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
     // ORCID
     // ------------------------------------------------------------------
 
-    private function postOrcid(): void
+    private function postOrcid(?string $csrfToken = null, bool $withCsrf = true): DispatchResult
     {
         $request = $this->postRequest();
         $request->setHeader('X-Requested-With', 'XMLHttpRequest');
+        if ($withCsrf) {
+            $request->setHeader('X-CSRF-Token', $csrfToken ?? $this->requestToken());
+        }
         $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']]], JSON_THROW_ON_ERROR));
 
-        $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
+        return $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
+    }
+
+    public function testPostOrcidRejectsMissingOrInvalidRequestToken(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // The page holds a session token, which these requests do not send
+        $this->requestToken();
+        $expired = ['message' => Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE];
+
+        $missing = $this->postOrcid(null, false);
+        self::assertSame(403, $missing->statusCode());
+        self::assertSame($expired, json_decode($missing->output, true));
+
+        $invalid = $this->postOrcid('invalid-token', true);
+        self::assertSame(403, $invalid->statusCode());
+        self::assertSame($expired, json_decode($invalid->output, true));
+        self::assertSame([['csrf_failed', 'missing'], ['csrf_failed', 'mismatch']], $this->loggedEvents());
+        self::assertSame([], $this->db->updates());
     }
 
     public function testSecretarySavesTheOrcidOfAnAuthor(): void

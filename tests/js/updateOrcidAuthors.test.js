@@ -21,12 +21,18 @@ describe('OrcidAuthorsManager', () => {
             </form>
         `;
 
+        const meta = document.createElement('meta');
+        meta.name = 'csrf-token';
+        meta.content = 'test-csrf-token';
+        document.head.appendChild(meta);
+
         manager = new OrcidAuthorsManager();
         // Mock reloadPage
         manager.reloadPage = jest.fn();
     });
 
     afterEach(() => {
+        document.head.innerHTML = '';
         jest.restoreAllMocks();
     });
 
@@ -122,6 +128,7 @@ describe('OrcidAuthorsManager', () => {
                     'X-Requested-With': 'XMLHttpRequest',
                     'Content-Type':
                         'application/x-www-form-urlencoded; charset=UTF-8',
+                    'X-CSRF-Token': 'test-csrf-token',
                 },
                 body: JSON.stringify({
                     docid: '123',
@@ -203,5 +210,56 @@ describe('OrcidAuthorsManager', () => {
         expect(global.fetch).not.toHaveBeenCalled();
 
         alertMock.mockRestore();
+    });
+
+    async function submitWithAnswer(answer) {
+        manager.updateOrcidAuthors();
+        const form = document.querySelector('#post-orcid-author');
+        Object.defineProperty(form, 'action', {
+            value: 'http://localhost/submit',
+        });
+        global.fetch = jest.fn(answer);
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const alertMock = jest
+            .spyOn(window, 'alert')
+            .mockImplementation(() => {});
+
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        return alertMock;
+    }
+
+    test('a refused submission alerts the message of the server', async () => {
+        const alertMock = await submitWithAnswer(() =>
+            Promise.resolve({
+                ok: false,
+                statusText: 'Forbidden',
+                json: () => Promise.resolve({ message: 'Page expired' }),
+            })
+        );
+
+        expect(alertMock).toHaveBeenCalledWith('Page expired');
+        expect(manager.reloadPage).not.toHaveBeenCalled();
+    });
+
+    test('a refused submission without a JSON answer alerts a generic message', async () => {
+        const alertMock = await submitWithAnswer(() =>
+            Promise.resolve({
+                ok: false,
+                statusText: 'Internal Server Error',
+                json: () => Promise.reject(new SyntaxError('not JSON')),
+            })
+        );
+
+        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+    });
+
+    test('a network error alerts a generic message', async () => {
+        const alertMock = await submitWithAnswer(() =>
+            Promise.reject(new Error('network'))
+        );
+
+        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
     });
 });

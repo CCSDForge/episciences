@@ -320,19 +320,28 @@ class ReviewController extends Zend_Controller_Action
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
-        if ($request->isPost() && !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->getResponse()->setHttpResponseCode(403);
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            $this->refuseAssignationMode('Invalid request', 405);
+            return;
+        }
+
+        // A failure is logged by the helper
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->refuseAssignationMode(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE, 403);
             return;
         }
 
         $review = Episciences_ReviewsManager::find(RVID);
+        if (!$review instanceof Episciences_Review) {
+            $this->refuseAssignationMode("Les modifications n'ont pas pu être enregistrées.", 404);
+            return;
+        }
+
         $review->loadSettings();
 
         $editorsAssignmentMode = $request->getParam('editors_assignment_mode');
 
         if (
-            $request->isXmlHttpRequest() &&
-            $request->isPost() &&
             array_key_exists('editors_assignment_mode', $request->getPost()) &&
             $review->getSetting(Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT) !== $editorsAssignmentMode
         ) {
@@ -353,6 +362,17 @@ class ReviewController extends Zend_Controller_Action
         echo $html;
     }
 
+    /**
+     * Answers a refused change of the editors assignment mode with {message}
+     * @param string $message untranslated message
+     */
+    private function refuseAssignationMode(string $message, int $httpCode): void
+    {
+        $this->getResponse()
+            ->setHttpResponseCode($httpCode)
+            ->setHeader('Content-Type', 'application/json', true);
+        echo Zend_Json::encode(['message' => $this->view->translate($message)]);
+    }
     /**
      * @deprecated see suggestion: git #182
      * Assignation automatique des rédacteurs

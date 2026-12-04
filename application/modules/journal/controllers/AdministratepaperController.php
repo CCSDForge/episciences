@@ -5186,11 +5186,18 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
+        if (!$this->acceptsPaperDateRequest($request)) {
+            return;
+        }
+
         $docId = (int)(($request->getPost('docid')) ?: $request->getParam('docid'));
 
-        $paper = Episciences_PapersManager::get($docId);
+        $paper = $this->findPaperOfDateRequest($docId);
+        if ($paper === null) {
+            return;
+        }
 
-        if (!$paper || $paper->isImported()) {
+        if ($paper->isImported()) {
             echo false;
             return;
         }
@@ -6186,20 +6193,34 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $docId = ($request->getPost('docid')) ?: $request->getParam('docid');
+        if (!$this->acceptsPaperDateRequest($request)) {
+            return;
+        }
 
-        $paper = Episciences_PapersManager::get($docId);
+        $docId = (int)(($request->getPost('docid')) ?: $request->getParam('docid'));
 
+        $paper = $this->findPaperOfDateRequest($docId);
+        if ($paper === null) {
+            return;
+        }
 
-        if (
-            !$paper ||
-            !$paper->isRevisionRequested() ||
-            !(
-                Episciences_Auth::isSecretary() ||
-                $paper->isEditor(Episciences_Auth::getUid())
-            )
-        ) {
-            echo false;
+        if (!Episciences_Auth::isSecretary() && !$paper->isEditor(Episciences_Auth::getUid())) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'paper_permissions', ['docid' => $docId]);
+            $this->refusePaperDateRequest("Vous n'avez pas les droits suffisants pour modifier cet article", 403);
+            return;
+        }
+
+        if (!$paper->isRevisionRequested()) {
+            // Answered by the author, or cancelled, since the page was loaded
+            $this->refusePaperDateRequest("Cet article n'est plus en attente de modifications : merci de recharger la page.", 409);
+            return;
+        }
+
+        $pcId = (int)$request->getPost('pcid');
+        $commentData = Episciences_CommentsManager::getComment($pcId);
+        if (!is_array($commentData) || (int)($commentData['DOCID'] ?? 0) !== (int)$paper->getDocid()) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'comment_of_another_paper', ['docid' => $docId, 'pcid' => $pcId]);
+            $this->refusePaperDateRequest('Invalid request', 403);
             return;
         }
 
@@ -6226,8 +6247,7 @@ class AdministratepaperController extends PaperDefaultController
 
                     if ($next !== $current) {
 
-                        /** @var Episciences_Comment $demand */
-                        $oDemand = new Episciences_Comment(Episciences_CommentsManager::getComment((int)$request->getPost('pcid')));
+                        $oDemand = new Episciences_Comment($commentData);
                         $oDemand->setDeadline($next);
                         $oDemand->setOption('deadline', $oDemand->getDeadline());
 
@@ -6253,6 +6273,55 @@ class AdministratepaperController extends PaperDefaultController
 
             }
         }
+    }
+
+    /**
+     * Method, Ajax and request token checks of the forms changing a date of a paper (publication date,
+     * revision deadline); a refused request is answered here.
+     */
+    private function acceptsPaperDateRequest(Zend_Controller_Request_Http $request): bool
+    {
+        if (!$request->isPost() || !$request->isXmlHttpRequest()) {
+            $this->refusePaperDateRequest('Invalid request', 405);
+            return false;
+        }
+
+        // A failure is logged by the helper
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->refusePaperDateRequest(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE, 403);
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Returns the paper of the current journal whose date is changed, or answers that it does not exist
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findPaperOfDateRequest(int $docId): ?Episciences_Paper
+    {
+        $paper = $docId > 0 ? Episciences_PapersManager::get($docId, true, RVID) : false;
+        if ($paper instanceof Episciences_Paper) {
+            return $paper;
+        }
+
+        // Unknown paper, or paper of another journal: answered as unknown in both cases
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+        $this->refusePaperDateRequest('Le document demandé n’existe pas.', 404);
+        return null;
+    }
+
+    /**
+     * Answers a refused date change with {message}: a successful one answers the new date as text
+     * @param string $message untranslated message
+     */
+    private function refusePaperDateRequest(string $message, int $httpCode): void
+    {
+        $this->getResponse()
+            ->setHttpResponseCode($httpCode)
+            ->setHeader('Content-Type', 'application/json', true);
+        echo Zend_Json::encode(['message' => $this->view->translate($message)]);
     }
 
     /**

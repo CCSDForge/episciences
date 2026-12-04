@@ -284,3 +284,71 @@ describe('getMasterFileForm success path', () => {
         expect(document.getElementById('td-7').querySelector('.fa-user-check')).not.toBeNull();
     });
 });
+
+// -----------------------------------------------------------------------
+// getMasterFileForm() — refused save
+// -----------------------------------------------------------------------
+
+describe('getMasterFileForm refused save', () => {
+    let submitHandlers;
+    let alertMock;
+
+    function submitWithAnswer(saveDeferred) {
+        submitHandlers = [];
+        global.$ = makeRealDomJQuery({ submitHandlers });
+        const getFormDeferred = { done: (cb) => { cb('<form></form>'); return getFormDeferred; }, fail: () => getFormDeferred };
+        global.ajaxRequest = jest.fn()
+            .mockReturnValueOnce(getFormDeferred)
+            .mockReturnValueOnce(saveDeferred);
+        (0, eval)(utilsJsSource);
+        (0, eval)(editMasterFileJsSource);
+
+        getMasterFileForm(document.createElement('button'), '42');
+        submitHandlers[0].call({}, { preventDefault: jest.fn() });
+    }
+
+    beforeEach(() => {
+        alertMock = jest.spyOn(window, 'alert').mockImplementation(() => {});
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    test('alerts the message of the server when the request is refused', () => {
+        submitWithAnswer({
+            done: () => ({
+                fail: (cb) => cb({ responseJSON: { success: false, message: 'Page expired' } }, 'error', 'Forbidden'),
+            }),
+        });
+
+        expect(alertMock).toHaveBeenCalledWith('Page expired');
+    });
+
+    test('alerts a generic message when the failed request gives none', () => {
+        submitWithAnswer({
+            done: () => ({
+                fail: (cb) => cb({}, 'error', 'Internal Server Error'),
+            }),
+        });
+
+        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+    });
+
+    test('alerts the message of an unsuccessful answer', () => {
+        submitWithAnswer({
+            done: (cb) => { cb({ success: false, message: 'Not saved' }); return { fail: () => {} }; },
+        });
+
+        expect(alertMock).toHaveBeenCalledWith('Not saved');
+    });
+
+    test('stays silent when an unsuccessful answer has no message (file already the master file)', () => {
+        submitWithAnswer({
+            done: (cb) => { cb({ success: false }); return { fail: () => {} }; },
+        });
+
+        expect(alertMock).not.toHaveBeenCalled();
+    });
+});

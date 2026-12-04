@@ -43,6 +43,7 @@ $(document).ready(function () {
                         data: { editors_assignment_mode: currentVal },
                     });
                     request.done(function (html) {
+                        oldVal = currentVal;
                         $details.append(html);
                     });
                     request.fail(function (jqXHR, textStatus) {
@@ -58,8 +59,14 @@ $(document).ready(function () {
                             });
                             return;
                         }
+                        $mode.val(oldVal);
                         console.log(
                             'SYSTEM_AUTO_EDITORS_ASSIGNMENT: ' + textStatus
+                        );
+                        const response = jqXHR && jqXHR.responseJSON;
+                        alert(
+                            (response && response.message) ||
+                                translate('Une erreur est survenue.')
                         );
                     });
                 } else {

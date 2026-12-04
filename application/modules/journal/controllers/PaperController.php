@@ -947,11 +947,21 @@ class PaperController extends PaperDefaultController
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $body = $request->getRawBody();
         $data = json_decode($body, true, JSON_UNESCAPED_UNICODE);
 
         if ($request->isXmlHttpRequest() && $request->isPost()) {
+
+            // A failure is logged by the helper
+            if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                $this->getResponse()
+                    ->setHttpResponseCode(403)
+                    ->setHeader('Content-Type', 'application/json', true);
+                $this->jsonEncodedResult(['message' => $this->view->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE)]);
+                return;
+            }
 
             $docId = $data['docid'] ?? null;
 
@@ -4881,7 +4891,9 @@ class PaperController extends PaperDefaultController
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
-        header('Content-Type: application/json; charset=utf-8');
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+        }
         $result = ['success' => false];
 
         /** @var Zend_Controller_Request_Http $request */
@@ -4889,6 +4901,14 @@ class PaperController extends PaperDefaultController
 
         // Only accept POST + AJAX
         if (!$request->isPost() || !$request->isXmlHttpRequest()) {
+            $this->jsonEncodedResult($result);
+            return;
+        }
+
+        // A failure is logged by the helper
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            $result['message'] = $this->view->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE);
             $this->jsonEncodedResult($result);
             return;
         }
@@ -4901,7 +4921,7 @@ class PaperController extends PaperDefaultController
         }
 
         try {
-            $paper = Episciences_PapersManager::get($docId, false);
+            $paper = Episciences_PapersManager::get($docId, false, RVID);
         } catch (Zend_Db_Statement_Exception $e) {
             trigger_error($e->getMessage(), E_USER_WARNING);
             return;

@@ -608,6 +608,7 @@ function getPublicationDateForm(button, docId) {
                     $(this).serialize() + '&docid=' + docId,
                     'POST'
                 );
+                sRequest.fail(alertPaperDateRefusal);
                 sRequest.done(function (response) {
                     // Destruction du popup
                     $(button).popover('destroy');
@@ -623,6 +624,17 @@ function getPublicationDateForm(button, docId) {
             }
         );
     });
+}
+
+/**
+ * Explains why the server refused to change a date of the paper (expired page, permissions...)
+ * @param {{responseJSON?: {message?: string}}|undefined} jqXHR
+ */
+function alertPaperDateRefusal(jqXHR) {
+    const response = jqXHR && jqXHR.responseJSON;
+    alert(
+        (response && response.message) || translate('Une erreur est survenue.')
+    );
 }
 
 /** DOI regex pattern — must match the pattern used in savedoiAction PHP. */
@@ -1285,6 +1297,7 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
                         commentId,
                     'POST'
                 );
+                sRequest.fail(alertPaperDateRefusal);
                 sRequest.done(function (response) {
                     // Destruction du popup
                     $(button).popover('destroy');
@@ -1478,6 +1491,7 @@ if (typeof module !== 'undefined' && module.exports) {
         profileMenuItem,
         getDoiForm,
         removeDoi,
+        alertPaperDateRefusal,
     };
 }
 

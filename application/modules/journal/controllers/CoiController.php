@@ -224,6 +224,17 @@ class CoiController extends PaperDefaultController
         $request = $this->getRequest();
 
         if (Episciences_Auth::isSecretary() && $request->isXmlHttpRequest() && $request->isPost()) {
+            // A failure is logged by the helper
+            if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                $this->_helper->viewRenderer->setNoRender();
+                $this->_helper->getHelper('layout')->disableLayout();
+                $this->getResponse()
+                    ->setHttpResponseCode(403)
+                    ->setHeader('Content-Type', 'application/json', true);
+                echo Zend_Json::encode(['message' => $this->view->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE)]);
+                return;
+            }
+
             $id = (int)$request->getPost('conflictId');
             $docId = (int)$request->getPost('docId');
 
@@ -232,7 +243,7 @@ class CoiController extends PaperDefaultController
             try {
 
                 // get() is scoped to the current journal (RVID)
-                $paper = Episciences_PapersManager::get($docId, false);
+                $paper = Episciences_PapersManager::get($docId, false, RVID);
 
                 if ($paper instanceof Episciences_Paper) {
                     $currentConflict = Episciences_Paper_ConflictsManager::findById($id);
@@ -262,6 +273,8 @@ class CoiController extends PaperDefaultController
             echo $respond;
 
         } elseif ($request->isXmlHttpRequest()) {
+            $this->_helper->viewRenderer->setNoRender();
+            $this->_helper->getHelper('layout')->disableLayout();
             echo false;
 
         } else {
