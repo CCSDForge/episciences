@@ -43,8 +43,8 @@ Le message « Les modifications ont bien été enregistrées. » confirme l'enre
 ce moment, votre revue utilise **sa propre checklist** : elle ne suit plus les changements de la
 checklist par défaut.
 
-> Si vous enregistrez **exactement les mêmes textes** que la checklist par défaut, rien n'est
-> créé : votre revue reste sur la checklist par défaut.
+> Si vous enregistrez **exactement les mêmes textes** que la checklist par défaut (dans les langues
+> de votre revue), rien n'est créé : votre revue reste sur la checklist par défaut.
 
 ## Modifier la checklist
 
@@ -52,13 +52,16 @@ Si votre revue a déjà sa propre checklist, cliquez sur **Modifier** pour ouvri
 
 ### Les déclarations
 
-Chaque déclaration a deux textes, tous les deux **obligatoires** :
+Chaque déclaration a un texte **obligatoire** par langue de la revue :
 
-- **Texte en anglais**
-- **Texte en français**
+- **Texte en anglais**, si la revue est en anglais
+- **Texte en français**, si la revue est en français
 
-Les auteurs voient le texte dans la langue de l'interface. Pour les autres langues, le texte
-anglais est affiché.
+Une revue en une seule langue ne voit que le champ de cette langue. Les langues de la revue se
+règlent dans *Site web > Général* (« Langues de l'interface »).
+
+Les auteurs voient le texte dans la langue de l'interface. Si ce texte est vide (par exemple après
+l'ajout d'une langue à la revue), le texte de l'autre langue est affiché.
 
 | Action | Comment faire |
 |---|---|
@@ -123,7 +126,7 @@ sous le texte concerné. Vos textes sont conservés.
 
 | Message | Que faire |
 |---|---|
-| Le texte en anglais / français est obligatoire | Remplissez les deux textes de la déclaration |
+| Le texte en anglais / français est obligatoire | Remplissez le texte de chaque langue de la revue |
 | Le texte en anglais / français est trop long | Raccourcissez le texte (2 000 caractères au maximum) |
 | Trop de déclarations | Gardez 10 déclarations au maximum |
 | Chaque lien doit avoir une adresse complète commençant par http:// ou https:// | Corrigez l'adresse du lien |
@@ -143,6 +146,13 @@ sous le texte concerné. Vos textes sont conservés.
 - **CSS personnalisé** : si votre revue a du CSS qui vise les anciennes cases
   (`#disclaimers-disclaimer1`, `#disclaimers-disclaimer2`), il ne s'applique plus : les cases ont
   maintenant des identifiants comme `disclaimers-disclaimer_c_3f9a1b`. Mettez ce CSS à jour.
+- **Ajout d'une langue à la revue** (dans *Site web > Général*) :
+  - si votre revue utilise la **checklist par défaut**, rien à faire : les auteurs voient tout de
+    suite la checklist par défaut dans la nouvelle langue ;
+  - si votre revue a **sa propre checklist**, ajoutez la traduction de vos déclarations : cliquez
+    sur **Modifier**, remplissez le champ de la nouvelle langue de chaque déclaration (ces champs
+    sont obligatoires), puis **Enregistrer la checklist**. En attendant, les auteurs qui utilisent
+    la nouvelle langue voient vos déclarations dans l'autre langue.
 - **Modification pendant une soumission** : si la checklist change pendant qu'un auteur remplit le
   formulaire, sa soumission est refusée et le formulaire réaffiché avec la nouvelle checklist ; il
   lui suffit de cocher les cases et de soumettre à nouveau.

@@ -106,15 +106,22 @@ final readonly class JournalChecklist
     }
 
     /**
-     * Same texts (EN and FR, spaces trimmed) in the same order. Keys are ignored: a new checkbox
-     * typed with the texts of a default one is the same checkbox for the authors.
+     * Same texts (spaces trimmed) in the same order, in the given languages only. Keys are ignored:
+     * a new checkbox typed with the texts of a default one is the same checkbox for the authors.
+     * A journal with one language only compares the texts of that language: the texts of the other
+     * one are not typed (ChecklistValidator), so the default list saved unchanged stays the default
+     * list.
      *
      * @param list<ChecklistItem> $items
+     * @param list<string> $locales languages compared (those of the journal)
      */
-    public function hasSameLabelsAs(array $items): bool
+    public function hasSameLabelsAs(array $items, array $locales = ChecklistValidator::LOCALES): bool
     {
         $labels = static fn (array $list): array => array_map(
-            static fn (ChecklistItem $item): array => array_map('trim', $item->labels),
+            static fn (ChecklistItem $item): array => array_map(
+                static fn (string $locale): string => trim($item->labels[$locale] ?? ''),
+                $locales
+            ),
             $list
         );
 

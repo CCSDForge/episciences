@@ -258,6 +258,29 @@ final class SubmissionchecklistViewTest extends TestCase
     }
 
     /**
+     * A journal in French only types the French texts: the editor, and the block template used by
+     * "+ Add a statement", have no English field.
+     */
+    public function testAJournalInOneLanguageOnlyGetsTheFieldsOfThatLanguage(): void
+    {
+        $html = $this->render(['isCustomised' => true, 'editorOpen' => true, 'rows' => [self::DEFAULT_ROW], 'locale' => 'fr', 'locales' => ['fr']]);
+
+        self::assertSame(2, substr_count($html, '<textarea'), 'one text in the block, one in the template');
+        self::assertStringContainsString('name="items[0][fr]"', $html);
+        self::assertStringContainsString('name="items[__INDEX__][fr]"', $html);
+        self::assertStringNotContainsString('[en]"', $html);
+        self::assertStringNotContainsString('English text', $html);
+    }
+
+    public function testWithoutTheLanguagesOfTheJournalBothTextsAreShown(): void
+    {
+        $html = $this->render(['isCustomised' => true, 'editorOpen' => true, 'rows' => [self::DEFAULT_ROW]]);
+
+        self::assertStringContainsString('name="items[0][en]"', $html);
+        self::assertStringContainsString('name="items[0][fr]"', $html);
+    }
+
+    /**
      * Blocks of the editor, without the one of the <template>.
      */
     private static function countRows(string $html): int

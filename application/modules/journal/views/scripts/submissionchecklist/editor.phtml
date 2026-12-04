@@ -10,6 +10,7 @@
  * @var int $this->maxItems
  * @var int $this->maxLength
  * @var string $this->locale UI language: language of the preview list
+ * @var list<string>|null $this->locales languages of the journal: only their texts are shown (both if null)
  * @var string $this->previewId id of the preview list of the page (editor.js updates it and moves the statements from it)
  *
  */
@@ -30,7 +31,12 @@ $rows = array_values($this->rows);
 if ($rows === []) {
     $rows = [['key' => null, 'labels' => ['en' => '', 'fr' => '']]];
 }
-$locales = ['en' => 'English text', 'fr' => 'French text'];
+// Only the texts of the languages of the journal: a journal in one language does not type the
+// other one (ChecklistValidator); the texts of another language are not posted, so saved empty
+$locales = array_intersect_key(
+    ['en' => 'English text', 'fr' => 'French text'],
+    array_flip($this->locales ?? ['en', 'fr'])
+);
 // Buttons above each text: Markdown marks around the selection (editor.js); icon-only, named by aria-label
 $formats = ['bold' => ['Bold', 'fa-bold'], 'italic' => ['Italic', 'fa-italic'], 'link' => ['Insert a link', 'fa-link']];
 
