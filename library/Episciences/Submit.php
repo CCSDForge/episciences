@@ -455,6 +455,7 @@ class Episciences_Submit
         $form = new Ccsd_Form;
         $form->setAttrib('enctype', 'multipart/form-data');
         $form->setAttrib('class', 'form-horizontal');
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         if ($comment) {
             $docId = $comment->getDocid();
