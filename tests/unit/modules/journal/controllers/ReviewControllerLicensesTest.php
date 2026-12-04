@@ -35,13 +35,20 @@ final class ReviewControllerLicensesTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_CHIEF_EDITOR]);
         // the form caches the recommended licenses read from the fake database
         LicenseManager::clearCache();
-        (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('warning')->clearCurrentMessages();
+        $this->clearFlashMessages();
     }
 
     protected function tearDown(): void
     {
         LicenseManager::clearCache();
-        (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('warning')->clearCurrentMessages();
+        $this->clearFlashMessages();
+    }
+
+    private function clearFlashMessages(): void
+    {
+        foreach (['warning', 'danger'] as $namespace) {
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace($namespace)->clearCurrentMessages();
+        }
     }
 
     public function testUnknownJournalIsNotFound(): void
@@ -66,7 +73,7 @@ final class ReviewControllerLicensesTest extends ControllerTestCase
             'submit' => 'submit',
             Episciences_Review::SETTING_LICENSE_DEFAULT => self::OTHER_LICENSE,
             Episciences_Review::SETTING_LICENSES_ALLOWED => [self::OTHER_LICENSE],
-        ]);
+        ], true);
 
         $this->dispatch(ReviewController::class, 'licenses', $request);
 
@@ -97,7 +104,7 @@ final class ReviewControllerLicensesTest extends ControllerTestCase
             'submit' => 'submit',
             Episciences_Review::SETTING_LICENSE_DEFAULT => '',
             Episciences_Review::SETTING_LICENSES_ALLOWED => [self::OTHER_LICENSE],
-        ]);
+        ], true);
 
         $form = $this->dispatch(ReviewController::class, 'licenses', $request)->view?->form;
 
@@ -122,7 +129,7 @@ final class ReviewControllerLicensesTest extends ControllerTestCase
         $request = $this->postRequest([
             'submit' => 'submit',
             Episciences_Review::SETTING_LICENSE_DEFAULT => self::OTHER_LICENSE,
-        ]);
+        ], true);
 
         $this->dispatch(ReviewController::class, 'licenses', $request);
 
@@ -130,5 +137,66 @@ final class ReviewControllerLicensesTest extends ControllerTestCase
         self::assertInstanceOf(Episciences_Review::class, $journal);
         self::assertSame(self::OTHER_LICENSE, $journal->getDefaultLicense());
         self::assertSame([], $journal->getAllowedLicenses());
+    }
+
+    public function testGetFormContainsSessionToken(): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_LICENSE_DEFAULT => self::LICENSE,
+        ]);
+
+        $form = $this->dispatch(ReviewController::class, 'licenses', $this->getRequest())->view?->form;
+
+        self::assertInstanceOf(Zend_Form::class, $form);
+        $tokenElement = $form->getElement('csrf_token');
+        self::assertNotNull($tokenElement);
+        self::assertSame($this->requestToken(), $tokenElement->getValue());
+    }
+
+    public function testPostWithoutTokenIsRejectedWithoutSaving(): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_LICENSE_DEFAULT => self::LICENSE,
+        ]);
+        $this->requestToken();
+
+        $request = $this->postRequest([
+            'submit' => 'submit',
+            Episciences_Review::SETTING_LICENSE_DEFAULT => self::OTHER_LICENSE,
+            Episciences_Review::SETTING_LICENSES_ALLOWED => [self::OTHER_LICENSE],
+        ], false);
+
+        $result = $this->dispatch(ReviewController::class, 'licenses', $request);
+
+        self::assertNotNull($result->redirectUrl());
+        self::assertSame([], WrittenReviewSettings::from($this->db));
+        self::assertNotSame(
+            [],
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
+        );
+    }
+
+    public function testPostWithInvalidTokenIsRejectedWithoutSaving(): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_LICENSE_DEFAULT => self::LICENSE,
+        ]);
+        $this->requestToken();
+
+        $request = $this->postRequest([
+            'submit' => 'submit',
+            Episciences_Review::SETTING_LICENSE_DEFAULT => self::OTHER_LICENSE,
+            Episciences_Review::SETTING_LICENSES_ALLOWED => [self::OTHER_LICENSE],
+            'csrf_token' => 'invalid-token',
+        ], false);
+
+        $result = $this->dispatch(ReviewController::class, 'licenses', $request);
+
+        self::assertNotNull($result->redirectUrl());
+        self::assertSame([], WrittenReviewSettings::from($this->db));
+        self::assertNotSame(
+            [],
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
+        );
     }
 }
