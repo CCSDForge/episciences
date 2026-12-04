@@ -17,6 +17,7 @@ use unit\modules\ControllerTestCase;
 use unit\modules\support\WrittenReviewSettings;
 use Zend_Controller_Action_Helper_FlashMessenger;
 use Zend_Form;
+use Zend_Form_Element;
 use Zend_Registry;
 use Zend_Translate;
 use Zend_View;
@@ -159,8 +160,12 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
     {
         $form = $this->settingsForm();
         $inSections = array_merge(...array_column(Episciences_Review::SETTINGS_FORM_SECTIONS, 'elements'));
+        $settingNames = array_keys(array_filter(
+            $form->getElements(),
+            static fn(Zend_Form_Element $element): bool => !$element->getIgnore()
+        ));
 
-        self::assertSame([], array_values(array_diff(array_keys($form->getElements()), $inSections)));
+        self::assertSame([], array_values(array_diff($settingNames, $inSections)));
         self::assertSame(count($inSections), count(array_unique($inSections)), 'a setting is in a single section');
     }
 
@@ -282,7 +287,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
      */
     private function save(array $values = []): array
     {
-        $result = $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost($values)));
+        $result = $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost($values), true));
 
         self::assertSame([], $this->warnings(), 'the form is valid');
         self::assertSame(
@@ -348,7 +353,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
 
         $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost([
             Episciences_Review::SETTING_ISSN => '12345678',
-        ])));
+        ]), true));
 
         self::assertNotSame([], $this->warnings(), 'the form has errors');
         self::assertSame([], $this->written());
@@ -369,7 +374,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
 
         $result = $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost([
             Episciences_Review::SETTING_ISSN => '12345678',
-        ])));
+        ]), true));
 
         $form = $result->view?->form;
         self::assertInstanceOf(Zend_Form::class, $form);
@@ -542,7 +547,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
         $result = $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost([
             Episciences_Review::SETTING_ISSN => '12345678',
             Episciences_Review::SETTING_RATING_DEADLINE => '0',
-        ])));
+        ]), true));
 
         $form = $result->view->form;
         self::assertInstanceOf(Zend_Form::class, $form);
@@ -639,5 +644,58 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
             'licenses' => ['review/licenses.phtml', '/review/licenses', ['/review/settings', '/review/licenses', '/submissionchecklist']],
             'DOI settings' => ['doi/settings.phtml', '/doi/settings', ['/review/settings', '/review/licenses', '/submissionchecklist', '/doi/settings']],
         ];
+    }
+
+    public function testSettingsFormContainsSessionToken(): void
+    {
+        $form = $this->settingsForm();
+        $tokenElement = $form->getElement('csrf_token');
+
+        self::assertNotNull($tokenElement);
+        self::assertSame($this->requestToken(), $tokenElement->getValue());
+    }
+
+    public function testPostWithoutTokenIsRejectedWithoutSaving(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_ISSN => '1234-5678']);
+        $this->requestToken();
+
+        $result = $this->dispatch(
+            ReviewController::class,
+            'settings',
+            $this->postRequest($this->validPost([Episciences_Review::SETTING_ISSN => '2105-570X']), false)
+        );
+
+        self::assertNotNull($result->redirectUrl());
+        self::assertSame([], $this->written());
+        self::assertNotSame(
+            [],
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
+        );
+    }
+
+    public function testPostWithInvalidTokenIsRejectedWithoutSaving(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_ISSN => '1234-5678']);
+        $this->requestToken();
+
+        $result = $this->dispatch(
+            ReviewController::class,
+            'settings',
+            $this->postRequest(
+                $this->validPost([
+                    Episciences_Review::SETTING_ISSN => '2105-570X',
+                    'csrf_token' => 'invalid-token',
+                ]),
+                false
+            )
+        );
+
+        self::assertNotNull($result->redirectUrl());
+        self::assertSame([], $this->written());
+        self::assertNotSame(
+            [],
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
+        );
     }
 }

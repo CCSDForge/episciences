@@ -1254,6 +1254,8 @@ class Episciences_Review
         }
 
         // submit button
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         $form->setActions(true)->createSubmitButton('submit', [
                 'label' => 'Enregistrer les paramètres',
                 'class' => 'btn btn-primary'
@@ -1982,6 +1984,8 @@ class Episciences_Review
             ]
         ]);
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -2032,6 +2036,8 @@ class Episciences_Review
             self::SETTING_LICENSES_ALLOWED
         ], 'licenses', ['legend' => 'Licences']);
         $form->getDisplayGroup('licenses')->removeDecorator('DtDdWrapper');
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         $form->setActions(true)->createSubmitButton('submit', [
                 'label' => 'Enregistrer les paramètres',
@@ -2390,6 +2396,7 @@ class Episciences_Review
             'multioptions' => $multiOptions]);
 
         $form->addSubForm($this->getEditorsAssignationDetailForm(), 'advancedAssignation');
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
         return $form;
     }
 

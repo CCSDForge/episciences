@@ -34,11 +34,17 @@ class ReviewController extends Zend_Controller_Action
         $review->loadSettings();
         $reviewDefaults = $review->getSettings();
 
-        $defaults = ($request->isPost() && array_key_exists('submit', $request->getPost())) ? $request->getPost() : $reviewDefaults;
+        $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
+
+        if ($isSubmitted && $this->rejectInvalidRequestToken($request)) {
+            return;
+        }
+
+        $defaults = $isSubmitted ? $request->getPost() : $reviewDefaults;
 
         $form = $review->settingsForm();
 
-        if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+        if ($isSubmitted) {
 
             if ($form->isValid($request->getPost())) {
 
@@ -109,6 +115,7 @@ class ReviewController extends Zend_Controller_Action
                     $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
                     $url = $this->_helper->url($this->getRequest()->getActionName(), $this->getRequest()->getControllerName());
                     $this->_helper->redirector->gotoUrl($url);
+                    return;
                 } else {
                     if ($reviewSettingsToSave[self::SETTING_JOURNAL_PUBLISHER] === '' && $reviewSettingsToSave[self::SETTING_JOURNAL_PUBLISHER_LOC] !== ''){
                         $message = '<strong>' . $this->view->translate("Le lieu de publication est renseigné, veuillez saisir l'éditeur également") . '</strong>';
@@ -169,7 +176,7 @@ class ReviewController extends Zend_Controller_Action
         $values = [];
 
         foreach ($form->getElements() as $name => $element) {
-            if (!$element instanceof Zend_Form_Element_Submit && !$element instanceof Zend_Form_Element_Hash) {
+            if (!$element instanceof Zend_Form_Element_Submit && !$element instanceof Zend_Form_Element_Hash && !$element->getIgnore()) {
                 $values[$name] = $element->getValue();
             }
         }
@@ -201,6 +208,11 @@ class ReviewController extends Zend_Controller_Action
         $this->view->canEditDoiSettings = Episciences_Auth::isRoot();
 
         $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
+
+        if ($isSubmitted && $this->rejectInvalidRequestToken($request)) {
+            return;
+        }
+
         $form = $review->licensesSettingsForm();
         $savedValues = [
             Episciences_Review::SETTING_LICENSE_DEFAULT => (string)$review->getDefaultLicense(),
@@ -344,6 +356,11 @@ class ReviewController extends Zend_Controller_Action
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+
+        if ($request->isPost() && $this->rejectInvalidRequestToken($request)) {
+            return;
+        }
+
         $post = $request->getPost();
 
         if (!$review->getSetting($review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT)) {//Au  premier lancement, si ces variables ne sont pas définies, on les initialises
@@ -401,6 +418,24 @@ class ReviewController extends Zend_Controller_Action
         } catch (Exception $e) {
             error_log('APPLICATION_EXCEPTION_EDITORS_ASSIGNATION_ACTION : CODE_' . $e->getCode() . 'MESSAGE_' . $e->getMessage());
         }
+    }
+
+    /**
+     * Reject a POST submission whose session request token is missing or invalid.
+     * Flashes a session-expired error and redirects back to the current action.
+     */
+    private function rejectInvalidRequestToken(Zend_Controller_Request_Http $request): bool
+    {
+        if (Episciences_Csrf_Helper::validateRequestToken($request)) {
+            return false;
+        }
+
+        $message = sprintf('<strong>%s</strong>', $this->view->translate('Votre session a expiré, veuillez réessayer.'));
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+        $url = $this->_helper->url($request->getActionName(), $request->getControllerName());
+        $this->_helper->redirector->gotoUrl($url);
+
+        return true;
     }
 }
 
