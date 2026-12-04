@@ -14,7 +14,8 @@ use Zend_Controller_Action_Helper_FlashMessenger;
 use Zend_Form;
 
 /**
- * ReviewController::editorsassignationAction (automatic editors assignment settings page).
+ * ReviewController::editorsassignationAction (automatic editors assignment settings page)
+ * and ReviewController::assignationmodeAction (mode changed by script on the same page).
  */
 final class ReviewControllerEditorsAssignationTest extends ControllerTestCase
 {
@@ -108,10 +109,10 @@ final class ReviewControllerEditorsAssignationTest extends ControllerTestCase
 
         self::assertNotNull($result->redirectUrl());
         self::assertSame([], WrittenReviewSettings::from($this->db));
-        self::assertNotSame(
-            [],
-            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
-        );
+        $messages = (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages();
+        self::assertCount(1, $messages);
+        // The redirect drops the submitted values: the user must be told that nothing was saved
+        self::assertStringContainsString("les paramètres n'ont pas été enregistrés", $messages[0]);
     }
 
     public function testPostWithValidTokenSavesAdvancedOptions(): void
@@ -139,6 +140,40 @@ final class ReviewControllerEditorsAssignationTest extends ControllerTestCase
             Episciences_Review::ENABLED,
             $journal->getSetting(Episciences_Review::SETTING_SYSTEM_CAN_ASSIGN_SPECIAL_VOLUME_EDITORS)
         );
+        self::assertSame(
+            Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
+            WrittenReviewSettings::from($this->db)[Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT] ?? null
+        );
+    }
+
+    public function testAssignationModeWithoutTokenIsForbiddenWithoutSaving(): void
+    {
+        $this->givenEditorsAssignationJournal(Episciences_Review::ASSIGNMENT_EDITORS_MODE['default']);
+        $this->requestToken();
+
+        $request = $this->xhrPostRequest([
+            'editors_assignment_mode' => Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
+        ]);
+
+        $result = $this->dispatch(ReviewController::class, 'assignationmode', $request);
+
+        self::assertSame(403, $result->statusCode());
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        self::assertSame([], $this->db->deletes());
+    }
+
+    public function testAssignationModeWithValidTokenSavesMode(): void
+    {
+        $this->givenEditorsAssignationJournal(Episciences_Review::ASSIGNMENT_EDITORS_MODE['default']);
+
+        $request = $this->xhrPostRequest([
+            'editors_assignment_mode' => Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
+        ], true);
+
+        $result = $this->dispatch(ReviewController::class, 'assignationmode', $request);
+
+        self::assertNotSame(403, $result->statusCode());
         self::assertSame(
             Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
             WrittenReviewSettings::from($this->db)[Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT] ?? null

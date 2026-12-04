@@ -1984,8 +1984,6 @@ class Episciences_Review
             ]
         ]);
 
-        Episciences_Csrf_Helper::addSessionTokenElement($form);
-
         return $form;
     }
 

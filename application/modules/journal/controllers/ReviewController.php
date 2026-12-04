@@ -1,7 +1,11 @@
 <?php
 
+use Episciences\Controller\RequestTokenTrait;
+
 class ReviewController extends Zend_Controller_Action
 {
+    use RequestTokenTrait;
+
     public const SETTING_JOURNAL_PUBLISHER = 'journalPublisher';
     public const SETTING_JOURNAL_PUBLISHER_LOC = 'journalPublisherLoc';
 
@@ -316,6 +320,11 @@ class ReviewController extends Zend_Controller_Action
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
+        if ($request->isPost() && !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
         $review = Episciences_ReviewsManager::find(RVID);
         $review->loadSettings();
 
@@ -418,24 +427,6 @@ class ReviewController extends Zend_Controller_Action
         } catch (Exception $e) {
             error_log('APPLICATION_EXCEPTION_EDITORS_ASSIGNATION_ACTION : CODE_' . $e->getCode() . 'MESSAGE_' . $e->getMessage());
         }
-    }
-
-    /**
-     * Reject a POST submission whose session request token is missing or invalid.
-     * Flashes a session-expired error and redirects back to the current action.
-     */
-    private function rejectInvalidRequestToken(Zend_Controller_Request_Http $request): bool
-    {
-        if (Episciences_Csrf_Helper::validateRequestToken($request)) {
-            return false;
-        }
-
-        $message = sprintf('<strong>%s</strong>', $this->view->translate('Votre session a expiré, veuillez réessayer.'));
-        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-        $url = $this->_helper->url($request->getActionName(), $request->getControllerName());
-        $this->_helper->redirector->gotoUrl($url);
-
-        return true;
     }
 }
 

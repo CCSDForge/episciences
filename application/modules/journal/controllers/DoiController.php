@@ -1,7 +1,11 @@
 <?php
 
+use Episciences\Controller\RequestTokenTrait;
+
 class DoiController extends Zend_Controller_Action
 {
+    use RequestTokenTrait;
+
     public function indexAction()
     {
         $this->renderScript('index/submenu.phtml');
@@ -22,11 +26,7 @@ class DoiController extends Zend_Controller_Action
 
         $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
 
-        if ($isSubmitted && !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $message = sprintf('<strong>%s</strong>', $this->view->translate('Votre session a expiré, veuillez réessayer.'));
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-            $url = $this->_helper->url($request->getActionName(), $request->getControllerName());
-            $this->_helper->redirector->gotoUrl($url);
+        if ($isSubmitted && $this->rejectInvalidRequestToken($request)) {
             return;
         }
 
