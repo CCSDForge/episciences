@@ -4,6 +4,8 @@ require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultControl
 
 class CoiController extends PaperDefaultController
 {
+    /** Untranslated message of a conflict of interest declaration rejected for its request token */
+    private const EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre déclaration n'a pas été enregistrée. Votre réponse a été conservée, merci de la valider à nouveau.";
 
     /**
      * @throws JsonException
@@ -43,14 +45,17 @@ class CoiController extends PaperDefaultController
             if ($checkConflictResponse === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']) {
 
                 if (array_key_exists('coiReport', $post) && $request->isPost()) {
-
-                    if ($form->isValid($post)) {
+                    // a failure is logged by the helper; the form is shown again with the answer and a valid token
+                    if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                        $form->setDefaults(array_diff_key($post, ['csrf_token' => true]));
+                        $this->addErrorFlashMessage(self::EXPIRED_TOKEN_MESSAGE);
+                    } elseif ($form->isValid($post)) {
                         $this->conflictProcessing($post, $paper);
                         return;
+                    } else {
+                        $form->setDefaults($post);
+                        $this->addErrorFlashMessage("Ce formulaire comporte des erreurs.");
                     }
-
-                    $form->setDefaults($post);
-                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($this->view->translate("Ce formulaire comporte des erreurs."));
                 }
 
                 $this->view->paper = $paper;

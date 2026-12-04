@@ -2245,6 +2245,7 @@ class Episciences_PapersManager
         $form->addSubForms(['askEditors' => $askeditors_subform, 'attachment' => $attachment_subform]);
 
         self::addHiddenDocIdElement($form, $formId, $default['id']);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
     }
@@ -2787,6 +2788,8 @@ class Episciences_PapersManager
             'tiny' => true,
             'rows' => 15
         ]);
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
     }
