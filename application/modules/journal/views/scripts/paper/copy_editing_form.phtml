@@ -13,11 +13,18 @@ $attribsForm = $selfElement->getAttribs();
       role="form"<?php foreach ($attribsForm as $name => $value) {
     echo ' ' . $name . '="' . $value . '"';
 } ?>>
-    <?php foreach ($selfElement->getElements() as $name => $element) : ?>
+    <?php
+    $pcId = 0;
+    $docId = 0;
+    foreach ($selfElement->getElements() as $name => $element) : ?>
         <?php
         if ($element->helper === 'formHidden') {
-            $pcId = isset($element->pcId) ? $element->pcId : 0;
-            $docId = isset($element->docId) ? $element->docId : 0;
+            if (isset($element->pcId)) {
+                $pcId = $element->pcId;
+            }
+            if (isset($element->docId)) {
+                $docId = $element->docId;
+            }
         }
         ?>
         <?= $element; ?>

@@ -137,7 +137,40 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
     {
         $this->logInAs([Episciences_Acl::ROLE_MEMBER], self::UID + 1);
 
+        $result = $this->dispatch(\PaperController::class, 'updaterecorddata', $this->xhrPostRequest(['docid' => (string)self::DOCID], true));
+
+        self::assertSame(403, $result->statusCode());
+        self::assertSame([], Episciences_Repositories_NewVersionSpy_Hooks::$calls, 'the repository is not queried');
+        self::assertSame([], $this->db->inserts(), 'nothing is recorded');
+        self::assertSame([], $this->db->updates(), 'nothing is recorded');
+    }
+
+    public function testGetRequestIsRefusedWith405(): void
+    {
+        $result = $this->dispatch(\PaperController::class, 'updaterecorddata', $this->getRequest(['docid' => (string)self::DOCID]));
+
+        self::assertSame(405, $result->statusCode());
+        self::assertSame([], Episciences_Repositories_NewVersionSpy_Hooks::$calls, 'the repository is not queried');
+        self::assertSame([], $this->db->inserts(), 'nothing is recorded');
+        self::assertSame([], $this->db->updates(), 'nothing is recorded');
+    }
+
+    public function testMissingTokenIsRefusedWith403(): void
+    {
         $result = $this->dispatch(\PaperController::class, 'updaterecorddata', $this->xhrPostRequest(['docid' => (string)self::DOCID]));
+
+        self::assertSame(403, $result->statusCode());
+        self::assertSame([], Episciences_Repositories_NewVersionSpy_Hooks::$calls, 'the repository is not queried');
+        self::assertSame([], $this->db->inserts(), 'nothing is recorded');
+        self::assertSame([], $this->db->updates(), 'nothing is recorded');
+    }
+
+    public function testInvalidTokenIsRefusedWith403(): void
+    {
+        $request = $this->xhrPostRequest(['docid' => (string)self::DOCID]);
+        $request->setHeader('X-CSRF-Token', 'invalid-token');
+
+        $result = $this->dispatch(\PaperController::class, 'updaterecorddata', $request);
 
         self::assertSame(403, $result->statusCode());
         self::assertSame([], Episciences_Repositories_NewVersionSpy_Hooks::$calls, 'the repository is not queried');
@@ -157,7 +190,7 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
         });
 
         try {
-            $result = $this->dispatch(\PaperController::class, 'updaterecorddata', $this->xhrPostRequest(['docid' => (string)self::DOCID]));
+            $result = $this->dispatch(\PaperController::class, 'updaterecorddata', $this->xhrPostRequest(['docid' => (string)self::DOCID], true));
         } finally {
             restore_error_handler();
         }

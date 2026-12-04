@@ -413,7 +413,11 @@ class PaperController extends PaperDefaultController
         if (isset($copyEditingReplyForms) && !empty($copyEditingReplyForms)) {
             /** @var Ccsd_Form $ceForm */
             foreach ($copyEditingReplyForms as $id => $ceForm) {
-                if (!empty($request->getPost('ce_reply_' . $id))) {
+                if ($request->isPost() && !empty($request->getPost('ce_reply_' . $id))) {
+                    if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                        $this->rejectInvalidRequestToken(self::PAPER_URL_STR . $paper->getDocid());
+                        return;
+                    }
                     if ($ceForm->isValid($request->getPost())) {
                         // le type de de la demande
                         $commentRequestType = (int)$request->getPost('request_comment_type' . $id);
@@ -510,6 +514,10 @@ class PaperController extends PaperDefaultController
             $params = $request->getPost();
 
             if (!empty($params['savePaperPassword'])) {
+                if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                    $this->rejectInvalidRequestToken('/' . self::CONTROLLER_NAME . '/view?id=' . $paper->getDocid());
+                    return;
+                }
 
                 $isErrors = true;
                 $message = $this->view->translate("Le mot de passe n'a pas été enregistré");
@@ -1276,6 +1284,11 @@ class PaperController extends PaperDefaultController
             return;
         }
 
+        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->rejectInvalidRequestToken($url);
+            return;
+        }
+
         $type = !Ccsd_Tools::ifsetor($post['type'], null) ?
             Episciences_CommentsManager::TYPE_REVISION_ANSWER_COMMENT :
             Episciences_CommentsManager::TYPE_REVISION_CONTACT_COMMENT;
@@ -1463,6 +1476,11 @@ class PaperController extends PaperDefaultController
 
         if (!self::isRequestOfPaper($requestComment, $paper, Episciences_CommentsManager::TYPE_REVISION_REQUEST)) {
             $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->rejectInvalidRequestToken(self::PAPER_URL_STR . $docId);
             return;
         }
 
@@ -3140,8 +3158,8 @@ class PaperController extends PaperDefaultController
             $this->view->comment_form = $comment_form;
 
             // save comment
-            if ($request->getPost('postComment') !== null) {
-                if ($this->save_reviewer_comment($paper)) {
+            if ($request->isPost() && $request->getPost('postComment') !== null) {
+                if ($comment_form->isValid($request->getPost()) && $this->save_reviewer_comment($paper)) {
                     $message = $this->view->translate("Votre commentaire a bien été envoyé.");
                     $this->_helper->FlashMessenger->setNamespace(self::SUCCESS)->addMessage($message);
                 } else {
@@ -3149,6 +3167,7 @@ class PaperController extends PaperDefaultController
                     $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
                 }
                 $this->_helper->redirector->gotoUrl('/paper/rating?id=' . $paper->getDocid());
+                return;
             }
         }
 
@@ -3529,7 +3548,13 @@ class PaperController extends PaperDefaultController
             $rating_form = Episciences_Rating_Manager::getRatingForm($report);
             if ($rating_form) {
                 $this->view->rating_form = $rating_form;
-                if ($request->getPost('submitRatingForm') !== null || $request->getPost('validateRating') !== null) {
+                if ($request->isPost() && ($request->getPost('submitRatingForm') !== null || $request->getPost('validateRating') !== null)) {
+                    if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                        $this->_helper->FlashMessenger
+                            ->setNamespace(self::ERROR)
+                            ->addMessage($this->view->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'));
+                        return;
+                    }
                     if ($rating_form->isValid($request->getPost())) {
                         $this->save_rating($report, $paper);
                     } else {
@@ -4432,6 +4457,15 @@ class PaperController extends PaperDefaultController
         $request = $this->getRequest();
 
         if ($request) {
+            if (!$request instanceof Zend_Controller_Request_Http || !$request->isPost()) {
+                $this->getResponse()->setHttpResponseCode(405);
+                return;
+            }
+
+            if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                $this->getResponse()->setHttpResponseCode(403);
+                return;
+            }
 
             $docId = (int)$request->getPost('docid');
             $result = 0;
@@ -4579,6 +4613,14 @@ class PaperController extends PaperDefaultController
         }
 
         $response->setBody($this->getCsl($paper));
+    }
+
+    private function rejectInvalidRequestToken(string $redirectUrl): void
+    {
+        $this->_helper->FlashMessenger
+            ->setNamespace(self::ERROR)
+            ->addMessage($this->view->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'));
+        $this->_helper->redirector->gotoUrl($redirectUrl);
     }
 
     /**
