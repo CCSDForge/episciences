@@ -1257,3 +1257,40 @@ function isValidCSSSelector(selector) {
         return false;
     }
 }
+
+/**
+ * Return the per-session CSRF token from the page meta tag, or empty string.
+ * @returns {string}
+ */
+function getCsrfToken() {
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    return csrfMeta ? csrfMeta.content : '';
+}
+
+/**
+ * Submit a state-changing navigation URL as a POST form carrying csrf_token.
+ * Preserves server-side redirects and FlashMessenger feedback.
+ * @param {string} url
+ */
+function submitPostWithCsrf(url) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    form.style.display = 'none';
+
+    const tokenInput = document.createElement('input');
+    tokenInput.type = 'hidden';
+    tokenInput.name = 'csrf_token';
+    tokenInput.value = getCsrfToken();
+    form.appendChild(tokenInput);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        getCsrfToken,
+        submitPostWithCsrf,
+    };
+}
