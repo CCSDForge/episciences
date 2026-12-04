@@ -11,6 +11,8 @@ include_once APPLICATION_PATH . '/modules/journal/controllers/PaperController.ph
  */
 class CommentsController extends PaperController
 {
+    /** Untranslated message of a cover letter form rejected for its request token */
+    private const COVER_LETTER_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre lettre d'accompagnement n'a pas été enregistrée. Le texte saisi a été conservé, merci de sélectionner à nouveau votre fichier, le cas échéant, puis de valider le formulaire.";
     /**
      * Remove a file comment
      * Security: Requires POST method with CSRF token
@@ -314,9 +316,10 @@ class CommentsController extends PaperController
      */
     public function editcommentAction(): void
     {
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $pcid = (int)$request?->getParam('pcid');
+        $pcid = (int)$request->getParam('pcid');
         $paper = null;
         $url = '/';
 
@@ -348,16 +351,13 @@ class CommentsController extends PaperController
             return;
         }
 
-        /** @var Zend_Controller_Request_Http $request */
         // Defined before the try so it is still set if the form build throws below.
         $form = null;
         try {
             $form = Episciences_CommentsManager::getEditAuthorCommentForm($oldComment);
-            if ($request?->isPost()) {
-                if (!$request instanceof Zend_Controller_Request_Http || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-                    $this->_helper->FlashMessenger
-                        ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
-                        ->addMessage($this->view->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'));
+            if ($request->isPost()) {
+                if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                    $this->rejectCoverLetterRequestToken($form, $request->getPost());
                 } elseif ($form->isValid($request->getPost())) {
 
                     $formValues = $form->getValues();
@@ -406,9 +406,10 @@ class CommentsController extends PaperController
      */
     public function addcommentAction(): void
     {
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $docId = (int)$request?->getParam('docid');
+        $docId = (int)$request->getParam('docid');
 
         $paper = Episciences_PapersManager::get($docId, false, RVID);
 
@@ -439,11 +440,9 @@ class CommentsController extends PaperController
 
                 $form = Episciences_CommentsManager::getEditAuthorCommentForm();
 
-                if ($request?->isPost()) {
-                    if (!$request instanceof Zend_Controller_Request_Http || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-                        $this->_helper->FlashMessenger
-                            ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
-                            ->addMessage($this->view->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'));
+                if ($request->isPost()) {
+                    if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                        $this->rejectCoverLetterRequestToken($form, $request->getPost());
                     } elseif ($form->isValid($request->getPost())) {
 
                         $formValues = $form->getValues();
@@ -532,4 +531,17 @@ class CommentsController extends PaperController
         return true;
     }
 
+    /**
+     * Cover letter form rejected for its request token (logged by the helper): the form is shown again
+     * with the typed text and a valid token; a selected file cannot be kept.
+     * @param array<string, mixed> $post
+     */
+    private function rejectCoverLetterRequestToken(Zend_Form $form, array $post): void
+    {
+        $comment = $post[Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME] ?? null;
+        if (is_string($comment)) {
+            $form->setDefaults([Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME => $comment]);
+        }
+        $this->addErrorFlashMessage(self::COVER_LETTER_EXPIRED_TOKEN_MESSAGE);
+    }
 }
