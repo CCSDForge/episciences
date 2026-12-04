@@ -9,7 +9,8 @@ use Episciences\Submit\Checklist\JournalChecklist;
 use PHPUnit\Framework\TestCase;
 
 /**
- * JournalChecklist::hasSameLabelsAs(): a saved list identical to the default list is not kept.
+ * JournalChecklist::hasSameLabelsAs(): a saved list identical to the default list (in the languages
+ * of the journal) is not kept.
  *
  * @covers \Episciences\Submit\Checklist\JournalChecklist
  */
@@ -38,6 +39,21 @@ final class JournalChecklistTest extends TestCase
         $list = new JournalChecklist([self::item('c_000001', 'I agree', 'FR')]);
 
         self::assertFalse($list->hasSameLabelsAs([self::item('c_000001', 'I Agree', 'FR')]));
+    }
+
+    /**
+     * A journal in one language compares the texts of that language only: the other ones are not
+     * typed, so the default list saved unchanged is still the default list.
+     */
+    public function testOnlyTheGivenLanguagesAreCompared(): void
+    {
+        $default = new JournalChecklist([self::item('c_000001', 'A', 'A FR')]);
+
+        self::assertTrue($default->hasSameLabelsAs([self::item(null, '', 'A FR')], ['fr']));
+        self::assertFalse($default->hasSameLabelsAs([self::item(null, '', 'Autre')], ['fr']));
+        self::assertTrue($default->hasSameLabelsAs([self::item(null, 'A', '')], ['en']));
+        // both languages by default
+        self::assertFalse($default->hasSameLabelsAs([self::item(null, '', 'A FR')]));
     }
 
     private static function item(?string $key, string $en, string $fr): ChecklistItem

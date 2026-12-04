@@ -54,9 +54,27 @@ final class ChecklistValidator
 
     /**
      * @param int $maxJsonBytes lowered in tests only
+     * @param list<string> $requiredLocales languages whose text is required: those of the journal
+     *        (see locales()); the text of another language may be empty
      */
-    public function __construct(private readonly int $maxJsonBytes = self::MAX_JSON_BYTES)
+    public function __construct(
+        private readonly int $maxJsonBytes = self::MAX_JSON_BYTES,
+        private readonly array $requiredLocales = self::LOCALES,
+    ) {
+    }
+
+    /**
+     * Languages of the checklist a journal fills: its interface languages (Site web > Général,
+     * Episciences_Tools::getRequiredLanguages()) among LOCALES, in the order of LOCALES. Both when
+     * none is known: a journal without saved languages is shown in both (Episciences_Translation_Plugin),
+     * and the registry is empty outside a web request (CLI, tests).
+     *
+     * @param list<string> $journalLanguages
+     * @return list<string>
+     */
+    public static function locales(array $journalLanguages): array
     {
+        return array_values(array_intersect(self::LOCALES, $journalLanguages)) ?: self::LOCALES;
     }
 
     /**
@@ -189,7 +207,8 @@ final class ChecklistValidator
     }
 
     /**
-     * Text stored as typed (Markdown subset, see ChecklistLabelRenderer): spaces trimmed, not empty,
+     * Text stored as typed (Markdown subset, see ChecklistLabelRenderer): spaces trimmed, not empty
+     * in a required language (empty otherwise allowed),
      * valid UTF-8, at most MAX_LABEL_LENGTH characters (marks included, line breaks not counted, see
      * textLength()), links to http(s) URLs only.
      * No strip_tags(): it would cut "less than <30 pages" after "than" (a "<" followed by a non-space
@@ -202,6 +221,10 @@ final class ChecklistValidator
         $label = is_string($rawLabel) ? trim($rawLabel) : '';
 
         if ($label === '') {
+            // the text of a language the journal does not use is not typed (not shown in the editor)
+            if (!in_array($locale, $this->requiredLocales, true)) {
+                return '';
+            }
             $errors[] = self::error(self::ERROR_LABEL_REQUIRED[$locale], $position);
             return null;
         }

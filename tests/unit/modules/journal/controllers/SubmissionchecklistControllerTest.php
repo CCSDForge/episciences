@@ -17,6 +17,7 @@ use Zend_Controller_Action_Helper_FlashMessenger;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
+use Zend_Registry;
 
 /**
  * Journal settings > Submission checklist: default list with a closed editor, Save (first save
@@ -34,6 +35,9 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
     private array $stored = [];
 
     private ?SubmissionchecklistController $controller = null;
+
+    /** @var array{0: mixed}|null languages of the registry before givenJournalLanguages() (wrapped: null when not changed, [null] when not registered) */
+    private ?array $previousLanguages = null;
 
     protected function setUp(): void
     {
@@ -57,6 +61,18 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
         foreach (['success', 'error'] as $namespace) {
             (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace($namespace)->clearCurrentMessages();
         }
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->previousLanguages !== null) {
+            if ($this->previousLanguages[0] !== null) {
+                Zend_Registry::set('languages', $this->previousLanguages[0]);
+            } else {
+                Zend_Registry::getInstance()->offsetUnset('languages');
+            }
+        }
+        parent::tearDown();
     }
 
     // ------------------------------------------------------------------
@@ -402,6 +418,78 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
     }
 
     // ------------------------------------------------------------------
+    // Journal in one language
+    // ------------------------------------------------------------------
+
+    public function testAJournalInFrenchOnlySeesTheFrenchTextsInTheEditor(): void
+    {
+        $this->givenJournalLanguages(['fr']);
+        $this->stored[ChecklistProvider::DEFAULT_RVID] = self::DEFAULT_JSON;
+
+        $this->runAction('index', $this->getRequest());
+
+        self::assertSame(['fr'], $this->view('locales'));
+    }
+
+    public function testAJournalWithBothLanguagesSeesBothTexts(): void
+    {
+        $this->givenJournalLanguages(['fr', 'en']);
+
+        $this->runAction('index', $this->getRequest());
+
+        self::assertSame(['en', 'fr'], $this->view('locales'));
+    }
+
+    public function testAJournalInFrenchOnlySavesItsListWithoutEnglishTexts(): void
+    {
+        $this->givenJournalLanguages(['fr']);
+        $this->stored[ChecklistProvider::DEFAULT_RVID] = self::DEFAULT_JSON;
+
+        // the editor does not post the English texts
+        $result = $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => 'c_00000a', 'fr' => 'Changed FR'],
+        ]));
+
+        self::assertSame(self::PAGE_URL, $result->redirectUrl());
+        $inserts = $this->inserts();
+        self::assertCount(1, $inserts);
+        $saved = json_decode((string)$inserts[0][1]['VALUE'], true);
+        self::assertSame(['en' => '', 'fr' => 'Changed FR'], $saved['items'][0]['labels']);
+        self::assertSame([SubmissionchecklistController::MSG_SAVED], $this->flash('success'));
+    }
+
+    public function testAJournalInFrenchOnlyMustTypeTheFrenchText(): void
+    {
+        $this->givenJournalLanguages(['fr']);
+        $this->stored[RVID] = self::JOURNAL_JSON;
+
+        $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => 'c_00000b', 'en' => 'Journal EN', 'fr' => ''],
+        ]));
+
+        $this->assertNothingWritten();
+        self::assertSame([['message' => ChecklistValidator::ERROR_LABEL_REQUIRED['fr'], 'item' => 1]], $this->view('errors'));
+    }
+
+    /**
+     * The French texts of the default list saved unchanged: the journal keeps following the
+     * default list, its English texts included.
+     */
+    public function testAJournalInFrenchOnlySavingTheDefaultFrenchTextsStaysOnTheDefaultList(): void
+    {
+        $this->givenJournalLanguages(['fr']);
+        $this->stored[ChecklistProvider::DEFAULT_RVID] = self::DEFAULT_JSON;
+        $this->stored[RVID] = self::JOURNAL_JSON;
+
+        $this->runAction('save', $this->post(SubmissionchecklistController::TOKEN_SAVE, [
+            ['key' => '', 'fr' => 'Default FR'],
+        ]));
+
+        $this->assertOnlyTheJournalRowDeleted();
+        self::assertSame([SubmissionchecklistController::MSG_BACK_TO_DEFAULT], $this->flash('success'));
+    }
+
+    // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
@@ -436,6 +524,17 @@ final class SubmissionchecklistControllerTest extends ControllerTestCase
     private function post(string $tokenName, array $items = []): Zend_Controller_Request_HttpTestCase
     {
         return $this->postRequest($this->formToken($tokenName) + ['items' => $items]);
+    }
+
+    /**
+     * Interface languages of the journal (Site web > Général), as set by Episciences_Translation_Plugin.
+     *
+     * @param list<string> $languages
+     */
+    private function givenJournalLanguages(array $languages): void
+    {
+        $this->previousLanguages ??= [Zend_Registry::isRegistered('languages') ? Zend_Registry::get('languages') : null];
+        Zend_Registry::set('languages', $languages);
     }
 
     private function view(string $name): mixed
