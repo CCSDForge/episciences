@@ -207,6 +207,38 @@ trait Episciences_Paper_AccessControlControllerTrait
         $this->_helper->redirector->gotoUrl($url);
     }
 
+    /**
+     * Log a refused change of a paper in the security log, with the reason of the refusal,
+     * and return the untranslated message explaining it to the user.
+     * @param bool $redirected true when the refusal is answered by a redirection, false for an Ajax error answer
+     */
+    protected function refuseManagement(ManagementRefusal $refusal, Episciences_Paper $paper, bool $redirected): string
+    {
+        $event = match (true) {
+            $redirected => AccessLog::ACCESS_REDIRECTED,
+            $refusal === ManagementRefusal::OTHER_JOURNAL => AccessLog::NOT_FOUND_MASKED,
+            default => AccessLog::HTTP_FORBIDDEN,
+        };
+        $reason = match ($refusal) {
+            ManagementRefusal::OTHER_JOURNAL => 'other_journal',
+            ManagementRefusal::DELETED_OR_REMOVED => 'deleted_or_removed',
+            ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT => $paper->isOwner() ? 'own_submission' : 'conflict_of_interest',
+            ManagementRefusal::PERMISSIONS => 'paper_permissions',
+        };
+        AccessLog::denied($event, $reason, static::paperLogContext($paper));
+
+        return match ($refusal) {
+            ManagementRefusal::OTHER_JOURNAL => 'Le document demandé n’existe pas.',
+            ManagementRefusal::DELETED_OR_REMOVED => $paper->isDeleted()
+                ? 'Le document demandé a été supprimé par son auteur.'
+                : 'Le document demandé a été supprimé par la revue.',
+            ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT => $paper->isOwner()
+                ? 'Vous ne pouvez pas modifier un article que vous avez vous-même déposé.'
+                : "Vous ne pouvez pas modifier cet article, car vous avez déclaré un conflit d'intérêts avec cette soumission.",
+            ManagementRefusal::PERMISSIONS => "Vous n'avez pas les droits suffisants pour modifier cet article",
+        };
+    }
+
     private function logPaperRedirection(string $reason, Episciences_Paper $paper): void
     {
         AccessLog::denied(AccessLog::ACCESS_REDIRECTED, $reason, static::paperLogContext($paper));

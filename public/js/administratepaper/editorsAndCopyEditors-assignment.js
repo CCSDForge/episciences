@@ -111,9 +111,11 @@ function getAssignUserForm(button, docid, vid, partial) {
         let saveAction = '/administratepaper/save' + buttonId;
 
         $('form[id^=assign]').on('submit', function () {
+            let form = this;
             if (!$(this).data('submitted')) {
                 // to fix duplicate ajax request
                 $(this).data('submitted', true);
+                showAssignmentError(form, '');
                 // ajax form processing
                 let saveActionRequest = ajaxRequest(
                     saveAction,
@@ -152,12 +154,52 @@ function getAssignUserForm(button, docid, vid, partial) {
                             // not partial
                             refreshPaperHistory(docid);
                         }
+                    } else {
+                        rejectAssignment(form, response);
                     }
+                });
+                saveActionRequest.fail(function (jqXHR) {
+                    rejectAssignment(form, jqXHR && jqXHR.responseJSON);
                 });
             }
             return false;
         });
     });
+}
+
+/**
+ * Shows why the server refused an assignment, and lets the user submit the form again
+ * @param {HTMLFormElement} form
+ * @param {{message?: string}|undefined} response
+ */
+function rejectAssignment(form, response) {
+    $(form).data('submitted', false);
+    showAssignmentError(
+        form,
+        (response && response.message) || translate('Une erreur est survenue.')
+    );
+}
+
+/**
+ * Displays an error message at the top of an assignment form; an empty message removes it
+ * @param {HTMLFormElement} form
+ * @param {string} message
+ */
+function showAssignmentError(form, message) {
+    let errorBox = form.querySelector('.assignment-error');
+    if (!message) {
+        if (errorBox) {
+            errorBox.remove();
+        }
+        return;
+    }
+    if (!errorBox) {
+        errorBox = document.createElement('div');
+        errorBox.className = 'alert alert-danger assignment-error';
+        errorBox.setAttribute('role', 'alert');
+        form.prepend(errorBox);
+    }
+    errorBox.textContent = message;
 }
 
 /**
@@ -181,4 +223,8 @@ function getRefusedMonitoringForm(docId, uid) {
 
 function closeResult() {
     $('button').popover('destroy');
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { rejectAssignment, showAssignmentError };
 }

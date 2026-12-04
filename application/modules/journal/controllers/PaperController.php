@@ -4004,7 +4004,10 @@ class PaperController extends PaperDefaultController
             return;
         }
 
-        if ($request->getPost('docid') && $doAction) {// confirmation de l'action
+        if ($request->isPost() && $request->getPost('docid') && $doAction) {// confirmation de l'action
+            if ($this->rejectInvalidPublicationProcessToken($request, $translator)) {
+                return;
+            }
 
             // Initialisation
             $lastStatus = $paper->getStatus();
@@ -4193,7 +4196,10 @@ class PaperController extends PaperDefaultController
             return;
         }
 
-        if ($request->getPost('docid') && $doAction) {// confirmation de l'action
+        if ($request->isPost() && $request->getPost('docid') && $doAction) {// confirmation de l'action
+            if ($this->rejectInvalidPublicationProcessToken($request, $translator)) {
+                return;
+            }
 
             $lastStatus = (int)$paper->getStatus();
 
@@ -4235,6 +4241,24 @@ class PaperController extends PaperDefaultController
         $this->view->message = $this->buildAlertMessage($message, $messagePanel);
         $this->view->errors = $errors;
         $this->view->docid = $paper->getDocid();
+    }
+
+    private function rejectInvalidPublicationProcessToken(
+        Zend_Controller_Request_Http $request,
+        Zend_Translate $translator
+    ): bool {
+        if (Episciences_Csrf_Helper::validateRequestToken($request)) {
+            return false;
+        }
+
+        // the failure is logged by the helper
+        $this->getResponse()
+            ->setHttpResponseCode(403)
+            ->setHeader('Content-Type', 'application/json', true);
+        $this->_helper->viewRenderer->setNoRender();
+        echo Zend_Json::encode(['error' => $translator->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE)]);
+
+        return true;
     }
 
     /**
