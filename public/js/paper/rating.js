@@ -111,7 +111,9 @@ if (document.readyState === 'loading') {
 
 function confirmDeleteAttachment(url_file) {
     if (confirm(translate('Voulez-vous supprimer ce fichier ?'))) {
-        location.href = url_file;
+        if (typeof submitPostWithCsrf === 'function') {
+            submitPostWithCsrf(url_file);
+        }
     }
 }
 
@@ -121,5 +123,6 @@ if (typeof module !== 'undefined' && module.exports) {
         readGrades,
         updateOverallScore,
         initOverallScore,
+        confirmDeleteAttachment,
     };
 }

@@ -3,6 +3,7 @@
 use Episciences\AppRegistry;
 use Episciences\Files\UploadedFileToken;
 use Episciences\Files\Uploader;
+use Episciences\Http\MutationRequestGuard;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
 use Episciences\Paper\RevisionRequests;
@@ -3727,6 +3728,13 @@ class PaperController extends PaperDefaultController
         $this->_helper->viewRenderer->setNoRender();
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+
+        $refusal = MutationRequestGuard::checkPostWithToken($request);
+        if ($refusal !== null) {
+            $this->getResponse()->setHttpResponseCode($refusal->httpStatusCode());
+            return;
+        }
+
         $docid = (int)$request->getParam(self::DOC_ID_STR);
         $itemId = $request->getParam('cid');
         $uid = (int)$request->getParam('uid'); // Reviewer UID

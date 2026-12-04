@@ -525,7 +525,7 @@ function getReviewerMenu(button) {
             docid +
             '/reviewer_uid/' +
             uid +
-            '"  ';
+            '" class="js-refresh-rating" ';
         content += 'data-callback="submit"';
         content +=
             'title="' +
@@ -1455,6 +1455,18 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
 
 }
 
+
+// Submit completed-review reopen links as POST with CSRF token.
+document.addEventListener('click', function (event) {
+    const link = event.target.closest('a.js-refresh-rating');
+    if (!link) {
+        return;
+    }
+    event.preventDefault();
+    if (typeof submitPostWithCsrf === 'function') {
+        submitPostWithCsrf(link.getAttribute('href') || '');
+    }
+});
 
 // Expose pure helpers for unit testing only.
 if (typeof module !== 'undefined' && module.exports) {

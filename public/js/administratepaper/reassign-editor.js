@@ -133,6 +133,7 @@ function submit() {
     $.ajax({
         url: $('#paper-reassignment-form').attr('action'),
         type: 'POST',
+        headers: { 'X-CSRF-Token': typeof getCsrfToken === 'function' ? getCsrfToken() : '' },
         data: $('#modal-box form').serialize(),
         success: function (response) {
             $('#modal-box').modal('hide');

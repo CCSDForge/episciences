@@ -2854,6 +2854,8 @@ class Episciences_PapersManager
 
         }
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -2902,6 +2904,8 @@ class Episciences_PapersManager
             'tiny' => true,
             'rows' => 15
         ]);
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
 

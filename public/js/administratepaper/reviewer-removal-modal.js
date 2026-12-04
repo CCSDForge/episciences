@@ -85,6 +85,7 @@ function submit() {
         url: $('#reviewer-removal-form').attr('action'),
         type: 'POST',
         dataType: 'json',
+        headers: { 'X-CSRF-Token': typeof getCsrfToken === 'function' ? getCsrfToken() : '' },
         data: $('#modal-box form').serialize(),
         success: function (response) {
             if (response.status == 1) {
