@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace unit\modules\journal\controllers;
+
+use Episciences_Acl;
+use Episciences_Paper;
+use PaperController;
+use unit\modules\ControllerTestCase;
+
+/**
+ * Behavioral tests for POST + CSRF request checks on:
+ * - PaperController::abandonpublicationprocessAction
+ * - PaperController::continuepublicationprocessAction
+ */
+final class PaperPublicationProcessGuardTest extends ControllerTestCase
+{
+    private const DOCID = 78;
+    private const PAPER_OWNER_UID = 999;
+
+    public static function setUpBeforeClass(): void
+    {
+        self::loadController('journal', 'PaperController');
+    }
+
+    protected function setUp(): void
+    {
+        $this->givenJournal();
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+    }
+
+    private function givenPaper(int $status = Episciences_Paper::STATUS_SUBMITTED): void
+    {
+        $this->db->respondTo('/FROM `PAPERS`/', [[
+            'DOCID' => self::DOCID,
+            'PAPERID' => self::DOCID,
+            'RVID' => RVID,
+            'VID' => 0,
+            'SID' => 0,
+            'UID' => self::PAPER_OWNER_UID,
+            'STATUS' => $status,
+            'VERSION' => 1,
+            'IDENTIFIER' => '1234',
+            'REPOID' => 1,
+            'FLAG' => 'submitted',
+            'WHEN' => '2026-01-01 00:00:00',
+            'SUBMISSION_DATE' => '2026-01-01 00:00:00',
+            'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+            'PUBLICATION_DATE' => null,
+        ]]);
+    }
+
+    private function assertNothingWritten(): void
+    {
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        self::assertSame([], $this->db->deletes());
+    }
+
+    // ------------------------------------------------------------------
+    // abandonpublicationprocessAction
+    // ------------------------------------------------------------------
+
+    public function testAbandonRejectsPostWithoutToken(): void
+    {
+        $this->givenPaper();
+        $this->requestToken();
+
+        $request = $this->postRequest([
+            'docid' => (string)self::DOCID,
+            'doaction' => '1',
+        ], false);
+
+        $result = $this->dispatch(PaperController::class, 'abandonpublicationprocess', $request);
+
+        self::assertSame(403, $result->statusCode());
+        $payload = $result->json();
+        self::assertIsArray($payload);
+        self::assertArrayHasKey('error', $payload);
+        $this->assertNothingWritten();
+    }
+
+    public function testAbandonRejectsPostWithInvalidToken(): void
+    {
+        $this->givenPaper();
+        $this->requestToken();
+
+        $request = $this->postRequest([
+            'docid' => (string)self::DOCID,
+            'doaction' => '1',
+            'csrf_token' => 'invalid-token',
+        ], false);
+
+        $result = $this->dispatch(PaperController::class, 'abandonpublicationprocess', $request);
+
+        self::assertSame(403, $result->statusCode());
+        $payload = $result->json();
+        self::assertIsArray($payload);
+        self::assertArrayHasKey('error', $payload);
+        $this->assertNothingWritten();
+    }
+
+    public function testAbandonGetRendersConfirmationModalData(): void
+    {
+        $this->givenPaper();
+
+        $request = $this->getRequest(['docid' => (string)self::DOCID]);
+        $result = $this->dispatch(PaperController::class, 'abandonpublicationprocess', $request);
+
+        self::assertSame(200, $result->statusCode());
+        $view = $result->view;
+        self::assertNotNull($view);
+        self::assertSame(self::DOCID, $view->docid);
+        self::assertNotEmpty($view->message);
+        $this->assertNothingWritten();
+    }
+
+    // ------------------------------------------------------------------
+    // continuepublicationprocessAction
+    // ------------------------------------------------------------------
+
+    public function testContinueRejectsPostWithoutToken(): void
+    {
+        $this->givenPaper(Episciences_Paper::STATUS_ABANDONED);
+        $this->requestToken();
+
+        $request = $this->postRequest([
+            'docid' => (string)self::DOCID,
+            'doaction' => '1',
+        ], false);
+
+        $result = $this->dispatch(PaperController::class, 'continuepublicationprocess', $request);
+
+        self::assertSame(403, $result->statusCode());
+        $payload = $result->json();
+        self::assertIsArray($payload);
+        self::assertArrayHasKey('error', $payload);
+        $this->assertNothingWritten();
+    }
+
+    public function testContinueRejectsPostWithInvalidToken(): void
+    {
+        $this->givenPaper(Episciences_Paper::STATUS_ABANDONED);
+        $this->requestToken();
+
+        $request = $this->postRequest([
+            'docid' => (string)self::DOCID,
+            'doaction' => '1',
+            'csrf_token' => 'invalid-token',
+        ], false);
+
+        $result = $this->dispatch(PaperController::class, 'continuepublicationprocess', $request);
+
+        self::assertSame(403, $result->statusCode());
+        $payload = $result->json();
+        self::assertIsArray($payload);
+        self::assertArrayHasKey('error', $payload);
+        $this->assertNothingWritten();
+    }
+
+    public function testContinueGetRendersConfirmationModalData(): void
+    {
+        $this->givenPaper(Episciences_Paper::STATUS_ABANDONED);
+
+        $request = $this->getRequest(['docid' => (string)self::DOCID]);
+        $request->setControllerName('paper');
+        $result = $this->dispatch(PaperController::class, 'continuepublicationprocess', $request);
+
+        self::assertSame(200, $result->statusCode());
+        $view = $result->view;
+        self::assertNotNull($view);
+        self::assertSame(self::DOCID, $view->docid);
+        self::assertNotEmpty($view->message);
+        $this->assertNothingWritten();
+    }
+}

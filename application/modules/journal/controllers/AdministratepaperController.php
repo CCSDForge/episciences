@@ -2529,11 +2529,19 @@ class AdministratepaperController extends PaperDefaultController
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+
+        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            echo false;
+            return;
+        }
+
         $docId = ($request->getPost('docid')) ?: $request->getParam('docid');
 
         $paper = Episciences_PapersManager::get($docId);
 
-        if (!$paper) {
+        if (!$paper || $this->findManagementRefusal($this->findReview(), $paper) !== null) {
+            $this->getResponse()->setHttpResponseCode(403);
             echo false;
             return;
         }
@@ -3027,10 +3035,18 @@ class AdministratepaperController extends PaperDefaultController
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+
+        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            echo false;
+            return;
+        }
+
         $docId = ($request->getPost('docid')) ?: $request->getParam('docid');
 
         $paper = Episciences_PapersManager::get($docId);
-        if (!$paper) {
+        if (!$paper || $this->findManagementRefusal($this->findReview(), $paper) !== null) {
+            $this->getResponse()->setHttpResponseCode(403);
             echo false;
             return;
         }
@@ -4233,28 +4249,42 @@ class AdministratepaperController extends PaperDefaultController
     private function checkAction(bool $isCopyEditingAction = true): void
     {
         /** @var Zend_Controller_Request_Http $request */
-
         $request = $this->getRequest();
-        $docId = $request->getParam('id');
+        $docId = (int)$request->getParam('id');
+        $redirectUrl = $this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]);
 
-        $paper = Episciences_PapersManager::get($docId);
+        if (!$request->isPost()) {
+            $this->_helper->redirector->gotoUrl($redirectUrl);
+            return;
+        }
+
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($this->view->translate('Votre session a expiré, veuillez réessayer.'));
+            $this->_helper->redirector->gotoUrl($redirectUrl);
+            return;
+        }
+
+        $paper = $docId > 0 ? Episciences_PapersManager::get($docId) : false;
 
         if (!$paper) {
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti : article introuvable !");
-            $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
+            $this->_helper->redirector->gotoUrl($redirectUrl);
+            return;
         }
 
-        if ($request->isPost()) {
-
-            if ($this->applyAction($request, $paper, $isCopyEditingAction)) {
-                $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Vos modifications ont bien été prises en compte');
-            } else {
-                $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
-            }
+        if ($this->findManagementRefusal($this->findReview(), $paper) !== null) {
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Vous n'avez pas les droits suffisants pour accéder à cet article");
+            $this->_helper->redirector->gotoUrl($redirectUrl);
+            return;
         }
 
-        $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
+        if ($this->applyAction($request, $paper, $isCopyEditingAction)) {
+            $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Vos modifications ont bien été prises en compte');
+        } else {
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
+        }
 
+        $this->_helper->redirector->gotoUrl($redirectUrl);
     }
 
     /**
