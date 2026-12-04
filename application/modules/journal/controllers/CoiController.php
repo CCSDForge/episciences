@@ -43,14 +43,17 @@ class CoiController extends PaperDefaultController
             if ($checkConflictResponse === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']) {
 
                 if (array_key_exists('coiReport', $post) && $request->isPost()) {
-
-                    if ($form->isValid($post)) {
+                    if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                        $this->_helper->FlashMessenger
+                            ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
+                            ->addMessage($this->view->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'));
+                    } elseif ($form->isValid($post)) {
                         $this->conflictProcessing($post, $paper);
                         return;
+                    } else {
+                        $form->setDefaults($post);
+                        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($this->view->translate("Ce formulaire comporte des erreurs."));
                     }
-
-                    $form->setDefaults($post);
-                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($this->view->translate("Ce formulaire comporte des erreurs."));
                 }
 
                 $this->view->paper = $paper;

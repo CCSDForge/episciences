@@ -610,6 +610,9 @@ class Episciences_CommentsManager
             'class' => 'btn btn-default',
             'onclick' => 'history.back()'
         ]);
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
 
     }

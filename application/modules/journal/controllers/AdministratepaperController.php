@@ -1464,6 +1464,24 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $post = $request->getPost(); //subject, body, deadline
 
+        if (!$request->isPost()) {
+            $this->getResponse()->setHttpResponseCode(405);
+            echo Zend_Json::encode([
+                'status' => 0,
+                'message' => $translator->translate('Requête invalide.'),
+            ]);
+            return;
+        }
+
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            echo Zend_Json::encode([
+                'status' => 0,
+                'message' => $translator->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'),
+            ]);
+            return;
+        }
+
         $result = ['status' => 0];
 
         //assignment id
@@ -1484,6 +1502,12 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         $paper = Episciences_PapersManager::get($assignment->getItemid());
+        if (!$paper || $paper->getRvid() !== RVID) {
+            $this->getResponse()->setHttpResponseCode(403);
+            $result['message'] = $translator->translate("Impossible de retrouver l'article");
+            echo Zend_Json::encode($result);
+            return;
+        }
 
         //user
         if ($assignment->isTmp_user()) {
@@ -2059,6 +2083,10 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         if ($request->isPost()) {
+            if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                $this->rejectInvalidFormRequestToken($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
+                return;
+            }
 
             $post = $request->getPost();
 
@@ -4514,6 +4542,10 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         if ($request->isPost()) {
+            if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                $this->rejectInvalidFormRequestToken(sprintf('/%s/%s', self::ADMINISTRATE_PAPER_CONTROLLER, self::ACTION_ASSIGNED));
+                return;
+            }
 
             $post = $request->getPost();
             if (array_key_exists('confirm_refused_monitoring', $post)) {
@@ -5965,5 +5997,13 @@ class AdministratepaperController extends PaperDefaultController
     {
         return Episciences_Tools::subDateInterval($deadline,$minRatingDeadlineParameter);
 
+    }
+
+    private function rejectInvalidFormRequestToken(string $redirectUrl): void
+    {
+        $this->_helper->FlashMessenger
+            ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
+            ->addMessage($this->view->translate('Le formulaire a expiré ou la requête est invalide. Veuillez réessayer.'));
+        $this->_helper->redirector->gotoUrl($redirectUrl);
     }
 }
