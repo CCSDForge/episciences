@@ -210,6 +210,7 @@ class AdministratelinkeddataController extends Zend_Controller_Action
         if (ob_get_level() > 0) {
             ob_clean();
         }
+        $this->getResponse()?->setHttpResponseCode(403);
         echo json_encode([false], JSON_THROW_ON_ERROR);
         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('Erreur: modification non autorisée');
     }
@@ -218,7 +219,10 @@ class AdministratelinkeddataController extends Zend_Controller_Action
     {
         $request = $this->getRequest();
 
-        return $request->isXmlHttpRequest() && $request->isPost() && Episciences_Auth::isLogged();
+        return $request->isXmlHttpRequest()
+            && $request->isPost()
+            && Episciences_Auth::isLogged()
+            && Episciences_Csrf_Helper::validateRequestToken($request);
     }
 
     /**

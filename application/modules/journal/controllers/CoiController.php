@@ -219,6 +219,14 @@ class CoiController extends PaperDefaultController
         $request = $this->getRequest();
 
         if (Episciences_Auth::isSecretary() && $request->isXmlHttpRequest() && $request->isPost()) {
+            if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                $this->_helper->viewRenderer->setNoRender();
+                $this->_helper->getHelper('layout')->disableLayout();
+                $this->getResponse()?->setHttpResponseCode(403);
+                echo false;
+                return;
+            }
+
             $id = (int)$request->getPost('conflictId');
             $docId = (int)$request->getPost('docId');
 
@@ -227,7 +235,7 @@ class CoiController extends PaperDefaultController
             try {
 
                 // get() is scoped to the current journal (RVID)
-                $paper = Episciences_PapersManager::get($docId, false);
+                $paper = Episciences_PapersManager::get($docId, false, RVID);
 
                 if ($paper instanceof Episciences_Paper) {
                     $currentConflict = Episciences_Paper_ConflictsManager::findById($id);
@@ -257,6 +265,8 @@ class CoiController extends PaperDefaultController
             echo $respond;
 
         } elseif ($request->isXmlHttpRequest()) {
+            $this->_helper->viewRenderer->setNoRender();
+            $this->_helper->getHelper('layout')->disableLayout();
             echo false;
 
         } else {

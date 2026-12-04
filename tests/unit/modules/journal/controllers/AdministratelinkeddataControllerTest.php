@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use Episciences_Acl;
+use Episciences_Csrf_Helper;
 use Episciences_User;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -16,6 +17,7 @@ use Zend_Db_Adapter_Abstract;
 use Zend_Db_Select;
 use Zend_Db_Statement_Interface;
 use Zend_Db_Table_Abstract;
+use Zend_Session;
 
 /**
  * Authorization of the linked data actions (add, remove, update).
@@ -39,9 +41,20 @@ final class AdministratelinkeddataControllerTest extends TestCase
 
     private mixed $previousAuthStorage;
 
+    private bool $previousSessionTestMode;
+
+    /** @var array<mixed>|null */
+    private ?array $previousSession = null;
+
+    private ?Zend_Controller_Response_HttpTestCase $lastResponse = null;
+
     protected function setUp(): void
     {
         require_once APPLICATION_PATH . '/modules/journal/controllers/AdministratelinkeddataController.php';
+
+        $this->previousSessionTestMode = Zend_Session::$_unitTestEnabled;
+        $this->previousSession = $_SESSION ?? null;
+        Zend_Session::$_unitTestEnabled = true;
 
         $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
         $this->adapter = $this->getMockBuilder($this->previousAdapter::class)
@@ -58,6 +71,8 @@ final class AdministratelinkeddataControllerTest extends TestCase
     {
         Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
         Zend_Auth::getInstance()->setStorage($this->previousAuthStorage);
+        $_SESSION = $this->previousSession ?? [];
+        Zend_Session::$_unitTestEnabled = $this->previousSessionTestMode;
     }
 
     private function logIn(): void
@@ -101,14 +116,25 @@ final class AdministratelinkeddataControllerTest extends TestCase
     /**
      * @param array<string, mixed> $post
      */
-    private function dispatch(string $action, array $post, bool $ajax = true, string $method = 'POST'): string
-    {
+    private function dispatch(
+        string $action,
+        array $post,
+        bool $ajax = true,
+        string $method = 'POST',
+        ?string $csrfToken = null,
+        bool $withCsrf = true
+    ): string {
         $request = new Zend_Controller_Request_HttpTestCase();
         $request->setMethod($method)->setPost($post);
         if ($ajax) {
             $request->setHeader('X-Requested-With', 'XMLHttpRequest');
         }
-        $controller = new \AdministratelinkeddataController($request, new Zend_Controller_Response_HttpTestCase());
+        if ($withCsrf) {
+            $request->setHeader('X-CSRF-Token', $csrfToken ?? Episciences_Csrf_Helper::getSessionToken());
+        }
+        $response = new Zend_Controller_Response_HttpTestCase();
+        $this->lastResponse = $response;
+        $controller = new \AdministratelinkeddataController($request, $response);
 
         // Some actions open their own output buffer: restore the initial level afterwards
         $level = ob_get_level();
@@ -173,6 +199,40 @@ final class AdministratelinkeddataControllerTest extends TestCase
         $this->dispatch($action, $post, true, 'GET');
 
         self::assertSame([], $this->queries, 'a non-AJAX or non-POST request must not reach the database');
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @dataProvider writeActionsProvider
+     */
+    public function testMissingRequestTokenIsDenied(string $action, array $post): void
+    {
+        $this->logIn();
+        $this->assertNothingWasWritten();
+        $this->stubDatabase(false, false);
+
+        $output = $this->dispatch($action, $post, true, 'POST', null, false);
+
+        self::assertSame(self::DENIED, $output);
+        self::assertSame(403, $this->lastResponse?->getHttpResponseCode());
+        self::assertSame([], $this->queries, 'a request without a token must not reach the database');
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @dataProvider writeActionsProvider
+     */
+    public function testInvalidRequestTokenIsDenied(string $action, array $post): void
+    {
+        $this->logIn();
+        $this->assertNothingWasWritten();
+        $this->stubDatabase(false, false);
+
+        $output = $this->dispatch($action, $post, true, 'POST', 'invalid-token', true);
+
+        self::assertSame(self::DENIED, $output);
+        self::assertSame(403, $this->lastResponse?->getHttpResponseCode());
+        self::assertSame([], $this->queries, 'a request with an invalid token must not reach the database');
     }
 
     public function testUnknownDatasetIsDeniedOnRemoval(): void

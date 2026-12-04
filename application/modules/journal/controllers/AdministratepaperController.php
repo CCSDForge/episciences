@@ -4885,9 +4885,21 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
+        if (!$request->isPost() || !$request->isXmlHttpRequest()) {
+            $this->getResponse()?->setHttpResponseCode(405);
+            echo false;
+            return;
+        }
+
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()?->setHttpResponseCode(403);
+            echo false;
+            return;
+        }
+
         $docId = (int)(($request->getPost('docid')) ?: $request->getParam('docid'));
 
-        $paper = Episciences_PapersManager::get($docId);
+        $paper = Episciences_PapersManager::get($docId, true, RVID);
 
         if (!$paper || $paper->isImported()) {
             echo false;
@@ -5885,9 +5897,21 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $docId = ($request->getPost('docid')) ?: $request->getParam('docid');
+        if (!$request->isPost() || !$request->isXmlHttpRequest()) {
+            $this->getResponse()?->setHttpResponseCode(405);
+            echo false;
+            return;
+        }
 
-        $paper = Episciences_PapersManager::get($docId);
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()?->setHttpResponseCode(403);
+            echo false;
+            return;
+        }
+
+        $docId = (int)(($request->getPost('docid')) ?: $request->getParam('docid'));
+
+        $paper = Episciences_PapersManager::get($docId, true, RVID);
 
 
         if (
@@ -5925,8 +5949,15 @@ class AdministratepaperController extends PaperDefaultController
 
                     if ($next !== $current) {
 
+                        $commentData = Episciences_CommentsManager::getComment((int)$request->getPost('pcid'));
+                        if (!is_array($commentData) || (int)($commentData['DOCID'] ?? 0) !== (int)$paper->getDocid()) {
+                            $this->getResponse()?->setHttpResponseCode(403);
+                            echo false;
+                            return;
+                        }
+
                         /** @var Episciences_Comment $demand */
-                        $oDemand = new Episciences_Comment(Episciences_CommentsManager::getComment((int)$request->getPost('pcid')));
+                        $oDemand = new Episciences_Comment($commentData);
                         $oDemand->setDeadline($next);
                         $oDemand->setOption('deadline', $oDemand->getDeadline());
 

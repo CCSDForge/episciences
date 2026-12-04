@@ -261,13 +261,29 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
     // ORCID
     // ------------------------------------------------------------------
 
-    private function postOrcid(): void
+    private function postOrcid(?string $csrfToken = null, bool $withCsrf = true): DispatchResult
     {
         $request = $this->postRequest();
         $request->setHeader('X-Requested-With', 'XMLHttpRequest');
+        if ($withCsrf) {
+            $request->setHeader('X-CSRF-Token', $csrfToken ?? $this->requestToken());
+        }
         $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']]], JSON_THROW_ON_ERROR));
 
-        $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
+        return $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
+    }
+
+    public function testPostOrcidRejectsMissingOrInvalidRequestToken(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        $missing = $this->postOrcid(null, false);
+        self::assertSame(403, $missing->statusCode());
+
+        $invalid = $this->postOrcid('invalid-token', true);
+        self::assertSame(403, $invalid->statusCode());
+        self::assertSame([], $this->db->updates());
     }
 
     public function testSecretarySavesTheOrcidOfAnAuthor(): void

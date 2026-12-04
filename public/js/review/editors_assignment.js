@@ -34,12 +34,20 @@ $(document).ready(function () {
                     let request = $.ajax({
                         type: 'POST',
                         url: '/review/assignationmode',
+                        headers: {
+                            'X-CSRF-Token':
+                                document.querySelector(
+                                    'meta[name="csrf-token"]'
+                                )?.content || '',
+                        },
                         data: { editors_assignment_mode: currentVal },
                     });
                     request.done(function (html) {
+                        oldVal = currentVal;
                         $details.append(html);
                     });
                     request.fail(function (jqXHR, textStatus) {
+                        $mode.val(oldVal);
                         console.log(
                             'SYSTEM_AUTO_EDITORS_ASSIGNMENT: ' + textStatus
                         );

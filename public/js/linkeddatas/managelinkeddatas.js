@@ -1,3 +1,7 @@
+function getLinkedDataCsrfToken() {
+    return document.querySelector('meta[name="csrf-token"]')?.content || '';
+}
+
 $(function () {
     let flagError = 0;
 
@@ -114,6 +118,9 @@ $(function () {
             $.ajax({
                 type: 'POST',
                 url: '/administratelinkeddata/setnewinfold/',
+                headers: {
+                    'X-CSRF-Token': getLinkedDataCsrfToken(),
+                },
                 data: {
                     docId: docId,
                     paperId: paperId,
@@ -197,6 +204,9 @@ $(function () {
             $.ajax({
                 type: 'POST',
                 url: '/administratelinkeddata/addld/',
+                headers: {
+                    'X-CSRF-Token': getLinkedDataCsrfToken(),
+                },
                 data: {
                     typeld: typeLd,
                     valueld: valueLd,
@@ -254,10 +264,11 @@ document.addEventListener('click', function (e) {
             // Send the POST request using fetch
             fetch('/administratelinkeddata/removeld/', {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
-                    credentials: 'same-origin',
                     'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token': getLinkedDataCsrfToken(),
                 },
                 body: new URLSearchParams({
                     id: idLd,

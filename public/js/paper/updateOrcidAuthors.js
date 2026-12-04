@@ -205,6 +205,9 @@ class OrcidAuthorsManager {
                         'X-Requested-With': 'XMLHttpRequest',
                         'Content-Type':
                             'application/x-www-form-urlencoded; charset=UTF-8',
+                        'X-CSRF-Token':
+                            document.querySelector('meta[name="csrf-token"]')
+                                ?.content || '',
                     },
                     body: JSON.stringify(payload),
                 });

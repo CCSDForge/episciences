@@ -21,12 +21,18 @@ describe('OrcidAuthorsManager', () => {
             </form>
         `;
 
+        const meta = document.createElement('meta');
+        meta.name = 'csrf-token';
+        meta.content = 'test-csrf-token';
+        document.head.appendChild(meta);
+
         manager = new OrcidAuthorsManager();
         // Mock reloadPage
         manager.reloadPage = jest.fn();
     });
 
     afterEach(() => {
+        document.head.innerHTML = '';
         jest.restoreAllMocks();
     });
 
@@ -122,6 +128,7 @@ describe('OrcidAuthorsManager', () => {
                     'X-Requested-With': 'XMLHttpRequest',
                     'Content-Type':
                         'application/x-www-form-urlencoded; charset=UTF-8',
+                    'X-CSRF-Token': 'test-csrf-token',
                 },
                 body: JSON.stringify({
                     docid: '123',

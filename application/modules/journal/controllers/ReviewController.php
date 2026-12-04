@@ -304,7 +304,22 @@ class ReviewController extends Zend_Controller_Action
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            $this->getResponse()?->setHttpResponseCode(405);
+            return;
+        }
+
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()?->setHttpResponseCode(403);
+            return;
+        }
+
         $review = Episciences_ReviewsManager::find(RVID);
+        if (!$review instanceof Episciences_Review) {
+            $this->getResponse()?->setHttpResponseCode(404);
+            return;
+        }
+
         $review->loadSettings();
 
         $editorsAssignmentMode = $request->getParam('editors_assignment_mode');
