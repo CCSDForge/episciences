@@ -25,6 +25,8 @@ class AdministratepaperController extends PaperDefaultController
 {
     use Episciences_Paper_AuthorEditorCommunicationControllerTrait;
     use Episciences_Paper_AccessControlControllerTrait;
+    /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
+    private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
     public const ACTION_ASSIGNED = 'assigned';
     public const DATATABLE_COLUMNS = [
         '0' => 'paperid',
@@ -2530,19 +2532,8 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
-            return;
-        }
-
-        $docId = ($request->getPost('docid')) ?: $request->getParam('docid');
-
-        $paper = Episciences_PapersManager::get($docId);
-
-        if (!$paper || $this->findManagementRefusal($this->findReview(), $paper) !== null) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
+        $paper = $this->findPaperForAssignment($request);
+        if ($paper === null) {
             return;
         }
 
@@ -3036,18 +3027,8 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
-            return;
-        }
-
-        $docId = ($request->getPost('docid')) ?: $request->getParam('docid');
-
-        $paper = Episciences_PapersManager::get($docId);
-        if (!$paper || $this->findManagementRefusal($this->findReview(), $paper) !== null) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
+        $paper = $this->findPaperForAssignment($request);
+        if ($paper === null) {
             return;
         }
 
@@ -3080,6 +3061,58 @@ class AdministratepaperController extends PaperDefaultController
 
             echo Zend_Json_Encoder::encode(['result' => true]);
         }
+    }
+
+    /**
+     * POST, request token and paper checks of the editors and copy editors assignment forms.
+     * A refusal is answered with {result: false, message}, a refused paper is logged in the security log.
+     * @return Episciences_Paper|null null when the request has been rejected
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findPaperForAssignment(Zend_Controller_Request_Http $request): ?Episciences_Paper
+    {
+        if (!$request->isPost()) {
+            $this->answerAssignment(false, 'Invalid request', 403);
+            return null;
+        }
+
+        // a failure is logged by the helper
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->answerAssignment(false, Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE, 403);
+            return null;
+        }
+
+        $docId = (int)(($request->getPost('docid')) ?: $request->getParam('docid'));
+        $paper = $docId > 0 ? Episciences_PapersManager::get($docId) : false;
+
+        if (!$paper) {
+            $this->answerAssignment(false, 'Le document demandé n’existe pas.', 404);
+            return null;
+        }
+
+        $refusal = $this->findManagementRefusal($this->findReview(), $paper);
+        if ($refusal !== null) {
+            $message = $this->refuseManagement($refusal, $paper, false);
+            $this->answerAssignment(false, $message, $refusal === ManagementRefusal::OTHER_JOURNAL ? 404 : 403);
+            return null;
+        }
+
+        return $paper;
+    }
+
+    /**
+     * JSON answer of the editors and copy editors assignment forms; the message is translated here
+     */
+    private function answerAssignment(bool $result, string $message = '', int $httpCode = 200): void
+    {
+        $answer = ['result' => $result];
+        if ($message !== '') {
+            $answer['message'] = $this->view->translate($message);
+        }
+        $this->getResponse()
+            ->setHttpResponseCode($httpCode)
+            ->setHeader('Content-Type', 'application/json', true);
+        echo Zend_Json::encode($answer);
     }
 
     /**
@@ -4259,7 +4292,8 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($this->view->translate('Votre session a expiré, veuillez réessayer.'));
+            // the redirection reloads the page, but the message typed in the form is lost
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage(self::STATUS_FORM_EXPIRED_TOKEN_MESSAGE);
             $this->_helper->redirector->gotoUrl($redirectUrl);
             return;
         }
@@ -4272,8 +4306,9 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        if ($this->findManagementRefusal($this->findReview(), $paper) !== null) {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Vous n'avez pas les droits suffisants pour accéder à cet article");
+        $refusal = $this->findManagementRefusal($this->findReview(), $paper);
+        if ($refusal !== null) {
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($this->refuseManagement($refusal, $paper, true));
             $this->_helper->redirector->gotoUrl($redirectUrl);
             return;
         }

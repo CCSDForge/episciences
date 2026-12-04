@@ -4251,9 +4251,12 @@ class PaperController extends PaperDefaultController
             return false;
         }
 
-        $this->getResponse()->setHttpResponseCode(403);
+        // the failure is logged by the helper
+        $this->getResponse()
+            ->setHttpResponseCode(403)
+            ->setHeader('Content-Type', 'application/json', true);
         $this->_helper->viewRenderer->setNoRender();
-        echo json_encode(['error' => $translator->translate('Votre session a expiré, veuillez réessayer.')]);
+        echo Zend_Json::encode(['error' => $translator->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE)]);
 
         return true;
     }

@@ -6,8 +6,10 @@ namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
 use Episciences_Acl;
+use Episciences_Csrf_Helper;
 use Episciences_PapersManager;
 use Episciences_User;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use Zend_Controller_Action_Helper_FlashMessenger;
 use Zend_Controller_Front;
@@ -21,6 +23,8 @@ use Zend_Controller_Front;
  */
 final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerTestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const DOCID = 64;
     private const PAPER_OWNER_UID = 999;
 
@@ -88,10 +92,11 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'saveeditors', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame(['result' => false, 'message' => 'Invalid request'], $result->json());
         $this->assertNothingWritten();
     }
 
-    public function testSaveEditorsRejectsPostWithoutToken(): void
+    public function testSaveEditorsRejectsPostWithoutTokenAndAsksToReload(): void
     {
         $this->requestToken();
         $request = $this->postRequest([
@@ -103,6 +108,12 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'saveeditors', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame('application/json', $result->header('Content-Type'));
+        self::assertSame(
+            ['result' => false, 'message' => Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE],
+            $result->json()
+        );
+        self::assertSame([['csrf_failed', 'missing']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
 
@@ -119,6 +130,23 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'saveeditors', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame([['csrf_failed', 'mismatch']], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    public function testSaveEditorsAnswersNotFoundForUnknownPaper(): void
+    {
+        $request = $this->postRequest([
+            'docid' => (string)self::DOCID,
+            'type' => 'editors',
+            'editors' => ['12'],
+        ], true);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'saveeditors', $request);
+
+        self::assertSame(404, $result->statusCode());
+        self::assertSame(['result' => false, 'message' => 'Le document demandé n’existe pas.'], $result->json());
+        self::assertSame([], $this->loggedEvents());
         $this->assertNothingWritten();
     }
 
@@ -136,7 +164,29 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'saveeditors', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame(
+            ['result' => false, 'message' => 'Vous ne pouvez pas modifier un article que vous avez vous-même déposé.'],
+            $result->json()
+        );
+        self::assertSame([['http_forbidden', 'own_submission', self::DOCID]], $this->loggedEvents('reason', 'docid'));
         $this->assertNothingWritten();
+    }
+
+    public function testSaveEditorsAcceptsValidRequestOfSecretary(): void
+    {
+        $this->givenPaper();
+
+        $request = $this->postRequest([
+            'docid' => (string)self::DOCID,
+            'type' => 'editors',
+            'editors' => [],
+        ], true);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'saveeditors', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['result' => true], $result->json());
+        self::assertSame([], $this->loggedEvents());
     }
 
     // ------------------------------------------------------------------
@@ -165,6 +215,11 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'savecopyeditors', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame(
+            ['result' => false, 'message' => Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE],
+            $result->json()
+        );
+        self::assertSame([['csrf_failed', 'missing']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
 
@@ -181,6 +236,7 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'savecopyeditors', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame([['csrf_failed', 'mismatch']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
 
@@ -198,6 +254,11 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'savecopyeditors', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame(
+            ['result' => false, 'message' => "Vous n'avez pas les droits suffisants pour modifier cet article"],
+            $result->json()
+        );
+        self::assertSame([['http_forbidden', 'paper_permissions', self::DOCID]], $this->loggedEvents('reason', 'docid'));
         $this->assertNothingWritten();
     }
 
@@ -216,7 +277,7 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $this->assertNothingWritten();
     }
 
-    public function testCheckActionRejectsPostWithoutToken(): void
+    public function testCheckActionRejectsPostWithoutTokenAndSaysNothingWasSent(): void
     {
         $this->requestToken();
         $request = $this->postRequest([
@@ -227,10 +288,11 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'waitingforauthorsources', $request);
 
         self::assertSame(302, $result->statusCode());
-        self::assertNotSame(
-            [],
-            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
+        self::assertSame(
+            ["Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer."],
+            $this->errorMessages()
         );
+        self::assertSame([['csrf_failed', 'missing']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
 
@@ -246,10 +308,8 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         $result = $this->dispatch(AdministratepaperController::class, 'copyeditingacceptfinalversion', $request);
 
         self::assertSame(302, $result->statusCode());
-        self::assertNotSame(
-            [],
-            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
-        );
+        self::assertCount(1, $this->errorMessages());
+        self::assertSame([['csrf_failed', 'mismatch']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
 
@@ -264,10 +324,43 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
 
         self::assertSame(302, $result->statusCode());
         self::assertSame(
-            ["Vous n'avez pas les droits suffisants pour accéder à cet article"],
-            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
+            ["Vous n'avez pas les droits suffisants pour modifier cet article"],
+            $this->errorMessages()
+        );
+        self::assertSame(
+            [['access_redirected', 'paper_permissions', self::DOCID]],
+            $this->loggedEvents('reason', 'docid')
         );
         $this->assertNothingWritten();
+    }
+
+    public function testCheckActionExplainsRefusalOfOwnSubmission(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY], self::PAPER_OWNER_UID);
+        $this->givenPaper(self::PAPER_OWNER_UID);
+
+        $request = $this->postRequest([], true, ['id' => (string)self::DOCID]);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'waitingforauthorsources', $request);
+
+        self::assertSame(302, $result->statusCode());
+        self::assertSame(
+            ['Vous ne pouvez pas modifier un article que vous avez vous-même déposé.'],
+            $this->errorMessages()
+        );
+        self::assertSame(
+            [['access_redirected', 'own_submission', self::DOCID]],
+            $this->loggedEvents('reason', 'docid')
+        );
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function errorMessages(): array
+    {
+        return (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages();
     }
 
     // ------------------------------------------------------------------

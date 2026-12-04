@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use Episciences_Acl;
+use Episciences_Csrf_Helper;
 use Episciences_Paper;
 use PaperController;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 
 /**
@@ -16,6 +18,8 @@ use unit\modules\ControllerTestCase;
  */
 final class PaperPublicationProcessGuardTest extends ControllerTestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const DOCID = 78;
     private const PAPER_OWNER_UID = 999;
 
@@ -51,6 +55,11 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
         ]]);
     }
 
+    private function assertCsrfFailureLogged(): void
+    {
+        self::assertSame(['csrf_failed'], array_column($this->loggedEvents(), 0));
+    }
+
     private function assertNothingWritten(): void
     {
         self::assertSame([], $this->db->inserts());
@@ -76,8 +85,9 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
 
         self::assertSame(403, $result->statusCode());
         $payload = $result->json();
-        self::assertIsArray($payload);
-        self::assertArrayHasKey('error', $payload);
+        self::assertSame(['error' => Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE], $payload);
+        self::assertSame('application/json', $result->header('Content-Type'));
+        $this->assertCsrfFailureLogged();
         $this->assertNothingWritten();
     }
 
@@ -96,8 +106,9 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
 
         self::assertSame(403, $result->statusCode());
         $payload = $result->json();
-        self::assertIsArray($payload);
-        self::assertArrayHasKey('error', $payload);
+        self::assertSame(['error' => Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE], $payload);
+        self::assertSame('application/json', $result->header('Content-Type'));
+        $this->assertCsrfFailureLogged();
         $this->assertNothingWritten();
     }
 
@@ -134,8 +145,9 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
 
         self::assertSame(403, $result->statusCode());
         $payload = $result->json();
-        self::assertIsArray($payload);
-        self::assertArrayHasKey('error', $payload);
+        self::assertSame(['error' => Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE], $payload);
+        self::assertSame('application/json', $result->header('Content-Type'));
+        $this->assertCsrfFailureLogged();
         $this->assertNothingWritten();
     }
 
@@ -154,8 +166,9 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
 
         self::assertSame(403, $result->statusCode());
         $payload = $result->json();
-        self::assertIsArray($payload);
-        self::assertArrayHasKey('error', $payload);
+        self::assertSame(['error' => Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE], $payload);
+        self::assertSame('application/json', $result->header('Content-Type'));
+        $this->assertCsrfFailureLogged();
         $this->assertNothingWritten();
     }
 
