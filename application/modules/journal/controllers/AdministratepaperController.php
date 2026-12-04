@@ -13,6 +13,9 @@ use Episciences\Mail\HtmlBody;
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
 use Episciences\Http\MutationRequestGuard;
+use Episciences\Http\MutationRequestRefusal;
+use Episciences\Paper\ReassignmentRefusal;
+use Episciences\Security\AccessLog;
 use Episciences\Mail\RecipientSuggestions;
 use Episciences\Paper\ManagementRefusal;
 use Episciences\Paper\ReassignmentPolicy;
@@ -3533,7 +3536,7 @@ class AdministratepaperController extends PaperDefaultController
         $refusal = MutationRequestGuard::checkPostWithToken($request);
         if ($refusal !== null) {
             $this->getResponse()->setHttpResponseCode($refusal->httpStatusCode());
-            $result['message'] = $translator->translate('Invalid request');
+            $result['message'] = $translator->translate(self::mutationRefusalMessage($refusal));
             echo Zend_Json::encode($result);
             return;
         }
@@ -3579,6 +3582,10 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         if (!$this->isAllowedToManagePaperReviewing($paper)) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'reviewer_removal_scope', [
+                'docid' => (int)$paper->getDocid(),
+                'aid' => (int)$id,
+            ]);
             $this->getResponse()->setHttpResponseCode(403);
             $result['message'] = $translator->translate("Vous n'avez pas les droits suffisants pour gérer les relecteurs de cet article");
             echo Zend_Json::encode($result);
@@ -4021,20 +4028,17 @@ class AdministratepaperController extends PaperDefaultController
 
         $refusal = MutationRequestGuard::checkPostWithToken($request);
         if ($refusal !== null) {
-            $this->getResponse()->setHttpResponseCode($refusal->httpStatusCode());
+            $this->replyJson(0, self::mutationRefusalMessage($refusal), $refusal->httpStatusCode());
             return;
         }
 
         $post = $request->getPost();
 
         $docId = (int)$request->getParam('docid');
-        if ($docId <= 0) {
-            return;
-        }
-
         // load paper
-        $oPaper = Episciences_PapersManager::get($docId);
+        $oPaper = $docId > 0 ? Episciences_PapersManager::get($docId) : false;
         if (!$oPaper) {
+            $this->replyJson(0, "Impossible de retrouver l'article", 404);
             return;
         }
 
@@ -4066,7 +4070,11 @@ class AdministratepaperController extends PaperDefaultController
         );
 
         if ($reassignmentRefusal !== null) {
-            $this->getResponse()->setHttpResponseCode(403);
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'reassignment_' . strtolower($reassignmentRefusal->name), [
+                'docid' => $docId,
+                'target_uid' => $targetEditorUid,
+            ]);
+            $this->replyJson(0, self::reassignmentRefusalMessage($reassignmentRefusal), 403);
             return;
         }
 
@@ -4091,6 +4099,46 @@ class AdministratepaperController extends PaperDefaultController
         $mail->setSubject((string)($post['subject'] ?? ''));
         $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
         $mail->writeMail();
+
+        $this->replyJson(1);
+    }
+
+    /**
+     * Untranslated message shown to the user when a state-changing request is rejected
+     */
+    private static function mutationRefusalMessage(MutationRequestRefusal $refusal): string
+    {
+        return match ($refusal) {
+            MutationRequestRefusal::INVALID_TOKEN => "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée. Merci de recharger cette page puis de recommencer.",
+            MutationRequestRefusal::METHOD_NOT_ALLOWED => 'Invalid request',
+        };
+    }
+
+    /**
+     * Untranslated message shown to the user when a paper reassignment is refused
+     */
+    private static function reassignmentRefusalMessage(ReassignmentRefusal $refusal): string
+    {
+        return match ($refusal) {
+            ReassignmentRefusal::NOT_ALLOWED_BY_SETTINGS => "Les paramètres de la revue ne permettent pas de réassigner cet article",
+            ReassignmentRefusal::NOT_AUTHORIZED_ON_PAPER => "Vous n'avez pas les droits suffisants pour réassigner cet article",
+            ReassignmentRefusal::INVALID_TARGET_EDITOR => "La personne sélectionnée ne fait pas partie des rédacteurs pouvant recevoir cet article",
+        };
+    }
+
+    /**
+     * Answer an Ajax action with {status, message}; the message is translated here
+     */
+    private function replyJson(int $status, string $message = '', int $httpCode = 200): void
+    {
+        $result = ['status' => $status];
+        if ($message !== '') {
+            $result['message'] = Zend_Registry::get('Zend_Translate')->translate($message);
+        }
+        $this->getResponse()
+            ->setHttpResponseCode($httpCode)
+            ->setHeader('Content-Type', 'application/json', true);
+        echo Zend_Json::encode($result);
     }
 
     /**

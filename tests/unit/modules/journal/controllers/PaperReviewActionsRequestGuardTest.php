@@ -9,6 +9,7 @@ use Episciences_Review;
 use Episciences_Reviewer;
 use Episciences_User_Assignment;
 use Episciences_Volume;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 
 /**
@@ -19,6 +20,8 @@ use unit\modules\ControllerTestCase;
  */
 final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const DOCID = 55;
     private const VID = 7;
     private const PAPER_OWNER_UID = 999;
@@ -77,6 +80,18 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         self::assertSame([], $this->db->deletes());
     }
 
+    /**
+     * The JSON answer of a refused Ajax action: status 0 and a message for the user
+     */
+    private function assertRefusedWithMessage(string $output): void
+    {
+        $decoded = json_decode($output, true);
+        self::assertIsArray($decoded);
+        self::assertSame(0, $decoded['status']);
+        self::assertIsString($decoded['message']);
+        self::assertNotSame('', $decoded['message']);
+    }
+
     // ------------------------------------------------------------------
     // savereviewerremovalAction
     // ------------------------------------------------------------------
@@ -106,6 +121,8 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         $result = $this->dispatch(\AdministratepaperController::class, 'savereviewerremoval', $request);
 
         self::assertSame(403, $result->statusCode());
+        $this->assertRefusedWithMessage($result->output);
+        self::assertSame([['csrf_failed', 'missing']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
 
@@ -122,9 +139,11 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         $result = $this->dispatch(\AdministratepaperController::class, 'savereviewerremoval', $request);
 
         self::assertSame(403, $result->statusCode());
-        $decoded = json_decode($result->output, true);
-        self::assertIsArray($decoded);
-        self::assertSame(0, $decoded['status']);
+        $this->assertRefusedWithMessage($result->output);
+        self::assertSame(
+            [['http_forbidden', 'reviewer_removal_scope', self::DOCID]],
+            $this->loggedEvents('reason', 'docid')
+        );
         $this->assertNothingWritten();
     }
 
@@ -171,6 +190,8 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         $result = $this->dispatch(\AdministratepaperController::class, 'savereassignment', $request);
 
         self::assertSame(403, $result->statusCode());
+        $this->assertRefusedWithMessage($result->output);
+        self::assertSame([['csrf_failed', 'missing']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
 
@@ -185,7 +206,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
             'RVID' => RVID,
             'POSITION' => 1,
         ]]);
-        $this->db->respondTo('/FROM `VOLUME_SETTINGS`/', [[
+        $this->db->respondTo('/FROM `VOLUME_SETTING` WHERE \(VID = ' . self::VID . '\)/', [[
             'SETTING' => Episciences_Volume::SETTING_SPECIAL_ISSUE,
             'VALUE' => '1',
         ]]);
@@ -198,6 +219,11 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         $result = $this->dispatch(\AdministratepaperController::class, 'savereassignment', $request);
 
         self::assertSame(403, $result->statusCode());
+        $this->assertRefusedWithMessage($result->output);
+        self::assertSame(
+            [['http_forbidden', 'reassignment_not_authorized_on_paper', self::DOCID]],
+            $this->loggedEvents('reason', 'docid')
+        );
         $this->assertNothingWritten();
     }
 
@@ -213,7 +239,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
             'RVID' => RVID,
             'POSITION' => 1,
         ]]);
-        $this->db->respondTo('/FROM `VOLUME_SETTINGS`/', [[
+        $this->db->respondTo('/FROM `VOLUME_SETTING` WHERE \(VID = ' . self::VID . '\)/', [[
             'SETTING' => Episciences_Volume::SETTING_SPECIAL_ISSUE,
             'VALUE' => '1',
         ]]);
@@ -226,6 +252,11 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         $result = $this->dispatch(\AdministratepaperController::class, 'savereassignment', $request);
 
         self::assertSame(403, $result->statusCode());
+        $this->assertRefusedWithMessage($result->output);
+        self::assertSame(
+            [['http_forbidden', 'reassignment_not_allowed_by_settings', self::DOCID]],
+            $this->loggedEvents('reason', 'docid')
+        );
         $this->assertNothingWritten();
     }
 
@@ -241,7 +272,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
             'RVID' => RVID,
             'POSITION' => 1,
         ]]);
-        $this->db->respondTo('/FROM `VOLUME_SETTINGS`/', [[
+        $this->db->respondTo('/FROM `VOLUME_SETTING` WHERE \(VID = ' . self::VID . '\)/', [[
             'SETTING' => Episciences_Volume::SETTING_SPECIAL_ISSUE,
             'VALUE' => '1',
         ]]);
@@ -254,6 +285,11 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         $result = $this->dispatch(\AdministratepaperController::class, 'savereassignment', $request);
 
         self::assertSame(403, $result->statusCode());
+        $this->assertRefusedWithMessage($result->output);
+        self::assertSame(
+            [['http_forbidden', 'reassignment_invalid_target_editor', self::DOCID]],
+            $this->loggedEvents('reason', 'docid')
+        );
         $this->assertNothingWritten();
     }
 
