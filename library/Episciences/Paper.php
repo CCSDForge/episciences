@@ -3572,7 +3572,8 @@ class Episciences_Paper
             }
         }
         //author with orcid
-        $authorEnrich = Episciences_Paper_AuthorsManager::formatAuthorEnrichmentForViewByPaper($this->_paperId);
+        // authors of this version: those of the latest one, unless they were kept apart for it
+        $authorEnrich = Episciences_Paper_Authors_ViewFormatter::formatAuthorEnrichmentForViewByPaper($this->_paperId, $this->getAuthorsDocId());
         if (!empty($authorEnrich['template'])) {
             $node->appendChild($dom->createElement('authorEnriched', $authorEnrich['template']));
             $node->appendChild($dom->createElement('authorsOrcid', $authorEnrich['orcid']));
@@ -5329,7 +5330,7 @@ class Episciences_Paper
      */
     public function getAuthors(): array
     {
-        $this->_authors = Episciences_Paper_AuthorsManager::getArrayAuthorsAffi($this->getPaperid());
+        $this->_authors = Episciences_Paper_Authors_Repository::getDecodedAuthors($this->getPaperid(), $this->getAuthorsDocId());
 
         if (!is_array($this->_authors)) {
             throw new InvalidArgumentException(sprintf("Paper docid: %d getAuthors() expects an array", $this->getDocid()));
@@ -5340,9 +5341,20 @@ class Episciences_Paper
 
     public function getAuthorsWithAffiNumeric(): array
     {
-        $this->_authors = Episciences_Paper_AuthorsManager::filterAuthorsAndAffiNumeric($this->getPaperid());
+        $this->_authors = Episciences_Paper_Authors_ViewFormatter::filterAuthorsAndAffiNumeric($this->getPaperid(), $this->getAuthorsDocId());
 
         return $this->_authors;
+    }
+
+    /**
+     * Version whose stored authors are read: the authors of a former version are kept apart
+     * when they differ from those of the latest version (Episciences_Paper_Authors_Repository)
+     */
+    private function getAuthorsDocId(): ?int
+    {
+        $docId = (int)$this->getDocid();
+
+        return $docId > 0 ? $docId : null;
     }
 
     /**
@@ -5612,7 +5624,8 @@ class Episciences_Paper
     /**
      * isAllowedToEditAuthorsAndLinkedData() evaluated on the latest version of the paper: the version
      * whose authors the ORCID and affiliation actions change. An obsolete version displays the
-     * author controls only if the latest version accepts the change.
+     * author controls only if the latest version accepts the change, and if it shows the same authors
+     * (the authors of a former version are kept apart when the author list changed).
      *
      * @throws Zend_Db_Statement_Exception
      */
@@ -5621,6 +5634,10 @@ class Episciences_Paper
         // A new version makes the previous ones obsolete: only those need the latest version
         if ($this->getStatus() !== self::STATUS_OBSOLETE || !$this->getPaperid()) {
             return $this->isAllowedToEditAuthorsAndLinkedData();
+        }
+
+        if (Episciences_Paper_Authors_Repository::hasOwnRowForVersion($this->getPaperid(), (int)$this->getDocid())) {
+            return false;
         }
 
         $latestVersion = Episciences_PapersManager::getLastPaper($this->getPaperid(), true);

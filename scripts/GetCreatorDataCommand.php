@@ -125,8 +125,10 @@ class GetCreatorDataCommand extends Command
             }
 
             $paper = Episciences_PapersManager::get($docId, false);
+            // Authors of the repository (ORCID and affiliations already stored are kept); listed only in dry-run
+            $previewAuthors = $dryRun ? Episciences_Paper_Authors_Repository::previewSync($paper) : null;
             if (!$dryRun) {
-                Episciences_Paper_AuthorsManager::InsertAuthorsFromPapers($paper);
+                Episciences_Paper_Authors_Repository::syncFromPaper($paper);
             }
 
             if ($doiTrim !== '' && !$dryRun) {
@@ -143,7 +145,7 @@ class GetCreatorDataCommand extends Command
             }
 
             if ((int) $value['REPOID'] === (int) Episciences_Repositories::HAL_REPO_ID) {
-                $this->enrichFromHalTei($paper, Episciences_Paper::stripRefusedSuffix(trim($value['IDENTIFIER'])), (int) $value['VERSION'], $dryRun);
+                $this->enrichFromHalTei($paper, Episciences_Paper::stripRefusedSuffix(trim($value['IDENTIFIER'])), (int) $value['VERSION'], $dryRun, $previewAuthors);
             }
 
             foreach (Episciences_Paper_Authors_EnrichmentService::getCorrections() as $correction) {
@@ -166,7 +168,7 @@ class GetCreatorDataCommand extends Command
         $io->newLine();
 
         if ($io->isVerbose()) {
-            $sectionTitle = $dryRun ? 'Corrections that would be applied from HAL TEI' : 'Corrections applied from HAL TEI';
+            $sectionTitle = $dryRun ? 'Corrections that would be applied (repository authors, HAL TEI)' : 'Corrections applied (repository authors, HAL TEI)';
             $io->section($sectionTitle . ' (' . count($corrections) . ')');
             if ($corrections === []) {
                 $io->text('No correction.');
@@ -184,20 +186,19 @@ class GetCreatorDataCommand extends Command
     /**
      * Merge HAL TEI data (names, ORCID, affiliations) into the paper authors.
      * In dry-run mode the corrections are computed (and listed with -v) but not written;
-     * a paper without author record is then evaluated on the records an insertion would create.
+     * the paper is then evaluated on the authors the synchronization with the repository would store.
      *
+     * @param list<array<string, mixed>>|null $previewAuthors dry-run: authors the synchronization would store
      * @throws JsonException
      * @throws \Psr\Cache\InvalidArgumentException
      */
-    private function enrichFromHalTei(Episciences_Paper $paper, string $identifier, int $version, bool $dryRun): void
+    private function enrichFromHalTei(Episciences_Paper $paper, string $identifier, int $version, bool $dryRun, ?array $previewAuthors = null): void
     {
-        $paperId = (int) $paper->getPaperid();
+        $paperId = $paper->getPaperid();
         $selectAuthor = Episciences_Paper_Authors_Repository::getAuthorByPaperId($paperId);
-        $dbAuthors = Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId);
-
-        if ($dbAuthors === [] && $dryRun) {
-            $dbAuthors = Episciences_Paper_Authors_Repository::buildFromPaper($paper);
-        }
+        $dbAuthors = $dryRun && $previewAuthors !== null
+            ? $previewAuthors
+            : Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId);
 
         $teiAuthors = Episciences_Paper_Authors_EnrichmentService::getHalTeiAuthors($identifier, $version);
 
@@ -214,8 +215,8 @@ class GetCreatorDataCommand extends Command
         $newAuthorInfos = new Episciences_Paper_Authors();
         $newAuthorInfos->setAuthors(json_encode($enrichedAuthors, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT));
         $newAuthorInfos->setPaperId($paperId);
-        // Do not restrict to a single idauthors: if duplicate rows exist for this paperid,
-        // update all of them so getDecodedAuthors() does not keep reading a stale trailing row.
+        // Not restricted to a single idauthors: the reference row of the paper (DOCID NULL), the rows kept
+        // for former versions are left as they are.
         Episciences_Paper_AuthorsManager::update($newAuthorInfos);
     }
 

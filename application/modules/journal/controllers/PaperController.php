@@ -1003,7 +1003,14 @@ class PaperController extends PaperDefaultController
             }
 
             //we can do that because we have the same number of author at the same place
-            $arrayAuthorForm = $data['authors'];
+            $arrayAuthorForm = $data['authors'] ?? null;
+
+            // The form lists the authors of the version displayed: a former version whose authors differ
+            // from the latest one (kept apart) cannot change the ORCID of the latest version
+            if (!is_array($arrayAuthorForm) || count($arrayAuthorForm) !== count($arrayAuthorDb)) {
+                $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Les modifications n'ont pas pu être enregistrées.");
+                return;
+            }
             foreach ($arrayAuthorDb as $key => $value) {
                 if ($arrayAuthorForm[$key][1] !== '') {
                     if (isset($value['orcid'])) {

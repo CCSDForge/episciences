@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Episciences\AppRegistry;
+use Episciences\Paper\Authors\AuthorListMerger;
 use Episciences\Paper\WriteFailure;
 
 class Episciences_Paper_Authors_Repository
@@ -33,12 +35,15 @@ class Episciences_Paper_Authors_Repository
     }
 
     /**
-     * @return array<int|string, array<string, mixed>> raw rows from the paper_authors table
+     * Rows of the paper: its reference row (DOCID NULL, the authors of the latest version) and the rows
+     * kept for former versions whose authors differ (DOCID set)
+     *
+     * @return array<int|string, array<string, mixed>> raw rows, indexed by idauthors
      */
-    public static function getAuthorByPaperId(int $paperId): array
+    private static function getAllRowsByPaperId(int $paperId): array
     {
         $cachePool = self::getCachePool();
-        $cacheKey = 'authors_paper_' . $paperId;
+        $cacheKey = self::cacheKey($paperId);
         $cacheItem = $cachePool->getItem($cacheKey);
 
         if (!$cacheItem->isHit()) {
@@ -53,21 +58,78 @@ class Episciences_Paper_Authors_Repository
     }
 
     /**
+     * Reference row of the paper: the authors of its latest version
+     *
+     * @return array<int|string, array<string, mixed>> raw rows from the paper_authors table
+     */
+    public static function getAuthorByPaperId(int $paperId): array
+    {
+        return array_filter(
+            self::getAllRowsByPaperId($paperId),
+            static fn(array $row): bool => ($row['docid'] ?? null) === null
+        );
+    }
+
+    /**
+     * Row of a version of the paper: the one kept for this version if its authors differ from the latest
+     * version, otherwise the reference row
+     *
+     * @return array<string, mixed>|null raw row, null when no author is stored for the paper
+     */
+    public static function getRowForVersion(int $paperId, ?int $docId = null): ?array
+    {
+        $rows = self::getAllRowsByPaperId($paperId);
+
+        if ($docId !== null) {
+            foreach ($rows as $row) {
+                if (isset($row['docid']) && (int)$row['docid'] === $docId) {
+                    return $row;
+                }
+            }
+        }
+
+        foreach ($rows as $row) {
+            if (($row['docid'] ?? null) === null) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the authors of this version were kept apart, because they differ from the latest version
+     */
+    public static function hasOwnRowForVersion(int $paperId, int $docId): bool
+    {
+        $row = self::getRowForVersion($paperId, $docId);
+
+        return $row !== null && isset($row['docid']);
+    }
+
+    /**
      * Decode the authors JSON for a given paper
      *
+     * @param int|null $docId version of the paper; null for the latest version
      * @return array<int, array<string, mixed>> decoded authors data
      * @throws JsonException
      */
-    public static function getDecodedAuthors(int $paperId): array
+    public static function getDecodedAuthors(int $paperId, ?int $docId = null): array
     {
-        $decodedAuthors = [];
+        $row = self::getRowForVersion($paperId, $docId);
 
-        // One row per paper expected; loop processes the single row
-        foreach (self::getAuthorByPaperId($paperId) as $row) {
-            $decodedAuthors = json_decode((string) $row['authors'], true, self::JSON_MAX_DEPTH, self::JSON_DECODE_FLAGS);
+        if ($row === null) {
+            return [];
         }
 
-        return $decodedAuthors;
+        $decodedAuthors = json_decode((string) $row['authors'], true, self::JSON_MAX_DEPTH, self::JSON_DECODE_FLAGS);
+
+        return is_array($decodedAuthors) ? $decodedAuthors : [];
+    }
+
+    private static function cacheKey(int $paperId): string
+    {
+        return 'authors_paper_' . $paperId;
     }
 
     /**
@@ -79,17 +141,7 @@ class Episciences_Paper_Authors_Repository
      */
     public static function findAffiliationsOneAuthorByPaperId(int $paperId, int $authorIndex): array|string
     {
-        $authorRows = self::getAuthorByPaperId($paperId);
-
-        if ($authorRows === []) {
-            return '';
-        }
-
-        $decodedAuthors = [];
-        // One row per paper expected; loop processes the single row
-        foreach ($authorRows as $row) {
-            $decodedAuthors = json_decode((string) $row['authors'], true, self::JSON_MAX_DEPTH, self::JSON_DECODE_FLAGS);
-        }
+        $decodedAuthors = self::getDecodedAuthors($paperId);
 
         return $decodedAuthors[$authorIndex]['affiliation'] ?? '';
     }
@@ -141,7 +193,7 @@ class Episciences_Paper_Authors_Repository
                     $pId = $authorData['paperId'] ?? $authorData['paperid'] ?? null;
                 }
                 if ($pId !== null) {
-                    $cachePool->deleteItem('authors_paper_' . $pId);
+                    $cachePool->deleteItem(self::cacheKey((int)$pId));
                 }
             }
         }
@@ -150,7 +202,8 @@ class Episciences_Paper_Authors_Repository
     }
 
     /**
-     * Update an existing author record
+     * Update an existing author record: the row given by its id, otherwise the reference row of the paper
+     * (the rows kept for former versions are left as they are)
      *
      * A database failure is thrown, not returned as 0: an interactive caller would read 0 as "nothing changed".
      * The callers that run after the save of a paper catch it (Episciences_Submit).
@@ -166,6 +219,8 @@ class Episciences_Paper_Authors_Repository
         $authorId = $authorEntity->getAuthorId();
         if ($authorId !== null) {
             $where['idauthors = ?'] = $authorId;
+        } else {
+            $where[] = 'docid IS NULL';
         }
         $where['paperid = ?'] = $authorEntity->getPaperId();
 
@@ -176,7 +231,7 @@ class Episciences_Paper_Authors_Repository
         $affectedRows = $db->update(T_PAPER_AUTHORS, $values, $where);
         $pId = $authorEntity->getPaperId();
         if ($pId !== null) {
-            self::getCachePool()->deleteItem('authors_paper_' . $pId);
+            self::getCachePool()->deleteItem(self::cacheKey($pId));
         }
 
         return $affectedRows;
@@ -196,7 +251,7 @@ class Episciences_Paper_Authors_Repository
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $deleted = $db->delete(T_PAPER_AUTHORS, ['paperid = ?' => $paperId]) > 0;
         if ($deleted) {
-            self::getCachePool()->deleteItem('authors_paper_' . $paperId);
+            self::getCachePool()->deleteItem(self::cacheKey($paperId));
         }
         return $deleted;
     }
@@ -243,6 +298,191 @@ class Episciences_Paper_Authors_Repository
     }
 
     /**
+     * Update the authors of a paper from its repository, when its latest version is saved or its metadata are
+     * updated. The repository list wins (authors, order, names); the ORCID and affiliations already stored are
+     * kept for the same authors (AuthorListMerger). When the list of authors changes, the former versions keep
+     * a row of their own with the former list.
+     * Nothing is written for a version that is not the latest one, nor when the repository gives no author.
+     *
+     * @param array<int|string, array<string, mixed>>|null $repositoryAuthors authors given by the repository
+     *        (contributors enrichment); null to build them from the paper metadata (OAI-DC, HAL TEI)
+     * @return int number of affected rows
+     */
+    public static function syncFromPaper(Episciences_Paper $paper, ?array $repositoryAuthors = null): int
+    {
+        return WriteFailure::reportAsWarning(
+            __METHOD__,
+            static fn(): int => self::syncFromPaperOrFail($paper, $repositoryAuthors),
+            0,
+            Zend_Db_Exception::class
+        );
+    }
+
+    /**
+     * Same as syncFromPaper(), but a database failure is thrown: the processing that follows the save of a paper,
+     * and the update of its record, report it
+     *
+     * @param array<int|string, array<string, mixed>>|null $repositoryAuthors see syncFromPaper()
+     * @return int number of affected rows
+     * @throws Zend_Db_Exception
+     * @throws JsonException
+     */
+    public static function syncFromPaperOrFail(Episciences_Paper $paper, ?array $repositoryAuthors = null): int
+    {
+        $sync = self::prepareSync($paper, $repositoryAuthors);
+
+        if ($sync === null) {
+            return 0;
+        }
+
+        $paperId = $paper->getPaperid();
+        $json = json_encode($sync['authors'], self::JSON_ENCODE_FLAGS | JSON_THROW_ON_ERROR);
+
+        if ($sync['row'] === null) {
+            return self::insertOrFail([['authors' => $json, 'paperId' => $paperId]]);
+        }
+
+        if ($sync['authors'] == $sync['stored']) {
+            return 0;
+        }
+
+        $affectedRows = 0;
+
+        if (!AuthorListMerger::haveSameFamilyNames($sync['stored'], $sync['authors'])) {
+            $affectedRows += self::keepRowForFormerVersions($paperId, (int)$paper->getDocid(), (string)$sync['row']['authors']);
+        }
+
+        $reference = new Episciences_Paper_Authors(['authors' => $json, 'paperId' => $paperId]);
+        $reference->setAuthorsId((int)$sync['row']['idauthors']);
+        $affectedRows += self::update($reference);
+
+        self::recordSync($paperId, $sync['stored'], $sync['authors']);
+
+        return $affectedRows;
+    }
+
+    /**
+     * Authors the synchronization would store, without writing them (dry run)
+     *
+     * @return list<array<string, mixed>>|null null when nothing would be synchronized
+     * @throws JsonException
+     */
+    public static function previewSync(Episciences_Paper $paper): ?array
+    {
+        $sync = self::prepareSync($paper, null);
+
+        if ($sync === null) {
+            return null;
+        }
+
+        if ($sync['stored'] !== null && $sync['authors'] != $sync['stored']) {
+            self::recordSync($paper->getPaperid(), $sync['stored'], $sync['authors']);
+        }
+
+        return $sync['authors'];
+    }
+
+    /**
+     * @param array<int|string, array<string, mixed>>|null $repositoryAuthors
+     * @return array{authors: list<array<string, mixed>>, stored: array<int|string, array<string, mixed>>|null, row: array<string, mixed>|null}|null
+     * @throws JsonException
+     */
+    private static function prepareSync(Episciences_Paper $paper, ?array $repositoryAuthors): ?array
+    {
+        $paperId = $paper->getPaperid();
+
+        if ($paperId <= 0 || (int)$paper->getDocid() <= 0 || !$paper->isLatestVersion()) {
+            return null;
+        }
+
+        $repositoryAuthors ??= self::buildFromPaper($paper);
+
+        if ($repositoryAuthors === []) {
+            return null;
+        }
+
+        $row = self::getRowForVersion($paperId);
+
+        if ($row === null) {
+            return ['authors' => array_values($repositoryAuthors), 'stored' => null, 'row' => null];
+        }
+
+        $stored = self::getDecodedAuthors($paperId);
+
+        $authors = AuthorListMerger::merge($stored, $repositoryAuthors, $orcidConflicts);
+
+        // Reported even when nothing changes: the stored ORCID is kept, the journal may check it
+        foreach ($orcidConflicts as $conflict) {
+            Episciences_Paper_Authors_EnrichmentService::recordCorrection('ORCID conflict: ' . $conflict);
+            AppRegistry::getMonoLogger()?->warning(sprintf('Paper %d: ORCID conflict: %s', $paperId, $conflict));
+        }
+
+        return ['authors' => $authors, 'stored' => $stored, 'row' => $row];
+    }
+
+    /**
+     * The author list changes: the former versions that have no row of their own keep the current list
+     *
+     * @return int number of inserted rows
+     * @throws Zend_Db_Exception
+     */
+    private static function keepRowForFormerVersions(int $paperId, int $latestDocId, string $authorsJson): int
+    {
+        $keptDocIds = [];
+
+        foreach (self::getAllRowsByPaperId($paperId) as $row) {
+            if (isset($row['docid'])) {
+                $keptDocIds[(int)$row['docid']] = true;
+            }
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $values = [];
+
+        foreach (Episciences_PapersManager::getDocIdsFromPaperId($paperId) as $version) {
+            $docId = (int)$version['DOCID'];
+
+            if ($docId !== $latestDocId && !isset($keptDocIds[$docId])) {
+                $values[] = '(' . $db->quote($authorsJson) . ',' . $db->quote($paperId) . ',' . $db->quote($docId) . ')';
+            }
+        }
+
+        if ($values === []) {
+            return 0;
+        }
+
+        /** @var Zend_Db_Statement_Interface $result */
+        $result = $db->query(
+            'INSERT INTO ' . $db->quoteIdentifier(T_PAPER_AUTHORS) . ' (`authors`,`paperid`,`docid`) VALUES ' . implode(', ', $values)
+        );
+        self::getCachePool()->deleteItem(self::cacheKey($paperId));
+
+        AppRegistry::getMonoLogger()?->info(sprintf(
+            'Paper %d: authors of %d former version(s) kept apart, the author list changes',
+            $paperId,
+            count($values)
+        ));
+
+        return $result->rowCount();
+    }
+
+    /**
+     * @param array<int|string, array<string, mixed>> $stored
+     * @param list<array<string, mixed>> $authors
+     */
+    private static function recordSync(int $paperId, array $stored, array $authors): void
+    {
+        $before = AuthorListMerger::describe($stored);
+        $after = AuthorListMerger::describe($authors);
+        $message = $before === $after
+            ? 'Authors synchronized with the repository (ORCID, affiliations): ' . $after
+            : 'Authors synchronized with the repository: ' . $before . ' -> ' . $after;
+
+        Episciences_Paper_Authors_EnrichmentService::recordCorrection($message);
+        AppRegistry::getMonoLogger()?->info(sprintf('Paper %d: %s', $paperId, $message));
+    }
+
+    /**
      * Build the author records of a paper from its metadata, without writing them
      *
      * @return array<int, array<string, mixed>> authors ready for DB storage
@@ -284,7 +524,7 @@ class Episciences_Paper_Authors_Repository
                 (int)$paper->getVersion()
             );
         } catch (\Psr\Cache\InvalidArgumentException $e) {
-            \Episciences\AppRegistry::getMonoLogger()?->warning('HAL TEI unavailable for paper ' . $paper->getPaperid() . ': ' . $e->getMessage());
+            AppRegistry::getMonoLogger()?->warning('HAL TEI unavailable for paper ' . $paper->getPaperid() . ': ' . $e->getMessage());
             return $dcAuthors;
         }
 

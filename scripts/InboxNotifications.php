@@ -1432,7 +1432,7 @@ class InboxNotifications extends AbstractScript
         }
 
         if (!isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT])) {
-            Episciences_Paper_AuthorsManager::InsertAuthorsFromPapers($paper);
+            Episciences_Paper_Authors_Repository::syncFromPaper($paper);
         }
 
         Episciences_Submit::enrichmentProcess($paper, $enrichment);

@@ -265,14 +265,18 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
     // ORCID
     // ------------------------------------------------------------------
 
-    private function postOrcid(?string $csrfToken = null, bool $withCsrf = true): DispatchResult
+    /**
+     * @param list<array{0: string, 1: string}>|null $authors [name, ORCID] of each author shown by the page
+     */
+    private function postOrcid(?string $csrfToken = null, bool $withCsrf = true, ?array $authors = null): DispatchResult
     {
         $request = $this->postRequest();
         $request->setHeader('X-Requested-With', 'XMLHttpRequest');
         if ($withCsrf) {
             $request->setHeader('X-CSRF-Token', $csrfToken ?? $this->requestToken());
         }
-        $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']]], JSON_THROW_ON_ERROR));
+        $authors ??= [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']];
+        $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => $authors], JSON_THROW_ON_ERROR));
 
         return $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
     }
@@ -306,6 +310,17 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         self::assertCount(1, $this->authorUpdates());
         self::assertStringContainsString('0000-0002-1825-0097', (string)$this->authorUpdates()[0]['authors']);
+    }
+
+    public function testOrcidOfAnotherAuthorListSavesNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // A former version whose authors were kept apart shows another list than the stored one
+        $this->postOrcid(null, true, [['C. Hooley', '0000-0002-1825-0097']]);
+
+        self::assertSame([], $this->authorUpdates());
     }
 
     public function testOwnerSavesTheOrcidOfAnUnpublishedPaper(): void

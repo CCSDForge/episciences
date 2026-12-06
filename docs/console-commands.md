@@ -336,6 +336,10 @@ php scripts/console.php enrichment:citations [options]
 ### `enrichment:creators`
 
 Enriches author ORCID identifiers from the OpenAIRE Research Graph and HAL TEI metadata.
+Before the enrichment, the stored authors of each paper are synchronized with its repository
+(the repository list and names win, the ORCID and affiliations already stored are kept, see
+[Stored authors](./metadata-enrichment.md#stored-authors-and-versions)). With `--dry-run -v`, the
+changes are listed without being written.
 
 ```bash
 php scripts/console.php enrichment:creators [options]

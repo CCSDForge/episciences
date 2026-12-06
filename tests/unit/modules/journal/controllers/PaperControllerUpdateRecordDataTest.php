@@ -134,6 +134,32 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
     }
 
     /**
+     * The stored authors follow the updated record; the ORCID added by hand is kept
+     */
+    public function testStoredAuthorsFollowTheUpdatedRecord(): void
+    {
+        $this->db->respondTo('/FROM `' . preg_quote(T_PAPER_AUTHORS, '/') . '`/', [[
+            'idauthors' => 3,
+            'paperid' => self::DOCID,
+            'docid' => null,
+            'authors' => '{"0":{"fullname":"J Doe","given":"J","family":"Doe","orcid":"0000-0002-1825-0097"}}',
+        ]]);
+
+        [, $json] = $this->updateRecordData();
+
+        self::assertArrayNotHasKey('warning', $json);
+        $authorUpdates = array_values(array_filter(
+            $this->db->updates(),
+            static fn(array $update): bool => $update['table'] === T_PAPER_AUTHORS
+        ));
+        self::assertCount(1, $authorUpdates);
+        self::assertSame(
+            ['0' => ['fullname' => 'Jane Doe', 'given' => 'Jane', 'family' => 'Doe', 'orcid' => '0000-0002-1825-0097']],
+            json_decode($authorUpdates[0]['values']['authors'], true, 512, JSON_THROW_ON_ERROR)
+        );
+    }
+
+    /**
      * Refreshing the record metadata is reserved to the paper's contributors and to the users allowed to manage
      * papers: any other member is refused before the repository is queried or anything is recorded.
      */
@@ -244,6 +270,10 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+            // The record as saved by the update: the authors step reads its authors
+            'RECORD' => '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"'
+                . ' xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                . '<dc:title>A paper</dc:title><dc:creator>Doe, Jane</dc:creator></oai_dc:dc>',
         ]]);
     }
 }
