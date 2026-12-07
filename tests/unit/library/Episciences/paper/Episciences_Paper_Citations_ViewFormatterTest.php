@@ -85,14 +85,12 @@ final class Episciences_Paper_Citations_ViewFormatterTest extends TestCase
         self::assertSame('Doe, John;Smith, Jane', Episciences_Paper_Citations_ViewFormatter::formatAuthors($author));
     }
 
-    public function testFormatAuthorsWithOrcidInjectsLink(): void
+    public function testFormatAuthorsRemovesOrcid(): void
     {
-        $author = 'Doe, John, 0000-0001-2345-678X';
+        $author = 'Doe, John, 0000-0001-2345-678X;Smith, Jane;Roe, Ann, 0000-0002-9193-9560';
         $result = Episciences_Paper_Citations_ViewFormatter::formatAuthors($author);
 
-        self::assertStringContainsString('https://orcid.org/0000-0001-2345-678X', $result);
-        self::assertStringContainsString('href="', $result);
-        self::assertStringContainsString('<img', $result);
+        self::assertSame('Doe, John;Smith, Jane;Roe, Ann', $result);
     }
 
     public function testFormatAuthorsNoDoubleEncoding(): void
@@ -137,51 +135,6 @@ final class Episciences_Paper_Citations_ViewFormatterTest extends TestCase
         self::assertSame('et al.', trim(end($parts)));
         self::assertStringNotContainsString('F', $result);
         self::assertStringNotContainsString('G', $result);
-    }
-
-    // ────────────────────────────────────────────
-    // createOrcidStringForView
-    // ────────────────────────────────────────────
-
-    public function testCreateOrcidStringForViewValidOrcid(): void
-    {
-        $result = Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView('0000-0001-2345-678X');
-
-        self::assertStringContainsString('href="https://orcid.org/0000-0001-2345-678X"', $result);
-        self::assertStringContainsString('<img', $result);
-    }
-
-    public function testCreateOrcidStringForViewStripsLeadingComma(): void
-    {
-        // This mimics how formatAuthors calls it with the regex match (includes leading ", ")
-        $result = Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView(', 0000-0001-2345-678X');
-
-        self::assertStringContainsString('href="https://orcid.org/0000-0001-2345-678X"', $result);
-    }
-
-    public function testCreateOrcidStringForViewInvalidFormat(): void
-    {
-        $result = Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView('not-an-orcid');
-
-        self::assertSame('', $result);
-    }
-
-    public function testCreateOrcidStringForViewXssSafe(): void
-    {
-        $malicious = '"><script>alert(1)</script>';
-        $result = Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView($malicious);
-
-        // Invalid ORCID → empty string, no injection possible
-        self::assertSame('', $result);
-        self::assertStringNotContainsString('<script>', $result);
-    }
-
-    public function testCreateOrcidStringForViewHrefIsDoubleQuoted(): void
-    {
-        $result = Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView('0000-0002-9193-9560');
-
-        // href must be properly quoted to prevent attribute injection
-        self::assertMatchesRegularExpression('/href="https:\/\/orcid\.org\/0000-0002-9193-9560"/', $result);
     }
 
     // ────────────────────────────────────────────

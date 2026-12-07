@@ -289,26 +289,19 @@ class OpenAlexApiClient extends AbstractApiClient
     }
 
     /**
-     * Format author list into a semicolon-separated string.
+     * Format author list into a semicolon-separated string of author names.
+     * The ORCID of the authors is not kept: citing references are displayed without it.
      *
      * @param array<int, array<string, mixed>> $authorList
      */
     public function formatAuthors(array $authorList): string
     {
-        if (empty($authorList)) {
-            return '';
-        }
+        $names = array_map(
+            static fn(array $authorInfo): string => (string) ($authorInfo['raw_author_name'] ?? ''),
+            $authorList
+        );
 
-        $parts = [];
-        foreach ($authorList as $authorInfo) {
-            $entry = (string) $authorInfo['raw_author_name'];
-            if (isset($authorInfo['author']['orcid'])) {
-                $entry .= ', ' . str_replace('https://orcid.org/', '', (string) $authorInfo['author']['orcid']);
-            }
-            $parts[] = $entry;
-        }
-
-        return implode('; ', $parts);
+        return implode('; ', $names);
     }
 
     /**
