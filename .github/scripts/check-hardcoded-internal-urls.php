@@ -10,7 +10,9 @@ declare(strict_types=1);
  * Internal URLs must be built with JS_PREFIX_URL (JavaScript), PREFIX_URL or $this->url() (views, PHP),
  * and the redirector / gotoSimple() / gotoRoute() calls must pass the PREFIX_ROUTE parameter.
  * $this->_helper->url($action, $controller) is prefixed by Episciences_Controller_Action_Helper_Url.
- * An internal URL is a path starting with the name of a journal controller.
+ * An internal URL is a path starting with the name of a journal controller, or with a file of the journal's
+ * public directory (e.g. '/public/documents/'): only "/<journal code>/public/" reaches the journal's files,
+ * "/public/" alone is the application web root.
  *
  * Mostly triggered by the merges from main / staging, where the prefix does not exist: this script only
  * exists on the *-epi-manager branches.
@@ -25,6 +27,12 @@ const ROOT = __DIR__ . '/../..';
 const JS_EXCLUDED_DIRS = ['/public/js/vendor/', '/public/js/tinymce/'];
 
 const PHP_DIRS = ['application', 'library/Episciences'];
+
+/**
+ * Files and directories of the journal's public directory (REVIEW_PATH/public/) linked by the application,
+ * served under the journal prefix: PREFIX_URL . 'public/documents/...'
+ */
+const JOURNAL_PUBLIC_PATHS = ['documents', 'paper-status', 'style.css', 'volume-doaj', 'volume-pdf', 'volumes'];
 
 /** Lines where a path starting with a controller name is a view script or a file path, not a URL */
 const PHP_NOT_URL_CONTEXTS = '~viewScript|renderScript|->render\(|partial(?:Loop)?\(|setScriptAction|setFilePath|buildDocumentPath~';
@@ -107,6 +115,21 @@ function isAllowedLine(string $relative, string $code): bool
     return false;
 }
 
+/**
+ * Alternatives of the internal paths, without the leading slash: journal controllers and journal public files
+ */
+function internalPathsPattern(): string
+{
+    static $pattern = null;
+
+    $pattern ??= controllersPattern() . '|public/(?:' . implode('|', array_map(
+        static fn(string $path): string => preg_quote($path, '~'),
+        JOURNAL_PUBLIC_PATHS
+    )) . ')';
+
+    return $pattern;
+}
+
 function controllersPattern(): string
 {
     static $pattern = null;
@@ -176,7 +199,7 @@ function collect(string $file, string $pattern, ?callable $filter = null): array
  */
 function findUnprefixedLiterals(string $file, bool $isPhp = false): array
 {
-    $pattern = sprintf('~(\S)\s*([\'"`])/(?:%s)(?=[/?#\'"`])~i', controllersPattern());
+    $pattern = sprintf('~(\S)\s*([\'"`])/(?:%s)(?=[/?#\'"`])~i', internalPathsPattern());
 
     return collect($file, $pattern, static function (array $match, string $content, string $code) use ($isPhp): bool {
         if (in_array($match[1][0], ['+', '.'], true)) {
@@ -199,7 +222,7 @@ function findUnprefixedLiterals(string $file, bool $isPhp = false): array
  */
 function findUnprefixedAttributes(string $file): array
 {
-    $pattern = sprintf('~\b(?:href|src|action|formaction|data-[\w-]+)\s*=\s*(["\'])/(?:%s)(?=[/?#"\'])~i', controllersPattern());
+    $pattern = sprintf('~\b(?:href|src|action|formaction|data-[\w-]+)\s*=\s*(["\'])/(?:%s)(?=[/?#"\'])~i', internalPathsPattern());
 
     return collect($file, $pattern);
 }
@@ -210,7 +233,7 @@ function findUnprefixedAttributes(string $file): array
  */
 function findUnprefixedLocationHeaders(string $file): array
 {
-    return collect($file, sprintf('~Location:\s*/(?:%s)(?=[/?#\'"])~i', controllersPattern()));
+    return collect($file, sprintf('~Location:\s*/(?:%s)(?=[/?#\'"])~i', internalPathsPattern()));
 }
 
 /**
@@ -290,9 +313,9 @@ function runChecks(): array
     }
 
     return [
-        'JavaScript' => ['JS_PREFIX_URL + \'controller/action\'', $js],
-        'views' => ['$this->url([...]) or PREFIX_URL', array_values(array_unique($views, SORT_REGULAR))],
-        'PHP' => ['$this->url([...]) or PREFIX_URL . \'controller/action\'', $php],
+        'JavaScript' => ['JS_PREFIX_URL + \'controller/action\' (JS_PREFIX_URL + \'public/...\' for the journal files)', $js],
+        'views' => ['$this->url([...]) or PREFIX_URL (PREFIX_URL . \'public/...\' for the journal files)', array_values(array_unique($views, SORT_REGULAR))],
+        'PHP' => ['$this->url([...]) or PREFIX_URL . \'controller/action\' (PREFIX_URL . \'public/...\' for the journal files)', $php],
         'redirector calls' => ['a [PREFIX_ROUTE => RVCODE] parameter', $redirector],
         'Url action helper' => ['$this->_helper->url() or $this->url([...])', $urlHelper],
     ];
