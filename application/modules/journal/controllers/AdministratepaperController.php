@@ -5463,7 +5463,7 @@ class AdministratepaperController extends PaperDefaultController
 
         if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
             $this->_helper->FlashMessenger->setNamespace('error')->addMessage($this->view->translate('Erreur: modification non autorisée'));
-            $this->_helper->redirector->gotoUrl(self::ADMINPAPER_URL_STR . $docId);
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => self::ADMINISTRATE_PAPER_CONTROLLER, 'action' => 'view', 'id' => $docId]));
             return null;
         }
 

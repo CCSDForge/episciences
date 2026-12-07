@@ -447,6 +447,40 @@ final class PaperControllerRevisionRequestAnswerAccessTest extends ControllerTes
         self::assertSame($expected, $this->paperPageView()->isAllowedToAnswerRevisionRequest);
     }
 
+    public function testTemporaryVersionWithAnAttachmentNotUploadedGoesBackToThePaperPage(): void
+    {
+        $this->givenJournal();
+        $this->givenRevisionRequest();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_AUTHOR], self::OWNER_UID);
+
+        // an empty name is sent back by es.fileupload.js when the upload failed
+        $request = $this->postRequest(['comment' => 'answer', 'attachments' => ['']], true)
+            ->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
+
+        $result = $this->dispatch(PaperController::class, 'savetmpversion', $request);
+
+        self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame([], $this->db->inserts(), 'nothing is recorded');
+    }
+
+    public function testNewVersionWithoutTheRequiredCoverLetterGoesBackToThePaperPage(): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_COVER_LETTER_REQUIREMENT => (string)Episciences_Review::COVER_LETTER_REQUIREMENT_REQUIRED,
+        ]);
+        $this->givenRevisionRequest();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_AUTHOR], self::OWNER_UID);
+
+        $request = $this->postRequest(['comment' => 'answer'], true)
+            ->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
+
+        $result = $this->dispatch(PaperController::class, 'savenewversion', $request);
+
+        self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame(["Une lettre d'accompagnement est requise. Veuillez joindre un fichier."], $this->flashMessages(PaperController::ERROR));
+        self::assertSame([], $this->db->inserts(), 'nothing is recorded');
+    }
+
     /**
      * The journal and the route the paper page needs to build its links.
      */
@@ -554,5 +588,25 @@ final class PaperControllerRevisionRequestAnswerAccessTest extends ControllerTes
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
         ]]);
+    }
+
+    /**
+     * Flash messages of $namespace, cleared for the next test.
+     *
+     * @return list<string>
+     */
+    private function flashMessages(string $namespace): array
+    {
+        /** @var \Zend_Controller_Action_Helper_FlashMessenger $messenger */
+        $messenger = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+        $messages = array_values(array_merge(
+            $messenger->getMessages($namespace),
+            $messenger->getCurrentMessages($namespace)
+        ));
+        $messenger->clearMessages($namespace);
+        $messenger->clearCurrentMessages($namespace);
+
+        /** @var list<string> $messages */
+        return $messages;
     }
 }
