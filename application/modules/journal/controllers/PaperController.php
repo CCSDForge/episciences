@@ -3182,7 +3182,7 @@ class PaperController extends PaperDefaultController
             // save comment
             if ($request->isPost() && $request->getPost('postComment') !== null) {
                 if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-                    $this->rejectInvalidRequestToken('/paper/rating?id=' . $paper->getDocid(), self::EXPIRED_TOKEN_COMMENT_MESSAGE);
+                    $this->rejectInvalidRequestToken($this->url(['controller' => 'paper', 'action' => 'rating', 'id' => $paper->getDocid()]), self::EXPIRED_TOKEN_COMMENT_MESSAGE);
                     return;
                 }
                 if ($comment_form->isValid($request->getPost()) && $this->save_reviewer_comment($paper)) {

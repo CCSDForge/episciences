@@ -4756,7 +4756,7 @@ class AdministratepaperController extends PaperDefaultController
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $assignedUrl = sprintf('/%s/%s', self::ADMINISTRATE_PAPER_CONTROLLER, self::ACTION_ASSIGNED);
+        $assignedUrl = $this->url(['controller' => self::ADMINISTRATE_PAPER_CONTROLLER, 'action' => self::ACTION_ASSIGNED]);
         $post = $request->getPost();
 
         if (!$request->isPost() || !array_key_exists('confirm_refused_monitoring', $post)) {
