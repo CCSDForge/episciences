@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Paper illustration (graphical abstract): the image URL includes the journal path prefix when there is one, so that the image is displayed when journals are addressed by path.
 - DOI cron scripts (`run_getDoi_request.sh`, `run_getDoi_check.sh`): they read the journal list in both the plain array and the JSON-LD collection formats returned by the API, and call the Symfony command `doi:manage` instead of `getDoi.php`. The daily journal list fetch becomes `console.php doi:manage --fetch-journals`.
 - Data tables: the sort direction sent by the table is restricted to ascending or descending; malformed sort entries and draw counters are ignored instead of ending in an error.
 - Reviewer invitation page: the file of the author's cover letter opens for the invitee before they answer, including a reviewer without an account. It was refused (page not found) until the invitation was accepted; it is now served through the invitation link.
