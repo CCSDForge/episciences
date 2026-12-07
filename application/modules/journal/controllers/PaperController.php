@@ -427,7 +427,7 @@ class PaperController extends PaperDefaultController
             foreach ($copyEditingReplyForms as $id => $ceForm) {
                 if ($request->isPost() && !empty($request->getPost('ce_reply_' . $id))) {
                     if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-                        $this->rejectInvalidRequestToken(self::PAPER_URL_STR . $paper->getDocid(), self::EXPIRED_TOKEN_ANSWER_MESSAGE);
+                        $this->rejectInvalidRequestToken($this->url(['controller' => 'paper', 'action' => 'view', 'id' => $paper->getDocid()]), self::EXPIRED_TOKEN_ANSWER_MESSAGE);
                         return;
                     }
                     if ($ceForm->isValid($request->getPost())) {
@@ -1276,6 +1276,8 @@ class PaperController extends PaperDefaultController
         $post = $request->getPost();
         $docId = $request->getQuery(self::DOC_ID_STR);
 
+        $url = $this->url(['controller' => 'paper', 'action' => 'view', 'id' => $docId]);
+
         $message = "Votre réponse n'a pas pu être enregistrée : merci de bien vouloir compléter les champs marqués d'un astérisque (*).";
         $nameSpace = 'error';
 
@@ -1500,7 +1502,7 @@ class PaperController extends PaperDefaultController
         }
 
         if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->rejectInvalidRequestToken(self::PAPER_URL_STR . $docId, self::EXPIRED_TOKEN_NEW_VERSION_MESSAGE);
+            $this->rejectInvalidRequestToken($this->url(['controller' => 'paper', 'action' => 'view', 'id' => $docId]), self::EXPIRED_TOKEN_NEW_VERSION_MESSAGE);
             return;
         }
 
