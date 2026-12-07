@@ -163,4 +163,34 @@ final class EnrichmentServiceTest extends TestCase
         $this->assertSame('Fetched', $entry['title'] ?? null);
         $this->assertSame('10.1234/f', $entry['doi'] ?? null);
     }
+
+    public function testFormat_WithoutDoi_NoCrossrefCallAndEmptyDoi(): void
+    {
+        $this->crossref->expects($this->never())->method('fetchMetadata');
+
+        $entry = $this->format([
+            'type_crossref'    => 'proceedings-article',
+            'title'            => 'No DOI',
+            'best_oa_location' => null,
+            'primary_location' => null,
+            'locations'        => [],
+        ], '');
+
+        $this->assertSame('', $entry['doi']);
+        $this->assertSame('', $entry['event_place']);
+        $this->assertSame('', $entry['source_title']);
+        $this->assertSame(self::KEY_ORDER, array_keys($entry));
+    }
+
+    public function testMergeCitingWorks_UnionOfBothSources(): void
+    {
+        $merged = Episciences_Paper_Citations_EnrichmentService::mergeCitingWorks(
+            '10.46298/cited',
+            [['citing' => 'doi:10.1/oc pmid:1'], ['citing' => 'doi:10.1/both'], ['citing' => 'pmid:2']],
+            [['id' => 'https://openalex.org/W2', 'doi' => 'https://doi.org/10.1/BOTH', 'title' => 'Both']],
+            'W1'
+        );
+
+        $this->assertSame(['10.1/BOTH', '10.1/oc'], array_column($merged, 'doi'));
+    }
 }

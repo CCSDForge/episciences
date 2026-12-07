@@ -1,10 +1,13 @@
 <?php
 declare(strict_types=1);
 
+use Episciences\Paper\Citations\CitingWorksMerger;
+
 /**
  * Orchestrates the citation data enrichment pipeline.
  *
- * Flow: OpenCitations DOI list → OpenAlex metadata → Crossref location → DB upsert
+ * Flow: OpenCitations citing DOIs + OpenAlex citing works → merge without duplicates
+ *       → OpenAlex metadata → Crossref location → DB upsert
  * All logging and CLI output is delegated to Episciences_Paper_Citations_Logger.
  */
 class Episciences_Paper_Citations_EnrichmentService
@@ -12,23 +15,40 @@ class Episciences_Paper_Citations_EnrichmentService
     private const JSON_ENCODE_FLAGS = JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE;
 
     /**
-     * Fetch citing DOIs from the OpenCitations API cache, enrich each via OpenAlex + Crossref,
-     * and upsert the resulting metadata into the database.
+     * Merge the citing works of OpenCitations and OpenAlex into one list without duplicates.
      *
-     * @param array<int, array<string, string>> $apiCallCitationCache decoded JSON array from OpenCitations API cache
+     * @param string $citedDoi DOI of the cited paper
+     * @param array<int, array<string, string>> $openCitationsRows rows from the OpenCitations API
+     * @param list<array<string, mixed>> $openAlexWorks works from OpenAlexApiClient::fetchCitingWorks()
+     * @param string|null $workId OpenAlex ID of the cited paper
+     * @return list<array{doi: string, openalex: array<string, mixed>|null}>
+     */
+    public static function mergeCitingWorks(string $citedDoi, array $openCitationsRows, array $openAlexWorks, ?string $workId): array
+    {
+        $openCitationsDois = array_values(array_filter(
+            Episciences_OpencitationsTools::cleanDoisCitingFound($openCitationsRows),
+            static fn (string $doi): bool => $doi !== ''
+        ));
+
+        return (new CitingWorksMerger())->merge($citedDoi, $workId, $openCitationsDois, $openAlexWorks);
+    }
+
+    /**
+     * Format the merged citing works (OpenAlex metadata fetched when missing) and upsert them.
+     *
+     * @param list<array{doi: string, openalex: array<string, mixed>|null}> $merged from mergeCitingWorks()
      * @param int $docId paper document identifier
      * @throws JsonException
      * @throws \Psr\Cache\InvalidArgumentException
      */
-    public static function extractAndStore(array $apiCallCitationCache, int $docId): void
+    public static function formatAndStore(array $merged, int $docId): void
     {
         $entries = [];
 
-        foreach (Episciences_OpencitationsTools::cleanDoisCitingFound($apiCallCitationCache) as $doiWhoCite) {
-            if ($doiWhoCite === '') {
-                continue;
-            }
-            $entry = self::fetchAndFormat($doiWhoCite);
+        foreach ($merged as $citingWork) {
+            $entry = $citingWork['openalex'] === null
+                ? self::fetchAndFormat($citingWork['doi'])
+                : self::formatEntry($citingWork['openalex'], $citingWork['doi']);
             if ($entry !== null) {
                 $entries[] = $entry;
             }
@@ -67,7 +87,7 @@ class Episciences_Paper_Citations_EnrichmentService
      * issue, page, doi, oa_link): the view renders the keys in this order.
      *
      * @param array<string, mixed> $openAlex decoded OpenAlex metadata of the citing work
-     * @param string $doiWhoCite DOI of the citing work
+     * @param string $doiWhoCite DOI of the citing work, '' when it has none (no Crossref call then)
      * @return array<string, mixed>
      * @throws \Psr\Cache\InvalidArgumentException
      */
@@ -82,8 +102,12 @@ class Episciences_Paper_Citations_EnrichmentService
             $openAlex['best_oa_location'] ?? null
         );
 
-        $crossrefLocation = Episciences_CrossrefTools::getLocationFromCrossref($bestOaInfo, $doiWhoCite);
-        $eventPlace       = Episciences_CrossrefTools::getEventPlace($typeCrossref, $doiWhoCite);
+        $crossrefLocation = '';
+        $eventPlace       = '';
+        if ($doiWhoCite !== '') {
+            $crossrefLocation = Episciences_CrossrefTools::getLocationFromCrossref($bestOaInfo, $doiWhoCite);
+            $eventPlace       = Episciences_CrossrefTools::getEventPlace($typeCrossref, $doiWhoCite);
+        }
 
         // getLocationFromCrossref() only answers when OpenAlex has no location ($bestOaInfo === '').
         $openAlexLocation = is_array($bestOaInfo) ? $bestOaInfo : ['source_title' => '', 'oa_link' => ''];

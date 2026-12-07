@@ -12,7 +12,9 @@ use Psr\Cache\InvalidArgumentException;
  * OpenAlex REST API client.
  *
  * Cache namespace : enrichmentCitations
- * Cache key      : sha1(Episciences_DoiTools::toKey($doi)) . '_citationsMetadatas.json'
+ * Cache keys     : sha1(Episciences_DoiTools::toKey($doi)) . '_citationsMetadatas.json' (metadata of a work)
+ *                  sha1(Episciences_DoiTools::toKey($doi)) . '_openAlexWorkId.json'     (DOI -> work ID)
+ *                  sha1($workId) . '_citedBy.json'                                       (works citing a work)
  *
  * @phpstan-type OaLocation array{source: array<string, mixed>|null, is_oa: bool, landing_page_url?: string, source_title?: string}
  * @phpstan-type OaInfo array{source_title: string, oa_link: string}
@@ -20,6 +22,11 @@ use Psr\Cache\InvalidArgumentException;
 class OpenAlexApiClient extends AbstractApiClient
 {
     private const CACHE_KEY_SUFFIX = '_citationsMetadatas.json';
+    private const WORK_ID_CACHE_KEY_SUFFIX = '_openAlexWorkId.json';
+    private const CITED_BY_CACHE_KEY_SUFFIX = '_citedBy.json';
+    private const CITING_WORKS_PER_PAGE = 200;
+    // 50 pages of 200 works: far above the citation count of any Episciences paper.
+    private const CITING_WORKS_MAX_PAGES = 50;
     private const SELECT_FIELDS = [
         'title',
         'authorships',
@@ -48,6 +55,122 @@ class OpenAlexApiClient extends AbstractApiClient
     }
 
     /**
+     * OpenAlex work ID ("W123") of a DOI.
+     *
+     * @return string|null "W..." when found, '' when OpenAlex does not know the DOI (cached),
+     *                     null on API error (not cached)
+     * @throws InvalidArgumentException
+     */
+    public function resolveWorkId(string $doi): ?string
+    {
+        $work = $this->remember(
+            sha1(Episciences_DoiTools::toKey($doi)) . self::WORK_ID_CACHE_KEY_SUFFIX,
+            fn (): ?array => $this->getJson(
+                $this->buildUrl('doi:' . Episciences_DoiTools::normalize($doi), ['select' => 'id']),
+                'DOI ' . $doi,
+                new HttpRetryPolicy(notFoundAsEmpty: true)
+            )
+        );
+
+        if ($work === null) {
+            return null;
+        }
+
+        return self::shortWorkId((string) ($work['id'] ?? ''));
+    }
+
+    /**
+     * Works that cite the given OpenAlex work (all pages), with the fields of fetchMetadata() plus id, doi and type.
+     * The metadata cache of every citing work that has a DOI is filled on the way.
+     *
+     * @return list<array<string, mixed>>|null null on API error (nothing cached), [] when nothing cites the work
+     * @throws InvalidArgumentException
+     */
+    public function fetchCitingWorks(string $workId): ?array
+    {
+        /** @var list<array<string, mixed>>|null $works */
+        $works = $this->remember(sha1($workId) . self::CITED_BY_CACHE_KEY_SUFFIX, function () use ($workId): ?array {
+            $fetched = $this->fetchAllCitingPages($workId);
+            if ($fetched !== null) {
+                $this->prefillMetadataCache($fetched);
+            }
+            return $fetched;
+        });
+
+        return $works;
+    }
+
+    /**
+     * Short OpenAlex ID ("W123") from the full one ("https://openalex.org/W123"), '' when there is none.
+     */
+    public static function shortWorkId(string $id): string
+    {
+        return preg_match('~(W\d+)$~', $id, $matches) === 1 ? $matches[1] : '';
+    }
+
+    /**
+     * Follow the cursor pagination of the "cites:" filter.
+     *
+     * @return list<array<string, mixed>>|null null if any page fails
+     */
+    private function fetchAllCitingPages(string $workId): ?array
+    {
+        // id, doi: deduplication keys; type: preprint detection (OpenAlex no longer returns type_crossref)
+        $select = implode(',', [...self::SELECT_FIELDS, 'id', 'doi', 'type']);
+        $works  = [];
+        $cursor = '*';
+
+        for ($page = 1; $page <= self::CITING_WORKS_MAX_PAGES; $page++) {
+            $response = $this->getJson($this->buildUrl('', [
+                'filter'   => 'cites:' . $workId,
+                'per-page' => self::CITING_WORKS_PER_PAGE,
+                'cursor'   => $cursor,
+                'select'   => $select,
+            ]), 'works citing ' . $workId);
+
+            $results = $response['results'] ?? null;
+            if (!is_array($results)) {
+                return null;
+            }
+
+            foreach ($results as $work) {
+                if (is_array($work)) {
+                    $works[] = $work;
+                }
+            }
+
+            $cursor = $response['meta']['next_cursor'] ?? null;
+            if ($results === [] || !is_string($cursor) || $cursor === '') {
+                return $works;
+            }
+        }
+
+        $this->logger->warning('OpenAlex: more than ' . count($works) . ' works cite ' . $workId . ', list truncated');
+        return $works;
+    }
+
+    /**
+     * Save each citing work under its metadata cache key, so that fetchMetadata() needs no request.
+     * Existing entries are kept.
+     *
+     * @param list<array<string, mixed>> $works
+     * @throws InvalidArgumentException
+     */
+    private function prefillMetadataCache(array $works): void
+    {
+        foreach ($works as $work) {
+            $doi = Episciences_DoiTools::normalize((string) ($work['doi'] ?? ''));
+            if ($doi === '') {
+                continue;
+            }
+            $key = $this->metadataCacheKey($doi);
+            if ($this->getCached($key) === null) {
+                $this->saveToCache($key, (string) json_encode($work, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            }
+        }
+    }
+
+    /**
      * Cache key of the metadata of a work, shared by every spelling of its DOI.
      */
     private function metadataCacheKey(string $doi): string
@@ -68,12 +191,16 @@ class OpenAlexApiClient extends AbstractApiClient
             $query['api_key'] = (string) constant('OPENALEX_APIKEY');
         }
 
-        return OPENALEX_APIURL . $path . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        // An empty path targets the works list itself: "/works", not "/works/".
+        $base = $path === '' ? rtrim(OPENALEX_APIURL, '/') : OPENALEX_APIURL . $path;
+
+        return $base . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
     }
 
     /**
      * GET an OpenAlex URL and decode the JSON object.
-     * Returns null (logged) on HTTP error or invalid JSON. Never logs the URL (it may carry api_key).
+     * Returns null (logged) on HTTP error or invalid JSON, [] for a 404 when the policy maps it
+     * to an empty body. Never logs the URL (it may carry api_key).
      *
      * @return array<mixed>|null
      */
@@ -81,8 +208,11 @@ class OpenAlexApiClient extends AbstractApiClient
     {
         $this->throttle();
         $body = $this->getWithRetry($url, $this->defaultHeaders(), 'OpenAlex', $context, $policy);
-        if ($body === null || $body === '') {
+        if ($body === null) {
             return null;
+        }
+        if ($body === '') {
+            return $policy->notFoundAsEmpty ? [] : null;
         }
 
         $decoded = $this->decode($body);
