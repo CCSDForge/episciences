@@ -6167,30 +6167,104 @@ class Episciences_Paper
         $queue->send();
     }
 
+    /**
+     * Add the SPDX license label ("name") to every license_ref entry of the AccessIndicators program.
+     *
+     * @param array<string, mixed> $target
+     */
     private function completeInfoLicense(array &$target): void
     {
+        $licenseRefs = &$this->findAccessIndicatorsLicenseRefs($target);
 
-        if (!isset($target[Episciences_Paper_XmlExportManager::BODY_KEY][Episciences_Paper_XmlExportManager::JOURNAL_KEY][Episciences_Paper_XmlExportManager::JOURNAL_ARTICLE_KEY]['program'][0]['license_ref'])) {
+        if ($licenseRefs === null) {
             return;
         }
 
-        $licenseRefs = &$target[Episciences_Paper_XmlExportManager::BODY_KEY][Episciences_Paper_XmlExportManager::JOURNAL_KEY][Episciences_Paper_XmlExportManager::JOURNAL_ARTICLE_KEY]['program'][0]['license_ref'];
+        $resolver = null;
+        $resolvedNames = [];
 
-        if (!is_array($licenseRefs)) {
+        // Single <license_ref> is decoded as an associative array; multiple as a list
+        if (isset($licenseRefs['#'])) {
+            $this->addLicenseName($licenseRefs, $resolver, $resolvedNames);
             return;
         }
 
         foreach ($licenseRefs as &$license) {
-            if ((($license['@applies_to'] ?? null) === 'vor') && isset($license['#'])) {
-                $license['name'] = '';
-                $string = $license['#'];
-                $code = LicenseSpdxResolver::urlToSpdxCode($string);
-                if ($code !== '') {
-                    $license['name'] = (new LicenseCode(['code' => $code, 'name' => null]))->getName();
-                }
-                return;
+            if (is_array($license)) {
+                $this->addLicenseName($license, $resolver, $resolvedNames);
             }
         }
+        unset($license);
+    }
+
+    /**
+     * Return a reference to the AccessIndicators program's license_ref node in a decoded Crossref array,
+     * regardless of its position among other programs (e.g. fundref, relations).
+     *
+     * @param array<string, mixed> $target
+     * @return array<mixed>|null
+     */
+    private function &findAccessIndicatorsLicenseRefs(array &$target): ?array
+    {
+        $null = null;
+        $body = Episciences_Paper_XmlExportManager::BODY_KEY;
+        $journal = Episciences_Paper_XmlExportManager::JOURNAL_KEY;
+        $article = Episciences_Paper_XmlExportManager::JOURNAL_ARTICLE_KEY;
+
+        if (!isset($target[$body][$journal][$article]['program']) || !is_array($target[$body][$journal][$article]['program'])) {
+            return $null;
+        }
+
+        $programs = &$target[$body][$journal][$article]['program'];
+
+        if (isset($programs['license_ref']) && is_array($programs['license_ref'])) {
+            return $programs['license_ref'];
+        }
+
+        foreach ($programs as &$program) {
+            if (is_array($program) && isset($program['license_ref']) && is_array($program['license_ref'])) {
+                return $program['license_ref'];
+            }
+        }
+        unset($program);
+
+        return $null;
+    }
+
+    /**
+     * @param array<string, mixed> $license
+     * @param array<string, string> $resolvedNames
+     */
+    private function addLicenseName(array &$license, ?LicenseSpdxResolver &$resolver, array &$resolvedNames): void
+    {
+        if (!isset($license['#']) || !is_string($license['#'])) {
+            return;
+        }
+
+        $url = $license['#'];
+
+        if (!array_key_exists($url, $resolvedNames)) {
+            $resolvedNames[$url] = $this->resolveLicenseName($url, $resolver);
+        }
+
+        $license['name'] = $resolvedNames[$url];
+    }
+
+    private function resolveLicenseName(string $url, ?LicenseSpdxResolver &$resolver): string
+    {
+        $code = LicenseSpdxResolver::urlToSpdxCode($url);
+
+        if ($code === '') {
+            $resolver ??= new LicenseSpdxResolver();
+            $resolved = $resolver->resolve($url);
+            $code = $resolved !== LicenseSpdxResolver::NO_ASSERTION ? $resolved : '';
+        }
+
+        if ($code === '') {
+            return '';
+        }
+
+        return (new LicenseCode(['code' => $code, 'name' => null]))->getName() ?? '';
     }
 
     /**
