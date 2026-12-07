@@ -1,5 +1,5 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
-const { toAppPath } = require('../../helpers/app-url');
+const { toAppPath, linksToAction, actionUrlPattern } = require('../../helpers/app-url');
 const {
     REPOSITORY_TIMEOUT,
     checkSubmissionChecklist,
@@ -69,12 +69,12 @@ test.describe('Reviewer management by the editorial team', () => {
                 to: REVIEWER_EMAIL,
                 subjectContains: [`#${docid} `, 'You are invited to review an article'],
             });
-            const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+            const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
             expect(invitationUrl).toBeTruthy();
 
             await reviewerPage.goto(toAppPath(invitationUrl));
             await reviewerPage.locator('#submitaccept').click();
-            await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+            await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
             await expect(reviewerPage.locator('form#rating-grid')).toBeVisible();
         });
 
@@ -187,12 +187,12 @@ test.describe('Reviewer management by the editorial team', () => {
                 to: REVIEWER_EMAIL,
                 subjectContains: [`#${docidV2} `, 'You are invited to review an article'],
             });
-            const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+            const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
             expect(invitationUrl).toBeTruthy();
 
             await reviewerPage.goto(toAppPath(invitationUrl));
             await reviewerPage.locator('#submitaccept').click();
-            await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docidV2}`));
+            await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docidV2));
 
             // Previous rating report from version 1 is visible alongside the new rating form
             await expect(reviewerPage.locator('[id^="previous-rating-"]')).toHaveCount(1);

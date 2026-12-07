@@ -1,5 +1,5 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
-const { toAppPath } = require('../../helpers/app-url');
+const { toAppPath, linksToAction } = require('../../helpers/app-url');
 const { E2E_PASSWORD } = require('../../helpers/login');
 const {
     submitArxivPaper,
@@ -37,7 +37,7 @@ async function receivedInvitationPath(mailpit, docid, to) {
         to,
         subjectContains: [`#${docid} `, 'You are invited to review an article'],
     });
-    const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+    const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
     expect(invitationUrl).toBeTruthy();
 
     return toAppPath(invitationUrl);

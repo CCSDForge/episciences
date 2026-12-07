@@ -1,5 +1,5 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
-const { toAppPath } = require('../../helpers/app-url');
+const { toAppPath, linksToAction, actionUrlPattern } = require('../../helpers/app-url');
 const {
     MINIMAL_PDF,
     submitArxivPaper,
@@ -51,12 +51,12 @@ test.describe('Reviewer report visibility and access control', () => {
                 to: REVIEWER_EMAIL,
                 subjectContains: [`#${docid} `, 'You are invited to review an article'],
             });
-            const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+            const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
             expect(invitationUrl).toBeTruthy();
 
             await reviewerPage.goto(toAppPath(invitationUrl));
             await reviewerPage.locator('#submitaccept').click();
-            await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+            await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
 
             const selects = reviewerPage.locator('form#rating-grid select[name^="note_item_"]');
             await expect(selects).toHaveCount(2);
