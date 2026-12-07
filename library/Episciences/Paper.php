@@ -6217,18 +6217,29 @@ class Episciences_Paper
 
         $programs = &$target[$body][$journal][$article]['program'];
 
-        if (isset($programs['license_ref']) && is_array($programs['license_ref'])) {
+        // Single <program> is decoded as an associative array; multiple as a list
+        if ($this->isAccessIndicatorsProgram($programs)) {
             return $programs['license_ref'];
         }
 
         foreach ($programs as &$program) {
-            if (is_array($program) && isset($program['license_ref']) && is_array($program['license_ref'])) {
+            if (is_array($program) && $this->isAccessIndicatorsProgram($program)) {
                 return $program['license_ref'];
             }
         }
         unset($program);
 
         return $null;
+    }
+
+    /**
+     * @param array<mixed> $program
+     */
+    private function isAccessIndicatorsProgram(array $program): bool
+    {
+        return ($program['@name'] ?? null) === 'AccessIndicators'
+            && isset($program['license_ref'])
+            && is_array($program['license_ref']);
     }
 
     /**

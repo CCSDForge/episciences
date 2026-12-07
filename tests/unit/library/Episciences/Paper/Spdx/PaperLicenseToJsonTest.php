@@ -235,4 +235,27 @@ final class PaperLicenseToJsonTest extends TestCase
 
         self::assertSame($data, $this->completeLicense($data));
     }
+
+    public function testLicenseRefOutsideAccessIndicatorsIsIgnored(): void
+    {
+        $adapter = $this->createStubAdapter();
+        $adapter->expects(self::never())->method('fetchCol');
+        $adapter->expects(self::once())
+            ->method('fetchOne')
+            ->willReturn('Creative Commons Attribution 4.0 International');
+
+        $data = $this->decodedCrossref(
+            '<program><license_ref applies_to="vor">https://spdx.org/licenses/MIT.html</license_ref></program>'
+            . $this->accessIndicatorsXml('https://spdx.org/licenses/CC-BY-4.0.html')
+        );
+
+        $result = $this->completeLicense($data);
+        $programs = $result['body']['journal']['journal_article']['program'];
+
+        self::assertArrayNotHasKey('name', $programs[0]['license_ref']);
+
+        foreach ($programs[1]['license_ref'] as $licenseRef) {
+            self::assertSame('Creative Commons Attribution 4.0 International', $licenseRef['name']);
+        }
+    }
 }
