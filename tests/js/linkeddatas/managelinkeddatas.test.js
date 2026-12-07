@@ -1,6 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 
+// Journal path prefix declared by the layout on the *-epi-manager branches
+global.JS_PREFIX_URL = '/';
+
 describe('linkeddatas/managelinkeddatas.js', () => {
     const source = fs.readFileSync(
         path.resolve(

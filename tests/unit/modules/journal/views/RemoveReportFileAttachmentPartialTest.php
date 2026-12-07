@@ -10,6 +10,9 @@ use Episciences_Rating_Report;
 use Episciences_User;
 use PHPUnit\Framework\TestCase;
 use Zend_Auth_Storage_NonPersistent;
+use Zend_Controller_Front;
+use Zend_Controller_Request_Http;
+use Zend_Controller_Router_Rewrite;
 use Zend_View;
 
 /**
@@ -23,6 +26,13 @@ final class RemoveReportFileAttachmentPartialTest extends TestCase
 
     protected function setUp(): void
     {
+        // the partial builds the delete URL with the router (url() view helper)
+        $router = Zend_Controller_Front::getInstance()->getRouter();
+        if ($router instanceof Zend_Controller_Router_Rewrite && !$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
+        Zend_Controller_Front::getInstance()->setRequest(new Zend_Controller_Request_Http());
+
         Episciences_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
         $user = new Episciences_User();
         $user->setUid(self::REVIEWER_UID);
@@ -65,7 +75,7 @@ final class RemoveReportFileAttachmentPartialTest extends TestCase
             '/paper/deleteattachmentreport/docid/' . self::DOCID
             . '/uid/' . self::REVIEWER_UID
             . '/cid/' . self::CRITERION_ID
-            . '/file/my%20report.pdf',
+            . '/file/my+report.pdf', // router encoding (urlencode), decoded back to a space by the router
             json_decode($matches[1])
         );
     }

@@ -32,6 +32,9 @@ function element(selector) {
     return elements[selector];
 }
 
+// Journal path prefix declared by the layout on the *-epi-manager branches
+global.JS_PREFIX_URL = '/';
+
 global.$ = jest.fn(selector =>
     typeof selector === 'string' ? element(selector) : { ready: jest.fn() }
 );
