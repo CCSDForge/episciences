@@ -265,6 +265,38 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         self::assertSame([], $this->db->updates(), 'nothing is updated');
     }
 
+    public function testSaveTmpVersionWithAnAttachmentNotUploadedRedirectsToThePaperPage(): void
+    {
+        $this->givenRevisionRequestOfOwnPaper();
+
+        // an empty name is sent back by es.fileupload.js when the upload failed
+        $request = $this->postRequest(['comment' => 'My answer', 'attachments' => ['']], true)
+            ->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
+
+        $result = $this->dispatch(PaperController::class, 'savetmpversion', $request);
+
+        self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame([], $this->db->inserts(), 'nothing is inserted');
+    }
+
+    public function testSaveNewVersionWithoutTheRequiredCoverLetterRedirectsToThePaperPage(): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_COVER_LETTER_REQUIREMENT => (string)Episciences_Review::COVER_LETTER_REQUIREMENT_REQUIRED,
+        ]);
+        $this->givenComment(Episciences_CommentsManager::TYPE_REVISION_REQUEST);
+        $this->givenPaper(Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION, (int)Episciences_Repositories::ARXIV_REPO_ID, self::OWNER_UID);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_AUTHOR], self::OWNER_UID);
+
+        $request = $this->postRequest(['comment' => 'My answer'], true)
+            ->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
+
+        $result = $this->dispatch(PaperController::class, 'savenewversion', $request);
+
+        self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame([], $this->db->inserts(), 'nothing is inserted');
+    }
+
     // ------------------------------------------------------------------
     // ratingAction (postComment & rating grid)
     // ------------------------------------------------------------------

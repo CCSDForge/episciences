@@ -1790,7 +1790,7 @@ class PaperController extends PaperDefaultController
         );
 
         $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
-        $this->_helper->redirector->gotoUrl(self::PAPER_URL_STR . $docId);
+        $this->_helper->redirector->gotoUrl($this->url(['controller' => 'paper', 'action' => 'view', 'id' => $docId]));
     }
 
     /**
@@ -2325,7 +2325,7 @@ class PaperController extends PaperDefaultController
 
         if ($validation !== true) {
             $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($validation);
-            $this->_helper->redirector->gotoUrl(self::PAPER_URL_STR . $paper->getDocid());
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'paper', 'action' => 'view', 'id' => $paper->getDocid()]));
             return false;
         }
 

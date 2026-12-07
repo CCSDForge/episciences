@@ -327,7 +327,7 @@ final class AdministratepaperControllerCoAuthorTest extends TestCase
         $this->controller->paper = $this->createPaper();
         $this->postCoAuthorForm(null);
 
-        self::assertSame('administratepaper/view?id=' . self::DOC_ID, $this->addCoAuthor());
+        self::assertSame('/administratepaper/view?id=' . self::DOC_ID, $this->addCoAuthor());
         self::assertSame(['error'], $this->helper->namespaces());
         self::assertSame([], $this->controller->addedCoAuthors);
     }
@@ -338,7 +338,7 @@ final class AdministratepaperControllerCoAuthorTest extends TestCase
         $this->controller->paper = $this->createPaper();
         $this->postCoAuthorForm('forged-token');
 
-        self::assertSame('administratepaper/view?id=' . self::DOC_ID, $this->addCoAuthor());
+        self::assertSame('/administratepaper/view?id=' . self::DOC_ID, $this->addCoAuthor());
         self::assertSame([], $this->controller->addedCoAuthors);
     }
 
