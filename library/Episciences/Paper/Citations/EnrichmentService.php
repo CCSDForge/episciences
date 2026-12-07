@@ -10,141 +10,108 @@ declare(strict_types=1);
 class Episciences_Paper_Citations_EnrichmentService
 {
     private const JSON_ENCODE_FLAGS = JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE;
-    private const JSON_MAX_DEPTH = 512;
 
     /**
      * Fetch citing DOIs from the OpenCitations API cache, enrich each via OpenAlex + Crossref,
      * and upsert the resulting metadata into the database.
      *
-     * @param array $apiCallCitationCache decoded JSON array from OpenCitations API cache
+     * @param array<int, array<string, string>> $apiCallCitationCache decoded JSON array from OpenCitations API cache
      * @param int $docId paper document identifier
      * @throws JsonException
      * @throws \Psr\Cache\InvalidArgumentException
      */
     public static function extractAndStore(array $apiCallCitationCache, int $docId): void
     {
-        $globalArrayCiteDOI = Episciences_OpencitationsTools::cleanDoisCitingFound($apiCallCitationCache);
-        $globalInfoMetadata = [];
-        $i = 0;
+        $entries = [];
 
-        foreach ($globalArrayCiteDOI as $doiWhoCite) {
-            if ($doiWhoCite !== '') {
-                $globalInfoMetadata = self::processCitationsByDoiCited($doiWhoCite, $globalInfoMetadata, $i);
-                $i++;
+        foreach (Episciences_OpencitationsTools::cleanDoisCitingFound($apiCallCitationCache) as $doiWhoCite) {
+            if ($doiWhoCite === '') {
+                continue;
+            }
+            $entry = self::fetchAndFormat($doiWhoCite);
+            if ($entry !== null) {
+                $entries[] = $entry;
             }
         }
 
-        self::persist($globalInfoMetadata, $docId);
+        self::persist($entries, $docId);
     }
 
     /**
-     * Retrieve OpenAlex metadata for a citing DOI and merge it into the metadata accumulator.
+     * Fetch the OpenAlex metadata of a citing DOI and format it as one citation entry.
      *
-     * @param string $doiWhoCite DOI of the citing paper
-     * @param array $globalInfoMetadata accumulated metadata array (indexed by position)
-     * @param int $i current position index
-     * @return array updated metadata accumulator
-     * @throws JsonException
+     * @return array<string, mixed>|null null when OpenAlex has no data for this DOI
      * @throws \Psr\Cache\InvalidArgumentException
      */
-    public static function processCitationsByDoiCited(string $doiWhoCite, array $globalInfoMetadata, int $i): array
+    public static function fetchAndFormat(string $doiWhoCite): ?array
     {
-        // getMetadataOpenAlexByDoi() now returns ?array directly (no CacheItem)
         $metadataInfoCitation = Episciences_OpenalexTools::getMetadataOpenAlexByDoi($doiWhoCite);
 
         if ($metadataInfoCitation === null) {
             Episciences_Paper_Citations_Logger::log('OpenAlex returned no data for citing DOI ' . $doiWhoCite . ', skipping');
-            return $globalInfoMetadata;
+            return null;
         }
 
         Episciences_Paper_Citations_Logger::log('OpenAlex metadata retrieved for DOI ' . $doiWhoCite);
 
-        if (reset($metadataInfoCitation) !== '') {
-            $globalInfoMetadata = self::getAllCitationInfoAndFormat(
-                $metadataInfoCitation,
-                $globalInfoMetadata,
-                $i,
-                $doiWhoCite
-            );
+        if (reset($metadataInfoCitation) === '') {
+            return null;
         }
 
-        return $globalInfoMetadata;
+        return self::formatEntry($metadataInfoCitation, $doiWhoCite);
     }
 
     /**
-     * Format metadata from OpenAlex + Crossref into the standard citation array entry.
+     * Format OpenAlex (+ Crossref) metadata of a citing work into one citation entry.
+     * Key order is stable (type, author, year, title, event_place, source_title, volume,
+     * issue, page, doi, oa_link): the view renders the keys in this order.
      *
-     * @param array $metadataInfoCitation decoded OpenAlex metadata for the citing paper
-     * @param array $globalInfoMetadata accumulated metadata array
-     * @param int $i current index into $globalInfoMetadata
-     * @param string $doiWhoCite DOI of the citing paper
-     * @return array updated accumulator
-     * @throws JsonException
+     * @param array<string, mixed> $openAlex decoded OpenAlex metadata of the citing work
+     * @param string $doiWhoCite DOI of the citing work
+     * @return array<string, mixed>
      * @throws \Psr\Cache\InvalidArgumentException
      */
-    public static function getAllCitationInfoAndFormat(
-        array $metadataInfoCitation,
-        array $globalInfoMetadata,
-        int $i,
-        string $doiWhoCite
-    ): array {
-        $globalInfoMetadata[$i]['type'] = $metadataInfoCitation['type_crossref'] ?? '';
-        $globalInfoMetadata[$i]['author'] = Episciences_OpenalexTools::getAuthors($metadataInfoCitation['authorships'] ?? []);
-        $globalInfoMetadata[$i]['year'] = $metadataInfoCitation['publication_year'] ?? null;
-        $globalInfoMetadata[$i]['title'] = $metadataInfoCitation['title'] ?? '';
+    public static function formatEntry(array $openAlex, string $doiWhoCite): array
+    {
+        $typeCrossref = (string) ($openAlex['type_crossref'] ?? '');
 
-        /** @var array|string $getBestOpenAccessInfo */
-        $getBestOpenAccessInfo = Episciences_OpenalexTools::getBestOaInfo(
-            $metadataInfoCitation['primary_location'] ?? null,
-            $metadataInfoCitation['locations'] ?? [],
-            $metadataInfoCitation['best_oa_location'] ?? null
+        /** @var array{source_title: string, oa_link: string}|string $bestOaInfo */
+        $bestOaInfo = Episciences_OpenalexTools::getBestOaInfo(
+            $openAlex['primary_location'] ?? null,
+            $openAlex['locations'] ?? [],
+            $openAlex['best_oa_location'] ?? null
         );
 
-        $getLocationFromCr = Episciences_CrossrefTools::getLocationFromCrossref($getBestOpenAccessInfo, $doiWhoCite);
-        $globalInfoMetadata = Episciences_CrossrefTools::addLocationEvent(
-            $metadataInfoCitation['type_crossref'] ?? '',
-            $doiWhoCite,
-            $globalInfoMetadata,
-            $i
-        );
+        $crossrefLocation = Episciences_CrossrefTools::getLocationFromCrossref($bestOaInfo, $doiWhoCite);
+        $eventPlace       = Episciences_CrossrefTools::getEventPlace($typeCrossref, $doiWhoCite);
 
-        if ($getLocationFromCr === '' && $getBestOpenAccessInfo === '') {
-            $globalInfoMetadata[$i]['source_title'] = '';
-        } else {
-            $globalInfoMetadata[$i]['source_title'] = ($getLocationFromCr === '')
-                ? $getBestOpenAccessInfo['source_title']
-                : $getLocationFromCr;
-        }
+        // getLocationFromCrossref() only answers when OpenAlex has no location ($bestOaInfo === '').
+        $openAlexLocation = is_array($bestOaInfo) ? $bestOaInfo : ['source_title' => '', 'oa_link' => ''];
+        $sourceTitle      = $crossrefLocation !== '' ? $crossrefLocation : $openAlexLocation['source_title'];
+        $oaLink           = $crossrefLocation === '' ? $openAlexLocation['oa_link'] : '';
 
         // OpenAlex may return null for biblio when no bibliographic data is available
-        $biblio = $metadataInfoCitation['biblio'] ?? [];
-        $globalInfoMetadata[$i]['volume'] = $biblio['volume'] ?? '';
-        $globalInfoMetadata[$i]['issue'] = $biblio['issue'] ?? '';
-        $globalInfoMetadata[$i]['page'] = Episciences_OpenalexTools::getPages(
-            $biblio['first_page'] ?? null,
-            $biblio['last_page'] ?? null
-        );
-        $globalInfoMetadata[$i]['doi'] = $doiWhoCite;
+        $biblio = $openAlex['biblio'] ?? [];
 
-        if ($getLocationFromCr === '' && $getBestOpenAccessInfo === '') {
-            $globalInfoMetadata[$i]['oa_link'] = '';
-        } else {
-            $globalInfoMetadata[$i]['oa_link'] = ($getLocationFromCr === '' && isset($getBestOpenAccessInfo['oa_link']))
-                ? $getBestOpenAccessInfo['oa_link']
-                : '';
-        }
-
-        $globalInfoMetadata[$i]['source_title'] = Episciences_OpenalexTools::removeHalStringFromLocation(
-            $globalInfoMetadata[$i]['source_title']
-        );
-
-        return $globalInfoMetadata;
+        return [
+            'type'         => $openAlex['type_crossref'] ?? '',
+            'author'       => Episciences_OpenalexTools::getAuthors($openAlex['authorships'] ?? []),
+            'year'         => $openAlex['publication_year'] ?? null,
+            'title'        => $openAlex['title'] ?? '',
+            'event_place'  => $eventPlace,
+            'source_title' => Episciences_OpenalexTools::removeHalStringFromLocation($sourceTitle),
+            'volume'       => $biblio['volume'] ?? '',
+            'issue'        => $biblio['issue'] ?? '',
+            'page'         => Episciences_OpenalexTools::getPages($biblio['first_page'] ?? null, $biblio['last_page'] ?? null),
+            'doi'          => $doiWhoCite,
+            'oa_link'      => $oaLink,
+        ];
     }
 
     /**
      * JSON-encode the metadata accumulator and upsert it into the database for the given document.
      *
-     * @param array $globalInfoMetadata citation metadata to persist
+     * @param list<array<string, mixed>> $globalInfoMetadata citation entries to persist
      * @param int $docId paper document identifier
      * @throws JsonException
      */
