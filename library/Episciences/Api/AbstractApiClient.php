@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Episciences\Api;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Cache\CacheItemPoolInterface;
@@ -62,94 +63,184 @@ abstract class AbstractApiClient
      */
     protected function requestWithRetry(string $url, int $paperId, string $serviceLabel): ?string
     {
-        $token   = $this->tokenProvider?->getAccessToken();
-        $headers = $this->defaultHeaders();
+        $token          = $this->tokenProvider?->getAccessToken();
+        $headers        = $this->defaultHeaders();
+        $minDelay       = 0;
+        $onUnauthorized = null;
 
         if ($token !== null) {
             $headers['Authorization'] = 'Bearer ' . $token;
             $this->throttleAuthenticated();
+            // 401 Unauthorized: token revoked/expired -> refresh it and retry once.
+            $onUnauthorized = fn (): ?array => $this->refreshTokenHeaders($headers, $serviceLabel);
         } else {
             $this->logger->warning(
                 "{$serviceLabel} unauthenticated mode active: throttling for " . static::UNAUTH_THROTTLE_SECONDS . 's (rate limit: 60 req/h)'
             );
             $this->throttleUnauthenticated();
+            $minDelay = static::UNAUTH_THROTTLE_SECONDS;
         }
 
-        $attempt = 0;
-        $tokenRefreshed = false;
-        while ($attempt < static::MAX_RETRIES) {
-            $attempt++;
-            try {
-                $response = $this->client->get($url, [
-                    'headers'         => $headers,
-                    'timeout'         => 30,
-                    'allow_redirects' => [
-                        'max'       => 2,
-                        'strict'    => true,
-                        'referer'   => true,
-                        'protocols' => ['https'],
-                    ],
-                    'verify'          => true,
-                ]);
+        return $this->getWithRetry($url, $headers, $serviceLabel, "paper {$paperId}", new HttpRetryPolicy(
+            delayPerAttempt: 3,
+            minDelay: $minDelay,
+            onUnauthorized: $onUnauthorized,
+            requestOptions: [
+                'allow_redirects' => [
+                    'max'       => 2,
+                    'strict'    => true,
+                    'referer'   => true,
+                    'protocols' => ['https'],
+                ],
+                'verify'          => true,
+            ],
+        ));
+    }
 
+    /**
+     * Clear the cached OpenAIRE token and return the headers with a fresh one,
+     * or null when no new token can be obtained.
+     *
+     * @param array<string, string> $headers
+     * @return array<string, string>|null
+     */
+    private function refreshTokenHeaders(array $headers, string $serviceLabel): ?array
+    {
+        if ($this->tokenProvider === null) {
+            return null;
+        }
+
+        $this->logger->warning("{$serviceLabel} 401 Unauthorized received, refreshing token...");
+        $this->tokenProvider->clearTokenCache();
+        $token = $this->tokenProvider->getAccessToken();
+        if ($token === null) {
+            return null;
+        }
+
+        $headers['Authorization'] = 'Bearer ' . $token;
+        return $headers;
+    }
+
+    /**
+     * GET $url with up to MAX_RETRIES attempts: 429 back-off (CLI only), optional 401 handling.
+     * Returns the raw response body, or null on unrecoverable error / exhausted retries.
+     *
+     * $context is the subject of the log lines (e.g. "paper 123", "DOI 10.x/y").
+     * The URL and the Guzzle exception message are never logged: the URL may carry an API key.
+     *
+     * @param array<string, string> $headers
+     */
+    protected function getWithRetry(
+        string $url,
+        array $headers,
+        string $serviceLabel,
+        string $context,
+        HttpRetryPolicy $policy = new HttpRetryPolicy()
+    ): ?string {
+        $options          = ['timeout' => 30] + $policy->requestOptions;
+        $unauthorizedDone = false;
+
+        for ($attempt = 1; $attempt <= static::MAX_RETRIES; $attempt++) {
+            if ($policy->beforeEachAttempt !== null) {
+                ($policy->beforeEachAttempt)();
+            }
+
+            try {
+                $response = $this->client->get($url, ['headers' => $headers] + $options);
                 $this->logRateLimitStatus($response, $serviceLabel);
                 return $response->getBody()->getContents();
             } catch (ClientException $e) {
-                $statusCode = $e->getResponse()->getStatusCode();
-
-                // 401 Unauthorized: token revoked/expired in authenticated mode -> refresh and
-                // retry once. Gated on a dedicated flag (not the attempt counter) so a 401
-                // occurring after a prior 429 backoff still gets a token refresh attempt.
-                if ($statusCode === 401 && $token !== null && $this->tokenProvider !== null && !$tokenRefreshed) {
-                    $tokenRefreshed = true;
-                    $this->logger->warning("{$serviceLabel} 401 Unauthorized received, refreshing token...");
-                    $this->tokenProvider->clearTokenCache();
-                    $token = $this->tokenProvider->getAccessToken();
-                    if ($token !== null) {
-                        $headers['Authorization'] = 'Bearer ' . $token;
-                        continue;
-                    }
+                $next = $this->handleClientException($e, $attempt, $headers, $serviceLabel, $context, $policy, $unauthorizedDone);
+                if (!is_array($next)) {
+                    return $next;
                 }
-
-                // 429 Too Many Requests: back off and retry, up to MAX_RETRIES attempts.
-                if ($statusCode === 429) {
-                    // Never block the request thread outside CLI execution (e.g. a request
-                    // triggered synchronously from a controller action).
-                    if (!$this->isCliContext()) {
-                        $this->logger->warning(
-                            "{$serviceLabel} 429 Too Many Requests for paper {$paperId}; not retrying outside CLI execution (would block the request)"
-                        );
-                        return null;
-                    }
-
-                    if ($attempt >= static::MAX_RETRIES) {
-                        $this->logger->critical(
-                            "{$serviceLabel} API: rate limit (429) exhausted after {$attempt} attempts for paper {$paperId}, giving up"
-                        );
-                        return null;
-                    }
-
-                    $retryAfter   = (int) $e->getResponse()->getHeaderLine('Retry-After');
-                    $sleepSeconds = $token !== null
-                        ? ($retryAfter > 0 ? $retryAfter : ($attempt * 3))
-                        : max(static::UNAUTH_THROTTLE_SECONDS, $retryAfter);
-
-                    $this->logger->warning(
-                        "{$serviceLabel} 429 Too Many Requests for paper {$paperId} (attempt {$attempt}/" . static::MAX_RETRIES . "). Waiting {$sleepSeconds}s..."
-                    );
-                    $this->backoff($sleepSeconds);
-                    continue;
-                }
-
-                $this->logger->error("{$serviceLabel} API error for paper {$paperId} (HTTP {$statusCode}): " . $e->getMessage());
+                $headers = $next;
+            } catch (BadResponseException $e) {
+                $this->logger->error("{$serviceLabel} API error for {$context} (HTTP {$e->getResponse()->getStatusCode()})");
                 return null;
             } catch (GuzzleException $e) {
-                $this->logger->error("{$serviceLabel} API connection error for paper {$paperId}: " . $e->getMessage());
+                $this->logger->error("{$serviceLabel} API connection error for {$context}: " . $e::class);
                 return null;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Decide what to do after a 4xx response.
+     *
+     * @param array<string, string> $headers
+     * @param bool $unauthorizedDone set to true once the 401 handler has run (it runs at most once)
+     * @return array<string, string>|string|null headers to retry with, final body ('' for a 404
+     *         when the policy allows it), or null to give up
+     */
+    private function handleClientException(
+        ClientException $e,
+        int $attempt,
+        array $headers,
+        string $serviceLabel,
+        string $context,
+        HttpRetryPolicy $policy,
+        bool &$unauthorizedDone
+    ): array|string|null {
+        $statusCode = $e->getResponse()->getStatusCode();
+
+        if ($statusCode === 404 && $policy->notFoundAsEmpty) {
+            return '';
+        }
+
+        // Gated on a dedicated flag (not the attempt counter) so a 401 occurring after
+        // a prior 429 backoff still gets its single retry.
+        if ($statusCode === 401 && $policy->onUnauthorized !== null && !$unauthorizedDone) {
+            $unauthorizedDone = true;
+            $newHeaders = ($policy->onUnauthorized)();
+            if ($newHeaders !== null) {
+                return $newHeaders;
+            }
+        }
+
+        if ($statusCode !== 429) {
+            $this->logger->error("{$serviceLabel} API error for {$context} (HTTP {$statusCode})");
+            return null;
+        }
+
+        return $this->waitBeforeRetry($e, $attempt, $serviceLabel, $context, $policy) ? $headers : null;
+    }
+
+    /**
+     * 429 Too Many Requests: wait before the next attempt.
+     * Returns false (no retry) outside CLI execution or when the attempts are exhausted.
+     */
+    private function waitBeforeRetry(
+        ClientException $e,
+        int $attempt,
+        string $serviceLabel,
+        string $context,
+        HttpRetryPolicy $policy
+    ): bool {
+        // Never block the request thread outside CLI execution (e.g. a request
+        // triggered synchronously from a controller action).
+        if (!$this->isCliContext()) {
+            $this->logger->warning(
+                "{$serviceLabel} 429 Too Many Requests for {$context}; not retrying outside CLI execution (would block the request)"
+            );
+            return false;
+        }
+
+        if ($attempt >= static::MAX_RETRIES) {
+            $this->logger->critical(
+                "{$serviceLabel} API: rate limit (429) exhausted after {$attempt} attempts for {$context}, giving up"
+            );
+            return false;
+        }
+
+        $sleepSeconds = $policy->retryDelay($attempt, (int) $e->getResponse()->getHeaderLine('Retry-After'));
+        $this->logger->warning(
+            "{$serviceLabel} 429 Too Many Requests for {$context} (attempt {$attempt}/" . static::MAX_RETRIES . "). Waiting {$sleepSeconds}s..."
+        );
+        $this->backoff($sleepSeconds);
+        return true;
     }
 
     /**

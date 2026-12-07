@@ -103,4 +103,24 @@ class Episciences_DoiTools
     {
         return (string) preg_replace('~^(https?://)?(dx\.)?doi\.org/~i', '', $doi);
     }
+
+    /**
+     * Reduce any accepted spelling of a DOI to the bare DOI ("10.x/y"): surrounding spaces,
+     * doi.org / dx.doi.org URLs and the "doi:" scheme (any case) are removed. Case is kept.
+     */
+    public static function normalize(string $doi): string
+    {
+        $doi = self::cleanDoi(trim($doi));
+
+        return trim((string) preg_replace('~^doi:\s*~i', '', $doi));
+    }
+
+    /**
+     * Comparison key of a DOI (DOIs are case-insensitive): normalize() in lowercase.
+     * Use it for equality checks and cache keys, never for the DOI sent to an API.
+     */
+    public static function toKey(string $doi): string
+    {
+        return strtolower(self::normalize($doi));
+    }
 }

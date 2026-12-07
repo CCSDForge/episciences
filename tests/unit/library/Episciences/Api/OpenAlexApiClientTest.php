@@ -8,6 +8,8 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -24,7 +26,7 @@ class OpenAlexApiClientTest extends TestCase
 
     private function makeClient(?Client $guzzle = null, ?ArrayAdapter $cache = null): OpenAlexApiClient
     {
-        return new OpenAlexApiClient(
+        return new OpenAlexApiClientNoSleep(
             $guzzle ?? $this->makeGuzzle('{}'),
             $cache ?? new ArrayAdapter(),
             new NullLogger()
@@ -198,5 +200,49 @@ class OpenAlexApiClientTest extends TestCase
         } else {
             $this->assertStringNotContainsString('api_key=', $requestedUrl);
         }
+    }
+
+    public function testFetchMetadata_DoiSpellingsShareOneRequest(): void
+    {
+        $history      = [];
+        $handlerStack = HandlerStack::create(new MockHandler([new Response(200, [], '{"title":"T"}')]));
+        $handlerStack->push(Middleware::history($history));
+        $api = $this->makeClient(new Client(['handler' => $handlerStack]), new ArrayAdapter(0, false));
+
+        $this->assertSame('T', $api->fetchMetadata('10.1007/ABC')['title'] ?? null);
+        $this->assertSame('T', $api->fetchMetadata('https://doi.org/10.1007/abc')['title'] ?? null);
+        $this->assertCount(1, $history);
+    }
+
+    public function testFetchMetadata_InvalidJson_ReturnsNullAndIsNotCached(): void
+    {
+        $cache = new ArrayAdapter(0, false);
+        $api   = $this->makeClient($this->makeGuzzle('not json'), $cache);
+
+        $this->assertNull($api->fetchMetadata('10.1234/bad'));
+        $this->assertSame([], array_filter($cache->getValues()));
+    }
+
+    public function testFetchMetadata_HttpError_ReturnsNullAndLogsNoUrl(): void
+    {
+        $handler = new TestHandler();
+        $api     = new OpenAlexApiClientNoSleep($this->makeGuzzle('{}', 500), new ArrayAdapter(), new Logger('t', [$handler]));
+
+        $this->assertNull($api->fetchMetadata('10.1234/err'));
+        $this->assertTrue($handler->hasErrorThatContains('OpenAlex API error for DOI 10.1234/err (HTTP 500)'));
+        foreach ($handler->getRecords() as $record) {
+            $this->assertStringNotContainsString('api_key', $record->message);
+            $this->assertStringNotContainsString('mailto', $record->message);
+        }
+    }
+}
+
+/**
+ * Test double: no proactive throttle.
+ */
+class OpenAlexApiClientNoSleep extends OpenAlexApiClient
+{
+    protected function throttle(): void
+    {
     }
 }
