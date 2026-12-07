@@ -25,12 +25,18 @@ async function updateMetaData(button, docId) {
         const formData = new URLSearchParams();
         formData.append('docid', docId);
 
+        const headers = {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest',
+        };
+        const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        if (csrfMeta && csrfMeta.content) {
+            headers['X-CSRF-Token'] = csrfMeta.content;
+        }
+
         const response = await fetch(JS_PREFIX_URL + 'paper/updaterecorddata', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest',
-            },
+            headers,
             body: formData,
         });
 

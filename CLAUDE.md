@@ -62,5 +62,7 @@
 - `date_create()->format()` and `preg_replace()` may return false/null: handle it (see `Repositories\Common::safeDateFormat`)
 - Tests: typed properties without default need `= null`; do not mock `Zend_Translate`; use `ArrayAdapter(0, false)` for `assertSame()` on cached objects
 - Access control: every new controller action must be listed in `acl.ini` or a `*.navigation.json` with the right roles; an unlisted action runs without authentication on XHR requests (`JournalModuleAclCoverageTest` covers the journal module)
-- CSRF: AJAX POST requests use `Episciences_Csrf_Helper` (token in the `X-CSRF-Token` header or `csrf_token` field, checked with `validateRequestToken()`); one-shot forms use `Zend_Form_Element_Hash`
+- CSRF: AJAX POST requests and re-editable forms (settings pages) use `Episciences_Csrf_Helper`
+  (session token: `X-CSRF-Token` header or `csrf_token` field via `addSessionTokenElement()`,
+  checked with `validateRequestToken()`); one-shot destructive actions use `Zend_Form_Element_Hash`
 - Quality bar for all new code: escape every HTML output (`$this->escape()`), WCAG 2.1 AA (labels, `aria-describedby` on errors, `aria-label` on icon-only buttons), cognitive complexity <= 15 per PHP/JS function

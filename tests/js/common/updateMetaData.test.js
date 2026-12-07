@@ -27,6 +27,7 @@ describe('updateMetaData', () => {
     let fakeLocation;
 
     beforeEach(() => {
+        document.head.innerHTML = '';
         document.body.innerHTML =
             '<div id="record-loading"></div><div><button id="update">Update</button></div>';
         sessionStorage.clear();
@@ -41,6 +42,7 @@ describe('updateMetaData', () => {
     });
 
     afterEach(() => {
+        document.head.innerHTML = '';
         delete global.message;
         delete global.getLoader;
         delete global.JS_PREFIX_URL;
@@ -186,5 +188,44 @@ describe('updateMetaData', () => {
             'alert-warning'
         );
         expect(reloadMock).not.toHaveBeenCalled();
+    });
+
+    test('sends X-CSRF-Token header when csrf-token meta tag is present', async () => {
+        const meta = document.createElement('meta');
+        meta.name = 'csrf-token';
+        meta.content = 'test-request-token';
+        document.head.appendChild(meta);
+
+        respondWith(
+            200,
+            JSON.stringify({ affectedRows: 0, message: 'À jour' })
+        );
+        const { updateMetaData } = loadScript(fakeLocation);
+
+        await updateMetaData(document.getElementById('update'), 12);
+
+        expect(global.fetch).toHaveBeenCalledWith(
+            '/paper/updaterecorddata',
+            expect.objectContaining({
+                method: 'POST',
+                headers: expect.objectContaining({
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token': 'test-request-token',
+                }),
+            })
+        );
+    });
+
+    test('omits X-CSRF-Token header when csrf-token meta tag is absent', async () => {
+        respondWith(
+            200,
+            JSON.stringify({ affectedRows: 0, message: 'À jour' })
+        );
+        const { updateMetaData } = loadScript(fakeLocation);
+
+        await updateMetaData(document.getElementById('update'), 12);
+
+        const [, options] = global.fetch.mock.calls[0];
+        expect(options.headers['X-CSRF-Token']).toBeUndefined();
     });
 });

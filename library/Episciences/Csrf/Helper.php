@@ -14,6 +14,12 @@ class Episciences_Csrf_Helper
     private const DEFAULT_TIMEOUT = 3600; // 1 hour
 
     /**
+     * Untranslated message of an Ajax request rejected by validateRequestToken(): the page must be reloaded
+     * to get a valid token, retrying from the same page would send the same token again.
+     */
+    public const EXPIRED_REQUEST_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée. Merci de recharger cette page puis de recommencer.";
+
+    /**
      * Generate a CSRF token using Zend_Form_Element_Hash
      *
      * @param string $name Unique identifier for this token (e.g., 'remove_file_123')

@@ -353,6 +353,7 @@ return [
     "Certains articles n'ont pas été trouvés dans la revue." => 'Some articles were not found in the journal.',
     'La liste a expiré : veuillez recharger la page.' => 'The list has expired: please reload the page.',
     'Votre session a expiré : veuillez vous reconnecter.' => 'Your session has expired: please log in again.',
+    "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mode d'assignation n'a pas été modifié. La page va être rechargée." => 'Your session has expired or the page has been open for too long: for security reasons, the assignment mode was not changed. The page will be reloaded.',
     'Recharger la page' => 'Reload the page',
 
     // Search of the document to submit

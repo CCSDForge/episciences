@@ -85,6 +85,7 @@ const {
     profileMenuItem,
     getDoiForm,
     removeDoi,
+    alertPaperDateRefusal,
 } = require('../../../public/js/administratepaper/view');
 
 // ---------------------------------------------------------------------------
@@ -569,5 +570,33 @@ describe('getDoiForm (DOI save)', () => {
         expect(error.textContent).toBe('Motif de DOI incorrect');
         expect(error.querySelector('button')).toBeNull();
         expect(form.querySelector('[type="submit"]').disabled).toBe(false);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// alertPaperDateRefusal (publication date and revision deadline forms)
+// ---------------------------------------------------------------------------
+
+describe('alertPaperDateRefusal', () => {
+    let alertMock;
+
+    beforeEach(() => {
+        alertMock = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        alertMock.mockRestore();
+    });
+
+    test('alerts the message of the server', () => {
+        alertPaperDateRefusal({ responseJSON: { message: 'Page expired' } });
+
+        expect(alertMock).toHaveBeenCalledWith('Page expired');
+    });
+
+    test('alerts a generic message when the answer has none', () => {
+        alertPaperDateRefusal({ responseText: '<html></html>' });
+
+        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
     });
 });

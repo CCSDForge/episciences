@@ -1,7 +1,11 @@
 <?php
 
+use Episciences\Controller\RequestTokenTrait;
+
 class DoiController extends Episciences_Controller_Action
 {
+    use RequestTokenTrait;
+
     public function indexAction()
     {
         $this->renderScript('index/submenu.phtml');
@@ -20,7 +24,13 @@ class DoiController extends Episciences_Controller_Action
             $savedValues[Episciences_Review_DoiSettings::SETTING_DOI_FORMAT] = Episciences_Review_DoiSettings::SETTING_DOI_DEFAULT_DOI_FORMAT;
         }
 
-        if (($request->isPost() && array_key_exists('submit', $request->getPost()))) {
+        $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
+
+        if ($isSubmitted && $this->rejectInvalidRequestToken($request)) {
+            return;
+        }
+
+        if ($isSubmitted) {
             $defaults = $request->getPost();
         } else {
             $defaults = $journalDoiSettings->__toArray();
@@ -28,7 +38,7 @@ class DoiController extends Episciences_Controller_Action
 
         $form = Episciences_Review_DoiSettingsManager::getSettingsForm();
 
-        if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+        if ($isSubmitted) {
             if ($form->isValid($request->getPost())) {
                 $journalDoiSettings->setOptions($form->getValues());
 
@@ -38,6 +48,7 @@ class DoiController extends Episciences_Controller_Action
                     $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
                     $url = $this->url(['action' => $this->getRequest()->getActionName(), 'controller' =>$this->getRequest()->getControllerName()]);
                     $this->_helper->redirector->gotoUrl($url);
+                    return;
                 } else {
                     $message = sprintf("<strong>%s</strong>", $this->view->translate("Les modifications n'ont pas pu être enregistrées."));
                     $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
@@ -52,7 +63,7 @@ class DoiController extends Episciences_Controller_Action
             $form->setDefaults($defaults);
         }
 
-        if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+        if ($isSubmitted) {
             // refused: the form shows the posted values, the unsaved changes are those from the saved ones
             \Episciences\Form\SavedValues::set($form, $savedValues);
         }

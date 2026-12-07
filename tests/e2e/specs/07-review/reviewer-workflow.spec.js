@@ -1,5 +1,5 @@
 const { test, expect } = require('../../fixtures/e2e-fixtures');
-const { toAppPath } = require('../../helpers/app-url');
+const { toAppPath, linksToAction, actionUrlPattern } = require('../../helpers/app-url');
 const {
     submitArxivPaper,
     openPaperManagement,
@@ -50,14 +50,14 @@ test.describe('Reviewer invitation and review', () => {
                 to: REVIEWER_EMAIL,
                 subjectContains: [`#${docid} `, 'You are invited to review an article'],
             });
-            invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+            invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
             expect(invitationUrl).toBeTruthy();
         });
 
         await test.step('the reviewer accepts the invitation', async () => {
             await reviewerPage.goto(toAppPath(invitationUrl));
             await reviewerPage.locator('#submitaccept').click();
-            await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+            await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
         });
 
         await test.step('the rating form is built from the volume grid', async () => {

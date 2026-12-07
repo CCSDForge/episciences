@@ -2248,6 +2248,7 @@ class Episciences_PapersManager
         $form->addSubForms(['askEditors' => $askeditors_subform, 'attachment' => $attachment_subform]);
 
         self::addHiddenDocIdElement($form, $formId, $default['id']);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
     }
@@ -2791,6 +2792,8 @@ class Episciences_PapersManager
             'rows' => 15
         ]);
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -2857,6 +2860,8 @@ class Episciences_PapersManager
 
         }
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -2905,6 +2910,8 @@ class Episciences_PapersManager
             'tiny' => true,
             'rows' => 15
         ]);
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
 
@@ -3658,6 +3665,7 @@ class Episciences_PapersManager
         $csrfName = sprintf('csrf_%s_%s', $prefix,(int)$id);
         $form->addElement('hash', $csrfName, ['salt' => 'unique']);
         $form->getElement($csrfName)->setTimeout(3600);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 
         $subjectStr = 'Subject';
@@ -4097,6 +4105,7 @@ class Episciences_PapersManager
         $form->setName($id);
         $form->setAction((new Episciences_View_Helper_Url())->url(['controller' => 'administratepaper', 'action' => $action, 'id' => $docId]));
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         $form->addElement('submit', 'submit', [
             'label' => 'Envoyer',

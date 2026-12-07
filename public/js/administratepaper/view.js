@@ -538,7 +538,7 @@ function getReviewerMenu(button) {
             docid +
             '/reviewer_uid/' +
             uid +
-            '"  ';
+            '" class="js-refresh-rating" ';
         content += 'data-callback="submit"';
         content +=
             'title="' +
@@ -622,6 +622,7 @@ function getPublicationDateForm(button, docId) {
                 $(this).serialize() + '&docid=' + docId,
                     'POST'
             );
+            sRequest.fail(alertPaperDateRefusal);
             sRequest.done(function (response) {
                 // Destruction du popup
                 $(button).popover('destroy');
@@ -636,6 +637,17 @@ function getPublicationDateForm(button, docId) {
             return false;
         });
     });
+}
+
+/**
+ * Explains why the server refused to change a date of the paper (expired page, permissions...)
+ * @param {{responseJSON?: {message?: string}}|undefined} jqXHR
+ */
+function alertPaperDateRefusal(jqXHR) {
+    const response = jqXHR && jqXHR.responseJSON;
+    alert(
+        (response && response.message) || translate('Une erreur est survenue.')
+    );
 }
 
 /** DOI regex pattern — must match the pattern used in savedoiAction PHP. */
@@ -1300,6 +1312,7 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
                 $(this).serialize() + '&docid=' + docId + '&pcid=' + commentId,
                 'POST'
             );
+            sRequest.fail(alertPaperDateRefusal);
             sRequest.done(function (response) {
                 // Destruction du popup
                 $(button).popover('destroy');
@@ -1470,6 +1483,18 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
 }
 
 
+// Submit completed-review reopen links as POST with CSRF token.
+document.addEventListener('click', function (event) {
+    const link = event.target.closest('a.js-refresh-rating');
+    if (!link) {
+        return;
+    }
+    event.preventDefault();
+    if (typeof submitPostWithCsrf === 'function') {
+        submitPostWithCsrf(link.getAttribute('href') || '');
+    }
+});
+
 // Expose pure helpers for unit testing only.
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
@@ -1480,5 +1505,6 @@ if (typeof module !== 'undefined' && module.exports) {
         profileMenuItem,
         getDoiForm,
         removeDoi,
+        alertPaperDateRefusal,
     };
 }
