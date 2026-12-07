@@ -1,5 +1,5 @@
 const path = require('path');
-const { toAppPath } = require('./app-url');
+const { toAppPath, linksToAction, actionUrlPattern } = require('./app-url');
 const { expect } = require('@playwright/test');
 
 /**
@@ -262,12 +262,12 @@ async function acceptReviewInvitation(mailpit, reviewerPage, docid, reviewerEmai
         to: reviewerEmail,
         subjectContains: [`#${docid} `, 'You are invited to review an article'],
     });
-    const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+    const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
     expect(invitationUrl).toBeTruthy();
 
     await reviewerPage.goto(toAppPath(invitationUrl));
     await reviewerPage.locator('#submitaccept').click();
-    await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+    await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
 }
 
 /**
@@ -324,12 +324,12 @@ async function completeReview({ adminPage, reviewerPage, mailpit }, docid, { vid
         to: REVIEWER_EMAIL,
         subjectContains: [`#${docid} `, 'You are invited to review an article'],
     });
-    const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+    const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
     expect(invitationUrl).toBeTruthy();
 
     await reviewerPage.goto(toAppPath(invitationUrl));
     await reviewerPage.locator('#submitaccept').click();
-    await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+    await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
 
     // The grid has a single criterion, graded on a 0-5 scale, with a comment
     const grade = reviewerPage.locator('form#rating-grid select[name^="note_item_"]');

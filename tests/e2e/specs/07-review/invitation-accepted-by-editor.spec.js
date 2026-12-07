@@ -1,5 +1,5 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
-const { toAppPath } = require('../../helpers/app-url');
+const { toAppPath, linksToAction, actionUrlPattern } = require('../../helpers/app-url');
 const { E2E_NEW_PASSWORD } = require('../../helpers/login');
 const {
     submitArxivPaper,
@@ -88,14 +88,14 @@ async function confirmAcceptance(page, modal, reviewerName) {
 }
 
 /**
- * Path of the first link of the email pointing to this route, relative to the base URL.
+ * Path of the first link of the email pointing to this action, relative to the base URL.
  * @param {import('../../helpers/mailpit-client').MailpitClient} mailpit
  * @param {Object} email
- * @param {string} route for instance "/paper/rating/"
+ * @param {string} action controller/action, for instance "paper/rating"
  * @returns {string}
  */
-function linkPath(mailpit, email, route) {
-    const link = mailpit.extractLinks(email.Text).find(url => url.includes(route));
+function linkPath(mailpit, email, action) {
+    const link = mailpit.extractLinks(email.Text).find(url => linksToAction(url, action));
     expect(link).toBeTruthy();
     return toAppPath(link);
 }
@@ -132,8 +132,8 @@ test.describe('Reviewer invitation accepted by the editor of the paper', () => {
                 to: REVIEWER_EMAIL,
                 subjectContains: [`#${docid} `, "You've accepted a reviewing invitation"],
             });
-            await reviewerPage.goto(linkPath(mailpit, email, '/paper/rating/'));
-            await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+            await reviewerPage.goto(linkPath(mailpit, email, 'paper/rating'));
+            await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
             await expect(reviewerPage.locator('form#rating-grid')).toBeVisible();
         });
     });
@@ -183,7 +183,7 @@ test.describe('Reviewer invitation accepted by the editor of the paper', () => {
         try {
             await test.step('the reviewer chooses the password of the new account from the email', async () => {
                 const email = await mailpit.waitForEmail({ to: invitedEmail, subjectContains: ['Password reset request'] });
-                await page.goto(linkPath(mailpit, email, '/user/resetpassword/'));
+                await page.goto(linkPath(mailpit, email, 'user/resetpassword'));
                 await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
                 await page.locator('form:has(input[name="PASSWORD"]) [type="submit"]').click();
                 await expect(page.locator('.alert-success')).toBeVisible();
@@ -194,7 +194,7 @@ test.describe('Reviewer invitation accepted by the editor of the paper', () => {
                     to: invitedEmail,
                     subjectContains: [`#${docid} `, "You've accepted a reviewing invitation"],
                 });
-                await page.goto(linkPath(mailpit, email, '/paper/rating/'));
+                await page.goto(linkPath(mailpit, email, 'paper/rating'));
 
                 // The rating page displays the login form to a visitor who is not signed in
                 const loginForm = page.locator('form#loginform, form#credential');
@@ -203,7 +203,7 @@ test.describe('Reviewer invitation accepted by the editor of the paper', () => {
                 await loginForm.locator('input#password, input[name="password"]').fill(E2E_NEW_PASSWORD);
                 await loginForm.locator('button[type="submit"], input[type="submit"]').first().click();
 
-                await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
                 await expect(page.locator('form#rating-grid')).toBeVisible();
             });
         } finally {
