@@ -25,8 +25,8 @@ final class GraphicalAbstractRepository
 
     private const DOCUMENT_COLUMN = Episciences_Paper::JSON_DOCUMENT_COLUMN;
 
-    /** Public URL prefix of REVIEW_PATH/public/documents/ */
-    private const PUBLIC_URL_PREFIX = '/public/documents/';
+    /** Public URL path of REVIEW_PATH/public/documents/, appended to the journal path prefix (PREFIX_URL) */
+    private const PUBLIC_URL_PATH = 'public/documents/';
 
     public static function find(int $docId): ?GraphicalAbstract
     {
@@ -183,9 +183,17 @@ final class GraphicalAbstractRepository
         return self::documentsDir($docId, $reviewPath) . basename($file);
     }
 
-    public static function publicUrl(int $docId, string $file): string
+    /**
+     * Public URL of an image of the paper. Deployments serving journals under a path prefix
+     * ("/rvcode/", PREFIX_URL) serve the journal's public directory under that prefix.
+     *
+     * @param string|null $prefixUrl journal path prefix, defaults to PREFIX_URL when defined
+     */
+    public static function publicUrl(int $docId, string $file, ?string $prefixUrl = null): string
     {
-        return self::PUBLIC_URL_PREFIX . $docId . '/' . rawurlencode(basename($file));
+        $prefixUrl ??= defined('PREFIX_URL') ? (string)PREFIX_URL : '';
+
+        return rtrim($prefixUrl, '/') . '/' . self::PUBLIC_URL_PATH . $docId . '/' . rawurlencode(basename($file));
     }
 
     /**
@@ -193,10 +201,11 @@ final class GraphicalAbstractRepository
      * type (same file name) is not served from a browser or proxy cache.
      *
      * @param string|null $reviewPath journal data directory, defaults to REVIEW_PATH
+     * @param string|null $prefixUrl journal path prefix, defaults to PREFIX_URL
      */
-    public static function versionedPublicUrl(int $docId, string $file, ?string $reviewPath = null): string
+    public static function versionedPublicUrl(int $docId, string $file, ?string $reviewPath = null, ?string $prefixUrl = null): string
     {
-        $url = self::publicUrl($docId, $file);
+        $url = self::publicUrl($docId, $file, $prefixUrl);
 
         try {
             $mtime = @filemtime(self::filePath($docId, $file, $reviewPath));
