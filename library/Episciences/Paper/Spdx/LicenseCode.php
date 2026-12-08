@@ -63,14 +63,16 @@ class LicenseCode extends AbstractCommon
     }
 
     /**
-     * Code to spdx URL
+     * Code to reference URL: the SPDX list, or the own reference of a code outside it
      * @return string
      */
 
     public function getReference(): string
     {
         if($this->getCode()){
-            return sprintf('%s%s.html', LicenseSpdxResolver::SPDX_LICENSE_LIST_URL, $this->getCode());
+            // A code outside the SPDX list has its own reference
+            return LicenseSpdxResolver::CUSTOM_REFERENCES[$this->getCode()]
+                ?? sprintf('%s%s.html', LicenseSpdxResolver::SPDX_LICENSE_LIST_URL, $this->getCode());
         }
 
         return LicenseSpdxResolver::NO_ASSERTION;

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use scripts\Command\AbstractCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -144,7 +145,7 @@ class UpdateLicensesCommand extends AbstractCommand
                 $result[] = [
                         $docId,
                         $url,
-                        $isResolved ? sprintf('%s%s.html', LicenseSpdxResolver::SPDX_LICENSE_LIST_URL, $resolved) : LicenseSpdxResolver::NO_ASSERTION
+                        $isResolved ? (new LicenseCode(['code' => $resolved]))->getReference() : LicenseSpdxResolver::NO_ASSERTION
                 ];
 
                 $this->io->progressAdvance();
