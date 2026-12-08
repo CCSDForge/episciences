@@ -32,7 +32,6 @@ class UpdateLicensesCommandTest extends TestCase
     private const DOCID = 2000000001;
 
     private ?Zend_Db_Adapter_Abstract $db = null;
-    private bool $licenseInserted = false;
 
     protected function setUp(): void
     {
@@ -42,7 +41,12 @@ class UpdateLicensesCommandTest extends TestCase
             $this->markTestSkipped('No database adapter.');
         }
 
-        $this->deletePaperRows();
+        // Rolled back in tearDown(): rows already stored for this DOCID are restored, the fixture is removed
+        $this->db->beginTransaction();
+
+        $where = $this->db->quoteInto('docid = ?', self::DOCID);
+        $this->db->delete(T_PAPER_LICENCES, $where);
+        $this->db->delete(T_PAPER_LICENSE_CODE, $where);
 
         // The code is resolved only if the license table lists it (migration of the repository licenses)
         $isListed = (bool)$this->db->fetchOne(
@@ -56,7 +60,6 @@ class UpdateLicensesCommandTest extends TestCase
                 'name' => 'arXiv.org - Non-exclusive license to distribute',
                 'recommended' => 0,
             ]);
-            $this->licenseInserted = true;
         }
 
         $this->db->insert(T_PAPER_LICENCES, [
@@ -70,13 +73,7 @@ class UpdateLicensesCommandTest extends TestCase
 
     protected function tearDown(): void
     {
-        if ($this->db !== null) {
-            $this->deletePaperRows();
-
-            if ($this->licenseInserted) {
-                $this->db->delete(T_LICENSE, $this->db->quoteInto('code = ?', LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE));
-            }
-        }
+        $this->db?->rollBack();
 
         LicenseManager::clearCache();
     }
@@ -137,12 +134,5 @@ class UpdateLicensesCommandTest extends TestCase
         $input->setInteractive(false);
 
         return $command->runWithoutBootstrap($input, $output);
-    }
-
-    private function deletePaperRows(): void
-    {
-        $where = $this->db?->quoteInto('docid = ?', self::DOCID);
-        $this->db?->delete(T_PAPER_LICENCES, $where);
-        $this->db?->delete(T_PAPER_LICENSE_CODE, $where);
     }
 }
