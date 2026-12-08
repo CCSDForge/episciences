@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Paper management page: the ORCID and affiliations of the authors can be edited by the same users as the linked data of the paper (secretaries, editors of the paper and, until publication, its owner and co-authors); the affiliations panel is shown only to them.
 - Dependencies: `composer.json` declares the `zlib` PHP extension, which `stats:import-logs` needs to read compressed (`.gz`) Apache logs.
+- Paper license: the repository licenses outside the SPDX list (arXiv non-exclusive license to distribute, arXiv assumed license of the 1991-2003 submissions, HAL authorisation v1) get a license code in the SPDX format of such licenses (`LicenseRef-arXiv-nonexclusive-distrib-1.0`, `LicenseRef-arXiv-assumed-1991-2003`, `LicenseRef-HAL-authorisation-1.0`) instead of being reported as an unrecognized license; their reference stays the repository URL. They are not offered in the license forms (not open licenses). Run the migration `src/mysql/2026-12-08-insert-license-repository-refs.sql`, then `php scripts/console.php papers:licenses --resolve` for the existing papers (papers without license code only).
 
 ### Deprecated
 
