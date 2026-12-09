@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Paper license: the license form offers "No license", for a paper that the journal publishes without license (e.g. a copyright notice of the publisher only). The choice is recorded in the paper history; the license of the repository no longer replaces it, the paper is displayed and exported without license (the repository rights are no longer shown in its place), and the "missing license" alert is no longer shown. Choosing a license afterwards replaces it.
+
 ### Changed
 
 - Paper management page: the ORCID and affiliations of the authors can be edited by the same users as the linked data of the paper (secretaries, editors of the paper and, until publication, its owner and co-authors); the affiliations panel is shown only to them.

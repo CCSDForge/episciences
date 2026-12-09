@@ -405,6 +405,8 @@ return array(
     'Accepté le : ' => 'Accepted on: ',
     'Mots-clés : ' => 'Keywords: ',
     'Licence : ' => 'Licence: ',
+    'aucune licence' => 'no license',
+    'Aucune licence' => 'No license',
     'Financement : ' => 'Funding: ',
     'Rubrique : ' => 'Section: ',
     'Volumes & rubriques' => 'Volumes & sections',

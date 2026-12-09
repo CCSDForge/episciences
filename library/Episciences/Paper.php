@@ -3561,6 +3561,9 @@ class Episciences_Paper
             $licence = Episciences_Paper_LicenceManager::getLicenceByDocId($this->getDocid());
             if ($licence !== "") {
                 $node->appendChild($dom->createElement('paperLicence', $licence));
+            } elseif ($this->isNoLicenseChosen()) {
+                // no license, chosen by the journal: the stylesheets must not fall back to the repository rights
+                $node->appendChild($dom->createElement('paperLicenceNone', '1'));
             }
         }
         //author with orcid
@@ -6216,7 +6219,8 @@ class Episciences_Paper
         $code = $this->getSpdxLicenseCode();
 
         if (!$this->getLicence() && $code === null) {
-            return self::LICENSE_CHECK_MISSING;
+            // no license, chosen by the journal: nothing to ask for
+            return $this->isNoLicenseChosen() ? null : self::LICENSE_CHECK_MISSING;
         }
 
         $review ??= $this->findReview();
@@ -6229,6 +6233,14 @@ class Episciences_Paper
         }
 
         return $code === null ? self::LICENSE_CHECK_UNRECOGNIZED : null;
+    }
+
+    /**
+     * True if the journal has chosen to leave the paper without license (see Episciences_Paper_LicenceManager::NO_LICENSE)
+     */
+    public function isNoLicenseChosen(): bool
+    {
+        return Episciences_Paper_LicenceManager::isNoLicenseChosen((int)$this->getDocid());
     }
 
     /**
