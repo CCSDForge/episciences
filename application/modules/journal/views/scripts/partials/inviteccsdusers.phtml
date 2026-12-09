@@ -22,6 +22,7 @@ $message = '';
 <?php else : ?>
     <?php
     $ccsdUsers = [];
+    $jsonCcsdUsres = '{}';
     $must = (!$this->is_search_with_mail) ? $this->translate('pouvez') : $this->translate('devez');
     $alert_text = $this->translate('Vous') . ' ' . $must . ' ' . $this->translate('choisir un relecteur dans la liste ci-dessous : ');
     $list_title = '';
@@ -81,21 +82,21 @@ $message = '';
                     'lastname' => $this->escape($user->getLastname()),
                     'email' => $this->escape($user->getEmail()),
                     'full_name' => (!$user->getFirstname()) ? $this->escape($user->getLastname()) : $this->escape($user->getLastname() . ' ' . $user->getFirstname()),
-                    'user_name' => $user->getUsername(),
-                    'locale' => $user->getLangueid()
+                    'user_name' => $this->escape($user->getUsername()),
+                    'locale' => $this->escape($user->getLangueid())
                 ];
                 ?>
                 <tr
-                        id="ccsduser_<?= $user->getUid() ?>"
+                        id="ccsduser_<?= (int)$user->getUid() ?>"
                         data-toggle="tooltip"
                         data-placement="top"
                         title="<?= $this->translate('Inviter ce relecteur') . '...' ?>"
                 >
-                    <td><?= $user->getFirstname() ?></td>
-                    <td><?= $user->getLastname() ?></td>
-                    <td><?= $user->getUsername() ?></td>
-                    <td><?= $user->getEmail() ?></td>
-                    <td><?= ucfirst(Zend_Locale::getTranslation($user->getLangueid(), 'language', Episciences_Tools::getLocale())) ?></td>
+                    <td><?= $this->escape($user->getFirstname()) ?></td>
+                    <td><?= $this->escape($user->getLastname()) ?></td>
+                    <td><?= $this->escape($user->getUsername()) ?></td>
+                    <td><?= $this->escape($user->getEmail()) ?></td>
+                    <td><?= $this->escape(ucfirst((string)Zend_Locale::getTranslation((string)$user->getLangueid(), 'language', Episciences_Tools::getLocale()))) ?></td>
                     <td class="text-center"><?= $this->users_stat[$user->getUid()]['invitations_nbr'] ?></td>
                     <td class="text-center"><?= $this->users_stat[$user->getUid()]['reviewing_complete_nbr'] ?></td>
                     <td>
@@ -111,7 +112,7 @@ $message = '';
             <?php
 
             try {
-                $jsonCcsdUsres = json_encode($ccsdUsers, JSON_THROW_ON_ERROR);
+                $jsonCcsdUsres = json_encode($ccsdUsers, JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
             } catch (Exception $e) {
                 trigger_error($e->getMessage(), E_USER_WARNING);
             }

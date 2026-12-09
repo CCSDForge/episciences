@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Episciences\Http\PositiveId;
 use Episciences\Paper\ManagementRefusal;
+use Episciences\Paper\PaperAccess;
 use Episciences\Security\AccessLog;
 use Episciences\User\SuLogger;
 
@@ -62,6 +64,92 @@ trait Episciences_Paper_AccessControlControllerTrait
             $this->buildPermissionRedirection($review, $paper) !== [] => ManagementRefusal::PERMISSIONS,
             default => null,
         };
+    }
+
+    /**
+     * Paper of the current journal the logged user may read or manage, or why they may not.
+     * A refusal is logged in the security log; the caller answers it (see denyPaperAccess()),
+     * without redirection nor flash message, as most callers are Ajax requests.
+     * @param mixed $rawDocId docid read from the request
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolvePaper(mixed $rawDocId, PaperAccess $access, bool $withXsl = true): Episciences_Paper|ManagementRefusal
+    {
+        $docId = PositiveId::from($rawDocId);
+        $paper = $docId === null ? false : Episciences_PapersManager::get($docId, $withXsl, RVID);
+
+        if (!$paper instanceof Episciences_Paper) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            return ManagementRefusal::OTHER_JOURNAL;
+        }
+
+        $review = Episciences_ReviewsManager::find(RVID);
+        $review->loadSettings();
+        $refusal = $this->findManagementRefusal($review, $paper);
+
+        if ($refusal === null || !$access->refuses($refusal)) {
+            return $paper;
+        }
+
+        $this->refuseManagement($refusal, $paper, false);
+
+        return $refusal;
+    }
+
+    /**
+     * Paper assignment of the current journal whose paper the logged user may read or manage, or why they may not.
+     * The journal of the assignment is checked before its paper is loaded.
+     * @param mixed $rawAid assignment id read from the request
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolveAssignment(mixed $rawAid, PaperAccess $access): Episciences_User_Assignment|ManagementRefusal
+    {
+        $aid = PositiveId::from($rawAid);
+        $assignment = $aid === null ? false : Episciences_User_AssignmentsManager::findById($aid);
+
+        if (
+            !$assignment instanceof Episciences_User_Assignment ||
+            (int)$assignment->getRvid() !== RVID ||
+            $assignment->getItem() !== Episciences_User_Assignment::ITEM_PAPER
+        ) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'assignment_not_in_journal', ['aid' => $aid]);
+            return ManagementRefusal::OTHER_JOURNAL;
+        }
+
+        $paper = $this->resolvePaper($assignment->getItemid(), $access, false);
+
+        return $paper instanceof ManagementRefusal ? $paper : $assignment;
+    }
+
+    /**
+     * Log of a paper of the current journal the logged user may read, or why they may not
+     * @param mixed $rawLogId log id read from the request
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolvePaperLog(mixed $rawLogId): Episciences_Paper_Log|ManagementRefusal
+    {
+        $logId = PositiveId::from($rawLogId);
+        $log = new Episciences_Paper_Log();
+
+        if ($logId === null || $log->load($logId) === false || (int)$log->getRvid() !== RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'log_not_in_journal', ['log_id' => $logId]);
+            return ManagementRefusal::OTHER_JOURNAL;
+        }
+
+        $paper = $this->resolvePaper($log->getDocid(), PaperAccess::READ, false);
+
+        return $paper instanceof ManagementRefusal ? $paper : $log;
+    }
+
+    /**
+     * Answer a refused paper access with its HTTP status and an empty body
+     */
+    private function denyPaperAccess(ManagementRefusal $refusal): void
+    {
+        $this->_helper->layout()->disableLayout();
+        $this->_helper->viewRenderer->setNoRender();
+        $this->getResponse()->setHttpResponseCode($refusal->httpStatus());
     }
 
     /**
