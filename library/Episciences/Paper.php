@@ -3561,8 +3561,9 @@ class Episciences_Paper
             $licence = Episciences_Paper_LicenceManager::getLicenceByDocId($this->getDocid());
             if ($licence !== "") {
                 $node->appendChild($dom->createElement('paperLicence', $licence));
-            } elseif ($this->isNoLicenseChosen()) {
-                // no license, chosen by the journal: the stylesheets must not fall back to the repository rights
+            } elseif ($this->isAllRightsReserved()) {
+                // no license, all rights reserved ("No license" of the journal or HAL copyright notice): the
+                // stylesheets show it as such and must not fall back to the repository rights
                 $node->appendChild($dom->createElement('paperLicenceNone', '1'));
             }
         }
@@ -6241,6 +6242,15 @@ class Episciences_Paper
     public function isNoLicenseChosen(): bool
     {
         return Episciences_Paper_LicenceManager::isNoLicenseChosen((int)$this->getDocid());
+    }
+
+    /**
+     * True if the paper is without license but protected by copyright: "No license" of the journal, or HAL copyright
+     * notice (see Episciences_Paper_LicenceManager::isAllRightsReserved())
+     */
+    public function isAllRightsReserved(): bool
+    {
+        return Episciences_Paper_LicenceManager::isAllRightsReserved((int)$this->getDocid());
     }
 
     /**

@@ -36,9 +36,9 @@ class Episciences_Paper_LicenceManager
     public const NO_LICENSE = 'NONE';
 
     /**
-     * Label of the "No license" choice, in the license form and on the paper management page: the paper is protected
-     * by copyright, unlike a paper whose license is missing ("missing license" alert).
-     * Not shown to the readers (the public paper page shows no license).
+     * Label of the "No license" choice, in the license form and on the paper management page, also shown there for
+     * the HAL copyright notice (see isAllRightsReserved()): the paper is protected by copyright, unlike a paper whose
+     * license is missing. Not shown to the readers (the public paper page shows no license).
      */
     public const NO_LICENSE_LABEL = 'Aucune licence (tous droits réservés)';
 
@@ -141,14 +141,37 @@ class Episciences_Paper_LicenceManager
      */
     public static function isNoLicenseChosen(?int $docId): bool
     {
+        $row = self::fetchRawLicenseWithoutCode($docId);
+
+        return $row !== null && self::isNoLicense($row);
+    }
+
+    /**
+     * True if the paper is without license but protected by copyright ("all rights reserved"), with no license code:
+     * - "No license", chosen by the journal (raw license NONE, see isNoLicenseChosen());
+     * - or a repository statement that grants no license (HAL copyright notice, see NON_LICENSES), which stays
+     *   replaceable by the repository and still asks the editorial staff for a license.
+     */
+    public static function isAllRightsReserved(?int $docId): bool
+    {
+        $row = self::fetchRawLicenseWithoutCode($docId);
+
+        return $row !== null && (self::isNoLicense($row) || self::isNonLicense($row));
+    }
+
+    /**
+     * Raw license of the paper when it has no license code (a code takes precedence); null otherwise
+     */
+    private static function fetchRawLicenseWithoutCode(?int $docId): ?string
+    {
         if (!$docId) {
-            return false;
+            return null;
         }
 
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
         if (!$db) {
-            return false;
+            return null;
         }
 
         $row = $db->fetchRow(
@@ -158,7 +181,7 @@ class Episciences_Paper_LicenceManager
                         ->where('pl.docid = ?', $docId)
         );
 
-        return is_array($row) && $row['code'] === null && self::isNoLicense((string)$row['licence']);
+        return is_array($row) && $row['code'] === null ? (string)$row['licence'] : null;
     }
 
     /**

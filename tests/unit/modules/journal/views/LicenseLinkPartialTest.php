@@ -21,6 +21,7 @@ final class LicenseLinkPartialTest extends TestCase
     /** DOCIDs outside the range of the test data */
     private const NO_LICENSE = 2000000031;
     private const WITH_LICENSE = 2000000032;
+    private const COPYRIGHT = 2000000033;
 
     private const CC_BY = 'https://creativecommons.org/licenses/by/4.0';
 
@@ -38,7 +39,7 @@ final class LicenseLinkPartialTest extends TestCase
         // Rolled back in tearDown()
         $this->db->beginTransaction();
 
-        $where = $this->db->quoteInto('docid IN (?)', [self::NO_LICENSE, self::WITH_LICENSE]);
+        $where = $this->db->quoteInto('docid IN (?)', [self::NO_LICENSE, self::WITH_LICENSE, self::COPYRIGHT]);
         $this->db->delete(T_PAPER_LICENCES, $where);
         $this->db->delete(T_PAPER_LICENSE_CODE, $where);
 
@@ -49,6 +50,11 @@ final class LicenseLinkPartialTest extends TestCase
             'uid' => 1,
         ]);
         $this->db->insert(T_PAPER_LICENCES, ['licence' => self::CC_BY, 'docid' => self::WITH_LICENSE, 'source_id' => 1]);
+        $this->db->insert(T_PAPER_LICENCES, [
+            'licence' => 'http://hal.archives-ouvertes.fr/licences/copyright/',
+            'docid' => self::COPYRIGHT,
+            'source_id' => 1,
+        ]);
 
         $this->view = new Zend_View();
         $this->view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts');
@@ -68,6 +74,18 @@ final class LicenseLinkPartialTest extends TestCase
         $html = $this->render(self::NO_LICENSE);
 
         $this->assertStringContainsString(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL, $html);
+        $this->assertStringNotContainsString('href=', $html);
+    }
+
+    /**
+     * HAL copyright notice: no license either, all rights reserved; the notice itself is not shown
+     */
+    public function testHalCopyrightNoticeIsLabelledAllRightsReserved(): void
+    {
+        $html = $this->render(self::COPYRIGHT);
+
+        $this->assertStringContainsString(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL, $html);
+        $this->assertStringNotContainsString('copyright', $html);
         $this->assertStringNotContainsString('href=', $html);
     }
 
