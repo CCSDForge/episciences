@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--
 ### Added
 ### Changed
+- Paper license: the HAL copyright notice ("Copyright - All rights reserved") is no longer shown nor exported as the license of a paper, as it grants no license to the readers, and the paper pages no longer show it from the repository record in place of a license. It is still stored as returned by HAL, so that a license chosen later in HAL replaces it; the "missing license" alert asks the editorial staff to set one. `papers:licenses --resolve` ignores it.
+
 ### Deprecated
 ### Fixed
 ### Removed

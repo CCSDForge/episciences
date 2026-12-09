@@ -116,7 +116,11 @@ class UpdateLicensesCommand extends AbstractCommand
         $result = [];
 
         $query = $this->buildQuery($options);
-        $licenses = $this->db->fetchPairs($query);
+        // A statement that grants no license (HAL copyright notice) is read as no license: nothing to normalize
+        $licenses = array_filter(
+                $this->db->fetchPairs($query),
+                static fn($url) => !Episciences_Paper_LicenceManager::isNonLicense((string)$url)
+        );
 
         $count = count($licenses);
         $isProgressBarStarted = $count > 0;
@@ -512,7 +516,11 @@ class UpdateLicensesCommand extends AbstractCommand
 
         $query->where('plc.docid IS NULL');
 
-        return $this->db->fetchCol($query);
+        // A statement that grants no license (HAL copyright notice): nothing to normalize
+        return array_values(array_filter(
+                $this->db->fetchCol($query),
+                static fn($url) => !Episciences_Paper_LicenceManager::isNonLicense((string)$url)
+        ));
 
     }
 

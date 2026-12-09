@@ -314,7 +314,8 @@
                     <xsl:otherwise>
                         <xsl:for-each select="metadata/oai_dc:dc/dc:rights">
                             <xsl:variable name="doc_rights" select="."/>
-                            <xsl:if test="not (contains($doc_rights, 'info:eu-repo/semantics/'))">
+                            <!-- repository statements that grant no license (HAL copyright notice) are not shown -->
+                            <xsl:if test="not (contains($doc_rights, 'info:eu-repo/semantics/')) and not(php:function('Episciences_Paper_LicenceManager::isNonLicense', string($doc_rights)))">
                                 <div class="small">
                                     <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
                                     <a rel="noopener" target="_blank">
