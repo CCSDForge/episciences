@@ -324,7 +324,7 @@
                         <div class="small">
                             <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
                             <a rel="noopener" target="_blank" id='paper-license-link'>
-                                <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Aucune licence')"/>
+                                <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Aucune licence (tous droits réservés)')"/>
                             </a>
 
                             <xsl:call-template name="license-edit-button"/>

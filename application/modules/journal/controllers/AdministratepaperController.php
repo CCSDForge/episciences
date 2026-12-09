@@ -4884,7 +4884,7 @@ class AdministratepaperController extends PaperDefaultController
 
         echo json_encode([
                 'href' => '',
-                'name' => $this->view->translate('Aucune licence'),
+                'name' => $this->view->translate(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL),
                 'html' => $this->view->partial('paper/info-license-box.phtml', ['paper' => $paper]),
                 'linkHtml' => $this->view->partial('paper/license-link.phtml', ['paper' => $paper])
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

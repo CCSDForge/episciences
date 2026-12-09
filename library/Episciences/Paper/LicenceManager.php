@@ -36,6 +36,13 @@ class Episciences_Paper_LicenceManager
     public const NO_LICENSE = 'NONE';
 
     /**
+     * Label of the "No license" choice, in the license form and on the paper management page: the paper is protected
+     * by copyright, unlike a paper whose license is missing ("missing license" alert).
+     * Not shown to the readers (the public paper page shows no license).
+     */
+    public const NO_LICENSE_LABEL = 'Aucune licence (tous droits réservés)';
+
+    /**
      * @param string|int $repoId
      * @param string $identifier
      * @param float $version

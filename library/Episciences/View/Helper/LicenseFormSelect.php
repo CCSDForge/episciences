@@ -24,7 +24,7 @@ use Episciences\Paper\Spdx\LicenseManager;
 class Episciences_View_Helper_LicenseFormSelect extends Zend_View_Helper_FormSelect
 {
     public const EMPTY_LABEL = '--- Sélectionner une licence ---';
-    public const NO_LICENSE_LABEL = 'Aucune licence';
+    public const NO_LICENSE_LABEL = Episciences_Paper_LicenceManager::NO_LICENSE_LABEL;
 
     /**
      * @param string|string[]|null $value SPDX code(s); an array for a multiple select

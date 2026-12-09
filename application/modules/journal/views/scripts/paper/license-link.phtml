@@ -6,7 +6,7 @@ $licence = $paper->getLicence();
 $isLinkable = Episciences_Tools::isHttpUrl($licence);
 // No license, chosen by the journal (NONE)
 $label = $licence === '' && $paper->isNoLicenseChosen()
-    ? $this->translate('Aucune licence')
+    ? $this->translate(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL)
     : Ccsd_Tools::translateLicense($licence);
 ?>
 <div class="small">

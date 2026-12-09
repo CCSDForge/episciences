@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Paper license: the license form offers "No license", for a paper that the journal publishes without license (e.g. a copyright notice of the publisher only). The choice is recorded in the paper history; the license of the repository no longer replaces it, the paper is displayed and exported without license (the repository rights are no longer shown in its place), and the "missing license" alert is no longer shown. Choosing a license afterwards replaces it.
+- Paper license: the license form offers "No license (all rights reserved)", for a paper that the journal publishes without license (e.g. a copyright notice of the publisher only). The choice is recorded in the paper history; the license of the repository no longer replaces it, the paper is displayed and exported without license (the repository rights are no longer shown in its place), and the "missing license" alert is no longer shown; the paper management page shows "No license (all rights reserved)", which tells it apart from a missing license. Choosing a license afterwards replaces it.
 
 ### Changed
 

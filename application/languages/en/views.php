@@ -406,7 +406,7 @@ return array(
     'Mots-clés : ' => 'Keywords: ',
     'Licence : ' => 'Licence: ',
     'aucune licence' => 'no license',
-    'Aucune licence' => 'No license',
+    'Aucune licence (tous droits réservés)' => 'No license (all rights reserved)',
     'Financement : ' => 'Funding: ',
     'Rubrique : ' => 'Section: ',
     'Volumes & rubriques' => 'Volumes & sections',
