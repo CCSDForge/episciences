@@ -92,6 +92,7 @@ return [
     'Veuillez renseigner le champ "Modifications à apporter"' => 'Please fill in the "Revision request" field',
 
     "Invitation de relecteur sans réponse" => "Unanswered reviewer invitation",
+    "Invitation de relecteur expirée" => "Expired reviewer invitation",
     "Rappel avant date de livraison de relecture" => "Reminder before reviewing deadline",
     "Relance après date de livraison de relecture" => "Reminder after reviewing deadline",
     "Rappel avant date limite de modification" => "Reminder before revision deadline",
@@ -107,6 +108,7 @@ return [
 
     "la relance sera envoyée x jours après la date d'acceptation de l'article" => "the reminder will be sent x days after the date of acceptance of the article",
     "Saisir un nombre de jours (la relance sera envoyée x jours après l’expiration du délai paramétré dans la revue)." => "Enter a number of days (the reminder will be sent x days after the expiry of the time limit set in the review).",
+    'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour)' => 'an automatic reminder can be sent x days after the expiration date of an unanswered review invitation (at least 1 day)',
     "Saisir un nombre de jours (un rappel automatique pour une absence de réponse à une invitation de relecture peut être envoyé x jours après l’invitation)." => "Enter a number of days (an automatic reminder for an unanswered review invitation can be send x days after the invitation).",
 
 
