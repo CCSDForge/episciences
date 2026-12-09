@@ -70,6 +70,16 @@ function getAssignUserForm(button, docid, vid, partial) {
     };
     $(button).one('hide.bs.popover', abortRequest);
 
+    request.fail(function (jqXHR, textStatus) {
+        if (textStatus === 'abort') {
+            return;
+        }
+        const popover = $(button).data('bs.popover');
+        if (popover) {
+            popover.tip().find('.popover-content').html(getLoadingErrorAlert());
+        }
+    });
+
     request.done(function (result) {
         // destroy loading popup, without aborting the request that just completed
         $(button).off('hide.bs.popover', abortRequest);
@@ -148,6 +158,9 @@ function getAssignUserForm(button, docid, vid, partial) {
                             $(container).html(refResponse);
                             $(container).fadeIn();
                         });
+                        refreshRequest.fail(function () {
+                            $(container).html(getLoadingErrorAlert());
+                        });
 
                         // refresh paper history
                         if (!isPartial) {
@@ -218,6 +231,10 @@ function getRefusedMonitoringForm(docId, uid) {
         $('#editors').after(form);
         // Le re-affichage de ce même boutton est géré dans le formulaire.
         $("button[id^='refused_monitoring_button-']").hide();
+    });
+
+    refuseManagingFormRequest.fail(function () {
+        $('#editors').after(getLoadingErrorAlert());
     });
 }
 

@@ -226,6 +226,20 @@ function stripAccents(string) {
     }
 }
 
+/**
+ * Alert shown in place of a content that could not be loaded (unknown or refused content, server error)
+ * @returns {string}
+ */
+function getLoadingErrorAlert() {
+    const alert = document.createElement('div');
+    alert.className = 'alert alert-danger';
+    alert.setAttribute('role', 'alert');
+    alert.textContent = translate(
+        "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+    );
+    return alert.outerHTML;
+}
+
 function getLoader() {
     const loading = `
         <div class="loader">
@@ -866,6 +880,10 @@ function openModal(url, title, params, source) {
         displayContactsRequest.done(function (content) {
             $modal_body.html(content);
             $modal_form = $modal_box.find('form');
+        });
+        displayContactsRequest.fail(function () {
+            $modal_body.html(getLoadingErrorAlert());
+            $modal_button.hide();
         });
     } else if (params['content']) {
         $modal_body.html(params['content']);

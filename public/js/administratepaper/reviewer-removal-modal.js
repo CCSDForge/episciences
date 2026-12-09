@@ -109,6 +109,9 @@ function submit() {
                         $(container).html(reviewers);
                         $(container).fadeIn();
                     },
+                    error: function () {
+                        $(container).html(getLoadingErrorAlert());
+                    },
                 });
 
                 // refresh paper history
@@ -124,6 +127,9 @@ function submit() {
                         $(logs_container).hide();
                         $(logs_container).html(logs);
                         $(logs_container).fadeIn();
+                    },
+                    error: function () {
+                        $(logs_container).html(getLoadingErrorAlert());
                     },
                 });
             } else {

@@ -912,6 +912,9 @@ function refreshPaperHistory(docid) {
         $(logs_container).html(logs);
         $(logs_container).fadeIn();
     });
+    refreshLogs.fail(function () {
+        $(logs_container).html(getLoadingErrorAlert());
+    });
 
     return refreshLogs;
 }

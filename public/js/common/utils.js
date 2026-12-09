@@ -39,6 +39,13 @@ function getCommonForm(
     $(button).popover(params).popover('show');
 
     // Retrieving the form
-    return ajaxRequest(url, { docid: docId });
+    const request = ajaxRequest(url, { docid: docId });
+    request.fail(function () {
+        const popover = $button.data('bs.popover');
+        if (popover) {
+            popover.tip().find('.popover-content').html(getLoadingErrorAlert());
+        }
+    });
+    return request;
 }
 

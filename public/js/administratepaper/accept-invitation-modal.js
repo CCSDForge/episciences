@@ -51,23 +51,32 @@ function submit() {
                     method: 'POST',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                     body: new URLSearchParams({ docid: docid, partial: 'false' }),
-                }).then(function (r) {
-                    return r.text();
-                }),
+                }).then(readLoadedContent),
                 fetch('/administratepaper/displaylogs', {
                     method: 'POST',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                     body: new URLSearchParams({ docid: docid }),
-                }).then(function (r) {
-                    return r.text();
-                }),
+                }).then(readLoadedContent),
             ]).then(function (results) {
                 // Server-rendered HTML from same-origin PHP views; user data is escaped via $this->escape().
-                reviewers.outerHTML = results[0]; // eslint-disable-line no-unsanitized/property
-                logs.innerHTML = results[1]; // eslint-disable-line no-unsanitized/property
+                if (results[0] === null) {
+                    reviewers.innerHTML = getLoadingErrorAlert(); // eslint-disable-line no-unsanitized/property -- static markup
+                } else {
+                    reviewers.outerHTML = results[0]; // eslint-disable-line no-unsanitized/property
+                }
+                logs.innerHTML = results[1] ?? getLoadingErrorAlert(); // eslint-disable-line no-unsanitized/property
             });
         })
         .catch(function () {
             showError(translate('Une erreur est survenue'));
         });
+}
+
+/**
+ * Body of a refreshed block, null when it could not be loaded
+ * @param {Response} response
+ * @returns {Promise<string>|null}
+ */
+function readLoadedContent(response) {
+    return response.ok ? response.text() : null;
 }

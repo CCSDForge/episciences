@@ -162,6 +162,9 @@ function submit() {
                     $(container).html(editors);
                     $(container).fadeIn();
                 },
+                error: function () {
+                    $(container).html(getLoadingErrorAlert());
+                },
             });
         },
         error: function (xhr) {
