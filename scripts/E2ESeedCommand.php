@@ -109,6 +109,21 @@ class E2ESeedCommand extends Command
                 'roles'     => [Episciences_Acl::ROLE_EDITOR],
             ],
             [
+                // Guest editor: may only manage the papers they are assigned to
+                'username'  => 'e2e_guest_editor',
+                'email'     => 'e2e_guest_editor@example.org',
+                'firstname' => 'E2E',
+                'lastname'  => 'GuestEditor',
+                'roles'     => [Episciences_Acl::ROLE_GUEST_EDITOR],
+            ],
+            [
+                'username'  => 'e2e_copyeditor',
+                'email'     => 'e2e_copyeditor@example.org',
+                'firstname' => 'E2E',
+                'lastname'  => 'CopyEditor',
+                'roles'     => [Episciences_Acl::ROLE_COPY_EDITOR],
+            ],
+            [
                 'username'  => 'e2e_secretary',
                 'email'     => 'e2e_secretary@example.org',
                 'firstname' => 'E2E',
@@ -212,6 +227,8 @@ class E2ESeedCommand extends Command
             Episciences_Review::SETTING_CAN_PICK_SECTION => '1',
             // A revision request must not wait for a deadline the decision helpers do not fill in
             Episciences_Review::SETTING_TO_REQUIRE_REVISION_DEADLINE => '0',
+            // Editors may read and manage the papers they are not assigned to: the access control specs rely on it
+            Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '0',
         ];
     }
 
