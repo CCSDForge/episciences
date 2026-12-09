@@ -339,7 +339,8 @@ Enriches author ORCID identifiers from the OpenAIRE Research Graph and HAL TEI m
 Before the enrichment, the stored authors of each paper are synchronized with its repository
 (the repository list and names win, the ORCID and affiliations already stored are kept, see
 [Stored authors](./metadata-enrichment.md#stored-authors-and-versions)). With `--dry-run -v`, the
-changes are listed without being written.
+changes are listed without being written, with the ORCID conflicts and the stored ORCID or affiliations
+that would not be kept. Only published papers with a DOI are processed, also with `--paperid`.
 
 ```bash
 php scripts/console.php enrichment:creators [options]

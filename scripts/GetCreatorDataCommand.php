@@ -153,6 +153,9 @@ class GetCreatorDataCommand extends Command
             }
 
             if (!$dryRun) {
+                // PAPERS.DOCUMENT (API, CSL export) is built from the stored authors written above
+                $this->refreshJsonDocument($docId, $logger);
+
                 try {
                     SolrIndexing::enqueueIndex($docId);
                 } catch (Exception $e) {
@@ -181,6 +184,17 @@ class GetCreatorDataCommand extends Command
         $logger->info('Author enrichment completed');
 
         return Command::SUCCESS;
+    }
+
+    private function refreshJsonDocument(int $docId, Logger $logger): void
+    {
+        try {
+            if (!Episciences_PapersManager::updateJsonDocumentData($docId)) {
+                $logger->error("DOCUMENT update failed for docid {$docId} after the authors update");
+            }
+        } catch (\Throwable $e) {
+            $logger->error("DOCUMENT update failed for docid {$docId}: " . $e::class . ': ' . $e->getMessage());
+        }
     }
 
     /**

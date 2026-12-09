@@ -1449,6 +1449,15 @@ class InboxNotifications extends AbstractScript
         } catch (JsonException|\Psr\Cache\InvalidArgumentException $e) {
             $this->logger->critical($e->getMessage());
         }
+
+        // PAPERS.DOCUMENT (API, CSL export) was built before the authors and the enrichment were stored
+        try {
+            if (!Episciences_PapersManager::updateJsonDocumentData((int)$paper->getDocid())) {
+                $this->logger->error(sprintf('DOCUMENT update failed for paper %s after the enrichment', $paper->getIdentifier()));
+            }
+        } catch (Throwable $e) {
+            $this->logger->error(sprintf('DOCUMENT update failed for paper %s: %s', $paper->getIdentifier(), $e->getMessage()));
+        }
     }
 
 }

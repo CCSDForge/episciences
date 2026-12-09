@@ -38,9 +38,15 @@ L'archive décide de la liste des auteurs, de leur ordre et de leurs noms. Par e
 avec une initiale (« J. Doe ») reçoit le prénom donné par l'archive (« Jane Doe »).
 
 Les ORCID et affiliations déjà enregistrés, ajoutés à la main ou par un enrichissement précédent, sont
-**conservés** pour les mêmes auteurs : un auteur est reconnu par son ORCID, sinon par son nom de famille.
-Un ORCID enregistré est conservé même si l'archive en donne un autre pour le même auteur ; l'écart est
-journalisé, et l'ORCID peut être corrigé depuis la page de l'article.
+**conservés** pour les mêmes auteurs : un auteur est reconnu par son ORCID, sinon par son nom de famille
+avec un prénom compatible (« J. » et « Jean » sont le même auteur, « Wei Wang » et « Li Wang » sont deux
+auteurs). Quand l'auteur reste à la même place, un ORCID enregistré est conservé même si l'archive en
+donne un autre ; l'écart est journalisé, et l'ORCID peut être corrigé depuis la page de l'article.
+
+Un auteur dont le nom est écrit trop différemment par l'archive (par exemple « van der Berg » et
+« Berg ») n'est pas reconnu : son ORCID et ses affiliations enregistrés ne sont pas reportés sur la
+nouvelle liste. Ils sont journalisés, pour que la revue puisse les ajouter de nouveau depuis la page de
+l'article.
 
 Si l'archive ne donne aucun auteur, les auteurs enregistrés restent tels quels.
 
@@ -51,5 +57,11 @@ Quand une nouvelle version ajoute, retire ou réordonne des auteurs :
 - la page de l'article de la nouvelle version affiche la nouvelle liste ;
 - chaque version précédente continue d'afficher sa propre liste d'auteurs, avec ses ORCID et affiliations.
 
+Pour un article qui avait déjà plusieurs versions avant cette mise à jour d'Episciences, les versions
+précédentes gardent la liste enregistrée au moment du premier changement, qui peut différer de celle de
+leur soumission.
+
 Les boutons ORCID et affiliations modifient les auteurs de la dernière version : ils ne sont pas affichés
-sur une version précédente dont la liste d'auteurs diffère.
+sur une version précédente dont la liste d'auteurs diffère. Si la liste des auteurs change pendant que la
+page est ouverte (nouvelle version soumise entre-temps), les modifications sont refusées : rechargez la
+page puis recommencez.

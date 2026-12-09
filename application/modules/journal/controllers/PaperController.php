@@ -28,6 +28,7 @@ class PaperController extends PaperDefaultController
      * Untranslated messages of a form rejected by Episciences_Csrf_Helper::validateRequestToken():
      * each one says what was not saved and what to do next.
      */
+    public const AUTHORS_CHANGED_MESSAGE = "La liste des auteurs a changé entre-temps : merci de recharger la page puis de recommencer.";
     public const EXPIRED_TOKEN_ANSWER_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre réponse n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de saisir à nouveau votre réponse.";
     public const EXPIRED_TOKEN_NEW_VERSION_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre nouvelle version n'a pas été enregistrée. Merci de recharger cette page puis de soumettre à nouveau votre nouvelle version.";
     public const EXPIRED_TOKEN_PASSWORD_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mot de passe n'a pas été enregistré. Merci de le saisir à nouveau.";
@@ -1002,13 +1003,14 @@ class PaperController extends PaperDefaultController
                 $arrayAuthorDb = json_decode($value['authors'], true, JSON_UNESCAPED_UNICODE);
             }
 
-            //we can do that because we have the same number of author at the same place
+            // [full name, ORCID] of each author, in the order of the stored list
             $arrayAuthorForm = $data['authors'] ?? null;
 
-            // The form lists the authors of the version displayed: a former version whose authors differ
-            // from the latest one (kept apart) cannot change the ORCID of the latest version
-            if (!is_array($arrayAuthorForm) || count($arrayAuthorForm) !== count($arrayAuthorDb)) {
-                $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Les modifications n'ont pas pu être enregistrées.");
+            // The form lists the authors of the version displayed, as they were when the page was loaded:
+            // a former version whose authors differ (kept apart), or a list changed since then by a new
+            // version, cannot change the ORCID of other authors
+            if (!self::isSameAuthorList($arrayAuthorForm, $arrayAuthorDb)) {
+                $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage(self::AUTHORS_CHANGED_MESSAGE);
                 return;
             }
             foreach ($arrayAuthorDb as $key => $value) {
@@ -1076,6 +1078,8 @@ class PaperController extends PaperDefaultController
             $arrayFormOption = [
                 'paperid' => $paperId,
                 'idAuthor' => $idAuthor,
+                // checked again when the form is saved: the author list may change in the meantime
+                'authorFullname' => (string)(Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId)[$idAuthor]['fullname'] ?? ''),
             ];
             if ($affi !== "") {
                 $formattedAffiliationForInput = Episciences_Paper_AuthorsManager::formatAffiliationForInputRor($affi);
@@ -1132,6 +1136,15 @@ class PaperController extends PaperDefaultController
             $this->refuseAffiliationsChange($paper);
             return;
         }
+
+        // The author chosen when the form was loaded is still at this position
+        $formFullname = $request->getPost('authorfullname');
+        $storedFullname = self::authorNameKey((string)($jsonAuthorDecoded[$authorKeyJson]['fullname'] ?? ''));
+
+        if (!is_string($formFullname) || self::authorNameKey($formFullname) !== $storedFullname) {
+            $this->refuseAffiliationsChange($paper, self::AUTHORS_CHANGED_MESSAGE);
+            return;
+        }
         $acronyms = $request->getPost("affiliationAcronym");
         $arrayAffi = self::buildAffiliations($affiliations, explode('||', is_string($acronyms) ? $acronyms : ''));
         $jsonAuthorDecoded[$authorKeyJson]["affiliation"] = $arrayAffi;
@@ -1149,6 +1162,40 @@ class PaperController extends PaperDefaultController
 
         // $paper is the latest version of the paper
         $this->_helper->redirector->gotoUrl(self::ADMINPAPER_URL_STR . $paper->getDocid());
+    }
+
+    /**
+     * The authors of the ORCID form ([full name, ORCID]) are the stored authors, in the same order
+     *
+     * @param mixed $formAuthors
+     * @param array<int|string, array<string, mixed>> $storedAuthors
+     */
+    private static function isSameAuthorList(mixed $formAuthors, array $storedAuthors): bool
+    {
+        if (!is_array($formAuthors) || count($formAuthors) !== count($storedAuthors)) {
+            return false;
+        }
+
+        $formAuthors = array_values($formAuthors);
+
+        foreach (array_values($storedAuthors) as $position => $storedAuthor) {
+            $formAuthor = $formAuthors[$position];
+
+            if (!is_array($formAuthor) || !is_string($formAuthor[0] ?? null) || !is_string($formAuthor[1] ?? null)
+                || self::authorNameKey($formAuthor[0]) !== self::authorNameKey((string)($storedAuthor['fullname'] ?? ''))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Author name as displayed on the page and sent back by a form (spaces collapsed)
+     */
+    private static function authorNameKey(string $fullname): string
+    {
+        return trim((string)preg_replace('/\s+/u', ' ', $fullname));
     }
 
     /**
@@ -1228,9 +1275,9 @@ class PaperController extends PaperDefaultController
     /**
      * Back to the paper page, nothing saved (expired form, unknown author).
      */
-    private function refuseAffiliationsChange(Episciences_Paper $paper): void
+    private function refuseAffiliationsChange(Episciences_Paper $paper, string $message = "Les modifications n'ont pas pu être enregistrées."): void
     {
-        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Les modifications n'ont pas pu être enregistrées.");
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage($message);
         $this->_helper->redirector->gotoUrl(self::ADMINPAPER_URL_STR . $paper->getDocid());
     }
 

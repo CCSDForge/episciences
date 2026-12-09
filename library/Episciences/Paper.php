@@ -1194,21 +1194,31 @@ class Episciences_Paper
             $expireAfterSec = self::CACHE_EXPIRE_METADATA_UNPUBLISHED;
         }
 
-        $metadataCache->expiresAfter($expireAfterSec);
+        // One entry per paper (see deleteMetadataCache()), holding the output of each version: the title,
+        // the authors or the version number differ from one version to the other
+        $docId = (int)$this->getDocid();
+        $outputByVersion = $metadataCache->isHit() ? $metadataCache->get() : [];
 
-        if (!$metadataCache->isHit()) {
-            if (method_exists($this, $method)) {
-                $getOutput = $this->$method();
-            } else {
-                $getOutput = Export::$method($this);
-            }
-            // Do not cache a failed export (e.g. toJson() returning null): it would be served until expiry
-            if ($getOutput !== null) {
-                $metadataCache->set($getOutput);
-                $cache->save($metadataCache);
-            }
+        if (!is_array($outputByVersion)) {
+            $outputByVersion = []; // entry written before the outputs were kept per version
+        }
+
+        if (array_key_exists($docId, $outputByVersion)) {
+            return $outputByVersion[$docId];
+        }
+
+        if (method_exists($this, $method)) {
+            $getOutput = $this->$method();
         } else {
-            $getOutput = $metadataCache->get();
+            $getOutput = Export::$method($this);
+        }
+
+        // Do not cache a failed export (e.g. toJson() returning null): it would be served until expiry
+        if ($getOutput !== null) {
+            $outputByVersion[$docId] = $getOutput;
+            $metadataCache->set($outputByVersion);
+            $metadataCache->expiresAfter($expireAfterSec);
+            $cache->save($metadataCache);
         }
 
         return $getOutput;

@@ -38,9 +38,14 @@ The repository decides the list of authors, their order and their names. For exa
 with an initial ("J. Doe") gets the first name given by the repository ("Jane Doe").
 
 The ORCID and affiliations already stored, added by hand or by an earlier enrichment, are **kept** for the
-same authors: an author is recognized by its ORCID, otherwise by its family name. A stored ORCID is kept
-even when the repository gives another one for the same author; the difference is logged, and the ORCID
-can be corrected from the paper page.
+same authors: an author is recognized by its ORCID, otherwise by its family name with a compatible first
+name ("J." and "Jean" are the same author, "Wei Wang" and "Li Wang" are two). When the author stays at the
+same position, a stored ORCID is kept even when the repository gives another one; the difference is
+logged, and the ORCID can be corrected from the paper page.
+
+An author whose name is written too differently by the repository (for example "van der Berg" and "Berg")
+is not recognized: their stored ORCID and affiliations are not carried over to the new list. They are
+logged, so that the journal can add them again from the paper page.
 
 If the repository gives no author, the stored authors are left as they are.
 
@@ -51,5 +56,9 @@ When a new version adds, removes or reorders authors:
 - the paper page of the new version shows the new list;
 - each former version keeps showing its own list of authors, with its ORCID and affiliations.
 
+For a paper that already had several versions before this update of Episciences, the former versions keep
+the list stored at the time of the first change, which may differ from the list they were submitted with.
+
 The ORCID and affiliation controls change the authors of the latest version: they are not shown on a
-former version whose list of authors differs.
+former version whose list of authors differs. If the list of authors changes while the page is open (a new
+version was submitted meanwhile), the changes are refused: reload the page and try again.

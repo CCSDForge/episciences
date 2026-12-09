@@ -75,6 +75,7 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         $post += [
             'paperidauthors' => (string)self::PAPERID,
             'ideditedaffiauthor' => '1',
+            'authorfullname' => 'A. Author',
             'affiliations' => ['CCSD#https://ror.org/01xyz'],
             'affiliationAcronym' => '',
         ];
@@ -230,6 +231,17 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         self::assertSame([], $this->db->updates());
     }
 
+    public function testAffiliationsOfAnAuthorNoLongerAtThisPositionSaveNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // The form was loaded for "B. Other": a new version changed the list before it was saved
+        $this->saveAffiliations(['authorfullname' => 'B. Other']);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
     private function affiliationsForm(int $paperId): DispatchResult
     {
         $request = $this->postRequest();
@@ -248,6 +260,7 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         self::assertStringContainsString('form-affi-authors', $result->output);
         self::assertStringContainsString('name="csrf_token"', $result->output);
+        self::assertMatchesRegularExpression('/name="authorfullname"[^>]*value="A\. Author"|value="A\. Author"[^>]*name="authorfullname"/', $result->output);
     }
 
     public function testTheFormIsRefusedForAPaperOfAnotherJournal(): void
@@ -319,6 +332,17 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         // A former version whose authors were kept apart shows another list than the stored one
         $this->postOrcid(null, true, [['C. Hooley', '0000-0002-1825-0097']]);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testOrcidOfAReorderedAuthorListSavesNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // Same number of authors, but the page was loaded before a new version changed their order
+        $this->postOrcid(null, true, [['A. Author', ''], ['C. Hooley', '0000-0002-1825-0097']]);
 
         self::assertSame([], $this->authorUpdates());
     }

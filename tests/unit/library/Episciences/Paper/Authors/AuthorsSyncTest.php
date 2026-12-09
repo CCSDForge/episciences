@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use unit\modules\support\RecordingDbAdapter;
 use Zend_Db_Adapter_Abstract;
+use Zend_Db_Statement_Exception;
 use Zend_Db_Table_Abstract;
 
 /**
@@ -53,7 +54,7 @@ final class AuthorsSyncTest extends TestCase
     {
         $this->givenVersions(self::LATEST_DOCID, self::FORMER_DOCID);
         $this->givenRows([$this->referenceRow([
-            ['fullname' => 'J Doe', 'given' => 'H', 'family' => 'Doe', 'orcid' => self::ORCID],
+            ['fullname' => 'J Doe', 'given' => 'J', 'family' => 'Doe', 'orcid' => self::ORCID],
         ])]);
 
         Episciences_Paper_Authors_Repository::syncFromPaperOrFail($this->latestVersion(), [
@@ -100,6 +101,80 @@ final class AuthorsSyncTest extends TestCase
         $reference = json_decode($this->db->updates()[0]['values']['authors'], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(['Ann Martin', 'Bob Durand'], array_column($reference, 'fullname'));
         self::assertSame(self::ORCID, $reference[0]['orcid']);
+    }
+
+    public function testSwappedHomonymsKeepTheFormerListForTheFormerVersions(): void
+    {
+        $this->givenVersions(self::LATEST_DOCID, self::FORMER_DOCID);
+        $this->givenRows([$this->referenceRow([
+            ['fullname' => 'Wei Wang', 'given' => 'Wei', 'family' => 'Wang', 'orcid' => self::ORCID],
+            ['fullname' => 'Li Wang', 'given' => 'Li', 'family' => 'Wang'],
+        ])]);
+
+        Episciences_Paper_Authors_Repository::syncFromPaperOrFail($this->latestVersion(), [
+            ['fullname' => 'Li Wang', 'given' => 'Li', 'family' => 'Wang'],
+            ['fullname' => 'Wei Wang', 'given' => 'Wei', 'family' => 'Wang'],
+        ]);
+
+        self::assertCount(1, $this->insertQueries(), 'the former version keeps the former order');
+        $reference = json_decode($this->db->updates()[0]['values']['authors'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['Li Wang', 'Wei Wang'], array_column($reference, 'fullname'));
+        self::assertArrayNotHasKey('orcid', $reference[0]);
+        self::assertSame(self::ORCID, $reference[1]['orcid']);
+    }
+
+    public function testReferenceRowIsNotReplacedWhenTheVersionsCannotBeListed(): void
+    {
+        // The versions of the paper in its journal (keepRowForFormerVersions()) cannot be read
+        $this->db->respondTo('/FROM `PAPERS`.*RVID/s', static function (): never {
+            throw new Zend_Db_Statement_Exception('versions unavailable');
+        });
+        $this->givenVersions(self::LATEST_DOCID, self::FORMER_DOCID);
+        $this->givenRows([$this->referenceRow([['fullname' => 'Ann Martin', 'family' => 'Martin']])]);
+
+        try {
+            Episciences_Paper_Authors_Repository::syncFromPaperOrFail($this->latestVersion(), [
+                ['fullname' => 'Ann Martin', 'family' => 'Martin'],
+                ['fullname' => 'Bob Durand', 'family' => 'Durand'],
+            ]);
+            self::fail('the failure is reported');
+        } catch (Zend_Db_Statement_Exception) {
+            self::assertSame([], $this->db->updates(), 'the reference row keeps the former list');
+            self::assertSame([], $this->insertQueries());
+            self::assertSame(['begin', 'rollback'], $this->db->transactions());
+        }
+    }
+
+    public function testReferenceRowChangedMeanwhileIsNotOverwritten(): void
+    {
+        // Read again under lock: another synchronization wrote the reference row after it was first read
+        $this->db->respondTo('/FOR UPDATE/', [['authors' => '{"0":{"fullname":"Written meanwhile"}}']]);
+        $this->givenVersions(self::LATEST_DOCID, self::FORMER_DOCID);
+        $this->givenRows([$this->referenceRow([['fullname' => 'A Martin', 'family' => 'Martin']])]);
+
+        $affectedRows = Episciences_Paper_Authors_Repository::syncFromPaperOrFail($this->latestVersion(), [
+            ['fullname' => 'Ann Martin', 'family' => 'Martin'],
+            ['fullname' => 'Bob Durand', 'family' => 'Durand'],
+        ]);
+
+        self::assertSame(0, $affectedRows);
+        self::assertSame([], $this->db->updates());
+        self::assertSame([], $this->insertQueries());
+        self::assertSame(['begin', 'commit'], $this->db->transactions());
+    }
+
+    public function testPreviewOfAPaperWithoutRowAnnouncesTheInsertion(): void
+    {
+        $this->givenVersions(self::LATEST_DOCID);
+        $this->givenRows([]);
+
+        $authors = Episciences_Paper_Authors_Repository::previewSync($this->latestVersion(), [
+            ['fullname' => 'Ann Martin', 'family' => 'Martin'],
+        ]);
+
+        self::assertSame([['fullname' => 'Ann Martin', 'family' => 'Martin']], $authors);
+        self::assertSame(['Authors inserted from the repository: Ann Martin'], Episciences_Paper_Authors_EnrichmentService::getCorrections());
+        self::assertSame([], $this->insertQueries(), 'nothing is written');
     }
 
     public function testNothingIsWrittenForAVersionThatIsNotTheLatest(): void
@@ -167,7 +242,7 @@ final class AuthorsSyncTest extends TestCase
 
         $inserts = $this->insertQueries();
         self::assertCount(1, $inserts);
-        self::assertStringContainsString('(`authors`,`paperId`)', $inserts[0]);
+        self::assertStringContainsString('(`authors`,`paperid`)', $inserts[0]);
         self::assertStringContainsString('Jane Doe', $inserts[0]);
     }
 

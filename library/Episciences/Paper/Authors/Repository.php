@@ -178,7 +178,7 @@ class Episciences_Paper_Authors_Repository
             $quotedValues[] = '(' . $db->quote($authorData->getAuthors()) . ',' . $db->quote($authorData->getPaperId()) . ')';
         }
 
-        $sql = 'INSERT INTO ' . $db->quoteIdentifier(T_PAPER_AUTHORS) . ' (`authors`,`paperId`) VALUES ';
+        $sql = 'INSERT INTO ' . $db->quoteIdentifier(T_PAPER_AUTHORS) . ' (`authors`,`paperid`) VALUES ';
 
         if ($quotedValues !== []) {
             /** @var Zend_Db_Statement_Interface $result */
@@ -342,40 +342,91 @@ class Episciences_Paper_Authors_Repository
             return self::insertOrFail([['authors' => $json, 'paperId' => $paperId]]);
         }
 
+        // Loose comparison on purpose: the same authors, whatever the order of the keys of each author
         if ($sync['authors'] == $sync['stored']) {
             return 0;
         }
 
-        $affectedRows = 0;
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db->beginTransaction();
 
-        if (!AuthorListMerger::haveSameFamilyNames($sync['stored'], $sync['authors'])) {
-            $affectedRows += self::keepRowForFormerVersions($paperId, (int)$paper->getDocid(), (string)$sync['row']['authors']);
+        try {
+            $affectedRows = self::replaceReferenceRow($paper, $sync['row'], $json, $sync['stored'], $sync['authors']);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
         }
 
-        $reference = new Episciences_Paper_Authors(['authors' => $json, 'paperId' => $paperId]);
-        $reference->setAuthorsId((int)$sync['row']['idauthors']);
-        $affectedRows += self::update($reference);
-
-        self::recordSync($paperId, $sync['stored'], $sync['authors']);
+        if ($affectedRows > 0) {
+            self::recordSync($paperId, $sync['stored'], $sync['authors']);
+        }
 
         return $affectedRows;
     }
 
     /**
+     * Within a transaction: the reference row is locked, then replaced only when it is still the one read and
+     * the version still the latest (another synchronization, e.g. of a new version, may have run meanwhile)
+     *
+     * @param array<string, mixed> $row reference row, as read before the merge
+     * @param array<int|string, array<string, mixed>> $stored
+     * @param list<array<string, mixed>> $authors
+     * @return int number of affected rows
+     * @throws Zend_Db_Exception
+     */
+    private static function replaceReferenceRow(Episciences_Paper $paper, array $row, string $json, array $stored, array $authors): int
+    {
+        $paperId = $paper->getPaperid();
+        $referenceId = (int)$row['idauthors'];
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $locked = $db->fetchRow(
+            $db->select()->from(T_PAPER_AUTHORS, ['authors'])->where('idauthors = ?', $referenceId)->forUpdate()
+        );
+
+        if (!is_array($locked) || (string)$locked['authors'] !== (string)$row['authors'] || !$paper->isLatestVersion()) {
+            AppRegistry::getMonoLogger()?->warning(sprintf(
+                'Paper %d: authors not synchronized, changed by another update meanwhile',
+                $paperId
+            ));
+            // The rows read before the lock may be outdated: the next synchronization reads them again
+            self::getCachePool()->deleteItem(self::cacheKey($paperId));
+            return 0;
+        }
+
+        $affectedRows = 0;
+
+        if (!AuthorListMerger::haveSameIdentities($stored, $authors)) {
+            $affectedRows += self::keepRowForFormerVersions($paper, (string)$row['authors']);
+        }
+
+        $reference = new Episciences_Paper_Authors(['authors' => $json, 'paperId' => $paperId]);
+        $reference->setAuthorsId($referenceId);
+
+        return $affectedRows + self::update($reference);
+    }
+
+    /**
      * Authors the synchronization would store, without writing them (dry run)
      *
+     * @param array<int|string, array<string, mixed>>|null $repositoryAuthors see syncFromPaper()
      * @return list<array<string, mixed>>|null null when nothing would be synchronized
      * @throws JsonException
      */
-    public static function previewSync(Episciences_Paper $paper): ?array
+    public static function previewSync(Episciences_Paper $paper, ?array $repositoryAuthors = null): ?array
     {
-        $sync = self::prepareSync($paper, null);
+        $sync = self::prepareSync($paper, $repositoryAuthors);
 
         if ($sync === null) {
             return null;
         }
 
-        if ($sync['stored'] !== null && $sync['authors'] != $sync['stored']) {
+        if ($sync['stored'] === null) {
+            // No row yet: the synchronization would insert the authors of the repository
+            Episciences_Paper_Authors_EnrichmentService::recordCorrection(
+                'Authors inserted from the repository: ' . AuthorListMerger::describe($sync['authors'])
+            );
+        } elseif ($sync['authors'] != $sync['stored']) { // loose comparison, see syncFromPaperOrFail()
             self::recordSync($paper->getPaperid(), $sync['stored'], $sync['authors']);
         }
 
@@ -409,25 +460,37 @@ class Episciences_Paper_Authors_Repository
 
         $stored = self::getDecodedAuthors($paperId);
 
-        $authors = AuthorListMerger::merge($stored, $repositoryAuthors, $orcidConflicts);
+        $authors = AuthorListMerger::merge($stored, $repositoryAuthors, $orcidConflicts, $droppedData);
 
         // Reported even when nothing changes: the stored ORCID is kept, the journal may check it
-        foreach ($orcidConflicts as $conflict) {
-            Episciences_Paper_Authors_EnrichmentService::recordCorrection('ORCID conflict: ' . $conflict);
-            AppRegistry::getMonoLogger()?->warning(sprintf('Paper %d: ORCID conflict: %s', $paperId, $conflict));
-        }
+        self::recordWarnings($paperId, 'ORCID conflict: ', $orcidConflicts);
+        // The stored ORCID and affiliations of an author no longer found in the repository list
+        self::recordWarnings($paperId, 'Stored data not kept for an author not found in the repository: ', $droppedData);
 
         return ['authors' => $authors, 'stored' => $stored, 'row' => $row];
+    }
+
+    /**
+     * @param list<string> $messages
+     */
+    private static function recordWarnings(int $paperId, string $prefix, array $messages): void
+    {
+        foreach ($messages as $message) {
+            Episciences_Paper_Authors_EnrichmentService::recordCorrection($prefix . $message);
+            AppRegistry::getMonoLogger()?->warning(sprintf('Paper %d: %s%s', $paperId, $prefix, $message));
+        }
     }
 
     /**
      * The author list changes: the former versions that have no row of their own keep the current list
      *
      * @return int number of inserted rows
-     * @throws Zend_Db_Exception
+     * @throws Zend_Db_Exception the versions could not be listed: the reference row must not be replaced
      */
-    private static function keepRowForFormerVersions(int $paperId, int $latestDocId, string $authorsJson): int
+    private static function keepRowForFormerVersions(Episciences_Paper $paper, string $authorsJson): int
     {
+        $paperId = $paper->getPaperid();
+        $latestDocId = (int)$paper->getDocid();
         $keptDocIds = [];
 
         foreach (self::getAllRowsByPaperId($paperId) as $row) {
@@ -439,9 +502,8 @@ class Episciences_Paper_Authors_Repository
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $values = [];
 
-        foreach (Episciences_PapersManager::getDocIdsFromPaperId($paperId) as $version) {
-            $docId = (int)$version['DOCID'];
-
+        // Not getDocIdsFromPaperId(), which mistakes a database error for a paper without former version
+        foreach (Episciences_PapersManager::getDocIdsByPaperIdInJournal($paperId, $paper->getRvid()) as $docId) {
             if ($docId !== $latestDocId && !isset($keptDocIds[$docId])) {
                 $values[] = '(' . $db->quote($authorsJson) . ',' . $db->quote($paperId) . ',' . $db->quote($docId) . ')';
             }

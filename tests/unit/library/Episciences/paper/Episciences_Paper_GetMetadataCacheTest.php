@@ -50,13 +50,29 @@ final class Episciences_Paper_GetMetadataCacheTest extends TestCase
         self::assertSame($json, $paper->get('json', 2));
     }
 
-    private function paperReturning(?string $json): Episciences_Paper&MockObject
+    public function testEachVersionIsServedItsOwnExport(): void
+    {
+        $this->paperReturning('{"version":1}', 11)->get('json', 2);
+
+        $latestVersion = $this->paperReturning('{"version":2}', 12);
+        self::assertSame('{"version":2}', $latestVersion->get('json', 2));
+
+        $formerVersion = $this->paperReturning('{"other":true}', 11);
+        $formerVersion->expects(self::never())->method('toJson');
+        self::assertSame('{"version":1}', $formerVersion->get('json', 2));
+
+        Episciences_Paper::deleteMetadataCache(self::PAPER_ID, 'getJsonV2');
+        self::assertFalse($this->cache->hasItem(self::CACHE_KEY), 'every version is dropped at once');
+    }
+
+    private function paperReturning(?string $json, int $docId = 10): Episciences_Paper&MockObject
     {
         $paper = $this->getMockBuilder(Episciences_Paper::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['toJson', 'getPaperid', 'isPublished'])
+            ->onlyMethods(['toJson', 'getPaperid', 'getDocid', 'isPublished'])
             ->getMock();
         $paper->method('getPaperid')->willReturn(self::PAPER_ID);
+        $paper->method('getDocid')->willReturn($docId);
         $paper->method('isPublished')->willReturn(false);
         $paper->method('toJson')->willReturn($json);
 

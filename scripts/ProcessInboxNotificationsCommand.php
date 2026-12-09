@@ -1924,6 +1924,11 @@ class ProcessInboxNotificationsCommand extends Command
                     (int) $paper->getVersion()
                 );
             }
+
+            // PAPERS.DOCUMENT (API, CSL export) was built before the authors and the enrichment were stored
+            if (!Episciences_PapersManager::updateJsonDocumentData((int) $paper->getDocid())) {
+                $logger?->error(sprintf('DOCUMENT update failed for paper %s after the enrichment', $paper->getIdentifier()));
+            }
         } catch (\Throwable $e) {
             $logger?->critical(sprintf('Enrichment error for paper %s: %s', $paper->getIdentifier(), $e->getMessage()), [
                 'trace' => $e->getTraceAsString(),

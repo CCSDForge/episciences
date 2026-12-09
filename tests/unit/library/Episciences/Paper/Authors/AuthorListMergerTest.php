@@ -17,9 +17,9 @@ final class AuthorListMergerTest extends TestCase
     public function testRepositoryNamesReplaceStoredInitialsAndStoredDataIsKept(): void
     {
         $stored = [
-            ['fullname' => 'J Doe', 'given' => 'H', 'family' => 'Doe', 'orcid' => '0000-0002-1825-0097',
+            ['fullname' => 'J Doe', 'given' => 'J', 'family' => 'Doe', 'orcid' => '0000-0002-1825-0097',
                 'affiliation' => [['name' => 'Lab A']]],
-            ['fullname' => 'P Roe', 'given' => 'B', 'family' => 'Roe', 'orcid' => '0000-0001-5109-3700'],
+            ['fullname' => 'P Roe', 'given' => 'P', 'family' => 'Roe', 'orcid' => '0000-0001-5109-3700'],
         ];
         $repository = [
             ['fullname' => 'Jane Doe', 'given' => 'Jane', 'family' => 'Doe'],
@@ -142,13 +142,114 @@ final class AuthorListMergerTest extends TestCase
         self::assertSame([$withRor, ['name' => 'Other Lab'], ['name' => 'Manual Lab']], $merged[0]['affiliation']);
     }
 
-    public function testFamilyNamesAreComparedWithoutCaseNorAccents(): void
+    public function testIdentitiesAreComparedWithoutCaseNorAccents(): void
     {
         $stored = [['family' => 'Lefèvre'], ['family' => 'Moreau']];
 
-        self::assertTrue(AuthorListMerger::haveSameFamilyNames($stored, [['family' => 'lefevre'], ['family' => 'MOREAU']]));
-        self::assertFalse(AuthorListMerger::haveSameFamilyNames($stored, [['family' => 'Moreau'], ['family' => 'Lefèvre']]));
-        self::assertFalse(AuthorListMerger::haveSameFamilyNames($stored, [['family' => 'Lefèvre']]));
+        self::assertTrue(AuthorListMerger::haveSameIdentities($stored, [['family' => 'lefevre'], ['family' => 'MOREAU']]));
+        self::assertFalse(AuthorListMerger::haveSameIdentities($stored, [['family' => 'Moreau'], ['family' => 'Lefèvre']]));
+        self::assertFalse(AuthorListMerger::haveSameIdentities($stored, [['family' => 'Lefèvre']]));
+    }
+
+    public function testInitialsReplacedByFullGivenNamesAreTheSameIdentities(): void
+    {
+        $stored = [['fullname' => 'J.-P. Doe', 'given' => 'J.-P.', 'family' => 'Doe'], ['fullname' => 'Roe', 'family' => 'Roe']];
+        $repository = [['fullname' => 'Jean-Pierre Doe', 'given' => 'Jean-Pierre', 'family' => 'Doe'], ['fullname' => 'Paul Roe', 'given' => 'Paul', 'family' => 'Roe']];
+
+        self::assertTrue(AuthorListMerger::haveSameIdentities($stored, $repository));
+    }
+
+    public function testSwappedHomonymsAreNotTheSameIdentities(): void
+    {
+        $stored = [['fullname' => 'Wei Wang', 'given' => 'Wei', 'family' => 'Wang'], ['fullname' => 'Li Wang', 'given' => 'Li', 'family' => 'Wang']];
+        $repository = [$stored[1], $stored[0]];
+
+        self::assertFalse(AuthorListMerger::haveSameIdentities($stored, $repository));
+    }
+
+    public function testExactOrcidIsNotTakenByAPositionalMatch(): void
+    {
+        $stored = [
+            ['fullname' => 'Anna Smith', 'given' => 'Anna', 'family' => 'Smith', 'orcid' => '0000-0001-0000-0001'],
+            ['fullname' => 'Alan Smith', 'given' => 'Alan', 'family' => 'Smith', 'orcid' => '0000-0001-0000-0002'],
+        ];
+        $repository = [
+            ['fullname' => 'A. Smith', 'given' => 'A.', 'family' => 'Smith'],
+            ['fullname' => 'A. Smith', 'given' => 'A.', 'family' => 'Smith', 'orcid' => '0000-0001-0000-0001'],
+        ];
+
+        $merged = AuthorListMerger::merge($stored, $repository, $conflicts);
+
+        self::assertSame(
+            ['0000-0001-0000-0002', '0000-0001-0000-0001'],
+            array_map(static fn(array $author): ?string => $author['orcid'] ?? null, $merged)
+        );
+        self::assertSame([], $conflicts);
+    }
+
+    public function testSwappedHomonymsWithoutOrcidInTheRepositoryKeepTheirOwnData(): void
+    {
+        $stored = [
+            ['fullname' => 'Wei Wang', 'given' => 'Wei', 'family' => 'Wang', 'orcid' => '0000-0001-0000-0001',
+                'affiliation' => [['name' => 'Lab W']]],
+            ['fullname' => 'Li Wang', 'given' => 'Li', 'family' => 'Wang', 'affiliation' => [['name' => 'Lab L']]],
+        ];
+        $repository = [
+            ['fullname' => 'Li Wang', 'given' => 'Li', 'family' => 'Wang'],
+            ['fullname' => 'Wei Wang', 'given' => 'Wei', 'family' => 'Wang'],
+        ];
+
+        $merged = AuthorListMerger::merge($stored, $repository, $conflicts, $dropped);
+
+        self::assertArrayNotHasKey('orcid', $merged[0]);
+        self::assertSame([['name' => 'Lab L']], $merged[0]['affiliation']);
+        self::assertSame('0000-0001-0000-0001', $merged[1]['orcid']);
+        self::assertSame([['name' => 'Lab W']], $merged[1]['affiliation']);
+        self::assertSame([], $dropped);
+    }
+
+    public function testHyphenatedAndUnsplitNamesAreRecognised(): void
+    {
+        $stored = [
+            ['fullname' => 'Marie Martin-Durand', 'given' => 'Marie', 'family' => 'Martin-Durand', 'orcid' => '0000-0001-0000-0001'],
+            ['fullname' => 'Jane Doe', 'given' => 'Jane', 'family' => 'Doe', 'orcid' => '0000-0001-0000-0002'],
+        ];
+        $repository = [
+            ['fullname' => 'Marie Martin Durand', 'given' => 'Marie', 'family' => 'Martin Durand'],
+            ['fullname' => 'Jane Doe', 'given' => null, 'family' => 'Jane Doe'],
+        ];
+
+        $merged = AuthorListMerger::merge($stored, $repository, $conflicts, $dropped);
+
+        self::assertSame('0000-0001-0000-0001', $merged[0]['orcid']);
+        self::assertSame('0000-0001-0000-0002', $merged[1]['orcid']);
+        self::assertSame([], $dropped);
+        self::assertTrue(AuthorListMerger::haveSameIdentities($stored, $repository));
+    }
+
+    public function testStoredDataOfAnAuthorNotFoundIsReported(): void
+    {
+        $stored = [
+            ['fullname' => 'Jan van der Berg', 'given' => 'Jan', 'family' => 'van der Berg', 'orcid' => '0000-0001-0000-0001',
+                'affiliation' => [['name' => 'Lab A'], ['name' => 'Lab B']]],
+            ['fullname' => 'Bob Durand', 'family' => 'Durand'],
+        ];
+        $repository = [['fullname' => 'Jan Berg', 'given' => 'Jan', 'family' => 'Berg']];
+
+        $merged = AuthorListMerger::merge($stored, $repository, $conflicts, $dropped);
+
+        self::assertArrayNotHasKey('orcid', $merged[0]);
+        self::assertSame(['Jan van der Berg: ORCID 0000-0001-0000-0001, affiliations Lab A; Lab B'], $dropped);
+    }
+
+    public function testAffiliationsOfTheSameNameWithDifferentRorAreKeptApart(): void
+    {
+        $first = ['name' => 'Institut X', 'id' => [['id' => self::ROR, 'id-type' => 'ROR']]];
+        $second = ['name' => 'Institut X', 'id' => [['id' => 'https://ror.org/00000000', 'id-type' => 'ROR']]];
+        $stored = [['fullname' => 'A Smith', 'family' => 'Smith', 'affiliation' => [$first]]];
+        $repository = [['fullname' => 'Anna Smith', 'family' => 'Smith', 'affiliation' => [$second]]];
+
+        self::assertSame([$second, $first], AuthorListMerger::merge($stored, $repository)[0]['affiliation']);
     }
 
     public function testFullNameIsUsedWhenTheFamilyNameIsUnknown(): void
