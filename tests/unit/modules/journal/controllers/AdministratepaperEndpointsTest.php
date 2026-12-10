@@ -198,7 +198,7 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         yield 'displaycopyeditors' => ['displaycopyeditors', 'post', 'docid', ''];
         yield 'displaylogs' => ['displaylogs', 'param', 'docid', ''];
         yield 'displaysection' => ['displaysection', 'post', 'docid', ''];
-        yield 'refreshallmastervolumes' => ['refreshallmastervolumes', 'post', 'docid', '{}'];
+        yield 'refreshallmastervolumes' => ['refreshallmastervolumes', 'post', 'docid', ''];
         yield 'latestversioneditingform' => ['latestversioneditingform', 'post', 'docid', ''];
         yield 'doiform' => ['doiform', 'post', 'docid', ''];
         yield 'publicationdateform' => ['publicationdateform', 'post', 'docid', ''];

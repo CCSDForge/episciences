@@ -4882,7 +4882,6 @@ class AdministratepaperController extends PaperDefaultController
             $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ, false);
             if ($paper instanceof ManagementRefusal) {
                 $this->denyPaperAccess($paper);
-                echo '{}';
                 return;
             }
 
