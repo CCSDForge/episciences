@@ -34,11 +34,13 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
     private const int AUTHOR_UID = 99;
     private const int OTHER_RVID = 9999;
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::loadController('journal', 'AdministratepaperController');
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
@@ -46,6 +48,7 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
@@ -205,7 +208,10 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         yield 'copyeditorsform' => ['copyeditorsform', 'post', 'docid', ''];
     }
 
-    private function dispatchDocIdEndpoint(string $action, string $source, string $key, mixed $docId): DispatchResult
+    /**
+     * @param string|list<string> $docId an identifier, or an array for a malformed request
+     */
+    private function dispatchDocIdEndpoint(string $action, string $source, string $key, string|array $docId): DispatchResult
     {
         $request = $source === 'post'
             ? $this->xhrPostRequest([$key => $docId])
