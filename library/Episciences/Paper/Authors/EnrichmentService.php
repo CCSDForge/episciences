@@ -482,9 +482,10 @@ class Episciences_Paper_Authors_EnrichmentService
     }
 
     /**
-     * Keep track of a correction, and log it to the enrichment log file when running in CLI
+     * Keep track of a correction (also used by the synchronization of the authors with the repository),
+     * and log it to the enrichment log file when running in CLI
      */
-    private static function recordCorrection(string $message): void
+    public static function recordCorrection(string $message): void
     {
         self::$corrections[] = $message;
 

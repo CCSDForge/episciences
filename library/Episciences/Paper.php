@@ -19,6 +19,8 @@ use Episciences\QueueMessageManager;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 use Psr\Log\LogLevel;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
+use Symfony\Component\Cache\CacheItem;
 use Symfony\Component\Intl\Exception\MissingResourceException;
 use Symfony\Component\Intl\Languages;
 use Symfony\Component\Serializer\Encoder\JsonEncode;
@@ -1185,30 +1187,26 @@ class Episciences_Paper
             return false;
         }
 
+        // One entry per version (the title, the authors or the version number differ from one version to
+        // the other), dropped for every version of the paper at once (see deleteMetadataCache())
         $cache = self::createMetadataCache();
-        $metadataCache = $cache->getItem(self::metadataCacheKey((int)$this->getPaperid(), $method));
+        $metadataCache = $this->metadataCacheItem($cache, $method);
 
-        if ($this->isPublished()) {
-            $expireAfterSec = self::CACHE_EXPIRE_METADATA_PUBLISHED;
-        } else {
-            $expireAfterSec = self::CACHE_EXPIRE_METADATA_UNPUBLISHED;
+        if ($metadataCache->isHit()) {
+            return $metadataCache->get();
         }
 
-        $metadataCache->expiresAfter($expireAfterSec);
-
-        if (!$metadataCache->isHit()) {
-            if (method_exists($this, $method)) {
-                $getOutput = $this->$method();
-            } else {
-                $getOutput = Export::$method($this);
-            }
-            // Do not cache a failed export (e.g. toJson() returning null): it would be served until expiry
-            if ($getOutput !== null) {
-                $metadataCache->set($getOutput);
-                $cache->save($metadataCache);
-            }
+        if (method_exists($this, $method)) {
+            $getOutput = $this->$method();
         } else {
-            $getOutput = $metadataCache->get();
+            $getOutput = Export::$method($this);
+        }
+
+        // Do not cache a failed export (e.g. toJson() returning null): it would be served until expiry
+        if ($getOutput !== null) {
+            $metadataCache->set($getOutput);
+            $metadataCache->expiresAfter($this->isPublished() ? self::CACHE_EXPIRE_METADATA_PUBLISHED : self::CACHE_EXPIRE_METADATA_UNPUBLISHED);
+            $cache->save($metadataCache);
         }
 
         return $getOutput;
@@ -1217,26 +1215,46 @@ class Episciences_Paper
     }
 
     /**
-     * Drop cached metadata of a paper (see get()), so that the next call builds them again
+     * Drop cached metadata of every version of a paper (see get()), so that the next call builds them again
      *
      * @param string ...$methods methods whose output is cached, e.g. "getCrossref", "getJsonV2"
      */
     public static function deleteMetadataCache(int $paperId, string ...$methods): void
     {
-        self::createMetadataCache()->deleteItems(array_map(
-            static fn(string $method): string => self::metadataCacheKey($paperId, $method),
+        self::createMetadataCache()->invalidateTags(array_map(
+            static fn(string $method): string => self::metadataCacheTag($paperId, $method),
             $methods
         ));
     }
 
-    private static function createMetadataCache(): FilesystemAdapter
+    /**
+     * Drop every cached metadata of every version of a paper, e.g. after its authors changed
+     */
+    public static function deleteAllMetadataCache(int $paperId): void
     {
-        return new FilesystemAdapter(self::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA);
+        self::createMetadataCache()->invalidateTags([self::metadataCacheTag($paperId)]);
     }
 
-    private static function metadataCacheKey(int $paperId, string $method): string
+    private static function createMetadataCache(): TagAwareAdapter
     {
-        return $paperId . '-' . $method;
+        return new TagAwareAdapter(new FilesystemAdapter(self::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA));
+    }
+
+    /**
+     * Cache item of this version for a method, tagged with its paper and with its paper and method
+     */
+    private function metadataCacheItem(TagAwareAdapter $cache, string $method): CacheItem
+    {
+        $paperId = $this->getPaperid();
+        $item = $cache->getItem($paperId . '-' . (int)$this->getDocid() . '-' . $method);
+        $item->tag([self::metadataCacheTag($paperId), self::metadataCacheTag($paperId, $method)]);
+
+        return $item;
+    }
+
+    private static function metadataCacheTag(int $paperId, string $method = ''): string
+    {
+        return 'paper-' . $paperId . ($method === '' ? '' : '-' . $method);
     }
 
     /**
@@ -3572,7 +3590,8 @@ class Episciences_Paper
             }
         }
         //author with orcid
-        $authorEnrich = Episciences_Paper_AuthorsManager::formatAuthorEnrichmentForViewByPaper($this->_paperId);
+        // authors of this version: those of the latest one, unless they were kept apart for it
+        $authorEnrich = Episciences_Paper_Authors_ViewFormatter::formatAuthorEnrichmentForViewByPaper($this->_paperId, $this->getAuthorsDocId());
         if (!empty($authorEnrich['template'])) {
             $node->appendChild($dom->createElement('authorEnriched', $authorEnrich['template']));
             $node->appendChild($dom->createElement('authorsOrcid', $authorEnrich['orcid']));
@@ -3733,7 +3752,7 @@ class Episciences_Paper
     public function getOaiHeader(): string
     {
         $cache = self::createMetadataCache();
-        $oaiHeaderItem = $cache->getItem(self::metadataCacheKey((int)$this->getPaperid(), __FUNCTION__));
+        $oaiHeaderItem = $this->metadataCacheItem($cache, __FUNCTION__);
         $oaiHeaderItem->expiresAfter(self::CACHE_EXPIRE_OAI_HEADER);
 
         if (!$oaiHeaderItem->isHit()) {
@@ -5329,7 +5348,7 @@ class Episciences_Paper
      */
     public function getAuthors(): array
     {
-        $this->_authors = Episciences_Paper_AuthorsManager::getArrayAuthorsAffi($this->getPaperid());
+        $this->_authors = Episciences_Paper_Authors_Repository::getDecodedAuthors($this->getPaperid(), $this->getAuthorsDocId());
 
         if (!is_array($this->_authors)) {
             throw new InvalidArgumentException(sprintf("Paper docid: %d getAuthors() expects an array", $this->getDocid()));
@@ -5340,9 +5359,20 @@ class Episciences_Paper
 
     public function getAuthorsWithAffiNumeric(): array
     {
-        $this->_authors = Episciences_Paper_AuthorsManager::filterAuthorsAndAffiNumeric($this->getPaperid());
+        $this->_authors = Episciences_Paper_Authors_ViewFormatter::filterAuthorsAndAffiNumeric($this->getPaperid(), $this->getAuthorsDocId());
 
         return $this->_authors;
+    }
+
+    /**
+     * Version whose stored authors are read: the authors of a former version are kept apart
+     * when they differ from those of the latest version (Episciences_Paper_Authors_Repository)
+     */
+    private function getAuthorsDocId(): ?int
+    {
+        $docId = (int)$this->getDocid();
+
+        return $docId > 0 ? $docId : null;
     }
 
     /**
@@ -5612,7 +5642,8 @@ class Episciences_Paper
     /**
      * isAllowedToEditAuthorsAndLinkedData() evaluated on the latest version of the paper: the version
      * whose authors the ORCID and affiliation actions change. An obsolete version displays the
-     * author controls only if the latest version accepts the change.
+     * author controls only if the latest version accepts the change, and if it shows the same authors
+     * (the authors of a former version are kept apart when the author list changed).
      *
      * @throws Zend_Db_Statement_Exception
      */
@@ -5621,6 +5652,10 @@ class Episciences_Paper
         // A new version makes the previous ones obsolete: only those need the latest version
         if ($this->getStatus() !== self::STATUS_OBSOLETE || !$this->getPaperid()) {
             return $this->isAllowedToEditAuthorsAndLinkedData();
+        }
+
+        if (Episciences_Paper_Authors_Repository::hasOwnRowForVersion($this->getPaperid(), (int)$this->getDocid())) {
+            return false;
         }
 
         $latestVersion = Episciences_PapersManager::getLastPaper($this->getPaperid(), true);
