@@ -549,7 +549,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return;
         }
         $docId = (int)$paper->getDocid();
@@ -576,7 +576,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return;
         }
         $docId = (int)$paper->getDocid();
@@ -624,7 +624,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return;
         }
         $docId = (int)$paper->getDocid();
@@ -1672,7 +1672,7 @@ class AdministratepaperController extends PaperDefaultController
         // Access first: a user who may not manage the paper is refused, not told that the form expired
         $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::MANAGE, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return false;
         }
         $referer = $this->invitationReferer($request, (int)$paper->getDocid());
@@ -4046,7 +4046,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $oPaper = $this->resolvePaper($request->getParam('docid'), PaperAccess::READ);
         if ($oPaper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($oPaper);
+            $this->denyPaperAccess($oPaper, PaperAccess::READ);
             return false;
         }
         $docId = (int)$oPaper->getDocid();
@@ -5700,7 +5700,7 @@ class AdministratepaperController extends PaperDefaultController
     {
         $paper = $this->resolvePaper($request->getPost($docIdKey), PaperAccess::MANAGE, $withXsl);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return null;
         }
 
