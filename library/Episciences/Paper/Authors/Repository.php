@@ -194,6 +194,7 @@ class Episciences_Paper_Authors_Repository
                 }
                 if ($pId !== null) {
                     $cachePool->deleteItem(self::cacheKey((int)$pId));
+                    Episciences_Paper::deleteAllMetadataCache((int)$pId);
                 }
             }
         }
@@ -233,6 +234,10 @@ class Episciences_Paper_Authors_Repository
         if ($pId !== null) {
             self::getCachePool()->deleteItem(self::cacheKey($pId));
         }
+        if ($pId !== null && $affectedRows > 0) {
+            // The cached exports (Crossref, DataCite for OAI, ...) of every version carry the authors
+            Episciences_Paper::deleteAllMetadataCache($pId);
+        }
 
         return $affectedRows;
     }
@@ -252,6 +257,7 @@ class Episciences_Paper_Authors_Repository
         $deleted = $db->delete(T_PAPER_AUTHORS, ['paperid = ?' => $paperId]) > 0;
         if ($deleted) {
             self::getCachePool()->deleteItem(self::cacheKey($paperId));
+            Episciences_Paper::deleteAllMetadataCache($paperId);
         }
         return $deleted;
     }
@@ -369,6 +375,7 @@ class Episciences_Paper_Authors_Repository
      * Within a transaction: the reference row is locked, then replaced only when it is still the one read and
      * the version still the latest (another synchronization, e.g. of a new version, may have run meanwhile)
      *
+     * @throws Zend_Db_Exception also when the reference row changed since it was read (to be tried again)
      * @param array<string, mixed> $row reference row, as read before the merge
      * @param array<int|string, array<string, mixed>> $stored
      * @param list<array<string, mixed>> $authors
@@ -384,14 +391,19 @@ class Episciences_Paper_Authors_Repository
             $db->select()->from(T_PAPER_AUTHORS, ['authors'])->where('idauthors = ?', $referenceId)->forUpdate()
         );
 
-        if (!is_array($locked) || (string)$locked['authors'] !== (string)$row['authors'] || !$paper->isLatestVersion()) {
-            AppRegistry::getMonoLogger()?->warning(sprintf(
-                'Paper %d: authors not synchronized, changed by another update meanwhile',
+        if (!$paper->isLatestVersion()) {
+            // A new version was saved meanwhile: its own synchronization stores its authors
+            return 0;
+        }
+
+        if (!is_array($locked) || (string)$locked['authors'] !== (string)$row['authors']) {
+            // The rows read before the lock are outdated: the next synchronization reads them again
+            self::getCachePool()->deleteItem(self::cacheKey($paperId));
+            // A failure, not "nothing to change": the caller reports it, the user can try again
+            throw new Zend_Db_Exception(sprintf(
+                'Paper %d: authors not synchronized, changed by another update meanwhile; try again',
                 $paperId
             ));
-            // The rows read before the lock may be outdated: the next synchronization reads them again
-            self::getCachePool()->deleteItem(self::cacheKey($paperId));
-            return 0;
         }
 
         $affectedRows = 0;
@@ -404,6 +416,43 @@ class Episciences_Paper_Authors_Repository
         $reference->setAuthorsId($referenceId);
 
         return $affectedRows + self::update($reference);
+    }
+
+    /**
+     * Replace the authors of the reference row, only when they are still the ones read: an edit made from the
+     * paper page (ORCID, affiliations) must not overwrite authors written meanwhile (synchronization, other edit)
+     *
+     * @param string $readAuthorsJson authors of the reference row, as read before the edit
+     * @return int|null number of affected rows; null when the authors changed since they were read
+     * @throws Zend_Db_Exception
+     */
+    public static function updateReferenceIfUnchangedOrFail(int $paperId, string $readAuthorsJson, string $authorsJson): ?int
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db->beginTransaction();
+
+        try {
+            $locked = $db->fetchRow(
+                $db->select()->from(T_PAPER_AUTHORS, ['idauthors', 'authors'])
+                    ->where('paperid = ?', $paperId)->where('docid IS NULL')->forUpdate()
+            );
+            $isUnchanged = is_array($locked) && (string)$locked['authors'] === $readAuthorsJson;
+            $affectedRows = $isUnchanged
+                ? $db->update(T_PAPER_AUTHORS, ['authors' => $authorsJson], ['idauthors = ?' => (int)$locked['idauthors']])
+                : null;
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        self::getCachePool()->deleteItem(self::cacheKey($paperId));
+
+        if ($affectedRows > 0) {
+            Episciences_Paper::deleteAllMetadataCache($paperId);
+        }
+
+        return $affectedRows;
     }
 
     /**

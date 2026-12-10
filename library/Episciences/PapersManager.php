@@ -4210,6 +4210,7 @@ class Episciences_PapersManager
         $form->addElement('hidden', 'paperid', ['id' => 'paper-id-authors', 'name' => 'paper-id-authors', 'value' => $option['paperid']]);
         // name of the edited author: the list may change before the form is saved
         $form->addElement('hidden', 'authorfullname', ['id' => 'author-fullname', 'value' => $option['authorFullname'] ?? '']);
+        $form->addElement('hidden', 'authororcid', ['id' => 'author-orcid', 'value' => $option['authorOrcid'] ?? '']);
         Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 

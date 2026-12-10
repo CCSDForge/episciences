@@ -242,6 +242,40 @@ final class AuthorListMergerTest extends TestCase
         self::assertSame(['Jan van der Berg: ORCID 0000-0001-0000-0001, affiliations Lab A; Lab B'], $dropped);
     }
 
+    public function testDifferentSecondGivenNamesAreTwoPersons(): void
+    {
+        $stored = [['fullname' => 'Marie Claire Martin', 'given' => 'Marie Claire', 'family' => 'Martin', 'orcid' => '0000-0001-0000-0001']];
+
+        $merged = AuthorListMerger::merge($stored, [['fullname' => 'Marie Anne Martin', 'given' => 'Marie Anne', 'family' => 'Martin']], $conflicts, $dropped);
+        self::assertArrayNotHasKey('orcid', $merged[0]);
+        self::assertSame(['Marie Claire Martin: ORCID 0000-0001-0000-0001'], $dropped);
+
+        $merged = AuthorListMerger::merge($stored, [['fullname' => 'Marie C. Martin', 'given' => 'Marie C.', 'family' => 'Martin']]);
+        self::assertSame('0000-0001-0000-0001', $merged[0]['orcid'], 'an initial still matches');
+    }
+
+    public function testSwappedNamesakesWithDifferentOrcidAreNotTheSameIdentities(): void
+    {
+        $first = ['fullname' => 'Alex Lee', 'given' => 'Alex', 'family' => 'Lee', 'orcid' => '0000-0001-0000-0001'];
+        $second = ['fullname' => 'Alex Lee', 'given' => 'Alex', 'family' => 'Lee', 'orcid' => '0000-0001-0000-0002'];
+
+        self::assertFalse(AuthorListMerger::haveSameIdentities([$first, $second], [$second, $first]));
+        self::assertTrue(AuthorListMerger::haveSameIdentities([$first, $second], [$first, $second]));
+    }
+
+    public function testAffiliationWithTheSameRorIsPreferredToAnEarlierOneOfTheSameName(): void
+    {
+        $stored = ['name' => 'Lab A', 'id' => [['id' => self::ROR, 'id-type' => 'ROR']]];
+        $repository = [['fullname' => 'Anna Smith', 'family' => 'Smith', 'affiliation' => [
+            ['name' => 'Lab A'],
+            ['name' => 'Laboratory A', 'id' => [['id' => self::ROR, 'id-type' => 'ROR']]],
+        ]]];
+
+        $merged = AuthorListMerger::merge([['fullname' => 'A Smith', 'family' => 'Smith', 'affiliation' => [$stored]]], $repository);
+
+        self::assertSame($repository[0]['affiliation'], $merged[0]['affiliation'], 'the ROR is not added twice');
+    }
+
     public function testAffiliationsOfTheSameNameWithDifferentRorAreKeptApart(): void
     {
         $first = ['name' => 'Institut X', 'id' => [['id' => self::ROR, 'id-type' => 'ROR']]];

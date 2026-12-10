@@ -231,6 +231,29 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         self::assertSame([], $this->db->updates());
     }
 
+    public function testAffiliationsOfANamesakeWithAnotherOrcidSaveNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // Same name, but the form was loaded for the author who had this ORCID
+        $this->saveAffiliations(['authororcid' => '0000-0002-1825-0097']);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testAffiliationsAreNotWrittenOverAuthorsChangedSinceTheyWereRead(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        // Read again under lock: a synchronization wrote the authors after the action read them
+        $this->db->respondTo('/FOR UPDATE/', [['idauthors' => 1, 'authors' => '{"0":{"fullname":"Written meanwhile"}}']]);
+        $this->givenPaper();
+
+        $this->saveAffiliations();
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
     public function testAffiliationsOfAnAuthorNoLongerAtThisPositionSaveNothing(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
@@ -332,6 +355,17 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         // A former version whose authors were kept apart shows another list than the stored one
         $this->postOrcid(null, true, [['C. Hooley', '0000-0002-1825-0097']]);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testOrcidIsNotWrittenOverAuthorsChangedSinceTheyWereRead(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->db->respondTo('/FOR UPDATE/', [['idauthors' => 1, 'authors' => '{"0":{"fullname":"Written meanwhile"}}']]);
+        $this->givenPaper();
+
+        $this->postOrcid();
 
         self::assertSame([], $this->authorUpdates());
     }

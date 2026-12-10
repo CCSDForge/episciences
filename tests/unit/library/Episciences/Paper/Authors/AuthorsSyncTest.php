@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use unit\modules\support\RecordingDbAdapter;
 use Zend_Db_Adapter_Abstract;
+use Zend_Db_Exception;
 use Zend_Db_Statement_Exception;
 use Zend_Db_Table_Abstract;
 
@@ -152,15 +153,17 @@ final class AuthorsSyncTest extends TestCase
         $this->givenVersions(self::LATEST_DOCID, self::FORMER_DOCID);
         $this->givenRows([$this->referenceRow([['fullname' => 'A Martin', 'family' => 'Martin']])]);
 
-        $affectedRows = Episciences_Paper_Authors_Repository::syncFromPaperOrFail($this->latestVersion(), [
-            ['fullname' => 'Ann Martin', 'family' => 'Martin'],
-            ['fullname' => 'Bob Durand', 'family' => 'Durand'],
-        ]);
-
-        self::assertSame(0, $affectedRows);
-        self::assertSame([], $this->db->updates());
-        self::assertSame([], $this->insertQueries());
-        self::assertSame(['begin', 'commit'], $this->db->transactions());
+        try {
+            Episciences_Paper_Authors_Repository::syncFromPaperOrFail($this->latestVersion(), [
+                ['fullname' => 'Ann Martin', 'family' => 'Martin'],
+                ['fullname' => 'Bob Durand', 'family' => 'Durand'],
+            ]);
+            self::fail('reported as a failure, to be tried again');
+        } catch (Zend_Db_Exception) {
+            self::assertSame([], $this->db->updates());
+            self::assertSame([], $this->insertQueries());
+            self::assertSame(['begin', 'rollback'], $this->db->transactions());
+        }
     }
 
     public function testPreviewOfAPaperWithoutRowAnnouncesTheInsertion(): void

@@ -72,7 +72,8 @@ final class AuthorListMerger
     }
 
     /**
-     * Same authors in the same order (same family names, compatible given names): when it is not the
+     * Same authors in the same order (same family names, compatible given names, no different ORCID at the
+     * same position: two homonyms that exchange their places are not the same authors): when it is not the
      * case, the author list of the former versions has to be kept apart
      *
      * @param array<int|string, array<string, mixed>> $authors
@@ -88,7 +89,11 @@ final class AuthorListMerger
         }
 
         foreach ($authors as $position => $author) {
-            if (!self::isSameIdentity($author, $otherAuthors[$position])) {
+            $orcid = self::orcidOf($author);
+            $otherOrcid = self::orcidOf($otherAuthors[$position]);
+            $isOtherPerson = $orcid !== '' && $otherOrcid !== '' && $orcid !== $otherOrcid;
+
+            if ($isOtherPerson || !self::isSameIdentity($author, $otherAuthors[$position])) {
                 return false;
             }
         }
@@ -266,7 +271,8 @@ final class AuthorListMerger
 
     /**
      * A missing given name matches any; otherwise the same given names (punctuation insensitive:
-     * "Jean-Pierre" and "Jean Pierre") or first given names where one is the initial of the other
+     * "Jean-Pierre" and "Jean Pierre"), or each given name supplied by both is the same or the initial of
+     * the other: "Marie C." matches "Marie Claire", not "Marie Anne"; "Wei" matches "Wei M."
      */
     private static function areCompatibleGivenNames(string $given, string $otherGiven): bool
     {
@@ -277,12 +283,20 @@ final class AuthorListMerger
             return true;
         }
 
-        $first = $words[0];
-        $otherFirst = $otherWords[0];
+        foreach (array_slice($words, 0, count($otherWords)) as $index => $word) {
+            if (!self::isSameOrInitial($word, $otherWords[$index])) {
+                return false;
+            }
+        }
 
-        return $first === $otherFirst
-            || (mb_strlen($first) === 1 && str_starts_with($otherFirst, $first))
-            || (mb_strlen($otherFirst) === 1 && str_starts_with($first, $otherFirst));
+        return true;
+    }
+
+    private static function isSameOrInitial(string $word, string $otherWord): bool
+    {
+        return $word === $otherWord
+            || (mb_strlen($word) === 1 && str_starts_with($otherWord, $word))
+            || (mb_strlen($otherWord) === 1 && str_starts_with($word, $otherWord));
     }
 
     /**
@@ -383,7 +397,7 @@ final class AuthorListMerger
     }
 
     /**
-     * Same ROR, or same name (case and accent insensitive) unless both have a different ROR
+     * Same ROR first, otherwise same name (case and accent insensitive) unless both have a different ROR
      *
      * @param array<string, mixed> $affiliation
      * @param list<array<string, mixed>> $affiliations
@@ -391,15 +405,23 @@ final class AuthorListMerger
     private static function findAffiliation(array $affiliation, array $affiliations): ?int
     {
         $ror = self::rorOf($affiliation);
+
+        if ($ror !== '') {
+            foreach ($affiliations as $index => $candidate) {
+                if (self::rorOf($candidate) === $ror) {
+                    return $index;
+                }
+            }
+        }
+
         $nameKey = self::normalize((string)($affiliation[self::KEY_NAME] ?? ''));
 
         foreach ($affiliations as $index => $candidate) {
             $candidateRor = self::rorOf($candidate);
-            $sameRor = $ror !== '' && $candidateRor === $ror;
             $otherRor = $ror !== '' && $candidateRor !== '' && $candidateRor !== $ror;
             $sameName = $nameKey !== '' && self::normalize((string)($candidate[self::KEY_NAME] ?? '')) === $nameKey;
 
-            if ($sameRor || ($sameName && !$otherRor)) {
+            if ($sameName && !$otherRor) {
                 return $index;
             }
         }

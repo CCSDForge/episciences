@@ -109,6 +109,8 @@ class GetCreatorDataCommand extends Command
 
         // Author corrections from HAL TEI, listed at the end in verbose mode: [paper ID, message]
         $corrections = [];
+        // Docids whose PAPERS.DOCUMENT could not be rebuilt after their authors were updated
+        $documentFailures = [];
 
         foreach ($rows as $value) {
             $paperId = (int) $value['PAPERID'];
@@ -125,6 +127,14 @@ class GetCreatorDataCommand extends Command
             }
 
             $paper = Episciences_PapersManager::get($docId, false);
+
+            if (!$paper instanceof Episciences_Paper) {
+                // Deleted since the list was read: the other papers are processed
+                $logger->warning("Paper {$paperId} (docid {$docId}) not found, skipped");
+                $progressBar->advance();
+                continue;
+            }
+
             // Authors of the repository (ORCID and affiliations already stored are kept); listed only in dry-run
             $previewAuthors = $dryRun ? Episciences_Paper_Authors_Repository::previewSync($paper) : null;
             if (!$dryRun) {
@@ -154,7 +164,9 @@ class GetCreatorDataCommand extends Command
 
             if (!$dryRun) {
                 // PAPERS.DOCUMENT (API, CSL export) is built from the stored authors written above
-                $this->refreshJsonDocument($docId, $logger);
+                if (!$this->refreshJsonDocument($docId, $logger)) {
+                    $documentFailures[] = $docId;
+                }
 
                 try {
                     SolrIndexing::enqueueIndex($docId);
@@ -180,21 +192,36 @@ class GetCreatorDataCommand extends Command
             }
         }
 
+        if ($documentFailures !== []) {
+            // The authors are stored, but the API and the CSL export still serve the former ones
+            $io->error('Authors updated, but PAPERS.DOCUMENT not rebuilt for docid(s): ' . implode(', ', $documentFailures)
+                . '. Run papers:update-document for them.');
+            $logger->error('Author enrichment completed with PAPERS.DOCUMENT failures');
+
+            return Command::FAILURE;
+        }
+
         $io->success('Author data enrichment completed.');
         $logger->info('Author enrichment completed');
 
         return Command::SUCCESS;
     }
 
-    private function refreshJsonDocument(int $docId, Logger $logger): void
+    /**
+     * @return bool false when PAPERS.DOCUMENT could not be rebuilt (logged)
+     */
+    private function refreshJsonDocument(int $docId, Logger $logger): bool
     {
         try {
-            if (!Episciences_PapersManager::updateJsonDocumentData($docId)) {
-                $logger->error("DOCUMENT update failed for docid {$docId} after the authors update");
+            if (Episciences_PapersManager::updateJsonDocumentData($docId)) {
+                return true;
             }
+            $logger->error("DOCUMENT update failed for docid {$docId} after the authors update");
         } catch (\Throwable $e) {
             $logger->error("DOCUMENT update failed for docid {$docId}: " . $e::class . ': ' . $e->getMessage());
         }
+
+        return false;
     }
 
     /**

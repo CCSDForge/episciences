@@ -122,9 +122,10 @@ come from the repository, then are completed by the enrichments (HAL TEI, OpenAI
   the ORCID and affiliations already stored are kept for the same authors
   (`Episciences\Paper\Authors\AuthorListMerger`): first the same ORCID, anywhere in the list; then the
   same identity at the same position; then the same identity elsewhere, homonyms taken in order. The
-  identity is the family name (case, accent, space and hyphen insensitive) with compatible given names
-  ("J." matches "Jean", "Wei" does not match "Li"; a missing given name matches any); a name without
-  comma ("Jane Doe") is also read as given name + family name.
+  identity is the family name (case, accent, space and hyphen insensitive) with compatible given names:
+  each given name supplied by both is the same or the initial of the other ("J." matches "Jean",
+  "Marie C." matches "Marie Claire", "Marie Anne" does not; "Wei" does not match "Li"; a missing given
+  name matches any); a name without comma ("Jane Doe") is also read as given name + family name.
 - **ORCID conflicts:** only for the same identity at the same position, a stored ORCID wins over another
   ORCID given by the repository; the conflict is logged (and listed by `enrichment:creators --dry-run -v`).
   Elsewhere in the list, two different ORCID are two persons.
@@ -132,8 +133,10 @@ come from the repository, then are completed by the enrichments (HAL TEI, OpenAI
   written differently, "van der Berg" / "Berg") is dropped with the list; its stored ORCID and affiliations
   are logged as a warning and listed by `enrichment:creators --dry-run -v`, to be added again by hand.
 - Nothing is written when the repository gives no author, nor for a version that is not the latest one.
-  The reference row is replaced in a transaction, only if it did not change since it was read and the
-  version is still the latest one.
+  The reference row is replaced in a transaction, only if the version is still the latest one and the
+  row did not change since it was read; otherwise the synchronization fails (reported, to be run again).
+  Every write of the authors drops the cached exports of all the versions of the paper
+  (`Episciences_Paper::deleteAllMetadataCache()`; the exports are cached per version, tagged by paper).
 - **One row per paper, one per former version only when needed:** the `authors` row with `docid` NULL
   holds the authors of the latest version. When a new version changes the author list (other authors,
   or another order, homonyms included), each former version without row of its own first gets a copy of
@@ -144,8 +147,9 @@ come from the repository, then are completed by the enrichments (HAL TEI, OpenAI
   rebuilt).
 - **Author changes from a former version:** a former version whose authors were kept apart shows no
   ORCID nor affiliation controls; those controls change the authors of the latest version. They are
-  refused when the author list changed after the page was loaded (the names sent back by the form are
-  checked against the stored list).
+  refused when the author list changed after the page was loaded (the names sent back by the form, or the
+  name and ORCID of the author chosen for the affiliations, are checked against the stored list), and the
+  write itself only replaces the authors that were read.
 - **Known limit:** removing a submitted paper (`PaperController::removeAction()`) deletes all the author
   rows of its `paperid`, those of the former versions included.
 - **Batch scripts:** `papers:update-document` and `UpdatePapersNewJsonFieldDocument` update the records

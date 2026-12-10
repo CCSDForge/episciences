@@ -997,11 +997,8 @@ class PaperController extends PaperDefaultController
             // Use the paper id of the authorised document (not a free request value).
             $paperId = $paper->getPaperid();
 
-            $dbAuthor = Episciences_Paper_Authors_Repository::getAuthorByPaperId($paperId);
-            $arrayAuthorDb = [];
-            foreach ($dbAuthor as $value) {
-                $arrayAuthorDb = json_decode($value['authors'], true, JSON_UNESCAPED_UNICODE);
-            }
+            $readAuthorsJson = (string)(Episciences_Paper_Authors_Repository::getRowForVersion($paperId)['authors'] ?? '');
+            $arrayAuthorDb = $readAuthorsJson === '' ? [] : json_decode($readAuthorsJson, true, 512, JSON_THROW_ON_ERROR);
 
             // [full name, ORCID] of each author, in the order of the stored list
             $arrayAuthorForm = $data['authors'] ?? null;
@@ -1028,11 +1025,19 @@ class PaperController extends PaperDefaultController
                     unset($arrayAuthorDb[$key]['orcid']);
                 }
             }
-            $newAuthorInfos = new Episciences_Paper_Authors();
-            $newAuthorInfos->setAuthors(json_encode($arrayAuthorDb, JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT));
-            $newAuthorInfos->setPaperId($paperId);
             try {
-                $updateAuthor = Episciences_Paper_AuthorsManager::update($newAuthorInfos);
+                // Written only if the authors did not change since they were read above
+                $updateAuthor = Episciences_Paper_Authors_Repository::updateReferenceIfUnchangedOrFail(
+                    $paperId,
+                    $readAuthorsJson,
+                    json_encode($arrayAuthorDb, JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR)
+                );
+
+                if ($updateAuthor === null) {
+                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage(self::AUTHORS_CHANGED_MESSAGE);
+                    return;
+                }
+
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage(
                     $updateAuthor > 0 ? 'Vos modifications ont bien été prises en compte' : 'Informations déjà prises en compte'
                 );
@@ -1080,6 +1085,7 @@ class PaperController extends PaperDefaultController
                 'idAuthor' => $idAuthor,
                 // checked again when the form is saved: the author list may change in the meantime
                 'authorFullname' => (string)(Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId)[$idAuthor]['fullname'] ?? ''),
+                'authorOrcid' => (string)(Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId)[$idAuthor]['orcid'] ?? ''),
             ];
             if ($affi !== "") {
                 $formattedAffiliationForInput = Episciences_Paper_AuthorsManager::formatAffiliationForInputRor($affi);
@@ -1130,7 +1136,8 @@ class PaperController extends PaperDefaultController
         // the authors in the html selection and the database are sorted in the same way, so we just need to get the index of the chosen author.
 
         $authorKeyJson = $request->getPost('ideditedaffiauthor');
-        $jsonAuthorDecoded = Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId);
+        $readAuthorsJson = (string)(Episciences_Paper_Authors_Repository::getRowForVersion($paperId)['authors'] ?? '');
+        $jsonAuthorDecoded = $readAuthorsJson === '' ? [] : json_decode($readAuthorsJson, true, 512, JSON_THROW_ON_ERROR);
 
         if (!is_scalar($authorKeyJson) || !array_key_exists((string)$authorKeyJson, $jsonAuthorDecoded)) {
             $this->refuseAffiliationsChange($paper);
@@ -1138,21 +1145,26 @@ class PaperController extends PaperDefaultController
         }
 
         // The author chosen when the form was loaded is still at this position
-        $formFullname = $request->getPost('authorfullname');
-        $storedFullname = self::authorNameKey((string)($jsonAuthorDecoded[$authorKeyJson]['fullname'] ?? ''));
-
-        if (!is_string($formFullname) || self::authorNameKey($formFullname) !== $storedFullname) {
+        if (!self::isAuthorOfTheForm($request, $jsonAuthorDecoded[$authorKeyJson])) {
             $this->refuseAffiliationsChange($paper, self::AUTHORS_CHANGED_MESSAGE);
             return;
         }
         $acronyms = $request->getPost("affiliationAcronym");
         $arrayAffi = self::buildAffiliations($affiliations, explode('||', is_string($acronyms) ? $acronyms : ''));
         $jsonAuthorDecoded[$authorKeyJson]["affiliation"] = $arrayAffi;
-        $newAuthorInfos = new Episciences_Paper_Authors();
-        $newAuthorInfos->setAuthors(json_encode($jsonAuthorDecoded, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        $newAuthorInfos->setPaperId($paperId);
         try {
-            Episciences_Paper_AuthorsManager::update($newAuthorInfos);
+            // Written only if the authors did not change since they were read above
+            $affectedRows = Episciences_Paper_Authors_Repository::updateReferenceIfUnchangedOrFail(
+                $paperId,
+                $readAuthorsJson,
+                json_encode($jsonAuthorDecoded, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
+            );
+
+            if ($affectedRows === null) {
+                $this->refuseAffiliationsChange($paper, self::AUTHORS_CHANGED_MESSAGE);
+                return;
+            }
+
             $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Modifications des affiliations bien prise en compte');
         } catch (Zend_Db_Exception $e) {
             trigger_error(sprintf('Affiliations update failed for paperid %s: %s', $paperId, $e->getMessage()), E_USER_WARNING);
@@ -1188,6 +1200,21 @@ class PaperController extends PaperDefaultController
         }
 
         return true;
+    }
+
+    /**
+     * The affiliations form names the stored author: same full name and same ORCID (two namesakes are told apart)
+     *
+     * @param array<string, mixed> $storedAuthor
+     */
+    private static function isAuthorOfTheForm(Zend_Controller_Request_Http $request, array $storedAuthor): bool
+    {
+        $formFullname = $request->getPost('authorfullname');
+        $formOrcid = $request->getPost('authororcid', '');
+
+        return is_string($formFullname) && is_string($formOrcid)
+            && self::authorNameKey($formFullname) === self::authorNameKey((string)($storedAuthor['fullname'] ?? ''))
+            && trim($formOrcid) === trim((string)($storedAuthor['orcid'] ?? ''));
     }
 
     /**
