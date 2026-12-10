@@ -28,7 +28,10 @@ class Episciences_OpenalexTools
         self::$client = $client;
     }
 
-    private static function getClient(): OpenAlexApiClient
+    /**
+     * Shared OpenAlex client (lazy singleton, replaceable with setClient()).
+     */
+    public static function getClient(): OpenAlexApiClient
     {
         if (self::$client === null) {
             $cache = new FilesystemAdapter('enrichmentCitations', self::ONE_MONTH, dirname(APPLICATION_PATH) . '/cache/');

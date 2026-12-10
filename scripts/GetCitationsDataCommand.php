@@ -14,13 +14,21 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 
 /**
- * Symfony Console command: enrich citations data from OpenCitations + OpenAlex + Crossref.
+ * Symfony Console command: build the "Cited by" list of published papers.
+ *
+ * Citing works come from OpenCitations (citations of the paper DOI) and OpenAlex (also the
+ * citations of the arXiv preprint), merged without duplicates; their metadata come from
+ * OpenAlex and Crossref. When one of the two sources fails, the list of the other one is stored
+ * if it does not shorten the stored list; the next complete run adds the missing works.
  *
  * Replaces: scripts/getCitationsData.php (JournalScript)
  */
-#[AsCommand(name: 'enrichment:citations', description: 'Enrich citation metadata for all published papers via OpenCitations, OpenAlex and Crossref')]
+#[AsCommand(name: 'enrichment:citations', description: 'Build the "Cited by" list of published papers from OpenCitations and OpenAlex (metadata: OpenAlex, Crossref)')]
 class GetCitationsDataCommand extends Command
 {
+    /** @var array{papers: int, skipped: int, partial: int, opencitations: int, openalex: int, merged: int, duplicates: int} */
+    private array $totals = ['papers' => 0, 'skipped' => 0, 'partial' => 0, 'opencitations' => 0, 'openalex' => 0, 'merged' => 0, 'duplicates' => 0];
+
     protected function configure(): void
     {
         $this
@@ -62,7 +70,12 @@ class GetCitationsDataCommand extends Command
             $logger->info("Filtering on journal: {$rvcode} (RVID {$rvid})");
         }
 
-        $db     = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        if (!$db instanceof Zend_Db_Adapter_Abstract) {
+            $io->error('No database adapter available.');
+            return Command::FAILURE;
+        }
+
         $select = $db->select()
             ->from(T_PAPERS, ['DOI', 'DOCID'])
             ->where('DOI != ""')
@@ -79,38 +92,102 @@ class GetCitationsDataCommand extends Command
         $progressBar->start();
 
         foreach ($rows as $value) {
-            // getOpenCitationCitedByDoi() now returns ?array directly (no PSR-6 CacheItem)
-            $apiCallCitationCache = Episciences_OpencitationsTools::getOpenCitationCitedByDoi($value['DOI']);
-
-            if ($apiCallCitationCache === null) {
-                $logger->error('OpenCitations API error for DOI ' . $value['DOI']);
-                $progressBar->advance();
-                continue;
+            try {
+                $this->processPaper((string) $value['DOI'], (int) $value['DOCID'], $dryRun, $logger);
+            } catch (\Throwable $e) {
+                $this->totals['skipped']++;
+                $logger->error('Citation enrichment error for doc ' . $value['DOCID'] . ': ' . get_class($e) . ': ' . $e->getMessage());
             }
-
-            if (!empty($apiCallCitationCache)) {
-                if (!$dryRun) {
-                    try {
-                        Episciences_Paper_Citations_EnrichmentService::extractAndStore($apiCallCitationCache, (int) $value['DOCID']);
-                        SolrIndexing::enqueueIndex((int) $value['DOCID']);
-                    } catch (\Throwable $e) {
-                        $logger->error('Citation enrichment error for doc ' . $value['DOCID'] . ': ' . get_class($e) . ': ' . $e->getMessage());
-                    }
-                }
-                $logger->info('Citations processed for doc ' . $value['DOCID']);
-            } else {
-                $logger->info('No citations found for doc ' . $value['DOCID']);
-            }
-
             $progressBar->advance();
         }
 
         $progressBar->finish();
         $stdoutHandler?->setProgressBar(null);
         $io->newLine();
+        $io->definitionList(
+            ['Papers with citing works' => $this->totals['papers']],
+            ['Papers skipped (both sources failed)' => $this->totals['skipped']],
+            ['Papers with one source only (other one failed)' => $this->totals['partial']],
+            ['Citing works from OpenCitations' => $this->totals['opencitations']],
+            ['Citing works from OpenAlex' => $this->totals['openalex']],
+            ['Citing works after merge' => $this->totals['merged']],
+            ['Dropped (duplicates, self-citations, rows without DOI)' => $this->totals['duplicates']],
+        );
         $io->success('Citation data enrichment completed.');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Fetch both sources for one paper, merge them and store the list (unless dry-run).
+     * When one source fails, the other one is used alone and its list is stored only if it does
+     * not shorten the stored one: a temporary outage never removes citing works.
+     *
+     * @throws \Psr\Cache\InvalidArgumentException
+     * @throws JsonException
+     */
+    private function processPaper(string $doi, int $docId, bool $dryRun, Logger $logger): void
+    {
+        $openCitationsRows = Episciences_OpencitationsTools::getOpenCitationCitedByDoi($doi);
+
+        $openAlex = Episciences_OpenalexTools::getClient();
+        $workId   = $openAlex->resolveWorkId($doi);
+        // '' : the paper is not in OpenAlex, so nothing cites it there
+        $openAlexWorks = match ($workId) {
+            null    => null,
+            ''      => [],
+            default => $openAlex->fetchCitingWorks($workId),
+        };
+
+        if ($openCitationsRows === null && $openAlexWorks === null) {
+            $this->totals['skipped']++;
+            $logger->error("OpenCitations and OpenAlex API errors for DOI {$doi} (doc {$docId}): stored citations left unchanged");
+            return;
+        }
+
+        $partial = $openCitationsRows === null || $openAlexWorks === null;
+        if ($partial) {
+            $this->totals['partial']++;
+            $failed = $openCitationsRows === null ? 'OpenCitations' : 'OpenAlex';
+            $logger->warning("{$failed} API error for DOI {$doi} (doc {$docId}): the other source is used alone, the stored list is never shortened");
+        }
+
+        $openCitationsRows ??= [];
+        $openAlexWorks ??= [];
+
+        $merged = Episciences_Paper_Citations_EnrichmentService::mergeCitingWorks($doi, $openCitationsRows, $openAlexWorks, $workId ?: null);
+        if ($merged === []) {
+            $logger->info('No citations found for doc ' . $docId);
+            return;
+        }
+
+        $this->countPaper($docId, count($openCitationsRows), count($openAlexWorks), count($merged), $logger);
+
+        if ($dryRun) {
+            $logger->info('Citations processed for doc ' . $docId . ' (dry-run)');
+            return;
+        }
+
+        if (Episciences_Paper_Citations_EnrichmentService::formatAndStore($merged, $docId, $partial)) {
+            SolrIndexing::enqueueIndex($docId);
+            $logger->info('Citations processed for doc ' . $docId);
+            return;
+        }
+
+        $logger->warning("Partial citation list for doc {$docId} is shorter than the stored one: not saved, the next complete run will update it");
+    }
+
+    private function countPaper(int $docId, int $openCitations, int $openAlex, int $merged, Logger $logger): void
+    {
+        $duplicates = $openCitations + $openAlex - $merged;
+
+        $this->totals['papers']++;
+        $this->totals['opencitations'] += $openCitations;
+        $this->totals['openalex'] += $openAlex;
+        $this->totals['merged'] += $merged;
+        $this->totals['duplicates'] += $duplicates;
+
+        $logger->info("Citing works for doc {$docId}: OpenCitations {$openCitations}, OpenAlex {$openAlex}, merged {$merged}, dropped {$duplicates}");
     }
 
     private function bootstrap(): void
