@@ -209,7 +209,7 @@ class E2ESeedCommand extends Command
 
     private const SETTING_BACKUP_PREFIX = '_e2e_backup_';
     /** Marks a setting the journal did not have before the seed: the teardown deletes it */
-    private const SETTING_ABSENT_PREFIX = '_e2e_absent_';
+    private const string SETTING_ABSENT_PREFIX = '_e2e_absent_';
 
     /**
      * @return array<string, string>
