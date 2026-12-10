@@ -117,7 +117,15 @@ final class AuthorsSyncTest extends TestCase
             ['fullname' => 'Wei Wang', 'given' => 'Wei', 'family' => 'Wang'],
         ]);
 
-        self::assertCount(1, $this->insertQueries(), 'the former version keeps the former order');
+        $inserts = $this->insertQueries();
+        self::assertCount(1, $inserts, 'the former version keeps the former order');
+        self::assertStringEndsWith(',' . self::PAPERID . ',' . self::FORMER_DOCID . ')', $inserts[0]);
+        $weiWangPosition = strpos($inserts[0], 'Wei Wang');
+        $liWangPosition = strpos($inserts[0], 'Li Wang');
+        self::assertNotFalse($weiWangPosition);
+        self::assertNotFalse($liWangPosition);
+        self::assertLessThan($liWangPosition, $weiWangPosition, 'Wei Wang stays first in the former list');
+        self::assertStringContainsString(self::ORCID, $inserts[0]);
         $reference = json_decode($this->db->updates()[0]['values']['authors'], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(['Li Wang', 'Wei Wang'], array_column($reference, 'fullname'));
         self::assertArrayNotHasKey('orcid', $reference[0]);
