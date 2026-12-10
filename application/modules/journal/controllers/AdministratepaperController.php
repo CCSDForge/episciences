@@ -4812,48 +4812,6 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
-     * display paper volumes (ajax display refresh)
-     * @throws Zend_Exception
-     */
-    public function refreshvolumesAction(): void
-    {
-        $this->_helper->layout()->disableLayout();
-        $this->_helper->viewRenderer->setNoRender();
-
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-        $paper = Episciences_PapersManager::get($request->getPost('docId'));
-        $isPartial = filter_var($request->getPost('isPartial'), FILTER_VALIDATE_BOOLEAN);
-
-
-        $isAllowed = (
-            (
-                Episciences_Auth::isSecretary() ||
-                $paper->getEditor(Episciences_Auth::getUid())
-            ) &&
-            Episciences_Auth::getUid() !== $paper->getUid()
-        );
-
-        if (!$isAllowed) {
-            $disabled = 'disabled';
-            $ariaDisabled = 'aria-disabled="true"';
-        } else {
-            $disabled = '';
-            $ariaDisabled = 'aria-disabled="false"';
-        }
-
-        echo $this->view->partial('partials/paper_volumes.phtml', [
-                'article' => $paper,
-                'volumes' => Episciences_ReviewsManager::find(RVID)->getVolumes(),
-                'isPartial' => $isPartial,
-                'disabled' => $disabled,
-                'ariaDisabled' => $ariaDisabled
-            ]
-        );
-
-    }
-
-    /**
      * refresh all master volumes and positions
      * @throws Zend_Exception
      */
