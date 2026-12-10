@@ -3123,10 +3123,12 @@ class AdministratepaperController extends PaperDefaultController
             return null;
         }
 
-        $docId = (int)(($request->getPost('docid')) ?: $request->getParam('docid'));
-        $paper = $docId > 0 ? Episciences_PapersManager::get($docId) : false;
+        $docId = PositiveId::from(($request->getPost('docid')) ?: $request->getParam('docid'));
+        $paper = $docId === null ? false : Episciences_PapersManager::get($docId, true, RVID);
 
-        if (!$paper) {
+        if (!$paper instanceof Episciences_Paper) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
             $this->answerAssignment(false, 'Le document demandé n’existe pas.', 404);
             return null;
         }
