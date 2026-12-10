@@ -1284,7 +1284,11 @@ class Episciences_Mail_Reminder
         foreach (Zend_Db_Table_Abstract::getDefaultAdapter()->fetchAll($sql) as $invitation) {
             $paper = Episciences_PapersManager::get($invitation['DOCID']);
             // filter papers that don't need reminders
-            if (!$paper || in_array($paper->getStatus(), $filters, true)) {
+            if (
+                !$paper
+                || in_array($paper->getStatus(), $filters, true)
+                || !self::isExpiredInvitationReminderDue($paper->getStatus(), (bool)$invitation['IS_FIRST_REMINDER'])
+            ) {
                 continue;
             }
 
@@ -1338,7 +1342,8 @@ class Episciences_Mail_Reminder
     /**
      * Recipients of a reminder about a paper, depending on the recipient role of the reminder:
      * the editors assigned to the paper, or the chief editors / secretaries of the journal without conflict of interest
-     * on the paper (the author, the co-authors and the reviewer are excluded).
+     * on the paper (the author, the co-authors and the reviewer are excluded). The supervisors get nothing when the
+     * reviewer can be excluded neither by UID nor by email.
      *
      * @param Episciences_Paper $paper
      * @param int|null $reviewerUid reviewer UID (null: temporary user or no reviewer)
@@ -1352,7 +1357,9 @@ class Episciences_Mail_Reminder
             return $paper->getEditors(true, true);
         }
 
-        if (!$this->isSupervisorRecipient()) {
+        // the reviewer must be excluded by UID or by email: a deleted temporary reviewer has neither, he could be one
+        // of the supervisors (the assigned editors are not filtered, they keep their copy)
+        if (!$this->isSupervisorRecipient() || ($reviewerUid === null && $reviewerEmail === null)) {
             return [];
         }
 
@@ -1368,6 +1375,19 @@ class Episciences_Mail_Reminder
     }
 
     /**
+     * A reviewed paper has enough reports (@see Episciences_Paper::isReviewed()): the editorial team is told once that
+     * the invitation expired, without repeated reminders to invite someone else.
+     *
+     * @param int $paperStatus
+     * @param bool $isFirstReminder the reminder is the first one, DELAY days after the expiration
+     * @return bool
+     */
+    public static function isExpiredInvitationReminderDue(int $paperStatus, bool $isFirstReminder): bool
+    {
+        return $isFirstReminder || $paperStatus !== Episciences_Paper::STATUS_REVIEWED;
+    }
+
+    /**
      * Expired invitation reminder for one member of the editorial team, in his language.
      * A reviewer who no longer exists is replaced by "unknown reviewer / unknown address": the editorial team
      * still has to invite someone else.
@@ -1375,7 +1395,7 @@ class Episciences_Mail_Reminder
      * @param Episciences_User $addressee
      * @param Episciences_Paper $paper
      * @param array{uid: ?int, email: ?string, fullname: ?string} $reviewer @see findInvitedReviewer()
-     * @param array<string, mixed> $invitation row of getExpiredInvitationQuery() (INVITATION_DATE, EXPIRATION_DATE)
+     * @param array<string, mixed> $invitation row of getExpiredInvitationQuery() (INVITATION_ID, INVITATION_DATE, EXPIRATION_DATE)
      * @param string $paperUrl paper management page
      * @return array<string, mixed>
      */
@@ -1411,6 +1431,8 @@ class Episciences_Mail_Reminder
             ],
             // %%REMINDER_DELAY%%: days since the expiration (scripts/reminders.php)
             'deadline' => $invitation['EXPIRATION_DATE'],
+            // identifies the reminder in getDeduplicationKey(): two deleted reviewers have the same "unknown address"
+            'invitation_id' => (int)$invitation['INVITATION_ID'],
         ];
     }
 
@@ -1451,46 +1473,59 @@ class Episciences_Mail_Reminder
     }
 
     /**
-     * Pending invitations whose reminder is due on $date: DELAY days (at least 1) after their expiration date,
-     * then every REPETITION days, until the editorial team invites a reviewer (the same one or someone else)
-     * on the paper.
+     * Pending invitations whose reminder is due on $date: delay days (at least 1) after their expiration date,
+     * then every repetition days, until the editorial team gets another reviewer on the paper.
+     * The IS_FIRST_REMINDER column tells the first reminder from the repeated ones.
      *
      * @param string $date SQL expression of the reference date (quoted date or CURDATE())
      * @return Zend_Db_Select
      */
     private function getExpiredInvitationQuery(string $date): Zend_Db_Select
     {
-        $sql = $this->getLatestPendingInvitationsQuery();
         // at least one day: an invitation is not expired yet on the day of its expiration date
-        $this->addDelayAndRepetitionConditions($sql, $date, 'EXPIRATION_DATE', max(1, (int)$this->getDelay()));
+        $delay = max(1, (int)$this->getDelay());
+
+        $sql = $this->getLatestPendingInvitationsQuery();
+        $sql->columns([
+            'IS_FIRST_REMINDER' => new Zend_Db_Expr("DATE($date) = DATE_ADD(DATE(ui1.EXPIRATION_DATE), INTERVAL $delay DAY)"),
+        ]);
+        $this->addDelayAndRepetitionConditions($sql, $date, 'EXPIRATION_DATE', $delay);
         // an expired invitation stays pending forever: the reminder stops once the editorial team has acted on it
-        $sql->where('NOT EXISTS (' . $this->getReviewerInvitedAfterExpirationQuery()->assemble() . ')');
+        $sql->where('NOT EXISTS (' . $this->getReviewerAddedSinceExpirationQuery()->assemble() . ')');
 
         return $sql;
     }
 
     /**
-     * Correlated subquery (on ui1 and ua of getLatestPendingInvitationsQuery()): the reviewer invitations sent on the
-     * same paper, in another assignment, after the expiration date of ui1. Re-inviting a reviewer creates a new
-     * assignment and leaves the expired invitation pending.
+     * Correlated subquery (on ui1 and ua of getLatestPendingInvitationsQuery()): the reviewers the editorial team got
+     * on the same paper, in another assignment, from the expiration day of ui1 (a reviewer added before it is a second
+     * reviewer, not an answer to the expiration):
+     * - an invitation sent: the pending assignment row created with it (re-inviting a reviewer creates a new
+     *   assignment and leaves the expired invitation pending);
+     * - a reviewer assigned without invitation: an active assignment row without INVITATION_ID.
+     * The answers to earlier invitations add rows too (active, declined... with an INVITATION_ID): they are not new
+     * reviewers and do not count.
      *
      * @return Zend_Db_Select
      */
-    private function getReviewerInvitedAfterExpirationQuery(): Zend_Db_Select
+    private function getReviewerAddedSinceExpirationQuery(): Zend_Db_Select
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
+        $invited = $db->quoteInto('later_ua.STATUS = ?', Episciences_User_Assignment::STATUS_PENDING);
+        $assignedWithoutInvitation = $db->quoteInto('later_ua.STATUS = ?', Episciences_User_Assignment::STATUS_ACTIVE)
+            . ' AND later_ua.INVITATION_ID IS NULL';
+
         return $db->select()
-            ->from(['later_ui' => T_USER_INVITATIONS], [new Zend_Db_Expr('1')])
-            ->joinInner(['later_ua' => T_ASSIGNMENTS], 'later_ua.ID = later_ui.AID', [])
+            ->from(['later_ua' => T_ASSIGNMENTS], [new Zend_Db_Expr('1')])
             ->where('later_ua.RVID = ua.RVID')
             ->where('later_ua.ITEMID = ua.ITEMID')
             ->where('later_ua.ITEM = ?', Episciences_User_Assignment::ITEM_PAPER)
             ->where('later_ua.ROLEID = ?', Episciences_User_Assignment::ROLE_REVIEWER)
-            ->where('later_ui.AID <> ui1.AID')
-            // the row created when the invitation is sent (answers add rows with another status)
-            ->where('later_ui.STATUS = ?', Episciences_User_Invitation::STATUS_PENDING)
-            ->where('later_ui.SENDING_DATE >= ui1.EXPIRATION_DATE');
+            ->where('later_ua.ID <> ui1.AID')
+            ->where("($invited) OR ($assignedWithoutInvitation)")
+            // whole days: a reviewer invited on the expiration day, before the expiration time, counts
+            ->where('DATE(later_ua.`WHEN`) >= DATE(ui1.EXPIRATION_DATE)');
     }
 
     /**
@@ -2114,7 +2149,8 @@ class Episciences_Mail_Reminder
 
     /**
      * Key identifying the same reminder sent to the same person in a run:
-     * reminder type | docid | recipient UID | reviewer email (lowercase).
+     * reminder type | docid | recipient UID | reviewer email (lowercase), or "invitation:" invitation id when the
+     * recipient has one (expired invitation: the reviewer may no longer exist, his email is then unknown).
      *
      * @param int $type reminder type
      * @param string $role recipient role of the reminder
@@ -2134,11 +2170,15 @@ class Episciences_Mail_Reminder
             return null;
         }
 
+        $reminderSubject = isset($recipient['invitation_id'])
+            ? 'invitation:' . (int)$recipient['invitation_id']
+            : strtolower((string)($tags[Episciences_Mail_Tags::TAG_REVIEWER_MAIL] ?? ''));
+
         return implode('|', [
             $type,
             (int)$tags[Episciences_Mail_Tags::TAG_ARTICLE_ID],
             (int)$recipient['uid'],
-            strtolower((string)($tags[Episciences_Mail_Tags::TAG_REVIEWER_MAIL] ?? '')),
+            $reminderSubject,
         ]);
     }
 
@@ -2155,7 +2195,7 @@ class Episciences_Mail_Reminder
     {
         return $key !== null && isset($sentKeys[$key]) && $sentKeys[$key] !== $role;
     }
-    
+
     /**
      * Build the supervisor (chief_editor, secretary) recipients of the reminders before and after the reviewing deadline.
      *

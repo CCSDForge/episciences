@@ -17,12 +17,13 @@ use Zend_Translate;
 
 /**
  * The expired invitation reminder concerns the invitations whose latest row (highest ID of the assignment) is still
- * pending, DELAY days after their expiration date, then every REPETITION days.
+ * pending, DELAY days after their expiration date, then every REPETITION days, until the editorial team gets another
+ * reviewer on the paper.
  * Rows are inserted in a transaction that is rolled back after each test.
  *
  * @covers Episciences_Mail_Reminder::getExpiredInvitationQuery
  * @covers Episciences_Mail_Reminder::getLatestPendingInvitationsQuery
- * @covers Episciences_Mail_Reminder::getReviewerInvitedAfterExpirationQuery
+ * @covers Episciences_Mail_Reminder::getReviewerAddedSinceExpirationQuery
  */
 final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCase
 {
@@ -115,6 +116,26 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
         }
     }
 
+    /**
+     * A reviewer assignment row of the test paper, without invitation row
+     *
+     * @param int|null $invitationId null: a reviewer assigned without invitation
+     */
+    private function insertAssignment(int $uid, string $status, string $when, ?int $invitationId = null): void
+    {
+        $this->db->insert(T_ASSIGNMENTS, [
+            'RVID' => RVID,
+            'ITEMID' => self::DOCID,
+            'ITEM' => 'paper',
+            'UID' => $uid,
+            'TMP_USER' => 0,
+            'ROLEID' => 'reviewer',
+            'STATUS' => $status,
+            'WHEN' => $when,
+            'INVITATION_ID' => $invitationId,
+        ]);
+    }
+
     private function insertPendingInvitation(
         int $rvid = RVID,
         string $expirationDate = self::EXPIRATION_DATE,
@@ -138,6 +159,14 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
      */
     private function fetchDocids(string $date, int $delay, int $repetition = 0): array
     {
+        return array_map('intval', array_column($this->fetchRows($date, $delay, $repetition), 'DOCID'));
+    }
+
+    /**
+     * @return array<int, array<string, mixed>> the rows of the query for the test paper
+     */
+    private function fetchRows(string $date, int $delay, int $repetition = 0): array
+    {
         $reminder = new Episciences_Mail_Reminder();
         $reminder->setRvid(RVID);
         $reminder->setDelay($delay);
@@ -148,7 +177,7 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
         // the database may hold other invitations of the journal
         $sql->where('ua.ITEMID = ?', self::DOCID);
 
-        return array_map('intval', array_column($this->db->fetchAll($sql), 'DOCID'));
+        return $this->db->fetchAll($sql);
     }
 
     /**
@@ -251,43 +280,135 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
     }
 
     /**
-     * The test invitation expired on 2024-02-01: a reviewer invited on the paper afterwards (the same one, or someone
-     * else, whatever the answer) means the editorial team has acted on it
+     * The test invitation expired on 2024-02-01 at 10:00: a reviewer invited on the paper from the expiration day (the
+     * same one, or someone else, whatever the answer) means the editorial team has replaced it
      *
-     * @return array<string, array{0: int, 1: array<int, array{0: string, 1: string}>}> (reviewer, invitation steps)
+     * @return array<string, array{0: int, 1: array<int, array{0: string, 1: string}>, 2: string}>
+     *     (reviewer, invitation steps, sending date)
      */
-    public static function reviewersInvitedAfterTheExpiration(): array
+    public static function reviewersInvitedSinceTheExpiration(): array
     {
         $pending = [Episciences_User_Invitation::STATUS_PENDING, Episciences_User_Assignment::STATUS_PENDING];
         $accepted = [Episciences_User_Invitation::STATUS_ACCEPTED, Episciences_User_Assignment::STATUS_ACTIVE];
 
         return [
-            'same reviewer re-invited' => [self::UID, [$pending]],
-            'same reviewer re-invited, then accepted' => [self::UID, [$pending, $accepted]],
-            'another reviewer invited' => [self::UID + 1, [$pending]],
+            'same reviewer re-invited after the expiration' => [self::UID, [$pending], '2024-02-02 10:00:00'],
+            'same reviewer re-invited after the expiration, then accepted' => [self::UID, [$pending, $accepted], '2024-02-02 10:00:00'],
+            'another reviewer invited after the expiration' => [self::UID + 1, [$pending], '2024-02-02 10:00:00'],
+            'same reviewer re-invited on the expiration day, before the expiration time' => [self::UID, [$pending], '2024-02-01 08:00:00'],
         ];
     }
 
     /**
-     * @dataProvider reviewersInvitedAfterTheExpiration
+     * @dataProvider reviewersInvitedSinceTheExpiration
      * @param array<int, array{0: string, 1: string}> $steps
      */
-    public function testTheReminderStopsOnceAReviewerIsInvitedAfterTheExpiration(int $uid, array $steps): void
+    public function testTheReminderStopsOnceAReviewerIsInvitedSinceTheExpiration(int $uid, array $steps, string $sendingDate): void
     {
         $this->insertPendingInvitation();
-        $this->insertInvitation($steps, RVID, '2024-03-02 10:00:00', $uid, '2024-02-02 10:00:00');
+        $this->insertInvitation($steps, RVID, '2024-03-02 10:00:00', $uid, $sendingDate);
 
         // repeated reminder: without the new invitation, 2024-02-06 is a reminder day
         $this->assertSame([], $this->fetchDocids('2024-02-06', 2, 3));
     }
 
-    public function testAReviewerInvitedBeforeTheExpirationDoesNotStopTheReminder(): void
+    public function testTheReminderStopsOnceAReviewerIsAssignedWithoutInvitation(): void
     {
         $this->insertPendingInvitation();
-        // invited while the test invitation was still open: not an answer to its expiration
-        $this->insertPendingInvitation(RVID, '2024-03-01 10:00:00', self::UID + 1, '2024-01-15 10:00:00');
+        $this->insertAssignment(self::UID + 1, Episciences_User_Assignment::STATUS_ACTIVE, '2024-02-02 10:00:00');
+
+        $this->assertSame([], $this->fetchDocids('2024-02-06', 2, 3));
+    }
+
+    /**
+     * A reviewer added before the expiration of the test invitation is a second reviewer, not an answer to the
+     * expiration
+     *
+     * @return array<string, array{0: array<int, array{0: string, 1: string}>, 1: string}> (invitation steps, sending date)
+     */
+    public static function reviewersInvitedBeforeTheExpiration(): array
+    {
+        $pending = [Episciences_User_Invitation::STATUS_PENDING, Episciences_User_Assignment::STATUS_PENDING];
+        $accepted = [Episciences_User_Invitation::STATUS_ACCEPTED, Episciences_User_Assignment::STATUS_ACTIVE];
+
+        return [
+            'invited before the test invitation' => [[$pending], '2023-12-15 10:00:00'],
+            'invited while the test invitation was open' => [[$pending], '2024-01-15 10:00:00'],
+            'invited while the test invitation was open, then accepted' => [[$pending, $accepted], '2024-01-15 10:00:00'],
+            'invited the day before the expiration' => [[$pending], '2024-01-31 23:00:00'],
+        ];
+    }
+
+    /**
+     * @dataProvider reviewersInvitedBeforeTheExpiration
+     * @param array<int, array{0: string, 1: string}> $steps
+     */
+    public function testAReviewerInvitedBeforeTheExpirationDoesNotStopTheReminder(array $steps, string $sendingDate): void
+    {
+        $this->insertPendingInvitation();
+        $this->insertInvitation($steps, RVID, '2024-03-01 10:00:00', self::UID + 1, $sendingDate);
 
         $this->assertSame([self::DOCID], $this->fetchDocids('2024-02-06', 2, 3));
+    }
+
+    public function testAReviewerAssignedWithoutInvitationBeforeTheExpirationDoesNotStopTheReminder(): void
+    {
+        $this->insertPendingInvitation();
+        $this->insertAssignment(self::UID + 1, Episciences_User_Assignment::STATUS_ACTIVE, '2024-01-20 10:00:00');
+
+        $this->assertSame([self::DOCID], $this->fetchDocids('2024-02-06', 2, 3));
+    }
+
+    /**
+     * The answer to an invitation sent before the expiration adds an assignment row after it: it is not a new
+     * reviewer
+     *
+     * @return array<string, array{0: string}> (status of the assignment row added by the answer)
+     */
+    public static function answersToAnEarlierInvitation(): array
+    {
+        return [
+            'accepted' => [Episciences_User_Assignment::STATUS_ACTIVE],
+            'declined' => [Episciences_User_Assignment::STATUS_DECLINED],
+            'cancelled' => [Episciences_User_Assignment::STATUS_CANCELLED],
+        ];
+    }
+
+    /**
+     * @dataProvider answersToAnEarlierInvitation
+     */
+    public function testTheAnswerToAnEarlierInvitationDoesNotStopTheReminder(string $assignmentStatus): void
+    {
+        $this->insertPendingInvitation();
+        $this->insertPendingInvitation(RVID, '2024-01-15 10:00:00', self::UID + 1, '2023-12-15 10:00:00');
+        $earlierInvitationId = (int)$this->db->lastInsertId();
+        $this->insertAssignment(self::UID + 1, $assignmentStatus, '2024-02-02 10:00:00', $earlierInvitationId);
+
+        $this->assertSame([self::DOCID], $this->fetchDocids('2024-02-06', 2, 3));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: int}> (reminder date, expected IS_FIRST_REMINDER)
+     */
+    public static function firstAndRepeatedReminders(): array
+    {
+        return [
+            'first reminder' => ['2024-02-03', 1],
+            'second reminder' => ['2024-02-06', 0],
+        ];
+    }
+
+    /**
+     * @dataProvider firstAndRepeatedReminders
+     */
+    public function testTheQueryTellsTheFirstReminderFromTheRepeatedOnes(string $date, int $isFirstReminder): void
+    {
+        $this->insertPendingInvitation();
+
+        $rows = $this->fetchRows($date, 2, 3);
+
+        $this->assertCount(1, $rows);
+        $this->assertSame($isFirstReminder, (int)$rows[0]['IS_FIRST_REMINDER']);
     }
 
     public function testAReviewerInvitedOnAnotherPaperDoesNotStopTheReminder(): void

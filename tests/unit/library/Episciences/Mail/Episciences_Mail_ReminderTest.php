@@ -1343,6 +1343,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
     // -------------------------------------------------------------------------
 
     private const EXPIRED_INVITATION_ROW = [
+        'INVITATION_ID' => 41,
         'INVITATION_DATE' => '2024-01-01 10:00:00',
         'EXPIRATION_DATE' => '2024-02-01 10:00:00',
     ];
@@ -1394,6 +1395,31 @@ final class Episciences_Mail_ReminderTest extends TestCase
     }
 
     /**
+     * Two deleted reviewers both have the "unknown address": the invitation id tells their reminders apart, while the
+     * copies of one invitation sent through several roles keep the same key
+     */
+    public function testExpiredInvitationsOfTwoDeletedReviewersHaveDifferentDeduplicationKeys(): void
+    {
+        $deletedReviewer = ['uid' => null, 'email' => null, 'fullname' => null];
+        $build = fn(int $invitationId): array => Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+            $this->createSupervisorMock(1, 'editor@example.com'),
+            $this->createPaperMock(),
+            $deletedReviewer,
+            ['INVITATION_ID' => $invitationId] + self::EXPIRED_INVITATION_ROW,
+            self::PAPER_MANAGEMENT_URL
+        );
+        $type = Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION;
+
+        $editorCopy = Episciences_Mail_Reminder::getDeduplicationKey($type, \Episciences_Acl::ROLE_EDITOR, $build(41));
+        $chiefEditorCopy = Episciences_Mail_Reminder::getDeduplicationKey($type, \Episciences_Acl::ROLE_CHIEF_EDITOR, $build(41));
+        $otherInvitation = Episciences_Mail_Reminder::getDeduplicationKey($type, \Episciences_Acl::ROLE_CHIEF_EDITOR, $build(42));
+
+        $this->assertSame('9|7|1|invitation:41', $editorCopy);
+        $this->assertSame($editorCopy, $chiefEditorCopy);
+        $this->assertSame('9|7|1|invitation:42', $otherInvitation);
+    }
+
+    /**
      * The tags are inserted as is in the HTML body, which Sender decodes twice: an entity-encoded tag in a screen name
      * (not removed by strip_tags()) would become markup
      *
@@ -1423,6 +1449,29 @@ final class Episciences_Mail_ReminderTest extends TestCase
 
         $this->assertSame($expected, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
         $this->assertSame($expected, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
+    }
+
+    /**
+     * A reviewed paper has enough reports: only the first reminder tells the editorial team the invitation expired
+     *
+     * @return array<string, array{0: int, 1: bool, 2: bool}> (paper status, first reminder, due)
+     */
+    public static function expiredInvitationReminderDueCases(): array
+    {
+        return [
+            'being reviewed, first reminder' => [\Episciences_Paper::STATUS_BEING_REVIEWED, true, true],
+            'being reviewed, repeated reminder' => [\Episciences_Paper::STATUS_BEING_REVIEWED, false, true],
+            'reviewed, first reminder' => [\Episciences_Paper::STATUS_REVIEWED, true, true],
+            'reviewed, repeated reminder' => [\Episciences_Paper::STATUS_REVIEWED, false, false],
+        ];
+    }
+
+    /**
+     * @dataProvider expiredInvitationReminderDueCases
+     */
+    public function testExpiredInvitationIsRemindedOnlyOnceForAReviewedPaper(int $paperStatus, bool $isFirstReminder, bool $due): void
+    {
+        $this->assertSame($due, Episciences_Mail_Reminder::isExpiredInvitationReminderDue($paperStatus, $isFirstReminder));
     }
 
     public function testExpiredInvitationEditorCopyGoesToTheAssignedEditors(): void
@@ -1456,6 +1505,31 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $addressees = $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$this->createPaperMock(), 200, null]);
 
         $this->assertSame([1], array_keys($addressees));
+    }
+
+    public function testExpiredInvitationOfADeletedTemporaryReviewerIsNotSentToTheSupervisors(): void
+    {
+        $reminder = new Episciences_Mail_Reminder();
+        $reminder->setRecipient(\Episciences_Acl::ROLE_CHIEF_EDITOR);
+        $this->setPrivateProperty($reminder, '_supervisorFilterContextCache', [7 => [
+            'authorUid' => 100,
+            'coAuthorUids' => [],
+            'supervisors' => [1 => $this->createSupervisorMock(1, 'chief@example.com')],
+        ]]);
+
+        // neither UID nor email: the reviewer could be one of the supervisors
+        $this->assertSame([], $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$this->createPaperMock(), null, null]));
+    }
+
+    public function testExpiredInvitationOfADeletedTemporaryReviewerIsStillSentToTheAssignedEditors(): void
+    {
+        $reminder = new Episciences_Mail_Reminder();
+        $reminder->setRecipient(\Episciences_Acl::ROLE_EDITOR);
+        $editors = [1 => $this->createSupervisorMock(1, 'editor@example.com')];
+        $paper = $this->createPaperMock();
+        $paper->method('getEditors')->willReturn($editors);
+
+        $this->assertSame($editors, $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper, null, null]));
     }
 
     public function testExpiredInvitationHasNoAddresseeOutsideTheEditorialRoles(): void

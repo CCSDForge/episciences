@@ -215,6 +215,9 @@ try {
                     $mail->addTag(Episciences_Mail_Tags::TAG_REMINDER_DELAY, $interval);
                 }
 
+                // offered by the reminder templates; addTo() does not set it (only setTo() does)
+                $mail->addTag(Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL, $recipient['email']);
+
                 foreach ($tags as $name => $value) {
                     $mail->addTag($name, $value);
                 }
