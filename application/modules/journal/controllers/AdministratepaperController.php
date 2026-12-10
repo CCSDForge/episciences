@@ -3595,23 +3595,19 @@ class AdministratepaperController extends PaperDefaultController
         $status = $request->getParam('status');
         $isUninvited = $status && ($status === Episciences_Reviewer::STATUS_UNINVITED);
 
-        //assignment id
-        $id = $request->getParam('aid');
-
-        if (!$id || !is_numeric($id)) {
-
-            $result['message'] = $translator->translate("Id invalide");
+        $resolved = $this->resolveReviewerAssignment($request->getParam('aid'), 'reviewer_removal_scope');
+        if ($resolved instanceof ManagementRefusal) {
+            $this->getResponse()->setHttpResponseCode($resolved->httpStatus());
+            $result['message'] = $translator->translate($resolved === ManagementRefusal::OTHER_JOURNAL
+                ? "Impossible de retrouver l'assignation"
+                : "Vous n'avez pas les droits suffisants pour gérer les relecteurs de cet article");
             echo Zend_Json::encode($result);
             return;
         }
 
-        //assignment
-        $oAssignment = Episciences_User_AssignmentsManager::findById($id);
-        if (!$oAssignment) {
-            $result['message'] = $translator->translate("Impossible de retrouver l'assignation");
-            echo Zend_Json::encode($result);
-            return;
-        }
+        $oAssignment = $resolved['assignment'];
+        $paper = $resolved['paper'];
+        $id = (int)$oAssignment->getId();
 
         if (!$isUninvited) {
             $post = $request->getPost(); //subject, body
@@ -3622,25 +3618,6 @@ class AdministratepaperController extends PaperDefaultController
                 echo Zend_Json::encode($result);
                 return;
             }
-        }
-
-        $paper = Episciences_PapersManager::get($oAssignment->getItemid(), false);
-
-        if (!$paper) {
-            $result['message'] = $translator->translate("Impossible de retrouver l'article");
-            echo Zend_Json::encode($result);
-            return;
-        }
-
-        if (!$this->isAllowedToManagePaperReviewing($paper)) {
-            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'reviewer_removal_scope', [
-                'docid' => (int)$paper->getDocid(),
-                'aid' => (int)$id,
-            ]);
-            $this->getResponse()->setHttpResponseCode(403);
-            $result['message'] = $translator->translate("Vous n'avez pas les droits suffisants pour gérer les relecteurs de cet article");
-            echo Zend_Json::encode($result);
-            return;
         }
 
         $docId = $paper->getDocid();
@@ -3769,20 +3746,13 @@ class AdministratepaperController extends PaperDefaultController
         $aid = (int)$aid;
 
         $context = $this->loadAcceptInvitationContext($aid);
-        if ($context === null) {
-            $this->view->errorMessage = "Impossible de retrouver l'invitation";
+        if (!is_array($context)) {
+            $this->view->errorMessage = self::acceptInvitationRefusalMessage($context);
             return;
         }
 
-        /** @var Episciences_Paper $paper */
         $paper = $context['paper'];
-        /** @var Episciences_User_Invitation $invitation */
         $invitation = $context['invitation'];
-
-        if (!$this->isAllowedToManagePaperReviewing($paper)) {
-            $this->view->errorMessage = "Vous n'avez pas les droits suffisants pour effectuer cette action";
-            return;
-        }
 
         if ($invitation->isAnswered() || $invitation->isCancelled()) {
             $this->view->errorMessage = 'Cette invitation a déjà reçu une réponse ou a été annulée';
@@ -3846,24 +3816,18 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         $context = $this->loadAcceptInvitationContext($aid);
-        if ($context === null) {
-            $result['message'] = $translator->translate("Impossible de retrouver l'invitation");
+        if (!is_array($context)) {
+            if ($context instanceof ManagementRefusal) {
+                $this->getResponse()->setHttpResponseCode($context->httpStatus());
+            }
+            $result['message'] = $translator->translate(self::acceptInvitationRefusalMessage($context));
             echo json_encode($result, JSON_THROW_ON_ERROR);
             return;
         }
 
-        /** @var Episciences_User_Assignment $assignment */
         $assignment = $context['assignment'];
-        /** @var Episciences_User_Invitation $invitation */
         $invitation = $context['invitation'];
-        /** @var Episciences_Paper $paper */
         $paper = $context['paper'];
-
-        if (!$this->isAllowedToManagePaperReviewing($paper)) {
-            $result['message'] = $translator->translate("Vous n'avez pas les droits suffisants pour effectuer cette action");
-            echo json_encode($result, JSON_THROW_ON_ERROR);
-            return;
-        }
 
         if ($invitation->isAnswered() || $invitation->isCancelled()) {
             $result['message'] = $translator->translate('Cette invitation a déjà reçu une réponse ou a été annulée');
@@ -3906,29 +3870,64 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
-     * Loads the assignment, invitation and paper objects for a given assignment id.
+     * Loads the assignment, invitation and paper objects for a given assignment id,
+     * when the logged user may manage the reviewers of the paper.
      *
      * @param int $aid
-     * @return array{assignment: Episciences_User_Assignment, invitation: Episciences_User_Invitation, paper: Episciences_Paper}|null
+     * @return array{assignment: Episciences_User_Assignment, invitation: Episciences_User_Invitation, paper: Episciences_Paper}|ManagementRefusal|null
+     *         null when the assignment has no invitation
+     * @throws Zend_Db_Statement_Exception
      */
-    private function loadAcceptInvitationContext(int $aid): ?array
+    private function loadAcceptInvitationContext(int $aid): array|ManagementRefusal|null
     {
-        $assignment = Episciences_User_AssignmentsManager::findById($aid);
-        if (!$assignment) {
-            return null;
+        $resolved = $this->resolveReviewerAssignment($aid, 'reviewer_acceptance_scope');
+        if ($resolved instanceof ManagementRefusal) {
+            return $resolved;
         }
 
-        $invitation = Episciences_User_InvitationsManager::findById($assignment->getInvitation_id());
+        $invitation = Episciences_User_InvitationsManager::findById($resolved['assignment']->getInvitation_id());
         if (!$invitation) {
             return null;
         }
 
-        $paper = Episciences_PapersManager::get($assignment->getItemid(), false);
-        if (!$paper) {
-            return null;
+        return ['assignment' => $resolved['assignment'], 'invitation' => $invitation, 'paper' => $resolved['paper']];
+    }
+
+    /**
+     * Untranslated message of a refused invitation acceptance (null: the assignment has no invitation)
+     */
+    private static function acceptInvitationRefusalMessage(?ManagementRefusal $refusal): string
+    {
+        return $refusal === null || $refusal === ManagementRefusal::OTHER_JOURNAL
+            ? "Impossible de retrouver l'invitation"
+            : "Vous n'avez pas les droits suffisants pour effectuer cette action";
+    }
+
+    /**
+     * Reviewer assignment of a paper of the current journal, with its paper, when the logged user may manage
+     * the reviewers of that paper; otherwise why they may not (the refusal is logged).
+     * @param mixed $rawAid assignment id read from the request
+     * @param string $refusalReason reason logged when the user may manage the paper, but not its reviewers
+     * @return array{assignment: Episciences_User_Assignment, paper: Episciences_Paper}|ManagementRefusal
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolveReviewerAssignment(mixed $rawAid, string $refusalReason): array|ManagementRefusal
+    {
+        $assignment = $this->resolveAssignment($rawAid, PaperAccess::MANAGE);
+        if ($assignment instanceof ManagementRefusal) {
+            return $assignment;
         }
 
-        return ['assignment' => $assignment, 'invitation' => $invitation, 'paper' => $paper];
+        $paper = Episciences_PapersManager::get((int)$assignment->getItemid(), false, RVID);
+        if (!$paper instanceof Episciences_Paper || !$this->isAllowedToManagePaperReviewing($paper)) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, $refusalReason, [
+                'docid' => (int)$assignment->getItemid(),
+                'aid' => (int)$assignment->getId(),
+            ]);
+            return ManagementRefusal::PERMISSIONS;
+        }
+
+        return ['assignment' => $assignment, 'paper' => $paper];
     }
 
     /**

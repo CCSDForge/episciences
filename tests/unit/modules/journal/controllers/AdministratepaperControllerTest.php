@@ -890,22 +890,6 @@ class AdministratepaperControllerTest extends TestCase
     // savereviewerremovalAction
     // -----------------------------------------------------------------------
 
-    /**
-     *
-     * The assignment id must be numeric — non-numeric values must be rejected
-     * with a JSON error response.
-     */
-    public function testSavereviewerremovalActionRejectsNonNumericAid(): void
-    {
-        $method = $this->extractMethod('savereviewerremovalAction');
-
-        $this->assertStringContainsString(
-            'is_numeric($id)',
-            $method,
-            'savereviewerremovalAction must validate that $id is numeric'
-        );
-    }
-
     public function testSavereviewerremovalActionDisablesLayout(): void
     {
         $method = $this->extractMethod('savereviewerremovalAction');

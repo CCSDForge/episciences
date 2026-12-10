@@ -9,6 +9,8 @@ use Ccsd_View_Helper_Message;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
+use Episciences_Review;
+use Episciences_Reviewer;
 use Episciences_User_AssignmentsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -393,6 +395,169 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame(self::DOCID, (int)$assignments[0]['values']['ITEMID']);
         self::assertSame(77, (int)$assignments[0]['values']['UID']);
         self::assertSame(RVID, (int)$assignments[0]['values']['RVID']);
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    // ------------------------------------------------------------------
+    // Reviewer assignments
+    // ------------------------------------------------------------------
+
+    /**
+     * Reviewer assignment 5 of the paper, with its cancelled invitation 3
+     */
+    private function givenReviewerAssignment(int $rvid, int $tmpUser = 0): void
+    {
+        $this->db->respondTo('/FROM `USER_ASSIGNMENT` WHERE \\(ID = /', [[
+            'ID' => 5,
+            'ITEMID' => self::DOCID,
+            'ITEM' => 'paper',
+            'UID' => 77,
+            'TMP_USER' => $tmpUser,
+            'ROLEID' => Episciences_Acl::ROLE_REVIEWER,
+            'STATUS' => 'pending',
+            'RVID' => $rvid,
+            'WHEN' => '2026-01-01 00:00:00',
+            'DEADLINE' => '2026-02-01 00:00:00',
+            'INVITATION_ID' => 3,
+        ]]);
+        $this->db->respondTo('/FROM `USER_INVITATION`/', [['ID' => 3, 'AID' => 5, 'STATUS' => 'cancelled', 'SENDER_UID' => 1, 'SENDING_DATE' => '2026-01-01 00:00:00', 'EXPIRATION_DATE' => '2026-02-01 00:00:00']]);
+    }
+
+    private function dispatchReviewerRemoval(): DispatchResult
+    {
+        $request = $this->xhrPostRequest(['status' => Episciences_Reviewer::STATUS_UNINVITED], true, ['aid' => '5']);
+
+        return $this->dispatch(AdministratepaperController::class, 'savereviewerremoval', $request);
+    }
+
+    private function dispatchInvitationAcceptance(): DispatchResult
+    {
+        $request = $this->xhrPostRequest($this->formToken('accept_invitation_5'), false, ['aid' => '5', 'docid' => (string)self::DOCID]);
+
+        return $this->dispatch(AdministratepaperController::class, 'saveacceptreviewerinvitation', $request);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function reviewerAssignmentEndpoints(): iterable
+    {
+        yield 'savereviewerremoval' => ['dispatchReviewerRemoval'];
+        yield 'saveacceptreviewerinvitation' => ['dispatchInvitationAcceptance'];
+    }
+
+    /**
+     * A refused reviewer change answers its error status with a JSON message, and writes nothing
+     */
+    private function assertReviewerChangeRefused(DispatchResult $result, int $status): void
+    {
+        self::assertSame($status, $result->statusCode());
+        $json = $result->json();
+        self::assertIsArray($json);
+        self::assertSame(0, $json['status']);
+        self::assertNotSame('', $json['message']);
+        $this->assertNothingWritten();
+    }
+
+    #[DataProvider('reviewerAssignmentEndpoints')]
+    public function testReviewerAssignmentOfAnotherJournal(string $dispatch): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(self::OTHER_RVID);
+        $this->givenPaper(self::OTHER_RVID);
+
+        $result = $this->{$dispatch}();
+
+        $this->assertReviewerChangeRefused($result, 404);
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'assignment_not_in_journal', 5]], $this->loggedEvents('reason', 'aid'));
+    }
+
+    #[DataProvider('reviewerAssignmentEndpoints')]
+    public function testReviewerAssignmentOfAnUnassignedPaperForAGuestEditor(string $dispatch): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+
+        $result = $this->{$dispatch}();
+
+        $this->assertReviewerChangeRefused($result, 403);
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'paper_permissions'], $this->loggedEvents());
+    }
+
+    #[DataProvider('reviewerAssignmentEndpoints')]
+    public function testReviewerAssignmentOfAPaperWithAConflictOfInterest(string $dispatch): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        // No answer to the conflict of interest check yet: the paper may not be managed
+        $this->givenPaper(RVID, [], [Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => 1]);
+
+        $result = $this->{$dispatch}();
+
+        $this->assertReviewerChangeRefused($result, 403);
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'conflict_of_interest'], $this->loggedEvents());
+    }
+
+    public function testReviewerRemovalWithAMalformedAssignmentId(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+
+        $request = $this->xhrPostRequest(['status' => Episciences_Reviewer::STATUS_UNINVITED], true, ['aid' => '5abc']);
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerremoval', $request);
+
+        $this->assertReviewerChangeRefused($result, 404);
+        self::assertSame([], $this->db->selects(), 'nothing is read');
+    }
+
+    public function testReviewerAssignmentOfAPaperManagedByAnUnassignedEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+
+        $result = $this->dispatchReviewerRemoval();
+
+        $this->assertReviewerChangeRefused($result, 403);
+        self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'reviewer_removal_scope', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+    }
+
+    public function testReviewerRemovalBySecretary(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID, 1);
+        $this->givenPaper();
+        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => 77, 'EMAIL' => 'reviewer@example.org', 'FIRSTNAME' => 'Re', 'LASTNAME' => 'Viewer', 'LANG' => 'en']]);
+
+        $result = $this->dispatchReviewerRemoval();
+
+        self::assertSame(200, $result->statusCode());
+        $json = $result->json();
+        self::assertIsArray($json);
+        self::assertSame(1, $json['status']);
+        self::assertSame(5, $json['id']);
+        $cancelled = array_values(array_filter(
+            $this->db->inserts(),
+            static fn(array $insert): bool => $insert['table'] === T_ASSIGNMENTS
+        ));
+        self::assertSame('cancelled', $cancelled[0]['values']['STATUS']);
+        self::assertSame(self::DOCID, (int)$cancelled[0]['values']['ITEMID']);
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testCancelledInvitationAcceptedBySecretary(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+
+        $result = $this->dispatchInvitationAcceptance();
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['status' => 0, 'message' => 'Cette invitation a déjà reçu une réponse ou a été annulée'], $result->json());
+        $this->assertNothingWritten();
         self::assertSame([], $this->loggedEvents());
     }
 }

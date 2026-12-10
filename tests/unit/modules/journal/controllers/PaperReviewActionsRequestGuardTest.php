@@ -37,6 +37,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
 
     private function givenPaper(int $ownerUid = self::PAPER_OWNER_UID, int $vid = self::VID): void
     {
+        $this->givenJournal();
         $this->db->respondTo('/FROM `PAPERS`/', [[
             'DOCID' => self::DOCID,
             'PAPERID' => self::DOCID,
@@ -144,7 +145,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         self::assertSame(403, $result->statusCode());
         $this->assertRefusedWithMessage($result->output);
         self::assertSame(
-            [['http_forbidden', 'reviewer_removal_scope', self::DOCID]],
+            [['http_forbidden', 'paper_permissions', self::DOCID]],
             $this->loggedEvents('reason', 'docid')
         );
         $this->assertNothingWritten();
