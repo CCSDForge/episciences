@@ -447,6 +447,32 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         self::assertSame([], $this->loggedEvents());
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function invitationPageReferers(): iterable
+    {
+        yield 'page of this site' => ['/administratepaper/view?id=' . self::DOCID, '/administratepaper/view?id=' . self::DOCID];
+        yield 'other site' => ['https://example.org/', '/administratepaper/list'];
+        yield 'protocol-relative URL' => ['//example.org/', '/administratepaper/list'];
+        yield 'script URL' => ['javascript:alert(1)', '/administratepaper/list'];
+        yield 'none' => ['', '/administratepaper/list'];
+    }
+
+    #[DataProvider('invitationPageReferers')]
+    public function testBackLinkOfTheReviewerInvitationPage(string $referer, string $expected): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, ['RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Paper title</dc:title></oai_dc:dc></metadata></record>'], ['invitation_deadline' => '1 month', 'rating_deadline' => '2 month']);
+        $this->givenPageAssets();
+
+        $request = $this->xhrPostRequest(['docid' => (string)self::DOCID, 'referer' => $referer]);
+        $result = $this->dispatch(AdministratepaperController::class, 'invitereviewer', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame($expected, $result->view->referer);
+    }
+
     public function testHistoryOfThePaper(): void
     {
         $this->logInAsSecretary();

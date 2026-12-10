@@ -1165,8 +1165,9 @@ class AdministratepaperController extends PaperDefaultController
 
             $docId = (int)$oPaper->getDocid();
 
-            // sauvegarder d'où vient l'appel de l'invitation d'un relecteur
-            $referer = ($request->getPost('referer')) ?: '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list';
+            // Page the invitation was opened from: a page of this site only, the papers list otherwise
+            $referer = LocalPath::from($request->getPost('referer'))
+                ?? '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list';
             $this->view->referer = $referer;
             $this->view->isExistingCriterionGrid = Episciences_Rating_Manager::isExistingCriterion();
 
