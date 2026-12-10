@@ -305,8 +305,13 @@ class UpdateLicensesCommand extends AbstractCommand
 
         if ($action === 'resolve') {
             $query->where('plc.docid IS NULL');  // to retrieve only those records from table T_PAPER_LICENCES that have no match in tableT_PAPER_LICENSE_CODE
+            // "No license", chosen by the journal (raw license NONE): not a license URL, nothing to normalize
+            $query->where('pl.licence <> ?', Episciences_Paper_LicenceManager::NO_LICENSE);
         } elseif ($action === 'update' && !$isForced) {
             $query->where('pl.uid IS NULL'); // so as not to overwrite a manual change
+            // "No license" is a choice of the journal too, even when stored without user (SQL): replaced with --force
+            // only, like any other choice of the journal (see applyTransaction())
+            $query->where('pl.licence <> ?', Episciences_Paper_LicenceManager::NO_LICENSE);
         }
 
         if ($docId) {
@@ -401,7 +406,7 @@ class UpdateLicensesCommand extends AbstractCommand
             }
         }
 
-        $res = $this->applyTransaction($isDryRun, $codesByDocId);
+        $res = $this->applyTransaction($isDryRun, $codesByDocId, true);
 
         if ($isProgressBarStarted) {
             $this->io->progressFinish();
@@ -432,7 +437,17 @@ class UpdateLicensesCommand extends AbstractCommand
      * Upsert the SPDX codes in a single transaction, with one prepared statement executed per document
      * @param array $codesByDocId [docid => SPDX code]
      */
-    private function applyTransaction(bool $isDryRun = false, array $codesByDocId = []): ?int
+    /**
+     * @param array<int|string, string> $codesByDocId
+     * @param bool $isLeavingNoLicense true for --update: a raw license NONE ("No license", chosen by the journal,
+     *        selected with --force) is replaced with the reference of the new code, as the license form of the paper
+     *        page does, so that the paper is no longer read as without license
+     */
+    private function applyTransaction(
+            bool $isDryRun = false,
+            array $codesByDocId = [],
+            bool $isLeavingNoLicense = false
+    ): ?int
     {
 
         if ($isDryRun || empty($codesByDocId)) {
@@ -440,6 +455,7 @@ class UpdateLicensesCommand extends AbstractCommand
         }
 
         $tableName = T_PAPER_LICENSE_CODE;
+        $licencesTable = T_PAPER_LICENCES;
 
         try {
             $this->db->beginTransaction();
@@ -447,8 +463,19 @@ class UpdateLicensesCommand extends AbstractCommand
                     "INSERT INTO `$tableName` (`docid`, `code`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `code` = ?"
             );
 
+            $noLicenseStatement = $isLeavingNoLicense
+                    ? $this->db->prepare(
+                            "UPDATE `$licencesTable` SET `licence` = ? WHERE `docid` = ? AND `licence` = ?"
+                    )
+                    : null;
+
             foreach ($codesByDocId as $docId => $code) {
                 $statement->execute([(int)$docId, $code, $code]);
+                $noLicenseStatement?->execute([
+                        (new LicenseCode(['code' => $code]))->getReference(),
+                        (int)$docId,
+                        Episciences_Paper_LicenceManager::NO_LICENSE
+                ]);
             }
 
             $this->db->commit();
@@ -510,6 +537,9 @@ class UpdateLicensesCommand extends AbstractCommand
                 'plc.docid = pl.docid',
                 []
         );
+
+        // "No license", chosen by the journal: not a license URL, nothing to normalize
+        $query->where('pl.licence <> ?', Episciences_Paper_LicenceManager::NO_LICENSE);
 
         // Join on pl.docid: plc.docid is always NULL here (unmatched rows only)
         $this->joinPapersReview($query, $rvCode, 'pl.docid'); // ignored if $rvCode is null

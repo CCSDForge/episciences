@@ -24,13 +24,16 @@ use Episciences\Paper\Spdx\LicenseManager;
 class Episciences_View_Helper_LicenseFormSelect extends Zend_View_Helper_FormSelect
 {
     public const EMPTY_LABEL = '--- Sélectionner une licence ---';
+    public const NO_LICENSE_LABEL = Episciences_Paper_LicenceManager::NO_LICENSE_LABEL;
 
     /**
      * @param string|string[]|null $value SPDX code(s); an array for a multiple select
      * @param array|null $licenseCodes codes to offer (list of codes, or a code => label map as passed by
      *                                 Zend_Form_Decorator_ViewHelper); null: all the recommended licenses
+     * @param bool $withNoLicenseOption offers "No license" (NONE: the journal leaves the paper without license),
+     *                                  after the empty option, whatever the restriction
      */
-    public function licenseFormSelect(string $name, string|array|null $value = null, array $attribs = [], ?array $licenseCodes = null): string
+    public function licenseFormSelect(string $name, string|array|null $value = null, array $attribs = [], ?array $licenseCodes = null, bool $withNoLicenseOption = false): string
     {
         $values = LicenseManager::normalizeCodes($value);
         $isMultiple = !empty($attribs['multiple']);
@@ -41,7 +44,16 @@ class Episciences_View_Helper_LicenseFormSelect extends Zend_View_Helper_FormSel
 
         $attribs['class'] = $attribs['class'] ?? sprintf('%s-select', $name);
 
-        $options = $this->buildOptions($values, self::normalizeOfferedCodes($licenseCodes), !$isMultiple);
+        if ($withNoLicenseOption) {
+            // NONE is offered below, not as a license
+            $options = $this->withNoLicenseOption($this->buildOptions(
+                    array_values(array_filter($values, static fn(string $code) => !Episciences_Paper_LicenceManager::isNoLicense($code))),
+                    self::normalizeOfferedCodes($licenseCodes),
+                    !$isMultiple
+            ));
+        } else {
+            $options = $this->buildOptions($values, self::normalizeOfferedCodes($licenseCodes), !$isMultiple);
+        }
 
         // select the rendered option whatever the case of the saved code (e.g. "cc-by-4.0" selects "CC-BY-4.0")
         $values = array_map(static fn(string $code) => self::findOptionKey($code, $options) ?? $code, $values);
@@ -84,6 +96,21 @@ class Episciences_View_Helper_LicenseFormSelect extends Zend_View_Helper_FormSel
         asort($options, SORT_NATURAL | SORT_FLAG_CASE);
 
         return $withEmptyOption ? ['' => $this->view->translate(self::EMPTY_LABEL)] + $options : $options;
+    }
+
+    /**
+     * Adds the "No license" option (NONE) after the empty option, before the licenses
+     * @param array<string, string> $options
+     * @return array<string, string>
+     */
+    protected function withNoLicenseOption(array $options): array
+    {
+        $empty = array_key_exists('', $options) ? ['' => $options['']] : [];
+        unset($options['']);
+
+        return $empty
+            + [Episciences_Paper_LicenceManager::NO_LICENSE => $this->view->translate(self::NO_LICENSE_LABEL)]
+            + $options;
     }
 
     /**

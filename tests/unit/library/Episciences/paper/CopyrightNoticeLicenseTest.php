@@ -13,6 +13,7 @@ use Zend_Db_Table_Abstract;
  * The HAL copyright notice is stored as the repository returns it, but read as no license
  *
  * @covers \Episciences_Paper_LicenceManager::getLicenceByDocId
+ * @covers \Episciences_Paper_LicenceManager::isAllRightsReserved
  */
 final class CopyrightNoticeLicenseTest extends TestCase
 {
@@ -65,5 +66,25 @@ final class CopyrightNoticeLicenseTest extends TestCase
     public function testLicenseIsRead(): void
     {
         self::assertSame(self::LICENSE_URL, Episciences_Paper_LicenceManager::getLicenceByDocId(self::LICENSE));
+    }
+
+    /**
+     * All rights reserved, but not a choice of the journal: it stays replaceable and the alert is kept
+     */
+    public function testCopyrightNoticeIsAllRightsReservedButNotAChoiceOfTheJournal(): void
+    {
+        self::assertTrue(Episciences_Paper_LicenceManager::isAllRightsReserved(self::COPYRIGHT));
+        self::assertFalse(Episciences_Paper_LicenceManager::isNoLicenseChosen(self::COPYRIGHT));
+        self::assertFalse(Episciences_Paper_LicenceManager::isAllRightsReserved(self::LICENSE));
+    }
+
+    /**
+     * A license code takes precedence over the notice
+     */
+    public function testLicenseCodeTakesPrecedenceOverTheNotice(): void
+    {
+        $this->db?->insert(T_PAPER_LICENSE_CODE, ['docid' => self::COPYRIGHT, 'code' => 'CC-BY-4.0']);
+
+        self::assertFalse(Episciences_Paper_LicenceManager::isAllRightsReserved(self::COPYRIGHT));
     }
 }

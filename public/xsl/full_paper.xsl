@@ -311,6 +311,8 @@
                             </a>
                         </div>
                     </xsl:when>
+                    <!-- no license, chosen by the journal: the repository rights are not shown -->
+                    <xsl:when test="episciences/paperLicenceNone = '1'"/>
                     <xsl:otherwise>
                         <xsl:for-each select="metadata/oai_dc:dc/dc:rights">
                             <xsl:variable name="doc_rights" select="."/>
