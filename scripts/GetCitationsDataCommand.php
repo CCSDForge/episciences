@@ -70,7 +70,12 @@ class GetCitationsDataCommand extends Command
             $logger->info("Filtering on journal: {$rvcode} (RVID {$rvid})");
         }
 
-        $db     = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        if (!$db instanceof Zend_Db_Adapter_Abstract) {
+            $io->error('No database adapter available.');
+            return Command::FAILURE;
+        }
+
         $select = $db->select()
             ->from(T_PAPERS, ['DOI', 'DOCID'])
             ->where('DOI != ""')
