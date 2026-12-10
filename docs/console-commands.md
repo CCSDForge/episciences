@@ -47,6 +47,7 @@ php scripts/console.php <command> --help
 | [`papers:update-document`](#papersupdate-document) | Update the `DOCUMENT` JSON column in `PAPERS` from `Paper::toJson()` |
 | [`papers:clean-hal-descriptions`](#papersclean-hal-descriptions) | Strip HAL non-abstract `dc:description` markers from `PAPERS.RECORD` |
 | [`papers:delete`](#papersdelete) | Delete paper versions of a journal, with their files and every related row |
+| [`papers:backfill-licenses`](#papersbackfill-licenses) | Store the licence of the paper versions saved without one (one-off) |
 | [`import:sections`](#importsections) | Import journal sections from a CSV file |
 | [`import:volumes`](#importvolumes) | Import journal volumes from a CSV file |
 | [`import:papers`](#importpapers) | Import or update papers from a CSV file |
@@ -741,6 +742,46 @@ Example:
 ```bash
 php scripts/console.php papers:delete --rvcode=dev 123 124 --dry-run
 php scripts/console.php papers:delete --rvcode=dev 123,124
+```
+
+---
+
+### `papers:backfill-licenses`
+
+Stores the licence of the paper versions saved without any licence (no raw licence, no SPDX code), the way
+a new version gets it ([#1578](https://github.com/CCSDForge/episciences/pull/1578)): from the repository licence
+API (HAL, arXiv, Zenodo, ARCHE, BAOBAB), or, for a tmp version, copied from the previous version. The paper
+versions saved before that change have no licence, and the journal is asked to set one before publication.
+Run it once after the deployment.
+
+```bash
+php scripts/console.php papers:backfill-licenses [options]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--dry-run` | List the paper versions to process, without calling the repositories nor writing |
+| `--rvcode <code>` | Restrict processing to one journal |
+| `--docid <id>` | Restrict processing to this DOCID; repeatable |
+
+A licence chosen by the journal is never replaced: only the paper versions without any licence are selected, in the
+enabled journals.
+Obsolete, deleted, removed, refused and abandoned versions are left out, except the obsolete tmp versions: the
+next tmp version copies their licence. Versions are processed oldest first, so that a tmp version finds the
+licence of the previous version.
+
+The paper versions of a repository without licence API are listed as `skipped`: their licence comes from the
+metadata of the record. A version still without licence after the run (`still missing`) has no licence in its
+repository: the journal can set it. A version reported as `all rights reserved` got the HAL copyright notice from
+its repository, which grants no licence (the missing licence alert stays: the journal can set a licence or choose
+"No license"), or, for a tmp version, the "No license" chosen by the journal for the previous version. Results are logged to `papers_backfill-licenses-YYYY-MM-DD.log` in the
+log directory.
+
+Example:
+
+```bash
+php scripts/console.php papers:backfill-licenses --rvcode=dev --dry-run
+php scripts/console.php papers:backfill-licenses --docid 123 --docid 124
 ```
 
 ---
