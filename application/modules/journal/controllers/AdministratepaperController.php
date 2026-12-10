@@ -33,6 +33,9 @@ class AdministratepaperController extends PaperDefaultController
 {
     use Episciences_Paper_AuthorEditorCommunicationControllerTrait;
     use Episciences_Paper_AccessControlControllerTrait;
+    /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
+    private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
+    private const INVITATION_TYPE_NEW_USER = 3;
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
     public const ACTION_ASSIGNED = 'assigned';
@@ -1702,10 +1705,18 @@ class AdministratepaperController extends PaperDefaultController
             $reviewer['firstname'] = '';
         }
 
+        // One reading of the posted reviewer for every step below: a value that is not an id nor an invitation type
+        // is refused, not converted
+        $reviewerId = self::postedReviewerId($reviewer['id'] ?? null);
+        $invitationType = PositiveId::from($reviewer['invitation_type'] ?? null);
+        if ($reviewerId === null || !in_array($invitationType, self::REVIEWER_INVITATION_TYPES, true)) {
+            $this->refuseReviewerInvitation($referer);
+            return false;
+        }
+        $isTmpReviewer = $invitationType === self::INVITATION_TYPE_NEW_USER;
+
         // A reviewer whose invitation for this paper is pending or accepted is not invited again
         // (a new temporary account, without id yet, by its e-mail address)
-        $isTmpReviewer = (int)($reviewer['invitation_type'] ?? 0) === 3;
-        $reviewerId = (int)($reviewer['id'] ?? 0);
         if ($this->hasOngoingReviewerInvitation($paper, $reviewerId, $isTmpReviewer, is_string($reviewer['email'] ?? null) ? $reviewer['email'] : '')) {
             AppRegistry::getMonoLogger()?->warning(sprintf(
                 'Reviewer invitation refused for document #%d: %s already has a pending or accepted invitation (sender %d)',
@@ -1719,16 +1730,14 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
-        $recipient = $this->invitationRecipient($reviewer, $isTmpReviewer);
+        $recipient = $this->invitationRecipient($reviewerId, $reviewer, $isTmpReviewer);
         if ($recipient === null) {
-            $message = $translator->translate('Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.');
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-            $this->_helper->redirector->gotoUrl($referer);
+            $this->refuseReviewerInvitation($referer);
             return false;
         }
 
         // save temporary user in USER_TMP table
-        if (!$reviewer['id'] && $reviewer['invitation_type'] == 3) {
+        if ($reviewerId === 0 && $isTmpReviewer) {
             $tmp_user = new Episciences_User_Tmp([
                 'email' => $reviewer['email'],
                 'firstname' => $reviewer['firstname'],
@@ -1737,14 +1746,14 @@ class AdministratepaperController extends PaperDefaultController
             $tmp_user->save();
             $uid = $tmp_user->getId();
         } else {
-            $uid = $reviewer['id'];
+            $uid = $reviewerId;
         }
 
         // save assignment to db
         $params = [
             'rvid' => RVID,
             'itemid' => $docId,
-            'tmp_user' => ($reviewer['invitation_type'] == 3) ? 1 : 0,
+            'tmp_user' => $isTmpReviewer ? 1 : 0,
             'item' => Episciences_User_Assignment::ITEM_PAPER,
             'roleid' => Episciences_User_Assignment::ROLE_REVIEWER,
             'status' => Episciences_User_Assignment::STATUS_PENDING,
@@ -1786,7 +1795,7 @@ class AdministratepaperController extends PaperDefaultController
         $linkToken = (new InvitationToken())->forInvitation($invitation);
         if ($linkToken !== null) {
             $url_params[InvitationToken::URL_PARAM] = $linkToken;
-        } elseif ($reviewer['invitation_type'] == 3) {
+        } elseif ($isTmpReviewer) {
             // legacy invitation (no link token)
             $url_params['tmp'] = md5($recipient['email']);
         }
@@ -1879,15 +1888,15 @@ class AdministratepaperController extends PaperDefaultController
     /**
      * Address and name the reviewer invitation is sent to. An existing account, temporary or not, is read again:
      * the posted values may be stale or forged. A new temporary account is created from the posted values.
+     * An existing temporary account must already be a reviewer of this journal.
+     * @param int $uid id of the account, 0 for a new temporary account
      * @param array<string, mixed> $reviewer posted reviewer
      * @return array{email: string, full_name: string}|null null for an unknown account
      * @throws Zend_Db_Statement_Exception
      */
-    private function invitationRecipient(array $reviewer, bool $isTmpReviewer): ?array
+    private function invitationRecipient(int $uid, array $reviewer, bool $isTmpReviewer): ?array
     {
-        $uid = PositiveId::from($reviewer['id'] ?? null);
-
-        if ($uid === null) {
+        if ($uid === 0) {
             $email = $reviewer['email'] ?? null;
             return $isTmpReviewer && is_string($email) && $email !== ''
                 ? ['email' => $email, 'full_name' => is_string($reviewer['full_name'] ?? null) ? $reviewer['full_name'] : '']
@@ -1895,7 +1904,7 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         if ($isTmpReviewer) {
-            $account = Episciences_TmpUsersManager::findById($uid);
+            $account = self::isTmpReviewerOfJournal($uid) ? Episciences_TmpUsersManager::findById($uid) : false;
         } else {
             $account = new Episciences_User();
             $account = $account->findWithCAS($uid) ? $account : false;
@@ -1904,6 +1913,46 @@ class AdministratepaperController extends PaperDefaultController
         return $account instanceof Episciences_User
             ? ['email' => (string)$account->getEmail(), 'full_name' => $account->getFullName()]
             : null;
+    }
+
+    /**
+     * Posted id of the invited reviewer: 0 when there is none (new temporary account), null when it is not an id
+     */
+    private static function postedReviewerId(mixed $raw): ?int
+    {
+        if (in_array($raw, [null, 0, '0', ''], true)) {
+            return 0;
+        }
+
+        return PositiveId::from($raw);
+    }
+
+    /**
+     * Whether the temporary account has already been invited as a reviewer by this journal
+     * @throws Zend_Db_Statement_Exception
+     */
+    private static function isTmpReviewerOfJournal(int $uid): bool
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_ASSIGNMENTS, [new Zend_Db_Expr('1')])
+            ->where('RVID = ?', RVID)
+            ->where('UID = ?', $uid)
+            ->where('TMP_USER = 1')
+            ->where('ROLEID = ?', Episciences_User_Assignment::ROLE_REVIEWER)
+            ->limit(1);
+
+        return (bool)$db->fetchOne($select);
+    }
+
+    /**
+     * Refuses a reviewer invitation whose reviewer is unknown: back to the page the invitation was opened from
+     */
+    private function refuseReviewerInvitation(string $referer): void
+    {
+        $message = Zend_Registry::get('Zend_Translate')->translate("Ce compte n'existe pas.");
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+        $this->_helper->redirector->gotoUrl($referer);
     }
 
     /**

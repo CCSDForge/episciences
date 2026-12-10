@@ -115,6 +115,20 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         ]]);
     }
 
+    private function givenTmpAccount(int $id): void
+    {
+        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => $id, 'EMAIL' => 'tmp-account@example.org', 'FIRSTNAME' => 'Tem', 'LASTNAME' => 'Porary', 'LANG' => 'en']]);
+    }
+
+    /**
+     * A temporary account already invited as a reviewer by this journal
+     */
+    private function givenTmpReviewerOfTheJournal(int $id): void
+    {
+        $this->db->respondTo('/FROM `USER_ASSIGNMENT`.*TMP_USER = 1/s', [['ONE' => 1]]);
+        $this->givenTmpAccount($id);
+    }
+
     /**
      * Recipients of the mails logged on the paper
      *
@@ -496,18 +510,68 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         ]));
 
         self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
-        self::assertNotSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        self::assertSame(["Ce compte n'existe pas."], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
         self::assertSame([], $this->db->inserts(), 'no assignment nor mail for an unknown account');
+    }
+
+    /**
+     * @return iterable<string, array{mixed, mixed}>
+     */
+    public static function postedReviewersThatAreNotOne(): iterable
+    {
+        yield 'decimal id' => [77.0, 3];
+        yield 'boolean id' => [true, 3];
+        yield 'list of ids' => [[77, 78], 3];
+        yield 'decimal string id' => ['0.0', 3];
+        yield 'text id' => ['abc', 3];
+        yield 'id followed by text' => ['77abc', 3];
+        yield 'negative id' => [-77, 3];
+        yield 'unknown invitation type' => [77, 4];
+        yield 'invitation type followed by text' => [77, '3abc'];
+        yield 'decimal invitation type' => [77, 3.5];
+        yield 'no invitation type' => [77, null];
+    }
+
+    #[DataProvider('postedReviewersThatAreNotOne')]
+    public function testReviewerInvitationWhoseReviewerIsNotOne(mixed $id, mixed $invitationType): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+        $this->givenReviewerAccount(77, 'account@example.org');
+        $this->givenTmpReviewerOfTheJournal(77);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
+            'reviewer' => json_encode(['id' => $id, 'invitation_type' => $invitationType, 'email' => 'reviewer@example.org', 'full_name' => 'Reviewer', 'firstname' => 'Re', 'lastname' => 'Viewer', 'locale' => 'en'], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION),
+        ]));
+
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame(["Ce compte n'existe pas."], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        self::assertSame([], $this->db->inserts(), 'no account, assignment nor mail for a reviewer that is not one');
+    }
+
+    public function testReviewerInvitationToATemporaryAccountOfAnotherJournal(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+        $this->givenTmpAccount(77);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
+            'reviewer' => json_encode(['id' => 77, 'invitation_type' => 3, 'email' => 'reviewer@example.org', 'full_name' => 'Reviewer', 'locale' => 'en'], JSON_THROW_ON_ERROR),
+        ]));
+
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame(["Ce compte n'existe pas."], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        self::assertSame([], $this->db->inserts(), 'a temporary account is only invited again by a journal that invited it');
     }
 
     public function testReviewerInvitationToAnExistingTemporaryAccount(): void
     {
         $this->logInAsSecretary();
         $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
-        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => 77, 'EMAIL' => 'tmp-account@example.org', 'FIRSTNAME' => 'Tem', 'LASTNAME' => 'Porary', 'LANG' => 'en']]);
+        $this->givenTmpReviewerOfTheJournal(77);
 
         $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
-            'reviewer' => json_encode(['id' => 77, 'invitation_type' => 3, 'email' => 'reviewer@example.org', 'full_name' => 'Reviewer', 'locale' => 'en'], JSON_THROW_ON_ERROR),
+            'reviewer' => json_encode(['id' => '77', 'invitation_type' => 3, 'email' => 'reviewer@example.org', 'full_name' => 'Reviewer', 'locale' => 'en'], JSON_THROW_ON_ERROR),
         ]));
 
         self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
