@@ -56,7 +56,16 @@ class RemoveCitationOrcidsCommand extends AbstractCommand
         $isDryRun = (bool)$input->getOption('dry-run');
         $buffer = $this->validateBuffer($input->getOption('buffer'));
         $docIdOption = $input->getOption('docid');
-        $docIdFilter = $docIdOption !== null ? (int)$docIdOption : null;
+        $docIdFilter = null;
+
+        if ($docIdOption !== null) {
+            $docIdFilter = filter_var($docIdOption, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+            if ($docIdFilter === false) {
+                $this->io->error('--docid must be a positive integer.');
+                return Command::INVALID;
+            }
+        }
 
         if ($this->db === null) {
             $this->io->error('Database adapter not initialized.');
@@ -65,7 +74,7 @@ class RemoveCitationOrcidsCommand extends AbstractCommand
 
         $this->io->title('Removing the ORCID of the citing authors in PAPER_CITATIONS' . ($isDryRun ? ' (dry-run)' : ''));
 
-        ['docIds' => $modifiedDocIds, 'rows' => $modifiedRows, 'failures' => $failures] =
+        ['docIds' => $modifiedDocIds, 'rows' => $modifiedRows, 'failures' => $failures, 'skipped' => $skipped] =
             $this->processRows($this->db, $buffer, $docIdFilter, $isDryRun);
 
         if (!$isDryRun && $modifiedDocIds !== []) {
@@ -73,10 +82,11 @@ class RemoveCitationOrcidsCommand extends AbstractCommand
         }
 
         $summary = sprintf(
-            '%s: %d citation row(s) of %d paper(s) | Failures: %d',
+            '%s: %d citation row(s) of %d paper(s) | Changed meanwhile, skipped: %d | Failures: %d',
             $isDryRun ? 'Would be modified' : 'Modified',
             $modifiedRows,
             count($modifiedDocIds),
+            $skipped,
             $failures
         );
 
@@ -92,13 +102,14 @@ class RemoveCitationOrcidsCommand extends AbstractCommand
     /**
      * Clean the shortlisted rows batch by batch.
      *
-     * @return array{docIds: list<int>, rows: int, failures: int}
+     * @return array{docIds: list<int>, rows: int, failures: int, skipped: int}
      */
     private function processRows(Zend_Db_Adapter_Abstract $db, int $buffer, ?int $docIdFilter, bool $isDryRun): array
     {
         $docIds = [];
         $modifiedRows = 0;
         $failures = 0;
+        $skipped = 0;
         $lastId = 0;
 
         // Keyset pagination: a cleaned row leaves the shortlist, an OFFSET would skip rows
@@ -121,23 +132,39 @@ class RemoveCitationOrcidsCommand extends AbstractCommand
                 continue;
             }
 
-            if ($isDryRun || $this->writeBatch($db, $batch['updates'], $lastId)) {
+            if ($isDryRun) {
                 $modifiedRows += count($batch['updates']);
                 $docIds = array_merge($docIds, array_column($batch['updates'], 'docid'));
-            } else {
-                $failures += count($batch['updates']);
+                continue;
             }
+
+            $writtenIds = $this->writeBatch($db, $batch['updates'], $lastId);
+
+            if ($writtenIds === null) {
+                $failures += count($batch['updates']);
+                continue;
+            }
+
+            $written = array_intersect_key($batch['updates'], array_flip($writtenIds));
+            $modifiedRows += count($written);
+            $skipped += count($batch['updates']) - count($written);
+            $docIds = array_merge($docIds, array_column($written, 'docid'));
         } while (count($rows) === $buffer);
 
-        return ['docIds' => array_values(array_unique($docIds)), 'rows' => $modifiedRows, 'failures' => $failures];
+        return [
+            'docIds' => array_values(array_unique($docIds)),
+            'rows' => $modifiedRows,
+            'failures' => $failures,
+            'skipped' => $skipped,
+        ];
     }
 
     /**
      * Remove the ORCID from the authors of a batch of PAPER_CITATIONS rows.
      *
      * @param array<int, array<string, mixed>> $rows rows holding id, docid and citation
-     * @return array{updates: array<int, array{docid: int, citation: string}>, invalid: list<int>}
-     *         new citation JSON by row id, and the ids whose JSON could not be decoded
+     * @return array{updates: array<int, array{docid: int, citation: string, original: string}>, invalid: list<int>}
+     *         new and original citation JSON by row id, and the ids whose JSON could not be decoded
      */
     public function computeUpdates(array $rows): array
     {
@@ -146,16 +173,17 @@ class RemoveCitationOrcidsCommand extends AbstractCommand
 
         foreach ($rows as $row) {
             $id = (int)$row['id'];
+            $original = (string)($row['citation'] ?? '');
 
             try {
-                $cleaned = $this->cleanCitationJson((string)($row['citation'] ?? ''));
+                $cleaned = $this->cleanCitationJson($original);
             } catch (JsonException) {
                 $invalid[] = $id;
                 continue;
             }
 
             if ($cleaned !== null) {
-                $updates[$id] = ['docid' => (int)$row['docid'], 'citation' => $cleaned];
+                $updates[$id] = ['docid' => (int)$row['docid'], 'citation' => $cleaned, 'original' => $original];
             }
         }
 
@@ -205,25 +233,51 @@ class RemoveCitationOrcidsCommand extends AbstractCommand
     }
 
     /**
-     * @param array<int, array{docid: int, citation: string}> $updates
+     * Write a batch in one transaction. A row is only rewritten if its citation JSON is still the one read:
+     * a row rewritten meanwhile (enrichment:citations) is left as is, its new JSON is not overwritten.
+     * The DOCIDs of the written rows are logged with each batch, so that PAPERS.DOCUMENT can be
+     * regenerated for them even if a later batch stops the command.
+     *
+     * @param array<int, array{docid: int, citation: string, original: string}> $updates
+     * @return list<int>|null ids of the rewritten rows, null when the transaction failed
      */
-    private function writeBatch(Zend_Db_Adapter_Abstract $db, array $updates, int $lastId): bool
+    private function writeBatch(Zend_Db_Adapter_Abstract $db, array $updates, int $lastId): ?array
     {
+        $writtenIds = [];
+
         try {
             $db->beginTransaction();
 
             foreach ($updates as $id => $update) {
-                $db->update(T_PAPER_CITATIONS, ['citation' => $update['citation']], ['id = ?' => $id]);
+                $affected = $db->update(
+                    T_PAPER_CITATIONS,
+                    ['citation' => $update['citation']],
+                    ['id = ?' => $id, 'citation = ?' => $update['original']]
+                );
+
+                if ($affected > 0) {
+                    $writtenIds[] = $id;
+                } else {
+                    $this->logger->warning(sprintf('[citation id %d] changed since it was read: left as is.', $id));
+                }
             }
 
             $db->commit();
-            $this->logger->info(sprintf('%d citation row(s) cleaned, up to id %d.', count($updates), $lastId));
-            return true;
         } catch (Exception $e) {
             $db->rollBack();
             $this->logger->error(sprintf('Batch up to id %d: transaction failed: %s', $lastId, $e->getMessage()));
-            return false;
+            return null;
         }
+
+        $docIds = array_unique(array_map(static fn(int $id): int => $updates[$id]['docid'], $writtenIds));
+        $this->logger->info(sprintf(
+            '%d citation row(s) cleaned, up to id %d, DOCID: %s',
+            count($writtenIds),
+            $lastId,
+            implode(',', $docIds)
+        ));
+
+        return $writtenIds;
     }
 
     /**

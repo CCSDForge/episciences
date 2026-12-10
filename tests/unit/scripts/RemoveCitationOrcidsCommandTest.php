@@ -90,7 +90,10 @@ class RemoveCitationOrcidsCommandTest extends TestCase
 
         $result = $this->command->computeUpdates($rows);
 
-        self::assertSame([1 => ['docid' => 10, 'citation' => self::json([['author' => 'Doe, John']])]], $result['updates']);
+        self::assertSame(
+            [1 => ['docid' => 10, 'citation' => self::json([['author' => 'Doe, John']]), 'original' => $rows[0]['citation']]],
+            $result['updates']
+        );
         self::assertSame([3], $result['invalid']);
     }
 
