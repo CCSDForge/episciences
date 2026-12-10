@@ -776,6 +776,16 @@ function getDoiForm(button, docId, url = '/administratepaper/doiform') {
                     });
 
                     if (!response.ok) {
+                        const refusal = doiRefusalMessage(response.status);
+                        if (refusal) {
+                            showDoiRequestError(
+                                form,
+                                'doi-form-error text-danger',
+                                { error: refusal },
+                                submitBtn
+                            );
+                            return;
+                        }
                         throw new Error('Server error ' + response.status);
                     }
 
@@ -1090,6 +1100,25 @@ function showDoiRequestError(container, className, data, triggerBtn) {
 }
 
 /**
+ * Message of a DOI request refused by the paper access check (403 or 404, with an empty body),
+ * null for any other status
+ *
+ * @param {number} status - HTTP status of the answer
+ * @returns {string|null}
+ */
+function doiRefusalMessage(status) {
+    const messages = {
+        403: "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article.",
+        404: "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter.",
+    };
+    const message = messages[status];
+    if (!message) {
+        return null;
+    }
+    return typeof translate === 'function' ? translate(message) : message;
+}
+
+/**
  * Hide the loader and show why the DOI cancellation failed.
  *
  * @param {HTMLElement|null} loader
@@ -1145,6 +1174,10 @@ function removeDoi(button, paperId, docId, doi) {
     })
         .then(function (response) {
             if (!response.ok) {
+                const refusal = doiRefusalMessage(response.status);
+                if (refusal) {
+                    return { success: false, error: refusal };
+                }
                 throw new Error('Server error ' + response.status);
             }
             return response.json();
@@ -1510,6 +1543,7 @@ if (typeof module !== 'undefined' && module.exports) {
         profileMenuItem,
         getDoiForm,
         removeDoi,
+        doiRefusalMessage,
         alertPaperDateRefusal,
         getPublicationDateForm,
         getVersionEditingForm,

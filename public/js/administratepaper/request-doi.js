@@ -266,7 +266,11 @@
         }
 
         if (!result.ok) {
-            handleError('Server error. Please try again.', loader);
+            handleError(
+                doiRefusalMessage(result.status) ??
+                    'Server error. Please try again.',
+                loader
+            );
             return;
         }
 
@@ -285,6 +289,25 @@
         } else {
             handleSuccess(data, loader);
         }
+    }
+
+    /**
+     * Message of a DOI request refused by the paper access check (403 or 404, with an empty body),
+     * null for any other status
+     *
+     * @param {number} status - HTTP status of the answer
+     * @returns {string|null}
+     */
+    function doiRefusalMessage(status) {
+        const messages = {
+            403: "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article.",
+            404: "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter.",
+        };
+        const message = messages[status];
+        if (!message) {
+            return null;
+        }
+        return typeof translate === 'function' ? translate(message) : message;
     }
 
     /**
@@ -341,6 +364,7 @@
             parseDoiResponse,
             createAlert,
             safeHtml,
+            doiRefusalMessage,
             init,
             _internals,
         };

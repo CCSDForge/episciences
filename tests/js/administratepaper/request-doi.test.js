@@ -512,6 +512,16 @@ describe('HTTP error responses', () => {
         expect(document.querySelector('.alert-danger')).not.toBeNull();
     });
 
+    test('explains a refusal of the paper access check', async () => {
+        buildFixture();
+        init();
+        mockFetchHttpError(403);
+        await clickAndWait();
+        expect(document.querySelector('.alert-danger').textContent).toContain(
+            "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article."
+        );
+    });
+
     test('shows a danger alert on a 404 response', async () => {
         buildFixture();
         init();

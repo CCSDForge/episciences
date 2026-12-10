@@ -433,6 +433,7 @@ return [
     "Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This profile does not exist or you are not allowed to see it.",
     "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This content does not exist or you are not allowed to see it.",
     "Ce contenu n'a pas pu être chargé." => "This content could not be loaded.",
+    "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article." => "You don't have the required permissions to change the DOI of this article.",
     "Rechargez la page et réessayez." => "Reload the page and try again.",
     "Profil" => "Profile",
 
