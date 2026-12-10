@@ -223,12 +223,26 @@ function _initSectionAssignEditors() {
 // Partial-refresh helpers (read from DB after save — no user content in params)
 // ---------------------------------------------------------------------------
 
+/**
+ * Shows an error in place of a block that could not be refreshed (refused, unknown paper, server error)
+ * @param {string} containerId
+ */
+function _showRefreshError(containerId) {
+    var container = document.getElementById(containerId);
+    if (container && typeof getLoadingErrorAlert === 'function') {
+        container.innerHTML = getLoadingErrorAlert(); // eslint-disable-line no-unsanitized/property -- static markup
+    }
+}
+
 function _refreshOtherVolumes(docid) {
     _post('/administratepaper/refreshothervolumes', new URLSearchParams({ docid: docid }))
         .then(function (html) {
             var container = document.getElementById('other_volumes_list_' + docid);
             // Server-rendered list of volume names (escaped PHP output)
             if (container) container.innerHTML = html;
+        })
+        .catch(function () {
+            _showRefreshError('other_volumes_list_' + docid);
         });
 }
 
@@ -251,6 +265,8 @@ function _refreshMasterVolumesInList(docid, newVid, oldVid) {
             // Server-rendered volume name (escaped PHP output)
             if (container) container.innerHTML = parsed[idx]; // eslint-disable-line no-unsanitized/property
         });
+    }).catch(function () {
+        _showRefreshError('master_volume_name_' + docid);
     });
 }
 
@@ -266,6 +282,8 @@ function _refreshMasterVolumeView(docid, newVid) {
         // Keep data-vid in sync so the next modal open passes the correct oldVid
         var btn = document.querySelector('[data-modal="master-volume"][data-docid="' + docid + '"]');
         if (btn) btn.dataset.vid = newVid;
+    }).catch(function () {
+        _showRefreshError('master_volume_name_' + docid);
     });
 }
 
@@ -277,6 +295,8 @@ function _refreshSectionBlock(docid, isPartial) {
         var container = document.getElementById('section_block_' + docid);
         // Server-rendered section block (escaped PHP output)
         if (container) container.innerHTML = html; // eslint-disable-line no-unsanitized/property
+    }).catch(function () {
+        _showRefreshError('section_block_' + docid);
     });
 }
 
@@ -288,6 +308,8 @@ function _refreshEditorsBlock(docid, isPartial) {
         var container = document.getElementById('editors');
         // Server-rendered editors block (escaped PHP output)
         if (container) container.innerHTML = html;
+    }).catch(function () {
+        _showRefreshError('editors');
     });
 }
 

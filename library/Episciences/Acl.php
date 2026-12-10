@@ -101,7 +101,6 @@ class Episciences_Acl extends Ccsd_Acl
         'administratepaper-assign', // to be deleted from acl(s) (to be verified)
         'administratepaper-benchmark', // to be deleted from acl(s) (to be verified)
         'administratepaper-managed', // to be deleted from acl(s) (to be verified)
-        'administratepaper-reviewerslist', // no longer used (to be verified)
         'administratepaper-savereviewerinvitation', // same as invitereviewer
         'administratepaper-status', // to be deleted from acl(s) (to be verified)
         'administratemail-view',

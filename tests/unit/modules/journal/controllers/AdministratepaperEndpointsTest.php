@@ -143,8 +143,8 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
      */
     public static function docIdEndpoints(): iterable
     {
-        yield 'reviewerslist' => ['reviewerslist', 'post', 'docid', ''];
-        yield 'displayreviewers' => ['displayreviewers', 'param', 'docid', ''];
+        yield 'refreshothervolumes' => ['refreshothervolumes', 'post', 'docid', ''];
+        yield 'refreshmastervolume' => ['refreshmastervolume', 'post', 'docId', ''];
         yield 'displayinvitations' => ['displayinvitations', 'param', 'docid', ''];
         yield 'invitereviewer' => ['invitereviewer', 'post', 'docid', ''];
         yield 'displayccsdusers' => ['displayccsdusers', 'post', 'paper_id', ''];

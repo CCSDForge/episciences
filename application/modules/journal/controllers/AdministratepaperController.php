@@ -1886,33 +1886,6 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
-     * @return bool
-     * @throws Zend_Db_Statement_Exception
-     */
-    public function reviewerslistAction(): bool
-    {
-        $this->_helper->layout()->disableLayout();
-        $this->_helper->viewRenderer->setNoRender();
-
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-        $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ);
-        if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
-            return false;
-        }
-
-        $paper->getRatings();
-        if (Episciences_Auth::isSecretary() || Episciences_Auth::isRoot()) {
-            $paper->getReviewers();
-        }
-        $paper = $paper->toArray();
-
-        echo $this->view->partial('partials/paper_reviewers.phtml', ['article' => $paper]);
-        return true;
-    }
-
-    /**
      * Accept paper
      * @throws JsonException
      * @throws Zend_Date_Exception
@@ -2381,13 +2354,17 @@ class AdministratepaperController extends PaperDefaultController
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $docId = $request->getPost('docId');
+        $paper = $this->resolvePaper($request->getPost('docId'), PaperAccess::READ);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper);
+            return;
+        }
+
         $from = $request->getPost('from');
-        $volume = Episciences_VolumesManager::find($request->getPost('vid'), RVID);
-        $paper = Episciences_PapersManager::get($docId);
+        $vid = PositiveId::from($request->getPost('vid'));
+        $volume = $vid === null ? false : Episciences_VolumesManager::find($vid, RVID);
 
         $htmlPosition = '';
-
 
         if ($volume) {
             $htmlPosition = $this->view->partial('partials/paper_volume_position.phtml', [
@@ -2413,13 +2390,12 @@ class AdministratepaperController extends PaperDefaultController
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $docId = $request->getPost('docid');
-
-        if (!$docId) {
+        $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper);
             return false;
         }
 
-        $paper = Episciences_PapersManager::get($docId);
         $paper->loadOtherVolumes();
         $review = Episciences_ReviewsManager::find(RVID);
         $volumes = $review->getVolumes();
@@ -3265,32 +3241,6 @@ class AdministratepaperController extends PaperDefaultController
         $editors = $paper->getEditors();
 
         echo $this->view->partial('partials/paper_copy_editors.phtml', ['article' => $paper, 'copyEditors' => $copyEditors, 'editors' => $editors, 'isPartial' => $partial]);
-        return true;
-    }
-
-    /**
-     * display paper reviewers (partial)
-     * @return bool
-     * @throws Zend_Db_Statement_Exception
-     */
-    public function displayreviewersAction(): bool
-    {
-        $this->_helper->layout()->disableLayout();
-        $this->_helper->viewRenderer->setNoRender();
-
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-        $partial = filter_var($request->getPost('partial'), FILTER_VALIDATE_BOOLEAN);
-
-        $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::READ);
-        if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
-            return false;
-        }
-
-        $reviewers = $paper->getReviewers([Episciences_User_Assignment::STATUS_ACTIVE, Episciences_User_Assignment::STATUS_PENDING], true);
-
-        echo $this->view->partial('partials/paper_reviewers.phtml', ['article' => $paper, 'reviewers' => $reviewers, 'isPartial' => $partial]);
         return true;
     }
 

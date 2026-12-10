@@ -11,9 +11,9 @@ const UNKNOWN_ID = 999999999;
  * Paper management endpoints answered for a paper identifier, with the name of the identifier
  */
 const DOCID_ENDPOINTS = [
-    ['displayreviewers', 'docid'],
     ['displayinvitations', 'docid'],
-    ['reviewerslist', 'docid'],
+    ['refreshothervolumes', 'docid'],
+    ['refreshmastervolume', 'docId'],
     ['invitereviewer', 'docid'],
     ['displayeditors', 'docid'],
     ['displaycopyeditors', 'docid'],
