@@ -96,6 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Development dependencies (JavaScript tooling): upgrade `cross-spawn` to 7.1, and force `glob` 14 and `minimatch` 11 through `resolutions` (security releases).
 - Upgrade `phpmailer/phpmailer` from 6.12 to 7.4 (security release). No change is needed in the code that sends the mails.
 - Upgrade `guzzlehttp/guzzle` from 7.17.0 to 7.17.5 and `guzzlehttp/psr7` from 2.13.6 to 2.13.7 (security release, [GHSA-q8xj-qg45-4pvq](https://github.com/guzzle/guzzle/security/advisories/GHSA-q8xj-qg45-4pvq)).
+- Upgrade `smalot/pdfparser` from 2.13.1 to 2.15.0 (security release, [GHSA-4w9h-57gf-h3px](https://github.com/smalot/pdfparser/security/advisories/GHSA-4w9h-57gf-h3px), [GHSA-2fjp-6r8q-fg35](https://github.com/smalot/pdfparser/security/advisories/GHSA-2fjp-6r8q-fg35)).
 
 ## v1.0.59 - 2026-11-25
 
