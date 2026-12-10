@@ -41,6 +41,8 @@ function getCommonForm(
     // Retrieving the form
     const request = ajaxRequest(url, { docid: docId });
     request.fail(function (jqXHR) {
+        // The next click on a form button of this paper loads its form again
+        openedPopover = null;
         const popover = $button.data('bs.popover');
         if (popover) {
             popover.tip().find('.popover-content').html(getLoadingErrorAlert(jqXHR.status));

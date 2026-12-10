@@ -173,6 +173,19 @@ describe('getCommonForm when the form cannot be loaded', () => {
         expect(findLoadingErrorAlert(tip).textContent).toContain("vous n'avez pas l'autorisation");
     });
 
+    test('loads the form again on the next click for the same paper', () => {
+        mockPopover(openPopoverTip());
+
+        getCommonForm({}, 9, '/url');
+        failLoading();
+        ajaxRequestMock.mockClear();
+
+        const result = getCommonForm({}, 9, '/url');
+
+        expect(result).toBe(ajaxResult);
+        expect(ajaxRequestMock).toHaveBeenCalledWith('/url', { docid: 9 });
+    });
+
     test('does nothing when the popover was closed meanwhile', () => {
         mockPopover(null);
 
