@@ -149,7 +149,9 @@ $tag = $this->tag;
     // License updated
     case Episciences_Paper_Logger::CODE_LICENSE_UPDATED:
         echo $this->translate(' :');
-        echo ' ' . $this->escape($detail['newLicense']) . ' > ';
+        // Empty when the journal has chosen "No license"
+        $newLicense = (string)($detail['newLicense'] ?? '');
+        echo ' ' . $this->escape($newLicense !== '' ? $newLicense : $this->translate('aucune licence')) . ' > ';
         echo $this->escape($fullName);
         break;
 

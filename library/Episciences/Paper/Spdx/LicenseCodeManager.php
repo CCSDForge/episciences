@@ -44,6 +44,24 @@ class LicenseCodeManager
         return (int)$db->lastInsertId();
     }
 
+    /**
+     * @return int number of deleted rows
+     */
+    public static function deleteByDocId(int $docId): int
+    {
+        if ($docId < 1) {
+            return 0;
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        if (!$db) {
+            throw new \RuntimeException('The database adapter has not been initialized correctly.');
+        }
+
+        return $db->delete(T_PAPER_LICENSE_CODE, ['docid = ?' => $docId]);
+    }
+
     private static function getLicenseCodeQuery(?int $docId = null): ?Zend_Db_Select
     {
         if (!$docId) {

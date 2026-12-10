@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Paper\Spdx\LicenseCode;
+use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
@@ -15,6 +16,31 @@ class Episciences_Paper_LicenceManager
     const ARXIV_DOI_PREFIX = Episciences_Repositories_Common::ARXIV_DOI_PREFIX;
     const ZENODO_DOI_PREFIX = Episciences_Repositories_Common::ZENODO_DOI_PREFIX;
     const DATACITE_DOI_API = Episciences_Repositories_Common::DATACITE_DOI_API;
+
+    /**
+     * Statements that a repository returns as a license although they grant no license to the readers:
+     * HAL "Copyright - All rights reserved". Stored as the repository returns them (they stay replaceable by the
+     * repository), but read as no license: neither shown nor exported as the license of the paper.
+     * Written without scheme, in lowercase and without final slash (see isNonLicense()).
+     */
+    public const NON_LICENSES = [
+            'hal.science/licences/copyright',
+            'hal.archives-ouvertes.fr/licences/copyright',
+    ];
+
+    /**
+     * Raw license of a paper that the journal has chosen to leave without license (SPDX "NONE").
+     * Stored in T_PAPER_LICENCES only, never as a license code: read as no license (see getLicenceByDocId()),
+     * and never replaced by the license of the repository (see isPreviouslyUpdatedManually()).
+     */
+    public const NO_LICENSE = 'NONE';
+
+    /**
+     * Label of the "No license" choice, in the license form and on the paper management page, also shown there for
+     * the HAL copyright notice (see isAllRightsReserved()): the paper is protected by copyright, unlike a paper whose
+     * license is missing. Not shown to the readers (the public paper page shows no license).
+     */
+    public const NO_LICENSE_LABEL = 'Aucune licence (tous droits réservés)';
 
     /**
      * @param string|int $repoId
@@ -100,6 +126,129 @@ class Episciences_Paper_LicenceManager
             return self::cleanLicence($licence);
         }
         return $licence;
+    }
+
+    /**
+     * True if the raw license is NONE (no license, chosen by the journal); case and spaces ignored
+     */
+    public static function isNoLicense(string $licence): bool
+    {
+        return strcasecmp(trim($licence), self::NO_LICENSE) === 0;
+    }
+
+    /**
+     * True if the journal has chosen to leave the paper without license: raw license NONE and no license code
+     */
+    public static function isNoLicenseChosen(?int $docId): bool
+    {
+        $row = self::fetchRawLicenseWithoutCode($docId);
+
+        return $row !== null && self::isNoLicense($row);
+    }
+
+    /**
+     * True if the paper is without license but protected by copyright ("all rights reserved"), with no license code:
+     * - "No license", chosen by the journal (raw license NONE, see isNoLicenseChosen());
+     * - or a repository statement that grants no license (HAL copyright notice, see NON_LICENSES), which stays
+     *   replaceable by the repository and still asks the editorial staff for a license.
+     */
+    public static function isAllRightsReserved(?int $docId): bool
+    {
+        $row = self::fetchRawLicenseWithoutCode($docId);
+
+        return $row !== null && (self::isNoLicense($row) || self::isNonLicense($row));
+    }
+
+    /**
+     * Raw license of the paper when it has no license code (a code takes precedence); null otherwise
+     */
+    private static function fetchRawLicenseWithoutCode(?int $docId): ?string
+    {
+        if (!$docId) {
+            return null;
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        if (!$db) {
+            return null;
+        }
+
+        $row = $db->fetchRow(
+                $db->select()
+                        ->from(['pl' => T_PAPER_LICENCES], ['pl.licence'])
+                        ->joinLeft(['c' => T_PAPER_LICENSE_CODE], 'c.docid = pl.docid', ['c.code'])
+                        ->where('pl.docid = ?', $docId)
+        );
+
+        return is_array($row) && $row['code'] === null ? (string)$row['licence'] : null;
+    }
+
+    /**
+     * Records the choice of the journal to leave the paper without license, in a single transaction (the caller's one
+     * if a transaction is already open):
+     * - raw license NONE with the user, the row being created if there is none (protects it from the enrichment);
+     * - license code removed (it would take precedence);
+     * - change recorded in the paper history, shown as "no license".
+     *
+     * Choosing a license afterwards replaces this choice, from the license form of the paper page or with
+     * papers:licenses --update --force, like any other choice of the journal. papers:licenses --resolve and
+     * --update without --force leave it untouched, and so does the enrichment.
+     *
+     * @return bool false if the paper was already without license by choice (nothing is written)
+     * @throws Zend_Db_Exception
+     */
+    public static function saveNoLicense(Episciences_Paper $paper, int $uid, string $fullName = ''): bool
+    {
+        $docId = (int)$paper->getDocid();
+
+        if ($docId < 1) {
+            throw new InvalidArgumentException('The paper has no docid.');
+        }
+
+        if (self::isNoLicenseChosen($docId)) {
+            return false;
+        }
+
+        $code = LicenseCodeManager::getCode($docId);
+        $previousLicense = is_string($code) && $code !== '' ? $code : (string)self::getLicenceObjectByDocId($docId)?->getLicence();
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $connection = $db->getConnection();
+        $ownsTransaction = !($connection instanceof PDO && $connection->inTransaction());
+
+        try {
+            if ($ownsTransaction) {
+                $db->beginTransaction();
+            }
+
+            self::insertOrFail(new Episciences_Paper_Licence([
+                    'licence' => self::NO_LICENSE,
+                    'docid' => $docId,
+                    'sourceId' => (int)Episciences_Repositories::EPISCIENCES_REPO_ID,
+                    'uid' => $uid
+            ]));
+
+            LicenseCodeManager::deleteByDocId($docId);
+
+            $paper->log(Episciences_Paper_Logger::CODE_LICENSE_UPDATED, $uid, [
+                    'user' => ['uid' => $uid, 'fullname' => $fullName],
+                    'previousLicense' => $previousLicense,
+                    'newLicense' => ''
+            ]);
+
+            if ($ownsTransaction) {
+                $db->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownsTransaction) {
+                $db->rollBack();
+            }
+
+            throw $e;
+        }
+
+        return true;
     }
 
     /**
@@ -465,11 +614,24 @@ class Episciences_Paper_LicenceManager
             return (new LicenseCode(['code' => $result['code']]))->getReference();
         }
 
-        // Fall back to the raw licence stored in T_PAPER_LICENCES
+        // Fall back to the raw licence stored in T_PAPER_LICENCES, read as no license when it is NONE (no license, chosen
+        // by the journal) or a statement that grants no license (HAL copyright notice)
         $result = $db->fetchRow(self::getLicenceByDocIdQuery($docId, ['licence']));
+        $licence = (string)($result['licence'] ?? '');
 
-        return $result['licence'] ?? '';
+        return self::isNoLicense($licence) || self::isNonLicense($licence) ? '' : $licence;
 
+    }
+
+    /**
+     * True if the URL grants no license to the readers (see NON_LICENSES).
+     * The scheme, the case and the final slash are ignored.
+     */
+    public static function isNonLicense(string $licence): bool
+    {
+        $normalized = (string)preg_replace('~^https?://(www\.)?~', '', strtolower(trim($licence)));
+
+        return in_array(rtrim($normalized, '/'), self::NON_LICENSES, true);
     }
 
     public static function deleteLicenceByDocId(int $docId): bool
@@ -508,8 +670,14 @@ class Episciences_Paper_LicenceManager
     }
 
 
+    /**
+     * True if the license must not be replaced by the license of the repository: saved by a user,
+     * or left without license by the journal (NONE)
+     */
     private static function isPreviouslyUpdatedManually($docId): bool
     {
-        return self::getLicenceObjectByDocId($docId)?->getUid() > 0;
+        $licence = self::getLicenceObjectByDocId($docId);
+
+        return $licence !== null && ($licence->getUid() > 0 || self::isNoLicense((string)$licence->getLicence()));
     }
 }

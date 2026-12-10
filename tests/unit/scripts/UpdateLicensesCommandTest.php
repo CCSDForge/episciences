@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace unit\scripts;
 
+use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
+use Episciences_Paper_LicenceManager;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -30,8 +32,12 @@ class UpdateLicensesCommandTest extends TestCase
 {
     /** DOCID outside the range of the test data */
     private const DOCID = 2000000001;
+    private const NO_LICENSE_DOCID = 2000000002;
+    private const COPYRIGHT_DOCID = 2000000003;
+    private const NEW_LICENSE = 'CC-BY-4.0';
 
     private ?Zend_Db_Adapter_Abstract $db = null;
+    private bool $isInTransaction = false;
 
     protected function setUp(): void
     {
@@ -43,8 +49,9 @@ class UpdateLicensesCommandTest extends TestCase
 
         // Rolled back in tearDown(): rows already stored for this DOCID are restored, the fixture is removed
         $this->db->beginTransaction();
+        $this->isInTransaction = true;
 
-        $where = $this->db->quoteInto('docid = ?', self::DOCID);
+        $where = $this->db->quoteInto('docid IN (?)', [self::DOCID, self::NO_LICENSE_DOCID, self::COPYRIGHT_DOCID]);
         $this->db->delete(T_PAPER_LICENCES, $where);
         $this->db->delete(T_PAPER_LICENSE_CODE, $where);
 
@@ -68,12 +75,27 @@ class UpdateLicensesCommandTest extends TestCase
             'source_id' => 1,
         ]);
 
+        $this->db->insert(T_PAPER_LICENCES, [
+            'licence' => Episciences_Paper_LicenceManager::NO_LICENSE,
+            'docid' => self::NO_LICENSE_DOCID,
+            'source_id' => 0,
+            'uid' => 1,
+        ]);
+
+        $this->db->insert(T_PAPER_LICENCES, [
+            'licence' => 'http://hal.archives-ouvertes.fr/licences/copyright/',
+            'docid' => self::COPYRIGHT_DOCID,
+            'source_id' => 1,
+        ]);
+
         LicenseManager::clearCache();
     }
 
     protected function tearDown(): void
     {
-        $this->db?->rollBack();
+        if ($this->isInTransaction) {
+            $this->db?->rollBack();
+        }
 
         LicenseManager::clearCache();
     }
@@ -101,6 +123,112 @@ class UpdateLicensesCommandTest extends TestCase
         $this->assertFalse($this->db?->fetchOne(
             $this->db->select()->from(T_PAPER_LICENSE_CODE, ['code'])->where('docid = ?', self::DOCID)
         ));
+    }
+
+    /**
+     * No license, chosen by the journal: nothing to normalize, not reported as an unresolved license
+     */
+    public function testResolveIgnoresNoLicense(): void
+    {
+        $output = new BufferedOutput();
+
+        $status = $this->runCommand(
+            ['--resolve' => true, '--document' => (string)self::NO_LICENSE_DOCID, '--dry-run' => true],
+            $output
+        );
+
+        $display = $output->fetch();
+
+        $this->assertSame(0, $status, $display);
+        $this->assertStringNotContainsString((string)self::NO_LICENSE_DOCID, $display);
+        $this->assertStringContainsString('No results found', $display);
+    }
+
+    /**
+     * The HAL copyright notice is read as no license: nothing to normalize, not reported as an unresolved license
+     */
+    public function testResolveIgnoresTheHalCopyrightNotice(): void
+    {
+        $output = new BufferedOutput();
+
+        $status = $this->runCommand(
+            ['--resolve' => true, '--document' => (string)self::COPYRIGHT_DOCID, '--dry-run' => true],
+            $output
+        );
+
+        $display = $output->fetch();
+
+        $this->assertSame(0, $status, $display);
+        $this->assertStringNotContainsString('licences/copyright', $display);
+        $this->assertStringContainsString('No results found', $display);
+    }
+
+    /**
+     * "No license" is a choice of the journal: --update leaves it untouched without --force
+     */
+    public function testUpdateWithoutForceLeavesNoLicenseUntouched(): void
+    {
+        $output = new BufferedOutput();
+
+        $status = $this->runCommand($this->updateParameters(['--dry-run' => true]), $output);
+
+        $display = $output->fetch();
+
+        $this->assertSame(0, $status, $display);
+        $this->assertStringContainsString('Nothing to update', $display);
+    }
+
+    /**
+     * --update --force replaces "No license" like any other choice of the journal: the code is stored and the raw
+     * license NONE is replaced with the reference of the code, so that the paper is no longer read as without license
+     */
+    public function testUpdateWithForceReplacesNoLicense(): void
+    {
+        $db = $this->db;
+        $this->assertNotNull($db);
+
+        // The command opens its own transaction: run it outside the one of setUp(), and remove the fixture afterwards
+        $db->rollBack();
+        $this->isInTransaction = false;
+        $where = $db->quoteInto('docid = ?', self::NO_LICENSE_DOCID);
+
+        try {
+            $db->insert(T_PAPER_LICENCES, [
+                'licence' => Episciences_Paper_LicenceManager::NO_LICENSE,
+                'docid' => self::NO_LICENSE_DOCID,
+                'source_id' => 0,
+                'uid' => 1,
+            ]);
+
+            $output = new BufferedOutput();
+            $status = $this->runCommand($this->updateParameters(['--force' => true]), $output);
+            $display = $output->fetch();
+
+            $this->assertSame(0, $status, $display);
+            $this->assertSame(self::NEW_LICENSE, $db->fetchOne(
+                $db->select()->from(T_PAPER_LICENSE_CODE, ['code'])->where('docid = ?', self::NO_LICENSE_DOCID)
+            ));
+            $this->assertSame((new LicenseCode(['code' => self::NEW_LICENSE]))->getReference(), $db->fetchOne(
+                $db->select()->from(T_PAPER_LICENCES, ['licence'])->where('docid = ?', self::NO_LICENSE_DOCID)
+            ));
+        } finally {
+            $db->delete(T_PAPER_LICENCES, $where);
+            $db->delete(T_PAPER_LICENSE_CODE, $where);
+        }
+    }
+
+    /**
+     * @param array<string, bool|string> $extra
+     * @return array<string, bool|string>
+     */
+    private function updateParameters(array $extra): array
+    {
+        return [
+            '--update' => true,
+            '--document' => (string)self::NO_LICENSE_DOCID,
+            '--license' => Episciences_Paper_LicenceManager::NO_LICENSE,
+            '--new-license' => self::NEW_LICENSE,
+        ] + $extra;
     }
 
     /**

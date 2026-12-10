@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--
 ### Added
 ### Changed
+- Paper license: the HAL copyright notice ("Copyright - All rights reserved") is no longer shown nor exported as the license of a paper, as it grants no license to the readers, and the paper pages no longer show it from the repository record in place of a license. It is still stored as returned by HAL, so that a license chosen later in HAL replaces it; the "missing license" alert asks the editorial staff to set one. `papers:licenses --resolve` ignores it.
+
 ### Deprecated
 ### Fixed
 ### Removed
@@ -25,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Paper license: the license form offers "No license (all rights reserved)", for a paper that the journal publishes without license (e.g. a copyright notice of the publisher only). The choice is recorded in the paper history; the license of the repository no longer replaces it, the paper is displayed and exported without license (the repository rights are no longer shown in its place), and the "missing license" alert is no longer shown; the paper management page shows "No license (all rights reserved)", which tells it apart from a missing license. Choosing a license afterwards replaces it. The HAL copyright notice is shown the same way on the paper management page, but keeps the "missing license" alert, which says that the repository states "all rights reserved".
+
 ### Changed
 
 - Paper management page: the ORCID and affiliations of the authors can be edited by the same users as the linked data of the paper (secretaries, editors of the paper and, until publication, its owner and co-authors); the affiliations panel is shown only to them.
@@ -37,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- TEI and zbJATS exports: the license element is written only when the paper has a license, and follows the content models of the formats (TEI `<licence>` inside `<availability>`, JATS `<license>` with a `<license-p>`).
 - Paper illustration (graphical abstract): the image URL includes the journal path prefix when there is one, so that the image is displayed when journals are addressed by path.
 - DOI cron scripts (`run_getDoi_request.sh`, `run_getDoi_check.sh`): they read the journal list in both the plain array and the JSON-LD collection formats returned by the API, and call the Symfony command `doi:manage` instead of `getDoi.php`. The daily journal list fetch becomes `console.php doi:manage --fetch-journals`.
 - Data tables: the sort direction sent by the table is restricted to ascending or descending; malformed sort entries and draw counters are ignored instead of ending in an error.
