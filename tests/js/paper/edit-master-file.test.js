@@ -374,11 +374,10 @@ describe('getMasterFileForm closed by a second click', () => {
 
     beforeEach(() => {
         global.$ = makeRealDomJQuery();
-        // declared by utils.js, which the page loads before edit_master_file.js
-        global.openedPopover = null;
         global.ajaxRequest = jest.fn(() => createDeferred());
+        // getCommonForm() returns false when the click closes the form
+        global.getCommonForm = jest.fn(() => false);
         jest.isolateModules(() => {
-            ({ getCommonForm: global.getCommonForm } = require('../../../public/js/common/utils'));
             ({ getMasterFileForm } = require('../../../public/js/paper/edit_master_file'));
         });
     });
@@ -388,12 +387,56 @@ describe('getMasterFileForm closed by a second click', () => {
         delete global.ajaxRequest;
     });
 
-    test('resolves without requesting the form again', async () => {
+    test('resolves without requesting the form', async () => {
+        const button = document.createElement('button');
+
+        await expect(getMasterFileForm(button, '42')).resolves.toBeUndefined();
+        expect(global.ajaxRequest).not.toHaveBeenCalled();
+    });
+});
+
+// -----------------------------------------------------------------------
+// getMasterFileForm() — popover state shared with utils.js, as in the page
+// -----------------------------------------------------------------------
+
+describe('getMasterFileForm with the popover state of the page', () => {
+    let requests;
+
+    beforeEach(() => {
+        global.$ = makeRealDomJQuery();
+        requests = [];
+        global.ajaxRequest = jest.fn(() => {
+            const request = createDeferred();
+            requests.push(request);
+            return request;
+        });
+        // Global scope: both scripts share `openedPopover`, as in the browser
+        (0, eval)(utilsJsSource);
+        (0, eval)(editMasterFileJsSource);
+    });
+
+    afterEach(() => {
+        delete global.ajaxRequest;
+    });
+
+    test('closes a loaded form on the second click', async () => {
         const button = document.createElement('button');
         getMasterFileForm(button, '42');
+        requests[0].resolve('<form></form>');
 
         await expect(getMasterFileForm(button, '42')).resolves.toBeUndefined();
         expect(global.ajaxRequest).toHaveBeenCalledTimes(1);
+    });
+
+    test('opens the form again on a third click', () => {
+        const button = document.createElement('button');
+        getMasterFileForm(button, '42');
+        requests[0].resolve('<form></form>');
+        getMasterFileForm(button, '42');
+
+        getMasterFileForm(button, '42');
+
+        expect(global.ajaxRequest).toHaveBeenCalledTimes(2);
     });
 });
 
