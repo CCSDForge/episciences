@@ -28,6 +28,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
     private const REVIEWER_UID = 888;
     private const OTHER_EDITOR_UID = 500;
     private const ASSIGNMENT_ID = 123;
+    private const OTHER_RVID = 9999;
 
     protected function setUp(): void
     {
@@ -35,13 +36,16 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
     }
 
-    private function givenPaper(int $ownerUid = self::PAPER_OWNER_UID, int $vid = self::VID): void
+    /**
+     * The paper is only found by the queries that are not restricted to another journal than its own
+     */
+    private function givenPaper(int $ownerUid = self::PAPER_OWNER_UID, int $vid = self::VID, int $rvid = RVID): void
     {
         $this->givenJournal();
-        $this->db->respondTo('/FROM `PAPERS`/', [[
+        $row = [
             'DOCID' => self::DOCID,
             'PAPERID' => self::DOCID,
-            'RVID' => RVID,
+            'RVID' => $rvid,
             'VID' => $vid,
             'SID' => 0,
             'UID' => $ownerUid,
@@ -57,7 +61,12 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
             'RECORD' => '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"'
                 . ' xmlns:dc="http://purl.org/dc/elements/1.1/">'
                 . '<dc:title>A paper</dc:title><dc:creator>Doe, Jane</dc:creator></oai_dc:dc>',
-        ]]);
+        ];
+        $this->db->respondTo('/FROM `PAPERS`/', static function (string $sql) use ($row, $rvid): array {
+            $scopedRvid = preg_match('/\bRVID = (\d+)/', $sql, $matches) === 1 ? (int)$matches[1] : null;
+
+            return $scopedRvid === null || $scopedRvid === $rvid ? [$row] : [];
+        });
     }
 
     private function givenReviewerAssignment(): void
@@ -225,7 +234,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         self::assertSame(403, $result->statusCode());
         $this->assertRefusedWithMessage($result->output);
         self::assertSame(
-            [['http_forbidden', 'reassignment_not_authorized_on_paper', self::DOCID]],
+            [['http_forbidden', 'paper_permissions', self::DOCID]],
             $this->loggedEvents('reason', 'docid')
         );
         $this->assertNothingWritten();
@@ -348,23 +357,92 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         );
     }
 
+    public function testSaveReassignmentRefusesAPaperOfAnotherJournal(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenReassignableSpecialIssuePaper([], self::OTHER_RVID);
+
+        $result = $this->dispatchValidReassignment();
+
+        self::assertSame(404, $result->statusCode());
+        $this->assertRefusedWithMessage($result->output);
+        self::assertSame([['not_found_masked', 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        $this->assertNothingWritten();
+    }
+
+    public function testSaveReassignmentRefusesAPaperWithAConflictOfInterest(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        // No answer to the conflict of interest check yet: the paper may not be managed
+        $this->givenReassignableSpecialIssuePaper([], RVID, [Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+
+        $result = $this->dispatchValidReassignment();
+
+        self::assertSame(403, $result->statusCode());
+        $this->assertRefusedWithMessage($result->output);
+        self::assertContains(['http_forbidden', 'conflict_of_interest'], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    public function testReassignmentFormOfAPaperOfAnotherJournal(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenReassignableSpecialIssuePaper([], self::OTHER_RVID);
+
+        $request = $this->xhrPostRequest([], false, ['docid' => (string)self::DOCID]);
+        $result = $this->dispatch(\AdministratepaperController::class, 'reassign', $request);
+
+        self::assertSame(404, $result->statusCode());
+        self::assertSame('', $result->body());
+        self::assertFalse(isset($result->view->js_editors), 'the editors of the volume are not shown');
+        self::assertSame([['not_found_masked', 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+    }
+
+    public function testReassignmentFormOfAnUnassignedGuestEditor(): void
+    {
+        $this->givenReassignableSpecialIssuePaper([]);
+
+        $request = $this->xhrPostRequest([], false, ['docid' => (string)self::DOCID]);
+        $result = $this->dispatch(\AdministratepaperController::class, 'reassign', $request);
+
+        self::assertSame(403, $result->statusCode());
+        self::assertFalse(isset($result->view->js_editors));
+        self::assertContains(['http_forbidden', 'paper_permissions'], $this->loggedEvents());
+    }
+
+    public function testReassignmentFormForASecretary(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenReassignableSpecialIssuePaper([]);
+
+        $request = $this->xhrPostRequest([], false, ['docid' => (string)self::DOCID]);
+        $result = $this->dispatch(\AdministratepaperController::class, 'reassign', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame([(string)self::OTHER_EDITOR_UID], array_map('strval', array_keys(json_decode($result->view->js_editors, true))));
+        self::assertSame([], $this->loggedEvents());
+    }
+
     /**
      * A paper of a special issue whose journal lets editors reassign papers; OTHER_EDITOR_UID is an editor
      * of the volume.
      *
      * @param list<int> $paperEditorUids editors currently assigned to the paper
+     * @param int $rvid journal of the paper and of its volume, only found by the queries not restricted to another journal
+     * @param array<string, string> $journalSettings other settings of the current journal
      */
-    private function givenReassignableSpecialIssuePaper(array $paperEditorUids): void
+    private function givenReassignableSpecialIssuePaper(array $paperEditorUids, int $rvid = RVID, array $journalSettings = []): void
     {
         $this->givenJournal([
             Episciences_Review::SETTING_EDITORS_CAN_REASSIGN_ARTICLES => '1',
-        ]);
-        $this->givenPaper();
-        $this->db->respondTo('/FROM `VOLUME` WHERE \(VID = ' . self::VID . '\)/', [[
-            'VID' => self::VID,
-            'RVID' => RVID,
-            'POSITION' => 1,
-        ]]);
+        ] + $journalSettings);
+        $this->givenPaper(self::PAPER_OWNER_UID, self::VID, $rvid);
+        $volume = ['VID' => self::VID, 'RVID' => $rvid, 'POSITION' => 1];
+        $this->db->respondTo('/FROM `VOLUME` WHERE \(VID = ' . self::VID . '\)/', static function (string $sql) use ($volume, $rvid): array {
+            $scopedRvid = preg_match('/\bRVID = (\d+)/', $sql, $matches) === 1 ? (int)$matches[1] : null;
+
+            return $scopedRvid === null || $scopedRvid === $rvid ? [$volume] : [];
+        });
         $this->db->respondTo('/FROM `VOLUME_SETTING` WHERE \(VID = ' . self::VID . '\)/', [[
             'SETTING' => Episciences_Volume::SETTING_SPECIAL_ISSUE,
             'VALUE' => '1',

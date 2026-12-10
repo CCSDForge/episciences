@@ -3960,21 +3960,12 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        // Récupération de l'id de l'article
-        $docId = $request->getParam('docid');
-        if (!$docId) {
-            $errors[] = "Impossible de trouver l'article";
-            $this->view->errors = $errors;
+        $oPaper = $this->resolvePaper($request->getParam('docid'), PaperAccess::READ);
+        if ($oPaper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($oPaper);
             return false;
         }
-
-        // Récupération de l'article
-        $oPaper = Episciences_PapersManager::get($docId);
-        if (!$oPaper) {
-            $errors[] = "Impossible de trouver l'article";
-            $this->view->errors = $errors;
-            return false;
-        }
+        $docId = (int)$oPaper->getDocid();
 
         // Récupération de la revue
         $oReview = Episciences_ReviewsManager::find(RVID);
@@ -3986,7 +3977,7 @@ class AdministratepaperController extends PaperDefaultController
         ];
 
         // Récupération du volume
-        $oVolume = $oPaper->getVid() ? Episciences_VolumesManager::find($oPaper->getVid()) : false;
+        $oVolume = $oPaper->getVid() ? Episciences_VolumesManager::find($oPaper->getVid(), RVID) : false;
         $isSpecialIssue = false;
         if ($oVolume instanceof Episciences_Volume) {
             $oVolume->loadSettings();
@@ -4084,16 +4075,17 @@ class AdministratepaperController extends PaperDefaultController
 
         $post = $request->getPost();
 
-        $docId = (int)$request->getParam('docid');
-        // load paper
-        $oPaper = $docId > 0 ? Episciences_PapersManager::get($docId) : false;
-        if (!$oPaper) {
-            $this->replyJson(0, "Impossible de retrouver l'article", 404);
+        $oPaper = $this->resolvePaper($request->getParam('docid'), PaperAccess::MANAGE);
+        if ($oPaper instanceof ManagementRefusal) {
+            $this->replyJson(0, $oPaper === ManagementRefusal::OTHER_JOURNAL
+                ? "Impossible de retrouver l'article"
+                : self::reassignmentRefusalMessage(ReassignmentRefusal::NOT_AUTHORIZED_ON_PAPER), $oPaper->httpStatus());
             return;
         }
+        $docId = (int)$oPaper->getDocid();
 
         $oReview = Episciences_ReviewsManager::find(RVID);
-        $oVolume = $oPaper->getVid() ? Episciences_VolumesManager::find($oPaper->getVid()) : false;
+        $oVolume = $oPaper->getVid() ? Episciences_VolumesManager::find($oPaper->getVid(), RVID) : false;
         $isSpecialIssue = false;
         $volumeEditorUids = [];
         if ($oVolume instanceof Episciences_Volume) {
