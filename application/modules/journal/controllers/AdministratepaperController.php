@@ -1719,6 +1719,14 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
+        $recipient = $this->invitationRecipient($reviewer, $isTmpReviewer);
+        if ($recipient === null) {
+            $message = $translator->translate('Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.');
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+            $this->_helper->redirector->gotoUrl($referer);
+            return false;
+        }
+
         // save temporary user in USER_TMP table
         if (!$reviewer['id'] && $reviewer['invitation_type'] == 3) {
             $tmp_user = new Episciences_User_Tmp([
@@ -1780,7 +1788,7 @@ class AdministratepaperController extends PaperDefaultController
             $url_params[InvitationToken::URL_PARAM] = $linkToken;
         } elseif ($reviewer['invitation_type'] == 3) {
             // legacy invitation (no link token)
-            $url_params['tmp'] = md5($reviewer['email']);
+            $url_params['tmp'] = md5($recipient['email']);
         }
 
         $httpHost = $this->getRequest()->getHttpHost();
@@ -1812,7 +1820,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail->addTag(Episciences_Mail_Tags::TAG_CONTRIBUTOR_FULL_NAME, $contributor->getFullName());
         $mail->addTag(Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME_LOST_LOGIN, SERVER_PROTOCOL . '://' . $httpHost . '/user/lostlogin');
         $mail->addTag(Episciences_Mail_Tags::TAG_OBSOLETE_RECIPIENT_USERNAME_LOST_LOGIN, SERVER_PROTOCOL . '://' . $httpHost . '/user/lostlogin');
-        $mail->addTo($reviewer['email'], $reviewer['full_name']);
+        $mail->addTo($recipient['email'], $recipient['full_name']);
 
         // Other reciptients
         $cc = (!empty($post['cc'])) ? explode(';', $post['cc']) : [];
@@ -1841,7 +1849,7 @@ class AdministratepaperController extends PaperDefaultController
                 'tmp_user' => $oAssignment->isTmp_user(),
                 'uid' => $uid,
                 'pool' => ($vid) ? $vid : null,
-                'user' => ['fullname' => $reviewer['full_name']]]);
+                'user' => ['fullname' => $recipient['full_name']]]);
         if (!$log) {
             $errors[] = "Le log de l'invitation de relecteur n'a pas pu être enregistré";
         }
@@ -1866,6 +1874,36 @@ class AdministratepaperController extends PaperDefaultController
 
         $this->_helper->redirector->gotoUrl($referer);
         return true;
+    }
+
+    /**
+     * Address and name the reviewer invitation is sent to. An existing account, temporary or not, is read again:
+     * the posted values may be stale or forged. A new temporary account is created from the posted values.
+     * @param array<string, mixed> $reviewer posted reviewer
+     * @return array{email: string, full_name: string}|null null for an unknown account
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function invitationRecipient(array $reviewer, bool $isTmpReviewer): ?array
+    {
+        $uid = PositiveId::from($reviewer['id'] ?? null);
+
+        if ($uid === null) {
+            $email = $reviewer['email'] ?? null;
+            return $isTmpReviewer && is_string($email) && $email !== ''
+                ? ['email' => $email, 'full_name' => is_string($reviewer['full_name'] ?? null) ? $reviewer['full_name'] : '']
+                : null;
+        }
+
+        if ($isTmpReviewer) {
+            $account = Episciences_TmpUsersManager::findById($uid);
+        } else {
+            $account = new Episciences_User();
+            $account = $account->findWithCAS($uid) ? $account : false;
+        }
+
+        return $account instanceof Episciences_User
+            ? ['email' => (string)$account->getEmail(), 'full_name' => $account->getFullName()]
+            : null;
     }
 
     /**

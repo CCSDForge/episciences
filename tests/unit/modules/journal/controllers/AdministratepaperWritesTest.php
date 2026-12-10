@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
+use Ccsd_Db_Adapter_Cas;
+use Ccsd_User_Models_UserMapper;
 use Ccsd_View_Helper_Message;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
@@ -17,10 +19,12 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
+use Zend_Db_Adapter_Abstract;
 use Zend_Session_Namespace;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
+use unit\modules\support\RecordingDbAdapter;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
@@ -37,6 +41,8 @@ final class AdministratepaperWritesTest extends ControllerTestCase
     private const int OTHER_RVID = 9999;
     private const string DOI = '10.1234/unit.12';
 
+    private ?Zend_Db_Adapter_Abstract $previousCasAdapter = null;
+
     #[\Override]
     public static function setUpBeforeClass(): void
     {
@@ -47,6 +53,13 @@ final class AdministratepaperWritesTest extends ControllerTestCase
     protected function setUp(): void
     {
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
+        // Accounts are only found in the account cache (givenReviewerAccount()), never in a real CAS database
+        $casDb = new RecordingDbAdapter();
+        $casDb->respondTo('/^DESCRIBE `T_UTILISATEURS`/', array_map(
+            static fn(string $column): array => ['Field' => $column, 'Type' => 'varchar(255)', 'Null' => 'YES', 'Key' => $column === 'UID' ? 'PRI' : '', 'Default' => null, 'Extra' => ''],
+            ['UID', 'USERNAME', 'EMAIL', 'CIV', 'FIRSTNAME', 'MIDDLENAME', 'LASTNAME', 'TIME_REGISTERED', 'TIME_MODIFIED', 'VALID']
+        ));
+        $this->previousCasAdapter = self::casAdapter($casDb);
         // The view is shared by the dispatched actions: no variable of a previous test is read
         Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
         // The mails and logs link to the pages of the site
@@ -60,6 +73,64 @@ final class AdministratepaperWritesTest extends ControllerTestCase
     protected function tearDown(): void
     {
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
+        self::accountCache([]);
+        self::casAdapter($this->previousCasAdapter);
+    }
+
+    /**
+     * Replaces the adapter of the CAS database, returns the previous one
+     */
+    private static function casAdapter(?Zend_Db_Adapter_Abstract $adapter): ?Zend_Db_Adapter_Abstract
+    {
+        $property = new \ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
+        $previous = $property->getValue();
+        $property->setValue(null, $adapter);
+
+        return $previous instanceof Zend_Db_Adapter_Abstract ? $previous : null;
+    }
+
+    /**
+     * Request-level cache of the accounts of the CAS database: an account in it is found without query
+     *
+     * @param array<int, array<string, mixed>> $accounts accounts by UID
+     */
+    private static function accountCache(array $accounts): void
+    {
+        (new \ReflectionProperty(Ccsd_User_Models_UserMapper::class, '_cache'))->setValue(null, $accounts);
+    }
+
+    private function givenReviewerAccount(int $uid, string $email): void
+    {
+        self::accountCache([$uid => [
+            'UID' => $uid,
+            'USERNAME' => 'reviewer',
+            'EMAIL' => $email,
+            'CIV' => '',
+            'FIRSTNAME' => 'Account',
+            'MIDDLENAME' => '',
+            'LASTNAME' => "O'Reviewer",
+            'TIME_REGISTERED' => '2026-01-01 00:00:00',
+            'TIME_MODIFIED' => '2026-01-01 00:00:00',
+            'VALID' => 1,
+        ]]);
+    }
+
+    /**
+     * Recipients of the mails logged on the paper
+     *
+     * @return list<mixed>
+     */
+    private function loggedMailRecipients(): array
+    {
+        $recipients = [];
+        foreach ($this->db->inserts() as $insert) {
+            $detail = json_decode((string)($insert['values']['DETAIL'] ?? ''), true);
+            if (is_array($detail) && isset($detail['mail']['To'])) {
+                $recipients[] = $detail['mail']['To'];
+            }
+        }
+
+        return $recipients;
     }
 
     // ------------------------------------------------------------------
@@ -397,6 +468,7 @@ final class AdministratepaperWritesTest extends ControllerTestCase
     {
         $this->logInAsSecretary();
         $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+        $this->givenReviewerAccount(77, 'account@example.org');
 
         $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, ['referer' => '//example.org/']));
 
@@ -409,7 +481,50 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame(self::DOCID, (int)$assignments[0]['values']['ITEMID']);
         self::assertSame(77, (int)$assignments[0]['values']['UID']);
         self::assertSame(RVID, (int)$assignments[0]['values']['RVID']);
+        self::assertContains(["Account O'Reviewer <account@example.org>"], $this->loggedMailRecipients(), 'the invitation goes to the address of the account, not the posted one');
+        self::assertNotContains(['Reviewer <reviewer@example.org>'], $this->loggedMailRecipients());
         self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testReviewerInvitationToAnUnknownAccount(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
+            'reviewer' => json_encode(['id' => 404404, 'invitation_type' => 1, 'email' => 'reviewer@example.org', 'full_name' => 'Reviewer'], JSON_THROW_ON_ERROR),
+        ]));
+
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertNotSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        self::assertSame([], $this->db->inserts(), 'no assignment nor mail for an unknown account');
+    }
+
+    public function testReviewerInvitationToAnExistingTemporaryAccount(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => 77, 'EMAIL' => 'tmp-account@example.org', 'FIRSTNAME' => 'Tem', 'LASTNAME' => 'Porary', 'LANG' => 'en']]);
+
+        $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
+            'reviewer' => json_encode(['id' => 77, 'invitation_type' => 3, 'email' => 'reviewer@example.org', 'full_name' => 'Reviewer', 'locale' => 'en'], JSON_THROW_ON_ERROR),
+        ]));
+
+        self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
+        self::assertContains(['Tem Porary <tmp-account@example.org>'], $this->loggedMailRecipients());
+    }
+
+    public function testReviewerInvitationToANewTemporaryAccount(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+
+        $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
+            'reviewer' => json_encode(['id' => 0, 'invitation_type' => 3, 'email' => 'new@example.org', 'full_name' => 'New Reviewer', 'firstname' => 'New', 'lastname' => 'Reviewer', 'locale' => 'en'], JSON_THROW_ON_ERROR),
+        ]));
+
+        self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
+        self::assertContains(['New Reviewer <new@example.org>'], $this->loggedMailRecipients(), 'a new temporary account is invited at the posted address');
     }
 
     // ------------------------------------------------------------------
