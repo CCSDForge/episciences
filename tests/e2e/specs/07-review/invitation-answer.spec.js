@@ -493,7 +493,7 @@ test.describe('Reviewer invitation answer', () => {
         let invitationPath;
 
         await test.step('the editorial team invites a reviewer by e-mail address', async () => {
-            const docid = await submitArxivPaper(authorPage, { arxivId: '2311.14261' });
+            const docid = await submitArxivPaper(authorPage, { arxivId: '1311.2524' });
             await inviteNewReviewer(adminPage, docid, {
                 email: invitedEmail,
                 lastname: `Newreviewer${suffix}`,
