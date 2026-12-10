@@ -11,6 +11,7 @@ use Episciences_Paper_Citations_EnrichmentService;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -182,8 +183,23 @@ final class EnrichmentServiceTest extends TestCase
         $this->assertSame(self::KEY_ORDER, array_keys($entry));
     }
 
+    /**
+     * @param list<Response> $responses OpenAlex answers, in request order
+     */
+    private static function useOpenAlexResponses(array $responses): void
+    {
+        Episciences_OpenalexTools::setClient(new OpenAlexApiClient(
+            new Client(['handler' => HandlerStack::create(new MockHandler($responses))]),
+            new ArrayAdapter(0, false),
+            new NullLogger()
+        ));
+    }
+
     public function testMergeCitingWorks_UnionOfBothSources(): void
     {
+        // Metadata of the DOI found by OpenCitations only
+        self::useOpenAlexResponses([new Response(200, [], '{"title":"Found by OpenCitations only"}')]);
+
         $merged = Episciences_Paper_Citations_EnrichmentService::mergeCitingWorks(
             '10.46298/cited',
             [['citing' => 'doi:10.1/oc pmid:1'], ['citing' => 'doi:10.1/both'], ['citing' => 'pmid:2']],
@@ -192,5 +208,45 @@ final class EnrichmentServiceTest extends TestCase
         );
 
         $this->assertSame(['10.1/BOTH', '10.1/oc'], array_column($merged, 'doi'));
+        $this->assertSame('Found by OpenCitations only', $merged[1]['openalex']['title'] ?? null);
+    }
+
+    public function testMergeCitingWorks_PublishedFromOpenCitations_ReplacesPreprintFromOpenAlex(): void
+    {
+        self::useOpenAlexResponses([new Response(200, [], '{"title":"Strong normalization for the calculus","type":"article"}')]);
+
+        $merged = Episciences_Paper_Citations_EnrichmentService::mergeCitingWorks(
+            '10.46298/cited',
+            [['citing' => 'doi:10.1007/published']],
+            [['id' => 'https://openalex.org/W3', 'doi' => 'https://doi.org/10.48550/arxiv.2101.1', 'title' => 'Strong Normalization for the Calculus', 'type' => 'preprint']],
+            'W1'
+        );
+
+        $this->assertSame(['10.1007/published'], array_column($merged, 'doi'));
+    }
+
+    public function testMergeCitingWorks_OpenCitationsDoiUnknownToOpenAlex_KeptWithoutMetadata(): void
+    {
+        self::useOpenAlexResponses([new Response(500, [], 'boom')]);
+
+        $merged = Episciences_Paper_Citations_EnrichmentService::mergeCitingWorks('10.46298/cited', [['citing' => 'doi:10.1/oc']], [], null);
+
+        $this->assertSame([['doi' => '10.1/oc', 'openalex' => null]], $merged);
+    }
+
+    public function testFormat_OpenAlexArticleInConference_IsProceedingsWithEventPlace(): void
+    {
+        $this->crossref->method('fetchMetadata')->with('10.1234/conf')->willReturn(['message' => []]);
+        $this->crossref->method('extractEventPlace')->willReturn('Lyon');
+
+        $entry = $this->format([
+            'type'             => 'article',
+            'title'            => 'A talk',
+            'primary_location' => ['source' => ['type' => 'conference', 'display_name' => 'Conf Y'], 'is_oa' => false],
+            'locations'        => [],
+        ], '10.1234/conf');
+
+        $this->assertSame('proceedings-article', $entry['type']);
+        $this->assertSame('Lyon', $entry['event_place']);
     }
 }

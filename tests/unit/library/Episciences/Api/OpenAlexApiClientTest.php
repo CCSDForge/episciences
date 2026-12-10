@@ -4,15 +4,18 @@ namespace unit\library\Episciences\Api;
 
 use Episciences\Api\OpenAlexApiClient;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * Unit tests for OpenAlexApiClient.
@@ -264,13 +267,65 @@ class OpenAlexApiClientTest extends TestCase
         $this->assertStringContainsString('doi:10.1234/Found', rawurldecode((string) $this->history[0]['request']->getUri()));
     }
 
-    public function testResolveWorkId_NotFound_ReturnsEmptyStringAndCaches(): void
+    public function testResolveWorkId_NotFound_ReturnsEmptyStringAndIsNotCached(): void
     {
-        $api = $this->makeClient($this->makeHistoryGuzzle([new Response(404, [], 'not found')]), new ArrayAdapter(0, false));
+        // A paper just published is indexed by OpenAlex a few days later: ask again on the next run.
+        $api = $this->makeClient($this->makeHistoryGuzzle([
+            new Response(404, [], 'not found'),
+            new Response(200, [], '{"id":"https://openalex.org/W9"}'),
+        ]), new ArrayAdapter(0, false));
 
-        $this->assertSame('', $api->resolveWorkId('10.1234/unknown'));
-        $this->assertSame('', $api->resolveWorkId('DOI:10.1234/UNKNOWN'));
-        $this->assertCount(1, $this->history);
+        $this->assertSame('', $api->resolveWorkId('10.1234/new'));
+        $this->assertSame('W9', $api->resolveWorkId('10.1234/new'));
+        $this->assertCount(2, $this->history);
+    }
+
+    public function testDoiWithReservedCharacters_EncodedInPath_QueryKept(): void
+    {
+        $api = $this->makeClient($this->makeHistoryGuzzle([
+            new Response(200, [], '{"id":"https://openalex.org/W5"}'),
+            new Response(200, [], '{"title":"Old"}'),
+        ]), new ArrayAdapter(0, false));
+
+        $api->resolveWorkId('10.1002/(SICI)1097#x?y&z');
+        $api->fetchMetadata('10.1002/(SICI)1097#x?y&z');
+
+        foreach ($this->history as $entry) {
+            $uri = $entry['request']->getUri();
+            $this->assertSame('', $uri->getFragment());
+            $this->assertStringContainsString('1097%23x%3Fy%26z', $uri->getPath());
+            parse_str($uri->getQuery(), $query);
+            $this->assertArrayHasKey('select', $query);
+            $this->assertArrayHasKey('mailto', $query);
+        }
+    }
+
+    public function testFetchMetadata_SelectsOpenAlexType(): void
+    {
+        $api = $this->makeClient($this->makeHistoryGuzzle([new Response(200, [], '{"title":"T"}')]));
+
+        $api->fetchMetadata('10.1234/type');
+
+        parse_str($this->history[0]['request']->getUri()->getQuery(), $query);
+        $this->assertContains('type', explode(',', (string) $query['select']));
+    }
+
+    public function testConnectionError_LogsCurlCauseWithoutUrl(): void
+    {
+        $handler = new TestHandler();
+        $request = new Request('GET', 'https://api.openalex.org/works/doi:10.1/a?api_key=secret');
+        $api = new OpenAlexApiClientNoSleep(new Client(['handler' => HandlerStack::create(new MockHandler([
+            new ConnectException('cURL error 28: timed out for https://api.openalex.org/works?api_key=secret', $request, null, [
+                'errno' => 28,
+                'error' => 'Operation timed out after 30001 milliseconds',
+            ]),
+        ]))]), new ArrayAdapter(), new Logger('t', [$handler]));
+
+        $this->assertNull($api->resolveWorkId('10.1/a'));
+        $this->assertTrue($handler->hasErrorThatContains('(cURL 28: Operation timed out after 30001 milliseconds)'));
+        foreach ($handler->getRecords() as $record) {
+            $this->assertStringNotContainsString('secret', $record->message);
+        }
     }
 
     public function testResolveWorkId_ServerError_ReturnsNullAndIsNotCached(): void
@@ -303,6 +358,21 @@ class OpenAlexApiClientTest extends TestCase
         $this->assertSame('c2', $query['cursor']);
         $this->assertStringContainsString('doi', $query['select']);
         $this->assertStringEndsNotWith('/', $this->history[0]['request']->getUri()->getPath());
+    }
+
+    public function testFetchCitingWorks_ListCachedOneWeekOnly(): void
+    {
+        $clock = new MockClock();
+        $page  = static fn (string $title): Response => new Response(200, [], (string) json_encode([
+            'meta' => ['next_cursor' => null], 'results' => [['id' => 'https://openalex.org/W2', 'doi' => null, 'title' => $title]],
+        ]));
+        $api = $this->makeClient($this->makeHistoryGuzzle([$page('Before'), $page('After')]), new ArrayAdapter(0, false, 0, 0, $clock));
+
+        $this->assertSame(['Before'], array_column($api->fetchCitingWorks('W1') ?? [], 'title'));
+        $clock->sleep(6 * 24 * 3600);
+        $this->assertSame(['Before'], array_column($api->fetchCitingWorks('W1') ?? [], 'title'));
+        $clock->sleep(2 * 24 * 3600);
+        $this->assertSame(['After'], array_column($api->fetchCitingWorks('W1') ?? [], 'title'));
     }
 
     public function testFetchCitingWorks_NoCitingWork_ReturnsEmptyList(): void

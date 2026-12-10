@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Episciences\Paper\Citations\CitingWorksMerger;
+use Episciences\Paper\Citations\CitingWorkType;
 
 /**
  * Orchestrates the citation data enrichment pipeline.
@@ -16,12 +17,15 @@ class Episciences_Paper_Citations_EnrichmentService
 
     /**
      * Merge the citing works of OpenCitations and OpenAlex into one list without duplicates.
+     * The OpenAlex metadata of the DOIs found by OpenCitations only is fetched before the title
+     * comparison (cached: formatAndStore() makes no new request for them).
      *
      * @param string $citedDoi DOI of the cited paper
      * @param array<int, array<string, string>> $openCitationsRows rows from the OpenCitations API
      * @param list<array<string, mixed>> $openAlexWorks works from OpenAlexApiClient::fetchCitingWorks()
      * @param string|null $workId OpenAlex ID of the cited paper
      * @return list<array{doi: string, openalex: array<string, mixed>|null}>
+     * @throws \Psr\Cache\InvalidArgumentException
      */
     public static function mergeCitingWorks(string $citedDoi, array $openCitationsRows, array $openAlexWorks, ?string $workId): array
     {
@@ -30,18 +34,49 @@ class Episciences_Paper_Citations_EnrichmentService
             static fn (string $doi): bool => $doi !== ''
         ));
 
-        return (new CitingWorksMerger())->merge($citedDoi, $workId, $openCitationsDois, $openAlexWorks);
+        $merger  = new CitingWorksMerger();
+        $entries = $merger->mergeByIdentifier($citedDoi, $workId, $openCitationsDois, $openAlexWorks);
+
+        return $merger->collapseByTitle(array_map(self::withMetadata(...), $entries));
+    }
+
+    /**
+     * Fill the OpenAlex metadata of an entry found by OpenCitations only; left null when OpenAlex
+     * has none (formatAndStore() tries again and skips it).
+     *
+     * @param array{doi: string, openalex: array<string, mixed>|null} $entry
+     * @return array{doi: string, openalex: array<string, mixed>|null}
+     * @throws \Psr\Cache\InvalidArgumentException
+     */
+    private static function withMetadata(array $entry): array
+    {
+        if ($entry['openalex'] !== null) {
+            return $entry;
+        }
+
+        $metadata = Episciences_OpenalexTools::getMetadataOpenAlexByDoi($entry['doi']);
+        if ($metadata !== null && $metadata !== [] && reset($metadata) !== '') {
+            $entry['openalex'] = $metadata;
+        }
+
+        return $entry;
     }
 
     /**
      * Format the merged citing works (OpenAlex metadata fetched when missing) and upsert them.
      *
+     * With $partial (one of the two sources failed), the list is stored only when it is at least
+     * as long as the stored one: a source outage never shortens "Cited by", the next complete run
+     * fills the gap.
+     *
      * @param list<array{doi: string, openalex: array<string, mixed>|null}> $merged from mergeCitingWorks()
      * @param int $docId paper document identifier
+     * @param bool $partial true when the list comes from one source only
+     * @return bool false when a partial list was not stored because it is shorter than the stored one
      * @throws JsonException
      * @throws \Psr\Cache\InvalidArgumentException
      */
-    public static function formatAndStore(array $merged, int $docId): void
+    public static function formatAndStore(array $merged, int $docId, bool $partial = false): bool
     {
         $entries = [];
 
@@ -54,7 +89,34 @@ class Episciences_Paper_Citations_EnrichmentService
             }
         }
 
+        if ($partial && count($entries) < self::storedEntryCount($docId)) {
+            Episciences_Paper_Citations_Logger::log('Partial citation list for doc ' . $docId . ' shorter than the stored one, not saved');
+            return false;
+        }
+
         self::persist($entries, $docId);
+
+        return true;
+    }
+
+    /**
+     * Number of "Cited by" entries stored for a paper (source OpenCitations, which holds the merged list).
+     */
+    public static function storedEntryCount(int $docId): int
+    {
+        foreach (Episciences_Paper_Citations_Repository::findByDocId($docId) as $row) {
+            if ((int) ($row['source_id'] ?? 0) !== (int) Episciences_Repositories::OPENCITATIONS_ID) {
+                continue;
+            }
+            try {
+                $decoded = json_decode((string) ($row['citation'] ?? ''), true, 512, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                return 0;
+            }
+            return is_array($decoded) ? count($decoded) : 0;
+        }
+
+        return 0;
     }
 
     /**
@@ -93,7 +155,7 @@ class Episciences_Paper_Citations_EnrichmentService
      */
     public static function formatEntry(array $openAlex, string $doiWhoCite): array
     {
-        $typeCrossref = (string) ($openAlex['type_crossref'] ?? '');
+        $typeCrossref = CitingWorkType::fromOpenAlex($openAlex);
 
         /** @var array{source_title: string, oa_link: string}|string $bestOaInfo */
         $bestOaInfo = Episciences_OpenalexTools::getBestOaInfo(
@@ -118,7 +180,7 @@ class Episciences_Paper_Citations_EnrichmentService
         $biblio = $openAlex['biblio'] ?? [];
 
         return [
-            'type'         => $openAlex['type_crossref'] ?? '',
+            'type'         => $typeCrossref,
             'author'       => Episciences_OpenalexTools::getAuthors($openAlex['authorships'] ?? []),
             'year'         => $openAlex['publication_year'] ?? null,
             'title'        => $openAlex['title'] ?? '',

@@ -13,8 +13,8 @@ use Psr\Cache\InvalidArgumentException;
  *
  * Cache namespace : enrichmentCitations
  * Cache keys     : sha1(Episciences_DoiTools::toKey($doi)) . '_citationsMetadatas.json' (metadata of a work)
- *                  sha1(Episciences_DoiTools::toKey($doi)) . '_openAlexWorkId.json'     (DOI -> work ID)
- *                  sha1($workId) . '_citedBy.json'                                       (works citing a work)
+ *                  sha1(Episciences_DoiTools::toKey($doi)) . '_openAlexWorkId.json'     (DOI -> work ID, found only)
+ *                  sha1($workId) . '_citedBy.json'                                       (works citing a work, one week)
  *
  * @phpstan-type OaLocation array{source: array<string, mixed>|null, is_oa: bool, landing_page_url?: string, source_title?: string}
  * @phpstan-type OaInfo array{source_title: string, oa_link: string}
@@ -36,7 +36,8 @@ class OpenAlexApiClient extends AbstractApiClient
         'locations',
         'publication_year',
         'best_oa_location',
-        'type_crossref',
+        // OpenAlex no longer returns type_crossref: see CitingWorkType::fromOpenAlex()
+        'type',
     ];
     public const UNWANTED_HAL_STRINGS = ['HAL (Le Centre pour la Communication Scientifique Directe)'];
 
@@ -49,7 +50,7 @@ class OpenAlexApiClient extends AbstractApiClient
     public function fetchMetadata(string $doi): ?array
     {
         return $this->remember($this->metadataCacheKey($doi), fn (): ?array => $this->getJson(
-            $this->buildUrl('https://doi.org/' . $doi, ['select' => implode(',', self::SELECT_FIELDS)]),
+            $this->buildUrl('https://doi.org/' . self::encodeDoiPath($doi), ['select' => implode(',', self::SELECT_FIELDS)]),
             'DOI ' . $doi
         ));
     }
@@ -57,7 +58,8 @@ class OpenAlexApiClient extends AbstractApiClient
     /**
      * OpenAlex work ID ("W123") of a DOI.
      *
-     * @return string|null "W..." when found, '' when OpenAlex does not know the DOI (cached),
+     * @return string|null "W..." when found (cached), '' when OpenAlex does not know the DOI yet
+     *                     (not cached: a paper just published is indexed a few days later),
      *                     null on API error (not cached)
      * @throws InvalidArgumentException
      */
@@ -66,10 +68,11 @@ class OpenAlexApiClient extends AbstractApiClient
         $work = $this->remember(
             sha1(Episciences_DoiTools::toKey($doi)) . self::WORK_ID_CACHE_KEY_SUFFIX,
             fn (): ?array => $this->getJson(
-                $this->buildUrl('doi:' . Episciences_DoiTools::normalize($doi), ['select' => 'id']),
+                $this->buildUrl('doi:' . self::encodeDoiPath(Episciences_DoiTools::normalize($doi)), ['select' => 'id']),
                 'DOI ' . $doi,
                 new HttpRetryPolicy(notFoundAsEmpty: true)
-            )
+            ),
+            cacheEmpty: false
         );
 
         if ($work === null) {
@@ -80,8 +83,9 @@ class OpenAlexApiClient extends AbstractApiClient
     }
 
     /**
-     * Works that cite the given OpenAlex work (all pages), with the fields of fetchMetadata() plus id, doi and type.
+     * Works that cite the given OpenAlex work (all pages), with the fields of fetchMetadata() plus id and doi.
      * The metadata cache of every citing work that has a DOI is filled on the way.
+     * The list is cached for one week only, so that new citing works appear soon.
      *
      * @return list<array<string, mixed>>|null null on API error (nothing cached), [] when nothing cites the work
      * @throws InvalidArgumentException
@@ -95,7 +99,7 @@ class OpenAlexApiClient extends AbstractApiClient
                 $this->prefillMetadataCache($fetched);
             }
             return $fetched;
-        });
+        }, ttl: self::ONE_WEEK);
 
         return $works;
     }
@@ -115,8 +119,8 @@ class OpenAlexApiClient extends AbstractApiClient
      */
     private function fetchAllCitingPages(string $workId): ?array
     {
-        // id, doi: deduplication keys; type: preprint detection (OpenAlex no longer returns type_crossref)
-        $select = implode(',', [...self::SELECT_FIELDS, 'id', 'doi', 'type']);
+        // id, doi: deduplication keys
+        $select = implode(',', [...self::SELECT_FIELDS, 'id', 'doi']);
         $works  = [];
         $cursor = '*';
 
@@ -168,6 +172,15 @@ class OpenAlexApiClient extends AbstractApiClient
                 $this->saveToCache($key, (string) json_encode($work, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
             }
         }
+    }
+
+    /**
+     * Percent-encode a DOI for an URL path, keeping its "/": "#", "?" or "&" in a DOI would
+     * otherwise cut or corrupt the query string.
+     */
+    private static function encodeDoiPath(string $doi): string
+    {
+        return implode('/', array_map(rawurlencode(...), explode('/', $doi)));
     }
 
     /**
@@ -224,13 +237,14 @@ class OpenAlexApiClient extends AbstractApiClient
     }
 
     /**
-     * Return the cached array for $key, otherwise call $fetch() and cache its result when not null.
+     * Return the cached array for $key, otherwise call $fetch() and cache its result when not null
+     * (and not empty, unless $cacheEmpty).
      *
      * @param Closure(): (array<mixed>|null) $fetch
      * @return array<mixed>|null
      * @throws InvalidArgumentException
      */
-    private function remember(string $key, Closure $fetch): ?array
+    private function remember(string $key, Closure $fetch, int $ttl = self::ONE_MONTH, bool $cacheEmpty = true): ?array
     {
         $cached = $this->getCached($key);
         if ($cached !== null) {
@@ -242,8 +256,8 @@ class OpenAlexApiClient extends AbstractApiClient
         }
 
         $data = $fetch();
-        if ($data !== null) {
-            $this->saveToCache($key, (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        if ($data !== null && ($cacheEmpty || $data !== [])) {
+            $this->saveToCache($key, (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $ttl);
         }
 
         return $data;

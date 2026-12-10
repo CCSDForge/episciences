@@ -88,6 +88,28 @@ final class CitingWorksMergerTest extends TestCase
         $this->assertSame(['10.1234/pub'], array_column($merged, 'doi'));
     }
 
+    public function testTwoPublishedVersionsWithSameTitle_BothKept_PreprintStillCollapsed(): void
+    {
+        $conference = self::work('W70', 'https://doi.org/10.4230/lipics.x.1', 'A Theorem About Rewriting Systems', 'proceedings-article');
+        $journal    = self::work('W71', 'https://doi.org/10.46298/lmcs-2', 'A theorem about rewriting systems', 'journal-article');
+        $preprint   = self::work('W72', 'https://doi.org/10.48550/arxiv.2301.1', 'A theorem about rewriting systems', 'posted-content');
+
+        foreach ([[$preprint, $conference, $journal], [$conference, $journal, $preprint]] as $works) {
+            $merged = $this->merge([], $works);
+            $this->assertSame(['10.4230/lipics.x.1', '10.46298/lmcs-2'], array_column($merged, 'doi'));
+        }
+    }
+
+    public function testCollapseByTitle_EntryWithoutMetadata_NotCollapsed(): void
+    {
+        $merger  = new CitingWorksMerger();
+        $entries = $merger->mergeByIdentifier(self::CITED_DOI, self::CITED_ID, ['10.1234/oc-only'], [
+            self::work('W80', 'https://doi.org/10.48550/arxiv.2401.1', 'A preprint with a long title', 'posted-content'),
+        ]);
+
+        $this->assertCount(2, $merger->collapseByTitle($entries));
+    }
+
     public function testShortGenericTitles_NotMerged(): void
     {
         $merged = $this->merge([], [

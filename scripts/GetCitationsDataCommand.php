@@ -18,15 +18,16 @@ use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
  *
  * Citing works come from OpenCitations (citations of the paper DOI) and OpenAlex (also the
  * citations of the arXiv preprint), merged without duplicates; their metadata come from
- * OpenAlex and Crossref. When one of the two sources fails, the stored list is left as is.
+ * OpenAlex and Crossref. When one of the two sources fails, the list of the other one is stored
+ * if it does not shorten the stored list; the next complete run adds the missing works.
  *
  * Replaces: scripts/getCitationsData.php (JournalScript)
  */
 #[AsCommand(name: 'enrichment:citations', description: 'Build the "Cited by" list of published papers from OpenCitations and OpenAlex (metadata: OpenAlex, Crossref)')]
 class GetCitationsDataCommand extends Command
 {
-    /** @var array{papers: int, skipped: int, opencitations: int, openalex: int, merged: int, duplicates: int} */
-    private array $totals = ['papers' => 0, 'skipped' => 0, 'opencitations' => 0, 'openalex' => 0, 'merged' => 0, 'duplicates' => 0];
+    /** @var array{papers: int, skipped: int, partial: int, opencitations: int, openalex: int, merged: int, duplicates: int} */
+    private array $totals = ['papers' => 0, 'skipped' => 0, 'partial' => 0, 'opencitations' => 0, 'openalex' => 0, 'merged' => 0, 'duplicates' => 0];
 
     protected function configure(): void
     {
@@ -100,7 +101,8 @@ class GetCitationsDataCommand extends Command
         $io->newLine();
         $io->definitionList(
             ['Papers with citing works' => $this->totals['papers']],
-            ['Papers skipped (source error)' => $this->totals['skipped']],
+            ['Papers skipped (both sources failed)' => $this->totals['skipped']],
+            ['Papers with one source only (other one failed)' => $this->totals['partial']],
             ['Citing works from OpenCitations' => $this->totals['opencitations']],
             ['Citing works from OpenAlex' => $this->totals['openalex']],
             ['Citing works after merge' => $this->totals['merged']],
@@ -113,7 +115,8 @@ class GetCitationsDataCommand extends Command
 
     /**
      * Fetch both sources for one paper, merge them and store the list (unless dry-run).
-     * Nothing is written when a source fails: a temporary outage never shortens the stored list.
+     * When one source fails, the other one is used alone and its list is stored only if it does
+     * not shorten the stored one: a temporary outage never removes citing works.
      *
      * @throws \Psr\Cache\InvalidArgumentException
      * @throws JsonException
@@ -131,12 +134,21 @@ class GetCitationsDataCommand extends Command
             default => $openAlex->fetchCitingWorks($workId),
         };
 
-        if ($openCitationsRows === null || $openAlexWorks === null) {
+        if ($openCitationsRows === null && $openAlexWorks === null) {
             $this->totals['skipped']++;
-            $failed = $openCitationsRows === null ? 'OpenCitations' : 'OpenAlex';
-            $logger->warning("{$failed} API error for DOI {$doi} (doc {$docId}): stored citations left unchanged");
+            $logger->error("OpenCitations and OpenAlex API errors for DOI {$doi} (doc {$docId}): stored citations left unchanged");
             return;
         }
+
+        $partial = $openCitationsRows === null || $openAlexWorks === null;
+        if ($partial) {
+            $this->totals['partial']++;
+            $failed = $openCitationsRows === null ? 'OpenCitations' : 'OpenAlex';
+            $logger->warning("{$failed} API error for DOI {$doi} (doc {$docId}): the other source is used alone, the stored list is never shortened");
+        }
+
+        $openCitationsRows ??= [];
+        $openAlexWorks ??= [];
 
         $merged = Episciences_Paper_Citations_EnrichmentService::mergeCitingWorks($doi, $openCitationsRows, $openAlexWorks, $workId ?: null);
         if ($merged === []) {
@@ -146,11 +158,18 @@ class GetCitationsDataCommand extends Command
 
         $this->countPaper($docId, count($openCitationsRows), count($openAlexWorks), count($merged), $logger);
 
-        if (!$dryRun) {
-            Episciences_Paper_Citations_EnrichmentService::formatAndStore($merged, $docId);
-            SolrIndexing::enqueueIndex($docId);
+        if ($dryRun) {
+            $logger->info('Citations processed for doc ' . $docId . ' (dry-run)');
+            return;
         }
-        $logger->info('Citations processed for doc ' . $docId);
+
+        if (Episciences_Paper_Citations_EnrichmentService::formatAndStore($merged, $docId, $partial)) {
+            SolrIndexing::enqueueIndex($docId);
+            $logger->info('Citations processed for doc ' . $docId);
+            return;
+        }
+
+        $logger->warning("Partial citation list for doc {$docId} is shorter than the stored one: not saved, the next complete run will update it");
     }
 
     private function countPaper(int $docId, int $openCitations, int $openAlex, int $merged, Logger $logger): void

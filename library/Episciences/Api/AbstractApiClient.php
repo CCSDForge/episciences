@@ -6,7 +6,9 @@ namespace Episciences\Api;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\RequestException;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Cache\InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
@@ -24,6 +26,7 @@ use Psr\Log\LoggerInterface;
 abstract class AbstractApiClient
 {
     public const ONE_MONTH = 3600 * 24 * 31;
+    public const ONE_WEEK = 3600 * 24 * 7;
     protected const JSON_MAX_DEPTH = 512;
 
     // Rate limits per https://graph.openaire.eu/docs/apis/terms#authentication--limits
@@ -159,12 +162,31 @@ abstract class AbstractApiClient
                 $this->logger->error("{$serviceLabel} API error for {$context} (HTTP {$e->getResponse()->getStatusCode()})");
                 return null;
             } catch (GuzzleException $e) {
-                $this->logger->error("{$serviceLabel} API connection error for {$context}: " . $e::class);
+                $this->logger->error("{$serviceLabel} API connection error for {$context}: " . self::describeTransferError($e));
                 return null;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Cause of a connection error without the request URL, which may carry an API key:
+     * "GuzzleHttp\Exception\ConnectException (cURL 28: Operation timed out after 30001 milliseconds)".
+     */
+    private static function describeTransferError(GuzzleException $e): string
+    {
+        $context = $e instanceof ConnectException || $e instanceof RequestException ? $e->getHandlerContext() : [];
+        $errno   = $context['errno'] ?? null;
+        $error   = $context['error'] ?? null;
+        if (!is_int($errno) || !is_string($error)) {
+            return $e::class;
+        }
+
+        // cURL messages name the host at most; strip any URL all the same.
+        $error = (string) preg_replace('~\S+://\S+~', '<url>', $error);
+
+        return sprintf('%s (cURL %d: %s)', $e::class, $errno, $error);
     }
 
     /**
@@ -333,15 +355,15 @@ abstract class AbstractApiClient
     }
 
     /**
-     * Store a string value in cache with the default TTL (ONE_MONTH).
+     * Store a string value in cache, for ONE_MONTH by default.
      *
      * @throws InvalidArgumentException
      */
-    protected function saveToCache(string $key, string $data): void
+    protected function saveToCache(string $key, string $data, int $ttl = self::ONE_MONTH): void
     {
         $item = $this->cache->getItem($key);
         $item->set($data);
-        $item->expiresAfter(self::ONE_MONTH);
+        $item->expiresAfter($ttl);
         $this->cache->save($item);
     }
 }
