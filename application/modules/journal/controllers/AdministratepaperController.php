@@ -1172,7 +1172,7 @@ class AdministratepaperController extends PaperDefaultController
             // get paper parameter (the docid is not posted again when the language is changed during the invitation)
             $oPaper = $this->resolvePaper(($request->getPost('docid')) ?: $request->getParam('docid'), PaperAccess::MANAGE, false);
             if ($oPaper instanceof ManagementRefusal) {
-                $this->denyPaperAccess($oPaper);
+                $this->denyPaperAccess($oPaper, PaperAccess::MANAGE);
                 return;
             }
 
@@ -1357,7 +1357,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $oAssignment = $this->resolveAssignment($request->getParam('aid'), PaperAccess::MANAGE);
         if ($oAssignment instanceof ManagementRefusal) {
-            $this->denyPaperAccess($oAssignment);
+            $this->denyPaperAccess($oAssignment, PaperAccess::MANAGE);
             return false;
         }
 
@@ -2284,7 +2284,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getQuery('id'), PaperAccess::MANAGE);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return;
         }
 
@@ -2356,7 +2356,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docId'), PaperAccess::READ);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return;
         }
 
@@ -2392,7 +2392,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return false;
         }
 
@@ -2420,7 +2420,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return false;
         }
 
@@ -2455,7 +2455,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return false;
         }
 
@@ -2521,7 +2521,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return false;
         }
 
@@ -3179,7 +3179,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::READ);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return false;
         }
 
@@ -3205,7 +3205,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return false;
         }
 
@@ -3233,7 +3233,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return false;
         }
 
@@ -3260,7 +3260,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::READ);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::READ);
             return false;
         }
 
@@ -3313,7 +3313,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return false;
         }
 
@@ -3422,7 +3422,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $oAssignment = $this->resolveAssignment($request->getParam('aid'), PaperAccess::MANAGE);
         if ($oAssignment instanceof ManagementRefusal) {
-            $this->denyPaperAccess($oAssignment);
+            $this->denyPaperAccess($oAssignment, PaperAccess::MANAGE);
             return false;
         }
 
@@ -3545,7 +3545,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getParam('id'), PaperAccess::MANAGE);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return;
         }
 
@@ -4247,7 +4247,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $oLog = $this->resolvePaperLog($request->getParam('id'));
         if ($oLog instanceof ManagementRefusal) {
-            $this->denyPaperAccess($oLog);
+            $this->denyPaperAccess($oLog, PaperAccess::READ);
             return;
         }
 
@@ -4302,7 +4302,7 @@ class AdministratepaperController extends PaperDefaultController
             $paper = $this->resolvePaper($request->getPost('paper_id'), PaperAccess::MANAGE, false);
 
             if ($paper instanceof ManagementRefusal) {
-                $this->denyPaperAccess($paper);
+                $this->denyPaperAccess($paper, PaperAccess::MANAGE);
                 return;
             }
 
@@ -4702,7 +4702,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docId'), PaperAccess::MANAGE, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return;
         }
 
@@ -4881,7 +4881,7 @@ class AdministratepaperController extends PaperDefaultController
         if ($request->isXmlHttpRequest() && $request->isPost()) {
             $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ, false);
             if ($paper instanceof ManagementRefusal) {
-                $this->denyPaperAccess($paper);
+                $this->denyPaperAccess($paper, PaperAccess::READ);
                 return;
             }
 
@@ -4945,7 +4945,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return false;
         }
 
@@ -5429,7 +5429,7 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return false;
         }
 
@@ -5507,7 +5507,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE, false);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return false;
         }
 
@@ -6098,7 +6098,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE);
         if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return false;
         }
 

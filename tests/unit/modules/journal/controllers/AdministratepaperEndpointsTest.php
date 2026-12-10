@@ -394,7 +394,7 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
     {
         foreach (self::editorialBlocks() as $name => $endpoint) {
             yield $name => $name === 'displayeditors'
-                ? ['displayeditors', 'post', 'docid', 'getRefusedMonitoringForm(' . self::DOCID . ', ' . self::UID . ')']
+                ? ['displayeditors', 'post', 'docid', 'getRefusedMonitoringForm(' . self::DOCID . ')']
                 : $endpoint;
         }
     }
@@ -755,6 +755,37 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         self::assertSame('Ready to be accepted', $comments[0]['values']['MESSAGE']);
         self::assertSame(Episciences_CommentsManager::TYPE_SUGGESTION_ACCEPTATION, (int)$comments[0]['values']['TYPE']);
         self::assertSame(self::DOCID, (int)$comments[0]['values']['DOCID']);
+    }
+
+    public function testOpeningTheLogsOfAnUnassignedPaperAsAGuestEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'displaylogs', $this->getRequest([], ['docid' => (string)self::DOCID]));
+
+        self::assertSame('/administratepaper/assigned', $result->redirectUrl());
+        $flash = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+        self::assertContains(
+            "Vous n'avez pas les droits suffisants pour accéder à cet article",
+            $flash->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->getCurrentMessages(),
+            'a reading is not refused as a change'
+        );
+        $flash->clearCurrentMessages();
+        $this->assertNothingWritten();
+    }
+
+    public function testOpeningTheLogsOfAnUnassignedPaperAsACopyEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+        $this->givenPaper(RVID, [], ['encapsulateCopyEditors' => 1]);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'displaylogs', $this->getRequest([], ['docid' => (string)self::DOCID]));
+
+        self::assertSame('/administratepaper/assigned/ce/1', $result->redirectUrl(), 'a copy editor is sent back to their copy-edited papers');
+        Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger')
+            ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->clearCurrentMessages();
+        $this->assertNothingWritten();
     }
 
     // ------------------------------------------------------------------

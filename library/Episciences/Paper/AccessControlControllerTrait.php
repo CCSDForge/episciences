@@ -165,7 +165,7 @@ trait Episciences_Paper_AccessControlControllerTrait
      * A page the browser navigated to (form or link) would otherwise be blank: the user is sent back
      * to their list of papers, with a message.
      */
-    private function denyPaperAccess(ManagementRefusal $refusal): void
+    private function denyPaperAccess(ManagementRefusal $refusal, PaperAccess $access): void
     {
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
@@ -175,12 +175,30 @@ trait Episciences_Paper_AccessControlControllerTrait
             return;
         }
 
-        $message = $refusal === ManagementRefusal::OTHER_JOURNAL
-            ? 'Le document demandé n’existe pas.'
-            : "Vous n'avez pas les droits suffisants pour modifier cet article";
+        $message = match (true) {
+            $refusal === ManagementRefusal::OTHER_JOURNAL => 'Le document demandé n’existe pas.',
+            $access === PaperAccess::READ => "Vous n'avez pas les droits suffisants pour accéder à cet article",
+            default => "Vous n'avez pas les droits suffisants pour modifier cet article",
+        };
         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-        $list = Episciences_Auth::isSecretary() ? 'list' : 'assigned';
-        $this->_helper->redirector->gotoUrl('/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/' . $list);
+        $this->_helper->redirector->gotoUrl($this->buildPapersListUrl());
+    }
+
+    /**
+     * Papers list of the logged user: all the papers for the secretaries, else their assigned papers,
+     * the copy-edited ones for a copy editor who is not an editor (same list as checkPermissions())
+     */
+    private function buildPapersListUrl(): string
+    {
+        if (Episciences_Auth::isSecretary()) {
+            return '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list';
+        }
+
+        if (Episciences_Auth::isCopyEditor() && !Episciences_Auth::isEditor()) {
+            return $this->_helper->url('assigned', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['ce' => 1]);
+        }
+
+        return '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/assigned';
     }
 
     /**
