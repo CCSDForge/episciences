@@ -55,19 +55,8 @@ class UpdateLicensesCommandTest extends TestCase
         $this->db->delete(T_PAPER_LICENCES, $where);
         $this->db->delete(T_PAPER_LICENSE_CODE, $where);
 
-        // The code is resolved only if the license table lists it (migration of the repository licenses)
-        $isListed = (bool)$this->db->fetchOne(
-            $this->db->select()->from(T_LICENSE, ['code'])
-                ->where('code = ?', LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE)
-        );
-
-        if (!$isListed) {
-            $this->db->insert(T_LICENSE, [
-                'code' => LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE,
-                'name' => 'arXiv.org - Non-exclusive license to distribute',
-                'recommended' => 0,
-            ]);
-        }
+        // A code is resolved or accepted only if the license table lists it (empty in the CI database)
+        $this->listLicenses($this->db);
 
         $this->db->insert(T_PAPER_LICENCES, [
             'licence' => 'http://arxiv.org/licenses/nonexclusive-distrib/1.0/',
@@ -191,6 +180,8 @@ class UpdateLicensesCommandTest extends TestCase
         $db->rollBack();
         $this->isInTransaction = false;
         $where = $db->quoteInto('docid = ?', self::NO_LICENSE_DOCID);
+        // Rolled back with the transaction of setUp(): listed again, removed afterwards
+        $listedCodes = $this->listLicenses($db);
 
         try {
             $db->insert(T_PAPER_LICENCES, [
@@ -214,7 +205,36 @@ class UpdateLicensesCommandTest extends TestCase
         } finally {
             $db->delete(T_PAPER_LICENCES, $where);
             $db->delete(T_PAPER_LICENSE_CODE, $where);
+
+            if ($listedCodes !== []) {
+                $db->delete(T_LICENSE, $db->quoteInto('code IN (?)', $listedCodes));
+            }
         }
+    }
+
+    /**
+     * Lists in the license table the codes used by the tests, if missing
+     *
+     * @return list<string> the codes inserted
+     */
+    private function listLicenses(Zend_Db_Adapter_Abstract $db): array
+    {
+        $licenses = [
+            LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE => 'arXiv.org - Non-exclusive license to distribute',
+            self::NEW_LICENSE => 'Creative Commons Attribution 4.0 International',
+        ];
+        $inserted = [];
+
+        foreach ($licenses as $code => $name) {
+            if (!$db->fetchOne($db->select()->from(T_LICENSE, ['code'])->where('code = ?', $code))) {
+                $db->insert(T_LICENSE, ['code' => $code, 'name' => $name, 'recommended' => 0]);
+                $inserted[] = $code;
+            }
+        }
+
+        LicenseManager::clearCache();
+
+        return $inserted;
     }
 
     /**
