@@ -287,4 +287,33 @@ final class Episciences_Paper_LicenceManagerTest extends TestCase {
         self::assertStringContainsString('libxml_use_internal_errors(true)', $body);
         self::assertStringContainsString('libxml_clear_errors()', $body);
     }
+
+    /**
+     * @dataProvider nonLicenseProvider
+     */
+    public function testIsNonLicense(string $licence, bool $expected): void
+    {
+        self::assertSame($expected, Episciences_Paper_LicenceManager::isNonLicense($licence));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function nonLicenseProvider(): array
+    {
+        return [
+            'hal.science, final slash' => ['https://hal.science/licences/copyright/', true],
+            'hal.science, cleaned' => ['https://hal.science/licences/copyright', true],
+            'http, upper case' => ['HTTP://HAL.SCIENCE/licences/copyright/', true],
+            'former HAL domain' => ['http://hal.archives-ouvertes.fr/licences/copyright/', true],
+            'former HAL domain, cleaned' => ['https://hal.archives-ouvertes.fr/licences/copyright', true],
+            'spaces' => ['  https://hal.science/licences/copyright/  ', true],
+            'HAL authorisation' => ['https://about.hal.science/hal-authorisation-v1', false],
+            'other HAL license' => ['https://hal.science/licences/publicDomain/', false],
+            'creative commons' => ['https://creativecommons.org/licenses/by/4.0', false],
+            'other host' => ['https://example.org/licences/copyright', false],
+            'longer path' => ['https://hal.science/licences/copyright/v2', false],
+            'empty' => ['', false],
+        ];
+    }
 }

@@ -11,7 +11,13 @@ if ($status === null) {
 $icon = 'fa-bell';
 $isLicenceMissing = $status === Episciences_Paper::LICENSE_CHECK_MISSING;
 
-if ($isLicenceMissing) {
+if ($isLicenceMissing && $paper->isAllRightsReserved()) {
+    // HAL copyright notice: all rights reserved according to the repository, a license is still expected
+    $title = 'Licence manquante';
+    $message = $paper->isPublished()
+        ? "Cette publication est en ligne sans licence : l'archive indique « tous droits réservés ». Merci de préciser sa licence."
+        : "L'archive indique « tous droits réservés » pour cette publication : merci de préciser sa licence avant sa mise en ligne.";
+} elseif ($isLicenceMissing) {
     $title = 'Licence manquante';
     $message = $paper->isPublished()
         ? 'Cette publication est en ligne sans licence : merci de préciser sa licence.'
