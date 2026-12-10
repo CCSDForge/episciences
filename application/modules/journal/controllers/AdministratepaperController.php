@@ -13,6 +13,7 @@ use Episciences\Mail\HtmlBody;
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
 use Episciences\Http\MutationRequestGuard;
+use Episciences\Http\LocalPath;
 use Episciences\Http\PositiveId;
 use Episciences\Http\MutationRequestRefusal;
 use Episciences\Paper\ReassignmentRefusal;
@@ -1658,10 +1659,9 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $post = $request->getPost();
-        $docId = $request->getParam('docid');
         $special_issue = $request->getParam('special_issue');
         $vid = $request->getParam('vid');
-        $referer = $request->getPost('referer');
+        $referer = $this->invitationReferer($request);
 
 
         if (!Episciences_Csrf_Helper::validateFormToken('no_csrf_foo', $post, 'unique')) {
@@ -1671,10 +1671,12 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
-        $paper = Episciences_PapersManager::get($docId, false);
-        if (!$paper) {
+        $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::MANAGE, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper);
             return false;
         }
+        $docId = (int)$paper->getDocid();
 
         $errors = [];
 
@@ -1708,9 +1710,7 @@ class AdministratepaperController extends PaperDefaultController
             ));
             $message = $translator->translate('Ce relecteur a déjà une invitation en attente ou acceptée pour cet article.');
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-            if (!empty($referer)) {
-                $this->_helper->redirector->gotoUrl($referer);
-            }
+            $this->_helper->redirector->gotoUrl($referer);
             return false;
         }
 
@@ -1859,10 +1859,26 @@ class AdministratepaperController extends PaperDefaultController
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
         }
 
-        if (!empty($referer)) {
-            $this->_helper->redirector->gotoUrl($referer);
-        }
+        $this->_helper->redirector->gotoUrl($referer);
         return true;
+    }
+
+    /**
+     * Page to go back to after a reviewer invitation: the posted referer when it is a page of this site,
+     * the management page of the paper otherwise
+     */
+    private function invitationReferer(Zend_Controller_Request_Http $request): string
+    {
+        $referer = LocalPath::from($request->getPost('referer'));
+        if ($referer !== null) {
+            return $referer;
+        }
+
+        $docId = PositiveId::from($request->getParam('docid'));
+
+        return $docId === null
+            ? '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list'
+            : '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/view?id=' . $docId;
     }
 
     /**

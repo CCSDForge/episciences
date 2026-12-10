@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
+use Ccsd_View_Helper_Message;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
@@ -12,6 +13,9 @@ use Episciences_User_AssignmentsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Zend_Controller_Action_HelperBroker;
+use Zend_Controller_Front;
+use Zend_Controller_Request_HttpTestCase;
+use Zend_Session_Namespace;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
@@ -43,6 +47,11 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
         // The view is shared by the dispatched actions: no variable of a previous test is read
         Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
+        // The mails and logs link to the pages of the site
+        $router = Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
     }
 
     #[\Override]
@@ -106,6 +115,51 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame('', $result->body());
         self::assertNull($result->redirectUrl());
         $this->assertNothingWritten();
+    }
+
+    /**
+     * A refused page request sends the user back to their papers with a message, nothing is written
+     */
+    private function assertSentBackToThePapers(DispatchResult $result, string $message): void
+    {
+        self::assertSame('/administratepaper/list', $result->redirectUrl());
+        $flash = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+        self::assertContains($message, $flash->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->getCurrentMessages());
+        $flash->clearCurrentMessages();
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * @return list<string> messages of the namespace, which is emptied
+     */
+    private static function takeFlashMessages(string $namespace): array
+    {
+        $flash = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+        $messages = $flash->setNamespace($namespace)->getCurrentMessages();
+        $flash->clearCurrentMessages();
+
+        return array_values($messages);
+    }
+
+    /**
+     * Runs the callable and returns the messages of the user warnings it raised
+     *
+     * @return list<string>
+     */
+    private static function captureUserWarnings(callable $run): array
+    {
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+            return true;
+        }, E_USER_WARNING);
+        try {
+            $run();
+        } finally {
+            restore_error_handler();
+        }
+
+        return $warnings;
     }
 
     // ------------------------------------------------------------------
@@ -226,5 +280,119 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame(['paperid = ?' => self::DOCID], $this->db->deletes()[0]['where']);
         self::assertSame(['DOI' => ''], $this->db->updates()[0]['values']);
         self::assertSame(['PAPERID = ?' => self::DOCID], $this->db->updates()[0]['where']);
+    }
+
+    // ------------------------------------------------------------------
+    // Reviewer invitation
+    // ------------------------------------------------------------------
+
+    /**
+     * Invitation form posted for the paper, with its form token
+     *
+     * @param array<string, string> $fields
+     */
+    private function invitationRequest(bool $xhr, array $fields = []): Zend_Controller_Request_HttpTestCase
+    {
+        $session = new Zend_Session_Namespace('Zend_Form_Element_Hash_unique_no_csrf_foo');
+        $session->hash = 'invitation-token';
+        $post = array_merge([
+            'no_csrf_foo' => 'invitation-token',
+            'referer' => '/administratepaper/view?id=' . self::DOCID,
+            'reviewer' => json_encode([
+                'id' => 77,
+                'invitation_type' => 1,
+                'email' => 'reviewer@example.org',
+                'full_name' => 'Reviewer',
+                'firstname' => 'Re',
+                'lastname' => 'Viewer',
+                'locale' => 'en',
+            ], JSON_THROW_ON_ERROR),
+            'deadline' => '2026-03-01',
+            'subject' => 'Invitation',
+            'body' => 'Would you review this paper?',
+        ], $fields);
+        $params = ['docid' => (string)self::DOCID];
+
+        return $xhr ? $this->xhrPostRequest($post, false, $params) : $this->postRequest($post, false, $params);
+    }
+
+    public function testReviewerInvitationForAPaperOfAnotherJournal(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(self::OTHER_RVID);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(true));
+
+        $this->assertRefused($result, 404);
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+    }
+
+    public function testReviewerInvitationFormForAPaperOfAnotherJournal(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(self::OTHER_RVID);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false));
+
+        $this->assertSentBackToThePapers($result, 'Le document demandé n’existe pas.');
+    }
+
+    public function testReviewerInvitationForAnUnassignedPaperForAGuestEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(true));
+
+        $this->assertRefused($result, 403);
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'paper_permissions'], $this->loggedEvents());
+    }
+
+    public function testReviewerInvitationForTheirOwnPaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY, Episciences_Acl::ROLE_AUTHOR], self::AUTHOR_UID);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(true));
+
+        $this->assertRefused($result, 403);
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'own_submission'], $this->loggedEvents());
+    }
+
+    public function testExpiredReviewerInvitationFormGoesBackToAPageOfTheSite(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+        $request = $this->invitationRequest(false, ['no_csrf_foo' => 'expired-token', 'referer' => 'https://example.org/']);
+
+        $result = null;
+        $warnings = self::captureUserWarnings(function () use ($request, &$result): void {
+            $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
+        });
+
+        self::assertInstanceOf(DispatchResult::class, $result);
+        self::assertSame(['CSRF token mismatch for: no_csrf_foo'], $warnings);
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertNotSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        $this->assertNothingWritten();
+    }
+
+    public function testReviewerInvitationBySecretary(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, ['referer' => '//example.org/']));
+
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl(), 'a referer of another site is ignored');
+        self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
+        $assignments = array_values(array_filter(
+            $this->db->inserts(),
+            static fn(array $insert): bool => $insert['table'] === T_ASSIGNMENTS
+        ));
+        self::assertSame(self::DOCID, (int)$assignments[0]['values']['ITEMID']);
+        self::assertSame(77, (int)$assignments[0]['values']['UID']);
+        self::assertSame(RVID, (int)$assignments[0]['values']['RVID']);
+        self::assertSame([], $this->loggedEvents());
     }
 }
