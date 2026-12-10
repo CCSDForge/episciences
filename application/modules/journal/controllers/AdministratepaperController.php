@@ -1342,17 +1342,14 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $oAssignment = $this->resolveAssignment($request->getParam('aid'), PaperAccess::MANAGE, Episciences_User_Assignment::ROLE_REVIEWER);
-        if ($oAssignment instanceof ManagementRefusal) {
-            $this->denyPaperAccess($oAssignment, PaperAccess::MANAGE);
+        $resolved = $this->resolveAssignmentWithPaper($request->getParam('aid'), PaperAccess::MANAGE, Episciences_User_Assignment::ROLE_REVIEWER);
+        if ($resolved instanceof ManagementRefusal) {
+            $this->denyPaperAccess($resolved, PaperAccess::MANAGE);
             return false;
         }
 
+        ['assignment' => $oAssignment, 'paper' => $oPaper] = $resolved;
         $aid = (int)$oAssignment->getId();
-        $oPaper = Episciences_PapersManager::get($oAssignment->getItemid(), true, RVID);
-        if (!$oPaper) {
-            return false;
-        }
 
         //get user object
         if ($oAssignment->isTmp_user()) {
@@ -3411,17 +3408,14 @@ class AdministratepaperController extends PaperDefaultController
 
         $isUninvited = $status && ($status === Episciences_Reviewer::STATUS_UNINVITED);
 
-        $oAssignment = $this->resolveAssignment($request->getParam('aid'), PaperAccess::MANAGE, Episciences_User_Assignment::ROLE_REVIEWER);
-        if ($oAssignment instanceof ManagementRefusal) {
-            $this->denyPaperAccess($oAssignment, PaperAccess::MANAGE);
+        $resolved = $this->resolveAssignmentWithPaper($request->getParam('aid'), PaperAccess::MANAGE, Episciences_User_Assignment::ROLE_REVIEWER);
+        if ($resolved instanceof ManagementRefusal) {
+            $this->denyPaperAccess($resolved, PaperAccess::MANAGE);
             return false;
         }
 
+        ['assignment' => $oAssignment, 'paper' => $oPaper] = $resolved;
         $aid = (int)$oAssignment->getId();
-        $oPaper = Episciences_PapersManager::get($oAssignment->getItemid(), false, RVID);
-        if (!$oPaper) {
-            return false;
-        }
 
         if (!$isUninvited) {
             //invitation object
