@@ -185,7 +185,8 @@ test.describe('Paper management endpoints by role', () => {
                 subject: 'E2E unexpected invitation',
                 body: 'E2E unexpected invitation',
             });
-            expect(response.status()).not.toBe(200);
+            // Refused by the paper access check, before the form token is read
+            await expectNoLeak(response, needles);
 
             await openPaperManagement(adminPage, docid);
             await expect(adminPage.locator('body')).not.toContainText('E2E Unexpected');

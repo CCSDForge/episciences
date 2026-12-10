@@ -1342,7 +1342,7 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $oAssignment = $this->resolveAssignment($request->getParam('aid'), PaperAccess::MANAGE);
+        $oAssignment = $this->resolveAssignment($request->getParam('aid'), PaperAccess::MANAGE, Episciences_User_Assignment::ROLE_REVIEWER);
         if ($oAssignment instanceof ManagementRefusal) {
             $this->denyPaperAccess($oAssignment, PaperAccess::MANAGE);
             return false;
@@ -1667,8 +1667,14 @@ class AdministratepaperController extends PaperDefaultController
         $post = $request->getPost();
         $special_issue = $request->getParam('special_issue');
         $vid = $request->getParam('vid');
-        $referer = $this->invitationReferer($request);
 
+        // Access first: a user who may not manage the paper is refused, not told that the form expired
+        $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::MANAGE, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper);
+            return false;
+        }
+        $referer = $this->invitationReferer($request, (int)$paper->getDocid());
 
         if (!Episciences_Csrf_Helper::validateFormToken('no_csrf_foo', $post, 'unique')) {
             $message = $translator->translate('Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.');
@@ -1677,11 +1683,6 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
-        $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::MANAGE, false);
-        if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper);
-            return false;
-        }
         $docId = (int)$paper->getDocid();
 
         $errors = [];
@@ -1873,18 +1874,10 @@ class AdministratepaperController extends PaperDefaultController
      * Page to go back to after a reviewer invitation: the posted referer when it is a page of this site,
      * the management page of the paper otherwise
      */
-    private function invitationReferer(Zend_Controller_Request_Http $request): string
+    private function invitationReferer(Zend_Controller_Request_Http $request, int $docId): string
     {
-        $referer = LocalPath::from($request->getPost('referer'));
-        if ($referer !== null) {
-            return $referer;
-        }
-
-        $docId = PositiveId::from($request->getParam('docid'));
-
-        return $docId === null
-            ? '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list'
-            : '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/view?id=' . $docId;
+        return LocalPath::from($request->getPost('referer'))
+            ?? '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/view?id=' . $docId;
     }
 
     /**
@@ -3418,7 +3411,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $isUninvited = $status && ($status === Episciences_Reviewer::STATUS_UNINVITED);
 
-        $oAssignment = $this->resolveAssignment($request->getParam('aid'), PaperAccess::MANAGE);
+        $oAssignment = $this->resolveAssignment($request->getParam('aid'), PaperAccess::MANAGE, Episciences_User_Assignment::ROLE_REVIEWER);
         if ($oAssignment instanceof ManagementRefusal) {
             $this->denyPaperAccess($oAssignment, PaperAccess::MANAGE);
             return false;
@@ -3912,7 +3905,8 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
-     * Reviewer assignment of a paper of the current journal, with its paper, when the logged user may manage
+     * Reviewer assignment (not an assignment of another role) of a paper of the current journal, with its paper,
+     * when the logged user may manage
      * the reviewers of that paper; otherwise why they may not (the refusal is logged).
      * @param mixed $rawAid assignment id read from the request
      * @param string $refusalReason reason logged when the user may manage the paper, but not its reviewers
@@ -3921,13 +3915,13 @@ class AdministratepaperController extends PaperDefaultController
      */
     private function resolveReviewerAssignment(mixed $rawAid, string $refusalReason): array|ManagementRefusal
     {
-        $assignment = $this->resolveAssignment($rawAid, PaperAccess::MANAGE);
-        if ($assignment instanceof ManagementRefusal) {
-            return $assignment;
+        $resolved = $this->resolveAssignmentWithPaper($rawAid, PaperAccess::MANAGE, Episciences_User_Assignment::ROLE_REVIEWER);
+        if ($resolved instanceof ManagementRefusal) {
+            return $resolved;
         }
 
-        $paper = Episciences_PapersManager::get((int)$assignment->getItemid(), false, RVID);
-        if (!$paper instanceof Episciences_Paper || !$this->isAllowedToManagePaperReviewing($paper)) {
+        ['assignment' => $assignment, 'paper' => $paper] = $resolved;
+        if (!$this->isAllowedToManagePaperReviewing($paper)) {
             AccessLog::denied(AccessLog::HTTP_FORBIDDEN, $refusalReason, [
                 'docid' => (int)$assignment->getItemid(),
                 'aid' => (int)$assignment->getId(),
@@ -5633,7 +5627,7 @@ class AdministratepaperController extends PaperDefaultController
                 'docid' => (int)$paper->getDocid(),
                 'paperid' => PositiveId::from($request->getPost($paperIdKey)),
             ]);
-            $this->getResponse()->setHttpResponseCode(400);
+            $this->getResponse()->setHttpResponseCode(403);
             return null;
         }
 

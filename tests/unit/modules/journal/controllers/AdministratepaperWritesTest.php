@@ -249,7 +249,7 @@ final class AdministratepaperWritesTest extends ControllerTestCase
 
         $result = $this->dispatchDoi($action, $post);
 
-        $this->assertRefused($result, 400);
+        $this->assertRefused($result, 403);
         self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'doi_paper_mismatch', self::DOCID]], $this->loggedEvents('reason', 'docid'));
     }
 
@@ -361,6 +361,20 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertContains([AccessLog::HTTP_FORBIDDEN, 'own_submission'], $this->loggedEvents());
     }
 
+    public function testExpiredReviewerInvitationFormOfAnUnassignedPaperForAGuestEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenPaper();
+
+        $request = $this->invitationRequest(true, ['no_csrf_foo' => 'expired-token']);
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
+
+        // Refused for the paper, not told that the form expired
+        $this->assertRefused($result, 403);
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'paper_permissions'], $this->loggedEvents());
+        self::assertSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+    }
+
     public function testExpiredReviewerInvitationFormGoesBackToAPageOfTheSite(): void
     {
         $this->logInAsSecretary();
@@ -405,7 +419,7 @@ final class AdministratepaperWritesTest extends ControllerTestCase
     /**
      * Reviewer assignment 5 of the paper, with its cancelled invitation 3
      */
-    private function givenReviewerAssignment(int $rvid, int $tmpUser = 0): void
+    private function givenReviewerAssignment(int $rvid, int $tmpUser = 0, string $roleId = Episciences_Acl::ROLE_REVIEWER): void
     {
         $this->db->respondTo('/FROM `USER_ASSIGNMENT` WHERE \\(ID = /', [[
             'ID' => 5,
@@ -413,7 +427,7 @@ final class AdministratepaperWritesTest extends ControllerTestCase
             'ITEM' => 'paper',
             'UID' => 77,
             'TMP_USER' => $tmpUser,
-            'ROLEID' => Episciences_Acl::ROLE_REVIEWER,
+            'ROLEID' => $roleId,
             'STATUS' => 'pending',
             'RVID' => $rvid,
             'WHEN' => '2026-01-01 00:00:00',
@@ -497,6 +511,57 @@ final class AdministratepaperWritesTest extends ControllerTestCase
 
         $this->assertReviewerChangeRefused($result, 403);
         self::assertContains([AccessLog::HTTP_FORBIDDEN, 'conflict_of_interest'], $this->loggedEvents());
+    }
+
+    #[DataProvider('reviewerAssignmentEndpoints')]
+    public function testEditorAssignmentIsNotAReviewerAssignment(string $dispatch): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID, 0, Episciences_Acl::ROLE_EDITOR);
+        $this->givenPaper();
+
+        $result = $this->{$dispatch}();
+
+        $this->assertReviewerChangeRefused($result, 404);
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'assignment_role_mismatch', 5]], $this->loggedEvents('reason', 'aid'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function reviewerAssignmentForms(): iterable
+    {
+        yield 'removereviewer' => ['removereviewer'];
+        yield 'updatedeadline' => ['updatedeadline'];
+    }
+
+    #[DataProvider('reviewerAssignmentForms')]
+    public function testReviewerFormOfAnEditorAssignment(string $action): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID, 0, Episciences_Acl::ROLE_EDITOR);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, $action, $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        $this->assertRefused($result, 404);
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'assignment_role_mismatch', 5]], $this->loggedEvents('reason', 'aid'));
+    }
+
+    public function testReviewerAssignmentLoadsItsPaperOnce(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID, 1);
+        $this->givenPaper();
+        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => 77, 'EMAIL' => 'reviewer@example.org', 'FIRSTNAME' => 'Re', 'LASTNAME' => 'Viewer', 'LANG' => 'en']]);
+
+        $this->dispatchReviewerRemoval();
+
+        $paperLoads = array_filter(
+            $this->db->selects(),
+            static fn(string $sql): bool => preg_match('/FROM `PAPERS`.*\bDOCID = /s', $sql) === 1
+        );
+        self::assertCount(1, $paperLoads);
     }
 
     public function testReviewerRemovalWithAMalformedAssignmentId(): void
