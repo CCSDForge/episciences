@@ -544,10 +544,12 @@ class AdministratepaperController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $params = $request->getPost();
-        $docId = $params['docid'];
-
-        $paper = Episciences_PapersManager::get($docId, false);
+        $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper);
+            return;
+        }
+        $docId = (int)$paper->getDocid();
 
         $review = Episciences_ReviewsManager::find(RVID);
         $volumes = $review->getVolumes();
@@ -569,10 +571,12 @@ class AdministratepaperController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $params = $request->getPost();
-        $docId = $params['docid'];
-
-        $paper = Episciences_PapersManager::get($docId, false);
+        $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper);
+            return;
+        }
+        $docId = (int)$paper->getDocid();
         $paper->loadOtherVolumes();
 
         // fetch paper secondary volumes
@@ -615,10 +619,12 @@ class AdministratepaperController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $params = $request->getPost();
-        $docId = $params['docid'];
-
-        $paper = Episciences_PapersManager::get($docId);
+        $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::READ, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper);
+            return;
+        }
+        $docId = (int)$paper->getDocid();
 
         $review = Episciences_ReviewsManager::find(RVID);
         $sections = $review->getSections();

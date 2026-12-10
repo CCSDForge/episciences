@@ -218,6 +218,9 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         yield 'refusedmonitoringform' => ['refusedmonitoringform', 'post', 'docId', ''];
         yield 'editorsform' => ['editorsform', 'post', 'docid', ''];
         yield 'copyeditorsform' => ['copyeditorsform', 'post', 'docid', ''];
+        yield 'volumeform' => ['volumeform', 'post', 'docid', ''];
+        yield 'othervolumesform' => ['othervolumesform', 'post', 'docid', ''];
+        yield 'sectionform' => ['sectionform', 'post', 'docid', ''];
     }
 
     /**
@@ -369,6 +372,9 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         yield 'publicationdateform' => ['publicationdateform', 'post', 'docid', 'Date de publication'];
         yield 'refreshothervolumes' => ['refreshothervolumes', 'post', 'docid', 'aucun'];
         yield 'refreshmastervolume' => ['refreshmastervolume', 'post', 'docId', 'aucun'];
+        yield 'volumeform' => ['volumeform', 'post', 'docid', 'id="volume-form-' . self::DOCID . '"'];
+        yield 'othervolumesform' => ['othervolumesform', 'post', 'docid', 'id="volumes-form-' . self::DOCID . '"'];
+        yield 'sectionform' => ['sectionform', 'post', 'docid', 'id="section-assignment-form-' . self::DOCID . '"'];
     }
 
     #[DataProvider('editorialBlocks')]
