@@ -764,7 +764,8 @@ php scripts/console.php papers:backfill-licenses [options]
 | `--rvcode <code>` | Restrict processing to one journal |
 | `--docid <id>` | Restrict processing to this DOCID; repeatable |
 
-A licence chosen by the journal is never replaced: only the paper versions without any licence are selected.
+A licence chosen by the journal is never replaced: only the paper versions without any licence are selected, in the
+enabled journals.
 Obsolete, deleted, removed, refused and abandoned versions are left out, except the obsolete tmp versions: the
 next tmp version copies their licence. Versions are processed oldest first, so that a tmp version finds the
 licence of the previous version.

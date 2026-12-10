@@ -49,7 +49,7 @@ final class BackfillVersionLicensesCommandTest extends TestCase
         // Neither a raw license nor an SPDX code: a license chosen by the journal is never selected
         self::assertStringContainsString('LEFT JOIN "' . T_PAPER_LICENCES . '" AS "pl" ON pl.docid = p.DOCID', $sql);
         self::assertStringContainsString('LEFT JOIN "' . T_PAPER_LICENSE_CODE . '" AS "plc" ON plc.docid = p.DOCID', $sql);
-        self::assertStringContainsString('(pl.docid IS NULL) AND (plc.docid IS NULL)', $sql);
+        self::assertStringContainsString("(r.STATUS = '1') AND (pl.docid IS NULL) AND (plc.docid IS NULL)", $sql);
         // An obsolete tmp version is kept for the next tmp version, which copies its license
         self::assertStringContainsString(
             '((p.STATUS NOT IN (' . implode(', ', BackfillVersionLicensesCommand::excludedStatuses()) . ')'

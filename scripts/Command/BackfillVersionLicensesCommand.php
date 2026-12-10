@@ -8,6 +8,7 @@ use Episciences\Paper\Spdx\NewVersionLicense;
 use Episciences_Paper;
 use Episciences_Paper_LicenceManager;
 use Episciences_PapersManager;
+use Episciences_Review;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -116,7 +117,7 @@ class BackfillVersionLicensesCommand extends AbstractCommand
     }
 
     /**
-     * Paper versions without raw license nor SPDX code, oldest first: a tmp version copies
+     * Paper versions of the enabled journals without raw license nor SPDX code, oldest first: a tmp version copies
      * the license of the previous version, which must be stored before
      *
      * @param list<int> $docIds empty: all versions
@@ -126,6 +127,8 @@ class BackfillVersionLicensesCommand extends AbstractCommand
         $select = $db->select()
             ->from(['p' => T_PAPERS], ['DOCID', 'PAPERID', 'VERSION', 'REPOID'])
             ->join(['r' => T_REVIEW], 'r.RVID = p.RVID', ['RVCODE' => 'CODE'])
+            // Enabled journals only
+            ->where('r.STATUS = ?', Episciences_Review::ENABLED)
             ->joinLeft(['pl' => T_PAPER_LICENCES], 'pl.docid = p.DOCID', [])
             ->joinLeft(['plc' => T_PAPER_LICENSE_CODE], 'plc.docid = p.DOCID', [])
             ->where('pl.docid IS NULL')
