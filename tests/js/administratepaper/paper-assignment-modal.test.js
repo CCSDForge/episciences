@@ -781,6 +781,7 @@ describe('blocks that cannot be refreshed', () => {
         ['master volume', 'master_volume_name_63', () => _refreshMasterVolumeView('63', '5')],
         ['section', 'section_block_64', () => _refreshSectionBlock('64', false)],
         ['editors', 'editors', () => _refreshEditorsBlock('65', false)],
+        ['editors in the list', 'editors_block_66', () => _refreshEditorsBlock('66', true)],
     ])('shows an error alert in place of the %s block', async (_name, blockId, refresh) => {
         mockFetchFail();
         const block = addBlock(blockId);
@@ -791,6 +792,39 @@ describe('blocks that cannot be refreshed', () => {
         expect(findLoadingErrorAlert(block)).not.toBeNull();
         expect(block.textContent).not.toContain('Previous content');
         block.remove();
+    });
+
+    test('refreshes only the editors cell of the paper in the list', async () => {
+        const firstRow = addBlock('editors_block_70');
+        const secondRow = addBlock('editors_block_71');
+        global.fetch = jest.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            text: () => Promise.resolve('<div class="editors">New editors</div>'),
+        });
+
+        _refreshEditorsBlock('71', true);
+        await flushPromises();
+
+        expect(firstRow.textContent).toBe('Previous content');
+        expect(secondRow.textContent).toBe('New editors');
+        firstRow.remove();
+        secondRow.remove();
+    });
+
+    test('shows the error in the editors cell of the paper in the list', async () => {
+        const firstRow = addBlock('editors_block_72');
+        const secondRow = addBlock('editors_block_73');
+        mockFetchFail();
+
+        _refreshEditorsBlock('73', true);
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(firstRow)).toBeNull();
+        expect(firstRow.textContent).toBe('Previous content');
+        expect(findLoadingErrorAlert(secondRow)).not.toBeNull();
+        firstRow.remove();
+        secondRow.remove();
     });
 
     test('tells that the block is not allowed when the server refuses it', async () => {

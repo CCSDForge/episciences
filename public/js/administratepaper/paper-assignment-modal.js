@@ -306,15 +306,17 @@ function _refreshSectionBlock(docid, isPartial) {
 }
 
 function _refreshEditorsBlock(docid, isPartial) {
+    // The paper list has one editors cell per paper, the paper page a single block
+    var containerId = isPartial ? 'editors_block_' + docid : 'editors';
     _post('/administratepaper/displayeditors', new URLSearchParams({
         docid: docid,
         partial: isPartial ? '1' : '0',
     })).then(function (html) {
-        var container = document.getElementById('editors');
+        var container = document.getElementById(containerId);
         // Server-rendered editors block (escaped PHP output)
         if (container) container.innerHTML = html;
     }).catch(function (error) {
-        _showRefreshError('editors', error);
+        _showRefreshError(containerId, error);
     });
 }
 
