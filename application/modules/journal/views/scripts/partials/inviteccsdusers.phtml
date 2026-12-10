@@ -78,12 +78,14 @@ $message = '';
             foreach ($users as $user) : ?>
                 <?php
                 $ccsdUsers[$user->getUid()] = [
-                    'firstname' => $this->escape($user->getFirstname()),
-                    'lastname' => $this->escape($user->getLastname()),
-                    'email' => $this->escape($user->getEmail()),
-                    'full_name' => (!$user->getFirstname()) ? $this->escape($user->getLastname()) : $this->escape($user->getLastname() . ' ' . $user->getFirstname()),
-                    'user_name' => $this->escape($user->getUsername()),
-                    'locale' => $this->escape($user->getLangueid())
+                    // Raw values: the script sets them in form fields and escapes them where it builds HTML;
+                    // the JSON_HEX_* flags below keep them safe inside the <script> element
+                    'firstname' => $user->getFirstname(),
+                    'lastname' => $user->getLastname(),
+                    'email' => $user->getEmail(),
+                    'full_name' => (!$user->getFirstname()) ? $user->getLastname() : $user->getLastname() . ' ' . $user->getFirstname(),
+                    'user_name' => $user->getUsername(),
+                    'locale' => $user->getLangueid()
                 ];
                 ?>
                 <tr
