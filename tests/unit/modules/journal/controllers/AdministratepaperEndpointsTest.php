@@ -298,6 +298,40 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         self::assertCount(1, $this->loggedEvents(), 'reading a deleted paper is not refused');
     }
 
+    public function testDeletedPaperReadByAnUnassignedGuestEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenPaper(RVID, ['STATUS' => Episciences_Paper::STATUS_DELETED]);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'displayinvitations', $this->xhrPostRequest(['docid' => (string)self::DOCID, 'partial' => 'false']));
+
+        $this->assertRefused($result, 403);
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'paper_permissions'], $this->loggedEvents());
+    }
+
+    public function testDeletedPaperReadByItsAuthor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY, Episciences_Acl::ROLE_AUTHOR], self::AUTHOR_UID);
+        $this->givenPaper(RVID, ['STATUS' => Episciences_Paper::STATUS_DELETED]);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'displaylogs', $this->xhrPostRequest(['docid' => (string)self::DOCID]));
+
+        $this->assertRefused($result, 403);
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'own_submission'], $this->loggedEvents());
+    }
+
+    public function testLogOfADeletedPaperReadByAnUnassignedGuestEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenLog(RVID);
+        $this->givenPaper(RVID, ['STATUS' => Episciences_Paper::STATUS_DELETED]);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'log', $this->xhrPostRequest([], false, ['id' => '8']));
+
+        $this->assertRefused($result, 403);
+        self::assertFalse(isset($result->view->log));
+    }
+
     // ------------------------------------------------------------------
     // Editorial team
     // ------------------------------------------------------------------

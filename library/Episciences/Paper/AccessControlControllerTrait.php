@@ -60,6 +60,18 @@ trait Episciences_Paper_AccessControlControllerTrait
         return match (true) {
             $paper->getRvid() !== RVID => ManagementRefusal::OTHER_JOURNAL,
             $paper->isDeleted() || $paper->isRemoved() => ManagementRefusal::DELETED_OR_REMOVED,
+            default => $this->findEditorialRefusal($review, $paper),
+        };
+    }
+
+    /**
+     * Why the logged user may not read nor change a paper of the current journal, whatever its status:
+     * their own submission, a conflict of interest, or editor permissions. Null when they may.
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findEditorialRefusal(Episciences_Review $review, Episciences_Paper $paper): ?ManagementRefusal
+    {
+        return match (true) {
             $paper->isOwner() || self::isConflictDetected($paper, $review) => ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT,
             $this->buildPermissionRedirection($review, $paper) !== [] => ManagementRefusal::PERMISSIONS,
             default => null,
@@ -87,6 +99,11 @@ trait Episciences_Paper_AccessControlControllerTrait
         $review = Episciences_ReviewsManager::find(RVID);
         $review->loadSettings();
         $refusal = $this->findManagementRefusal($review, $paper);
+
+        if ($refusal === ManagementRefusal::DELETED_OR_REMOVED && !$access->refuses($refusal)) {
+            // A deleted or removed paper may still be read, but only by the users who may read it
+            $refusal = $this->findEditorialRefusal($review, $paper);
+        }
 
         if ($refusal === null || !$access->refuses($refusal)) {
             return $paper;
