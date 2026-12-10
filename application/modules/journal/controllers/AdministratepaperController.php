@@ -1180,8 +1180,8 @@ class AdministratepaperController extends PaperDefaultController
             $oPaper->loadSettings();
             $this->view->js_paper = Zend_Json::encode(array_merge($oPaper->getAllMetadata(), ['paperId' => $oPaper->getPaperid()])); // due to the addition of a new tag %%PERMANENT_ARTICLE_ID%%
             $this->view->paper = $oPaper;
-            // Lors de la reinvitation d'un relecteur suite à l'expiration d'une invitation
-            $this->view->js_uid = $request->getPost('reinvite_uid');
+            // Reviewer invited again after an expired invitation: written in a script of the page, an id only
+            $this->view->js_uid = PositiveId::from($request->getPost('reinvite_uid'));
 
             // get contributor detail
             $contributor = new Episciences_User;
