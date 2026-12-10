@@ -867,6 +867,7 @@ return array(
 
     "Vos modifications ont bien été prises en compte." => "Your changes have been successfully saved.",
     "Les modifications n'ont pas pu être enregistrées." => "Your changes could not be saved.",
+    "La liste des auteurs a changé entre-temps : merci de recharger la page puis de recommencer." => "The author list has changed in the meantime: please reload the page and try again.",
     "Identifiant du volume absent ou incorrect." => "Bad or missing volume identifier.",
     "Ce volume n'existe pas." => "This volume does not exist.",
     "Des articles ont déjà été publiés dans ce volume, vous ne pouvez pas donc l'éditer." => "Articles have already been published in this volume, you can not edit it.",

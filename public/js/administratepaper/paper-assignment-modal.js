@@ -135,7 +135,11 @@ function _post(url, params) {
         },
         body: params.toString(),
     }).then(function (resp) {
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        if (!resp.ok) {
+            var error = new Error('HTTP ' + resp.status);
+            error.status = resp.status;
+            throw error;
+        }
         return resp.text();
     });
 }
@@ -223,15 +227,28 @@ function _initSectionAssignEditors() {
 // Partial-refresh helpers (read from DB after save — no user content in params)
 // ---------------------------------------------------------------------------
 
+/**
+ * Shows an error in place of a block that could not be refreshed (refused, unknown paper, server error)
+ * @param {string} containerId
+ * @param {Error & {status?: number}} [error] rejection of the refresh request
+ */
+function _showRefreshError(containerId, error) {
+    var container = document.getElementById(containerId);
+    if (container && typeof getLoadingErrorAlert === 'function') {
+        container.innerHTML = getLoadingErrorAlert(error ? error.status : undefined); // eslint-disable-line no-unsanitized/property -- static markup
+    }
+}
+
 function _refreshOtherVolumes(docid) {
-    _post(
-        JS_PREFIX_URL + 'administratepaper/refreshothervolumes',
-        new URLSearchParams({ docid: docid })
-    ).then(function (html) {
-        var container = document.getElementById('other_volumes_list_' + docid);
-        // Server-rendered list of volume names (escaped PHP output)
-        if (container) container.innerHTML = html;
-    });
+    _post(JS_PREFIX_URL + 'administratepaper/refreshothervolumes', new URLSearchParams({ docid: docid }))
+        .then(function (html) {
+            var container = document.getElementById('other_volumes_list_' + docid);
+            // Server-rendered list of volume names (escaped PHP output)
+            if (container) container.innerHTML = html;
+        })
+        .catch(function (error) {
+            _showRefreshError('other_volumes_list_' + docid, error);
+        });
 }
 
 function _refreshPaperHistory(docid) {
@@ -253,6 +270,8 @@ function _refreshMasterVolumesInList(docid, newVid, oldVid) {
             // Server-rendered volume name (escaped PHP output)
             if (container) container.innerHTML = parsed[idx]; // eslint-disable-line no-unsanitized/property
         });
+    }).catch(function (error) {
+        _showRefreshError('master_volume_name_' + docid, error);
     });
 }
 
@@ -268,6 +287,8 @@ function _refreshMasterVolumeView(docid, newVid) {
         // Keep data-vid in sync so the next modal open passes the correct oldVid
         var btn = document.querySelector('[data-modal="master-volume"][data-docid="' + docid + '"]');
         if (btn) btn.dataset.vid = newVid;
+    }).catch(function (error) {
+        _showRefreshError('master_volume_name_' + docid, error);
     });
 }
 
@@ -279,17 +300,23 @@ function _refreshSectionBlock(docid, isPartial) {
         var container = document.getElementById('section_block_' + docid);
         // Server-rendered section block (escaped PHP output)
         if (container) container.innerHTML = html; // eslint-disable-line no-unsanitized/property
+    }).catch(function (error) {
+        _showRefreshError('section_block_' + docid, error);
     });
 }
 
 function _refreshEditorsBlock(docid, isPartial) {
+    // The paper list has one editors cell per paper, the paper page a single block
+    var containerId = isPartial ? 'editors_block_' + docid : 'editors';
     _post(JS_PREFIX_URL + 'administratepaper/displayeditors', new URLSearchParams({
         docid: docid,
         partial: isPartial ? '1' : '0',
     })).then(function (html) {
-        var container = document.getElementById('editors');
+        var container = document.getElementById(containerId);
         // Server-rendered editors block (escaped PHP output)
         if (container) container.innerHTML = html;
+    }).catch(function (error) {
+        _showRefreshError(containerId, error);
     });
 }
 
@@ -491,6 +518,10 @@ if (typeof module !== 'undefined') {
         _initTomSelectMulti,
         _initSectionAssignEditors,
         _refreshMasterVolumeView,
+        _refreshMasterVolumesInList,
+        _refreshOtherVolumes,
+        _refreshSectionBlock,
+        _refreshEditorsBlock,
         openVolumeModal,
         openOtherVolumesModal,
         openSectionModal,

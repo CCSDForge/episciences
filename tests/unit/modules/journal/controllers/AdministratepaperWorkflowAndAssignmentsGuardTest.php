@@ -53,12 +53,15 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
         }
     }
 
-    private function givenPaper(int $ownerUid = self::PAPER_OWNER_UID): void
+    /**
+     * The paper is only found by the queries that are not restricted to another journal than its own
+     */
+    private function givenPaper(int $ownerUid = self::PAPER_OWNER_UID, int $rvid = RVID): void
     {
-        $this->db->respondTo('/FROM `PAPERS`/', [[
+        $row = [
             'DOCID' => self::DOCID,
             'PAPERID' => self::DOCID,
-            'RVID' => RVID,
+            'RVID' => $rvid,
             'VID' => 0,
             'SID' => 0,
             'UID' => $ownerUid,
@@ -71,7 +74,12 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
             'PUBLICATION_DATE' => null,
-        ]]);
+        ];
+        $this->db->respondTo('/FROM `PAPERS`/', static function (string $sql) use ($row, $rvid): array {
+            $scopedRvid = preg_match('/\bRVID = (\d+)/', $sql, $matches) === 1 ? (int)$matches[1] : null;
+
+            return $scopedRvid === null || $scopedRvid === $rvid ? [$row] : [];
+        });
     }
 
     private function assertNothingWritten(): void
@@ -146,7 +154,30 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
 
         self::assertSame(404, $result->statusCode());
         self::assertSame(['result' => false, 'message' => 'Le document demandé n’existe pas.'], $result->json());
-        self::assertSame([], $this->loggedEvents());
+        self::assertSame([['not_found_masked', 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function assignmentSaves(): iterable
+    {
+        yield 'saveeditors' => ['saveeditors', 'editors'];
+        yield 'savecopyeditors' => ['savecopyeditors', 'copyeditors'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('assignmentSaves')]
+    public function testAssignmentOfAPaperOfAnotherJournalIsAnsweredAsAnUnknownPaper(string $action, string $type): void
+    {
+        $this->givenPaper(self::PAPER_OWNER_UID, 9999);
+
+        $request = $this->postRequest(['docid' => (string)self::DOCID, 'type' => $type, $type => ['12']], true);
+        $result = $this->dispatch(AdministratepaperController::class, $action, $request);
+
+        self::assertSame(404, $result->statusCode());
+        self::assertSame(['result' => false, 'message' => 'Le document demandé n’existe pas.'], $result->json());
+        self::assertSame([['not_found_masked', 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
         $this->assertNothingWritten();
     }
 

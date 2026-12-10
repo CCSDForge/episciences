@@ -3268,6 +3268,10 @@ class Episciences_PapersManager
      *                            when HAL does not return it, the step "halData" fails
      * @param bool $refreshJsonDocument rebuild PAPERS.DOCUMENT when anything changed; false for the callers
      *                                  that rebuild it themselves right after
+     * @param bool $syncAuthors latest version: update the stored authors from the contributors of the repository,
+     *                          otherwise from the new record (ORCID and affiliations kept, see
+     *                          Episciences_Paper_Authors_Repository::syncFromPaper()); false for the batch scripts,
+     *                          which only insert the authors of the record when the paper has none
      * @return int number of affected rows
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -3278,7 +3282,8 @@ class Episciences_PapersManager
         Episciences_Paper $paper,
         ?array &$failedSteps = null,
         bool $refreshHalTei = false,
-        bool $refreshJsonDocument = true
+        bool $refreshJsonDocument = true,
+        bool $syncAuthors = true
     ): int
     {
         $failedSteps = [];
@@ -3306,21 +3311,30 @@ class Episciences_PapersManager
         $enrichment = $recordData['enrichment'];
         // The record already loaded, if any: the files and the linked data hooks do not load it again
         $response = $recordData['response'] ?? [];
+        $hasContributors = isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT]);
+
+        if (!$syncAuthors) {
+            unset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT]);
+        }
 
         $affectedRows = Episciences_Submit::runPostSaveSteps($paper, [
             'hookFilesProcessing' => static fn(): int => self::updateRecordDataProcessFilesHook($context, $enrichment, $response),
             // HAL linked data: the TEI read again from HAL, unless it was just refreshed above
             'linkedData' => static fn(): int => self::processLinkedDataOrDatasets($paper, $context, $response, !$refreshHalTei),
             'enrichmentProcess' => static fn(): int => Episciences_Submit::storeEnrichmentOrFail($paper, $enrichment),
-            'verifyExistOrInsertAuthors' => static fn(): int => Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail(
-                $context['docId'], $context['paperId']
-            ),
+        ], $failedSteps);
+
+        // Before the authors step, which reads the authors from the new record
+        $affectedRows += $db?->update(T_PAPERS, ['RECORD' => $record, 'VERSION' => $context['version']], ['DOCID = ?' => $context['docId']]);
+
+        $affectedRows += Episciences_Submit::runPostSaveSteps($paper, [
+            // before the HAL step, which completes the stored authors from the TEI
+            // The contributors of the repository, synchronized by the enrichment step, win over the record
+            'authors' => static fn(): int => self::processAuthors($context, $syncAuthors && !$hasContributors),
             'licence' => static fn(): int => self::processLicence($context, 0),
             'halData' => static fn(): int => self::processHalData($context, $halTeiRefreshFailed),
             'openAireData' => static fn(): int => self::processOpenAireData($context),
         ], $failedSteps);
-
-        $affectedRows += $db?->update(T_PAPERS, ['RECORD' => $record, 'VERSION' => $context['version']], ['DOCID = ?' => $context['docId']]);
 
         if ($refreshJsonDocument && $affectedRows > 0) {
             self::refreshJsonDocumentAfterRecordUpdate((int)$context['docId'], $failedSteps);
@@ -3513,6 +3527,32 @@ class Episciences_PapersManager
      * @param bool $teiRefreshFailed the TEI was to be read again from HAL, which did not return it
      * @return int number of rows affected by this step
      */
+
+    /**
+     * Stored authors: updated from the record just saved (latest version only), or only inserted when missing
+     *
+     * @param array<string, mixed> $context
+     * @return int number of rows affected by this step
+     * @throws Zend_Db_Exception
+     * @throws JsonException
+     */
+    private static function processAuthors(array $context, bool $syncAuthors): int
+    {
+        if (!$syncAuthors) {
+            return Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail((int)$context['docId'], $context['paperId']);
+        }
+
+        $paper = self::get((int)$context['docId'], false);
+
+        if (!$paper instanceof Episciences_Paper) {
+            return 0;
+        }
+
+        // A former version does not change the authors of the latest one, but a paper without authors gets them
+        return $paper->isLatestVersion()
+            ? Episciences_Paper_Authors_Repository::syncFromPaperOrFail($paper)
+            : Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail((int)$context['docId'], $context['paperId']);
+    }
 
     private static function processHalData(array $context, bool $teiRefreshFailed = false): int
     {
@@ -4169,6 +4209,9 @@ class Episciences_PapersManager
 
 
         $form->addElement('hidden', 'paperid', ['id' => 'paper-id-authors', 'name' => 'paper-id-authors', 'value' => $option['paperid']]);
+        // name of the edited author: the list may change before the form is saved
+        $form->addElement('hidden', 'authorfullname', ['id' => 'author-fullname', 'value' => $option['authorFullname'] ?? '']);
+        $form->addElement('hidden', 'authororcid', ['id' => 'author-orcid', 'value' => $option['authorOrcid'] ?? '']);
         Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 
@@ -4221,7 +4264,7 @@ class Episciences_PapersManager
      */
     public static function getAuthorsData(Episciences_Paper $paper): array
     {
-        $enrichedAuthor = Episciences_Paper_AuthorsManager::getArrayAuthorsAffi($paper->getPaperid());
+        $enrichedAuthor = $paper->getAuthors();
         $language = $paper->getMetadata('language') ?? 'en';
         $abstract = $paper->getAbstract($language, true);
         $googleScholarData = [];

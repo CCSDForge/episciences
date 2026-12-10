@@ -50,27 +50,50 @@ function submit() {
                 fetch(JS_PREFIX_URL + 'administratepaper/displayinvitations', {
                     method: 'POST',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: new URLSearchParams({
-                        docid: docid,
-                        partial: 'false',
-                    }),
-                }).then(function (r) {
-                    return r.text();
-                }),
+                    body: new URLSearchParams({ docid: docid, partial: 'false' }),
+                })
+                    .then(readLoadedContent)
+                    .catch(failedLoading),
                 fetch(JS_PREFIX_URL + 'administratepaper/displaylogs', {
                     method: 'POST',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                     body: new URLSearchParams({ docid: docid }),
-                }).then(function (r) {
-                    return r.text();
-                }),
+                })
+                    .then(readLoadedContent)
+                    .catch(failedLoading),
             ]).then(function (results) {
                 // Server-rendered HTML from same-origin PHP views; user data is escaped via $this->escape().
-                reviewers.outerHTML = results[0]; // eslint-disable-line no-unsanitized/property
-                logs.innerHTML = results[1]; // eslint-disable-line no-unsanitized/property
+                if (typeof results[0] === 'number') {
+                    reviewers.innerHTML = getLoadingErrorAlert(results[0]); // eslint-disable-line no-unsanitized/property -- static markup
+                } else {
+                    reviewers.outerHTML = results[0]; // eslint-disable-line no-unsanitized/property
+                }
+                logs.innerHTML = typeof results[1] === 'number' ? getLoadingErrorAlert(results[1]) : results[1]; // eslint-disable-line no-unsanitized/property
             });
         })
         .catch(function () {
             showError(translate('Une erreur est survenue'));
         });
+}
+
+/**
+ * Body of a refreshed block, or the HTTP status of the answer when it could not be loaded
+ * @param {Response} response
+ * @returns {Promise<string>|number}
+ */
+function readLoadedContent(response) {
+    return response.ok ? response.text() : response.status;
+}
+
+/**
+ * Status of a block whose request failed before any answer (network error, unreadable body):
+ * each block then shows its own error alert, whatever happened to the other one
+ * @returns {number}
+ */
+function failedLoading() {
+    return 0;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { submit, readLoadedContent, failedLoading };
 }

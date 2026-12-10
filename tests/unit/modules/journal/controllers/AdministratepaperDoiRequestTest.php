@@ -6,6 +6,7 @@ namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
 use Episciences_Acl;
+use Episciences_Paper;
 use Episciences_Paper_DoiQueue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use unit\modules\ControllerTestCase;
@@ -53,6 +54,30 @@ final class AdministratepaperDoiRequestTest extends ControllerTestCase
         }
 
         return $request;
+    }
+
+    /**
+     * A paper of the current journal, whose docid is not its paper id (a later version)
+     */
+    private function givenPaper(): void
+    {
+        $this->givenJournal();
+        $this->db->respondTo('/FROM `PAPERS`/', [[
+            'DOCID' => self::DOC_ID,
+            'PAPERID' => self::PAPER_ID,
+            'RVID' => RVID,
+            'VID' => 0,
+            'SID' => 0,
+            'UID' => 99,
+            'STATUS' => Episciences_Paper::STATUS_ACCEPTED,
+            'VERSION' => 2,
+            'IDENTIFIER' => '1234',
+            'REPOID' => 1,
+            'FLAG' => 'submitted',
+            'WHEN' => '2026-01-01 00:00:00',
+            'SUBMISSION_DATE' => '2026-01-01 00:00:00',
+            'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+        ]]);
     }
 
     private function send(string $action, Zend_Controller_Request_HttpTestCase $request): DispatchResult
@@ -124,19 +149,16 @@ final class AdministratepaperDoiRequestTest extends ControllerTestCase
     {
         $result = $this->send('ajaxrequestnewdoi', $this->doiRequest(['docid' => 0], $this->requestToken()));
 
-        $json = $result->json();
-        self::assertIsArray($json);
-        self::assertSame('Error', $json['doi']);
         // The docid check answered: the token and access checks let the request through.
-        self::assertSame('Invalid document identifier.', $json['error_message']);
-        self::assertArrayNotHasKey('reload', $json);
+        self::assertSame(404, $result->statusCode());
+        self::assertSame('', $result->body());
         self::assertSame([], $this->db->updates());
     }
 
     public function testSaveDoiWithValidTokenSavesTheDoi(): void
     {
+        $this->givenPaper();
         $this->db
-            ->respondTo('/FROM `PAPERS`/', [['COUNT' => 1]])
             ->respondTo('/FROM `doi_queue`/i', []);
 
         $result = $this->send('savedoi', $this->doiRequest(
@@ -160,8 +182,8 @@ final class AdministratepaperDoiRequestTest extends ControllerTestCase
 
     public function testCancelDoiWithValidTokenClearsTheDoi(): void
     {
+        $this->givenPaper();
         $this->db
-            ->respondTo('/FROM `PAPERS`/', [['COUNT' => 1]])
             ->respondTo('/FROM `doi_queue`/i', [[
                 'id_doi_queue' => 9,
                 'paperid' => self::PAPER_ID,

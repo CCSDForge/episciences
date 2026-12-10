@@ -1856,11 +1856,11 @@ class Episciences_Submit
         $authorsStored = true;
         if (!isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT])) {
             // Without contributors in the enrichment (stored by processSavedPaper()), the authors are taken from
-            // the paper metadata, unless authors are already stored for the paper
+            // the paper metadata: a new version updates the stored authors (ORCID and affiliations kept)
             $authorsStored = self::runPostSaveStep(
-                'insertAuthorsFromPaper',
+                'syncAuthorsFromPaper',
                 $paper,
-                static fn() => Episciences_Paper_Authors_Repository::insertFromPaperOrFail($paper)
+                static fn() => Episciences_Paper_Authors_Repository::syncFromPaperOrFail($paper)
             );
         }
 
@@ -3137,24 +3137,8 @@ class Episciences_Submit
         $jsonVals = json_encode($values, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 
         if ($key === Episciences_Repositories_Common::CONTRIB_ENRICHMENT) {
-
-            if (empty(Episciences_Paper_Authors_Repository::getAuthorByPaperId($paperId))) { // to prevent manual changes being overwritten.
-                return Episciences_Paper_Authors_Repository::insertOrFail([
-                    [
-                        'authors' => $jsonVals,
-                        'paperId' => $paperId
-                    ]
-                ]);
-            }
-
-            if ($paper->getRepoid() !== (int)Episciences_Repositories::ARXIV_REPO_ID) {
-                return Episciences_Paper_Authors_Repository::update(new Episciences_Paper_Authors([
-                    'authors' => $jsonVals,
-                    'paperId' => $paperId
-                ]));
-            }
-
-            return 0;
+            // The contributors of the repository win; the ORCID and affiliations already stored are kept
+            return is_array($values) ? Episciences_Paper_Authors_Repository::syncFromPaperOrFail($paper, $values) : 0;
         }
 
         if ($key === Episciences_Repositories_Common::CITATIONS) {

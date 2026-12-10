@@ -705,7 +705,7 @@ class Episciences_User extends Ccsd_User_Models_User
      * given an uid, fetch user local data (episciences database) and CAS data
      *
      * @param int $uid
-     * @return Zend_Db_Table_Row_Abstract
+     * @return Zend_Db_Table_Row_Abstract|object|null the CAS row (cached as an object), null for an unknown account
      * @throws Zend_Db_Statement_Exception
      */
     public function findWithCAS($uid)

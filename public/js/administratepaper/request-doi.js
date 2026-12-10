@@ -6,7 +6,8 @@
  * then updates the UI on success or displays an error alert on failure.
  *
  * Requires: public/js/utils/sanitizer.js (sanitizeHTML global),
- *           public/js/administratepaper/doi-reload-button.js (createDoiReloadButton global)
+ *           public/js/administratepaper/doi-reload-button.js (createDoiReloadButton global),
+ *           public/js/administratepaper/doi-refusal-message.js (doiRefusalMessage global)
  */
 
 (function () {
@@ -267,7 +268,11 @@
         }
 
         if (!result.ok) {
-            handleError('Server error. Please try again.', loader);
+            handleError(
+                doiRefusalMessage(result.status) ??
+                    'Server error. Please try again.',
+                loader
+            );
             return;
         }
 

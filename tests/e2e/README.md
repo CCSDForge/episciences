@@ -32,8 +32,8 @@ yarn lint:e2e                                    # ESLint with eslint-plugin-pla
 Before the tests, `global-setup.js` runs `php scripts/console.php app:e2e-seed --reset`:
 
 - it creates (or resets) the E2E accounts, all with the password `password123`:
-  `e2e_author`, `e2e_reviewer`, `e2e_referee` (second reviewer), `e2e_editor`, `e2e_secretary`, `e2e_admin` (administrator and editor
-  in chief);
+  `e2e_author`, `e2e_reviewer`, `e2e_referee` (second reviewer), `e2e_editor`, `e2e_guest_editor`, `e2e_copyeditor`,
+  `e2e_secretary`, `e2e_admin` (administrator and editor in chief);
 - it removes what previous runs left in the journal: every paper of `e2e_author`, then every volume
   and section whose English title starts with `E2E `, with the rating grid of each removed volume.
   Nothing else is touched;
@@ -92,15 +92,17 @@ tests/e2e/
 │   ├── 11-journal-configuration/ rating grid lifecycle, journal settings
 │   ├── 12-conflict-of-interest/ declaration of conflicts of interest (one test per E2E_COI mode)
 │   ├── 12-mail-recipients/    recipients search of the mail forms, anonymity of the reviewers in the status modals
-│   └── 13-mail-history/       mail history sorting, unexpected sort directions
+│   ├── 13-mail-history/       mail history sorting, unexpected sort directions
+│   └── 14-paper-management/   paper management endpoints, by role
 ├── fixtures/
 │   ├── e2e-fixtures.js        logged-in page per role (authorPage, reviewerPage, refereePage, editorPage,
-│   │                          secretaryPage, adminPage) and the mailpit client
+│   │                          guestEditorPage, copyEditorPage, secretaryPage, adminPage) and the mailpit client
 │   └── files/minimal.pdf      file uploaded by the tests
 ├── helpers/
 │   ├── editorial-workflow.js  submit, assign an editor, decide, invite, create a volume or a grid...
 │   │                          through the UI
 │   ├── mailpit-client.js      waits for an email, extracts its links
+│   ├── xhr.js                 sends a request the way the page scripts do (session, XHR header, request token)
 │   ├── app-cli.js             runs the PHP scripts (seed and reset, mail queue)
 │   ├── app-url.js             base URL of both URL modes, toAppPath() for links read in emails or pages
 │   ├── datatables.js          sorts a server-side DataTables table and reads its cells from the server answer
@@ -173,5 +175,5 @@ and can be triggered manually (`workflow_dispatch`):
 - each mode is split into two shards (`--shard`) running at the same time, each with its own report
   artifact.
 
-Locally, run both modes one after the other (`E2E_COI=1 yarn test:e2e`): the setting applies to the
+Locally, run both modes one after the other (`make test-e2e E2E_COI=1` or `E2E_COI=1 yarn test:e2e`): the setting applies to the
 whole journal.

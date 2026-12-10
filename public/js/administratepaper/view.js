@@ -594,6 +594,10 @@ function getPublicationDateForm(button, docId) {
         docId,
         JS_PREFIX_URL + 'administratepaper/publicationdateform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -789,6 +793,16 @@ function getDoiForm(
                     });
 
                     if (!response.ok) {
+                        const refusal = doiRefusalMessage(response.status);
+                        if (refusal) {
+                            showDoiRequestError(
+                                form,
+                                'doi-form-error text-danger',
+                                { error: refusal },
+                                submitBtn
+                            );
+                            return;
+                        }
                         throw new Error('Server error ' + response.status);
                     }
 
@@ -930,6 +944,9 @@ function refreshPaperHistory(docid) {
         $(logs_container).html(logs);
         $(logs_container).fadeIn();
     });
+    refreshLogs.fail(function (jqXHR) {
+        $(logs_container).html(getLoadingErrorAlert(jqXHR.status));
+    });
 
     return refreshLogs;
 }
@@ -991,6 +1008,10 @@ function getVersionEditingForm(button, docId) {
         docId,
         JS_PREFIX_URL + 'administratepaper/latestversioneditingform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1153,6 +1174,10 @@ function removeDoi(button, paperId, docId, doi) {
     })
         .then(function (response) {
             if (!response.ok) {
+                const refusal = doiRefusalMessage(response.status);
+                if (refusal) {
+                    return { success: false, error: refusal };
+                }
                 throw new Error('Server error ' + response.status);
             }
             return response.json();
@@ -1285,6 +1310,10 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
         docId,
         JS_PREFIX_URL + 'administratepaper/revisiondeadlineform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1367,6 +1396,10 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
         docId,
         preAction
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1506,5 +1539,10 @@ if (typeof module !== 'undefined' && module.exports) {
         getDoiForm,
         removeDoi,
         alertPaperDateRefusal,
+        getPublicationDateForm,
+        getVersionEditingForm,
+        getRevisionDeadlineForm,
+        getEditingPopover,
+        refreshPaperHistory,
     };
 }

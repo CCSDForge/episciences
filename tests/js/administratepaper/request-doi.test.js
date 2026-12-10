@@ -26,6 +26,10 @@ global.getLoader = jest.fn(() => '<span class="spinner"></span>');
 global.createDoiReloadButton =
     require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
 
+// Shared message of a refused DOI request (loaded before request-doi.js in the page).
+global.doiRefusalMessage =
+    require('../../../public/js/administratepaper/doi-refusal-message').doiRefusalMessage;
+
 // ---------------------------------------------------------------------------
 // Load the module
 // ---------------------------------------------------------------------------
@@ -512,6 +516,16 @@ describe('HTTP error responses', () => {
         mockFetchHttpError(500);
         await clickAndWait();
         expect(document.querySelector('.alert-danger')).not.toBeNull();
+    });
+
+    test('explains a refusal of the paper access check', async () => {
+        buildFixture();
+        init();
+        mockFetchHttpError(403);
+        await clickAndWait();
+        expect(document.querySelector('.alert-danger').textContent).toContain(
+            "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article."
+        );
     });
 
     test('shows a danger alert on a 404 response', async () => {

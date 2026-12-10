@@ -28,6 +28,7 @@ class PaperController extends PaperDefaultController
      * Untranslated messages of a form rejected by Episciences_Csrf_Helper::validateRequestToken():
      * each one says what was not saved and what to do next.
      */
+    public const AUTHORS_CHANGED_MESSAGE = "La liste des auteurs a changé entre-temps : merci de recharger la page puis de recommencer.";
     public const EXPIRED_TOKEN_ANSWER_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre réponse n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de saisir à nouveau votre réponse.";
     public const EXPIRED_TOKEN_NEW_VERSION_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre nouvelle version n'a pas été enregistrée. Merci de recharger cette page puis de soumettre à nouveau votre nouvelle version.";
     public const EXPIRED_TOKEN_PASSWORD_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mot de passe n'a pas été enregistré. Merci de le saisir à nouveau.";
@@ -989,14 +990,19 @@ class PaperController extends PaperDefaultController
             // Use the paper id of the authorised document (not a free request value).
             $paperId = $paper->getPaperid();
 
-            $dbAuthor = Episciences_Paper_Authors_Repository::getAuthorByPaperId($paperId);
-            $arrayAuthorDb = [];
-            foreach ($dbAuthor as $value) {
-                $arrayAuthorDb = json_decode($value['authors'], true, JSON_UNESCAPED_UNICODE);
-            }
+            $readAuthorsJson = (string)(Episciences_Paper_Authors_Repository::getRowForVersion($paperId)['authors'] ?? '');
+            $arrayAuthorDb = $readAuthorsJson === '' ? [] : json_decode($readAuthorsJson, true, 512, JSON_THROW_ON_ERROR);
 
-            //we can do that because we have the same number of author at the same place
-            $arrayAuthorForm = $data['authors'];
+            // [full name, ORCID] of each author, in the order of the stored list
+            $arrayAuthorForm = $data['authors'] ?? null;
+
+            // The form lists the authors of the version displayed, as they were when the page was loaded:
+            // a former version whose authors differ (kept apart), or a list changed since then by a new
+            // version, cannot change the ORCID of other authors
+            if (!self::isSameAuthorList($arrayAuthorForm, $arrayAuthorDb)) {
+                $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage(self::AUTHORS_CHANGED_MESSAGE);
+                return;
+            }
             foreach ($arrayAuthorDb as $key => $value) {
                 if ($arrayAuthorForm[$key][1] !== '') {
                     if (isset($value['orcid'])) {
@@ -1012,11 +1018,19 @@ class PaperController extends PaperDefaultController
                     unset($arrayAuthorDb[$key]['orcid']);
                 }
             }
-            $newAuthorInfos = new Episciences_Paper_Authors();
-            $newAuthorInfos->setAuthors(json_encode($arrayAuthorDb, JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT));
-            $newAuthorInfos->setPaperId($paperId);
             try {
-                $updateAuthor = Episciences_Paper_AuthorsManager::update($newAuthorInfos);
+                // Written only if the authors did not change since they were read above
+                $updateAuthor = Episciences_Paper_Authors_Repository::updateReferenceIfUnchangedOrFail(
+                    $paperId,
+                    $readAuthorsJson,
+                    json_encode($arrayAuthorDb, JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR)
+                );
+
+                if ($updateAuthor === null) {
+                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage(self::AUTHORS_CHANGED_MESSAGE);
+                    return;
+                }
+
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage(
                     $updateAuthor > 0 ? 'Vos modifications ont bien été prises en compte' : 'Informations déjà prises en compte'
                 );
@@ -1062,6 +1076,9 @@ class PaperController extends PaperDefaultController
             $arrayFormOption = [
                 'paperid' => $paperId,
                 'idAuthor' => $idAuthor,
+                // checked again when the form is saved: the author list may change in the meantime
+                'authorFullname' => (string)(Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId)[$idAuthor]['fullname'] ?? ''),
+                'authorOrcid' => (string)(Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId)[$idAuthor]['orcid'] ?? ''),
             ];
             if ($affi !== "") {
                 $formattedAffiliationForInput = Episciences_Paper_AuthorsManager::formatAffiliationForInputRor($affi);
@@ -1112,20 +1129,35 @@ class PaperController extends PaperDefaultController
         // the authors in the html selection and the database are sorted in the same way, so we just need to get the index of the chosen author.
 
         $authorKeyJson = $request->getPost('ideditedaffiauthor');
-        $jsonAuthorDecoded = Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId);
+        $readAuthorsJson = (string)(Episciences_Paper_Authors_Repository::getRowForVersion($paperId)['authors'] ?? '');
+        $jsonAuthorDecoded = $readAuthorsJson === '' ? [] : json_decode($readAuthorsJson, true, 512, JSON_THROW_ON_ERROR);
 
         if (!is_scalar($authorKeyJson) || !array_key_exists((string)$authorKeyJson, $jsonAuthorDecoded)) {
             $this->refuseAffiliationsChange($paper);
             return;
         }
+
+        // The author chosen when the form was loaded is still at this position
+        if (!self::isAuthorOfTheForm($request, $jsonAuthorDecoded[$authorKeyJson])) {
+            $this->refuseAffiliationsChange($paper, self::AUTHORS_CHANGED_MESSAGE);
+            return;
+        }
         $acronyms = $request->getPost("affiliationAcronym");
         $arrayAffi = self::buildAffiliations($affiliations, explode('||', is_string($acronyms) ? $acronyms : ''));
         $jsonAuthorDecoded[$authorKeyJson]["affiliation"] = $arrayAffi;
-        $newAuthorInfos = new Episciences_Paper_Authors();
-        $newAuthorInfos->setAuthors(json_encode($jsonAuthorDecoded, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        $newAuthorInfos->setPaperId($paperId);
         try {
-            Episciences_Paper_AuthorsManager::update($newAuthorInfos);
+            // Written only if the authors did not change since they were read above
+            $affectedRows = Episciences_Paper_Authors_Repository::updateReferenceIfUnchangedOrFail(
+                $paperId,
+                $readAuthorsJson,
+                json_encode($jsonAuthorDecoded, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
+            );
+
+            if ($affectedRows === null) {
+                $this->refuseAffiliationsChange($paper, self::AUTHORS_CHANGED_MESSAGE);
+                return;
+            }
+
             $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Modifications des affiliations bien prise en compte');
         } catch (Zend_Db_Exception $e) {
             trigger_error(sprintf('Affiliations update failed for paperid %s: %s', $paperId, $e->getMessage()), E_USER_WARNING);
@@ -1135,6 +1167,55 @@ class PaperController extends PaperDefaultController
 
         // $paper is the latest version of the paper
         $this->_helper->redirector->gotoUrl($this->url([self::CONTROLLER => self::ADMINISTRATE_PAPER_CONTROLLER, self::ACTION => 'view', 'id' => $paper->getDocid()]));
+    }
+
+    /**
+     * The authors of the ORCID form ([full name, ORCID]) are the stored authors, in the same order
+     *
+     * @param mixed $formAuthors
+     * @param array<int|string, array<string, mixed>> $storedAuthors
+     */
+    private static function isSameAuthorList(mixed $formAuthors, array $storedAuthors): bool
+    {
+        if (!is_array($formAuthors) || count($formAuthors) !== count($storedAuthors)) {
+            return false;
+        }
+
+        $formAuthors = array_values($formAuthors);
+
+        foreach (array_values($storedAuthors) as $position => $storedAuthor) {
+            $formAuthor = $formAuthors[$position];
+
+            if (!is_array($formAuthor) || !is_string($formAuthor[0] ?? null) || !is_string($formAuthor[1] ?? null)
+                || self::authorNameKey($formAuthor[0]) !== self::authorNameKey((string)($storedAuthor['fullname'] ?? ''))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The affiliations form names the stored author: same full name and same ORCID (two namesakes are told apart)
+     *
+     * @param array<string, mixed> $storedAuthor
+     */
+    private static function isAuthorOfTheForm(Zend_Controller_Request_Http $request, array $storedAuthor): bool
+    {
+        $formFullname = $request->getPost('authorfullname');
+        $formOrcid = $request->getPost('authororcid', '');
+
+        return is_string($formFullname) && is_string($formOrcid)
+            && self::authorNameKey($formFullname) === self::authorNameKey((string)($storedAuthor['fullname'] ?? ''))
+            && trim($formOrcid) === trim((string)($storedAuthor['orcid'] ?? ''));
+    }
+
+    /**
+     * Author name as displayed on the page and sent back by a form (spaces collapsed)
+     */
+    private static function authorNameKey(string $fullname): string
+    {
+        return trim((string)preg_replace('/\s+/u', ' ', $fullname));
     }
 
     /**
@@ -1214,9 +1295,9 @@ class PaperController extends PaperDefaultController
     /**
      * Back to the paper page, nothing saved (expired form, unknown author).
      */
-    private function refuseAffiliationsChange(Episciences_Paper $paper): void
+    private function refuseAffiliationsChange(Episciences_Paper $paper, string $message = "Les modifications n'ont pas pu être enregistrées."): void
     {
-        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Les modifications n'ont pas pu être enregistrées.");
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage($message);
         $this->_helper->redirector->gotoUrl($this->url([self::CONTROLLER => self::ADMINISTRATE_PAPER_CONTROLLER, self::ACTION => 'view', 'id' => $paper->getDocid()]));
     }
 

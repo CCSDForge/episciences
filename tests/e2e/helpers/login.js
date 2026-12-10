@@ -13,6 +13,9 @@ const E2E_USERNAMES = {
     // Second reviewer, for the tests involving two reviewers of the same paper
     referee: 'e2e_referee',
     editor: 'e2e_editor',
+    // Guest editor, who may only manage the papers they are assigned to
+    guestEditor: 'e2e_guest_editor',
+    copyEditor: 'e2e_copyeditor',
     secretary: 'e2e_secretary',
     admin: 'e2e_admin',
 };

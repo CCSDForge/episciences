@@ -160,7 +160,7 @@ XML;
         $method = new ReflectionMethod($command, 'enrichFromHalTei');
         $method->invoke($command, $paper, $identifier, $version, false);
 
-        self::assertSame(['paperid = ?' => $paperId], $capturedWhere, 'Update must target all rows for paperid, not only idauthors of the first row');
+        self::assertSame(['docid IS NULL', 'paperid = ?' => $paperId], $capturedWhere, 'Update must target the reference row(s) of the paper, not only idauthors of the first row');
         self::assertSame($enrichedJson, $capturedValues['authors'] ?? null);
     }
 }

@@ -75,6 +75,7 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         $post += [
             'paperidauthors' => (string)self::PAPERID,
             'ideditedaffiauthor' => '1',
+            'authorfullname' => 'A. Author',
             'affiliations' => ['CCSD#https://ror.org/01xyz'],
             'affiliationAcronym' => '',
         ];
@@ -230,6 +231,40 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         self::assertSame([], $this->db->updates());
     }
 
+    public function testAffiliationsOfANamesakeWithAnotherOrcidSaveNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // Same name, but the form was loaded for the author who had this ORCID
+        $this->saveAffiliations(['authororcid' => '0000-0002-1825-0097']);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testAffiliationsAreNotWrittenOverAuthorsChangedSinceTheyWereRead(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        // Read again under lock: a synchronization wrote the authors after the action read them
+        $this->db->respondTo('/FOR UPDATE/', [['idauthors' => 1, 'authors' => '{"0":{"fullname":"Written meanwhile"}}']]);
+        $this->givenPaper();
+
+        $this->saveAffiliations();
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testAffiliationsOfAnAuthorNoLongerAtThisPositionSaveNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // The form was loaded for "B. Other": a new version changed the list before it was saved
+        $this->saveAffiliations(['authorfullname' => 'B. Other']);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
     private function affiliationsForm(int $paperId): DispatchResult
     {
         $request = $this->postRequest();
@@ -248,6 +283,7 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         self::assertStringContainsString('form-affi-authors', $result->output);
         self::assertStringContainsString('name="csrf_token"', $result->output);
+        self::assertMatchesRegularExpression('/name="authorfullname"[^>]*value="A\. Author"|value="A\. Author"[^>]*name="authorfullname"/', $result->output);
     }
 
     public function testTheFormIsRefusedForAPaperOfAnotherJournal(): void
@@ -265,14 +301,18 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
     // ORCID
     // ------------------------------------------------------------------
 
-    private function postOrcid(?string $csrfToken = null, bool $withCsrf = true): DispatchResult
+    /**
+     * @param list<array{0: string, 1: string}>|null $authors [name, ORCID] of each author shown by the page
+     */
+    private function postOrcid(?string $csrfToken = null, bool $withCsrf = true, ?array $authors = null): DispatchResult
     {
         $request = $this->postRequest();
         $request->setHeader('X-Requested-With', 'XMLHttpRequest');
         if ($withCsrf) {
             $request->setHeader('X-CSRF-Token', $csrfToken ?? $this->requestToken());
         }
-        $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']]], JSON_THROW_ON_ERROR));
+        $authors ??= [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']];
+        $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => $authors], JSON_THROW_ON_ERROR));
 
         return $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
     }
@@ -306,6 +346,39 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         self::assertCount(1, $this->authorUpdates());
         self::assertStringContainsString('0000-0002-1825-0097', (string)$this->authorUpdates()[0]['authors']);
+    }
+
+    public function testOrcidOfAnotherAuthorListSavesNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // A former version whose authors were kept apart shows another list than the stored one
+        $this->postOrcid(null, true, [['C. Hooley', '0000-0002-1825-0097']]);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testOrcidIsNotWrittenOverAuthorsChangedSinceTheyWereRead(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->db->respondTo('/FOR UPDATE/', [['idauthors' => 1, 'authors' => '{"0":{"fullname":"Written meanwhile"}}']]);
+        $this->givenPaper();
+
+        $this->postOrcid();
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testOrcidOfAReorderedAuthorListSavesNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // Same number of authors, but the page was loaded before a new version changed their order
+        $this->postOrcid(null, true, [['A. Author', ''], ['C. Hooley', '0000-0002-1825-0097']]);
+
+        self::assertSame([], $this->authorUpdates());
     }
 
     public function testOwnerSavesTheOrcidOfAnUnpublishedPaper(): void
