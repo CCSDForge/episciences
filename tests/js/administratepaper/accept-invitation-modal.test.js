@@ -16,6 +16,8 @@ const getLoadingErrorAlert = loadGetLoadingErrorAlert();
 const modalBox = { modal: jest.fn() };
 global.$ = jest.fn(() => modalBox);
 global.getLoader = jest.fn(() => '<div class="loader"></div>');
+// Journal path prefix declared by the layout on the *-epi-manager branches
+global.JS_PREFIX_URL = '/';
 
 const {
     submit,

@@ -10,6 +10,8 @@
 const dataStore = new WeakMap();
 
 // Minimal jQuery stand-in: the tested functions only use $(element).data()
+// Journal path prefix declared by the layout on the *-epi-manager branches
+global.JS_PREFIX_URL = '/';
 global.$ = jest.fn(element => ({
     data(key, value) {
         const values = dataStore.get(element) || {};

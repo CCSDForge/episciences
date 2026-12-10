@@ -662,6 +662,15 @@ describe('alertPaperDateRefusal', () => {
 // ---------------------------------------------------------------------------
 
 describe('popover forms closed by a second click', () => {
+    // JS_PREFIX_URL is defined in the layout at the bottom of <body>; simulate it here.
+    beforeEach(() => {
+        global.JS_PREFIX_URL = '/';
+    });
+
+    afterEach(() => {
+        delete global.JS_PREFIX_URL;
+    });
+
     beforeEach(() => {
         // getCommonForm() answers false when the click closes the form opened by the same button
         global.getCommonForm = jest.fn(() => false);
@@ -690,6 +699,15 @@ describe('popover forms closed by a second click', () => {
 // ---------------------------------------------------------------------------
 
 describe('refreshPaperHistory', () => {
+    // JS_PREFIX_URL is defined in the layout at the bottom of <body>; simulate it here.
+    beforeEach(() => {
+        global.JS_PREFIX_URL = '/';
+    });
+
+    afterEach(() => {
+        delete global.JS_PREFIX_URL;
+    });
+
     let request;
 
     beforeEach(() => {
