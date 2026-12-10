@@ -28,6 +28,7 @@ final class PositiveIdTest extends TestCase
         yield 'float' => [1.0, null];
         yield 'trailing letters' => ['12abc', null];
         yield 'surrounding spaces' => [' 12 ', null];
+        yield 'trailing newline' => ["12\n", null];
         yield 'empty string' => ['', null];
         yield 'too long' => ['1234567890123456789012', null];
         yield 'array' => [['12'], null];

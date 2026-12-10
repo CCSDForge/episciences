@@ -22,7 +22,7 @@ final class PositiveId
             return $raw > 0 ? $raw : null;
         }
 
-        if (!is_string($raw) || preg_match('/^\d{1,18}$/', $raw) !== 1) {
+        if (!is_string($raw) || preg_match('/^\d{1,18}\z/', $raw) !== 1) {
             return null;
         }
 
