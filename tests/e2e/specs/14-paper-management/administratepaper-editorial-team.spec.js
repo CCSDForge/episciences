@@ -2,7 +2,8 @@ const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
 const { submitArxivPaper, openPaperManagement, inviteKnownReviewer } = require('../../helpers/editorial-workflow');
 const { xhrPost, xhrGet } = require('../../helpers/xhr');
 
-const REVIEWER_NAME = 'E2E Reviewer';
+// Names are displayed with their case normalised ("E2e Reviewer")
+const REVIEWER_NAME = /e2e reviewer/i;
 
 /**
  * Id of the most recent log of the paper, read from its history
@@ -30,7 +31,7 @@ test.describe('Paper management endpoints for the editorial team', () => {
             expect(response.status(), action).toBe(200);
         }
         const invitations = await xhrPost(adminPage, 'administratepaper/displayinvitations', { docid });
-        expect(await invitations.text()).toContain(REVIEWER_NAME);
+        expect(await invitations.text()).toMatch(REVIEWER_NAME);
 
         const log = await xhrGet(adminPage, `administratepaper/log?id=${logId}`);
         expect(log.status()).toBe(200);

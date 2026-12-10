@@ -229,6 +229,10 @@ class E2ESeedCommand extends Command
             Episciences_Review::SETTING_TO_REQUIRE_REVISION_DEADLINE => '0',
             // Editors may read and manage the papers they are not assigned to: the access control specs rely on it
             Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '0',
+            // The settings form only accepts absolute http(s) URLs: a legacy relative value would make
+            // every save of the journal settings fail
+            Episciences_Review::SETTING_CONTACT_JOURNAL => 'https://www.episciences.org/contact/',
+            Episciences_Review::SETTING_JOURNAL_NOTICE => 'https://portal.issn.org/',
         ];
     }
 
