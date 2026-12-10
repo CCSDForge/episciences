@@ -108,6 +108,23 @@ describe('accepting a review invitation', () => {
         );
     });
 
+    test('shows an error alert when the reviewers block request fails, and still refreshes the history', async () => {
+        global.fetch = jest
+            .fn()
+            .mockResolvedValueOnce(answer(true, { status: 1 }))
+            .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+            .mockResolvedValueOnce(answer(true, '<p>History</p>'));
+        submit();
+        await flushPromises();
+
+        expect(
+            findLoadingErrorAlert(document.getElementById('reviewers'))
+        ).not.toBeNull();
+        expect(document.querySelector('#history .panel-body').innerHTML).toBe(
+            '<p>History</p>'
+        );
+    });
+
     test('shows the message of the server when the invitation is not accepted', async () => {
         global.fetch = jest
             .fn()

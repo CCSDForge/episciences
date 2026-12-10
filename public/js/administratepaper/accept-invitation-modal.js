@@ -51,12 +51,16 @@ function submit() {
                     method: 'POST',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                     body: new URLSearchParams({ docid: docid, partial: 'false' }),
-                }).then(readLoadedContent),
+                })
+                    .then(readLoadedContent)
+                    .catch(failedLoading),
                 fetch('/administratepaper/displaylogs', {
                     method: 'POST',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                     body: new URLSearchParams({ docid: docid }),
-                }).then(readLoadedContent),
+                })
+                    .then(readLoadedContent)
+                    .catch(failedLoading),
             ]).then(function (results) {
                 // Server-rendered HTML from same-origin PHP views; user data is escaped via $this->escape().
                 if (typeof results[0] === 'number') {
@@ -81,6 +85,15 @@ function readLoadedContent(response) {
     return response.ok ? response.text() : response.status;
 }
 
+/**
+ * Status of a block whose request failed before any answer (network error, unreadable body):
+ * each block then shows its own error alert, whatever happened to the other one
+ * @returns {number}
+ */
+function failedLoading() {
+    return 0;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { submit, readLoadedContent };
+    module.exports = { submit, readLoadedContent, failedLoading };
 }
