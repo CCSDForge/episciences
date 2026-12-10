@@ -560,4 +560,29 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         $this->assertNothingWritten();
         self::assertSame([], $this->loggedEvents());
     }
+
+    public function testInvitationAcceptanceFormOfAnAssignmentOfAnotherJournal(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(self::OTHER_RVID);
+        $this->givenPaper(self::OTHER_RVID);
+
+        $result = $this->dispatch(AdministratepaperController::class, 'acceptreviewerinvitation', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame("Impossible de retrouver l'invitation", $result->view->errorMessage);
+        self::assertFalse(isset($result->view->reviewerEmail), 'the reviewer is not shown');
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'assignment_not_in_journal']], $this->loggedEvents());
+    }
+
+    public function testInvitationAcceptanceFormOfAnUnassignedPaperForAGuestEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'acceptreviewerinvitation', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame("Vous n'avez pas les droits suffisants pour effectuer cette action", $result->view->errorMessage);
+        self::assertFalse(isset($result->view->reviewerEmail), 'the reviewer is not shown');
+    }
 }
