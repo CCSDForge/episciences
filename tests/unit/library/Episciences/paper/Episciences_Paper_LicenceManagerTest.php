@@ -144,6 +144,12 @@ final class Episciences_Paper_LicenceManagerTest extends TestCase {
         self::assertTrue(Episciences_Paper_LicenceManager::isJournalChoice($savedByTheJournal, 'CC-BY-NC-4.0'));
         // SPDX code saved by the journal without any repository license
         self::assertTrue(Episciences_Paper_LicenceManager::isJournalChoice(null, 'MIT'));
+        // "No license" chosen by the journal, even without the user who saved it
+        $noLicense = new Episciences_Paper_Licence(['licence' => Episciences_Paper_LicenceManager::NO_LICENSE, 'docid' => 1, 'sourceId' => 1]);
+        self::assertTrue(Episciences_Paper_LicenceManager::isJournalChoice($noLicense, null));
+        // The HAL copyright notice comes from the repository: still replaceable by it
+        $copyrightNotice = new Episciences_Paper_Licence(['licence' => 'https://hal.science/licences/copyright/', 'docid' => 1, 'sourceId' => 1]);
+        self::assertFalse(Episciences_Paper_LicenceManager::isJournalChoice($copyrightNotice, null));
     }
 
     public function testGetApiResponseByRepoIdWithEmptyIdentifier()
