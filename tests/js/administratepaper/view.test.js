@@ -73,6 +73,10 @@ global.htmlEntities = str =>
 global.createDoiReloadButton =
     require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
 
+// Shared message of a refused DOI request (loaded before view.js in the page).
+global.doiRefusalMessage =
+    require('../../../public/js/administratepaper/doi-refusal-message').doiRefusalMessage;
+
 // ---------------------------------------------------------------------------
 // Load the module under test
 // ---------------------------------------------------------------------------
@@ -85,7 +89,6 @@ const {
     profileMenuItem,
     getDoiForm,
     removeDoi,
-    doiRefusalMessage,
     alertPaperDateRefusal,
     getPublicationDateForm,
     getVersionEditingForm,
@@ -394,25 +397,6 @@ function refusedResponse(status) {
             Promise.reject(new SyntaxError('Unexpected end of JSON input')),
     });
 }
-
-describe('doiRefusalMessage', () => {
-    test.each([
-        [
-            403,
-            "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article.",
-        ],
-        [
-            404,
-            "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter.",
-        ],
-    ])('explains a %i refusal', (status, message) => {
-        expect(doiRefusalMessage(status)).toBe(message);
-    });
-
-    test.each([400, 500, 503])('has no message for a %i answer', status => {
-        expect(doiRefusalMessage(status)).toBeNull();
-    });
-});
 
 describe('removeDoi', () => {
     beforeEach(() => {

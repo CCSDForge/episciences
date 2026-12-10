@@ -26,6 +26,10 @@ global.getLoader = jest.fn(() => '<span class="spinner"></span>');
 global.createDoiReloadButton =
     require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
 
+// Shared message of a refused DOI request (loaded before request-doi.js in the page).
+global.doiRefusalMessage =
+    require('../../../public/js/administratepaper/doi-refusal-message').doiRefusalMessage;
+
 // ---------------------------------------------------------------------------
 // Load the module
 // ---------------------------------------------------------------------------

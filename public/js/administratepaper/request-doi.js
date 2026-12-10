@@ -6,7 +6,8 @@
  * then updates the UI on success or displays an error alert on failure.
  *
  * Requires: public/js/utils/sanitizer.js (sanitizeHTML global),
- *           public/js/administratepaper/doi-reload-button.js (createDoiReloadButton global)
+ *           public/js/administratepaper/doi-reload-button.js (createDoiReloadButton global),
+ *           public/js/administratepaper/doi-refusal-message.js (doiRefusalMessage global)
  */
 
 (function () {
@@ -292,25 +293,6 @@
     }
 
     /**
-     * Message of a DOI request refused by the paper access check (403 or 404, with an empty body),
-     * null for any other status
-     *
-     * @param {number} status - HTTP status of the answer
-     * @returns {string|null}
-     */
-    function doiRefusalMessage(status) {
-        const messages = {
-            403: "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article.",
-            404: "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter.",
-        };
-        const message = messages[status];
-        if (!message) {
-            return null;
-        }
-        return typeof translate === 'function' ? translate(message) : message;
-    }
-
-    /**
      * Named click handler used with event delegation.
      * Defined outside init() so the same reference can be passed to both
      * removeEventListener (deduplication) and addEventListener.
@@ -364,7 +346,6 @@
             parseDoiResponse,
             createAlert,
             safeHtml,
-            doiRefusalMessage,
             init,
             _internals,
         };
