@@ -522,6 +522,7 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         $volumes = [
             30 => ['VID' => 30, 'RVID' => RVID, 'POSITION' => 1, 'titles' => '{"en":"<b>Spring</b> issue","fr":"<b>Spring</b> issue"}'],
             31 => ['VID' => 31, 'RVID' => self::OTHER_RVID, 'POSITION' => 1, 'titles' => '{"en":"Other journal issue","fr":"Other journal issue"}'],
+            32 => ['VID' => 32, 'RVID' => RVID, 'POSITION' => 2, 'titles' => '{"en":"Summer issue","fr":"Summer issue"}'],
         ];
         $this->db->respondTo('/FROM `VOLUME` WHERE/', static function (string $sql) use ($volumes): array {
             if (preg_match('/VID = (\d+)/', $sql, $vid) !== 1 || !isset($volumes[(int)$vid[1]])) {
@@ -833,5 +834,144 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         self::assertSame(200, $result->statusCode());
         self::assertStringContainsString('Une invitation de relecture a été envoyée à cet utilisateur', $result->body());
         self::assertStringNotContainsString('invited@example.org', $result->body());
+    }
+
+    // ------------------------------------------------------------------
+    // Branches of the refactored actions
+    // ------------------------------------------------------------------
+
+    /**
+     * Runs the callable and returns the messages of the user warnings it raised
+     *
+     * @return list<string>
+     */
+    private static function captureUserWarnings(callable $run): array
+    {
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+            return true;
+        }, E_USER_WARNING);
+        try {
+            $run();
+        } finally {
+            restore_error_handler();
+        }
+
+        return $warnings;
+    }
+
+    public function testStatusSuggestionWithoutChoice(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+        $hash = Episciences_PapersManager::getSuggestStatusForm(self::DOCID)->getElement('csrf_suggeststatus');
+        self::assertInstanceOf(Zend_Form_Element_Hash::class, $hash);
+        $hash->initCsrfToken();
+
+        // A comment without the button of its suggestion
+        $request = $this->postRequest([
+            'csrf_suggeststatus' => (string)$hash->getHash(),
+            'comment_accept' => 'Ready to be accepted',
+        ])->setQuery(['id' => (string)self::DOCID]);
+        $result = $this->dispatch(AdministratepaperController::class, 'suggeststatus', $request);
+
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        $flash = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+        self::assertContains(
+            "Une erreur s'est produite pendant l'enregistrement de vos modifications.",
+            $flash->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->getCurrentMessages()
+        );
+        $flash->clearCurrentMessages();
+        $this->assertNothingWritten();
+    }
+
+    public function testRatingRefreshOfAnUnassignedPaperFromAScript(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenPaper();
+
+        $request = $this->xhrPostRequest([], true, ['id' => (string)self::DOCID, 'reviewer_uid' => '77']);
+        $result = $this->dispatch(AdministratepaperController::class, 'refreshrating', $request);
+
+        $this->assertRefused($result, 403);
+        $this->assertNothingWritten();
+    }
+
+    public function testRatingRefreshWithoutReport(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $request = $this->xhrPostRequest([], true, ['id' => (string)self::DOCID, 'reviewer_uid' => '77']);
+        $result = $this->dispatch(AdministratepaperController::class, 'refreshrating', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
+    public function testMalformedPostedAccountsAndIgnoreList(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $request = $this->xhrPostRequest([
+            'paper_id' => (string)self::DOCID,
+            'post' => '[{"UID": 7',
+            'ignore_list' => '[7',
+            'is_search_with_mail' => '1',
+            'user_lang' => 'en',
+        ]);
+        $result = null;
+        $warnings = self::captureUserWarnings(function () use ($request, &$result): void {
+            $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
+        });
+
+        self::assertInstanceOf(DispatchResult::class, $result);
+        self::assertSame(200, $result->statusCode());
+        self::assertCount(2, $warnings, 'the malformed account list and ignore list are both reported');
+        self::assertStringContainsString('<p class="alert-warning"></p>', $result->body(), 'no account is suggested');
+    }
+
+    public function testPostedAccountAlreadyInvitedFromANameSearch(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $request = $this->xhrPostRequest([
+            'paper_id' => (string)self::DOCID,
+            // A posted entry that is not an account is skipped
+            'post' => json_encode(['not an account', ['UID' => 7, 'LASTNAME' => 'Invited', 'EMAIL' => 'invited@example.org']], JSON_THROW_ON_ERROR),
+            'ignore_list' => json_encode([7], JSON_THROW_ON_ERROR),
+            'is_search_with_mail' => '0',
+            'user_lang' => 'en',
+        ]);
+        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('même nom et même prénom', $result->body(), 'a name search explains the homonym');
+        self::assertStringNotContainsString('invited@example.org', $result->body());
+        self::assertStringNotContainsString('not an account', $result->body());
+    }
+
+    public function testVolumePositionsAfterAChange(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, ['VID' => 30]);
+        $this->givenVolumes();
+        $positions = [30 => [['POSITION' => 1, 'PAPERID' => self::DOCID]], 32 => [['POSITION' => 1, 'PAPERID' => 40]]];
+        $this->db->respondTo('/FROM `VOLUME_PAPER_POSITION`/', static function (string $sql) use ($positions): array {
+            return preg_match('/VID = (\d+)/', $sql, $vid) === 1 ? ($positions[(int)$vid[1]] ?? []) : [];
+        });
+
+        $request = $this->xhrPostRequest(['docid' => (string)self::DOCID, 'vid' => '30', 'old_vid' => '32']);
+        $result = $this->dispatch(AdministratepaperController::class, 'refreshallmastervolumes', $request);
+
+        self::assertSame(200, $result->statusCode());
+        $names = $result->json();
+        self::assertIsArray($names);
+        self::assertStringStartsWith('Summer issue', $names['40'], 'the papers of the former volume are refreshed');
+        self::assertStringStartsWith('&lt;b&gt;Spring&lt;/b&gt; issue', $names[(string)self::DOCID]);
     }
 }
