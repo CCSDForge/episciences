@@ -771,7 +771,9 @@ licence of the previous version.
 
 The paper versions of a repository without licence API are listed as `skipped`: their licence comes from the
 metadata of the record. A version still without licence after the run (`still missing`) has no licence in its
-repository: the journal can set it. Results are logged to `papers_backfill-licenses-YYYY-MM-DD.log` in the
+repository: the journal can set it. A version reported as `all rights reserved` got the HAL copyright notice from
+its repository, which grants no licence (the missing licence alert stays: the journal can set a licence or choose
+"No license"), or, for a tmp version, the "No license" chosen by the journal for the previous version. Results are logged to `papers_backfill-licenses-YYYY-MM-DD.log` in the
 log directory.
 
 Example:

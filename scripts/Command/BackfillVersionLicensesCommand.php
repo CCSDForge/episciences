@@ -41,6 +41,7 @@ class BackfillVersionLicensesCommand extends AbstractCommand
 
     public const string RESULT_FILLED = 'filled';
     public const string RESULT_STILL_MISSING = 'still missing';
+    public const string RESULT_ALL_RIGHTS_RESERVED = 'all rights reserved';
     public const string RESULT_DRY_RUN = 'dry run';
     public const string RESULT_SKIPPED = 'skipped';
 
@@ -81,9 +82,7 @@ class BackfillVersionLicensesCommand extends AbstractCommand
                 (new NewVersionLicense())->import($paper);
             }
         };
-        $hasLicense = static fn(int $docId): bool => Episciences_Paper_LicenceManager::getLicenceByDocId($docId) !== '';
-
-        $results = $this->backfill($rows, $isDryRun, $import, $hasLicense);
+        $results = $this->backfill($rows, $isDryRun, $import, self::resultOf(...));
 
         foreach ($isDryRun ? [] : $results as $result) {
             $this->logger->info(sprintf('License of docid %d (%s): %s', $result['docid'], $result['action'], $result['result']));
@@ -165,12 +164,26 @@ class BackfillVersionLicensesCommand extends AbstractCommand
     }
 
     /**
+     * Result of a processed version, read from what is stored now. A repository statement that grants
+     * no license (HAL copyright notice) or a "No license" copied from the previous version is no license:
+     * reported apart from the versions still without anything.
+     */
+    public static function resultOf(int $docId): string
+    {
+        if (Episciences_Paper_LicenceManager::isAllRightsReserved($docId)) {
+            return self::RESULT_ALL_RIGHTS_RESERVED;
+        }
+
+        return Episciences_Paper_LicenceManager::getLicenceByDocId($docId) !== '' ? self::RESULT_FILLED : self::RESULT_STILL_MISSING;
+    }
+
+    /**
      * @param list<array<string, mixed>> $rows candidates (see buildCandidatesQuery())
      * @param callable(int): void $import stores the license of a version
-     * @param callable(int): bool $hasLicense whether a version has a license now
+     * @param callable(int): string $resultOf result of a processed version (see resultOf())
      * @return list<array{docid: int, paperid: int, version: string, rvcode: string, action: string, result: string}>
      */
-    public function backfill(array $rows, bool $isDryRun, callable $import, callable $hasLicense): array
+    public function backfill(array $rows, bool $isDryRun, callable $import, callable $resultOf): array
     {
         $results = [];
 
@@ -184,7 +197,7 @@ class BackfillVersionLicensesCommand extends AbstractCommand
                 $result = self::RESULT_DRY_RUN;
             } else {
                 $import($docId);
-                $result = $hasLicense($docId) ? self::RESULT_FILLED : self::RESULT_STILL_MISSING;
+                $result = $resultOf($docId);
             }
 
             $results[] = [
@@ -216,6 +229,10 @@ class BackfillVersionLicensesCommand extends AbstractCommand
 
         if (isset($counts[self::RESULT_STILL_MISSING])) {
             $this->io->note('The repository has no license for the versions still missing one: the journal can set it.');
+        }
+
+        if (isset($counts[self::RESULT_ALL_RIGHTS_RESERVED])) {
+            $this->io->note('All rights reserved: the repository grants no license (HAL copyright notice; the missing license alert stays, the journal can set a license or choose "No license"), or the journal chose "No license" for the previous version.');
         }
 
         if (isset($counts[self::RESULT_SKIPPED])) {
