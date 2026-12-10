@@ -5622,7 +5622,8 @@ class AdministratepaperController extends PaperDefaultController
                 'docid' => (int)$paper->getDocid(),
                 'paperid' => PositiveId::from($request->getPost($paperIdKey)),
             ]);
-            $this->getResponse()->setHttpResponseCode(403);
+            // The page sends the ids of the same paper: a mismatch comes from a page left open, or a forged request
+            $this->getResponse()->setHttpResponseCode(400);
             return null;
         }
 

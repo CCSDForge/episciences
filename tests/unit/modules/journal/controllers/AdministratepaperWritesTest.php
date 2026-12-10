@@ -249,7 +249,7 @@ final class AdministratepaperWritesTest extends ControllerTestCase
 
         $result = $this->dispatchDoi($action, $post);
 
-        $this->assertRefused($result, 403);
+        $this->assertRefused($result, 400);
         self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'doi_paper_mismatch', self::DOCID]], $this->loggedEvents('reason', 'docid'));
     }
 
