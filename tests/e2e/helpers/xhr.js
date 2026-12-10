@@ -51,9 +51,10 @@ async function xhrGet(page, path) {
  */
 async function expectNoLeak(response, needles, statuses = [403, 404]) {
     expect(statuses, `unexpected status ${response.status()} for ${response.url()}`).toContain(response.status());
-    const body = await response.text();
+    // Names are rendered with their own capitalisation (E2E becomes E2e): compare case-insensitively
+    const body = (await response.text()).toLowerCase();
     for (const needle of needles) {
-        expect(body, `${response.url()} must not reveal "${needle}"`).not.toContain(needle);
+        expect(body, `${response.url()} must not reveal "${needle}"`).not.toContain(needle.toLowerCase());
     }
 }
 
