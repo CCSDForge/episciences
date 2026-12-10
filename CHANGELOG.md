@@ -8,8 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--
 ### Added
 ### Changed
-- Paper license: the HAL copyright notice ("Copyright - All rights reserved") is no longer shown nor exported as the license of a paper, as it grants no license to the readers, and the paper pages no longer show it from the repository record in place of a license. It is still stored as returned by HAL, so that a license chosen later in HAL replaces it; the "missing license" alert asks the editorial staff to set one. `papers:licenses --resolve` ignores it.
-
 ### Deprecated
 ### Fixed
 ### Removed
@@ -54,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1583](https://github.com/CCSDForge/episciences/pull/1583): Account creation and profile editing forms: improved UX, accessibility (ARIA attributes, error summary linking to invalid fields, accessible affiliations combobox) and client-side validation.
 - [#1584](https://github.com/CCSDForge/episciences/pull/1584): Navigation bar, user menu, footer, avatars and account recovery forms (lost login, lost password, change e-mail, change password): improved UX and accessibility (keyboard navigation, ARIA attributes, harmonized info callouts, consistent initials avatars, validated journal contact links).
 - Paper license: the repository licenses outside the SPDX list (arXiv non-exclusive license to distribute, arXiv assumed license of the 1991-2003 submissions, HAL authorisation v1) get a license code in the SPDX format of such licenses (`LicenseRef-arXiv-nonexclusive-distrib-1.0`, `LicenseRef-arXiv-assumed-1991-2003`, `LicenseRef-HAL-authorisation-1.0`) instead of being reported as an unrecognized license; their reference stays the repository URL. They are not offered in the license forms (not open licenses). Run the migration `src/mysql/2026-12-08-insert-license-repository-refs.sql`, then `php scripts/console.php papers:licenses --resolve` for the existing papers (papers without license code only).
+- Paper license: the HAL copyright notice ("Copyright - All rights reserved") is no longer shown nor exported as the license of a paper, as it grants no license to the readers, and the paper pages no longer show it from the repository record in place of a license. It is still stored as returned by HAL, so that a license chosen later in HAL replaces it; the "missing license" alert asks the editorial staff to set one. `papers:licenses --resolve` ignores it.
 
 ### Deprecated
 
