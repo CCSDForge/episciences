@@ -17,6 +17,7 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Form_Element_Hash;
+use Zend_Registry;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
@@ -34,6 +35,9 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
     private const int AUTHOR_UID = 99;
     private const int OTHER_RVID = 9999;
 
+    /** @var array<string, mixed>|null journal settings registered before the test, null when there were none */
+    private ?array $previousReviewSettings = null;
+
     #[\Override]
     public static function setUpBeforeClass(): void
     {
@@ -46,12 +50,20 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
         // The view is shared by the dispatched actions: no variable of a previous test is read
         Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
+        // The forms read the journal settings registered at bootstrap: do not depend on earlier tests
+        $this->previousReviewSettings = Zend_Registry::isRegistered('reviewSettings') ? Zend_Registry::get('reviewSettings') : null;
+        Zend_Registry::set('reviewSettings', []);
     }
 
     #[\Override]
     protected function tearDown(): void
     {
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
+        if ($this->previousReviewSettings === null) {
+            Zend_Registry::getInstance()->offsetUnset('reviewSettings');
+        } else {
+            Zend_Registry::set('reviewSettings', $this->previousReviewSettings);
+        }
     }
 
     // ------------------------------------------------------------------
