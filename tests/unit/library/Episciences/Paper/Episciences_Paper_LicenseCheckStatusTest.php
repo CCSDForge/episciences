@@ -15,15 +15,22 @@ class Episciences_Paper_LicenseCheckStatusTest extends TestCase
         ?string $licence,
         ?string $spdxCode,
         bool $isTmp = false,
-        ?string $acceptanceDate = '2026-01-01'
+        ?string $acceptanceDate = '2026-01-01',
+        bool $isNoLicenseChosen = false
     ): Episciences_Paper {
-        return new class ($licence, $spdxCode, $isTmp, $acceptanceDate) extends Episciences_Paper {
+        return new class ($licence, $spdxCode, $isTmp, $acceptanceDate, $isNoLicenseChosen) extends Episciences_Paper {
             public function __construct(
                 private ?string $stubLicence,
                 private ?string $stubSpdxCode,
                 private bool $stubIsTmp,
-                private ?string $stubAcceptanceDate
+                private ?string $stubAcceptanceDate,
+                private bool $stubIsNoLicenseChosen
             ) {
+            }
+
+            public function isNoLicenseChosen(): bool
+            {
+                return $this->stubIsNoLicenseChosen;
             }
 
             public function isTmp(): bool
@@ -86,6 +93,17 @@ class Episciences_Paper_LicenseCheckStatusTest extends TestCase
         self::assertSame(
             Episciences_Paper::LICENSE_CHECK_MISSING,
             $this->paper('', null)->getLicenseCheckStatus($this->review('CC-BY-4.0'))
+        );
+    }
+
+    /**
+     * No license, chosen by the journal: nothing to ask for, even when the journal restricts its licenses
+     */
+    public function testNoLicenseChosenIsNotMissing(): void
+    {
+        self::assertNull($this->paper('', null, false, '2026-01-01', true)->getLicenseCheckStatus($this->review('CC-BY-4.0')));
+        self::assertNull(
+            $this->paper('', null, false, '2026-01-01', true)->getLicenseCheckStatus($this->review('CC-BY-4.0', ['CC-BY-4.0']))
         );
     }
 

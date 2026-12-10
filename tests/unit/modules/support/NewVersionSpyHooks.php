@@ -29,6 +29,9 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
     /** @var array<string, mixed> repository record the files hook loaded, returned as 'response' when not empty */
     public static array $loadedRecord = [];
 
+    /** rows the files and linked data hooks report as stored */
+    public static int $affectedRows = 1;
+
     /**
      * Resets the recorded calls and the configured failures
      */
@@ -39,6 +42,7 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
         self::$exceptions = [];
         self::$record = ['metadata' => ['related_identifiers' => []]];
         self::$loadedRecord = [];
+        self::$affectedRows = 1;
     }
 
     /**
@@ -62,7 +66,7 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
     {
         self::record(__FUNCTION__, $hookParams);
 
-        $result = array_merge($hookParams, ['affectedRows' => 1]);
+        $result = array_merge($hookParams, ['affectedRows' => self::$affectedRows]);
         if (self::$loadedRecord !== []) {
             $result['response'] = self::$loadedRecord;
         }
@@ -78,7 +82,7 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
     {
         self::record(__FUNCTION__, $hookParams);
 
-        return ['affectedRows' => 1];
+        return ['affectedRows' => self::$affectedRows];
     }
 
     /**

@@ -374,6 +374,8 @@ php scripts/console.php enrichment:licences [options]
 | `--dry-run` | Preview changes without writing to the database |
 | `--rvcode <code>` | Restrict processing to one journal |
 
+A license saved by the journal is never replaced, nor the "No license" choice of the journal (raw license `NONE`). The HAL copyright notice ("Copyright - All rights reserved") is stored as returned by HAL, but read as no license.
+
 ---
 
 ### `enrichment:links`

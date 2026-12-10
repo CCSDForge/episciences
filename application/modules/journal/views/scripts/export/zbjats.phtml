@@ -276,7 +276,7 @@ $timestamp = time();
             <permissions>
                 <copyright-year><?php echo $publicationYear->format('Y'); ?></copyright-year>
                 <copyright-holder>The Author(s)</copyright-holder>
-                <license license-type="open-access"<?= $this->licenceUrlString; ?>></license>
+                <?= $this->licenseXml ?? '' ?>
             </permissions>
 
             <?php if ($this->nbPages > 0): ?>

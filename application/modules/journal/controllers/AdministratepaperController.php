@@ -4999,7 +4999,9 @@ class AdministratepaperController extends PaperDefaultController
         $review = $paper->findReview();
 
         $this->view->docId = $paper->getDocid();
-        $this->view->licenseCode = $paper->getSpdxLicenseCode() ?? $review?->getDefaultLicense();
+        $this->view->licenseCode = $paper->isNoLicenseChosen()
+                ? Episciences_Paper_LicenceManager::NO_LICENSE
+                : ($paper->getSpdxLicenseCode() ?? $review?->getDefaultLicense());
         // null: no restriction, all the recommended licenses are offered
         $this->view->allowedLicenses = $review?->getAllowedLicenses() ?: null;
         $this->renderScript(self::ADMINISTRATE_PAPER_CONTROLLER . '/edit-license-form.phtml');
@@ -5046,6 +5048,13 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        // No license, chosen by the journal: not a license, so neither checked against the allowed licenses
+        // nor against the SPDX list
+        if (Episciences_Paper_LicenceManager::isNoLicense($currentSpdxCode)) {
+            $this->saveNoLicense($paper);
+            return;
+        }
+
         $oldLicense = LicenseCodeManager::getCode($paper->getDocid());
 
         // If the license to save is the same as the current one, warn the user
@@ -5078,21 +5087,29 @@ class AdministratepaperController extends PaperDefaultController
         // Old license retrieved from the repository or via an enrichment script
         $paperLicenceObject = Episciences_Paper_LicenceManager::getLicenceObjectByDocId($paper->getDocid());
 
+        $spdxLicense = new LicenseCode([
+                'code' => $currentSpdxCode,
+                'docid' => $docId
+        ]);
+
         if ($paperLicenceObject) {
 
             if (!$oldLicense) {
                 $oldLicense = $paperLicenceObject->getLicence();
             }
 
+            // Leaving "no license": choosing a license replaces the choice of the journal. The raw license must not
+            // keep saying NONE: papers:licenses --update would still leave the paper out without --force, and the
+            // paper would be read as without license again if its license code were removed.
+            // papers:licenses --update --force does the same (UpdateLicensesCommand::applyTransaction()).
+            if (Episciences_Paper_LicenceManager::isNoLicense((string)$paperLicenceObject->getLicence())) {
+                $paperLicenceObject->setLicence($spdxLicense->getReference());
+            }
+
             $paperLicenceObject->setDocid($paper->getDocid());
             $paperLicenceObject->setUid(Episciences_Auth::getUid());
             $paperLicenceObject->save();
         }
-
-        $spdxLicense = new LicenseCode([
-                'code' => $currentSpdxCode,
-                'docid' => $docId
-        ]);
 
         $spdxLicense->save();
 
@@ -5120,6 +5137,39 @@ class AdministratepaperController extends PaperDefaultController
             trigger_error($e->getMessage());
             $this->sendJsonError("Échec de l'enregistrement de la licence.");
         }
+    }
+
+    /**
+     * Records the choice of the journal to leave the paper without license (see savespdxlicenseAction)
+     * @throws JsonException
+     */
+    private function saveNoLicense(Episciences_Paper $paper): void
+    {
+        try {
+            $isSaved = Episciences_Paper_LicenceManager::saveNoLicense($paper, (int)Episciences_Auth::getUid(), (string)Episciences_Auth::getFullName());
+        } catch (Zend_Db_Exception $e) {
+            trigger_error($e->getMessage());
+            $this->sendJsonError("Échec de l'enregistrement de la licence.");
+            return;
+        }
+
+        if (!$isSaved) {
+            echo json_encode(['warning' => 'La licence actuelle est déjà définie.'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            return;
+        }
+
+        try {
+            $paper->save();
+        } catch (InvalidArgumentExceptionAlias|Zend_Db_Adapter_Exception  $e) {
+            Episciences_View_Helper_Log::log($e->getMessage(), LogLevel::CRITICAL);
+        }
+
+        echo json_encode([
+                'href' => '',
+                'name' => $this->view->translate(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL),
+                'html' => $this->view->partial('paper/info-license-box.phtml', ['paper' => $paper]),
+                'linkHtml' => $this->view->partial('paper/license-link.phtml', ['paper' => $paper])
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**

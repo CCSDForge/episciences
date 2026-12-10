@@ -1453,9 +1453,13 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
                                     bootbox.alert(translate(parsed.warning));
                                 } else {
                                     if ($target.length) {
-                                        $target
-                                            .text(parsed.name)
-                                            .attr("href", parsed.href);
+                                        $target.text(parsed.name);
+                                        // no license: no link
+                                        if (parsed.href) {
+                                            $target.attr('href', parsed.href);
+                                        } else {
+                                            $target.removeAttr('href');
+                                        }
                                     }
 
                                     // Update (or remove) the info-license-box with the freshly rendered block
