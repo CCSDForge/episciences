@@ -1393,6 +1393,38 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $this->assertSame('adresse inconnue', $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
     }
 
+    /**
+     * The tags are inserted as is in the HTML body, which Sender decodes twice: an entity-encoded tag in a screen name
+     * (not removed by strip_tags()) would become markup
+     *
+     * @return array<string, array{0: string, 1: string}> (reviewer name or email, expected tag value)
+     */
+    public static function reviewerValuesToEscape(): array
+    {
+        return [
+            'entity-encoded tag' => ['&lt;img src=x&gt;', '&amp;lt;img src=x&amp;gt;'],
+            'tag' => ['<a href="https://example.org">Name</a>', '&lt;a href=&quot;https://example.org&quot;&gt;Name&lt;/a&gt;'],
+            'apostrophe and ampersand' => ["O'Brien & Co", 'O&#039;Brien &amp; Co'],
+        ];
+    }
+
+    /**
+     * @dataProvider reviewerValuesToEscape
+     */
+    public function testExpiredInvitationEscapesTheReviewerNameAndEmail(string $value, string $expected): void
+    {
+        $recipient = Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+            $this->createSupervisorMock(1, 'editor@example.com'),
+            $this->createPaperMock(),
+            ['uid' => 200, 'email' => $value, 'fullname' => $value],
+            self::EXPIRED_INVITATION_ROW,
+            self::PAPER_MANAGEMENT_URL
+        );
+
+        $this->assertSame($expected, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
+        $this->assertSame($expected, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
+    }
+
     public function testExpiredInvitationEditorCopyGoesToTheAssignedEditors(): void
     {
         $reminder = new Episciences_Mail_Reminder();

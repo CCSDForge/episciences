@@ -22,6 +22,7 @@ use Zend_Translate;
  *
  * @covers Episciences_Mail_Reminder::getExpiredInvitationQuery
  * @covers Episciences_Mail_Reminder::getLatestPendingInvitationsQuery
+ * @covers Episciences_Mail_Reminder::getReviewerInvitedAfterExpirationQuery
  */
 final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCase
 {
@@ -30,7 +31,7 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
     private const SENDING_DATE = '2024-01-01 10:00:00';
     private const EXPIRATION_DATE = '2024-02-01 10:00:00';
 
-    private Zend_Db_Adapter_Abstract $db;
+    private ?Zend_Db_Adapter_Abstract $db = null;
 
     /** @var string[] registry entries set by this test, removed after it */
     private array $registered = [];
@@ -81,8 +82,13 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
      *
      * @param array<int, array{0: string, 1: string}> $steps (status of the invitation, status of the assignment)
      */
-    private function insertInvitation(array $steps, int $rvid = RVID, string $expirationDate = self::EXPIRATION_DATE): void
-    {
+    private function insertInvitation(
+        array $steps,
+        int $rvid = RVID,
+        string $expirationDate = self::EXPIRATION_DATE,
+        int $uid = self::UID,
+        string $sendingDate = self::SENDING_DATE
+    ): void {
         $aid = null;
 
         foreach ($steps as [$invitationStatus, $assignmentStatus]) {
@@ -90,11 +96,11 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
                 'RVID' => $rvid,
                 'ITEMID' => self::DOCID,
                 'ITEM' => 'paper',
-                'UID' => self::UID,
+                'UID' => $uid,
                 'TMP_USER' => 0,
                 'ROLEID' => 'reviewer',
                 'STATUS' => $assignmentStatus,
-                'WHEN' => self::SENDING_DATE,
+                'WHEN' => $sendingDate,
             ]);
             $assignmentId = (int)$this->db->lastInsertId();
             $aid ??= $assignmentId;
@@ -102,19 +108,25 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
             $this->db->insert(T_USER_INVITATIONS, [
                 'AID' => $aid,
                 'STATUS' => $invitationStatus,
-                'SENDING_DATE' => self::SENDING_DATE,
+                'SENDING_DATE' => $sendingDate,
                 'EXPIRATION_DATE' => $expirationDate,
             ]);
             $this->db->update(T_ASSIGNMENTS, ['INVITATION_ID' => (int)$this->db->lastInsertId()], ['ID = ?' => $assignmentId]);
         }
     }
 
-    private function insertPendingInvitation(int $rvid = RVID, string $expirationDate = self::EXPIRATION_DATE): void
-    {
+    private function insertPendingInvitation(
+        int $rvid = RVID,
+        string $expirationDate = self::EXPIRATION_DATE,
+        int $uid = self::UID,
+        string $sendingDate = self::SENDING_DATE
+    ): void {
         $this->insertInvitation(
             [[Episciences_User_Invitation::STATUS_PENDING, Episciences_User_Assignment::STATUS_PENDING]],
             $rvid,
-            $expirationDate
+            $expirationDate,
+            $uid,
+            $sendingDate
         );
     }
 
@@ -236,5 +248,68 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
         $this->insertPendingInvitation(RVID + 1);
 
         $this->assertSame([], $this->fetchDocids('2024-02-03', 2));
+    }
+
+    /**
+     * The test invitation expired on 2024-02-01: a reviewer invited on the paper afterwards (the same one, or someone
+     * else, whatever the answer) means the editorial team has acted on it
+     *
+     * @return array<string, array{0: int, 1: array<int, array{0: string, 1: string}>}> (reviewer, invitation steps)
+     */
+    public static function reviewersInvitedAfterTheExpiration(): array
+    {
+        $pending = [Episciences_User_Invitation::STATUS_PENDING, Episciences_User_Assignment::STATUS_PENDING];
+        $accepted = [Episciences_User_Invitation::STATUS_ACCEPTED, Episciences_User_Assignment::STATUS_ACTIVE];
+
+        return [
+            'same reviewer re-invited' => [self::UID, [$pending]],
+            'same reviewer re-invited, then accepted' => [self::UID, [$pending, $accepted]],
+            'another reviewer invited' => [self::UID + 1, [$pending]],
+        ];
+    }
+
+    /**
+     * @dataProvider reviewersInvitedAfterTheExpiration
+     * @param array<int, array{0: string, 1: string}> $steps
+     */
+    public function testTheReminderStopsOnceAReviewerIsInvitedAfterTheExpiration(int $uid, array $steps): void
+    {
+        $this->insertPendingInvitation();
+        $this->insertInvitation($steps, RVID, '2024-03-02 10:00:00', $uid, '2024-02-02 10:00:00');
+
+        // repeated reminder: without the new invitation, 2024-02-06 is a reminder day
+        $this->assertSame([], $this->fetchDocids('2024-02-06', 2, 3));
+    }
+
+    public function testAReviewerInvitedBeforeTheExpirationDoesNotStopTheReminder(): void
+    {
+        $this->insertPendingInvitation();
+        // invited while the test invitation was still open: not an answer to its expiration
+        $this->insertPendingInvitation(RVID, '2024-03-01 10:00:00', self::UID + 1, '2024-01-15 10:00:00');
+
+        $this->assertSame([self::DOCID], $this->fetchDocids('2024-02-06', 2, 3));
+    }
+
+    public function testAReviewerInvitedOnAnotherPaperDoesNotStopTheReminder(): void
+    {
+        $this->insertPendingInvitation();
+        $this->db->insert(T_ASSIGNMENTS, [
+            'RVID' => RVID,
+            'ITEMID' => self::DOCID + 1,
+            'ITEM' => 'paper',
+            'UID' => self::UID,
+            'TMP_USER' => 0,
+            'ROLEID' => 'reviewer',
+            'STATUS' => Episciences_User_Assignment::STATUS_PENDING,
+            'WHEN' => '2024-02-02 10:00:00',
+        ]);
+        $this->db->insert(T_USER_INVITATIONS, [
+            'AID' => (int)$this->db->lastInsertId(),
+            'STATUS' => Episciences_User_Invitation::STATUS_PENDING,
+            'SENDING_DATE' => '2024-02-02 10:00:00',
+            'EXPIRATION_DATE' => '2024-03-02 10:00:00',
+        ]);
+
+        $this->assertSame([self::DOCID], $this->fetchDocids('2024-02-06', 2, 3));
     }
 }

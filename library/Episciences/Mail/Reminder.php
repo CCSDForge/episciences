@@ -1398,8 +1398,10 @@ class Episciences_Mail_Reminder
                 Episciences_Mail_Tags::TAG_ARTICLE_ID => $paper->getDocid(),
                 Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID => $paper->getPaperid(),
                 Episciences_Mail_Tags::TAG_ARTICLE_TITLE => $paper->getTitle($lang, true),
-                Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => $reviewer['fullname'] ?? $translator->translate('Relecteur inconnu', $lang),
-                Episciences_Mail_Tags::TAG_REVIEWER_MAIL => $reviewer['email'] ?? $translator->translate('adresse inconnue', $lang),
+                // tag values are inserted as is in the HTML body, and Sender decodes it twice (XML, then
+                // htmlspecialchars_decode()): a name chosen by the reviewer must be escaped to stay text
+                Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => htmlspecialchars($reviewer['fullname'] ?? $translator->translate('Relecteur inconnu', $lang)),
+                Episciences_Mail_Tags::TAG_REVIEWER_MAIL => htmlspecialchars($reviewer['email'] ?? $translator->translate('adresse inconnue', $lang)),
                 Episciences_Mail_Tags::TAG_INVITATION_DATE => Episciences_View_Helper_Date::Date($invitation['INVITATION_DATE'], $lang),
                 Episciences_Mail_Tags::TAG_EXPIRATION_DATE => Episciences_View_Helper_Date::Date($invitation['EXPIRATION_DATE'], $lang),
                 Episciences_Mail_Tags::TAG_PAPER_URL => $paperUrl,
@@ -1450,7 +1452,8 @@ class Episciences_Mail_Reminder
 
     /**
      * Pending invitations whose reminder is due on $date: DELAY days (at least 1) after their expiration date,
-     * then every REPETITION days.
+     * then every REPETITION days, until the editorial team invites a reviewer (the same one or someone else)
+     * on the paper.
      *
      * @param string $date SQL expression of the reference date (quoted date or CURDATE())
      * @return Zend_Db_Select
@@ -1460,8 +1463,34 @@ class Episciences_Mail_Reminder
         $sql = $this->getLatestPendingInvitationsQuery();
         // at least one day: an invitation is not expired yet on the day of its expiration date
         $this->addDelayAndRepetitionConditions($sql, $date, 'EXPIRATION_DATE', max(1, (int)$this->getDelay()));
+        // an expired invitation stays pending forever: the reminder stops once the editorial team has acted on it
+        $sql->where('NOT EXISTS (' . $this->getReviewerInvitedAfterExpirationQuery()->assemble() . ')');
 
         return $sql;
+    }
+
+    /**
+     * Correlated subquery (on ui1 and ua of getLatestPendingInvitationsQuery()): the reviewer invitations sent on the
+     * same paper, in another assignment, after the expiration date of ui1. Re-inviting a reviewer creates a new
+     * assignment and leaves the expired invitation pending.
+     *
+     * @return Zend_Db_Select
+     */
+    private function getReviewerInvitedAfterExpirationQuery(): Zend_Db_Select
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        return $db->select()
+            ->from(['later_ui' => T_USER_INVITATIONS], [new Zend_Db_Expr('1')])
+            ->joinInner(['later_ua' => T_ASSIGNMENTS], 'later_ua.ID = later_ui.AID', [])
+            ->where('later_ua.RVID = ua.RVID')
+            ->where('later_ua.ITEMID = ua.ITEMID')
+            ->where('later_ua.ITEM = ?', Episciences_User_Assignment::ITEM_PAPER)
+            ->where('later_ua.ROLEID = ?', Episciences_User_Assignment::ROLE_REVIEWER)
+            ->where('later_ui.AID <> ui1.AID')
+            // the row created when the invitation is sent (answers add rows with another status)
+            ->where('later_ui.STATUS = ?', Episciences_User_Invitation::STATUS_PENDING)
+            ->where('later_ui.SENDING_DATE >= ui1.EXPIRATION_DATE');
     }
 
     /**

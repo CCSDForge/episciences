@@ -182,9 +182,9 @@ return [
     "reminder_unanswered_reviewer_invitation_editor_version_tpl_name" => "Invitation de relecteur sans réponse (copie destinée au rédacteur)",
     "reminder_unanswered_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Invitation de relecture en attente",
 
-    // Relance suite à une invitation de relecteur expirée sans réponse - copie destinée au comité éditorial
+    // Reminder after a reviewer invitation expired without an answer - editorial team copy
     "reminder_expired_reviewer_invitation_editor_version_tpl_name" => "Invitation de relecteur expirée (copie destinée au comité éditorial)",
-    "reminder_expired_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Invitation de relecture expirée",
+    "reminder_expired_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Invitation de relecture expirée : %%REVIEWER_FULLNAME%%",
 
 
     // Rappel avant date de livraison de relecture - copie destinée au relecteur

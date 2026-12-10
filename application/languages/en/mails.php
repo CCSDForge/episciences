@@ -178,9 +178,9 @@ return [
     "reminder_unanswered_reviewer_invitation_editor_version_tpl_name" => "Unanswered reviewer invitation (editor copy)",
     "reminder_unanswered_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Unanswered reviewer invitation",
 
-    // Relance suite à une invitation de relecteur expirée sans réponse - copie destinée au comité éditorial
+    // Reminder after a reviewer invitation expired without an answer - editorial team copy
     "reminder_expired_reviewer_invitation_editor_version_tpl_name" => "Expired reviewer invitation (editorial team copy)",
-    "reminder_expired_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Expired reviewer invitation",
+    "reminder_expired_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Expired reviewer invitation: %%REVIEWER_FULLNAME%%",
 
 
     // Rappel avant date de livraison de relecture - copie destinée au relecteur
