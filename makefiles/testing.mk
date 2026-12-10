@@ -71,9 +71,9 @@ test-js-coverage: ## Run JavaScript tests with coverage report
 	@echo "Running JavaScript tests with coverage..."
 	@yarn test:coverage
 
-test-e2e: check-yarn ## Run Playwright E2E tests (usage: make test-e2e [APP_MODE=manager] [BASE_URL=https://...])
-	@echo "Running Playwright E2E tests..."
-	@$(if $(APP_MODE),APP_MODE=$(call shell_quote,$(APP_MODE))) $(if $(BASE_URL),BASE_URL=$(call shell_quote,$(BASE_URL))) yarn test:e2e
+test-e2e: check-yarn ## Run Playwright E2E tests (usage: make test-e2e [APP_MODE=manager] [BASE_URL=https://...] [E2E_COI=1])
+	@echo "Running Playwright E2E tests$(if $(filter 1,$(E2E_COI)), with the conflict of interest declaration enabled)..."
+	@$(if $(APP_MODE),APP_MODE=$(call shell_quote,$(APP_MODE))) $(if $(BASE_URL),BASE_URL=$(call shell_quote,$(BASE_URL))) $(if $(filter 1,$(E2E_COI)),E2E_COI=1) yarn test:e2e
 
 test-e2e-restore: ## Restore journal settings backed up before E2E tests
 	@$(DOCKER_COMPOSE) exec -u $(CNTR_APP_USER) -w $(CNTR_APP_DIR) $(CNTR_NAME_PHP) php scripts/console.php app:e2e-seed --restore-settings
