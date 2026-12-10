@@ -196,7 +196,7 @@ describe('editors and copy editors blocks that cannot be loaded', () => {
     test('shows an error alert after the editors when the monitoring decline form cannot be loaded', () => {
         document.body.innerHTML = '<div id="editors"></div>';
 
-        getRefusedMonitoringForm(7, 12);
+        getRefusedMonitoringForm(7);
         $.ajax.mock.results[0].value.reject({ status: 404 }, 'error');
 
         const container = document.getElementById('editors').nextElementSibling;
@@ -206,9 +206,9 @@ describe('editors and copy editors blocks that cannot be loaded', () => {
     test('keeps a single error alert when the monitoring decline form fails to load again', () => {
         document.body.innerHTML = '<div id="editors"></div>';
 
-        getRefusedMonitoringForm(7, 12);
+        getRefusedMonitoringForm(7);
         $.ajax.mock.results[0].value.reject({ status: 404 }, 'error');
-        getRefusedMonitoringForm(7, 12);
+        getRefusedMonitoringForm(7);
         $.ajax.mock.results[1].value.reject({ status: 500 }, 'error');
 
         const alerts = document.querySelectorAll('.alert.alert-danger[role="alert"]');
@@ -219,9 +219,9 @@ describe('editors and copy editors blocks that cannot be loaded', () => {
     test('removes the error alert once the monitoring decline form loads', () => {
         document.body.innerHTML = '<div id="editors"></div>';
 
-        getRefusedMonitoringForm(7, 12);
+        getRefusedMonitoringForm(7);
         $.ajax.mock.results[0].value.reject({ status: 404 }, 'error');
-        getRefusedMonitoringForm(7, 12);
+        getRefusedMonitoringForm(7);
         $.ajax.mock.results[1].value.resolve('<form id="refused-monitoring-form"></form>');
 
         expect(findLoadingErrorAlert(document.body)).toBeNull();

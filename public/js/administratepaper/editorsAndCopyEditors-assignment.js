@@ -218,15 +218,14 @@ function showAssignmentError(form, message) {
 const REFUSED_MONITORING_ERROR_ID = 'refused-monitoring-error';
 
 /**
- *
- * @param docId
- * @param uid
+ * Loads the form by which the logged editor declines to manage the paper
+ * @param {number} docId
  */
-function getRefusedMonitoringForm(docId, uid) {
+function getRefusedMonitoringForm(docId) {
     let refuseManagingFormRequest = $.ajax({
         type: 'POST',
         url: '/administratepaper/refusedmonitoringform',
-        data: { docId: docId, uid: uid },
+        data: { docId: docId },
     });
 
     refuseManagingFormRequest.done(function (form) {
