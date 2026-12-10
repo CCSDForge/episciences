@@ -827,22 +827,6 @@ class AdministratepaperControllerTest extends TestCase
     // updatedeadlineAction
     // -----------------------------------------------------------------------
 
-    /**
-     *
-     * The assignment id ($aid) must be validated as numeric before use to
-     * prevent non-integer values from reaching the DB layer.
-     */
-    public function testUpdatedeadlineActionValidatesAidIsNumeric(): void
-    {
-        $method = $this->extractMethod('updatedeadlineAction');
-
-        $this->assertStringContainsString(
-            'is_numeric($aid)',
-            $method,
-            'updatedeadlineAction must verify $aid is numeric before looking up the assignment'
-        );
-    }
-
     public function testUpdatedeadlineActionReturnsEarlyIfAidIsEmpty(): void
     {
         $method = $this->extractMethod('updatedeadlineAction');
@@ -952,27 +936,6 @@ class AdministratepaperControllerTest extends TestCase
     // -----------------------------------------------------------------------
     // refreshratingAction
     // -----------------------------------------------------------------------
-
-    /**
-     *
-     * Both docId and reviewerUid must be cast to (int) to avoid string-based
-     * DB lookups from unsanitized parameters.
-     */
-    public function testRefreshratingActionCastsIdsToInt(): void
-    {
-        $method = $this->extractMethod('refreshratingAction');
-
-        $this->assertStringContainsString(
-            "(int)\$request->getParam('id')",
-            $method,
-            'refreshratingAction must cast the id parameter to (int)'
-        );
-        $this->assertStringContainsString(
-            "(int)\$request->getParam('reviewer_uid')",
-            $method,
-            'refreshratingAction must cast the reviewer_uid parameter to (int)'
-        );
-    }
 
     /**
      * The action must only reset a report that is already in STATUS_COMPLETED,

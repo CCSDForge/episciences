@@ -21,4 +21,16 @@ enum ManagementRefusal
 
     /** The user's roles do not give access to the paper */
     case PERMISSIONS;
+
+    /**
+     * HTTP status answering the refusal of an Ajax request. A paper of another journal is answered
+     * as an unknown one, so that the existence of an identifier is not revealed.
+     */
+    public function httpStatus(): int
+    {
+        return match ($this) {
+            self::OTHER_JOURNAL => 404,
+            self::DELETED_OR_REMOVED, self::OWN_SUBMISSION_OR_CONFLICT, self::PERMISSIONS => 403,
+        };
+    }
 }

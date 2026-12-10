@@ -20,6 +20,12 @@ global.templateBodyToHtml = jest.fn((val) => val);
 const functionsJs = fs.readFileSync(path.join(__dirname, '../../../public/js/functions.js'), 'utf8');
 const htmlEntitiesSource = functionsJs.match(/function htmlEntities\(str\) \{[\s\S]*?\n\}/)[0];
 global.htmlEntities = new Function(`${htmlEntitiesSource} return htmlEntities;`)();
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+// The real helper of public/js/functions.js, which the page loads before this script
+global.getLoadingErrorAlert = loadGetLoadingErrorAlert();
 global.createUserAutocomplete = jest.fn().mockReturnValue({ inputId: 'autocomplete' });
 global.clearErrors = jest.fn();
 
@@ -743,6 +749,26 @@ describe('invitereviewer-modal.js Test Suite', () => {
 
             expect(jQueryMock.ajax).toHaveBeenCalled();
             expect(jQueryMock.ajax.lastCall.type).toBe('POST');
+        });
+
+        test('shows an error alert in the blocks that cannot be refreshed after the invitation', () => {
+            document.getElementById('invitation-form').style.display = 'block';
+            global.isISOdate.mockReturnValue(true);
+            global.isValidDate.mockReturnValue(true);
+            global.dateIsBetween.mockReturnValue(true);
+
+            moduleUnderTest.submit();
+            jQueryMock.ajax.mock.calls[0][0].success();
+            jQueryMock.ajax.mock.calls
+                .slice(1)
+                .forEach(([options]) => options.error({ status: 404 }, 'error'));
+
+            const reviewers = document.getElementById('reviewers');
+            const history = document.querySelector('#history .panel-body');
+            expect(findLoadingErrorAlert(reviewers)).not.toBeNull();
+            expect(findLoadingErrorAlert(history)).not.toBeNull();
+            expect(reviewers.querySelector('.loader')).toBeNull();
+            expect(history.querySelector('.loader')).toBeNull();
         });
     });
 });

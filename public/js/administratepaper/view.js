@@ -581,6 +581,10 @@ function getPublicationDateForm(button, docId) {
         docId,
         '/administratepaper/publicationdateform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -912,6 +916,9 @@ function refreshPaperHistory(docid) {
         $(logs_container).html(logs);
         $(logs_container).fadeIn();
     });
+    refreshLogs.fail(function (jqXHR) {
+        $(logs_container).html(getLoadingErrorAlert(jqXHR.status));
+    });
 
     return refreshLogs;
 }
@@ -973,6 +980,10 @@ function getVersionEditingForm(button, docId) {
         docId,
         '/administratepaper/latestversioneditingform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1266,6 +1277,10 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
         docId,
         '/administratepaper/revisiondeadlineform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1353,6 +1368,10 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
         docId,
         preAction
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1492,6 +1511,11 @@ if (typeof module !== 'undefined' && module.exports) {
         getDoiForm,
         removeDoi,
         alertPaperDateRefusal,
+        getPublicationDateForm,
+        getVersionEditingForm,
+        getRevisionDeadlineForm,
+        getEditingPopover,
+        refreshPaperHistory,
     };
 }
 

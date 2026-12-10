@@ -109,6 +109,21 @@ class E2ESeedCommand extends Command
                 'roles'     => [Episciences_Acl::ROLE_EDITOR],
             ],
             [
+                // Guest editor: may only manage the papers they are assigned to
+                'username'  => 'e2e_guest_editor',
+                'email'     => 'e2e_guest_editor@example.org',
+                'firstname' => 'E2E',
+                'lastname'  => 'GuestEditor',
+                'roles'     => [Episciences_Acl::ROLE_GUEST_EDITOR],
+            ],
+            [
+                'username'  => 'e2e_copyeditor',
+                'email'     => 'e2e_copyeditor@example.org',
+                'firstname' => 'E2E',
+                'lastname'  => 'CopyEditor',
+                'roles'     => [Episciences_Acl::ROLE_COPY_EDITOR],
+            ],
+            [
                 'username'  => 'e2e_secretary',
                 'email'     => 'e2e_secretary@example.org',
                 'firstname' => 'E2E',
@@ -193,6 +208,8 @@ class E2ESeedCommand extends Command
     }
 
     private const SETTING_BACKUP_PREFIX = '_e2e_backup_';
+    /** Marks a setting the journal did not have before the seed: the teardown deletes it */
+    private const string SETTING_ABSENT_PREFIX = '_e2e_absent_';
 
     /**
      * @return array<string, string>
@@ -212,6 +229,12 @@ class E2ESeedCommand extends Command
             Episciences_Review::SETTING_CAN_PICK_SECTION => '1',
             // A revision request must not wait for a deadline the decision helpers do not fill in
             Episciences_Review::SETTING_TO_REQUIRE_REVISION_DEADLINE => '0',
+            // Editors may read and manage the papers they are not assigned to: the access control specs rely on it
+            Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '0',
+            // The settings form only accepts absolute http(s) URLs: a legacy relative value would make
+            // every save of the journal settings fail
+            Episciences_Review::SETTING_CONTACT_JOURNAL => 'https://www.episciences.org/contact/',
+            Episciences_Review::SETTING_JOURNAL_NOTICE => 'https://portal.issn.org/',
         ];
     }
 
@@ -226,9 +249,10 @@ class E2ESeedCommand extends Command
         // Backup current setting values if not already backed up
         foreach (array_keys($requiredSettings) as $setting) {
             $backupKey = self::SETTING_BACKUP_PREFIX . $setting;
+            $absentKey = self::SETTING_ABSENT_PREFIX . $setting;
             $hasBackup = (bool)$db->fetchOne(
-                'SELECT 1 FROM ' . T_REVIEW_SETTINGS . ' WHERE RVID = ? AND SETTING = ?',
-                [$rvid, $backupKey]
+                'SELECT 1 FROM ' . T_REVIEW_SETTINGS . ' WHERE RVID = ? AND SETTING IN (?, ?)',
+                [$rvid, $backupKey, $absentKey]
             );
 
             if (!$hasBackup) {
@@ -236,13 +260,11 @@ class E2ESeedCommand extends Command
                     'SELECT VALUE FROM ' . T_REVIEW_SETTINGS . ' WHERE RVID = ? AND SETTING = ?',
                     [$rvid, $setting]
                 );
-                if ($currentValue !== false) {
-                    $db->insert(T_REVIEW_SETTINGS, [
-                        'RVID' => $rvid,
-                        'SETTING' => $backupKey,
-                        'VALUE' => $currentValue,
-                    ]);
-                }
+                $db->insert(T_REVIEW_SETTINGS, [
+                    'RVID' => $rvid,
+                    'SETTING' => $currentValue === false ? $absentKey : $backupKey,
+                    'VALUE' => $currentValue === false ? '' : $currentValue,
+                ]);
             }
         }
 
@@ -284,7 +306,34 @@ class E2ESeedCommand extends Command
             $restoredCount++;
         }
 
-        return $restoredCount;
+        return $restoredCount + $this->deleteSettingsAddedBySeed($rvid);
+    }
+
+    /**
+     * Deletes the settings the journal did not have before applyJournalSettings(), with their marker.
+     */
+    private function deleteSettingsAddedBySeed(int $rvid): int
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        if ($db === null) {
+            return 0;
+        }
+        $prefix = self::SETTING_ABSENT_PREFIX;
+        $markers = $db->fetchCol(
+            $db->select()
+                ->from(T_REVIEW_SETTINGS, ['SETTING'])
+                ->where('RVID = ?', $rvid)
+                ->where('SETTING LIKE ?', addcslashes($prefix, '_%') . '%')
+        );
+
+        foreach ($markers as $marker) {
+            $db->delete(T_REVIEW_SETTINGS, [
+                'RVID = ?' => $rvid,
+                'SETTING IN (?)' => [$marker, substr($marker, strlen($prefix))],
+            ]);
+        }
+
+        return count($markers);
     }
 
     /**

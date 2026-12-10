@@ -43,15 +43,30 @@ test.describe('Paper DataTables Sorting, Search & Length Pagination', () => {
         // 2. Search: the list is filtered by the server, the search starts on a key press
         const searchInput = secretaryPage.locator('#papers_filter input[type="search"]');
         await expect(searchInput).toBeVisible();
+        // The title search scans the paper records: on a large local database it takes longer than an
+        // assertion timeout, so the assertions wait for the answer of the search request first
+        const searchAnswered = term =>
+            secretaryPage.waitForResponse(
+                response =>
+                    response.url().includes('administratepaper/list') &&
+                    response.request().method() === 'POST' &&
+                    new URLSearchParams(response.request().postData() ?? '').get('search[value]') === term,
+                { timeout: 60000 }
+            );
+        let answered = searchAnswered(SEARCHED_PAPER.titleWords);
         await searchInput.fill(SEARCHED_PAPER.titleWords);
         await searchInput.press('Enter');
+        expect((await answered).status()).toBe(200);
+        await expect(processingIndicator).toBeHidden({ timeout: 5000 });
 
         await expect(rowOfPaper(otherDocid)).toHaveCount(0);
         await expect(rowOfPaper(searchedDocid)).toContainText(SEARCHED_PAPER.titleWords);
 
         // Clearing the search restores the other papers
+        answered = searchAnswered('');
         await searchInput.fill('');
         await searchInput.press('Enter');
+        expect((await answered).status()).toBe(200);
         await expect(rowOfPaper(otherDocid)).toBeVisible({ timeout: 10000 });
 
         // 3. Page Length Selector: Change to 25 lines

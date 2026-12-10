@@ -431,6 +431,9 @@ return [
     "%1\$d critères sur %2\$d remplis." => "%1\$d of %2\$d requirements met.",
     "Profil indisponible" => "Profile unavailable",
     "Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This profile does not exist or you are not allowed to see it.",
+    "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This content does not exist or you are not allowed to see it.",
+    "Ce contenu n'a pas pu être chargé." => "This content could not be loaded.",
+    "Rechargez la page et réessayez." => "Reload the page and try again.",
     "Profil" => "Profile",
 
     // Account creation & affiliations autocomplete

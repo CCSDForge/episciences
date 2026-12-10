@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Episciences\Http\PositiveId;
 use Episciences\Paper\ManagementRefusal;
+use Episciences\Paper\PaperAccess;
 use Episciences\Security\AccessLog;
 use Episciences\User\SuLogger;
 
@@ -58,10 +60,145 @@ trait Episciences_Paper_AccessControlControllerTrait
         return match (true) {
             $paper->getRvid() !== RVID => ManagementRefusal::OTHER_JOURNAL,
             $paper->isDeleted() || $paper->isRemoved() => ManagementRefusal::DELETED_OR_REMOVED,
+            default => $this->findEditorialRefusal($review, $paper),
+        };
+    }
+
+    /**
+     * Why the logged user may not read nor change a paper of the current journal, whatever its status:
+     * their own submission, a conflict of interest, or editor permissions. Null when they may.
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findEditorialRefusal(Episciences_Review $review, Episciences_Paper $paper): ?ManagementRefusal
+    {
+        return match (true) {
             $paper->isOwner() || self::isConflictDetected($paper, $review) => ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT,
             $this->buildPermissionRedirection($review, $paper) !== [] => ManagementRefusal::PERMISSIONS,
             default => null,
         };
+    }
+
+    /**
+     * Paper of the current journal the logged user may read or manage, or why they may not.
+     * A refusal is logged in the security log; the caller answers it (see denyPaperAccess()),
+     * without redirection nor flash message, as most callers are Ajax requests.
+     * @param mixed $rawDocId docid read from the request
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolvePaper(mixed $rawDocId, PaperAccess $access, bool $withXsl = true): Episciences_Paper|ManagementRefusal
+    {
+        $docId = PositiveId::from($rawDocId);
+        $paper = $docId === null ? false : Episciences_PapersManager::get($docId, $withXsl, RVID);
+
+        if (!$paper instanceof Episciences_Paper) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            return ManagementRefusal::OTHER_JOURNAL;
+        }
+
+        $review = Episciences_ReviewsManager::find(RVID);
+        $review->loadSettings();
+        $refusal = $this->findManagementRefusal($review, $paper);
+
+        if ($refusal === ManagementRefusal::DELETED_OR_REMOVED && !$access->refuses($refusal)) {
+            // A deleted or removed paper may still be read, but only by the users who may read it
+            $refusal = $this->findEditorialRefusal($review, $paper);
+        }
+
+        if ($refusal === null || !$access->refuses($refusal)) {
+            return $paper;
+        }
+
+        $this->refuseManagement($refusal, $paper, false);
+
+        return $refusal;
+    }
+
+    /**
+     * Paper assignment of the current journal whose paper the logged user may read or manage, or why they may not.
+     * The journal of the assignment is checked before its paper is loaded.
+     * @param mixed $rawAid assignment id read from the request
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolveAssignment(mixed $rawAid, PaperAccess $access): Episciences_User_Assignment|ManagementRefusal
+    {
+        $aid = PositiveId::from($rawAid);
+        $assignment = $aid === null ? false : Episciences_User_AssignmentsManager::findById($aid);
+
+        if (
+            !$assignment instanceof Episciences_User_Assignment ||
+            (int)$assignment->getRvid() !== RVID ||
+            $assignment->getItem() !== Episciences_User_Assignment::ITEM_PAPER
+        ) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'assignment_not_in_journal', ['aid' => $aid]);
+            return ManagementRefusal::OTHER_JOURNAL;
+        }
+
+        $paper = $this->resolvePaper($assignment->getItemid(), $access, false);
+
+        return $paper instanceof ManagementRefusal ? $paper : $assignment;
+    }
+
+    /**
+     * Log of a paper of the current journal the logged user may read, or why they may not
+     * @param mixed $rawLogId log id read from the request
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolvePaperLog(mixed $rawLogId): Episciences_Paper_Log|ManagementRefusal
+    {
+        $logId = PositiveId::from($rawLogId);
+        $log = new Episciences_Paper_Log();
+
+        if ($logId === null || $log->load($logId) === false || (int)$log->getRvid() !== RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'log_not_in_journal', ['log_id' => $logId]);
+            return ManagementRefusal::OTHER_JOURNAL;
+        }
+
+        $paper = $this->resolvePaper($log->getDocid(), PaperAccess::READ, false);
+
+        return $paper instanceof ManagementRefusal ? $paper : $log;
+    }
+
+    /**
+     * Answer a refused paper access.
+     * Script requests get its HTTP status and an empty body: the page script shows the error.
+     * A page the browser navigated to (form or link) would otherwise be blank: the user is sent back
+     * to their list of papers, with a message.
+     */
+    private function denyPaperAccess(ManagementRefusal $refusal, PaperAccess $access): void
+    {
+        $this->_helper->layout()->disableLayout();
+        $this->_helper->viewRenderer->setNoRender();
+
+        if ($this->getRequest()->isXmlHttpRequest()) {
+            $this->getResponse()->setHttpResponseCode($refusal->httpStatus());
+            return;
+        }
+
+        $message = match (true) {
+            $refusal === ManagementRefusal::OTHER_JOURNAL => 'Le document demandé n’existe pas.',
+            $access === PaperAccess::READ => "Vous n'avez pas les droits suffisants pour accéder à cet article",
+            default => "Vous n'avez pas les droits suffisants pour modifier cet article",
+        };
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+        $this->_helper->redirector->gotoUrl($this->buildPapersListUrl());
+    }
+
+    /**
+     * Papers list of the logged user: all the papers for the secretaries, else their assigned papers,
+     * the copy-edited ones for a copy editor who is not an editor (same list as checkPermissions())
+     */
+    private function buildPapersListUrl(): string
+    {
+        if (Episciences_Auth::isSecretary()) {
+            return '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list';
+        }
+
+        if (Episciences_Auth::isCopyEditor() && !Episciences_Auth::isEditor()) {
+            return $this->_helper->url('assigned', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['ce' => 1]);
+        }
+
+        return '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/assigned';
     }
 
     /**
