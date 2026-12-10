@@ -352,3 +352,24 @@ describe('getMasterFileForm refused save', () => {
         expect(alertMock).not.toHaveBeenCalled();
     });
 });
+
+// -----------------------------------------------------------------------
+// getMasterFileForm() — a second click on the same button closes the form
+// -----------------------------------------------------------------------
+
+describe('getMasterFileForm closed by a second click', () => {
+    beforeEach(() => {
+        global.$ = makeRealDomJQuery();
+        (0, eval)(utilsJsSource);
+        (0, eval)(editMasterFileJsSource);
+    });
+
+    test('resolves without requesting the form again', async () => {
+        global.ajaxRequest = jest.fn();
+        // the form of this paper is the one opened
+        globalThis.openedPopover = '42';
+
+        await expect(getMasterFileForm(document.createElement('button'), '42')).resolves.toBeUndefined();
+        expect(global.ajaxRequest).not.toHaveBeenCalled();
+    });
+});

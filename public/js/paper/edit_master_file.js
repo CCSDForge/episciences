@@ -31,6 +31,10 @@ function getMasterFileForm(button, docId) {
     }
 
     const $commonForm = getCommonForm(button, docId, masterFileEp.ENDPOINTS.GET_FORM);
+    // false: the click closed the form opened by the same button
+    if ($commonForm === false) {
+        return Promise.resolve();
+    }
 
     // Destroy any existing popovers to avoid conflicts
     $button.popover('destroy');

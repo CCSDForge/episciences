@@ -86,6 +86,10 @@ const {
     getDoiForm,
     removeDoi,
     alertPaperDateRefusal,
+    getPublicationDateForm,
+    getVersionEditingForm,
+    getRevisionDeadlineForm,
+    getEditingPopover,
 } = require('../../../public/js/administratepaper/view');
 
 // ---------------------------------------------------------------------------
@@ -589,5 +593,33 @@ describe('alertPaperDateRefusal', () => {
         alertPaperDateRefusal({ responseText: '<html></html>' });
 
         expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Popover forms: a second click on the same button closes the form
+// ---------------------------------------------------------------------------
+
+describe('popover forms closed by a second click', () => {
+    beforeEach(() => {
+        // getCommonForm() answers false when the click closes the form opened by the same button
+        global.getCommonForm = jest.fn(() => false);
+    });
+
+    afterEach(() => {
+        delete global.getCommonForm;
+    });
+
+    test.each([
+        ['getPublicationDateForm', () => getPublicationDateForm(document.createElement('button'), 1)],
+        ['getVersionEditingForm', () => getVersionEditingForm(document.createElement('button'), 1)],
+        ['getRevisionDeadlineForm', () => getRevisionDeadlineForm(document.createElement('button'), 1)],
+        [
+            'getEditingPopover',
+            () => getEditingPopover(document.createElement('button'), 1, '/pre', '/post', 'target'),
+        ],
+    ])('%s does not request the form again', (_name, open) => {
+        expect(open).not.toThrow();
+        expect(global.getCommonForm).toHaveBeenCalledTimes(1);
     });
 });
