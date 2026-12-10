@@ -1172,7 +1172,7 @@ class AdministratepaperController extends PaperDefaultController
 
             // Page the invitation was opened from: a page of this site only, the papers list otherwise
             $referer = LocalPath::from($request->getPost('referer'))
-                ?? '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list';
+                ?? $this->url(['controller' => self::ADMINISTRATE_PAPER_CONTROLLER, 'action' => 'list']);
             $this->view->referer = $referer;
             $this->view->isExistingCriterionGrid = Episciences_Rating_Manager::isExistingCriterion();
 
@@ -1955,7 +1955,7 @@ class AdministratepaperController extends PaperDefaultController
     private function invitationReferer(Zend_Controller_Request_Http $request, int $docId): string
     {
         return LocalPath::from($request->getPost('referer'))
-            ?? '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/view?id=' . $docId;
+            ?? $this->url(['controller' => self::ADMINISTRATE_PAPER_CONTROLLER, 'action' => 'view', 'id' => $docId]);
     }
 
     /**
@@ -2362,7 +2362,7 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         $docId = (int)$paper->getDocid();
-        $viewUrl = '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/view?id=' . $docId;
+        $viewUrl = $this->url(['controller' => self::ADMINISTRATE_PAPER_CONTROLLER, 'action' => 'view', 'id' => $docId]);
         $post = $request->getPost();
 
         if (!Episciences_PapersManager::getSuggestStatusForm($docId)->isValid($post)) {

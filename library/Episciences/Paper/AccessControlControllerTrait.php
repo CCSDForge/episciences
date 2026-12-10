@@ -212,14 +212,14 @@ trait Episciences_Paper_AccessControlControllerTrait
     private function buildPapersListUrl(): string
     {
         if (Episciences_Auth::isSecretary()) {
-            return '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list';
+            return $this->_helper->url('list', self::ADMINISTRATE_PAPER_CONTROLLER);
         }
 
         if (Episciences_Auth::isCopyEditor() && !Episciences_Auth::isEditor()) {
             return $this->_helper->url('assigned', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['ce' => 1]);
         }
 
-        return '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/assigned';
+        return $this->_helper->url('assigned', self::ADMINISTRATE_PAPER_CONTROLLER);
     }
 
     /**
