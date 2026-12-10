@@ -14,6 +14,12 @@ const utilsJsSource = fs.readFileSync(
     'utf8'
 );
 const { createDeferred } = require('../helpers/jquery-dom-stub');
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+
+const getLoadingErrorAlert = loadGetLoadingErrorAlert();
 
 const editMasterFileJsSource = fs.readFileSync(
     path.join(__dirname, '../../../public/js/paper/edit_master_file.js'),
@@ -62,6 +68,10 @@ function makeRealDomJQuery({ popoverMock, submitHandlers } = {}) {
                 return self;
             },
             popover: popoverMock || jest.fn(() => self),
+            // No popover data: getMasterFileForm() destroys the loading popover
+            data() {
+                return undefined;
+            },
             off() {
                 return self;
             },
@@ -384,5 +394,51 @@ describe('getMasterFileForm closed by a second click', () => {
 
         await expect(getMasterFileForm(button, '42')).resolves.toBeUndefined();
         expect(global.ajaxRequest).toHaveBeenCalledTimes(1);
+    });
+});
+
+// -----------------------------------------------------------------------
+// getMasterFileForm() — form that cannot be loaded
+// -----------------------------------------------------------------------
+
+describe('getMasterFileForm when the form cannot be loaded', () => {
+    let popoverMock;
+    let getFormRequest;
+
+    beforeEach(() => {
+        popoverMock = jest.fn(function () {
+            return this;
+        });
+        global.$ = makeRealDomJQuery({ popoverMock });
+        global.getLoadingErrorAlert = getLoadingErrorAlert;
+        getFormRequest = createDeferred();
+        global.ajaxRequest = jest.fn(() => getFormRequest);
+        (0, eval)(utilsJsSource);
+        (0, eval)(editMasterFileJsSource);
+    });
+
+    afterEach(() => {
+        delete global.getLoadingErrorAlert;
+    });
+
+    function shownPopoverContent() {
+        const params = popoverMock.mock.calls
+            .map(([arg]) => arg)
+            .filter(arg => arg && typeof arg === 'object');
+        const holder = document.createElement('div');
+        holder.innerHTML = params[params.length - 1].content;
+        return holder;
+    }
+
+    test('opens a popover with an error alert', () => {
+        const button = document.createElement('button');
+
+        getMasterFileForm(button, '42');
+        getFormRequest.reject({ status: 403 }, 'error');
+
+        const alert = findLoadingErrorAlert(shownPopoverContent());
+        expect(alert).not.toBeNull();
+        expect(alert.textContent).toContain("vous n'avez pas l'autorisation");
+        expect(popoverMock).toHaveBeenLastCalledWith('show');
     });
 });

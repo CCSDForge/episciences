@@ -126,7 +126,9 @@ function getMasterFileForm(button, docId) {
         return $formInPopover;
     }).fail(function (error) {
         console.error('[getMasterFileForm] Get form failed:', error);
-        return Promise.reject(error);
+        // The loading popover was destroyed above: open one with the error
+        popoverParams.content = getLoadingErrorAlert(error ? error.status : undefined);
+        $button.popover(popoverParams).popover('show');
     });
 }
 
