@@ -3,6 +3,7 @@
 namespace Episciences\Paper;
 
 use Ccsd_DOMDocument;
+use Ccsd_Tools;
 use Ccsd_View_Helper_FormatIssn;
 use DateTime;
 use DOMDocument;
@@ -340,6 +341,25 @@ class Export
     }
 
     /**
+     * JATS <license> of a paper, empty without license: JATS requires a <license-p> (or <ali:license_ref>)
+     * in <license>, and <license> is optional in <permissions>
+     */
+    public static function zbjatsLicense(string $licence, string $label): string
+    {
+        if ($licence === '') {
+            return '';
+        }
+
+        $escape = static fn(string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
+        return sprintf(
+            '<license license-type="open-access" xlink:href="%s"><license-p>%s</license-p></license>',
+            $escape($licence),
+            $escape($label !== '' ? $label : $licence)
+        );
+    }
+
+    /**
      * @throws Zend_Db_Statement_Exception
      * @throws \JsonException
      * @throws InvalidArgumentException
@@ -378,13 +398,10 @@ class Export
         $view = new Zend_View();
         $view->addScriptPath(APPLICATION_PATH . self::MODULES_JOURNAL_VIEWS_SCRIPTS_EXPORT);
 
-        $licenceUrlString = '';
-        $licenceUrlStringValue = $paper->getLicence();
-        if ($licenceUrlStringValue !== '') {
-            $licenceUrlString = sprintf(' xlink:href="%s"', $licenceUrlStringValue);
-        }
+        $licence = $paper->getLicence();
+
         return self::compactXml($view->partial('zbjats.phtml', [
-            'licenceUrlString' => $licenceUrlString,
+            'licenseXml' => self::zbjatsLicense($licence, $licence !== '' ? Ccsd_Tools::translateLicense($licence) : ''),
             'nbPages' => $nbPages,
             'bibRef' => $bibRef,
             'volume' => $parsedVolume,

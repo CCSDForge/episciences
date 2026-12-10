@@ -30,6 +30,7 @@ class UpdateLicensesCommandTest extends TestCase
 {
     /** DOCID outside the range of the test data */
     private const DOCID = 2000000001;
+    private const COPYRIGHT_DOCID = 2000000003;
 
     private ?Zend_Db_Adapter_Abstract $db = null;
 
@@ -44,7 +45,7 @@ class UpdateLicensesCommandTest extends TestCase
         // Rolled back in tearDown(): rows already stored for this DOCID are restored, the fixture is removed
         $this->db->beginTransaction();
 
-        $where = $this->db->quoteInto('docid = ?', self::DOCID);
+        $where = $this->db->quoteInto('docid IN (?)', [self::DOCID, self::COPYRIGHT_DOCID]);
         $this->db->delete(T_PAPER_LICENCES, $where);
         $this->db->delete(T_PAPER_LICENSE_CODE, $where);
 
@@ -65,6 +66,12 @@ class UpdateLicensesCommandTest extends TestCase
         $this->db->insert(T_PAPER_LICENCES, [
             'licence' => 'http://arxiv.org/licenses/nonexclusive-distrib/1.0/',
             'docid' => self::DOCID,
+            'source_id' => 1,
+        ]);
+
+        $this->db->insert(T_PAPER_LICENCES, [
+            'licence' => 'http://hal.archives-ouvertes.fr/licences/copyright/',
+            'docid' => self::COPYRIGHT_DOCID,
             'source_id' => 1,
         ]);
 
@@ -101,6 +108,25 @@ class UpdateLicensesCommandTest extends TestCase
         $this->assertFalse($this->db?->fetchOne(
             $this->db->select()->from(T_PAPER_LICENSE_CODE, ['code'])->where('docid = ?', self::DOCID)
         ));
+    }
+
+    /**
+     * The HAL copyright notice is read as no license: nothing to normalize, not reported as an unresolved license
+     */
+    public function testResolveIgnoresTheHalCopyrightNotice(): void
+    {
+        $output = new BufferedOutput();
+
+        $status = $this->runCommand(
+            ['--resolve' => true, '--document' => (string)self::COPYRIGHT_DOCID, '--dry-run' => true],
+            $output
+        );
+
+        $display = $output->fetch();
+
+        $this->assertSame(0, $status, $display);
+        $this->assertStringNotContainsString('licences/copyright', $display);
+        $this->assertStringContainsString('No results found', $display);
     }
 
     /**

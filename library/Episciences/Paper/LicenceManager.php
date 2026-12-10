@@ -17,6 +17,17 @@ class Episciences_Paper_LicenceManager
     const DATACITE_DOI_API = Episciences_Repositories_Common::DATACITE_DOI_API;
 
     /**
+     * Statements that a repository returns as a license although they grant no license to the readers:
+     * HAL "Copyright - All rights reserved". Stored as the repository returns them (they stay replaceable by the
+     * repository), but read as no license: neither shown nor exported as the license of the paper.
+     * Written without scheme, in lowercase and without final slash (see isNonLicense()).
+     */
+    public const NON_LICENSES = [
+            'hal.science/licences/copyright',
+            'hal.archives-ouvertes.fr/licences/copyright',
+    ];
+
+    /**
      * @param string|int $repoId
      * @param string $identifier
      * @param float $version
@@ -465,11 +476,23 @@ class Episciences_Paper_LicenceManager
             return (new LicenseCode(['code' => $result['code']]))->getReference();
         }
 
-        // Fall back to the raw licence stored in T_PAPER_LICENCES
+        // Fall back to the raw licence stored in T_PAPER_LICENCES; a statement that grants no license is read as none
         $result = $db->fetchRow(self::getLicenceByDocIdQuery($docId, ['licence']));
+        $licence = (string)($result['licence'] ?? '');
 
-        return $result['licence'] ?? '';
+        return self::isNonLicense($licence) ? '' : $licence;
 
+    }
+
+    /**
+     * True if the URL grants no license to the readers (see NON_LICENSES).
+     * The scheme, the case and the final slash are ignored.
+     */
+    public static function isNonLicense(string $licence): bool
+    {
+        $normalized = (string)preg_replace('~^https?://(www\.)?~', '', strtolower(trim($licence)));
+
+        return in_array(rtrim($normalized, '/'), self::NON_LICENSES, true);
     }
 
     public static function deleteLicenceByDocId(int $docId): bool

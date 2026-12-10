@@ -134,15 +134,11 @@ class Episciences_Paper_Tei
 
         $ps = $xml->createElement('publicationStmt');
         $ps->appendChild($xml->createElement('distributor', 'CCSD - Episciences'));
-        $headeravailability = $xml->createElement('availability');
-        $headeravailability->setAttribute('status', 'restricted');
         $enrichmentLicence = $this->getPaper()->getLicence();
-        if ($enrichmentLicence !== "") {
-            $headerlicence = $xml->createElement('licence', Ccsd_Tools::translateLicense($enrichmentLicence));
-            $headerlicence->setAttribute('target', $enrichmentLicence);
-            $headeravailability->appendChild($headerlicence);
+        $headeravailability = self::createAvailability($xml, $enrichmentLicence, Ccsd_Tools::translateLicense($enrichmentLicence), 'restricted');
+        if ($headeravailability !== null) {
+            $ps->appendChild($headeravailability);
         }
-        $ps->appendChild($headeravailability);
         $headerdate = $xml->createElement('date');
         $headerdate->setAttribute('when', date('Y-m-d', strtotime($this->getPaper()->getPublication_date())));
         $ps->appendChild($headerdate);
@@ -400,14 +396,36 @@ class Episciences_Paper_Tei
         $ps->appendChild($id);
 
         $enrichmentLicence = $this->getPaper()->getLicence();
-
-        if ($enrichmentLicence !== "") {
-            $licence = $xml->createElement('licence', Ccsd_Tools::translateLicense($enrichmentLicence));
-            $licence->setAttribute('target', $enrichmentLicence);
-            $ps->appendChild($licence);
+        $availability = self::createAvailability($xml, $enrichmentLicence, Ccsd_Tools::translateLicense($enrichmentLicence));
+        if ($availability !== null) {
+            $ps->appendChild($availability);
         }
 
         return $ps;
+    }
+
+    /**
+     * <availability><licence target="…">label</licence></availability>, or null without license:
+     * TEI requires a child in <availability>, and <licence> is allowed only there (not directly in <publicationStmt>)
+     */
+    public static function createAvailability(DOMDocument $xml, string $licence, string $label, ?string $status = null): ?DOMElement
+    {
+        if ($licence === '') {
+            return null;
+        }
+
+        $availability = $xml->createElement('availability');
+
+        if ($status !== null) {
+            $availability->setAttribute('status', $status);
+        }
+
+        $licenceElement = $xml->createElement('licence');
+        $licenceElement->setAttribute('target', $licence);
+        $licenceElement->appendChild($xml->createTextNode($label !== '' ? $label : $licence));
+        $availability->appendChild($licenceElement);
+
+        return $availability;
     }
 
     /**
