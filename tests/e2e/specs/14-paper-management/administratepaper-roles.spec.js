@@ -221,7 +221,8 @@ test.describe('Paper management endpoints by role', () => {
         const secondDoi = `10.5555/e2e.${stamp}.2`;
 
         await test.step('a DOI is added, then changed', async () => {
-            await secretaryPage.goto('');
+            // Declares the absence of conflict of interest when the journal asks for it
+            await openPaperManagement(secretaryPage, docid);
             for (const doi of [firstDoi, secondDoi]) {
                 const response = await xhrPost(secretaryPage, 'administratepaper/savedoi', { docid, paperid: docid, doi });
                 expect(response.status()).toBe(200);
