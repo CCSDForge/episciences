@@ -90,6 +90,8 @@ abstract class ControllerTestCase extends TestCase
 
         // Sessions are kept in $_SESSION, no session is started
         Zend_Session::$_unitTestEnabled = true;
+        // Flash messages added by an earlier test, of any class, are not read by this one
+        unset($_SESSION['FlashMessenger']);
 
         $this->db = new RecordingDbAdapter();
         Zend_Db_Table_Abstract::setDefaultAdapter($this->db);

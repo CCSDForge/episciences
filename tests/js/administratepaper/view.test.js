@@ -73,6 +73,10 @@ global.htmlEntities = str =>
 global.createDoiReloadButton =
     require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
 
+// Shared message of a refused DOI request (loaded before view.js in the page).
+global.doiRefusalMessage =
+    require('../../../public/js/administratepaper/doi-refusal-message').doiRefusalMessage;
+
 // ---------------------------------------------------------------------------
 // Load the module under test
 // ---------------------------------------------------------------------------
@@ -384,6 +388,16 @@ function jsonResponse(payload) {
         .mockResolvedValue({ ok: true, json: () => Promise.resolve(payload) });
 }
 
+/** A refused request: its status and an empty body */
+function refusedResponse(status) {
+    return jest.fn().mockResolvedValue({
+        ok: false,
+        status,
+        json: () =>
+            Promise.reject(new SyntaxError('Unexpected end of JSON input')),
+    });
+}
+
 describe('removeDoi', () => {
     beforeEach(() => {
         document.head.innerHTML =
@@ -464,6 +478,24 @@ describe('removeDoi', () => {
             document.querySelectorAll('#doi-status .alert-danger')
         ).toHaveLength(1);
         expect(button.disabled).toBe(true);
+    });
+
+    test('explains a refusal of the paper access check', async () => {
+        global.fetch = refusedResponse(403);
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        const alert = document.querySelector('#doi-status .alert-danger');
+        expect(alert.textContent).toContain(
+            "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article."
+        );
+        expect(alert.textContent).not.toContain('Network error');
+        expect(button.disabled).toBe(false);
+        expect(document.getElementById('doi-link').textContent).toBe(
+            '10.1/abc'
+        );
     });
 
     test('keeps the button enabled after another error', async () => {
@@ -558,6 +590,18 @@ describe('getDoiForm (DOI save)', () => {
         expect(error.textContent).toContain('Your session has expired.');
         expect(error.querySelector('button[type="button"]')).not.toBeNull();
         expect(form.querySelector('[type="submit"]').disabled).toBe(true);
+    });
+
+    test('explains a refusal of the paper access check', async () => {
+        global.fetch = refusedResponse(404);
+
+        const form = await submitDoiForm();
+
+        const error = form.querySelector('.doi-form-error');
+        expect(error.textContent).toBe(
+            "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+        );
+        expect(form.querySelector('[type="submit"]').disabled).toBe(false);
     });
 
     test('re-enables the submit without a reload button for other errors', async () => {

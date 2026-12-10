@@ -776,6 +776,16 @@ function getDoiForm(button, docId, url = '/administratepaper/doiform') {
                     });
 
                     if (!response.ok) {
+                        const refusal = doiRefusalMessage(response.status);
+                        if (refusal) {
+                            showDoiRequestError(
+                                form,
+                                'doi-form-error text-danger',
+                                { error: refusal },
+                                submitBtn
+                            );
+                            return;
+                        }
                         throw new Error('Server error ' + response.status);
                     }
 
@@ -1145,6 +1155,10 @@ function removeDoi(button, paperId, docId, doi) {
     })
         .then(function (response) {
             if (!response.ok) {
+                const refusal = doiRefusalMessage(response.status);
+                if (refusal) {
+                    return { success: false, error: refusal };
+                }
                 throw new Error('Server error ' + response.status);
             }
             return response.json();

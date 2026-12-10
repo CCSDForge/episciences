@@ -118,9 +118,24 @@ trait Episciences_Paper_AccessControlControllerTrait
      * Paper assignment of the current journal whose paper the logged user may read or manage, or why they may not.
      * The journal of the assignment is checked before its paper is loaded.
      * @param mixed $rawAid assignment id read from the request
+     * @param string|null $roleId role the assignment must have (Episciences_User_Assignment::ROLE_*), null for any role
      * @throws Zend_Db_Statement_Exception
      */
-    private function resolveAssignment(mixed $rawAid, PaperAccess $access): Episciences_User_Assignment|ManagementRefusal
+    private function resolveAssignment(mixed $rawAid, PaperAccess $access, ?string $roleId = null): Episciences_User_Assignment|ManagementRefusal
+    {
+        $resolved = $this->resolveAssignmentWithPaper($rawAid, $access, $roleId);
+
+        return $resolved instanceof ManagementRefusal ? $resolved : $resolved['assignment'];
+    }
+
+    /**
+     * Same as resolveAssignment(), with the paper of the assignment (loaded without its XSL)
+     * @param mixed $rawAid assignment id read from the request
+     * @param string|null $roleId role the assignment must have (Episciences_User_Assignment::ROLE_*), null for any role
+     * @return array{assignment: Episciences_User_Assignment, paper: Episciences_Paper}|ManagementRefusal
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolveAssignmentWithPaper(mixed $rawAid, PaperAccess $access, ?string $roleId = null): array|ManagementRefusal
     {
         $aid = PositiveId::from($rawAid);
         $assignment = $aid === null ? false : Episciences_User_AssignmentsManager::findById($aid);
@@ -134,9 +149,15 @@ trait Episciences_Paper_AccessControlControllerTrait
             return ManagementRefusal::OTHER_JOURNAL;
         }
 
+        // An assignment of another role is answered as unknown: the endpoint does not handle it
+        if ($roleId !== null && $assignment->getRoleid() !== $roleId) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'assignment_role_mismatch', ['aid' => $aid, 'role' => $roleId]);
+            return ManagementRefusal::OTHER_JOURNAL;
+        }
+
         $paper = $this->resolvePaper($assignment->getItemid(), $access, false);
 
-        return $paper instanceof ManagementRefusal ? $paper : $assignment;
+        return $paper instanceof ManagementRefusal ? $paper : ['assignment' => $assignment, 'paper' => $paper];
     }
 
     /**

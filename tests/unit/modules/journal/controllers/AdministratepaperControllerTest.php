@@ -100,48 +100,6 @@ class AdministratepaperControllerTest extends TestCase
 
     /**
      *
-     * $docId must be read from POST only (getPost), not from the combined
-     * GET+POST+routing parameter bag (getParam). Using getParam allows an
-     * attacker to supply the docid via the query string on a forged POST.
-     */
-    public function testAjaxrequestnewdoiActionReadsDocIdFromPost(): void
-    {
-        $method = $this->extractMethod('ajaxrequestnewdoiAction');
-
-        $this->assertStringContainsString(
-            "getPost('docid')",
-            $method,
-            'BUG: $docId must be read via getPost() to restrict it to the POST body only'
-        );
-    }
-
-    /**
-     *
-     * $docId must be cast to (int) before use so that a malformed string
-     * value cannot reach PapersManager::get() or trigger unexpected behaviour.
-     */
-    public function testAjaxrequestnewdoiActionCastsDocIdToInt(): void
-    {
-        $method = $this->extractMethod('ajaxrequestnewdoiAction');
-
-        preg_match_all('/\$docId\s*=\s*[^;]+;/', $method, $assignments);
-        $this->assertNotEmpty($assignments[0], '$docId assignment not found in ajaxrequestnewdoiAction');
-
-        $hasIntCast = false;
-        foreach ($assignments[0] as $assignment) {
-            if (str_contains($assignment, 'getPost') || str_contains($assignment, 'getParam')) {
-                $hasIntCast = $hasIntCast || str_contains($assignment, '(int)');
-            }
-        }
-
-        $this->assertTrue(
-            $hasIntCast,
-            'BUG: $docId must be cast to (int) in ajaxrequestnewdoiAction before use'
-        );
-    }
-
-    /**
-     *
      * PapersManager::get() returns false when no paper matches the given ID.
      * The method must perform an instanceof check before calling any method on
      * the result — calling canBeAssignedDOI() on false causes a fatal error.
@@ -490,30 +448,6 @@ class AdministratepaperControllerTest extends TestCase
                 "BUG: an echo json_encode([...]) in ajaxrequestremovedoiAction is missing the 'success' key"
             );
         }
-    }
-
-    /**
-     *
-     * The original action used a raw Zend_Db SELECT query to check whether the
-     * paper exists. PapersManager::paperExists() must be used instead to keep
-     * database access behind the business logic layer.
-     */
-    public function testAjaxrequestremovedoiActionUsesPapersManagerForExistenceCheck(): void
-    {
-        $method = $this->extractMethod('ajaxrequestremovedoiAction');
-
-        $this->assertStringContainsString(
-            'Episciences_PapersManager::paperExists',
-            $method,
-            'BUG: ajaxrequestremovedoiAction must use PapersManager::paperExists() instead of a raw DB SELECT query'
-        );
-
-        // The original raw DB query must be gone.
-        $this->assertStringNotContainsString(
-            '$db->select()->from(T_PAPERS)',
-            $method,
-            'BUG: the raw DB SELECT query must be removed from ajaxrequestremovedoiAction in favour of PapersManager::paperExists()'
-        );
     }
 
     // ---------------------------------------------------------------
@@ -955,22 +889,6 @@ class AdministratepaperControllerTest extends TestCase
     // -----------------------------------------------------------------------
     // savereviewerremovalAction
     // -----------------------------------------------------------------------
-
-    /**
-     *
-     * The assignment id must be numeric — non-numeric values must be rejected
-     * with a JSON error response.
-     */
-    public function testSavereviewerremovalActionRejectsNonNumericAid(): void
-    {
-        $method = $this->extractMethod('savereviewerremovalAction');
-
-        $this->assertStringContainsString(
-            'is_numeric($id)',
-            $method,
-            'savereviewerremovalAction must validate that $id is numeric'
-        );
-    }
 
     public function testSavereviewerremovalActionDisablesLayout(): void
     {

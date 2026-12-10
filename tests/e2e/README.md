@@ -175,5 +175,5 @@ and can be triggered manually (`workflow_dispatch`):
 - each mode is split into two shards (`--shard`) running at the same time, each with its own report
   artifact.
 
-Locally, run both modes one after the other (`E2E_COI=1 yarn test:e2e`): the setting applies to the
+Locally, run both modes one after the other (`make test-e2e E2E_COI=1` or `E2E_COI=1 yarn test:e2e`): the setting applies to the
 whole journal.

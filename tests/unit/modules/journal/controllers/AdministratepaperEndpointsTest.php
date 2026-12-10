@@ -218,6 +218,9 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         yield 'refusedmonitoringform' => ['refusedmonitoringform', 'post', 'docId', ''];
         yield 'editorsform' => ['editorsform', 'post', 'docid', ''];
         yield 'copyeditorsform' => ['copyeditorsform', 'post', 'docid', ''];
+        yield 'volumeform' => ['volumeform', 'post', 'docid', ''];
+        yield 'othervolumesform' => ['othervolumesform', 'post', 'docid', ''];
+        yield 'sectionform' => ['sectionform', 'post', 'docid', ''];
     }
 
     /**
@@ -369,6 +372,9 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         yield 'publicationdateform' => ['publicationdateform', 'post', 'docid', 'Date de publication'];
         yield 'refreshothervolumes' => ['refreshothervolumes', 'post', 'docid', 'aucun'];
         yield 'refreshmastervolume' => ['refreshmastervolume', 'post', 'docId', 'aucun'];
+        yield 'volumeform' => ['volumeform', 'post', 'docid', 'id="volume-form-' . self::DOCID . '"'];
+        yield 'othervolumesform' => ['othervolumesform', 'post', 'docid', 'id="volumes-form-' . self::DOCID . '"'];
+        yield 'sectionform' => ['sectionform', 'post', 'docid', 'id="section-assignment-form-' . self::DOCID . '"'];
     }
 
     #[DataProvider('editorialBlocks')]
@@ -439,6 +445,57 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         self::assertSame(200, $result->statusCode());
         self::assertSame(self::DOCID, (int)$result->view->paper->getDocid());
         self::assertSame([], $this->loggedEvents());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function invitationPageReferers(): iterable
+    {
+        yield 'page of this site' => ['/administratepaper/view?id=' . self::DOCID, '/administratepaper/view?id=' . self::DOCID];
+        yield 'other site' => ['https://example.org/', '/administratepaper/list'];
+        yield 'protocol-relative URL' => ['//example.org/', '/administratepaper/list'];
+        yield 'script URL' => ['javascript:alert(1)', '/administratepaper/list'];
+        yield 'none' => ['', '/administratepaper/list'];
+    }
+
+    #[DataProvider('invitationPageReferers')]
+    public function testBackLinkOfTheReviewerInvitationPage(string $referer, string $expected): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, ['RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Paper title</dc:title></oai_dc:dc></metadata></record>'], ['invitation_deadline' => '1 month', 'rating_deadline' => '2 month']);
+        $this->givenPageAssets();
+
+        $request = $this->xhrPostRequest(['docid' => (string)self::DOCID, 'referer' => $referer]);
+        $result = $this->dispatch(AdministratepaperController::class, 'invitereviewer', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame($expected, $result->view->referer);
+    }
+
+    /**
+     * @return iterable<string, array{string, int|null}>
+     */
+    public static function reinvitedReviewers(): iterable
+    {
+        yield 'reviewer id' => ['77', 77];
+        yield 'none' => ['', null];
+        yield 'not an id' => ['77);alert(1', null];
+        yield 'negative id' => ['-77', null];
+    }
+
+    #[DataProvider('reinvitedReviewers')]
+    public function testReviewerInvitedAgainFromTheInvitationPage(string $posted, ?int $expected): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, ['RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Paper title</dc:title></oai_dc:dc></metadata></record>'], ['invitation_deadline' => '1 month', 'rating_deadline' => '2 month']);
+        $this->givenPageAssets();
+
+        $request = $this->xhrPostRequest(['docid' => (string)self::DOCID, 'reinvite_uid' => $posted]);
+        $result = $this->dispatch(AdministratepaperController::class, 'invitereviewer', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame($expected, $result->view->js_uid, 'only a reviewer id is written in the script of the page');
     }
 
     public function testHistoryOfThePaper(): void

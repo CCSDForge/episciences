@@ -1,5 +1,12 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
-const { submitArxivPaper, openPaperManagement, inviteKnownReviewer } = require('../../helpers/editorial-workflow');
+const {
+    submitArxivPaper,
+    openPaperManagement,
+    inviteKnownReviewer,
+    createVolume,
+    createSection,
+    assignMasterVolume,
+} = require('../../helpers/editorial-workflow');
 const { xhrPost, xhrGet, expectNoLeak } = require('../../helpers/xhr');
 
 const REVIEWER_EMAIL = 'e2e_reviewer@example.org';
@@ -26,7 +33,44 @@ const DOCID_ENDPOINTS = [
     ['refusedmonitoringform', 'docId'],
     ['editorsform', 'docid'],
     ['copyeditorsform', 'docid'],
+    ['volumeform', 'docid'],
+    ['othervolumesform', 'docid'],
+    ['sectionform', 'docid'],
 ];
+
+/**
+ * DOI shown on the paper management page, empty when the paper has none
+ * @param {import('@playwright/test').Page} page editorial page
+ * @param {number} docid
+ * @returns {Promise<string>}
+ */
+async function displayedDoi(page, docid) {
+    await openPaperManagement(page, docid);
+    return ((await page.locator('#doi-link').textContent()) ?? '').trim();
+}
+
+/**
+ * Sets the section of a paper from its management page.
+ * @param {import('@playwright/test').Page} page editorial page
+ * @param {number} docid
+ * @param {string} title title of the section
+ */
+async function assignSection(page, docid, title) {
+    await openPaperManagement(page, docid);
+    await page.locator(`button[data-modal="section"][data-docid="${docid}"]`).first().click();
+
+    const select = page.locator('#section_select');
+    await expect(select).toBeAttached();
+    // The select is enhanced by Tom Select, which hides the native element
+    await select.evaluate((element, sectionTitle) => {
+        const option = [...element.options].find(candidate => candidate.textContent.trim() === sectionTitle);
+        element.tomselect.setValue(option.value);
+    }, title);
+
+    const saved = page.waitForResponse(response => response.url().includes('/administratepaper/savesection'));
+    await page.locator('dialog[open] .paper-modal__save').click();
+    expect((await saved).ok()).toBe(true);
+}
 
 /**
  * Assignment id of the pending invitation of the reviewer, read from the paper management page
@@ -108,6 +152,46 @@ test.describe('Paper management endpoints by role', () => {
             await expectNoLeak(response, [SECRETARY_EMAIL, ...needles]);
         });
 
+        await test.step('the DOI of the paper is not changed', async () => {
+            const doiBefore = await displayedDoi(adminPage, docid);
+            await expectNoLeak(
+                await xhrPost(guestEditorPage, 'administratepaper/savedoi', {
+                    docid,
+                    paperid: docid,
+                    doi: '10.5555/e2e.unexpected',
+                }),
+                needles
+            );
+            await expectNoLeak(
+                await xhrPost(guestEditorPage, 'administratepaper/ajaxrequestremovedoi', {
+                    docId: docid,
+                    paperId: docid,
+                    doi: doiBefore,
+                }),
+                needles
+            );
+            await expectNoLeak(await xhrPost(guestEditorPage, 'administratepaper/ajaxrequestnewdoi', { docid }), needles);
+            expect(await displayedDoi(adminPage, docid)).toBe(doiBefore);
+        });
+
+        await test.step('no reviewer is invited to the paper', async () => {
+            const response = await xhrPost(guestEditorPage, `administratepaper/savereviewerinvitation?docid=${docid}`, {
+                reviewer: JSON.stringify({
+                    id: 1,
+                    invitation_type: 1,
+                    email: 'e2e.unexpected@example.org',
+                    full_name: 'E2E Unexpected',
+                }),
+                subject: 'E2E unexpected invitation',
+                body: 'E2E unexpected invitation',
+            });
+            // Refused by the paper access check, before the form token is read
+            await expectNoLeak(response, needles);
+
+            await openPaperManagement(adminPage, docid);
+            await expect(adminPage.locator('body')).not.toContainText('E2E Unexpected');
+        });
+
         await test.step('no status suggestion is saved for the paper', async () => {
             const get = await xhrGet(guestEditorPage, `administratepaper/suggeststatus?id=${docid}`);
             expect(get.status()).toBe(405);
@@ -120,6 +204,55 @@ test.describe('Paper management endpoints by role', () => {
 
             await openPaperManagement(adminPage, docid);
             await expect(adminPage.locator('body')).not.toContainText('E2E unexpected suggestion');
+        });
+    });
+
+    test('the secretary changes the DOI, the volume and the section of a paper', async ({
+        authorPage,
+        adminPage,
+        secretaryPage,
+    }) => {
+        test.setTimeout(240000);
+        const docid = await submitArxivPaper(authorPage, { arxivId: '2010.11929' });
+        const stamp = Date.now();
+        const volumeTitle = `E2E Access volume ${stamp}`;
+        const sectionTitle = `E2E Access section ${stamp}`;
+        const firstDoi = `10.5555/e2e.${stamp}`;
+        const secondDoi = `10.5555/e2e.${stamp}.2`;
+
+        await test.step('a DOI is added, then changed', async () => {
+            // Declares the absence of conflict of interest when the journal asks for it
+            await openPaperManagement(secretaryPage, docid);
+            for (const doi of [firstDoi, secondDoi]) {
+                const response = await xhrPost(secretaryPage, 'administratepaper/savedoi', { docid, paperid: docid, doi });
+                expect(response.status()).toBe(200);
+                expect(await response.json()).toMatchObject({ success: true, doi });
+            }
+            expect(await displayedDoi(secretaryPage, docid)).toContain(secondDoi);
+        });
+
+        await test.step('the DOI is removed', async () => {
+            const response = await xhrPost(secretaryPage, 'administratepaper/ajaxrequestremovedoi', {
+                paperId: docid,
+                docId: docid,
+                doi: secondDoi,
+            });
+            expect(response.status()).toBe(200);
+            expect(await response.json()).toMatchObject({ success: true });
+            expect(await displayedDoi(secretaryPage, docid)).toBe('');
+        });
+
+        await test.step('the volume and the section are changed', async () => {
+            const vid = await createVolume(adminPage, volumeTitle);
+            await createSection(adminPage, sectionTitle);
+
+            await assignMasterVolume(secretaryPage, docid, vid);
+            await assignSection(secretaryPage, docid, sectionTitle);
+
+            await openPaperManagement(secretaryPage, docid);
+            const volumesPanel = secretaryPage.locator('.panel:has(h2:has-text("Volumes & sections"))');
+            await expect(volumesPanel).toContainText(volumeTitle);
+            await expect(volumesPanel).toContainText(sectionTitle);
         });
     });
 
