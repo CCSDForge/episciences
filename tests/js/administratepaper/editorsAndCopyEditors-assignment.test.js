@@ -199,8 +199,32 @@ describe('editors and copy editors blocks that cannot be loaded', () => {
         getRefusedMonitoringForm(7, 12);
         $.ajax.mock.results[0].value.reject({ status: 404 }, 'error');
 
-        const alert = document.getElementById('editors').nextElementSibling;
-        expect(alert).not.toBeNull();
-        expect(alert.matches('.alert.alert-danger[role="alert"]')).toBe(true);
+        const container = document.getElementById('editors').nextElementSibling;
+        expect(findLoadingErrorAlert(container)).not.toBeNull();
+    });
+
+    test('keeps a single error alert when the monitoring decline form fails to load again', () => {
+        document.body.innerHTML = '<div id="editors"></div>';
+
+        getRefusedMonitoringForm(7, 12);
+        $.ajax.mock.results[0].value.reject({ status: 404 }, 'error');
+        getRefusedMonitoringForm(7, 12);
+        $.ajax.mock.results[1].value.reject({ status: 500 }, 'error');
+
+        const alerts = document.querySelectorAll('.alert.alert-danger[role="alert"]');
+        expect(alerts).toHaveLength(1);
+        expect(alerts[0].textContent).toContain("n'a pas pu être chargé");
+    });
+
+    test('removes the error alert once the monitoring decline form loads', () => {
+        document.body.innerHTML = '<div id="editors"></div>';
+
+        getRefusedMonitoringForm(7, 12);
+        $.ajax.mock.results[0].value.reject({ status: 404 }, 'error');
+        getRefusedMonitoringForm(7, 12);
+        $.ajax.mock.results[1].value.resolve('<form id="refused-monitoring-form"></form>');
+
+        expect(findLoadingErrorAlert(document.body)).toBeNull();
+        expect(document.getElementById('refused-monitoring-form')).not.toBeNull();
     });
 });

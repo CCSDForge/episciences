@@ -215,6 +215,8 @@ function showAssignmentError(form, message) {
     errorBox.textContent = message;
 }
 
+const REFUSED_MONITORING_ERROR_ID = 'refused-monitoring-error';
+
 /**
  *
  * @param docId
@@ -228,14 +230,34 @@ function getRefusedMonitoringForm(docId, uid) {
     });
 
     refuseManagingFormRequest.done(function (form) {
+        document.getElementById(REFUSED_MONITORING_ERROR_ID)?.remove();
         $('#editors').after(form);
         // Le re-affichage de ce même boutton est géré dans le formulaire.
         $("button[id^='refused_monitoring_button-']").hide();
     });
 
     refuseManagingFormRequest.fail(function (jqXHR) {
-        $('#editors').after(getLoadingErrorAlert(jqXHR.status));
+        showRefusedMonitoringError(jqXHR.status);
     });
+}
+
+/**
+ * Shows, after the editors block, why the monitoring decline form could not be loaded.
+ * A later failure replaces the alert instead of adding another one.
+ * @param {number} [status] HTTP status of the answer
+ */
+function showRefusedMonitoringError(status) {
+    const editors = document.getElementById('editors');
+    if (!editors) {
+        return;
+    }
+    let container = document.getElementById(REFUSED_MONITORING_ERROR_ID);
+    if (!container) {
+        container = document.createElement('div');
+        container.id = REFUSED_MONITORING_ERROR_ID;
+        editors.after(container);
+    }
+    container.innerHTML = getLoadingErrorAlert(status); // eslint-disable-line no-unsanitized/property -- static markup
 }
 
 function closeResult() {
