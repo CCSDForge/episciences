@@ -1,0 +1,230 @@
+<?php
+
+declare(strict_types=1);
+
+namespace unit\modules\journal\controllers;
+
+use AdministratepaperController;
+use Episciences\Security\AccessLog;
+use Episciences_Acl;
+use Episciences_Paper;
+use Episciences_User_AssignmentsManager;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Zend_Controller_Action_HelperBroker;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
+use unit\modules\ControllerTestCase;
+use unit\modules\support\DispatchResult;
+
+require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
+
+/**
+ * Paper management endpoints changing a paper, its DOI, its reviewers or its editors,
+ * called with papers and assignments in various situations.
+ */
+final class AdministratepaperWritesTest extends ControllerTestCase
+{
+    use SecurityLogCaptureTrait;
+
+    private const int DOCID = 12;
+    private const int AUTHOR_UID = 99;
+    private const int OTHER_RVID = 9999;
+    private const string DOI = '10.1234/unit.12';
+
+    #[\Override]
+    public static function setUpBeforeClass(): void
+    {
+        self::loadController('journal', 'AdministratepaperController');
+    }
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
+        // The view is shared by the dispatched actions: no variable of a previous test is read
+        Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
+    }
+
+    // ------------------------------------------------------------------
+    // Fixtures
+    // ------------------------------------------------------------------
+
+    /**
+     * The paper is only found by the queries that are not restricted to another journal than its own
+     *
+     * @param array<string, mixed> $columns
+     * @param array<string, mixed> $journalSettings
+     */
+    private function givenPaper(int $rvid = RVID, array $columns = [], array $journalSettings = []): void
+    {
+        $this->givenJournal($journalSettings);
+        $row = array_merge([
+            'DOCID' => self::DOCID,
+            'PAPERID' => self::DOCID,
+            'RVID' => $rvid,
+            'VID' => 0,
+            'SID' => 0,
+            'UID' => self::AUTHOR_UID,
+            'STATUS' => Episciences_Paper::STATUS_ACCEPTED,
+            'VERSION' => 1,
+            'IDENTIFIER' => '1234',
+            'REPOID' => 1,
+            'FLAG' => 'submitted',
+            'WHEN' => '2026-01-01 00:00:00',
+            'SUBMISSION_DATE' => '2026-01-01 00:00:00',
+            'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+        ], $columns);
+
+        $this->db->respondTo('/FROM `PAPERS`/', static function (string $sql) use ($row, $rvid): array {
+            $scopedRvid = preg_match('/\bRVID = (\d+)/', $sql, $matches) === 1 ? (int)$matches[1] : null;
+
+            return $scopedRvid === null || $scopedRvid === $rvid ? [$row] : [];
+        });
+    }
+
+    private function logInAsSecretary(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+    }
+
+    private function assertNothingWritten(): void
+    {
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        self::assertSame([], $this->db->deletes());
+    }
+
+    private function assertRefused(DispatchResult $result, int $status): void
+    {
+        self::assertSame($status, $result->statusCode());
+        self::assertSame('', $result->body());
+        self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
+    // ------------------------------------------------------------------
+    // DOI
+    // ------------------------------------------------------------------
+
+    /**
+     * DOI endpoints with the fields posted by their script for the paper
+     *
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function doiEndpoints(): iterable
+    {
+        yield 'savedoi' => ['savedoi', ['docid' => (string)self::DOCID, 'paperid' => (string)self::DOCID, 'doi' => self::DOI]];
+        yield 'ajaxrequestremovedoi' => ['ajaxrequestremovedoi', ['docId' => (string)self::DOCID, 'paperId' => (string)self::DOCID, 'doi' => self::DOI]];
+        yield 'ajaxrequestnewdoi' => ['ajaxrequestnewdoi', ['docid' => (string)self::DOCID]];
+    }
+
+    /**
+     * @param array<string, string> $post
+     */
+    private function dispatchDoi(string $action, array $post): DispatchResult
+    {
+        return $this->dispatch(AdministratepaperController::class, $action, $this->xhrPostRequest($post, true));
+    }
+
+    /**
+     * A DOI queue entry exists for the paper
+     */
+    private function givenDoiQueue(): void
+    {
+        $this->db->respondTo('/FROM `doi_queue`/i', [['id_doi_queue' => 3, 'paperid' => self::DOCID, 'doi_status' => 'assigned']]);
+    }
+
+    /**
+     * @param array<string, string> $post
+     */
+    #[DataProvider('doiEndpoints')]
+    public function testDoiOfAPaperOfAnotherJournal(string $action, array $post): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(self::OTHER_RVID);
+        $this->givenDoiQueue();
+
+        $result = $this->dispatchDoi($action, $post);
+
+        $this->assertRefused($result, 404);
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+    }
+
+    /**
+     * @param array<string, string> $post
+     */
+    #[DataProvider('doiEndpoints')]
+    public function testDoiOfAnUnassignedPaperForAGuestEditor(string $action, array $post): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenPaper();
+        $this->givenDoiQueue();
+
+        $result = $this->dispatchDoi($action, $post);
+
+        $this->assertRefused($result, 403);
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'paper_permissions'], $this->loggedEvents());
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function doiEndpointsWithAPaperId(): iterable
+    {
+        yield 'savedoi' => ['savedoi', ['docid' => (string)self::DOCID, 'paperid' => '13', 'doi' => self::DOI]];
+        yield 'ajaxrequestremovedoi' => ['ajaxrequestremovedoi', ['docId' => (string)self::DOCID, 'paperId' => '13', 'doi' => self::DOI]];
+    }
+
+    /**
+     * @param array<string, string> $post
+     */
+    #[DataProvider('doiEndpointsWithAPaperId')]
+    public function testDoiWithAPaperIdOfAnotherPaper(string $action, array $post): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+        $this->givenDoiQueue();
+
+        $result = $this->dispatchDoi($action, $post);
+
+        $this->assertRefused($result, 400);
+        self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'doi_paper_mismatch', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+    }
+
+    public function testDoiSavedBySecretary(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $result = $this->dispatchDoi('savedoi', ['docid' => (string)self::DOCID, 'paperid' => (string)self::DOCID, 'doi' => self::DOI]);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['success' => true, 'doi' => self::DOI, 'error' => ''], $result->json());
+        $updates = $this->db->updates();
+        self::assertSame(T_PAPERS, $updates[0]['table']);
+        self::assertSame(['DOI' => self::DOI], $updates[0]['values']);
+        self::assertSame(['PAPERID = ?' => self::DOCID], $updates[0]['where']);
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testDoiRemovedBySecretary(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+        $this->givenDoiQueue();
+
+        $result = $this->dispatchDoi('ajaxrequestremovedoi', ['docId' => (string)self::DOCID, 'paperId' => (string)self::DOCID, 'doi' => self::DOI]);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['success' => true, 'error' => ''], $result->json());
+        self::assertSame(['paperid = ?' => self::DOCID], $this->db->deletes()[0]['where']);
+        self::assertSame(['DOI' => ''], $this->db->updates()[0]['values']);
+        self::assertSame(['PAPERID = ?' => self::DOCID], $this->db->updates()[0]['where']);
+    }
+}

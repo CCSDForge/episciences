@@ -274,28 +274,8 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        // Validate and sanitize the document identifier.
-        $docId = (int)$request->getPost('docid');
-        if ($docId <= 0) {
-            echo json_encode([
-                'doi' => 'Error',
-                'doi_status' => 'Error',
-                'feedback' => '',
-                'error_message' => $this->view->translate('Invalid document identifier.'),
-            ]);
-            return;
-        }
-
-        // PapersManager::get() returns false when no matching paper is found;
-        // calling methods on false would cause a fatal error.
-        $paper = Episciences_PapersManager::get($docId);
-        if (!$paper instanceof Episciences_Paper) {
-            echo json_encode([
-                'doi' => 'Error',
-                'doi_status' => 'Error',
-                'feedback' => '',
-                'error_message' => $this->view->translate('Document not found.'),
-            ]);
+        $paper = $this->resolveDoiPaper($request, 'docid', null, true);
+        if ($paper === null) {
             return;
         }
 
@@ -3353,14 +3333,14 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        $docId = (int)$request->getPost('docid');
-        $paperId = (int)$request->getPost('paperid');
-        $doi = trim((string)$request->getPost('doi'));
-
-        if ($docId <= 0 || $paperId <= 0) {
-            echo json_encode(['success' => false, 'doi' => '', 'error' => 'Invalid document ID']);
+        $paper = $this->resolveDoiPaper($request, 'docid', 'paperid');
+        if ($paper === null) {
             return;
         }
+
+        $docId = (int)$paper->getDocid();
+        $paperId = (int)$paper->getPaperid();
+        $doi = trim((string)$request->getPost('doi'));
 
         if ($doi === '') {
             echo json_encode(['success' => false, 'doi' => '', 'error' => $this->view->translate('DOI cannot be empty')]);
@@ -3371,12 +3351,6 @@ class AdministratepaperController extends PaperDefaultController
 
         if (!preg_match($doiPattern, $doi)) {
             echo json_encode(['success' => false, 'doi' => '', 'error' => $this->view->translate('Motif de DOI incorrect')]);
-            return;
-        }
-
-        if (!Episciences_PapersManager::paperExists($docId, RVID)) {
-            echo json_encode(['success' => false, 'doi' => '', 'error' => $this->view->translate('Document non trouvé')]);
-            trigger_error(sprintf('Docid %d not found in RVID %s', $docId, RVID), E_USER_WARNING);
             return;
         }
 
@@ -5629,19 +5603,13 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        $paperId = (int)$request->getPost('paperId');
-        $docId = (int)$request->getPost('docId');
-
-        if ($paperId <= 0 || $docId <= 0) {
-            echo json_encode(['success' => false, 'error' => 'Invalid document ID']);
+        $paper = $this->resolveDoiPaper($request, 'docId', 'paperId');
+        if ($paper === null) {
             return;
         }
 
-        if (!Episciences_PapersManager::paperExists($docId, RVID)) {
-            echo json_encode(['success' => false, 'error' => $this->view->translate('Document non trouvé')]);
-            trigger_error(sprintf('Docid %d not found in RVID %s', $docId, RVID), E_USER_WARNING);
-            return;
-        }
+        $paperId = (int)$paper->getPaperid();
+        $docId = (int)$paper->getDocid();
 
         $doiQueue = Episciences_Paper_DoiQueueManager::findByPaperId($paperId);
         if ($doiQueue->getId_doi_queue() <= 0) {
@@ -5670,6 +5638,33 @@ class AdministratepaperController extends PaperDefaultController
         );
 
         echo json_encode(['success' => true, 'error' => '']);
+    }
+
+    /**
+     * Paper of the current journal whose DOI the logged user may change, or null when the request is
+     * refused (the refusal is answered). The paper id posted along the docid must be the one of that paper.
+     * @param string $docIdKey name of the posted docid
+     * @param string|null $paperIdKey name of the posted paper id, null when none is posted
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function resolveDoiPaper(Zend_Controller_Request_Http $request, string $docIdKey, ?string $paperIdKey, bool $withXsl = false): ?Episciences_Paper
+    {
+        $paper = $this->resolvePaper($request->getPost($docIdKey), PaperAccess::MANAGE, $withXsl);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper);
+            return null;
+        }
+
+        if ($paperIdKey !== null && PositiveId::from($request->getPost($paperIdKey)) !== (int)$paper->getPaperid()) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'doi_paper_mismatch', [
+                'docid' => (int)$paper->getDocid(),
+                'paperid' => PositiveId::from($request->getPost($paperIdKey)),
+            ]);
+            $this->getResponse()->setHttpResponseCode(400);
+            return null;
+        }
+
+        return $paper;
     }
 
     /**
