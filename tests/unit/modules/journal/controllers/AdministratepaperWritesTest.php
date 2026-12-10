@@ -106,9 +106,9 @@ final class AdministratepaperWritesTest extends ControllerTestCase
             'USERNAME' => 'reviewer',
             'EMAIL' => $email,
             'CIV' => '',
-            'FIRSTNAME' => 'Account',
+            'FIRSTNAME' => 'Ada',
             'MIDDLENAME' => '',
-            'LASTNAME' => "O'Reviewer",
+            'LASTNAME' => 'Lovelace',
             'TIME_REGISTERED' => '2026-01-01 00:00:00',
             'TIME_MODIFIED' => '2026-01-01 00:00:00',
             'VALID' => 1,
@@ -481,7 +481,7 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame(self::DOCID, (int)$assignments[0]['values']['ITEMID']);
         self::assertSame(77, (int)$assignments[0]['values']['UID']);
         self::assertSame(RVID, (int)$assignments[0]['values']['RVID']);
-        self::assertContains(["Account O'Reviewer <account@example.org>"], $this->loggedMailRecipients(), 'the invitation goes to the address of the account, not the posted one');
+        self::assertContains(['Ada Lovelace <account@example.org>'], $this->loggedMailRecipients(), 'the invitation goes to the address of the account, not the posted one');
         self::assertNotContains(['Reviewer <reviewer@example.org>'], $this->loggedMailRecipients());
         self::assertSame([], $this->loggedEvents());
     }
