@@ -109,8 +109,8 @@ function submit() {
                         $(container).html(reviewers);
                         $(container).fadeIn();
                     },
-                    error: function () {
-                        $(container).html(getLoadingErrorAlert());
+                    error: function (xhr) {
+                        $(container).html(getLoadingErrorAlert(xhr.status));
                     },
                 });
 
@@ -128,8 +128,8 @@ function submit() {
                         $(logs_container).html(logs);
                         $(logs_container).fadeIn();
                     },
-                    error: function () {
-                        $(logs_container).html(getLoadingErrorAlert());
+                    error: function (xhr) {
+                        $(logs_container).html(getLoadingErrorAlert(xhr.status));
                     },
                 });
             } else {

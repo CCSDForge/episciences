@@ -40,12 +40,15 @@ function getCommonForm(
 
     // Retrieving the form
     const request = ajaxRequest(url, { docid: docId });
-    request.fail(function () {
+    request.fail(function (jqXHR) {
         const popover = $button.data('bs.popover');
         if (popover) {
-            popover.tip().find('.popover-content').html(getLoadingErrorAlert());
+            popover.tip().find('.popover-content').html(getLoadingErrorAlert(jqXHR.status));
         }
     });
     return request;
 }
 
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { getCommonForm };
+}

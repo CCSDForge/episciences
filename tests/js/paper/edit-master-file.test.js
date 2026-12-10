@@ -13,6 +13,8 @@ const utilsJsSource = fs.readFileSync(
     path.join(__dirname, '../../../public/js/common/utils.js'),
     'utf8'
 );
+const { createDeferred } = require('../helpers/jquery-dom-stub');
+
 const editMasterFileJsSource = fs.readFileSync(
     path.join(__dirname, '../../../public/js/paper/edit_master_file.js'),
     'utf8'
@@ -358,18 +360,29 @@ describe('getMasterFileForm refused save', () => {
 // -----------------------------------------------------------------------
 
 describe('getMasterFileForm closed by a second click', () => {
+    let getMasterFileForm;
+
     beforeEach(() => {
         global.$ = makeRealDomJQuery();
-        (0, eval)(utilsJsSource);
-        (0, eval)(editMasterFileJsSource);
+        // declared by utils.js, which the page loads before edit_master_file.js
+        global.openedPopover = null;
+        global.ajaxRequest = jest.fn(() => createDeferred());
+        jest.isolateModules(() => {
+            ({ getCommonForm: global.getCommonForm } = require('../../../public/js/common/utils'));
+            ({ getMasterFileForm } = require('../../../public/js/paper/edit_master_file'));
+        });
+    });
+
+    afterEach(() => {
+        delete global.getCommonForm;
+        delete global.ajaxRequest;
     });
 
     test('resolves without requesting the form again', async () => {
-        global.ajaxRequest = jest.fn();
-        // the form of this paper is the one opened
-        globalThis.openedPopover = '42';
+        const button = document.createElement('button');
+        getMasterFileForm(button, '42');
 
-        await expect(getMasterFileForm(document.createElement('button'), '42')).resolves.toBeUndefined();
-        expect(global.ajaxRequest).not.toHaveBeenCalled();
+        await expect(getMasterFileForm(button, '42')).resolves.toBeUndefined();
+        expect(global.ajaxRequest).toHaveBeenCalledTimes(1);
     });
 });

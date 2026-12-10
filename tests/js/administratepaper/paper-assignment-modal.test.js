@@ -29,10 +29,20 @@ const {
     _initTomSelectMulti,
     _initSectionAssignEditors,
     _refreshMasterVolumeView,
+    _refreshMasterVolumesInList,
+    _refreshOtherVolumes,
+    _refreshSectionBlock,
+    _refreshEditorsBlock,
     openVolumeModal,
     openOtherVolumesModal,
     openSectionModal,
 } = require('../../../public/js/administratepaper/paper-assignment-modal');
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+
+const getLoadingErrorAlert = loadGetLoadingErrorAlert();
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -741,5 +751,88 @@ describe('openSectionModal', () => {
         expect(options.headers['X-CSRF-Token']).toBe('page-token');
         expect(options.body).toContain('sid=4');
         expect(options.body).toContain('docid=91');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Blocks that cannot be refreshed after a save
+// ---------------------------------------------------------------------------
+
+describe('blocks that cannot be refreshed', () => {
+    beforeEach(() => {
+        global.getLoadingErrorAlert = getLoadingErrorAlert;
+    });
+
+    afterEach(() => {
+        delete global.getLoadingErrorAlert;
+    });
+
+    function addBlock(id) {
+        const block = document.createElement('div');
+        block.id = id;
+        block.textContent = 'Previous content';
+        document.body.appendChild(block);
+        return block;
+    }
+
+    test.each([
+        ['other volumes', 'other_volumes_list_61', () => _refreshOtherVolumes('61')],
+        ['master volume in the list', 'master_volume_name_62', () => _refreshMasterVolumesInList('62', '5', '1')],
+        ['master volume', 'master_volume_name_63', () => _refreshMasterVolumeView('63', '5')],
+        ['section', 'section_block_64', () => _refreshSectionBlock('64', false)],
+        ['editors', 'editors', () => _refreshEditorsBlock('65', false)],
+    ])('shows an error alert in place of the %s block', async (_name, blockId, refresh) => {
+        mockFetchFail();
+        const block = addBlock(blockId);
+
+        refresh();
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(block)).not.toBeNull();
+        expect(block.textContent).not.toContain('Previous content');
+        block.remove();
+    });
+
+    test('tells that the block is not allowed when the server refuses it', async () => {
+        global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve('') });
+        const block = addBlock('section_block_68');
+
+        _refreshSectionBlock('68', true);
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(block).textContent).toContain("vous n'avez pas l'autorisation");
+        block.remove();
+    });
+
+    test('tells that the block could not be loaded when the network fails', async () => {
+        global.fetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+        const block = addBlock('section_block_69');
+
+        _refreshSectionBlock('69', true);
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(block).textContent).toContain("Ce contenu n'a pas pu être chargé.");
+        block.remove();
+    });
+
+    test('leaves the page unchanged when the block is not displayed', async () => {
+        mockFetchFail();
+
+        _refreshSectionBlock('66', true);
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(document.body)).toBeNull();
+    });
+
+    test('leaves the block unchanged when the alert helper is not loaded', async () => {
+        delete global.getLoadingErrorAlert;
+        mockFetchFail();
+        const block = addBlock('section_block_67');
+
+        _refreshSectionBlock('67', true);
+        await flushPromises();
+
+        expect(block.textContent).toBe('Previous content');
+        block.remove();
     });
 });

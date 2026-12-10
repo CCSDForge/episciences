@@ -227,16 +227,25 @@ function stripAccents(string) {
 }
 
 /**
- * Alert shown in place of a content that could not be loaded (unknown or refused content, server error)
+ * Alert shown in place of a content that could not be loaded.
+ * An unknown or refused content (404, 403) and a failed load (server or network error) get different
+ * messages, both telling the user what to do.
+ * @param {number} [status] HTTP status of the answer, 0 or none when there was no answer
  * @returns {string}
  */
-function getLoadingErrorAlert() {
+function getLoadingErrorAlert(status) {
+    const isRefused = status === 403 || status === 404;
     const alert = document.createElement('div');
     alert.className = 'alert alert-danger';
     alert.setAttribute('role', 'alert');
-    alert.textContent = translate(
-        "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
-    );
+    alert.textContent =
+        translate(
+            isRefused
+                ? "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+                : "Ce contenu n'a pas pu être chargé."
+        ) +
+        ' ' +
+        translate('Rechargez la page et réessayez.');
     return alert.outerHTML;
 }
 
@@ -881,8 +890,8 @@ function openModal(url, title, params, source) {
             $modal_body.html(content);
             $modal_form = $modal_box.find('form');
         });
-        displayContactsRequest.fail(function () {
-            $modal_body.html(getLoadingErrorAlert());
+        displayContactsRequest.fail(function (jqXHR) {
+            $modal_body.html(getLoadingErrorAlert(jqXHR.status));
             $modal_button.hide();
         });
     } else if (params['content']) {
@@ -1310,5 +1319,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         getCsrfToken,
         submitPostWithCsrf,
+        getLoadingErrorAlert,
+        openModal,
     };
 }

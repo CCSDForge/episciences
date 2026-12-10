@@ -9,6 +9,11 @@
 const GENERIC_ERROR =
     "Une erreur interne s'est produite, veuillez recommencer.";
 
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+
 let ajaxCalls;
 let elements;
 
@@ -32,14 +37,23 @@ function element(selector) {
     return elements[selector];
 }
 
-global.$ = jest.fn(selector =>
-    typeof selector === 'string' ? element(selector) : { ready: jest.fn() }
-);
+function wrap(selector) {
+    if (typeof selector === 'string') {
+        return element(selector);
+    }
+    // $(container) on an element already selected
+    return elements && Object.values(elements).includes(selector)
+        ? selector
+        : { ready: jest.fn() };
+}
+
+global.$ = jest.fn(wrap);
 global.$.ajax = jest.fn(options => ajaxCalls.push(options));
 global.translate = jest.fn(s => s);
 global.getCsrfToken = jest.fn().mockReturnValue('token');
 global.getLoader = jest.fn().mockReturnValue('');
 global.tinyMCE = { triggerSave: jest.fn() };
+global.getLoadingErrorAlert = loadGetLoadingErrorAlert();
 
 const removal = require('../../../public/js/administratepaper/reviewer-removal-modal');
 const reassignment = require('../../../public/js/administratepaper/reassign-editor');
@@ -110,5 +124,39 @@ describe.each([
 
         expect(element('#modal-box').modal).toHaveBeenCalledWith('hide');
         expect(ajaxCalls.length).toBeGreaterThan(1);
+    });
+});
+
+describe.each([
+    [
+        'reviewer removal',
+        removal,
+        '/administratepaper/displayinvitations',
+        '#reviewers',
+    ],
+    [
+        'reviewer removal',
+        removal,
+        '/administratepaper/displaylogs',
+        '#history .panel-body',
+    ],
+    [
+        'editor reassignment',
+        reassignment,
+        '/administratepaper/displayeditors',
+        '#editors',
+    ],
+])('%s modal, block %s', (name, script, refreshUrl, selector) => {
+    test('shows an error alert when the block cannot be refreshed', () => {
+        script.submit();
+        ajaxCalls[0].success({ status: 1 });
+        ajaxCalls
+            .find(options => options.url === refreshUrl)
+            .error({ status: 404 }, 'error');
+
+        const html = element(selector).html;
+        const block = document.createElement('div');
+        block.innerHTML = html.mock.calls[html.mock.calls.length - 1][0];
+        expect(findLoadingErrorAlert(block)).not.toBeNull();
     });
 });

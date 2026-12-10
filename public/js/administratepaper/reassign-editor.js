@@ -162,8 +162,8 @@ function submit() {
                     $(container).html(editors);
                     $(container).fadeIn();
                 },
-                error: function () {
-                    $(container).html(getLoadingErrorAlert());
+                error: function (xhr) {
+                    $(container).html(getLoadingErrorAlert(xhr.status));
                 },
             });
         },

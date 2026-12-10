@@ -76,7 +76,7 @@ function getAssignUserForm(button, docid, vid, partial) {
         }
         const popover = $(button).data('bs.popover');
         if (popover) {
-            popover.tip().find('.popover-content').html(getLoadingErrorAlert());
+            popover.tip().find('.popover-content').html(getLoadingErrorAlert(jqXHR.status));
         }
     });
 
@@ -158,8 +158,8 @@ function getAssignUserForm(button, docid, vid, partial) {
                             $(container).html(refResponse);
                             $(container).fadeIn();
                         });
-                        refreshRequest.fail(function () {
-                            $(container).html(getLoadingErrorAlert());
+                        refreshRequest.fail(function (jqXHR) {
+                            $(container).html(getLoadingErrorAlert(jqXHR.status));
                         });
 
                         // refresh paper history
@@ -233,8 +233,8 @@ function getRefusedMonitoringForm(docId, uid) {
         $("button[id^='refused_monitoring_button-']").hide();
     });
 
-    refuseManagingFormRequest.fail(function () {
-        $('#editors').after(getLoadingErrorAlert());
+    refuseManagingFormRequest.fail(function (jqXHR) {
+        $('#editors').after(getLoadingErrorAlert(jqXHR.status));
     });
 }
 
@@ -243,5 +243,10 @@ function closeResult() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { rejectAssignment, showAssignmentError };
+    module.exports = {
+        getAssignUserForm,
+        getRefusedMonitoringForm,
+        rejectAssignment,
+        showAssignmentError,
+    };
 }

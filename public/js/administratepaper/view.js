@@ -916,8 +916,8 @@ function refreshPaperHistory(docid) {
         $(logs_container).html(logs);
         $(logs_container).fadeIn();
     });
-    refreshLogs.fail(function () {
-        $(logs_container).html(getLoadingErrorAlert());
+    refreshLogs.fail(function (jqXHR) {
+        $(logs_container).html(getLoadingErrorAlert(jqXHR.status));
     });
 
     return refreshLogs;
@@ -1515,6 +1515,7 @@ if (typeof module !== 'undefined' && module.exports) {
         getVersionEditingForm,
         getRevisionDeadlineForm,
         getEditingPopover,
+        refreshPaperHistory,
     };
 }
 
