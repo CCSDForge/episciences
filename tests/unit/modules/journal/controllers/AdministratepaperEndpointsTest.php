@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
+use Ccsd_View_Helper_Message;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
+use Episciences_CommentsManager;
 use Episciences_Paper;
+use Episciences_PapersManager;
 use Episciences_User_AssignmentsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Zend_Controller_Action_HelperBroker;
+use Zend_Controller_Front;
+use Zend_Form_Element_Hash;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
@@ -36,6 +42,8 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
     protected function setUp(): void
     {
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
+        // The view is shared by the dispatched actions: no variable of a previous test is read
+        Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
     }
 
     protected function tearDown(): void
@@ -97,6 +105,29 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         ]]);
     }
 
+    /**
+     * The user is an editor assigned to the paper
+     */
+    private function givenEditorOfThePaper(int $uid): void
+    {
+        // Latest assignment of each editor of the paper, keyed by UID (see Episciences_PapersManager::getEditors())
+        $this->db->respondTo('/FROM `USER_ASSIGNMENT`/', static fn(string $sql): array => str_contains($sql, "ROLEID = 'editor'")
+            ? [['UID' => $uid, 'STATUS' => 'active', 'WHEN' => '2026-01-01 00:00:00', 'LANGUEID' => 'fr', 'SCREEN_NAME' => 'Editor']]
+            : []);
+    }
+
+    /**
+     * Script and style URLs of the pages, defined by public/const.php outside of the tests
+     */
+    private function givenPageAssets(): void
+    {
+        foreach (['VENDOR_JQUERY_UI_THEME_CSS', 'VENDOR_TINYMCE_JQUERY', 'VENDOR_TINYMCE', 'TINYMCE_DIR'] as $constant) {
+            if (!defined($constant)) {
+                define($constant, '');
+            }
+        }
+    }
+
     private function givenLog(int $rvid): void
     {
         $this->db->respondTo('/FROM `PAPER_LOG`/', [[
@@ -128,6 +159,18 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         self::assertSame($status, $result->statusCode());
         self::assertSame($body, $result->body());
         self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * A refused page request sends the user back to their papers with a message, nothing is written
+     */
+    private function assertSentBackToThePapers(DispatchResult $result, string $message): void
+    {
+        self::assertSame('/administratepaper/list', $result->redirectUrl());
+        $flash = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+        self::assertContains($message, $flash->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->getCurrentMessages());
+        $flash->clearCurrentMessages();
         $this->assertNothingWritten();
     }
 
@@ -256,6 +299,258 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
     }
 
     // ------------------------------------------------------------------
+    // Editorial team
+    // ------------------------------------------------------------------
+
+    /**
+     * Endpoints answering the editorial team with a block or a form, with a text of that block
+     *
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public static function editorialBlocks(): iterable
+    {
+        yield 'displayeditors' => ['displayeditors', 'post', 'docid', 'Assigner des rédacteurs'];
+        yield 'displaycopyeditors' => ['displaycopyeditors', 'post', 'docid', 'Assigner des préparateurs de copie'];
+        yield 'displaysection' => ['displaysection', 'post', 'docid', 'Hors rubrique'];
+        yield 'latestversioneditingform' => ['latestversioneditingform', 'post', 'docid', 'La version actuelle est la version la plus récente'];
+        yield 'doiform' => ['doiform', 'post', 'docid', 'DOI'];
+        yield 'publicationdateform' => ['publicationdateform', 'post', 'docid', 'Date de publication'];
+        yield 'refreshothervolumes' => ['refreshothervolumes', 'post', 'docid', 'aucun'];
+        yield 'refreshmastervolume' => ['refreshmastervolume', 'post', 'docId', 'aucun'];
+    }
+
+    #[DataProvider('editorialBlocks')]
+    public function testSecretaryGetsTheBlock(string $action, string $source, string $key, string $text): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $result = $this->dispatchDocIdEndpoint($action, $source, $key, (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString($text, $result->body());
+        self::assertSame([], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * Same blocks for an editor assigned to the paper: the editors block lists them, with their decline button
+     *
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public static function assignedEditorBlocks(): iterable
+    {
+        foreach (self::editorialBlocks() as $name => $endpoint) {
+            yield $name => $name === 'displayeditors'
+                ? ['displayeditors', 'post', 'docid', 'getRefusedMonitoringForm(' . self::DOCID . ', ' . self::UID . ')']
+                : $endpoint;
+        }
+    }
+
+    #[DataProvider('assignedEditorBlocks')]
+    public function testAssignedGuestEditorGetsTheBlock(string $action, string $source, string $key, string $text): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenPaper();
+        $this->givenEditorOfThePaper(self::UID);
+
+        $result = $this->dispatchDocIdEndpoint($action, $source, $key, (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString($text, $result->body());
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testInvitationsOfThePaper(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+        $this->givenPageAssets();
+
+        $result = $this->dispatchDocIdEndpoint('displayinvitations', 'param', 'docid', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('invitereviewer_form_' . self::DOCID, $result->body());
+        self::assertSame([], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    public function testReviewerInvitationPage(): void
+    {
+        $this->logInAsSecretary();
+        // The invitation mails are built from the metadata of the paper
+        $this->givenPaper(RVID, ['RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Paper title</dc:title></oai_dc:dc></metadata></record>'], ['invitation_deadline' => '1 month', 'rating_deadline' => '2 month']);
+        $this->givenPageAssets();
+
+        $result = $this->dispatchDocIdEndpoint('invitereviewer', 'post', 'docid', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(self::DOCID, (int)$result->view->paper->getDocid());
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testHistoryOfThePaper(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $result = $this->dispatchDocIdEndpoint('displaylogs', 'param', 'docid', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(self::DOCID, $result->view->docid);
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testRevisionDeadlineFormOfAPaperUnderRevision(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, ['STATUS' => Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION]);
+
+        $result = $this->dispatchDocIdEndpoint('revisiondeadlineform', 'post', 'docid', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(self::DOCID, (int)$result->view->paper->getDocid());
+        self::assertNotSame('', $result->body());
+    }
+
+    public function testRevisionDeadlineFormOfAPaperNotUnderRevision(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $result = $this->dispatchDocIdEndpoint('revisiondeadlineform', 'post', 'docid', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame('', $result->body());
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testMonitoringDeclineFormForAnEditorOfThePaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $this->givenPaper();
+        $this->givenEditorOfThePaper(self::UID);
+
+        $result = $this->dispatchDocIdEndpoint('refusedmonitoringform', 'post', 'docId', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('<form', $result->body());
+    }
+
+    public function testMonitoringDeclineFormForASecretary(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $result = $this->dispatchDocIdEndpoint('refusedmonitoringform', 'post', 'docId', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame('', $result->body(), 'only an editor of the paper may decline to manage it');
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testEditorsAssignmentForm(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $result = $this->dispatchDocIdEndpoint('editorsform', 'post', 'docid', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame([], $result->view->suggestedEditors);
+        self::assertSame([], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    public function testCopyEditorsAssignmentForm(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $result = $this->dispatchDocIdEndpoint('copyeditorsform', 'post', 'docid', (string)self::DOCID);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame([], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * Volumes 30 (current journal) and 31 (another journal), found only by the queries scoped to their journal
+     */
+    private function givenVolumes(): void
+    {
+        $volumes = [
+            30 => ['VID' => 30, 'RVID' => RVID, 'POSITION' => 1, 'titles' => '{"en":"<b>Spring</b> issue","fr":"<b>Spring</b> issue"}'],
+            31 => ['VID' => 31, 'RVID' => self::OTHER_RVID, 'POSITION' => 1, 'titles' => '{"en":"Other journal issue","fr":"Other journal issue"}'],
+        ];
+        $this->db->respondTo('/FROM `VOLUME` WHERE/', static function (string $sql) use ($volumes): array {
+            if (preg_match('/VID = (\d+)/', $sql, $vid) !== 1 || !isset($volumes[(int)$vid[1]])) {
+                return [];
+            }
+            $volume = $volumes[(int)$vid[1]];
+            $scopedRvid = preg_match('/\bRVID = (\d+)/', $sql, $rvid) === 1 ? (int)$rvid[1] : null;
+
+            return $scopedRvid === null || $scopedRvid === $volume['RVID'] ? [$volume] : [];
+        });
+    }
+
+    public function testVolumeOfThePaperAfterItsChange(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, ['VID' => 30]);
+        $this->givenVolumes();
+
+        $request = $this->xhrPostRequest(['docid' => (string)self::DOCID, 'vid' => '30', 'old_vid' => '31']);
+        $result = $this->dispatch(AdministratepaperController::class, 'refreshallmastervolumes', $request);
+
+        self::assertSame(200, $result->statusCode());
+        $names = $result->json();
+        self::assertIsArray($names);
+        self::assertSame([(string)self::DOCID], array_map('strval', array_keys($names)), 'the volume of another journal is ignored');
+        self::assertStringStartsWith('&lt;b&gt;Spring&lt;/b&gt; issue', $names[(string)self::DOCID]);
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testDeadlineFormOfAnAssignment(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenAssignment(RVID);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'updatedeadline', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame([], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    public function testRemovalFormOfAnAssignment(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenAssignment(RVID);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'removereviewer', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame([], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    public function testLogOfThePaper(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenLog(RVID);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'log', $this->xhrPostRequest([], false, ['id' => '8']));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(8, (int)$result->view->log['logid']);
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    // ------------------------------------------------------------------
     // Assignments and logs
     // ------------------------------------------------------------------
 
@@ -366,7 +661,47 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         $request = $this->postRequest(['confirm_accept' => '1', 'comment_accept' => 'ok'])->setQuery(['id' => (string)self::DOCID]);
         $result = $this->dispatch(AdministratepaperController::class, 'suggeststatus', $request);
 
-        $this->assertRefused($result, 403);
+        self::assertSame('/administratepaper/assigned', $result->redirectUrl(), 'a guest editor is sent back to their assigned papers');
+        $flash = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+        self::assertContains(
+            "Vous n'avez pas les droits suffisants pour modifier cet article",
+            $flash->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->getCurrentMessages()
+        );
+        $flash->clearCurrentMessages();
+        $this->assertNothingWritten();
+    }
+
+    public function testStatusSuggestionOfAnEditorialTeamMember(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+        // The notification of the editorial team looks the journal up by its code
+        $this->db->respondTo('/FROM `REVIEW` WHERE \\(CODE = /', [['RVID' => RVID, 'CODE' => 'unittests', 'NAME' => 'Unit tests', 'STATUS' => 1]]);
+        // The notification mails link to the paper
+        $router = Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
+        $hash = Episciences_PapersManager::getSuggestStatusForm(self::DOCID)->getElement('csrf_suggeststatus');
+        self::assertInstanceOf(Zend_Form_Element_Hash::class, $hash);
+        $hash->initCsrfToken();
+
+        $request = $this->postRequest([
+            'csrf_suggeststatus' => (string)$hash->getHash(),
+            'confirm_accept' => '1',
+            'comment_accept' => 'Ready to be accepted',
+        ])->setQuery(['id' => (string)self::DOCID]);
+        $result = $this->dispatch(AdministratepaperController::class, 'suggeststatus', $request);
+
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        $comments = array_values(array_filter(
+            $this->db->inserts(),
+            static fn(array $insert): bool => $insert['table'] === T_PAPER_COMMENTS
+        ));
+        self::assertCount(1, $comments);
+        self::assertSame('Ready to be accepted', $comments[0]['values']['MESSAGE']);
+        self::assertSame(Episciences_CommentsManager::TYPE_SUGGESTION_ACCEPTATION, (int)$comments[0]['values']['TYPE']);
+        self::assertSame(self::DOCID, (int)$comments[0]['values']['DOCID']);
     }
 
     // ------------------------------------------------------------------
@@ -381,7 +716,7 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         $request = $this->postRequest([], true, ['id' => (string)self::DOCID, 'reviewer_uid' => '77']);
         $result = $this->dispatch(AdministratepaperController::class, 'refreshrating', $request);
 
-        $this->assertRefused($result, 404);
+        $this->assertSentBackToThePapers($result, 'Le document demandé n’existe pas.');
     }
 
     public function testVersionOfAPaperOfAnotherJournal(): void
@@ -389,7 +724,7 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         $this->logInAsSecretary();
         $this->givenPaper(self::OTHER_RVID);
 
-        $request = $this->postRequest(['docid' => (string)self::DOCID, 'latest-repository-version' => '2'], true);
+        $request = $this->xhrPostRequest(['docid' => (string)self::DOCID, 'latest-repository-version' => '2'], true);
         $result = $this->dispatch(AdministratepaperController::class, 'savenewpostedversion', $request);
 
         $this->assertRefused($result, 404);
@@ -422,5 +757,41 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         self::assertStringNotContainsString('stored-secretary@example.org', $result->body());
         self::assertStringNotContainsString('<b>Doe', $result->body());
         self::assertStringContainsString('&lt;b&gt;Doe&lt;/b&gt;', $result->body());
+    }
+
+    public function testPostedAuthorOfThePaperIsNotSuggested(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $request = $this->xhrPostRequest([
+            'paper_id' => (string)self::DOCID,
+            'post' => json_encode([['UID' => self::AUTHOR_UID, 'LASTNAME' => 'Author', 'EMAIL' => 'author@example.org']], JSON_THROW_ON_ERROR),
+            'user_lang' => 'en',
+        ]);
+        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('Cet article ne peut pas être relu par son auteur', $result->body());
+        self::assertStringNotContainsString('author@example.org', $result->body());
+    }
+
+    public function testPostedAccountAlreadyInvitedIsNotSuggestedAgain(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper();
+
+        $request = $this->xhrPostRequest([
+            'paper_id' => (string)self::DOCID,
+            'post' => json_encode([['UID' => 7, 'LASTNAME' => 'Invited', 'EMAIL' => 'invited@example.org']], JSON_THROW_ON_ERROR),
+            'ignore_list' => json_encode([7], JSON_THROW_ON_ERROR),
+            'is_search_with_mail' => '1',
+            'user_lang' => 'en',
+        ]);
+        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('Une invitation de relecture a été envoyée à cet utilisateur', $result->body());
+        self::assertStringNotContainsString('invited@example.org', $result->body());
     }
 }
