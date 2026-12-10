@@ -138,6 +138,26 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
     }
 
     /**
+     * Nothing changed, but an earlier update may have saved the data without rebuilding the document:
+     * it is rebuilt anyway
+     */
+    public function testDocumentIsRebuiltEvenWhenNothingChanged(): void
+    {
+        $this->db->setAffectedRows(0);
+        Episciences_Repositories_NewVersionSpy_Hooks::$affectedRows = 0;
+        // The stored authors already follow the record
+        $this->givenStoredAuthors('{"0":{"fullname":"Jane Doe","given":"Jane","family":"Doe"}}');
+
+        [, $json] = $this->updateRecordData();
+
+        self::assertSame('Les métadonnées de cet article sont à jour.', $json['message']);
+        self::assertNotEmpty(
+            preg_grep('/^UPDATE `PAPERS` set `DOCUMENT`/i', array_column($this->db->queries(), 'sql')),
+            'the document is rebuilt'
+        );
+    }
+
+    /**
      * The stored authors follow the updated record, not the former one; the ORCID added by hand is kept
      */
     public function testStoredAuthorsFollowTheUpdatedRecord(): void

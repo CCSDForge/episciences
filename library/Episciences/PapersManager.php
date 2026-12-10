@@ -3254,7 +3254,8 @@ class Episciences_PapersManager
     /**
      * Updates a paper from its repository: its record and version, then its files, linked data, enrichment,
      * authors, licence and HAL / OpenAIRE data.
-     * When anything changed, PAPERS.DOCUMENT is rebuilt (step "jsonDocument").
+     * PAPERS.DOCUMENT is then rebuilt (step "jsonDocument"), even when nothing changed: a previous update may
+     * have saved the data but failed to rebuild it.
      * Once the record is loaded, each step runs on its own: a failure is reported as a warning
      * (Episciences_Submit::runPostSaveStep()) and does not stop the following steps, nor the update of the record.
      *
@@ -3264,7 +3265,7 @@ class Episciences_PapersManager
      * @param bool $refreshHalTei HAL papers: read the TEI from HAL again instead of the cached one,
      *                            so that metadata edited on HAL without a new version (fundings, affiliations) are seen;
      *                            when HAL does not return it, the step "halData" fails
-     * @param bool $refreshJsonDocument rebuild PAPERS.DOCUMENT when anything changed; false for the callers
+     * @param bool $refreshJsonDocument rebuild PAPERS.DOCUMENT; false for the callers
      *                                  that rebuild it themselves right after
      * @param bool $syncAuthors latest version: update the stored authors from the contributors of the repository,
      *                          otherwise from the new record (ORCID and affiliations kept, see
@@ -3334,7 +3335,7 @@ class Episciences_PapersManager
             'openAireData' => static fn(): int => self::processOpenAireData($context),
         ], $failedSteps);
 
-        if ($refreshJsonDocument && $affectedRows > 0) {
+        if ($refreshJsonDocument) {
             self::refreshJsonDocumentAfterRecordUpdate((int)$context['docId'], $failedSteps);
         }
 
