@@ -54,11 +54,12 @@ flowchart TD
 
 ### Why Separate Transports?
 
-The platform defines three independent transports sharing the same underlying `messenger_messages` table via the `queue_name` column:
+The platform defines four independent transports sharing the same underlying `messenger_messages` table via the `queue_name` column:
 
 1. **`solr_index`**: Heavy document building (aggregating metadata, authors, affiliations, citations, full-text extractions, translations) and sending to Apache Solr.
 2. **`next_revalidation`**: Lightweight authenticated HTTP `POST` requests to Next.js ISR cache invalidation endpoints (`/api/revalidate`).
 3. **`crossref_deposit`**: Crossref metadata updates of the DOIs already registered, after a metadata change of a published paper. Off unless `DOI.AUTO_UPDATE_ENABLED` is set in `config/pwd.json`; never a first registration (billed), which stays a manual `doi:manage --request`. See [DOI management workflow](doi-management-workflow.md#automatic-metadata-updates).
+4. **`tca`**: Turnitin similarity checks of the submitted manuscripts (submission, upload, report and PDF). See the [operations guide](./tca-operations.md).
 
 **Separation rationale:** Isolating transports prevents resource contention. A long Solr document build or Solr server pause will never delay or starve real-time cache invalidations on the public Next.js frontend.
 
@@ -72,6 +73,7 @@ The platform defines three independent transports sharing the same underlying `m
 | `solr_index` | `Episciences\Solr\Indexing\Messenger\Message\DeletePaperMessage` | `DeletePaperMessageHandler` | Paper unpublished or deleted | Sends delete query to Solr |
 | `next_revalidation` | `Episciences\Next\Messenger\Message\RevalidateTagMessage` | `RevalidateTagMessageHandler` | Article, volume, section, or menu change | Sends POST to Next.js with cache tag and authentication token |
 | `crossref_deposit` | `Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage` | `UpdateDoiMetadataMessageHandler` | A change of data sent to Crossref for a paper whose DOI is registered at Crossref: metadata reloaded from the repository (`Episciences_PapersManager::updateRecordData()`), volume, section, publication date, license, ORCID, affiliations or linked data changed from the journal pages, authors, fundings or licenses changed by the enrichment and license commands | Generates the Crossref XML at sending time and sends it as a metadata update through `DoiUpdater`, unless identical to the last deposit |
+| `tca` | `Episciences\Tca\Messenger\Message\*` (4 messages) | `Episciences\Tca\Messenger\Handler\*` | Similarity check started, Turnitin webhook, polling | Submits the manuscript to Turnitin, then stores the scores and the report PDF (see the [operations guide](./tca-operations.md)) |
 
 ---
 
@@ -84,7 +86,7 @@ Standard Symfony Messenger table storing enqueued messages.
 - `id` (bigint, auto-increment)
 - `body` (longtext): serialized message and envelope stamps
 - `headers` (longtext): envelope metadata
-- `queue_name` (varchar(190)): `'solr_index'`, `'next_revalidation'` or `'crossref_deposit'`
+- `queue_name` (varchar(190)): `'solr_index'`, `'next_revalidation'`, `'crossref_deposit'` or `'tca'`
 - `created_at`, `available_at`, `delivered_at`
 
 ### 2. `messenger_failed`
@@ -94,6 +96,7 @@ Dead-letter queue table storing messages that exceeded the maximum retry count. 
 - `solr_enqueue_failures`
 - `next_revalidation_enqueue_failures`
 - `crossref_deposit_enqueue_failures` (column `paperid`)
+- `tca_enqueue_failures`
 
 When the database or network fails completely and the producer-side `BoundedRetryDispatcher` cannot write to `messenger_messages` after all retries, the failed envelope is recorded here so it can be re-dispatched once connectivity is restored.
 
@@ -104,6 +107,7 @@ Run the `--setup` command once per transport:
 php scripts/console.php episciences:queue --transport=solr_index --setup
 php scripts/console.php episciences:queue --transport=next_revalidation --setup
 php scripts/console.php episciences:queue --transport=crossref_deposit --setup
+php scripts/console.php episciences:queue --transport=tca --setup
 ```
 
 ---
@@ -125,10 +129,12 @@ When consuming messages in `episciences:worker`:
   | `solr_index` | 5 | 5 s, 15 s, 45 s, 2 min 15, 6 min 45 (multiplier 3, capped at 30 min) | 1 h |
   | `next_revalidation` | 4 | 1 s, 4 s, 16 s, 60 s (multiplier 4, capped at 60 s) | 5 min |
   | `crossref_deposit` | 5 | 1 min, 3 min, 9 min, 27 min, 1 h (multiplier 3, capped at 1 h) | 15 min |
+  | `tca` | 13 | 1, 2, 4, 8, 16, 32 min, then 1 h (multiplier 2, capped at 1 h; about 8 h in all) | 4 h |
 
 - **Retry Delay Jitter (Symfony 7.1+)**: Each retry delay is randomized by ±10% to prevent synchronized worker retries.
 - Once its retries are exhausted, a message is sent to the `messenger_failed` dead-letter queue. A message whose handler throws an `UnrecoverableMessageHandlingException` goes there at once, without retry.
 - `crossref_deposit` waits longer because Crossref limits the deposit rate, and an update sent later is still useful. A deposit refused by a deposit rule, or an invalid XML, goes straight to `messenger_failed`.
+- `tca` covers the longest documented Turnitin maintenance window (about 8 hours). The HTTP retries of the Turnitin client happen inside each delivery.
 
 ---
 
