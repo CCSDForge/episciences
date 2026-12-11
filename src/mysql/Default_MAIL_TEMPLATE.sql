@@ -106,6 +106,7 @@ INSERT INTO `MAIL_TEMPLATE` (`ID`, `PARENTID`, `RVID`, `RVCODE`, `KEY`, `TYPE`, 
 (NULL, NULL, NULL, NULL, 'user_email_changed', 'user', 6),
 (NULL, NULL, NULL, NULL, 'user_email_changed_by_administrator', 'user', 7),
 (NULL, NULL, NULL, NULL, 'user_email_changed_new_address', 'user', 8),
-(NULL, NULL, NULL, NULL, 'user_password_changed', 'user', 9);
+(NULL, NULL, NULL, NULL, 'user_password_changed', 'user', 9),
+(NULL, NULL, NULL, NULL, 'reminder_expired_reviewer_invitation_editor_version', 'paper_review_reminder', 7);
 
 

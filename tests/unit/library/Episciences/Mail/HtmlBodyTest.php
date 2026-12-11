@@ -106,4 +106,36 @@ final class HtmlBodyTest extends TestCase
         self::assertSame('<p>Dear ,</p>', HtmlBody::render('<p>Dear %%NAME%%,</p>', ['%%NAME%%' => null]));
         self::assertSame('Dear ,', HtmlBody::render('Dear %%NAME%%,', ['%%NAME%%' => null]));
     }
+
+    /**
+     * @return array<string, array{0: string}> (value typed by a user)
+     */
+    public static function valuesTypedByAUser(): array
+    {
+        return [
+            'tag' => ['<a href="https://example.org">x</a>'],
+            'entity-encoded tag' => ['&lt;img src=x onerror=alert(1)&gt;'],
+            'entity-like sequence in an address' => ['a&amp@example.org'],
+            'apostrophe and ampersand' => ["O'Brien & Co"],
+        ];
+    }
+
+    /**
+     * Sender::send() decodes the body once (htmlspecialchars_decode()) before the mail client renders it
+     *
+     * @dataProvider valuesTypedByAUser
+     */
+    public function testEscapeForDecodedHtmlBodyIsDisplayedAsTypedInTheSentMail(string $value): void
+    {
+        $sentHtml = htmlspecialchars_decode(HtmlBody::escapeForDecodedHtmlBody($value));
+
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8"><p>' . $sentHtml . '</p>', LIBXML_NOERROR);
+        $paragraph = $dom->getElementsByTagName('p')->item(0);
+
+        self::assertNotNull($paragraph);
+        self::assertCount(1, $paragraph->childNodes);
+        self::assertSame(XML_TEXT_NODE, $paragraph->firstChild?->nodeType);
+        self::assertSame($value, $paragraph->textContent);
+    }
 }

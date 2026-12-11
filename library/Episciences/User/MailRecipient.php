@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\User;
 
+use Episciences\Mail\HtmlBody;
 use Episciences_User;
 
 /**
@@ -23,21 +24,14 @@ final class MailRecipient
             $screenName = $recipient->getScreenName();
         }
         if ($screenName !== '') {
-            $recipient->setScreenName(self::escapeForDecodedHtmlBody($screenName));
+            $recipient->setScreenName(HtmlBody::escapeForDecodedHtmlBody($screenName));
         }
 
         $username = (string)$recipient->getUsername();
         if ($username !== '') {
-            $recipient->setUsername(self::escapeForDecodedHtmlBody($username));
+            $recipient->setUsername(HtmlBody::escapeForDecodedHtmlBody($username));
         }
 
         return $recipient;
-    }
-
-    private static function escapeForDecodedHtmlBody(string $value): string
-    {
-        $escaped = htmlspecialchars($value, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-        return htmlspecialchars($escaped, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

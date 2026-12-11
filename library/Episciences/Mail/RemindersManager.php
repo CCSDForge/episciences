@@ -50,6 +50,17 @@ class Episciences_Mail_RemindersManager
             Episciences_Acl::ROLE_SECRETARY
         );
 
+        // Expired reviewer invitation: one template shared by the editor, chief editor and secretary copies,
+        // @see Episciences_Mail_Reminder::getTemplateConstantName()
+        foreach ([Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_SECRETARY] as $role) {
+            self::addReminderTemplate(
+                $templates,
+                Episciences_Mail_TemplatesManager::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION,
+                Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION,
+                $role
+            );
+        }
+
         // rappel avant deadline de relecture (copie relecteur)
         self::addReminderTemplate(
             $templates,
@@ -219,7 +230,8 @@ class Episciences_Mail_RemindersManager
             ->order(new Zend_Db_Expr("TYPE,
             CASE WHEN TYPE = 0 THEN DELAY END ASC,
             CASE WHEN TYPE = 1 THEN DELAY END DESC,
-            CASE WHEN TYPE = 2 THEN DELAY END ASC"));
+            CASE WHEN TYPE = 2 THEN DELAY END ASC,
+            CASE WHEN TYPE = 9 THEN DELAY END ASC"));
 
         $result = $db->fetchAssoc($select);
         $reminders = array();
@@ -422,6 +434,7 @@ class Episciences_Mail_RemindersManager
         //keep this list in this order
         return [
             Episciences_Mail_Reminder::TYPE_UNANSWERED_INVITATION => Episciences_Mail_Reminder::$_typeLabel[Episciences_Mail_Reminder::TYPE_UNANSWERED_INVITATION],
+            Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION => Episciences_Mail_Reminder::$_typeLabel[Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION],
             Episciences_Mail_Reminder::TYPE_BEFORE_REVIEWING_DEADLINE => Episciences_Mail_Reminder::$_typeLabel[Episciences_Mail_Reminder::TYPE_BEFORE_REVIEWING_DEADLINE],
             Episciences_Mail_Reminder::TYPE_AFTER_REVIEWING_DEADLINE => Episciences_Mail_Reminder::$_typeLabel[Episciences_Mail_Reminder::TYPE_AFTER_REVIEWING_DEADLINE],
             Episciences_Mail_Reminder::TYPE_BEFORE_REVISION_DEADLINE => Episciences_Mail_Reminder::$_typeLabel[Episciences_Mail_Reminder::TYPE_BEFORE_REVISION_DEADLINE],

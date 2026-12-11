@@ -56,6 +56,8 @@ class Episciences_Mail extends Zend_Mail
     protected $_templatePath;
     protected $_templateName;
     protected $tags = [];
+    /** @var array<string, string> value of a tag in the subject, when it differs from its value in the body */
+    protected array $subjectTags = [];
     private $_id;
     private $_rvid;
     private $_docid;
@@ -508,14 +510,15 @@ class Episciences_Mail extends Zend_Mail
 
     /**
      * @param $text
+     * @param array<string, string> $overriddenTags values replacing those of the mail tags (e.g. the subject tags)
      * @return mixed
      */
-    public function replaceTags($text)
+    public function replaceTags($text, array $overriddenTags = [])
     {
 
         if ($text){
             // a template customised by the journal is already HTML: its line breaks are not converted
-            $text = HtmlBody::render((string)$text, $this->getTags());
+            $text = HtmlBody::render((string)$text, array_merge($this->getTags(), $overriddenTags));
             $text = $this->cleanRemainingTags($text);
         }
 
@@ -1080,9 +1083,20 @@ class Episciences_Mail extends Zend_Mail
         $this->attachments[] = $attachment;
     }
 
+    /**
+     * Value of a tag in the subject only, to be added before setSubject(). A tag escaped for the HTML body
+     * (@see HtmlBody::escapeForDecodedHtmlBody()) needs its raw value in the subject: the subject is plain text,
+     * escaped once when the mail is written and decoded once by Episciences_Mail_Sender::send(), so a value escaped
+     * twice would show its entities (&amp;) in the subject and in the mail history.
+     */
+    public function addSubjectTag(string $name, string $value): void
+    {
+        $this->subjectTags[$name] = $value;
+    }
+
     public function setSubject($subject = '', $charset = null, $encoding = Zend_Mime::ENCODING_QUOTEDPRINTABLE): void
     {
-        $subject = $this->replaceTags($subject);
+        $subject = $this->replaceTags($subject, $this->subjectTags);
         parent::setSubject($subject);
     }
 

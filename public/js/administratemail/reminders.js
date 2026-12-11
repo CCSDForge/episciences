@@ -7,6 +7,7 @@ const TYPE_NOT_ENOUGH_REVIEWERS = 5;
 const TYPE_ARTICLE_BLOCKED_IN_ACCEPTED_STATE = 6;
 const TYPE_ARTICLES_BLOCKED_IN_SUBMITTED_STATE = 7;
 const TYPE_ARTICLES_BLOCKED_IN_REVIEWED_STATE = 8;
+const TYPE_EXPIRED_INVITATION = 9;
 
 /**
  * Per-session request token (CSRF) exposed by the layout, required to save or delete a reminder.
@@ -251,6 +252,10 @@ function buildReminderMessage(reminderType) {
         message += translate(
             'un rappel automatique pour une absence de réponse à une invitation de relecture peut être envoyé x jours après l’invitation (définie dans Gérer la revue/Revue/Paramètres)'
         );
+    } else if (type === TYPE_EXPIRED_INVITATION) {
+        message += translate(
+            'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour)'
+        );
     } else if (type === TYPE_BEFORE_REVIEWING_DEADLINE) {
         message += translate(
             'un rappel automatique de la date limite pour une relecture peut être envoyé x jours avant cette date (définie dans Gérer la revue/Revue/Paramètres)'
@@ -286,4 +291,8 @@ function buildReminderMessage(reminderType) {
 
     message += ').';
     return message;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { buildReminderMessage };
 }

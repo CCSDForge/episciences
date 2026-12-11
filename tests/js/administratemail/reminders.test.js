@@ -1,0 +1,29 @@
+/**
+ * Help text of the delay field of the automatic reminder form (public/js/administratemail/reminders.js).
+ */
+
+global.translate = text => text;
+
+const {
+    buildReminderMessage,
+} = require('../../../public/js/administratemail/reminders.js');
+
+describe('buildReminderMessage', () => {
+    it('explains that the expired invitation reminder counts the days from the expiration date', () => {
+        expect(buildReminderMessage('9')).toBe(
+            'Saisir un nombre de jours (un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour)).'
+        );
+    });
+
+    it('keeps the help text of the unanswered invitation reminder', () => {
+        expect(buildReminderMessage('0')).toContain(
+            'x jours après l’invitation'
+        );
+    });
+
+    it('has no specific help text for an unknown type', () => {
+        expect(buildReminderMessage('42')).toBe(
+            'Saisir un nombre de jours ().'
+        );
+    });
+});
