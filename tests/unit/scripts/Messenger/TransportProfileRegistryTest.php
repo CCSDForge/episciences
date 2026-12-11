@@ -6,6 +6,7 @@ use Episciences\Crossref\Messenger\CrossrefDepositTransport;
 use Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage;
 use Episciences\Next\Messenger\NextRevalidationTransport;
 use Episciences\Solr\Indexing\Messenger\SolrIndexTransport;
+use Episciences\Tca\Messenger\TcaTransport;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -21,7 +22,7 @@ class TransportProfileRegistryTest extends TestCase
 {
     public function testNamesIncludesEveryKnownTransport(): void
     {
-        self::assertSame(['solr_index', 'next_revalidation', 'crossref_deposit'], TransportProfileRegistry::names());
+        self::assertSame(['solr_index', 'next_revalidation', 'crossref_deposit', 'tca'], TransportProfileRegistry::names());
     }
 
     public function testRegistryKeysStayInSyncWithTheTransportDescriptorConstants(): void
@@ -33,6 +34,7 @@ class TransportProfileRegistryTest extends TestCase
         self::assertSame(SolrIndexTransport::NAME, TransportProfileRegistry::get('solr_index')->config()->name);
         self::assertSame(NextRevalidationTransport::NAME, TransportProfileRegistry::get('next_revalidation')->config()->name);
         self::assertSame(CrossrefDepositTransport::NAME, TransportProfileRegistry::get('crossref_deposit')->config()->name);
+        self::assertSame(TcaTransport::NAME, TransportProfileRegistry::get('tca')->config()->name);
     }
 
     public function testGetReturnsAProfileForEachKnownTransport(): void

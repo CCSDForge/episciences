@@ -73,7 +73,7 @@ final readonly class RequestLogMiddleware
     {
         return TcaOptions::logContext($options) + [
             'method' => $request->getMethod(),
-            'path' => $request->getUri()->getPath(),
+            'api_path' => $request->getUri()->getPath(),
             'duration_ms' => (int)round((hrtime(true) - $start) / 1_000_000),
         ];
     }

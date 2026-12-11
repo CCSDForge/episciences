@@ -162,10 +162,32 @@ class SubmissionRepository
         return $this->transition($id, [SubmissionState::QUEUED], SubmissionState::CREATING);
     }
 
+    /**
+     * CREATING -> QUEUED: POST /submissions failed in a way that proves nothing was created (connection refused, 429,
+     * 503, 4xx), so the next attempt may create the submission. Never after an ambiguous failure.
+     */
+    public function abortCreation(int $id): bool
+    {
+        return $this->transition($id, [SubmissionState::CREATING], SubmissionState::QUEUED);
+    }
+
     /** CREATING -> CREATED: the Turnitin submission exists (and is billed). */
     public function markCreated(int $id, string $submissionId): bool
     {
         return $this->transition($id, [SubmissionState::CREATING], SubmissionState::CREATED, ['submission_id' => $submissionId]);
+    }
+
+    /**
+     * The creation of a check blocked meanwhile in CREATING (redelivered message, stall detection) did succeed: its
+     * submission id is recorded and the check becomes resumable from CREATED, without a manual check nor a second,
+     * billed, creation.
+     */
+    public function recordLateCreation(int $id, string $submissionId): bool
+    {
+        return $this->update($id, [SubmissionState::FAILED, SubmissionState::STALLED], [
+            'submission_id' => $submissionId,
+            'failed_step' => SubmissionState::CREATED->value,
+        ], ['failed_step = ?' => SubmissionState::CREATING->value]);
     }
 
     /** CREATED -> UPLOADED: the file is uploaded, SUBMISSION_COMPLETE is awaited. */
@@ -188,7 +210,12 @@ class SubmissionRepository
      * the same report received twice (webhook and polling) returns false, a regenerated one (spec §4.5.1) true.
      * Also accepted in UPLOADED: the webhook may arrive before the worker records the report request.
      *
-     * @return bool true when the scores were stored: the caller then requests the PDF of this report
+     * A newer report of a check in PDF_REQUESTED or COMPLETE moves it back to REPORT_REQUESTED, its PDF id cleared:
+     * the PDF of the previous report no longer matches the scores, and a retried message still finds the PDF of the new
+     * report to request. The caller requests the PDF while the check is in UPLOADED or REPORT_REQUESTED. A newer report
+     * of a COMPLETE check whose version has another open check is left aside (false): the open check is the current one.
+     *
+     * @return bool true when the scores were stored
      */
     public function saveReport(int $id, SimilarityReport $report): bool
     {
@@ -198,12 +225,44 @@ class SubmissionRepository
             ? ['time_generated IS NULL AND overall_match_percentage IS NULL']
             : ['(time_generated IS NULL OR time_generated < ?)' => $generated];
 
+        $db = $this->db();
+        $reset = sprintf(
+            'status IN (%s, %s)',
+            $db->quote(SubmissionState::PDF_REQUESTED->value),
+            $db->quote(SubmissionState::COMPLETE->value)
+        );
+
+        // MySQL assigns from left to right with the values already updated: status must come after the CASEs reading it
+        try {
+            return $this->reportUpdate($id, $reset, $report, $topMatches, $generated, $newer);
+        } catch (Zend_Db_Exception $e) {
+            // Reopening a closed check while another check of the version is open (unique open_docid): the late
+            // report of the closed check is left aside, the open check is the current one
+            if (DuplicateKey::isViolation($e)) {
+                return false;
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @param list<array<string, float|int|string|null>> $topMatches
+     * @param array<int|string, mixed> $newer
+     */
+    private function reportUpdate(int $id, string $reset, SimilarityReport $report, array $topMatches, ?string $generated, array $newer): bool
+    {
+        $db = $this->db();
+
         return $this->update($id, [
             SubmissionState::UPLOADED,
             SubmissionState::REPORT_REQUESTED,
             SubmissionState::PDF_REQUESTED,
             SubmissionState::COMPLETE,
         ], [
+            'pdf_id' => new Zend_Db_Expr(sprintf('CASE WHEN %s THEN NULL ELSE pdf_id END', $reset)),
+            'status_changed_at' => new Zend_Db_Expr(sprintf('CASE WHEN %s THEN %s ELSE status_changed_at END', $reset, $db->quote($this->now()))),
+            'status' => new Zend_Db_Expr(sprintf('CASE WHEN %s THEN %s ELSE status END', $reset, $db->quote(SubmissionState::REPORT_REQUESTED->value))),
             'overall_match_percentage' => $report->overallMatchPercentage,
             'internet_match_percentage' => $report->internetMatchPercentage,
             'publication_match_percentage' => $report->publicationMatchPercentage,
@@ -217,11 +276,10 @@ class SubmissionRepository
 
     /**
      * -> PDF_REQUESTED: the report PDF is requested, PDF_STATUS is awaited.
-     * From REPORT_REQUESTED (or UPLOADED, when SIMILARITY_COMPLETE overtook the worker), from PDF_REQUESTED (a failed
-     * rendering is requested again) and from COMPLETE (PDF of a regenerated report, after saveReport() returned true).
+     * From REPORT_REQUESTED (or UPLOADED, when SIMILARITY_COMPLETE overtook the worker) and from PDF_REQUESTED (a PDF
+     * requested again). A regenerated report goes through REPORT_REQUESTED (see saveReport()).
      *
-     * Only for another PDF than the one recorded: Turnitin gives every request a new PDF id. So when PDF_STATUS
-     * overtook the worker and completed the check, the worker recording its own request afterwards changes nothing.
+     * Only for another PDF than the one recorded: Turnitin gives every request a new PDF id.
      */
     public function markPdfRequested(int $id, string $pdfId): bool
     {
@@ -229,8 +287,20 @@ class SubmissionRepository
             SubmissionState::UPLOADED,
             SubmissionState::REPORT_REQUESTED,
             SubmissionState::PDF_REQUESTED,
-            SubmissionState::COMPLETE,
         ], SubmissionState::PDF_REQUESTED, ['pdf_id' => $pdfId], ['(pdf_id IS NULL OR pdf_id <> ?)' => $pdfId]);
+    }
+
+    /**
+     * The rendering of the report PDF failed (PDF_STATUS FAILED): blocked as if the PDF had never been requested, so
+     * that tca:retry resumes in REPORT_REQUESTED and a new PDF is requested.
+     */
+    public function markPdfFailed(int $id): bool
+    {
+        return $this->transition($id, [SubmissionState::REPORT_REQUESTED, SubmissionState::PDF_REQUESTED], SubmissionState::FAILED, [
+            'failed_step' => SubmissionState::REPORT_REQUESTED->value,
+            'pdf_id' => null,
+            'last_error' => 'PDF rendering failed',
+        ]);
     }
 
     /**

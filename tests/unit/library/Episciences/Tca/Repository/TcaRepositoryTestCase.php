@@ -30,6 +30,8 @@ use Zend_Db_Adapter_Abstract;
  */
 abstract class TcaRepositoryTestCase extends TestCase
 {
+    use ChecksInState;
+
     protected const int ID_OFFSET = 900_000_000;
 
     private ?Zend_Db_Adapter_Abstract $db = null;
@@ -167,10 +169,60 @@ abstract class TcaRepositoryTestCase extends TestCase
         self::assertFalse($this->repo()->saveReport($id, $this->report(['time_generated' => '2017-11-06T19:00:00Z'])));
         self::assertSame(SubmissionState::COMPLETE, $this->repo()->get($id)->state);
 
-        // A regenerated report
+        // A regenerated report: back to REPORT_REQUESTED, the PDF of the previous report forgotten
         self::assertTrue($this->repo()->saveReport($id, $this->report(['overall_match_percentage' => 3, 'time_generated' => '2017-11-07T08:00:00Z'])));
-        self::assertSame(3.0, $this->repo()->get($id)->overallMatchPercentage);
+        $record = $this->repo()->get($id);
+        self::assertSame(3.0, $record->overallMatchPercentage);
+        self::assertSame(SubmissionState::REPORT_REQUESTED, $record->state);
+        self::assertNull($record->pdfId);
+        self::assertSame('report.pdf', $record->pdfPath, 'The archived PDF stays until the new one replaces it');
         self::assertTrue($this->repo()->markPdfRequested($id, 'pdf-regenerated'));
+    }
+
+    public function testANewerReportWhileThePdfIsPendingDropsThatPdf(): void
+    {
+        $id = $this->checkInState(1, SubmissionState::PDF_REQUESTED);
+        $this->repo()->saveReport($id, $this->report());
+
+        self::assertTrue($this->repo()->saveReport($id, $this->report(['time_generated' => '2017-11-07T08:00:00Z'])));
+        self::assertSame([SubmissionState::REPORT_REQUESTED, null], [$this->repo()->get($id)->state, $this->repo()->get($id)->pdfId]);
+    }
+
+    public function testAReportOverwritingTheWorkerKeepsItsState(): void
+    {
+        $id = $this->checkInState(1, SubmissionState::UPLOADED);
+
+        self::assertTrue($this->repo()->saveReport($id, $this->report()));
+        self::assertSame(SubmissionState::UPLOADED, $this->repo()->get($id)->state);
+    }
+
+    public function testAPdfIsNoLongerRequestedFromAFinalState(): void
+    {
+        self::assertFalse($this->repo()->markPdfRequested($this->completeCheck(1), 'pdf-other'));
+    }
+
+    public function testAFailedRenderingResumesWithANewPdfRequest(): void
+    {
+        $id = $this->checkInState(1, SubmissionState::PDF_REQUESTED);
+
+        self::assertTrue($this->repo()->markPdfFailed($id));
+        $record = $this->repo()->get($id);
+        self::assertSame([SubmissionState::FAILED, SubmissionState::REPORT_REQUESTED, null], [$record->state, $record->failedStep, $record->pdfId]);
+        self::assertSame(SubmissionState::REPORT_REQUESTED, $this->repo()->resume($id));
+        self::assertFalse($this->repo()->markPdfFailed($this->completeCheck(2)));
+    }
+
+    public function testALateCreationMakesTheBlockedCheckResumable(): void
+    {
+        $id = $this->checkInState(1, SubmissionState::CREATING);
+        $this->repo()->markFailed($id, new RuntimeException('redelivered while creating'));
+
+        self::assertTrue($this->repo()->recordLateCreation($id, 'late-sub'));
+        $record = $this->repo()->get($id);
+        self::assertSame(['late-sub', SubmissionState::CREATED], [$record->submissionId, $record->failedStep]);
+        self::assertFalse($record->needsManualCheck());
+        self::assertSame(SubmissionState::CREATED, $this->repo()->resume($id));
+        self::assertFalse($this->repo()->recordLateCreation($id, 'other'));
     }
 
     public function testAReportWithoutGenerationTimeIsStoredOnce(): void
@@ -361,6 +413,7 @@ abstract class TcaRepositoryTestCase extends TestCase
     {
         $id = $this->completeCheck(1);
         // Blocked afterwards by a later regeneration that failed
+        $this->repo()->saveReport($id, $this->report(['time_generated' => '2017-11-07T08:00:00Z']));
         $this->repo()->markPdfRequested($id, 'pdf-2');
         $this->repo()->markFailed($id, new RuntimeException('x'));
 
@@ -402,6 +455,17 @@ abstract class TcaRepositoryTestCase extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         $this->repo()->forErasure(1, 1);
+    }
+
+    public function testALateReportOfAClosedCheckNeverCollidesWithTheOpenCheckOfTheVersion(): void
+    {
+        $closed = $this->completeCheck(1);
+        $open = $this->repo()->create(self::id(1), self::id(1), 1, 42, 7);
+        self::assertNotNull($open);
+
+        self::assertFalse($this->repo()->saveReport($closed, $this->report(['time_generated' => '2030-01-01T00:00:00Z'])));
+        self::assertSame(SubmissionState::COMPLETE, $this->repo()->get($closed)->state);
+        self::assertSame(SubmissionState::QUEUED, $this->repo()->get($open->id)->state);
     }
 
     public function testAnUnusualTurnitinErrorCodeStillEndsTheCheck(): void
@@ -576,24 +640,8 @@ abstract class TcaRepositoryTestCase extends TestCase
     /** A check moved straight to the given state, through the real transitions. */
     private function checkInState(int $n, SubmissionState $state): int
     {
-        $steps = [
-            SubmissionState::CREATING->value => fn(int $id): bool => $this->repo()->markCreating($id),
-            SubmissionState::CREATED->value => fn(int $id): bool => $this->repo()->markCreated($id, 'sub-' . self::id($n)),
-            SubmissionState::UPLOADED->value => fn(int $id): bool => $this->repo()->markUploaded($id),
-            SubmissionState::REPORT_REQUESTED->value => fn(int $id): bool => $this->repo()->markReportRequested($id),
-            SubmissionState::PDF_REQUESTED->value => fn(int $id): bool => $this->repo()->markPdfRequested($id, 'pdf-' . self::id($n)),
-        ];
         $id = $this->create($n)->id;
-
-        foreach ($steps as $target => $step) {
-            if ($this->repo()->get($id)->state === $state) {
-                break;
-            }
-
-            self::assertTrue($step($id), 'Transition to ' . $target);
-        }
-
-        self::assertSame($state, $this->repo()->get($id)->state);
+        self::advance($this->repo(), $id, $state, 'sub-' . self::id($n), 'pdf-' . self::id($n));
 
         return $id;
     }

@@ -95,6 +95,16 @@ final readonly class SubmissionRecord
     }
 
     /**
+     * The check in a log entry: ids and state, never a UID nor a score.
+     *
+     * @return array{check_id: int, docid: int, submission_id: ?string, state: string}
+     */
+    public function logContext(): array
+    {
+        return ['check_id' => $this->id, 'docid' => $this->docId, 'submission_id' => $this->submissionId, 'state' => $this->state->value];
+    }
+
+    /**
      * The top matches stored by SubmissionRepository::saveReport() (TopMatch::toArray()); none when unreadable.
      *
      * @return list<TopMatch>

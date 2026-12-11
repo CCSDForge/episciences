@@ -27,13 +27,14 @@ final readonly class SubmissionRequest
 
     /**
      * @param int $ownerUid UID of the corresponding author
-     * @param int $submitterUid UID of the editorial user who started the check
+     * @param int|null $submitterUid UID of the editorial user who started the check; null once erased (the submitter
+     *                               is optional for Turnitin)
      * @param list<JournalOwner> $chiefEditors
      * @param DateTimeImmutable $originalSubmittedTime submission date of the paper version
      */
     public function __construct(
         public int $ownerUid,
-        public int $submitterUid,
+        public ?int $submitterUid,
         public string $title,
         public int $paperId,
         public int $docId,
@@ -44,7 +45,7 @@ final readonly class SubmissionRequest
         public ?int $volumeId = null,
         public ?string $volumeName = null
     ) {
-        if ($ownerUid <= 0 || $submitterUid <= 0) {
+        if ($ownerUid <= 0 || ($submitterUid !== null && $submitterUid <= 0)) {
             throw new InvalidArgumentException('The owner and submitter UIDs must be positive integers.');
         }
 
@@ -99,14 +100,18 @@ final readonly class SubmissionRequest
             ];
         }
 
-        return [
+        $body = [
             'owner' => (string)$this->ownerUid,
-            'submitter' => (string)$this->submitterUid,
             'title' => $this->sentTitle(),
             'owner_default_permission_set' => self::PERMISSION_SET,
-            'submitter_default_permission_set' => self::PERMISSION_SET,
             'metadata' => $metadata,
         ];
+
+        if ($this->submitterUid !== null) {
+            $body += ['submitter' => (string)$this->submitterUid, 'submitter_default_permission_set' => self::PERMISSION_SET];
+        }
+
+        return $body;
     }
 
     /**

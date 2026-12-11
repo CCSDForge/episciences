@@ -5,16 +5,41 @@ declare(strict_types=1);
 namespace Episciences\Tca;
 
 use Episciences\Log\LoggerFactory;
+use Episciences\Messenger\Dbal\DbalConnectionFactory;
+use Episciences\Messenger\Bus\BusFactory;
+use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
+use Episciences\Messenger\Transport\TransportFactory;
 use Episciences\Tca\Config\TcaConfig;
+use Episciences\Tca\Enqueue\DbalTcaEnqueueFailureStore;
+use Episciences\Tca\Enqueue\TcaQueue;
 use Episciences\Tca\Http\RetryPolicy;
 use Episciences\Tca\Log\RedactionProcessor;
+use Episciences\Tca\Maintenance\FileMaintenanceSwitch;
+use Episciences\Tca\Maintenance\MaintenanceSwitch;
+use Episciences\Tca\Manuscript\RepositoryManuscriptSource;
+use Episciences\Tca\Messenger\FailedCheckListener;
+use Episciences\Tca\Messenger\Handler\CheckSimilarityHandler;
+use Episciences\Tca\Messenger\Handler\HandlerContext;
+use Episciences\Tca\Messenger\Handler\PdfStatusHandler;
+use Episciences\Tca\Messenger\Handler\SimilarityCompletedHandler;
+use Episciences\Tca\Messenger\Handler\SubmissionCompletedHandler;
+use Episciences\Tca\Messenger\Message\CheckSimilarityMessage;
+use Episciences\Tca\Messenger\Message\PdfStatusMessage;
+use Episciences\Tca\Messenger\Message\SimilarityCompletedMessage;
+use Episciences\Tca\Messenger\Message\SubmissionCompletedMessage;
+use Episciences\Tca\Messenger\TcaTransport;
+use Episciences\Tca\Report\JournalFilesReportStorage;
 use Episciences\Tca\Repository\SubmissionRepository;
 use Episciences\Tca\Repository\WebhookEventRepository;
+use Episciences\Tca\Submission\ChiefEditorDirectory;
+use Episciences\Tca\Submission\PaperSubmissionRequestBuilder;
 use InvalidArgumentException;
+use LogicException;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Zend_Db_Adapter_Abstract;
+use Zend_Db_Table_Abstract;
 
 /**
  * The Turnitin services of the platform, built once from the configuration.
@@ -33,12 +58,16 @@ final class TcaServices
     private ?FeatureDiscovery $featureDiscovery = null;
     private ?SubmissionRepository $submissions = null;
     private ?WebhookEventRepository $webhookEvents = null;
+    private ?HandlerContext $handlerContext = null;
 
     /**
      * @param LoggerInterface|null $logger defaults to the rotating TCA log, with the configured secrets masked
      * @param callable|null $handler Guzzle handler, replaced by a MockHandler in tests
      * @param CacheItemPoolInterface|null $cache defaults to the application file cache
      * @param Zend_Db_Adapter_Abstract|null $db defaults to the application database
+     * @param TcaQueue|null $queue defaults to the "tca" Messenger transport of the application database
+     * @param MaintenanceSwitch|null $maintenance defaults to the flag file of the application cache
+     * @param JournalFilesReportStorage|null $reportStorage defaults to the journal files of the application
      */
     public function __construct(
         private readonly TcaConfig $config,
@@ -46,7 +75,10 @@ final class TcaServices
         private readonly mixed $handler = null,
         private readonly ?RetryPolicy $retryPolicy = null,
         private readonly ?CacheItemPoolInterface $cache = null,
-        private readonly ?Zend_Db_Adapter_Abstract $db = null
+        private readonly ?Zend_Db_Adapter_Abstract $db = null,
+        private ?TcaQueue $queue = null,
+        private ?MaintenanceSwitch $maintenance = null,
+        private ?JournalFilesReportStorage $reportStorage = null
     ) {
     }
 
@@ -89,7 +121,7 @@ final class TcaServices
     {
         return $this->featureDiscovery ??= new FeatureDiscovery(
             $this->client(),
-            $this->cache ?? new FilesystemAdapter(self::CACHE_NAMESPACE, FeatureDiscovery::CACHE_TTL, $this->cacheDirectory()),
+            $this->cache ?? new FilesystemAdapter(self::CACHE_NAMESPACE, FeatureDiscovery::CACHE_TTL, self::cacheDirectory()),
             $this->logger()
         );
     }
@@ -104,7 +136,84 @@ final class TcaServices
         return $this->webhookEvents ??= new WebhookEventRepository($this->db);
     }
 
-    private function cacheDirectory(): ?string
+    public function queue(): TcaQueue
+    {
+        return $this->queue ??= $this->createQueue();
+    }
+
+    /**
+     * @throws LogicException the application cache directory is unknown: falling back to a per-host temporary
+     *                        directory would let the web servers and the workers disagree on the switch
+     */
+    public function maintenance(): MaintenanceSwitch
+    {
+        if (!$this->maintenance instanceof MaintenanceSwitch) {
+            $directory = self::cacheDirectory() ?? throw new LogicException('CACHE_PATH_METADATA is not defined: no place for the Turnitin maintenance flag.');
+            $this->maintenance = new FileMaintenanceSwitch(rtrim($directory, '/') . '/' . FileMaintenanceSwitch::FILE_NAME);
+        }
+
+        return $this->maintenance;
+    }
+
+    /**
+     * The handlers of the "tca" queue, for the worker (TcaProfile).
+     *
+     * @return array<class-string, list<callable>>
+     */
+    public function handlers(): array
+    {
+        $context = $this->handlerContext();
+
+        return [
+            CheckSimilarityMessage::class => [new CheckSimilarityHandler(
+                $context,
+                // The manuscript service of the CCSD logs to the same, redacted, Turnitin log
+                RepositoryManuscriptSource::create($this->logger()),
+                new PaperSubmissionRequestBuilder(new ChiefEditorDirectory($this->db))
+            )],
+            SubmissionCompletedMessage::class => [new SubmissionCompletedHandler($context, $this->featureDiscovery())],
+            SimilarityCompletedMessage::class => [new SimilarityCompletedHandler($context)],
+            PdfStatusMessage::class => [new PdfStatusHandler($context, $this->reportStorage())],
+        ];
+    }
+
+    public function reportStorage(): JournalFilesReportStorage
+    {
+        return $this->reportStorage ??= new JournalFilesReportStorage();
+    }
+
+    public function failedCheckListener(): FailedCheckListener
+    {
+        return new FailedCheckListener($this->submissions(), $this->webhookEvents(), $this->logger());
+    }
+
+    /**
+     * The "tca" transport of the application database. Built by hand rather than with DispatcherFactory::create(): the
+     * queue also needs the send bus itself, for send() and defer().
+     */
+    private function createQueue(): TcaQueue
+    {
+        $connection = DbalConnectionFactory::fromZendAdapter($this->db ?? Zend_Db_Table_Abstract::getDefaultAdapter());
+        $config = TcaTransport::config();
+        $sendBus = BusFactory::createSendBus($config->name, TransportFactory::createTransport($connection, $config), TcaTransport::messageClasses());
+
+        return new TcaQueue(new BoundedRetryDispatcher($sendBus, new DbalTcaEnqueueFailureStore($connection), $this->logger()), $sendBus);
+    }
+
+    private function handlerContext(): HandlerContext
+    {
+        return $this->handlerContext ??= new HandlerContext(
+            $this->submissions(),
+            $this->webhookEvents(),
+            $this->client(),
+            $this->queue(),
+            $this->maintenance(),
+            $this->logger()
+        );
+    }
+
+    /** The application cache directory (CACHE_PATH_METADATA), shared by the Symfony caches of the application. */
+    public static function cacheDirectory(): ?string
     {
         // Same cache directory as the other Symfony caches of the application; system temp dir otherwise
         $directory = defined('CACHE_PATH_METADATA') ? (string)constant('CACHE_PATH_METADATA') : '';

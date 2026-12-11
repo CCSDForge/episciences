@@ -17,7 +17,8 @@ use UnitEnum;
  *
  * Redacted:
  * - values of sensitive keys anywhere in the context and extra (API key, signing secret, bearer token, viewer URL,
- *   and the email, given_name and family_name of the group_context owners);
+ *   the email, given_name and family_name of the group_context owners, and the manuscript file names and paths,
+ *   chosen by the authors and often holding their names);
  * - in every string, message included: the configured secrets, "Bearer <token>", JWT-like tokens, and the value of
  *   token-like URL parameters (the viewer URL carries its bearer token in one, whatever its format);
  * - exceptions and stringable objects of the context: turned into redacted text, since Monolog would otherwise write
@@ -44,6 +45,10 @@ final readonly class RedactionProcessor implements ProcessorInterface
         'email',
         'given_name',
         'family_name',
+        // Manuscript file names are chosen by the authors and often hold their names; paths hold them too
+        'file_name',
+        'filename',
+        'path',
     ];
 
     private const string BEARER_PATTERN = '/Bearer\s+[^\s"\']+/i';

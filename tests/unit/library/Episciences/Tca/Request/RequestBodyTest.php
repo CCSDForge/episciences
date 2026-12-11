@@ -30,10 +30,8 @@ final class RequestBodyTest extends TestCase
 
         self::assertSame([
             'owner' => '42',
-            'submitter' => '7',
             'title' => 'A study',
             'owner_default_permission_set' => 'EDITOR',
-            'submitter_default_permission_set' => 'EDITOR',
             'metadata' => [
                 'group' => ['id' => 'jtcam-vol-12', 'name' => 'Volume 4', 'type' => 'FOLDER'],
                 'original_submitted_time' => '2026-11-20T09:30:00.000+00:00',
@@ -44,7 +42,17 @@ final class RequestBodyTest extends TestCase
                     'owners' => [['id' => '3', 'given_name' => 'Ada', 'family_name' => 'Lovelace', 'email' => 'ada@example.org']],
                 ],
             ],
+            'submitter' => '7',
+            'submitter_default_permission_set' => 'EDITOR',
         ], $body);
+    }
+
+    public function testAnErasedEditorIsNoLongerSentAsSubmitter(): void
+    {
+        $body = (new SubmissionRequest(42, null, 't', 1, 2, 'jtcam', 'J', [], new DateTimeImmutable()))->toArray();
+
+        self::assertArrayNotHasKey('submitter', $body);
+        self::assertArrayNotHasKey('submitter_default_permission_set', $body);
     }
 
     public function testNoPersonalDataOfTheAuthorsIsSent(): void

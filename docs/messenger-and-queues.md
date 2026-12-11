@@ -146,10 +146,11 @@ A template systemd unit is provided in [`src/php-fpm/episciences-worker@.service
    sudo systemctl daemon-reload
    ```
 
-2. **Enable and start the Solr and Next workers:**
+2. **Enable and start the Solr, Next and Turnitin workers:**
    ```bash
    sudo systemctl enable --now episciences-worker@solr_index
    sudo systemctl enable --now episciences-worker@next_revalidation
+   sudo systemctl enable --now episciences-worker@tca
    ```
    Automatic Crossref updates also need, once `DOI.AUTO_UPDATE_ENABLED` is on:
    ```bash
@@ -160,7 +161,7 @@ A template systemd unit is provided in [`src/php-fpm/episciences-worker@.service
 
 3. **Monitor logs and status:**
    ```bash
-   sudo systemctl status episciences-worker@solr_index episciences-worker@next_revalidation episciences-worker@crossref_deposit
+   sudo systemctl status episciences-worker@solr_index episciences-worker@next_revalidation episciences-worker@crossref_deposit episciences-worker@tca
    sudo journalctl -u episciences-worker@solr_index -f
    ```
 
@@ -219,6 +220,6 @@ php scripts/console.php episciences:queue --transport=solr_index --retry-dispatc
 ### Interplay with Read-Only Maintenance Mode
 During scheduled maintenance (`docs/read-only-mode.md`), database write queries are forbidden. Stop the workers before maintenance begins:
 ```bash
-sudo systemctl stop episciences-worker@solr_index episciences-worker@next_revalidation episciences-worker@crossref_deposit
+sudo systemctl stop episciences-worker@solr_index episciences-worker@next_revalidation episciences-worker@crossref_deposit episciences-worker@tca
 ```
 Restart them once maintenance completes.

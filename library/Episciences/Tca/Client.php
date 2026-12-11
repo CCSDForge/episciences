@@ -135,7 +135,7 @@ final readonly class Client
     {
         $this->logger->info('Creating a Turnitin submission', [
             'owner' => (string)$request->ownerUid,
-            'submitter' => (string)$request->submitterUid,
+            'submitter' => $request->submitterUid !== null ? (string)$request->submitterUid : null,
             'docid' => $request->docId,
             'body' => $request->toLogArray(),
         ]);
