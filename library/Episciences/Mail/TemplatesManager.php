@@ -69,7 +69,7 @@ class Episciences_Mail_TemplatesManager
     public const TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION = 'reminder_unanswered_reviewer_invitation_reviewer_version';
     public const TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION = 'reminder_unanswered_reviewer_invitation_editor_version';
     // shared by the chief editor and secretary copies, @see Episciences_Mail_Reminder::getTemplateConstantName()
-    public const TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION = 'reminder_expired_reviewer_invitation_editor_version';
+    public const string TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION = 'reminder_expired_reviewer_invitation_editor_version';
     public const TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION = 'reminder_before_deadline_reviewer_version';
     public const TYPE_REMINDER_BEFORE_RATING_DEADLINE_EDITOR_VERSION = 'reminder_before_deadline_editor_version';
     public const TYPE_REMINDER_AFTER_RATING_DEADLINE_REVIEWER_VERSION = 'reminder_after_deadline_reviewer_version';
@@ -190,7 +190,7 @@ class Episciences_Mail_TemplatesManager
     public const EDITORS_RECEP_EXP = "tous les rédacteurs assignés à l'article";
     public const MANAGERS_COPY_EDITORS_EXCEPTED_EXP = "tous les rédacteurs assignés à l'article et selon le paramétrage de la revue, les rédacteurs en chef, administrateurs et secrétaires de rédaction";
     public const REVIEWER_RECEP_EXP = "tous les relecteurs assignés à l'article dont la relecture n'est pas encore achevée";
-    public const EDITORIAL_TEAM_REMINDER_RECEP_EXP = "selon le destinataire de la relance : les rédacteurs assignés à l'article, les rédacteurs en chef ou les secrétaires de rédaction";
+    public const string EDITORIAL_TEAM_REMINDER_RECEP_EXP = "selon le destinataire de la relance : les rédacteurs assignés à l'article, les rédacteurs en chef ou les secrétaires de rédaction";
 
     public const AUTHORS_CO_AUTHORS = "Authors and co authors (if exist)";
 
@@ -1231,7 +1231,7 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_REMINDER_DELAY
     ];
 
-    public const reminder_expired_reviewer_invitation_editor_version_tags = [
+    public const array reminder_expired_reviewer_invitation_editor_version_tags = [
         Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
         Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
         Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,

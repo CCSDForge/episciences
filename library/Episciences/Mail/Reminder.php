@@ -15,7 +15,7 @@ class Episciences_Mail_Reminder
     public const TYPE_ARTICLE_BLOCKED_IN_ACCEPTED_STATE = 6; // article accepté : si rien n’est fait et qu’un article reste “bloqué” à ce stade.
     public const TYPE_ARTICLE_BLOCKED_IN_SUBMITTED_STATE = 7;
     public const TYPE_ARTICLE_BLOCKED_IN_REVIEWED_STATE = 8;
-    public const TYPE_EXPIRED_INVITATION = 9;           // reviewer invitation expired without an answer
+    public const int TYPE_EXPIRED_INVITATION = 9;           // reviewer invitation expired without an answer
     public const DEFAULT_WAITING_TIME = 0; // days
 
     // reminder types labels
@@ -1335,9 +1335,9 @@ class Episciences_Mail_Reminder
         return ['uid' => $uid, 'email' => self::nullIfEmpty($user->getEmail()), 'fullname' => self::nullIfEmpty($user->getScreenName())];
     }
 
-    private static function nullIfEmpty(mixed $value): ?string
+    private static function nullIfEmpty(?string $value): ?string
     {
-        return ($value === null || $value === '') ? null : (string)$value;
+        return $value === '' ? null : $value;
     }
 
     /**
@@ -1410,18 +1410,22 @@ class Episciences_Mail_Reminder
         $lang = $addressee->getLangueid(true);
         $translator = Zend_Registry::get('Zend_Translate');
 
+        // a title imported from the repository and a name chosen by the reviewer must stay text in the sent mail:
+        // escaped for the HTML body, raw in the subject (@see Episciences_Mail::addSubjectTag())
+        $textTags = [
+            Episciences_Mail_Tags::TAG_ARTICLE_TITLE => (string)$paper->getTitle($lang, true),
+            Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => $reviewer['fullname'] ?? $translator->translate('Relecteur inconnu', $lang),
+            Episciences_Mail_Tags::TAG_REVIEWER_MAIL => $reviewer['email'] ?? $translator->translate('adresse inconnue', $lang),
+        ];
+
         return [
             'uid' => $addressee->getUid(),
             'fullname' => $addressee->getFullName(),
             'email' => $addressee->getEmail(),
             'lang' => $lang,
-            'tags' => [
+            'tags' => array_map(HtmlBody::escapeForDecodedHtmlBody(...), $textTags) + [
                 Episciences_Mail_Tags::TAG_ARTICLE_ID => $paper->getDocid(),
                 Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID => $paper->getPaperid(),
-                Episciences_Mail_Tags::TAG_ARTICLE_TITLE => $paper->getTitle($lang, true),
-                // a name chosen by the reviewer must stay text in the sent mail
-                Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => HtmlBody::escapeForDecodedHtmlBody($reviewer['fullname'] ?? $translator->translate('Relecteur inconnu', $lang)),
-                Episciences_Mail_Tags::TAG_REVIEWER_MAIL => HtmlBody::escapeForDecodedHtmlBody($reviewer['email'] ?? $translator->translate('adresse inconnue', $lang)),
                 Episciences_Mail_Tags::TAG_INVITATION_DATE => Episciences_View_Helper_Date::Date($invitation['INVITATION_DATE'], $lang),
                 Episciences_Mail_Tags::TAG_EXPIRATION_DATE => Episciences_View_Helper_Date::Date($invitation['EXPIRATION_DATE'], $lang),
                 Episciences_Mail_Tags::TAG_PAPER_URL => $paperUrl,
@@ -1429,6 +1433,7 @@ class Episciences_Mail_Reminder
                 Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME => $addressee->getFullName(),
                 Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME => $addressee->getUsername(),
             ],
+            'subject_tags' => $textTags,
             // %%REMINDER_DELAY%%: days since the expiration (scripts/reminders.php)
             'deadline' => $invitation['EXPIRATION_DATE'],
             // identifies the reminder in getDeduplicationKey(): two deleted reviewers have the same "unknown address"

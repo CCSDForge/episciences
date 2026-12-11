@@ -1342,12 +1342,12 @@ final class Episciences_Mail_ReminderTest extends TestCase
     // Expired invitation reminder — recipients
     // -------------------------------------------------------------------------
 
-    private const EXPIRED_INVITATION_ROW = [
+    private const array EXPIRED_INVITATION_ROW = [
         'INVITATION_ID' => 41,
         'INVITATION_DATE' => '2024-01-01 10:00:00',
         'EXPIRATION_DATE' => '2024-02-01 10:00:00',
     ];
-    private const PAPER_MANAGEMENT_URL = 'https://journal.example.org/administratepaper/view/id/7';
+    private const string PAPER_MANAGEMENT_URL = 'https://journal.example.org/administratepaper/view/id/7';
 
     public function testExpiredInvitationRecipientGetsTheReviewerAndThePaperManagementPage(): void
     {
@@ -1420,8 +1420,9 @@ final class Episciences_Mail_ReminderTest extends TestCase
     }
 
     /**
-     * The tags are inserted as is in the HTML body: a reviewer name or email is displayed as typed in the sent mail; the
-     * mail history shows it escaped once, as the account values (@see \Episciences\User\MailRecipient)
+     * The tags are inserted as is in the HTML body: a reviewer name or email, or a paper title, is displayed as typed
+     * in the sent mail; the mail history shows it escaped once, as the account values
+     * (@see \Episciences\User\MailRecipient)
      *
      * @return array<string, array{0: string, 1: string}> (reviewer name or email, history text)
      */
@@ -1439,11 +1440,11 @@ final class Episciences_Mail_ReminderTest extends TestCase
     /**
      * @dataProvider reviewerValuesToEscape
      */
-    public function testExpiredInvitationReviewerNameAndEmailStayTextInTheSentMail(string $value, string $historyText): void
+    public function testExpiredInvitationReviewerNameAndEmailAndPaperTitleStayTextInTheSentMail(string $value, string $historyText): void
     {
         $recipient = Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
             $this->createSupervisorMock(1, 'editor@example.com'),
-            $this->createPaperMock(),
+            $this->createPaperMock($value),
             ['uid' => 200, 'email' => $value, 'fullname' => $value],
             self::EXPIRED_INVITATION_ROW,
             self::PAPER_MANAGEMENT_URL
@@ -1452,7 +1453,8 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $mail = new \Episciences_Mail('UTF-8');
         $mail->addTag(\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
         $mail->addTag(\Episciences_Mail_Tags::TAG_REVIEWER_MAIL, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
-        $mail->setRawBody('<p>%%REVIEWER_FULLNAME%%</p><p>%%REVIEWER_EMAIL%%</p>');
+        $mail->addTag(\Episciences_Mail_Tags::TAG_ARTICLE_TITLE, $recipient['tags'][\Episciences_Mail_Tags::TAG_ARTICLE_TITLE]);
+        $mail->setRawBody('<p>%%REVIEWER_FULLNAME%%</p><p>%%REVIEWER_EMAIL%%</p><p>' . \Episciences_Mail_Tags::TAG_ARTICLE_TITLE . '</p>');
 
         // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
         $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
@@ -1461,8 +1463,63 @@ final class Episciences_Mail_ReminderTest extends TestCase
         // the mail history (Episciences_Mail::toArray())
         $historyHtml = htmlspecialchars_decode($mail->getBody());
 
-        $this->assertSame([$value, $value], $this->paragraphTexts($sentHtml));
-        $this->assertSame([$historyText, $historyText], $this->paragraphTexts($historyHtml));
+        $this->assertSame([$value, $value, $value], $this->paragraphTexts($sentHtml));
+        $this->assertSame([$historyText, $historyText, $historyText], $this->paragraphTexts($historyHtml));
+    }
+
+    /**
+     * @return array<string, array{0: string}> reviewer name, email and paper title
+     */
+    public static function subjectValues(): array
+    {
+        return [
+            'ampersand and apostrophe' => ["O'Brien & Co"],
+            'tag' => ['<a href="https://example.org">Name</a>'],
+            'accented name' => ['Élodie Durand'],
+        ];
+    }
+
+    /**
+     * The subject is plain text, escaped once in the mail file and decoded once by Episciences_Mail_Sender::send():
+     * it gets the raw values, not those escaped for the HTML body
+     *
+     * @dataProvider subjectValues
+     */
+    public function testExpiredInvitationSubjectShowsTheValuesAsTyped(string $value): void
+    {
+        $recipient = Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+            $this->createSupervisorMock(1, 'editor@example.com'),
+            $this->createPaperMock($value),
+            ['uid' => 200, 'email' => $value, 'fullname' => $value],
+            self::EXPIRED_INVITATION_ROW,
+            self::PAPER_MANAGEMENT_URL
+        );
+
+        $mail = new \Episciences_Mail('UTF-8');
+        foreach ($recipient['tags'] as $name => $tagValue) {
+            $mail->addTag($name, $tagValue);
+        }
+        foreach ($recipient['subject_tags'] as $name => $tagValue) {
+            $mail->addSubjectTag($name, $tagValue);
+        }
+        $mail->setSubject(implode(' | ', [
+            \Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME,
+            \Episciences_Mail_Tags::TAG_REVIEWER_MAIL,
+            \Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
+        ]));
+        $expected = "$value | $value | $value";
+
+        // the mail history (Episciences_Mail::toArray())
+        $this->assertSame($expected, $mail->getDecodedSubject());
+        // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
+        $xml = simplexml_load_string('<mail><subject>' . htmlspecialchars($mail->getDecodedSubject()) . '</subject></mail>');
+        $this->assertNotFalse($xml);
+        $this->assertSame($expected, htmlspecialchars_decode((string)$xml->subject));
+        // the body keeps the value escaped for the HTML body
+        $this->assertSame(
+            \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody($value),
+            $mail->getTags()[\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]
+        );
     }
 
     /**
@@ -1595,12 +1652,12 @@ final class Episciences_Mail_ReminderTest extends TestCase
     }
 
     /** Paper 7 (permanent id 3) titled "Title". */
-    private function createPaperMock(): \Episciences_Paper&\PHPUnit\Framework\MockObject\MockObject
+    private function createPaperMock(string $title = 'Title'): \Episciences_Paper&\PHPUnit\Framework\MockObject\MockObject
     {
         $paper = $this->createMock(\Episciences_Paper::class);
         $paper->method('getDocid')->willReturn(7);
         $paper->method('getPaperid')->willReturn(3);
-        $paper->method('getTitle')->willReturn('Title');
+        $paper->method('getTitle')->willReturn($title);
         return $paper;
     }
 

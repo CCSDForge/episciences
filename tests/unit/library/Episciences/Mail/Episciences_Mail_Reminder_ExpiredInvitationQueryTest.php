@@ -27,10 +27,10 @@ use Zend_Translate;
  */
 final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCase
 {
-    private const DOCID = 999401;
-    private const UID = 999402;
-    private const SENDING_DATE = '2024-01-01 10:00:00';
-    private const EXPIRATION_DATE = '2024-02-01 10:00:00';
+    private const int DOCID = 999401;
+    private const int UID = 999402;
+    private const string SENDING_DATE = '2024-01-01 10:00:00';
+    private const string EXPIRATION_DATE = '2024-02-01 10:00:00';
 
     private ?Zend_Db_Adapter_Abstract $db = null;
 
