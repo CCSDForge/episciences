@@ -57,6 +57,10 @@ Quand une nouvelle version ajoute, retire ou réordonne des auteurs :
 - la page de l'article de la nouvelle version affiche la nouvelle liste ;
 - chaque version précédente continue d'afficher sa propre liste d'auteurs, avec ses ORCID et affiliations.
 
+Quand une nouvelle version garde les mêmes auteurs dans le même ordre, seuls leurs noms ou leurs
+informations sont mis à jour (par exemple « J. Doe » devient « Jane Doe ») : les versions précédentes
+affichent alors elles aussi les noms mis à jour, car elles partagent la liste de la dernière version.
+
 Pour un article qui avait déjà plusieurs versions avant cette mise à jour d'Episciences, les versions
 précédentes gardent la liste enregistrée au moment du premier changement, qui peut différer de celle de
 leur soumission.
