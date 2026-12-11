@@ -99,7 +99,6 @@ final class Episciences_Website_Navigation_PagesTableSyncTest extends TestCase
         $rows = $this->journalRows();
         self::assertSame([self::NEW], array_keys($rows));
         self::assertSame('editor,secretary', $rows[self::NEW]['visibility_set']);
-        self::assertSame('["editor","secretary"]', $rows[self::NEW]['visibility']);
     }
 
     public function testCustomPageWithoutRolesIsPublic(): void

@@ -7873,7 +7873,6 @@ CREATE TABLE `news` (
                         `title` json NOT NULL COMMENT 'Page title',
                         `content` json DEFAULT NULL,
                         `link` json DEFAULT NULL,
-                        `visibility` json NOT NULL,
                         `visibility_enum` enum('public','private') COLLATE utf8mb4_unicode_ci DEFAULT 'public'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -7906,7 +7905,6 @@ CREATE TABLE `pages` (
                          `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                          `title` json NOT NULL COMMENT 'Page title',
                          `content` json NOT NULL,
-                         `visibility` json NOT NULL,
                          `visibility_set` set('public','member','editor','chief_editor','administrator','secretary','webmaster','guest_editor') DEFAULT 'public',
                          `page_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Page code'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;

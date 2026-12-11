@@ -17,8 +17,7 @@ use Zend_Db_Table_Abstract;
  * This reads the source rows directly. title/content/visibility are passed to Episciences_Page's
  * setters with $serialize = false: the source row already holds the serialized string
  * Episciences_Page itself would produce (JSON for title/content, the comma-separated `visibility_set`
- * for the visibility), so re-serializing it would double-encode it. The legacy JSON `visibility`
- * column is not read: Episciences_Page_Manager::add() rebuilds it from `visibility_set`. The
+ * for the visibility), so re-serializing it would double-encode it. The
  * $serialize flag is also what keeps setContent() from running its HTML-to-Markdown conversion —
  * that conversion only triggers when given an array (raw form input), never a string.
  */
