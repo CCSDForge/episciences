@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Mail\HtmlBody;
 use Episciences\Reviewer\InvitationToken;
 
 class Episciences_Mail_Reminder
@@ -1418,10 +1419,9 @@ class Episciences_Mail_Reminder
                 Episciences_Mail_Tags::TAG_ARTICLE_ID => $paper->getDocid(),
                 Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID => $paper->getPaperid(),
                 Episciences_Mail_Tags::TAG_ARTICLE_TITLE => $paper->getTitle($lang, true),
-                // tag values are inserted as is in the HTML body, and Sender decodes it twice (XML, then
-                // htmlspecialchars_decode()): a name chosen by the reviewer must be escaped to stay text
-                Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => htmlspecialchars($reviewer['fullname'] ?? $translator->translate('Relecteur inconnu', $lang)),
-                Episciences_Mail_Tags::TAG_REVIEWER_MAIL => htmlspecialchars($reviewer['email'] ?? $translator->translate('adresse inconnue', $lang)),
+                // a name chosen by the reviewer must stay text in the sent mail
+                Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => HtmlBody::escapeForDecodedHtmlBody($reviewer['fullname'] ?? $translator->translate('Relecteur inconnu', $lang)),
+                Episciences_Mail_Tags::TAG_REVIEWER_MAIL => HtmlBody::escapeForDecodedHtmlBody($reviewer['email'] ?? $translator->translate('adresse inconnue', $lang)),
                 Episciences_Mail_Tags::TAG_INVITATION_DATE => Episciences_View_Helper_Date::Date($invitation['INVITATION_DATE'], $lang),
                 Episciences_Mail_Tags::TAG_EXPIRATION_DATE => Episciences_View_Helper_Date::Date($invitation['EXPIRATION_DATE'], $lang),
                 Episciences_Mail_Tags::TAG_PAPER_URL => $paperUrl,

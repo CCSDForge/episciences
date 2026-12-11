@@ -1420,24 +1420,26 @@ final class Episciences_Mail_ReminderTest extends TestCase
     }
 
     /**
-     * The tags are inserted as is in the HTML body, which Sender decodes twice: an entity-encoded tag in a screen name
-     * (not removed by strip_tags()) would become markup
+     * The tags are inserted as is in the HTML body: a reviewer name or email is displayed as typed in the sent mail; the
+     * mail history shows it escaped once, as the account values (@see \Episciences\User\MailRecipient)
      *
-     * @return array<string, array{0: string, 1: string}> (reviewer name or email, expected tag value)
+     * @return array<string, array{0: string, 1: string}> (reviewer name or email, history text)
      */
     public static function reviewerValuesToEscape(): array
     {
         return [
-            'entity-encoded tag' => ['&lt;img src=x&gt;', '&amp;lt;img src=x&amp;gt;'],
-            'tag' => ['<a href="https://example.org">Name</a>', '&lt;a href=&quot;https://example.org&quot;&gt;Name&lt;/a&gt;'],
-            'apostrophe and ampersand' => ["O'Brien & Co", 'O&#039;Brien &amp; Co'],
+            'tag' => ['<a href="https://example.org">Name</a>', '&lt;a href="https://example.org"&gt;Name&lt;/a&gt;'],
+            'entity-encoded tag' => ['&lt;img src=x onerror=alert(1)&gt;', '&amp;lt;img src=x onerror=alert(1)&amp;gt;'],
+            'entity-like sequence in an address' => ['a&amp@example.org', 'a&amp;amp@example.org'],
+            'apostrophe and ampersand' => ["O'Brien & Co", "O'Brien &amp; Co"],
+            'accented name' => ['Élodie Durand', 'Élodie Durand'],
         ];
     }
 
     /**
      * @dataProvider reviewerValuesToEscape
      */
-    public function testExpiredInvitationEscapesTheReviewerNameAndEmail(string $value, string $expected): void
+    public function testExpiredInvitationReviewerNameAndEmailStayTextInTheSentMail(string $value, string $historyText): void
     {
         $recipient = Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
             $this->createSupervisorMock(1, 'editor@example.com'),
@@ -1447,8 +1449,43 @@ final class Episciences_Mail_ReminderTest extends TestCase
             self::PAPER_MANAGEMENT_URL
         );
 
-        $this->assertSame($expected, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
-        $this->assertSame($expected, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
+        $mail = new \Episciences_Mail('UTF-8');
+        $mail->addTag(\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
+        $mail->addTag(\Episciences_Mail_Tags::TAG_REVIEWER_MAIL, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
+        $mail->setRawBody('<p>%%REVIEWER_FULLNAME%%</p><p>%%REVIEWER_EMAIL%%</p>');
+
+        // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
+        $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
+        $this->assertNotFalse($xml);
+        $sentHtml = htmlspecialchars_decode((string)$xml->bodyHtml);
+        // the mail history (Episciences_Mail::toArray())
+        $historyHtml = htmlspecialchars_decode($mail->getBody());
+
+        $this->assertSame([$value, $value], $this->paragraphTexts($sentHtml));
+        $this->assertSame([$historyText, $historyText], $this->paragraphTexts($historyHtml));
+    }
+
+    /**
+     * The text of each paragraph of $html, which must hold only paragraphs of text (no injected element)
+     *
+     * @return string[]
+     */
+    private function paragraphTexts(string $html): array
+    {
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8"><body>' . $html . '</body>', LIBXML_NOERROR);
+        $body = $dom->getElementsByTagName('body')->item(0);
+        $this->assertNotNull($body);
+
+        $texts = [];
+        foreach ($body->childNodes as $paragraph) {
+            $this->assertSame('p', $paragraph->nodeName);
+            $this->assertCount(1, $paragraph->childNodes);
+            $this->assertSame(XML_TEXT_NODE, $paragraph->firstChild->nodeType, 'the reviewer value became HTML');
+            $texts[] = $paragraph->textContent;
+        }
+
+        return $texts;
     }
 
     /**

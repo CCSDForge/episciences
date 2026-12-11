@@ -215,8 +215,12 @@ try {
                     $mail->addTag(Episciences_Mail_Tags::TAG_REMINDER_DELAY, $interval);
                 }
 
-                // offered by the reminder templates; addTo() does not set it (only setTo() does)
-                $mail->addTag(Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL, $recipient['email']);
+                // offered by the reminder templates; addTo() does not set it (only setTo() does).
+                // Escaped for the HTML body only: addTo() gets the raw address
+                $mail->addTag(
+                    Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+                    \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody((string)$recipient['email'])
+                );
 
                 foreach ($tags as $name => $value) {
                     $mail->addTag($name, $value);

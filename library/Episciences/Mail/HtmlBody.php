@@ -24,6 +24,18 @@ final class HtmlBody
     /** Line break in a <pre> block, with the <br> that may already precede it */
     private const PRE_LINE_BREAK_PATTERN = '~(?:<br\s*/?>[ \t]*)?(?:\r\n|\r|\n)~i';
 
+    /**
+     * Escapes a tag value typed by a user (name, email…) so that it is displayed as typed in the sent mail:
+     * Episciences_Mail_Sender::send() runs htmlspecialchars_decode() on the HTML body, so the value is escaped twice
+     * and entity-encoded markup never turns into live HTML. Not for HTML attributes (quotes are kept).
+     */
+    public static function escapeForDecodedHtmlBody(string $value): string
+    {
+        $escaped = htmlspecialchars($value, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        return htmlspecialchars($escaped, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
     public static function isHtml(string $text): bool
     {
         return preg_match(self::HTML_BLOCK_PATTERN, $text) === 1;
