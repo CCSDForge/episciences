@@ -227,28 +227,15 @@ class Episciences_JournalNews
         return $this;
     }
 
-    /**
-     * Convert visibility ENUM value to JSON format for legacy column synchronization
-     * Example: "public" -> '["public"]'
-     */
-    public static function visibilityToJson(string $visibility): string
-    {
-        if (empty($visibility)) {
-            return '["public"]';
-        }
-        return json_encode([$visibility], JSON_UNESCAPED_UNICODE);
-    }
-
     public static function insert(array $news): int
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
-        // Synchronize visibility columns: new ENUM -> old JSON
+        // the visibility is given as 'visibility' (e.g. Ccsd_News::insertNewJournalNews()), stored in `visibility_enum`
         if (isset($news['visibility'])) {
-            $visibilityValue = $news['visibility'];
-            $news['visibility_enum'] = $visibilityValue;
-            $news['visibility'] = self::visibilityToJson($visibilityValue);
+            $news['visibility_enum'] = $news['visibility'];
         }
+        unset($news['visibility']);
 
         try {
             $resUpdate = $db->insert(T_JOURNAL_NEWS, $news);
@@ -269,16 +256,13 @@ class Episciences_JournalNews
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $where['id = ?'] = $journalNews->getId();
-        $visibilityValue = $journalNews->getVisibility();
-
         $values = [
             'uid' => $journalNews->getUid(),
             'title' => $journalNews->getTitle(),
             'content' => $journalNews->getContent(),
             'link' => $journalNews->getLink(),
             'date_updated' => new Zend_DB_Expr('NOW()'),
-            'visibility_enum' => $visibilityValue,
-            'visibility' => self::visibilityToJson($visibilityValue),
+            'visibility_enum' => $journalNews->getVisibility(),
         ];
         try {
             $resUpdate = $db->update(T_JOURNAL_NEWS, $values, $where);
