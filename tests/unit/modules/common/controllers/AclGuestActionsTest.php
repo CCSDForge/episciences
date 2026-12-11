@@ -54,6 +54,7 @@ final class AclGuestActionsTest extends TestCase
         'section-view',
         'sitemap-index',
         'stats-index',
+        'tca-webhook',
         'user-activate',
         'user-altcha-challenge',
         'user-cancelemailchange',

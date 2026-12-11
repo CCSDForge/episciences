@@ -33,6 +33,8 @@ use Episciences\Tca\Repository\SubmissionRepository;
 use Episciences\Tca\Repository\WebhookEventRepository;
 use Episciences\Tca\Submission\ChiefEditorDirectory;
 use Episciences\Tca\Submission\PaperSubmissionRequestBuilder;
+use Episciences\Tca\Webhook\WebhookReceiver;
+use Episciences\Tca\Webhook\WebhookSignature;
 use InvalidArgumentException;
 use LogicException;
 use Psr\Cache\CacheItemPoolInterface;
@@ -180,6 +182,17 @@ final class TcaServices
     public function reportStorage(): JournalFilesReportStorage
     {
         return $this->reportStorage ??= new JournalFilesReportStorage();
+    }
+
+    /** The webhook endpoint (portal TcaController). */
+    public function webhookReceiver(): WebhookReceiver
+    {
+        return new WebhookReceiver(
+            new WebhookSignature($this->config->webhookSigningKey()),
+            $this->webhookEvents(),
+            $this->queue(),
+            $this->logger()
+        );
     }
 
     public function failedCheckListener(): FailedCheckListener
