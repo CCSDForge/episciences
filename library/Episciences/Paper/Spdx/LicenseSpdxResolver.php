@@ -10,6 +10,29 @@ final class LicenseSpdxResolver
 
     public const LICENSE_SEPARATOR = '-';
 
+    /**
+     * Repository licenses outside the SPDX list: stored like an SPDX code, with the SPDX prefix of the
+     * licenses outside the list (LicenseRef-), and listed in the license table by a migration.
+     * Not open licenses: they only allow the repository to distribute the document.
+     */
+    public const ARXIV_NONEXCLUSIVE_CODE = 'LicenseRef-arXiv-nonexclusive-distrib-1.0';
+    public const ARXIV_NONEXCLUSIVE_URL = 'https://arxiv.org/licenses/nonexclusive-distrib/1.0';
+    /** License assumed by arXiv for the submissions made before the license choice (1991-2003) */
+    public const ARXIV_ASSUMED_CODE = 'LicenseRef-arXiv-assumed-1991-2003';
+    public const ARXIV_ASSUMED_URL = 'https://arxiv.org/licenses/assumed-1991-2003';
+    public const HAL_AUTHORISATION_CODE = 'LicenseRef-HAL-authorisation-1.0';
+    public const HAL_AUTHORISATION_URL = 'https://about.hal.science/hal-authorisation-v1';
+
+    /**
+     * Reference URL of the codes outside the SPDX list (the others link to the SPDX list).
+     * The URLs are the ones stored for the papers, which are also the keys of the license translations.
+     */
+    public const CUSTOM_REFERENCES = [
+            self::ARXIV_NONEXCLUSIVE_CODE => self::ARXIV_NONEXCLUSIVE_URL,
+            self::ARXIV_ASSUMED_CODE => self::ARXIV_ASSUMED_URL,
+            self::HAL_AUTHORISATION_CODE => self::HAL_AUTHORISATION_URL,
+    ];
+
     public function __construct(private ?LicenseProviderInterface $licenseProvider = null)
     {
         if (null === $licenseProvider) {
@@ -32,6 +55,32 @@ final class LicenseSpdxResolver
         }
 
         return '';
+    }
+
+    /**
+     * Code outside the SPDX list whose reference URL is $url (scheme, case and final slash ignored)
+     *
+     * @return string the code, '' if $url is not the reference of such a code
+     */
+    public static function customReferenceCode(string $url): string
+    {
+        $key = self::normalizeReference($url);
+
+        foreach (self::CUSTOM_REFERENCES as $code => $reference) {
+            if (self::normalizeReference($reference) === $key) {
+                return $code;
+            }
+        }
+
+        return '';
+    }
+
+    private static function normalizeReference(string $url): string
+    {
+        $url = strtolower(trim($url));
+        $url = (string)preg_replace('#^http://#', 'https://', $url);
+
+        return rtrim($url, '/');
     }
 
     /**
@@ -215,7 +264,7 @@ final class LicenseSpdxResolver
 
         $map = $this->specialSpdxMap();
 
-        return $map[$url] ?? null;
+        return $map[$url] ?? (self::customReferenceCode($url) ?: null);
     }
 
     private function processCreativeCommons(string $input): ?string

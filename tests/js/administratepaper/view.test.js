@@ -73,6 +73,10 @@ global.htmlEntities = str =>
 global.createDoiReloadButton =
     require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
 
+// Shared message of a refused DOI request (loaded before view.js in the page).
+global.doiRefusalMessage =
+    require('../../../public/js/administratepaper/doi-refusal-message').doiRefusalMessage;
+
 // ---------------------------------------------------------------------------
 // Load the module under test
 // ---------------------------------------------------------------------------
@@ -86,7 +90,19 @@ const {
     getDoiForm,
     removeDoi,
     alertPaperDateRefusal,
+    getPublicationDateForm,
+    getVersionEditingForm,
+    getRevisionDeadlineForm,
+    getEditingPopover,
+    refreshPaperHistory,
 } = require('../../../public/js/administratepaper/view');
+const { createJQueryStub, createDeferred } = require('../helpers/jquery-dom-stub');
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+
+const getLoadingErrorAlert = loadGetLoadingErrorAlert();
 
 // ---------------------------------------------------------------------------
 // DOI_PATTERN
@@ -372,6 +388,16 @@ function jsonResponse(payload) {
         .mockResolvedValue({ ok: true, json: () => Promise.resolve(payload) });
 }
 
+/** A refused request: its status and an empty body */
+function refusedResponse(status) {
+    return jest.fn().mockResolvedValue({
+        ok: false,
+        status,
+        json: () =>
+            Promise.reject(new SyntaxError('Unexpected end of JSON input')),
+    });
+}
+
 describe('removeDoi', () => {
     beforeEach(() => {
         document.head.innerHTML =
@@ -452,6 +478,24 @@ describe('removeDoi', () => {
             document.querySelectorAll('#doi-status .alert-danger')
         ).toHaveLength(1);
         expect(button.disabled).toBe(true);
+    });
+
+    test('explains a refusal of the paper access check', async () => {
+        global.fetch = refusedResponse(403);
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        const alert = document.querySelector('#doi-status .alert-danger');
+        expect(alert.textContent).toContain(
+            "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article."
+        );
+        expect(alert.textContent).not.toContain('Network error');
+        expect(button.disabled).toBe(false);
+        expect(document.getElementById('doi-link').textContent).toBe(
+            '10.1/abc'
+        );
     });
 
     test('keeps the button enabled after another error', async () => {
@@ -548,6 +592,18 @@ describe('getDoiForm (DOI save)', () => {
         expect(form.querySelector('[type="submit"]').disabled).toBe(true);
     });
 
+    test('explains a refusal of the paper access check', async () => {
+        global.fetch = refusedResponse(404);
+
+        const form = await submitDoiForm();
+
+        const error = form.querySelector('.doi-form-error');
+        expect(error.textContent).toBe(
+            "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+        );
+        expect(form.querySelector('[type="submit"]').disabled).toBe(false);
+    });
+
     test('re-enables the submit without a reload button for other errors', async () => {
         global.fetch = jsonResponse({
             success: false,
@@ -589,5 +645,75 @@ describe('alertPaperDateRefusal', () => {
         alertPaperDateRefusal({ responseText: '<html></html>' });
 
         expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Popover forms: a second click on the same button closes the form
+// ---------------------------------------------------------------------------
+
+describe('popover forms closed by a second click', () => {
+    beforeEach(() => {
+        // getCommonForm() answers false when the click closes the form opened by the same button
+        global.getCommonForm = jest.fn(() => false);
+    });
+
+    afterEach(() => {
+        delete global.getCommonForm;
+    });
+
+    test.each([
+        ['getPublicationDateForm', () => getPublicationDateForm(document.createElement('button'), 1)],
+        ['getVersionEditingForm', () => getVersionEditingForm(document.createElement('button'), 1)],
+        ['getRevisionDeadlineForm', () => getRevisionDeadlineForm(document.createElement('button'), 1)],
+        [
+            'getEditingPopover',
+            () => getEditingPopover(document.createElement('button'), 1, '/pre', '/post', 'target'),
+        ],
+    ])('%s does not request the form again', (_name, open) => {
+        expect(open).not.toThrow();
+        expect(global.getCommonForm).toHaveBeenCalledTimes(1);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// refreshPaperHistory
+// ---------------------------------------------------------------------------
+
+describe('refreshPaperHistory', () => {
+    let request;
+
+    beforeEach(() => {
+        document.body.innerHTML =
+            '<div id="history"><div class="panel-body">Previous history</div></div>';
+        global.$ = createJQueryStub();
+        global.getLoader = () => '<div class="loader"></div>';
+        global.getLoadingErrorAlert = getLoadingErrorAlert;
+        request = createDeferred();
+        global.ajaxRequest = jest.fn(() => request);
+    });
+
+    afterEach(() => {
+        global.$ = jQueryStub;
+        global.getLoader = () => '';
+        global.ajaxRequest = undefined;
+        delete global.getLoadingErrorAlert;
+    });
+
+    test('displays the loaded history', () => {
+        refreshPaperHistory(5);
+        request.resolve('<p>History</p>');
+
+        expect(global.ajaxRequest).toHaveBeenCalledWith('/administratepaper/displaylogs', { docid: 5 });
+        expect(document.querySelector('#history .panel-body').innerHTML).toBe('<p>History</p>');
+    });
+
+    test('shows an error alert when the history cannot be loaded', () => {
+        refreshPaperHistory(5);
+        request.reject({ status: 404 }, 'error');
+
+        const history = document.querySelector('#history .panel-body');
+        expect(findLoadingErrorAlert(history)).not.toBeNull();
+        expect(history.querySelector('.loader')).toBeNull();
     });
 });

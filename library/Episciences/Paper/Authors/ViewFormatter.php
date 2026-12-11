@@ -28,17 +28,15 @@ class Episciences_Paper_Authors_ViewFormatter
     /**
      * Build HTML template for author enrichment display (ORCID icons, affiliation superscripts, affiliation list)
      *
+     * @param int|null $docId version of the paper; null for the latest version
      * @return array{template: string, orcid: string, listAffi: string, authorsList: string}
      */
-    public static function formatAuthorEnrichmentForViewByPaper(int|string $paperId): array
+    public static function formatAuthorEnrichmentForViewByPaper(int|string $paperId, ?int $docId = null): array
     {
-        $decodedAuthors = [];
-        // One row per paper expected; loop processes the single row
-        foreach (Episciences_Paper_Authors_Repository::getAuthorByPaperId($paperId) as $row) {
-            $decodedAuthors = json_decode((string) $row['authors'], true);
-        }
+        $row = Episciences_Paper_Authors_Repository::getRowForVersion((int) $paperId, $docId);
+        $decodedAuthors = $row === null ? null : json_decode((string) $row['authors'], true);
 
-        return self::formatAuthors($decodedAuthors);
+        return self::formatAuthors(is_array($decodedAuthors) ? $decodedAuthors : []);
     }
 
     /**
@@ -260,12 +258,13 @@ class Episciences_Paper_Authors_ViewFormatter
     /**
      * Build a numbered affiliation index for all authors, using MD5 keys for deduplication
      *
+     * @param int|null $docId version of the paper; null for the latest version
      * @return array{affiliationNumeric: array, authors: array}
      * @throws JsonException
      */
-    public static function filterAuthorsAndAffiNumeric(int $paperId): array
+    public static function filterAuthorsAndAffiNumeric(int $paperId, ?int $docId = null): array
     {
-        $allAuthors = Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId);
+        $allAuthors = Episciences_Paper_Authors_Repository::getDecodedAuthors($paperId, $docId);
         $affiliationIndex = [];
 
         foreach ($allAuthors as $authorKey => $author) {

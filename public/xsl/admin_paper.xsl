@@ -310,10 +310,22 @@
                         </div>
 
                     </xsl:when>
+                    <!-- no license, chosen by the journal: the repository rights are not shown -->
+                    <xsl:when test="episciences/paperLicenceNone = '1'">
+                        <div class="small">
+                            <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
+                            <a rel="noopener" target="_blank" id='paper-license-link'>
+                                <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Aucune licence (tous droits réservés)')"/>
+                            </a>
+
+                            <xsl:call-template name="license-edit-button"/>
+                        </div>
+                    </xsl:when>
                     <xsl:otherwise>
                         <!-- No SPDX licence yet (missing or legacy rights only): the licence must still be editable,
                              the edit button is on the same line as the last licence -->
-                        <xsl:variable name="doc_rights_list" select="metadata/oai_dc:dc/dc:rights[not(contains(., 'info:eu-repo/semantics/'))]"/>
+                        <!-- repository statements that grant no license (HAL copyright notice) are not shown -->
+                        <xsl:variable name="doc_rights_list" select="metadata/oai_dc:dc/dc:rights[not(contains(., 'info:eu-repo/semantics/')) and not(php:function('Episciences_Paper_LicenceManager::isNonLicense', string(.)))]"/>
                         <xsl:for-each select="$doc_rights_list">
                             <xsl:variable name="doc_rights" select="."/>
                             <div class="small">

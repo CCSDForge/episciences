@@ -14,6 +14,7 @@ use Episciences_Paper;
 use Episciences_Paper_Authors_Repository;
 use Episciences_PapersManager;
 use Episciences_Repositories;
+use Episciences_Repositories_Common;
 use Episciences_Repositories_NewVersionSpy_Hooks;
 use Psr\Cache\CacheItemPoolInterface;
 use ReflectionProperty;
@@ -24,6 +25,7 @@ use unit\library\Episciences\Messenger\Enqueue\SpyMessageBus;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
+use unit\modules\support\RecordingDbAdapter;
 use Zend_Db_Statement_Exception;
 
 /**
@@ -39,6 +41,7 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
 
     private const DOCID = 12;
     private const SPY_REPO_ID = 9998;
+    private const STORED_JANE_DOE = '{"0":{"fullname":"J Doe","given":"J","family":"Doe","orcid":"0000-0002-1825-0097"}}';
 
     /** @var array<mixed> */
     private array $previousRepositories;
@@ -69,7 +72,8 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
         ]);
 
         Episciences_Repositories_NewVersionSpy_Hooks::reset();
-        Episciences_Repositories_NewVersionSpy_Hooks::$record = ['record' => '<record/>', 'enrichment' => []];
+        // The repository gives the full given name: the stored record only has its initial
+        Episciences_Repositories_NewVersionSpy_Hooks::$record = ['record' => self::oaiDcRecord('Doe, Jane'), 'enrichment' => []];
 
         // The authors of the paper are looked up through a static cache: an earlier test must not answer for them
         $this->previousAuthorsCache = Episciences_Paper_Authors_Repository::getCachePool();
@@ -131,6 +135,72 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
             'the authors of the paper are stored'
         );
         self::assertSame('Les métadonnées de cet article ont bien été mises à jour.', $json['message']);
+    }
+
+    /**
+     * Nothing changed, but an earlier update may have saved the data without rebuilding the document:
+     * it is rebuilt anyway
+     */
+    public function testDocumentIsRebuiltEvenWhenNothingChanged(): void
+    {
+        $this->db->setAffectedRows(0);
+        Episciences_Repositories_NewVersionSpy_Hooks::$affectedRows = 0;
+        // The stored authors already follow the record
+        $this->givenStoredAuthors('{"0":{"fullname":"Jane Doe","given":"Jane","family":"Doe"}}');
+
+        [, $json] = $this->updateRecordData();
+
+        self::assertSame('Les métadonnées de cet article sont à jour.', $json['message']);
+        self::assertNotEmpty(
+            preg_grep('/^UPDATE `PAPERS` set `DOCUMENT`/i', array_column($this->db->queries(), 'sql')),
+            'the document is rebuilt'
+        );
+    }
+
+    /**
+     * The stored authors follow the updated record, not the former one; the ORCID added by hand is kept
+     */
+    public function testStoredAuthorsFollowTheUpdatedRecord(): void
+    {
+        $this->givenStoredAuthors(self::STORED_JANE_DOE);
+
+        [, $json] = $this->updateRecordData();
+
+        self::assertArrayNotHasKey('warning', $json);
+        $authorUpdates = $this->authorUpdates();
+        self::assertCount(1, $authorUpdates);
+        self::assertSame(
+            ['0' => ['fullname' => 'Jane Doe', 'given' => 'Jane', 'family' => 'Doe', 'orcid' => '0000-0002-1825-0097']],
+            json_decode($authorUpdates[0]['values']['authors'], true, 512, JSON_THROW_ON_ERROR)
+        );
+    }
+
+    /**
+     * The contributors given by the repository are stored by the enrichment step: the authors of the record
+     * (OAI-DC, often less complete) do not overwrite them afterwards
+     */
+    public function testContributorsOfTheRepositoryAreNotOverwrittenByTheRecordAuthors(): void
+    {
+        $this->givenStoredAuthors(self::STORED_JANE_DOE);
+        Episciences_Repositories_NewVersionSpy_Hooks::$record['enrichment'] = [
+            Episciences_Repositories_Common::CONTRIB_ENRICHMENT => [
+                ['fullname' => 'Jane Doe', 'given' => 'Jane', 'family' => 'Doe'],
+                ['fullname' => 'John Roe', 'given' => 'John', 'family' => 'Roe'],
+            ],
+        ];
+
+        [, $json] = $this->updateRecordData();
+
+        self::assertArrayNotHasKey('warning', $json);
+        $authorUpdates = $this->authorUpdates();
+        self::assertCount(1, $authorUpdates, 'only the enrichment step writes the authors');
+        self::assertSame(
+            [
+                '0' => ['fullname' => 'Jane Doe', 'given' => 'Jane', 'family' => 'Doe', 'orcid' => '0000-0002-1825-0097'],
+                '1' => ['fullname' => 'John Roe', 'given' => 'John', 'family' => 'Roe'],
+            ],
+            json_decode($authorUpdates[0]['values']['authors'], true, 512, JSON_THROW_ON_ERROR)
+        );
     }
 
     /**
@@ -226,9 +296,41 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
         ));
     }
 
+    private function givenStoredAuthors(string $authorsJson): void
+    {
+        $this->db->respondTo('/FROM `' . preg_quote(T_PAPER_AUTHORS, '/') . '`/', [[
+            'idauthors' => 3,
+            'paperid' => self::DOCID,
+            'docid' => null,
+            'authors' => $authorsJson,
+        ]]);
+    }
+
+    /**
+     * @return list<array<string, mixed>> updates of the stored authors
+     */
+    private function authorUpdates(): array
+    {
+        return array_values(array_filter(
+            $this->db->updates(),
+            static fn(array $update): bool => $update['table'] === T_PAPER_AUTHORS
+        ));
+    }
+
+    private static function oaiDcRecord(string $creator): string
+    {
+        return '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"'
+            . ' xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            . '<dc:title>A paper</dc:title><dc:creator>' . $creator . '</dc:creator></oai_dc:dc>';
+    }
+
+    /**
+     * The paper row gives the record as last saved: the former one ("Doe, J") until the update saves the new one
+     */
     private function givenPaper(): void
     {
-        $this->db->respondTo('/FROM `PAPERS`/', [[
+        $db = $this->db;
+        $this->db->respondTo('/FROM `PAPERS`/', static fn(): array => [[
             'DOCID' => self::DOCID,
             'PAPERID' => self::DOCID,
             'RVID' => RVID,
@@ -244,6 +346,20 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+            'RECORD' => self::lastSavedRecord($db) ?? self::oaiDcRecord('Doe, J'),
         ]]);
+    }
+
+    private static function lastSavedRecord(RecordingDbAdapter $db): ?string
+    {
+        $record = null;
+
+        foreach ($db->updates() as $update) {
+            if ($update['table'] === T_PAPERS && array_key_exists('RECORD', $update['values'])) {
+                $record = (string)$update['values']['RECORD'];
+            }
+        }
+
+        return $record;
     }
 }

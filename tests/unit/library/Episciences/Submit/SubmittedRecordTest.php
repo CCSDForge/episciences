@@ -203,7 +203,8 @@ final class SubmittedRecordTest extends TestCase
         $xsl->load(APPLICATION_PATH . '/../public/xsl/' . $stylesheet);
 
         $processor = new XSLTProcessor();
-        $processor->registerPHPFunctions(['Ccsd_Tools::translate', 'Episciences_Tools::isHttpUrl']);
+        // Like the application (Ccsd_Tools::xslt()): the stylesheets call other PHP functions
+        $processor->registerPHPFunctions();
         $processor->importStylesheet($xsl);
 
         return (string) $processor->transformToXml($xml);

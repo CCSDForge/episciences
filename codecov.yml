@@ -1,0 +1,36 @@
+# Codecov configuration: https://docs.codecov.com/docs/codecov-yaml
+# Validate changes with: curl --data-binary @codecov.yml https://codecov.io/validate
+
+coverage:
+  status:
+    # Informational only: the statuses report the coverage, they never block a pull request
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+
+comment:
+  # One row per flag, so that the PHP and JavaScript coverage of a pull request are read separately
+  layout: 'condensed_header, diff, flags, files'
+  behavior: default
+  require_changes: false
+
+flag_management:
+  default_rules:
+    # A run that uploads one report only keeps the coverage of the other flag from the base commit
+    carryforward: true
+    statuses:
+      - type: patch
+        informational: true
+  individual_flags:
+    - name: php
+      paths:
+        - application/
+        - library/
+        - scripts/
+        - src/
+    - name: javascript
+      paths:
+        - public/js/
