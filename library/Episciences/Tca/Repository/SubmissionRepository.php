@@ -125,6 +125,16 @@ class SubmissionRepository
         return $this->fetchOne($this->select()->where('docid = ?', $docId)->order('id DESC')->limit(1));
     }
 
+    /**
+     * Every check of a version, latest first (tca:status).
+     *
+     * @return list<SubmissionRecord>
+     */
+    public function forDocId(int $docId): array
+    {
+        return $this->fetchAll($this->select()->where('docid = ?', $docId)->order('id DESC'));
+    }
+
     /** Whether a check of the version is running or blocked: a new one must not be started (tca:submit). */
     public function hasOpenCheck(int $docId): bool
     {
@@ -430,7 +440,7 @@ class SubmissionRepository
      * Checks whose retention period is over (spec §4.10). The reference date depends on the current status of the
      * paper, that is of its latest version (highest DOCID of the PAPERID), read from PAPERS without the PAPER_LOG
      * history; the checks of all its versions share it:
-     * - published: PAPERS.PUBLICATION_DATE (a published paper without date is kept: reported by the purge command);
+     * - published: PAPERS.PUBLICATION_DATE (a published paper without date is never purged);
      * - refused, abandoned, deleted, removed, or no longer in PAPERS: the date of the check;
      * - any other status (under review, revision, copy editing...): never purged.
      * PUBLICATION_DATE is in the server time zone and compared with a UTC date: a few hours of difference over five
@@ -460,9 +470,10 @@ class SubmissionRepository
     }
 
     /**
-     * Checks to delete for a GDPR erasure request (spec §4.10, article 17): those of a paper version, or those whose
-     * author (owner) is the user. Purged checks are left out. An editorial user who started checks is erased with
-     * anonymizeSubmitter() instead: the checks belong to the authors' papers.
+     * Checks to delete for a GDPR erasure request (spec §4.10, article 17): those of a paper, every version included,
+     * given by the DOCID of one of its versions; or those whose author (owner) is the user. Purged checks are left out.
+     * An editorial user who started checks is erased with anonymizeSubmitter() instead: the checks belong to the
+     * authors' papers.
      *
      * @return list<SubmissionRecord>
      */
@@ -474,7 +485,26 @@ class SubmissionRepository
 
         $select = $this->select()->where('status <> ?', SubmissionState::PURGED->value)->order('id ASC');
 
-        return $this->fetchAll($docId !== null ? $select->where('docid = ?', $docId) : $select->where('owner_uid = ?', $ownerUid));
+        if ($ownerUid !== null) {
+            return $this->fetchAll($select->where('owner_uid = ?', $ownerUid));
+        }
+
+        $paperOfVersion = $this->db()->select()->from(self::TABLE, ['paperid'])->where('docid = ?', $docId);
+
+        return $this->fetchAll($select->where('paperid IN (?)', new Zend_Db_Expr($paperOfVersion->assemble())));
+    }
+
+    /**
+     * Turnitin submissions of the checks an editorial user started, before anonymizeSubmitter() (their webhook events
+     * mirror the submitter).
+     *
+     * @return list<string>
+     */
+    public function submissionIdsStartedBy(int $uid): array
+    {
+        $select = $this->select(['submission_id'])->where('submitter_uid = ?', $uid)->where('submission_id IS NOT NULL');
+
+        return array_values(array_map(strval(...), $this->db()->fetchCol($select)));
     }
 
     /**
@@ -498,9 +528,14 @@ class SubmissionRepository
      *
      * A check purged while still QUEUED or CREATING has no Turnitin id yet: if the worker creates the submission
      * afterwards, markCreated() returns false and the worker must delete that submission at Turnitin.
+     *
+     * Only when the check still has $submissionId, the Turnitin submission the caller deleted (null: none): a worker
+     * that recorded a submission meanwhile makes it fail, and the caller deletes that one first (CheckPurger).
      */
-    public function markPurged(int $id): bool
+    public function markPurged(int $id, ?string $submissionId = null): bool
     {
+        $sameSubmission = $submissionId === null ? ['submission_id IS NULL'] : ['submission_id = ?' => $submissionId];
+
         return $this->transition($id, [...SubmissionState::openStates(), SubmissionState::COMPLETE, SubmissionState::ERROR], SubmissionState::PURGED, [
             'owner_uid' => null,
             'submitter_uid' => null,
@@ -514,7 +549,7 @@ class SubmissionRepository
             'top_matches' => null,
             'pdf_path' => null,
             'purged_at' => $this->now(),
-        ]);
+        ], $sameSubmission);
     }
 
     /**

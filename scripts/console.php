@@ -70,6 +70,14 @@ require_once __DIR__ . '/ManuscriptProbeCommand.php';
 // Turnitin (TCA) integration commands
 require_once __DIR__ . '/Command/AbstractTcaCommand.php';
 require_once __DIR__ . '/TcaHealthCommand.php';
+require_once __DIR__ . '/TcaSubmitCommand.php';
+require_once __DIR__ . '/TcaStatusCommand.php';
+require_once __DIR__ . '/TcaRetryCommand.php';
+require_once __DIR__ . '/TcaCheckPendingCommand.php';
+require_once __DIR__ . '/TcaMaintenanceCommand.php';
+require_once __DIR__ . '/TcaGdprPurgeCommand.php';
+require_once __DIR__ . '/TcaRetentionPurgeCommand.php';
+require_once __DIR__ . '/TcaWebhookRegisterCommand.php';
 
 // Journal provisioning commands
 require_once __DIR__ . '/CreateJournalCommand.php';
@@ -171,6 +179,14 @@ $application->addCommand(new ManuscriptProbeCommand());
 
 // Turnitin (TCA) integration commands
 $application->addCommand(new TcaHealthCommand());
+$application->addCommand(new TcaSubmitCommand());
+$application->addCommand(new TcaStatusCommand());
+$application->addCommand(new TcaRetryCommand());
+$application->addCommand(new TcaCheckPendingCommand());
+$application->addCommand(new TcaMaintenanceCommand());
+$application->addCommand(new TcaGdprPurgeCommand());
+$application->addCommand(new TcaRetentionPurgeCommand());
+$application->addCommand(new TcaWebhookRegisterCommand());
 
 // Journal provisioning commands
 $application->addCommand(new CreateJournalCommand());

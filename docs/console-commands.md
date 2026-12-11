@@ -66,6 +66,14 @@ php scripts/console.php <command> --help
 | [`next:revalidate-cache`](#nextrevalidate-cache) | Immediately trigger (or enqueue) Next.js cache revalidation for a journal and one or more tags |
 | [`episciences:manuscript:probe`](#episciencesmanuscriptprobe) | Resolve and download the manuscript of a paper version, as it will be submitted to Turnitin (diagnostic) |
 | [`tca:health`](#tcahealth) | Check the Turnitin (TCA) credentials and the features covered by the license |
+| [`tca:webhook:register`](#tcawebhookregister) | Register the platform Turnitin webhook (idempotent) |
+| [`tca:submit`](#tcasubmit) | Start a Turnitin similarity check of a paper version (billable) |
+| [`tca:status`](#tcastatus) | Show the Turnitin checks of a paper version or a Turnitin submission |
+| [`tca:retry`](#tcaretry) | Resume failed or stalled Turnitin checks at the step they stopped at |
+| [`tca:check-pending`](#tcacheck-pending) | Poll Turnitin for the checks whose webhook did not arrive (cron) |
+| [`tca:maintenance`](#tcamaintenance) | Turn the Turnitin maintenance mode (kill switch) on or off |
+| [`tca:gdpr:purge`](#tcagdprpurge) | Erase the Turnitin checks of a paper version or of a user (GDPR) |
+| [`tca:retention:purge`](#tcaretentionpurge) | Erase the Turnitin checks and webhook events past their retention period (cron) |
 | [`notify:process-inbox`](#notifyprocess-inbox) | Process inbound COAR Notify notifications from repository inboxes (e.g. HAL) |
 | [`translations:update`](#translationsupdate) | Update translation strings in a PHP array file from a YAML config |
 
@@ -1604,6 +1612,159 @@ php scripts/console.php tca:health
 Exit codes: `0` the credentials are valid and every configured option is licensed,
 `1` configuration error, Turnitin unreachable or refusing the key, EULA required, or
 an option not covered by the license. Suitable for monitoring.
+
+A check goes through `QUEUED → CREATING → CREATED → UPLOADED → REPORT_REQUESTED →
+PDF_REQUESTED → COMPLETE`. `ERROR` (Turnitin could not process the file, or no
+manuscript) and `PURGED` are final. `FAILED` (retries exhausted) and `STALLED` (no
+progress at Turnitin within 48 hours) are blocked states, resumed with `tca:retry`.
+The commands below are run by operators or by cron; the worker of the `tca` queue
+(`episciences-worker@tca`) does the Turnitin calls of the checks.
+
+Recommended cron entries:
+
+```cron
+*/10 * * * *  php scripts/console.php tca:check-pending
+30 3 * * *    php scripts/console.php tca:retention:purge
+```
+
+### `tca:webhook:register`
+
+Registers the platform callback URL at Turnitin, once (spec §4.6). Lists the
+registered webhooks, then registers ours for `SUBMISSION_COMPLETE`,
+`SIMILARITY_COMPLETE` and `PDF_STATUS` unless a webhook already has this URL. The
+signing secret is `TCA.WEBHOOK_SECRET` of `config/pwd.json` (base64, e.g. the output
+of `openssl rand -base64 32`). Turnitin never returns it: to change it, delete the
+webhook in the Turnitin console, update `pwd.json` on every server, then run the
+command again.
+
+```bash
+php scripts/console.php tca:webhook:register --url=https://www.episciences.org/tca/webhook [--dry-run]
+```
+
+The URL must be HTTPS and served by the portal (`POST /tca/webhook`).
+
+### `tca:submit`
+
+Starts a similarity check of a paper version: the same message as the button of the
+editorial interface. **Each submission is billed**: the command asks for confirmation,
+or takes `--force`. The paper author is the Turnitin owner; `--uid` is the editorial
+user starting the check (Turnitin submitter). Refused while a check of the version is
+running or blocked, and in maintenance mode.
+
+```bash
+php scripts/console.php tca:submit <docid> --uid=<uid> [--force]
+```
+
+### `tca:status`
+
+Shows the checks of a paper version (latest first), or the check of a Turnitin
+submission id: state, blocked step and reason, scores, report PDF, dates. `--refresh`
+asks Turnitin at once about the latest check: about the step it is waiting for, whose
+answer is handled in the command so that the database is up to date when it ends, or
+otherwise about its submission, shown without changing the check.
+
+`ERROR` is final and `tca:retry` does not resume it. When the latest check of the version
+ended in `ERROR`, the command says what to do: start a new check with `tca:submit` (new
+submission, billable) when Turnitin failed to process the file, or nothing when the file
+itself was refused. Each check ended in `ERROR` is also logged as a warning
+(`Turnitin check ended in error`) in the TCA log.
+
+```bash
+php scripts/console.php tca:status <docid|submission_id> [--refresh]
+```
+
+### `tca:retry`
+
+Resumes a check at the step it stopped at, without billing a new submission: the
+manuscript download, creation or upload is queued again; a report or PDF is checked
+at Turnitin at once. A check still `QUEUED` or `CREATED` (message lost, worker
+stopped) is queued again.
+
+A check blocked **during the creation** of its Turnitin submission, or left in
+`CREATING` for more than 12 hours, may be billed already (`tca:status` shows a caution):
+check the Turnitin console, then resume it with `--force`, which creates a new
+submission. `--all-failed` never forces.
+
+```bash
+php scripts/console.php tca:retry <docid> [--force]
+php scripts/console.php tca:retry --all-failed [--limit=50] [--dry-run]
+```
+
+Refused in maintenance mode.
+
+### `tca:check-pending`
+
+Polling backstop of the webhooks (spec §4.9), every 10 minutes by cron. A check
+waiting for a webhook for 30 minutes is asked to Turnitin, then every 30 minutes; when
+Turnitin has finished the step, the message the webhook would have triggered is
+queued. After 48 hours without progress at Turnitin, the check is marked `STALLED`.
+More than 10 steps found finished in one run without their webhook having arrived log a
+`CRITICAL` entry: the webhooks do not reach the platform (certificate, firewall, proxy).
+A transient Turnitin failure never stalls a check. Checks waiting for the worker
+for more than 12 hours are logged (is the `tca` worker running?) but left as they are.
+Does nothing in maintenance mode.
+
+```bash
+php scripts/console.php tca:check-pending [--limit=200]
+```
+
+### `tca:maintenance`
+
+Platform-wide kill switch, for a Turnitin maintenance or outage: no submission is
+sent, `tca:submit`, `tca:retry` and `tca:gdpr:purge` refuse, polling and the retention
+purge pause, and the worker
+keeps every message in the queue until it is turned off. Without option, shows the
+current state. The flag is a file of the application cache directory
+(`CACHE_PATH_METADATA`): the web servers and the workers must share it, and the cache
+must not be wiped while the mode is on.
+
+```bash
+php scripts/console.php tca:maintenance [--on|--off]
+```
+
+### `tca:gdpr:purge`
+
+GDPR erasure (article 17) of the checks of a paper, every version included (`--docid`
+of any of its versions), or of an author (`--uid`). Each Turnitin submission is
+deleted for good (`DELETE ?hard=true`), then the report PDFs (of every report of the
+check), the received webhook events and the scores. The check is kept as an audit trail
+(`PURGED`): DOCID, PAPERID, journal, Turnitin ids and dates, without UID nor score;
+it stays linked to the paper while the paper exists. With `--uid`, the user is also
+removed from the checks they started as an editor, and the received webhook events of
+those checks, whose payloads name the submitter, are deleted.
+
+The purge works on the current state of each check, even when the worker is processing
+it at the same time. Asks for confirmation, or takes `--force`; refused in maintenance
+mode. Exit code `1` when:
+
+- Turnitin could not delete a submission: that check is left untouched, run the command
+  again;
+- a check was being created, or was interrupted during the creation of its Turnitin
+  submission: a billed submission holding the manuscript may exist at Turnitin with an
+  unknown id. The command and the `tca` log name the check; find the submission in the
+  Turnitin console (its metadata carry the DOCID) and delete it.
+
+The TCA log (`tca-<date>.log`) is not rewritten: it keeps the UIDs and webhook payloads
+of the checks for the retention period of the platform logs.
+
+```bash
+php scripts/console.php tca:gdpr:purge --docid=<docid> | --uid=<uid> [--force]
+```
+
+### `tca:retention:purge`
+
+End of the retention periods (spec §4.10), daily by cron. Checks are erased as for a
+GDPR request once their reference date is older than `--years` (5 by default). The
+reference date depends on the current status of the paper: publication date if
+published; date of the check if refused, abandoned, deleted, removed or no longer in
+`PAPERS`; never for a paper still in the editorial process, nor for a published paper
+without publication date. Webhook events older than
+12 months are deleted. Does nothing in maintenance mode; exit code `1` when a Turnitin
+submission could not be deleted (taken again by the next run).
+
+```bash
+php scripts/console.php tca:retention:purge [--dry-run] [--years=5] [--limit=500]
+```
 
 ---
 

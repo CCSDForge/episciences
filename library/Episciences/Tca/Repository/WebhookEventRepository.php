@@ -110,6 +110,22 @@ class WebhookEventRepository
     }
 
     /**
+     * Whether an event of this type was received for the submission since the date: the polling backstop then knows
+     * the webhook is not missing, only waiting in the queue.
+     */
+    public function receivedSince(string $submissionId, string $eventType, DateTimeImmutable $since): bool
+    {
+        $select = $this->db()->select()
+            ->from(self::TABLE, ['id'])
+            ->where('submission_id = ?', $submissionId)
+            ->where('event_type = ?', $eventType)
+            ->where('received_at >= ?', UtcDateTime::format($since))
+            ->limit(1);
+
+        return $this->db()->fetchOne($select) !== false;
+    }
+
+    /**
      * Deletes the events of a Turnitin submission (GDPR and retention purges).
      *
      * @return int number of events deleted

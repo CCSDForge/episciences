@@ -339,7 +339,7 @@ abstract class TcaRepositoryTestCase extends TestCase
         $this->checkWithSubmission(13, 1, 'v4');
         $this->checkWithSubmission(20, 2, 'other-paper');
         $purged = $this->checkWithSubmission(9, 1, 'v0');
-        $this->repo()->markPurged($purged);
+        $this->repo()->markPurged($purged, 'v0');
         $current = $this->repo()->create(self::id(11), self::id(1), 1, 1, 1);
         self::assertNotNull($current);
 
@@ -417,8 +417,10 @@ abstract class TcaRepositoryTestCase extends TestCase
         $this->repo()->markPdfRequested($id, 'pdf-2');
         $this->repo()->markFailed($id, new RuntimeException('x'));
 
-        self::assertTrue($this->repo()->markPurged($id));
-        self::assertFalse($this->repo()->markPurged($id));
+        self::assertFalse($this->repo()->markPurged($id), 'not the submission the purge deleted');
+        self::assertFalse($this->repo()->markPurged($id, 'another-submission'));
+        self::assertTrue($this->repo()->markPurged($id, 'sub-' . self::id(1)));
+        self::assertFalse($this->repo()->markPurged($id, 'sub-' . self::id(1)));
 
         $record = $this->repo()->get($id);
         self::assertSame(SubmissionState::PURGED, $record->state);
@@ -442,8 +444,11 @@ abstract class TcaRepositoryTestCase extends TestCase
         $purged = $this->repo()->create(self::id(12), self::id(12), 1, 4242, 7)?->id;
         $this->repo()->markPurged((int)$purged);
 
+        $otherVersion = $this->repo()->create(self::id(13), self::id(10), 1, 60, 7)?->id;
+
         self::assertSame([$byAuthor], $this->ids($this->repo()->forErasure(ownerUid: 4242)));
-        self::assertSame([$byAuthor], $this->ids($this->repo()->forErasure(docId: self::id(10))));
+        self::assertSame([$byAuthor, $otherVersion], $this->ids($this->repo()->forErasure(docId: self::id(13))), 'every version of the paper');
+        self::assertSame([], $this->repo()->forErasure(docId: self::id(99)));
 
         self::assertSame(1, $this->repo()->anonymizeSubmitter(4242));
         self::assertNull($this->repo()->get((int)$byEditor)->submitterUid);

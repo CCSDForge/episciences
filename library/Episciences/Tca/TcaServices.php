@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Tca;
 
+use Closure;
 use Episciences\Log\LoggerFactory;
 use Episciences\Messenger\Dbal\DbalConnectionFactory;
 use Episciences\Messenger\Bus\BusFactory;
@@ -27,7 +28,12 @@ use Episciences\Tca\Messenger\Message\CheckSimilarityMessage;
 use Episciences\Tca\Messenger\Message\PdfStatusMessage;
 use Episciences\Tca\Messenger\Message\SimilarityCompletedMessage;
 use Episciences\Tca\Messenger\Message\SubmissionCompletedMessage;
+use Episciences\Tca\Messenger\Message\TcaMessage;
 use Episciences\Tca\Messenger\TcaTransport;
+use Episciences\Tca\Operations\CheckPurger;
+use Episciences\Tca\Operations\CheckRetrier;
+use Episciences\Tca\Operations\CheckStarter;
+use Episciences\Tca\Operations\PendingChecksPoller;
 use Episciences\Tca\Report\JournalFilesReportStorage;
 use Episciences\Tca\Repository\SubmissionRepository;
 use Episciences\Tca\Repository\WebhookEventRepository;
@@ -184,6 +190,34 @@ final class TcaServices
         return $this->reportStorage ??= new JournalFilesReportStorage();
     }
 
+    /** Polling backstop (tca:check-pending, tca:status --refresh). */
+    public function poller(): PendingChecksPoller
+    {
+        return new PendingChecksPoller($this->client(), $this->submissions(), $this->webhookEvents(), $this->logger());
+    }
+
+    /**
+     * tca:submit, and the button of the editorial interface (Lot 2).
+     *
+     * @param (Closure(int): ?array{paperId: int, rvId: int, authorUid: int})|null $papers replaced by tests
+     */
+    public function checkStarter(?Closure $papers = null): CheckStarter
+    {
+        return new CheckStarter($this->submissions(), $this->queue(), $this->maintenance(), $papers);
+    }
+
+    /** tca:retry */
+    public function retrier(): CheckRetrier
+    {
+        return new CheckRetrier($this->submissions(), $this->queue(), $this->poller(), $this->logger());
+    }
+
+    /** GDPR and retention purges. */
+    public function purger(): CheckPurger
+    {
+        return new CheckPurger($this->client(), $this->submissions(), $this->webhookEvents(), $this->reportStorage(), $this->logger());
+    }
+
     /** The webhook endpoint (portal TcaController). */
     public function webhookReceiver(): WebhookReceiver
     {
@@ -193,6 +227,16 @@ final class TcaServices
             $this->queue(),
             $this->logger()
         );
+    }
+
+    /**
+     * Runs the handler of a message at once, in this process (tca:status --refresh), instead of queuing it.
+     */
+    public function handleNow(TcaMessage $message): void
+    {
+        foreach ($this->handlers()[$message::class] ?? [] as $handler) {
+            $handler($message);
+        }
     }
 
     public function failedCheckListener(): FailedCheckListener

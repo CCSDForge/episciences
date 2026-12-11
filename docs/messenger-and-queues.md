@@ -222,4 +222,5 @@ During scheduled maintenance (`docs/read-only-mode.md`), database write queries 
 ```bash
 sudo systemctl stop episciences-worker@solr_index episciences-worker@next_revalidation episciences-worker@crossref_deposit episciences-worker@tca
 ```
-Restart them once maintenance completes.
+Restart them once maintenance completes. The Turnitin switch `tca:maintenance` is a separate mechanism: it keeps the
+`tca` worker running and defers its messages during a Turnitin maintenance, without any read-only database.

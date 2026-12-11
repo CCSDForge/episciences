@@ -24,7 +24,7 @@ final class TcaHealthCommandTest extends TestCase
 
     public function testReportsAFullyCoveredConfiguration(): void
     {
-        $tester = $this->tester(fn(): TcaServices => self::tcaServices([new Response(200, [], self::licenseJson(['similarity' => ['view_settings' => ['exclude_methods' => false]]]))]));
+        $tester = $this->tester(self::tcaServices([new Response(200, [], self::licenseJson(['similarity' => ['view_settings' => ['exclude_methods' => false]]]))]));
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
         $display = $tester->getDisplay();
@@ -36,7 +36,7 @@ final class TcaHealthCommandTest extends TestCase
 
     public function testFailsWhenAnOptionIsNotLicensed(): void
     {
-        $tester = $this->tester(fn(): TcaServices => self::tcaServices([new Response(200, [], self::licenseJson(['similarity' => ['view_settings' => ['exclude_preprints' => false]]]))]));
+        $tester = $this->tester(self::tcaServices([new Response(200, [], self::licenseJson(['similarity' => ['view_settings' => ['exclude_preprints' => false]]]))]));
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
         self::assertStringContainsString('exclude_preprints', $tester->getDisplay());
@@ -44,7 +44,7 @@ final class TcaHealthCommandTest extends TestCase
 
     public function testFailsWhenTheEulaIsRequired(): void
     {
-        $tester = $this->tester(fn(): TcaServices => self::tcaServices([new Response(200, [], self::licenseJson(['tenant' => ['require_eula' => true]]))]));
+        $tester = $this->tester(self::tcaServices([new Response(200, [], self::licenseJson(['tenant' => ['require_eula' => true]]))]));
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
         self::assertStringContainsString('require_eula', $tester->getDisplay());
@@ -52,7 +52,7 @@ final class TcaHealthCommandTest extends TestCase
 
     public function testFailsOnAnInvalidKey(): void
     {
-        $tester = $this->tester(fn(): TcaServices => self::tcaServices([new Response(403, [], '{"message":"Invalid authorization header"}')]));
+        $tester = $this->tester(self::tcaServices([new Response(403, [], '{"message":"Invalid authorization header"}')]));
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
         self::assertStringContainsString('HTTP 403', $tester->getDisplay());
@@ -61,7 +61,7 @@ final class TcaHealthCommandTest extends TestCase
 
     public function testFailsOnATemporaryOutage(): void
     {
-        $tester = $this->tester(fn(): TcaServices => self::tcaServices([new Response(503)]));
+        $tester = $this->tester(self::tcaServices([new Response(503)]));
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
         self::assertStringContainsString('temporary', $tester->getDisplay());
@@ -69,34 +69,25 @@ final class TcaHealthCommandTest extends TestCase
 
     public function testFailsOnAConfigurationError(): void
     {
-        $tester = $this->tester(static fn(): TcaServices => throw new \InvalidArgumentException('The Turnitin API key is empty'));
-
-        self::assertSame(Command::FAILURE, $tester->execute([]));
-        self::assertStringContainsString('Configuration error: The Turnitin API key is empty', $tester->getDisplay());
-    }
-
-    /**
-     * @param \Closure(): TcaServices $services
-     */
-    private function tester(\Closure $services): CommandTester
-    {
-        $command = new class ($services) extends TcaHealthCommand {
-            /** @param \Closure(): TcaServices $services */
-            public function __construct(private readonly \Closure $services)
-            {
-                parent::__construct();
-            }
-
+        // The real services are built from the pwd.json constants: an invalid configuration fails there
+        $command = new class extends TcaHealthCommand {
             protected function bootstrap(): void
             {
             }
 
             protected function createServices(): TcaServices
             {
-                return ($this->services)();
+                throw new \InvalidArgumentException('The Turnitin API key is empty');
             }
         };
+        $tester = new CommandTester($command);
 
-        return new CommandTester($command);
+        self::assertSame(Command::FAILURE, $tester->execute([]));
+        self::assertStringContainsString('Configuration error: The Turnitin API key is empty', $tester->getDisplay());
+    }
+
+    private function tester(TcaServices $services): CommandTester
+    {
+        return new CommandTester(new TcaHealthCommand($services));
     }
 }

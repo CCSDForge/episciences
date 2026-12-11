@@ -5,7 +5,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/Command/AbstractTcaCommand.php';
 
 use Episciences\Tca\Dto\FeaturesEnabled;
-use Episciences\Tca\Exception\TcaApiException;
 use Episciences\Tca\Http\RetryPolicy;
 use Episciences\Tca\Request\SimilarityRequest;
 use Episciences\Tca\TcaServices;
@@ -13,7 +12,6 @@ use scripts\Command\AbstractTcaCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
@@ -29,17 +27,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class TcaHealthCommand extends AbstractTcaCommand
 {
     #[\Override]
-    protected function execute(InputInterface $input, OutputInterface $output): int
+    protected function handle(SymfonyStyle $io, InputInterface $input): int
     {
-        $io = new SymfonyStyle($input, $output);
-
-        try {
-            $this->bootstrap();
-            $features = $this->services()->featureDiscovery()->refresh();
-        } catch (InvalidArgumentException | TcaApiException $e) {
-            return $this->reportFailure($io, $e);
-        }
-
+        $features = $this->services()->featureDiscovery()->refresh();
         $this->printFeatures($io, $features);
 
         return $this->printDiagnosis($io, $features) ? Command::SUCCESS : Command::FAILURE;
