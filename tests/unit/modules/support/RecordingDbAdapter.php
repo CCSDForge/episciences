@@ -45,6 +45,8 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
 
     private int $affectedRows = 1;
 
+    private bool $recordsPreparedStatements = false;
+
     public function __construct()
     {
         // Only required by the parent constructor: nothing ever connects
@@ -72,6 +74,17 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
     public function setAffectedRows(int $affectedRows): self
     {
         $this->affectedRows = $affectedRows;
+
+        return $this;
+    }
+
+    /**
+     * Accept prepared statements: each execute() is recorded with the queries, with the values it binds.
+     * A prepared statement returns no row. Without this call, prepare() throws.
+     */
+    public function recordPreparedStatements(): self
+    {
+        $this->recordsPreparedStatements = true;
 
         return $this;
     }
@@ -242,10 +255,19 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
 
     /**
      * @param string|Zend_Db_Select $sql
+     * @phpstan-ignore method.childReturnType (answered with the statements of the recording adapter, as query() is)
      */
-    public function prepare($sql): never
+    public function prepare($sql): ArrayStatement
     {
-        throw new LogicException('Prepared statements are not supported by the recording adapter: program the code under test through query()');
+        if (!$this->recordsPreparedStatements) {
+            throw new LogicException('Prepared statements are not supported by the recording adapter: program the code under test through query(), or call recordPreparedStatements()');
+        }
+
+        $sql = $sql instanceof Zend_Db_Select ? (string)$sql->assemble() : (string)$sql;
+
+        return new ArrayStatement([], (int)$this->_fetchMode, function (array $bind) use ($sql): void {
+            $this->query($sql, $bind);
+        });
     }
 
     public function getServerVersion(): string

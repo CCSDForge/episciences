@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+namespace unit\modules\journal\controllers;
+
+use AdministratepaperController;
+use Ccsd_Db_Adapter_Cas;
+use Ccsd_User_Models_UserMapper;
+use Ccsd_View_Helper_Message;
+use Episciences_Acl;
+use Episciences_Mail;
+use Episciences_Paper;
+use Episciences_User_AssignmentsManager;
+use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
+use unit\modules\ControllerTestCase;
+use unit\modules\support\DispatchResult;
+use unit\modules\support\RecordingDbAdapter;
+use Zend_Controller_Action_HelperBroker;
+use Zend_Controller_Front;
+use Zend_Db_Adapter_Abstract;
+use Zend_Session_Namespace;
+
+require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
+
+/**
+ * Reviewer invitation sent from the paper management page (savereviewerinvitation): the posted reviewer,
+ * and the permanent id of the paper given to the invitation mail.
+ */
+final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
+{
+    use SecurityLogCaptureTrait;
+
+    private const int DOCID = 12;
+    /** A later version: its permanent id is not its docid */
+    private const int PAPERID = 7;
+    private const int REVIEWER_UID = 77;
+
+    private ?Zend_Db_Adapter_Abstract $previousCasAdapter = null;
+
+    #[\Override]
+    public static function setUpBeforeClass(): void
+    {
+        self::loadController('journal', 'AdministratepaperController');
+    }
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
+        self::mailPaperIds([]);
+        // Accounts are only found in the account cache, never in a real CAS database
+        $casDb = new RecordingDbAdapter();
+        $casDb->respondTo('/^DESCRIBE `T_UTILISATEURS`/', array_map(
+            static fn(string $column): array => ['Field' => $column, 'Type' => 'varchar(255)', 'Null' => 'YES', 'Key' => $column === 'UID' ? 'PRI' : '', 'Default' => null, 'Extra' => ''],
+            ['UID', 'USERNAME', 'EMAIL', 'CIV', 'FIRSTNAME', 'MIDDLENAME', 'LASTNAME', 'TIME_REGISTERED', 'TIME_MODIFIED', 'VALID']
+        ));
+        $property = new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
+        $previous = $property->getValue();
+        $this->previousCasAdapter = $previous instanceof Zend_Db_Adapter_Abstract ? $previous : null;
+        $property->setValue(null, $casDb);
+        self::accountCache([self::REVIEWER_UID => [
+            'UID' => self::REVIEWER_UID,
+            'USERNAME' => 'reviewer',
+            'EMAIL' => 'account@example.org',
+            'CIV' => '',
+            'FIRSTNAME' => 'Ada',
+            'MIDDLENAME' => '',
+            'LASTNAME' => 'Lovelace',
+            'TIME_REGISTERED' => '2026-01-01 00:00:00',
+            'TIME_MODIFIED' => '2026-01-01 00:00:00',
+            'VALID' => 1,
+        ]]);
+        Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
+        $router = Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
+        self::takeFlashMessages('success');
+        self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR);
+
+        $this->givenJournal(['invitation_deadline' => '1 month']);
+        // The permanent id of the paper is only known from the paper itself
+        $this->db->respondTo('/SELECT `papers`.`PAPERID` FROM `PAPERS`/', []);
+        $this->db->respondTo('/FROM `PAPERS`/', [[
+            'DOCID' => self::DOCID,
+            'PAPERID' => self::PAPERID,
+            'RVID' => RVID,
+            'VID' => 0,
+            'SID' => 0,
+            'UID' => 99,
+            'STATUS' => Episciences_Paper::STATUS_BEING_REVIEWED,
+            'VERSION' => 2,
+            'IDENTIFIER' => '1234',
+            'REPOID' => 1,
+            'FLAG' => 'submitted',
+            'WHEN' => '2026-01-01 00:00:00',
+            'SUBMISSION_DATE' => '2026-01-01 00:00:00',
+            'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+        ]]);
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
+        self::accountCache([]);
+        self::mailPaperIds([]);
+        (new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter'))->setValue(null, $this->previousCasAdapter);
+        self::takeFlashMessages('success');
+        self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $accounts accounts of the CAS database, by UID
+     */
+    private static function accountCache(array $accounts): void
+    {
+        (new ReflectionProperty(Ccsd_User_Models_UserMapper::class, '_cache'))->setValue(null, $accounts);
+    }
+
+    /**
+     * @param array<int, int|null> $paperIds permanent ids already resolved by the mails, by docid
+     */
+    private static function mailPaperIds(array $paperIds): void
+    {
+        (new ReflectionProperty(Episciences_Mail::class, '_cache'))->setValue(null, $paperIds);
+    }
+
+    /**
+     * @return list<string> messages of the namespace, which is emptied
+     */
+    private static function takeFlashMessages(string $namespace): array
+    {
+        $flash = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+        $messages = $flash->setNamespace($namespace)->getCurrentMessages();
+        $flash->clearCurrentMessages();
+
+        return array_values($messages);
+    }
+
+    private function invite(string $reviewer): DispatchResult
+    {
+        $session = new Zend_Session_Namespace('Zend_Form_Element_Hash_unique_no_csrf_foo');
+        $session->hash = 'invitation-token';
+
+        $request = $this->postRequest([
+            'no_csrf_foo' => 'invitation-token',
+            'referer' => '/administratepaper/view?id=' . self::DOCID,
+            'reviewer' => $reviewer,
+            'deadline' => '2026-03-01',
+            'subject' => 'Invitation for paper %%PERMANENT_ARTICLE_ID%%',
+            'body' => 'Would you review paper %%PERMANENT_ARTICLE_ID%%?',
+        ], false, ['docid' => (string)self::DOCID]);
+
+        return $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
+    }
+
+    /**
+     * Mails logged on the paper
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function loggedMails(): array
+    {
+        $mails = [];
+        foreach ($this->db->inserts() as $insert) {
+            $detail = json_decode((string)($insert['values']['DETAIL'] ?? ''), true);
+            if (is_array($detail) && isset($detail['mail']) && is_array($detail['mail'])) {
+                $mails[] = $detail['mail'];
+            }
+        }
+
+        return $mails;
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function reviewersThatAreNotJsonObjects(): iterable
+    {
+        yield 'text' => ['not a reviewer'];
+        yield 'JSON text' => ['"Ada Lovelace"'];
+        yield 'JSON number' => ['77'];
+    }
+
+    #[DataProvider('reviewersThatAreNotJsonObjects')]
+    public function testReviewerThatIsNotAJsonObjectIsRefused(string $reviewer): void
+    {
+        $result = $this->invite($reviewer);
+
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertNotSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+    }
+
+    public function testInvitationMailGivesThePermanentIdOfThePaper(): void
+    {
+        $result = $this->invite(json_encode(['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => 'account@example.org', 'full_name' => 'Ada Lovelace', 'locale' => 'en'], JSON_THROW_ON_ERROR));
+
+        self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'), (string)$result->redirectUrl());
+        $mails = $this->loggedMails();
+        self::assertCount(1, $mails);
+        self::assertStringContainsString('review paper ' . self::PAPERID . '?', (string)($mails[0]['bodyText'] ?? ''));
+    }
+}
