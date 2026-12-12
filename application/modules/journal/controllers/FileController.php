@@ -4,7 +4,9 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Episciences\AppRegistry;
 use Episciences\Files\UploadedFileToken;
+use Episciences\Http\PositiveId;
 use Episciences\Paper\Files\DocumentFilePolicy;
+use Episciences\Paper\Files\DocumentFileWriteContext;
 use Episciences\Security\AccessLog;
 use Episciences\Upload\SafeFileName;
 
@@ -17,6 +19,9 @@ class FileController extends DefaultController
     public const PATH_TMP_ATTACHMENTS = 'tmp_attachments';
     public const PATH_CE_ATTACHMENTS = 'ce_attachments';
     private const UPLOAD_PATHS = [self::PATH_ATTACHMENTS, self::PATH_TMP_ATTACHMENTS, self::PATH_CE_ATTACHMENTS];
+
+    /** The paper targeted by an upload or a removal is not one of the journal: answered 404, not 403 */
+    private bool $isDocumentNotFound = false;
 
     public function indexAction(): void
     {
@@ -528,19 +533,20 @@ class FileController extends DefaultController
         } else {
             // Copy editing : modifier le path
             $path = (string)$request->getPost('path');
-            $pcId = (int)$request->getPost('pcId');
-            $docId = (int)$request->getPost('docId');
+            $pcId = self::optionalId($request->getPost('pcId'));
+            $docId = self::optionalId($request->getPost('docId'));
+            $givenPaperId = self::optionalId($request->getPost('paperId'));
 
-            if (!in_array($path, self::UPLOAD_PATHS, true)) {
+            if (!in_array($path, self::UPLOAD_PATHS, true) || $pcId === null || $docId === null || $givenPaperId === null) {
                 $this->getResponse()->setHttpResponseCode(400);
                 echo Zend_Json::encode(['status' => 'error']);
                 return;
             }
 
-            $paperId = $this->resolvePaperId($docId, (int)$request->getPost('paperId'));
+            $paperId = $this->resolvePaperId($docId, $givenPaperId);
 
             if ($paperId === null || !$this->isAllowedToHandleDocumentFiles($path, $docId, $paperId, $pcId)) {
-                $this->getResponse()->setHttpResponseCode(403);
+                $this->getResponse()->setHttpResponseCode($this->documentRefusalCode($paperId));
                 echo Zend_Json::encode(['status' => 'error']);
                 return;
             }
@@ -643,15 +649,16 @@ class FileController extends DefaultController
         // attachments path
         $path = (string)$request->getPost('path');
         $filename = (string)$request->getPost('file');
-        $docId = (int)$request->getPost('docId');
-        $pcId = (int)$request->getPost('pcId');
+        $docId = self::optionalId($request->getPost('docId'));
+        $pcId = self::optionalId($request->getPost('pcId'));
+        $givenPaperId = self::optionalId($request->getPost('paperId'));
 
-        if (!in_array($path, self::UPLOAD_PATHS, true)) {
+        if (!in_array($path, self::UPLOAD_PATHS, true) || $docId === null || $pcId === null || $givenPaperId === null) {
             $this->getResponse()->setHttpResponseCode(400);
             return;
         }
 
-        $paperId = $this->resolvePaperId($docId, (int)$request->getPost('paperId'));
+        $paperId = $this->resolvePaperId($docId, $givenPaperId);
 
         // Only a flat file name is expected here; strip any directory component
         // to neutralise path traversal (e.g. "../../somefile").
@@ -666,7 +673,7 @@ class FileController extends DefaultController
         }
 
         if ($paperId === null || !$this->isAllowedToHandleDocumentFiles($path, $docId, $paperId, $pcId)) {
-            $this->getResponse()->setHttpResponseCode(403);
+            $this->getResponse()->setHttpResponseCode($this->documentRefusalCode($paperId));
             return;
         }
 
@@ -757,9 +764,9 @@ class FileController extends DefaultController
     }
 
     /**
-     * When an upload or a removal targets a document's storage (docId or paperId
-     * given), the user must be related to the paper: contributor, reviewer,
-     * copy editor or editor of the paper, or allowed to manage it.
+     * When an upload or a removal targets a document's storage (docId or paperId given), the paper must be one of
+     * the journal, and the user its author, a co-author or its editorial staff out of conflict of interest (see
+     * isAllowedToHandleDocumentAttachments()).
      * The files of the temporary versions and of the copy-editing answers have their own rules (see
      * isAllowedToHandleTemporaryVersionFiles() and isAllowedToHandleCopyEditingFiles()).
      */
@@ -778,25 +785,86 @@ class FileController extends DefaultController
             return true;
         }
 
+        return $this->isAllowedToHandleDocumentAttachments($docId, $paperId);
+    }
+
+    /**
+     * Files attached to a message about a paper of the journal (see DocumentFilePolicy::isDocumentAttachmentWritable()).
+     * An unknown paper and a paper of another journal are refused alike.
+     */
+    private function isAllowedToHandleDocumentAttachments(int $docId, int $paperId): bool
+    {
+        $logContext = ['docid' => $docId, 'paperid' => $paperId];
+
         try {
-            $paper = $docId
-                ? Episciences_PapersManager::get($docId, false)
-                : Episciences_PapersManager::getLastPaper($paperId, true);
+            $paper = $docId ? $this->findPaper($docId) : $this->findLatestVersion($paperId);
+
+            if (!$paper || $paper->getRvid() !== RVID) {
+                AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', $logContext);
+                $this->isDocumentNotFound = true;
+                return false;
+            }
+
+            $review = $this->findJournal();
+            $uid = (int)Episciences_Auth::getUid();
+            // Assignments are withdrawn from the earlier versions: looked up on the latest one for those
+            $isEditorialStaff = static::isEditorialStaffOfEveryPaper($review->getSettings())
+                || $paper->isAssignedEditorOrCopyEditor($uid);
+
+            $context = new DocumentFileWriteContext(
+                $paper->isOwnerOrCoAuthor(),
+                $isEditorialStaff,
+                // Only withdraws the access of the editorial staff: not looked up for the others
+                $isEditorialStaff && static::isConflictDetected($paper, $review)
+            );
+
+            if (DocumentFilePolicy::isDocumentAttachmentWritable($context)) {
+                return true;
+            }
+
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'document_file_write', $logContext);
+            return false;
         } catch (Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('Document file access check failed', [
+                'docId' => $docId,
+                'paperId' => $paperId,
+                'exception' => $e->getMessage(),
+            ]);
             return false;
         }
+    }
 
-        if (!$paper) {
-            return false;
+    /**
+     * Latest version of the paper in the current journal, temporary versions included
+     *
+     * @throws Zend_Db_Statement_Exception
+     */
+    protected function findLatestVersion(int $paperId): ?Episciences_Paper
+    {
+        return Episciences_PapersManager::getLastPaper($paperId, true, RVID);
+    }
+
+    /**
+     * Answer to a refused upload or removal: 404 when the version or the paper is not one of the journal (the
+     * version of the docId is looked up in the current journal only), else 403
+     */
+    private function documentRefusalCode(?int $paperId): int
+    {
+        return $paperId === null || $this->isDocumentNotFound ? 404 : 403;
+    }
+
+    /**
+     * Optional id posted with an upload or a removal: 0 when it is not given (missing, empty or "0")
+     *
+     * @return int|null null when it is given but is not a strictly positive integer
+     */
+    private static function optionalId(mixed $raw): ?int
+    {
+        if ($raw === null || $raw === '' || $raw === '0' || $raw === 0) {
+            return 0;
         }
 
-        $uid = Episciences_Auth::getUid();
-
-        return $paper->isOwnerOrCoAuthor()
-            || Episciences_Auth::isAllowedToManagePaper()
-            || $paper->getEditor($uid)
-            || $paper->getCopyEditor($uid)
-            || $paper->getReviewer($uid);
+        return PositiveId::from($raw);
     }
 
     /**

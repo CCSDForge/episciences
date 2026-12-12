@@ -3635,17 +3635,27 @@ class Episciences_PapersManager
 
     /**
      * Return latest article version
+     * Same journal scope as get(): the current journal outside the command line, else $rvId when given.
      * @param $paperId
      * @param bool $withTmpVersions
+     * @param int|null $rvId journal of the paper (command line only)
      * @return Episciences_Paper | null
      * @throws Zend_Db_Statement_Exception
      */
-    public static function getLastPaper($paperId, bool $withTmpVersions = false): ?Episciences_Paper
+    public static function getLastPaper($paperId, bool $withTmpVersions = false, ?int $rvId = null): ?Episciences_Paper
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $select = $db->select()
             ->from(T_PAPERS)
             ->where('PAPERID = ?', $paperId);
+
+        if (defined('RVID') && !Ccsd_Tools::isFromCli()) {
+            $rvId = RVID;
+        }
+
+        if ($rvId) {
+            $select->where('RVID = ?', $rvId);
+        }
 
         if (!$withTmpVersions) {
             $select
