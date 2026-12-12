@@ -60,14 +60,14 @@ class OpenAlexApiClientTest extends TestCase
         $this->assertEquals('Alice Bob; Carol Dan', $this->makeClient()->formatAuthors($authors));
     }
 
-    public function testFormatAuthors_WithOrcid_StripsPrefix(): void
+    public function testFormatAuthors_WithOrcid_OmitsOrcid(): void
     {
         $authors = [[
             'raw_author_name' => 'Alice Bob',
             'author' => ['orcid' => 'https://orcid.org/0000-0001-2345-6789'],
         ]];
         $result = $this->makeClient()->formatAuthors($authors);
-        $this->assertEquals('Alice Bob, 0000-0001-2345-6789', $result);
+        $this->assertSame('Alice Bob', $result);
     }
 
     /**

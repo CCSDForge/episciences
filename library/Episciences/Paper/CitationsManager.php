@@ -64,14 +64,6 @@ class Episciences_Paper_CitationsManager
     }
 
     /**
-     * @deprecated Use Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView()
-     */
-    public static function createOrcidStringForView(string $orcid): string
-    {
-        return Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView($orcid);
-    }
-
-    /**
      * @deprecated Use Episciences_Paper_Citations_ViewFormatter::reorganizeForBookChapter()
      */
     public static function reorganizeForBookChapter(array $citation): array

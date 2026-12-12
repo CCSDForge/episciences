@@ -65,7 +65,7 @@ final class EnrichmentServiceTest extends TestCase
 
         $this->assertSame([
             'type'         => 'journal-article',
-            'author'       => 'Alice Bob, 0000-0001-2345-6789; Carol Dan',
+            'author'       => 'Alice Bob; Carol Dan',
             'year'         => 2023,
             'title'        => 'A study',
             'event_place'  => '',

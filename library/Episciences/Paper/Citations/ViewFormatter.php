@@ -8,16 +8,13 @@ declare(strict_types=1);
  *  - Double htmlspecialchars on author metadata (was escaped twice)
  *  - Unstable compound sort (two usort() calls replaced by one)
  *  - XSS via unquoted href attributes on DOI / OA links
- *  - ORCID not validated before URL construction
  */
 class Episciences_Paper_Citations_ViewFormatter
 {
     public const NUMBER_OF_AUTHORS_WANTED_VIEWS = 5;
 
     private const DOI_ORG_DOMAIN = 'https://doi.org/';
-    private const ORCID_BASE_URL = 'https://orcid.org/';
-    private const ORCID_REGEX_WITH_COMMA = '/, \d{4}-\d{4}-\d{4}-\d{3}(?:\d|X)/';
-    private const ORCID_REGEX = '/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/';
+    private const ORCID_REGEX_WITH_COMMA = '/,\s*\d{4}-\d{4}-\d{4}-\d{3}[\dX]\b/i';
     private const JSON_DECODE_FLAGS = JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE;
 
     /**
@@ -172,29 +169,25 @@ class Episciences_Paper_Citations_ViewFormatter
     }
 
     /**
-     * Replace ORCID identifiers found in a semicolon-separated author string with ORCID icon links.
+     * Remove the ORCID identifiers appended to author names (", 0000-0000-0000-0000")
+     * in a semicolon-separated author string: citing references are displayed without ORCID.
      * Expects an already HTML-escaped string; does not escape again.
      *
      * @param string $author semicolon-separated author string (pre-escaped)
-     * @return string author string with ORCID links injected
+     * @return string author string without ORCID identifiers
      */
     public static function formatAuthors(string $author): string
     {
-        $authorRows = array_map(trim(...), explode(';', $author));
+        return rtrim(self::removeOrcids($author));
+    }
 
-        foreach ($authorRows as $value) {
-            preg_match(self::ORCID_REGEX_WITH_COMMA, $value, $matches);
-            if ($matches !== []) {
-                $orcidLink = self::createOrcidStringForView($matches[0]);
-                $author = str_replace(
-                    $value,
-                    (string) preg_replace(self::ORCID_REGEX_WITH_COMMA, $orcidLink, $value),
-                    $author
-                );
-            }
-        }
-
-        return rtrim($author);
+    /**
+     * Remove the ORCID identifiers appended to author names (", 0000-0000-0000-0000").
+     * Shared by the display and by the citations:remove-orcids clean-up command.
+     */
+    public static function removeOrcids(string $authors): string
+    {
+        return preg_replace(self::ORCID_REGEX_WITH_COMMA, '', $authors) ?? $authors;
     }
 
     /**
@@ -219,33 +212,6 @@ class Episciences_Paper_Citations_ViewFormatter
         }
 
         return rtrim(implode(';', $authorRows));
-    }
-
-    /**
-     * Build an ORCID icon link HTML fragment for display next to an author name.
-     * Validates the ORCID format before building the URL to prevent injection.
-     * The leading comma and space (from the regex match) are stripped on input.
-     *
-     * @param string $orcid ORCID string, possibly prefixed with ", " from regex match
-     * @return string HTML link fragment, or empty string for invalid ORCID
-     */
-    public static function createOrcidStringForView(string $orcid): string
-    {
-        $orcid = trim(ltrim(trim($orcid), ','));
-
-        if (!preg_match(self::ORCID_REGEX, $orcid)) {
-            return '';
-        }
-
-        $safeOrcid = htmlspecialchars($orcid, ENT_QUOTES, 'UTF-8');
-        $safeUrl = htmlspecialchars(self::ORCID_BASE_URL . $orcid, ENT_QUOTES, 'UTF-8');
-
-        return '<small style="margin-left: 4px;">'
-            . '<a rel="noopener" href="' . $safeUrl . '"'
-            . ' data-toggle="tooltip" data-placement="bottom"'
-            . ' data-original-title="' . $safeOrcid . '" target="_blank">'
-            . '<img srcset="/img/orcid_id.svg" src="/img/ORCID-iD.png" height="12px" alt="ORCID"/>'
-            . '</a></small>';
     }
 
     /**
