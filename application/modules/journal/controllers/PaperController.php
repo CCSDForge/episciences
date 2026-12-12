@@ -4,8 +4,12 @@ use Episciences\AppRegistry;
 use Episciences\Files\UploadedFileToken;
 use Episciences\Files\Uploader;
 use Episciences\Http\MutationRequestGuard;
+use Episciences\Http\PositiveId;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
+use Episciences\Paper\Review\RatingAccessContext;
+use Episciences\Paper\Review\RatingAccessPolicy;
+use Episciences\Paper\Review\RatingAccessRefusal;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Security\AccessLog;
@@ -23,6 +27,7 @@ class PaperController extends PaperDefaultController
     use Episciences\Notify\Headers;
     use Episciences\Signposting\Headers;
     use Episciences_Paper_AuthorEditorCommunicationControllerTrait;
+    use Episciences_Paper_AccessControlControllerTrait;
 
     /**
      * Untranslated messages of a form rejected by Episciences_Csrf_Helper::validateRequestToken():
@@ -3184,43 +3189,29 @@ class PaperController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        // Il est possible (depuis la page de la gestion de l'article) :
-        // d'ajouter un rapport de relecture à la place d'un autre relecteur (relire à la place...)
-        // d'ajouter un nouveau rapport de relecture (relire cet article...)
-        $reviewer_uid = (int)$request->getParam('reviewer_uid');
+        // From the paper management page, an editorial member may rate the paper themselves (reviewer_uid: their uid)
+        // or write the rating of one of its reviewers (reviewer_uid: the reviewer)
+        $paper = $this->findRatingPaper($request->getParam('id'));
 
-        // paper block ***********************************************************************************
-        $docId = $request->getParam('id');
+        if ($paper === null) {
+            return;
+        }
 
-        // invalid or missing id
-        if (!$docId || !is_numeric($docId)) {
-            $message = $this->view->translate(self::MSG_PAPER_DOES_NOT_EXIST);
+        $rawReviewerUid = $request->getParam('reviewer_uid');
+        $reviewerUid = PositiveId::from($rawReviewerUid);
+
+        if ($reviewerUid === null && $rawReviewerUid !== null && $rawReviewerUid !== '') {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'reviewer_not_found', static::paperLogContext($paper));
+            $message = $this->view->translate(self::MSG_REVIEWER_DOES_NOT_EXIST);
             $this->_helper->FlashMessenger->setNamespace(self::WARNING)->addMessage($message);
             $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME);
             return;
         }
 
-        $paper = Episciences_PapersManager::get($docId);
+        $journal = Episciences_ReviewsManager::find(RVID);
+        $journal->loadSettings();
 
-        // paper not found
-        if (!$paper) {
-            $message = $this->view->translate(self::MSG_PAPER_DOES_NOT_EXIST);
-            $this->_helper->FlashMessenger->setNamespace(self::WARNING)->addMessage($message);
-            $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME);
-            return;
-        }
-
-        $uid = $paper->getUid();
-
-        if ($uid === $reviewer_uid || $uid === Episciences_Auth::getUid()) { // Relecture de son propre article
-            trigger_error('ACL: UID ' . Episciences_Auth::getUid() . ' tried to review his own article ' . $docId, E_USER_WARNING);
-            $message = $this->view->translate("Cet article ne peut pas être relu par son auteur");
-            $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
-            if (Episciences_Auth::isAllowedToUploadPaperReport() || $paper->getEditor(Episciences_Auth::getUid())) {
-                $this->_helper->redirector('list', self::ADMINISTRATE_PAPER_CONTROLLER);
-            } else {
-                $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME);
-            }
+        if (!$this->checkAccessToRating($journal, $paper, $reviewerUid)) {
             return;
         }
 
@@ -3230,92 +3221,131 @@ class PaperController extends PaperDefaultController
         if (!empty($paperStatus) && !array_key_exists('displayNotice', $paperStatus)) {
             $this->_helper->FlashMessenger->setNamespace(self::WARNING)->addMessage($paperStatus['message']);
             $this->_helper->redirector->gotoUrl($paperStatus['url']);
-        }
-
-        // access denied
-        $accessToRating = $this->checkAccessToRating($paper, $reviewer_uid);
-
-        if (!array_key_exists('canReviewing', $accessToRating)) {
-            $this->_helper->FlashMessenger->setNamespace(self::WARNING)->addMessage($accessToRating['message']);
-            $this->_helper->redirector->gotoUrl($accessToRating['url']);
             return;
         }
 
-
         $this->view->paper = $paper;
 
-        // fetch journal detail
-        $journal = Episciences_ReviewsManager::find(RVID);
-        $journal->loadSettings();
-
         // Cover letter & comments
-        $author_comments = Episciences_CommentsManager::getList(
+        $this->view->author_comments = Episciences_CommentsManager::getList(
             $paper->getDocid(),
             [
                 'type' => Episciences_CommentsManager::TYPE_AUTHOR_COMMENT
             ]);
 
-        $this->view->author_comments = $author_comments;
-
-        if (!array_key_exists('displayNotice', $paperStatus) && $journal->getSetting(Episciences_Review::SETTING_REVIEWERS_CAN_COMMENT_ARTICLES)) {
-            // fetch reviewers comments
-            $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-            $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwner());
-
-            $this->view->comments = $comments;
-
-            $comment_form = Episciences_CommentsManager::getForm();
-            Episciences_Csrf_Helper::addSessionTokenElement($comment_form);
-            $this->view->comment_form = $comment_form;
-
-            // save comment
-            if ($request->isPost() && $request->getPost('postComment') !== null) {
-                if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-                    $this->rejectInvalidRequestToken('/paper/rating?id=' . $paper->getDocid(), self::EXPIRED_TOKEN_COMMENT_MESSAGE);
-                    return;
-                }
-                if ($comment_form->isValid($request->getPost()) && $this->save_reviewer_comment($paper)) {
-                    $message = $this->view->translate("Votre commentaire a bien été envoyé.");
-                    $this->_helper->FlashMessenger->setNamespace(self::SUCCESS)->addMessage($message);
-                } else {
-                    $message = $this->view->translate("Votre commentaire n'a pas pu être envoyé.");
-                    $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
-                }
-                $this->_helper->redirector->gotoUrl('/paper/rating?id=' . $paper->getDocid());
-                return;
-            }
+        if (
+            !array_key_exists('displayNotice', $paperStatus) &&
+            $journal->getSetting(Episciences_Review::SETTING_REVIEWERS_CAN_COMMENT_ARTICLES) &&
+            $this->processRatingComments($request, $paper, $reviewerUid)
+        ) {
+            return;
         }
 
         // rating block ***********************************************************************************
 
-        $report = $this->checkRatingProcess($paper, $reviewer_uid);
+        $report = $this->checkRatingProcess($paper, $reviewerUid);
+
+        if ($this->getResponse()->isRedirect()) {
+            return;
+        }
 
         if (!$report) {
             $report = new Episciences_Rating_Report();
         }
 
-        /* Mettre à jour "onbehalf_uid" : (Exp.)
-         * si l'evaluation à la place d'un relecteur a été sauvegardée,
-         * mais pas encore validée et c'est, ce dernier, qui va la complèter.
-         *
-         **/
-
-        $isOwner = ($report->getUid() === Episciences_Auth::getUid());
-
-        if ($onBehalf = !$isOwner) {
-            $report->setOnbehalf_uid(Episciences_Auth::getUid());
-        } else {
-            $report->setOnbehalf_uid(null);
-        }
+        // The rating written for another reviewer is recorded with the uid of the user who wrote it
+        $onBehalf = $report->getUid() !== Episciences_Auth::getUid();
+        $report->setOnbehalf_uid($onBehalf ? Episciences_Auth::getUid() : null);
 
         $this->view->report = $report;
         $this->view->onbehalf = $onBehalf; // paper/rating.phtml
 
         $this->ratingProcessing($request, $paper, $report);
 
+        if ($this->getResponse()->isRedirect()) {
+            return;
+        }
+
         $previousRatings = Episciences_Rating_Manager::getPreviousRatings($paper, Episciences_Auth::getUid(), Episciences_Rating_Report::STATUS_COMPLETED);
         $this->view->previousRatings = $previousRatings;
         $this->view->metadata = $paper->getDatasetsFromEnrichment();
+    }
+
+    /**
+     * Paper of the current journal to rate; an unknown paper and a paper of another journal get the same answer
+     * @param mixed $rawDocId docid read from the request
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findRatingPaper(mixed $rawDocId): ?Episciences_Paper
+    {
+        $docId = PositiveId::from($rawDocId);
+        $paper = $docId === null ? false : Episciences_PapersManager::get($docId, true, RVID);
+
+        if ($paper instanceof Episciences_Paper) {
+            return $paper;
+        }
+
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+        $message = $this->view->translate(self::MSG_PAPER_DOES_NOT_EXIST);
+        $this->_helper->FlashMessenger->setNamespace(self::WARNING)->addMessage($message);
+        $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME);
+
+        return null;
+    }
+
+    /**
+     * Reviewer comment sent from the rating page
+     * @return bool true when the request was answered (the comment was posted)
+     * @throws Zend_Db_Adapter_Exception
+     * @throws Zend_Exception
+     * @throws Zend_File_Transfer_Exception
+     * @throws Zend_Form_Exception
+     * @throws Zend_Mail_Exception
+     * @throws Zend_Session_Exception
+     */
+    private function processRatingComments(Zend_Controller_Request_Http $request, Episciences_Paper $paper, ?int $reviewerUid): bool
+    {
+        // fetch reviewers comments
+        $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwner());
+
+        $this->view->comments = $comments;
+
+        $comment_form = Episciences_CommentsManager::getForm();
+        Episciences_Csrf_Helper::addSessionTokenElement($comment_form);
+        $this->view->comment_form = $comment_form;
+
+        if (!$request->isPost() || $request->getPost('postComment') === null) {
+            return false;
+        }
+
+        $ratingUrl = $this->buildRatingPageUrl($paper, $reviewerUid);
+
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->rejectInvalidRequestToken($ratingUrl, self::EXPIRED_TOKEN_COMMENT_MESSAGE);
+            return true;
+        }
+
+        if ($comment_form->isValid($request->getPost()) && $this->save_reviewer_comment($paper)) {
+            $message = $this->view->translate("Votre commentaire a bien été envoyé.");
+            $this->_helper->FlashMessenger->setNamespace(self::SUCCESS)->addMessage($message);
+        } else {
+            $message = $this->view->translate("Votre commentaire n'a pas pu être envoyé.");
+            $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
+        }
+
+        $this->_helper->redirector->gotoUrl($ratingUrl);
+        return true;
+    }
+
+    /**
+     * Rating page of the paper, for the same reviewer as the current request
+     */
+    private function buildRatingPageUrl(Episciences_Paper $paper, ?int $reviewerUid): string
+    {
+        $url = '/paper/rating?id=' . $paper->getDocid();
+
+        return $reviewerUid === null ? $url : $url . '&reviewer_uid=' . $reviewerUid;
     }
 
     /**
@@ -3380,52 +3410,106 @@ class PaperController extends PaperDefaultController
     }
 
     /**
-     * @param Episciences_Paper $paper
-     * @param int|null $reviewerUid
-     * @return array
+     * Whether the logged user may rate the paper, for themselves or for the reviewer given;
+     * when they may not, the refusal is logged and the user is redirected
      * @throws JsonException
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Exception
      */
-    private function checkAccessToRating(Episciences_Paper $paper, int $reviewerUid = null): array
+    private function checkAccessToRating(Episciences_Review $journal, Episciences_Paper $paper, ?int $reviewerUid): bool
     {
-        $accessResult = []; // peut relire
-        $translator = Zend_Registry::get('Zend_Translate');
-        $reviewers = $paper->getReviewers([Episciences_User_Assignment::STATUS_ACTIVE, Episciences_User_Assignment::STATUS_INACTIVE]);
-        $isReviewer = array_key_exists(Episciences_Auth::getUid(), $reviewers) || ($reviewerUid && $paper->getReviewer($reviewerUid));
+        $refusal = RatingAccessPolicy::check($this->buildRatingAccessContext($journal, $paper, $reviewerUid));
 
-        if (!$isReviewer || $reviewerUid === Episciences_Auth::getUid()) { // Not reviewer or add rating
-            if (Episciences_Auth:: isAllowedToUploadPaperReport() || $paper->getEditor(Episciences_Auth::getUid())) {
-                $invitations = $paper->getInvitations();
-                // Une invitation à relire cet article est en cours  .
-                if (array_key_exists(Episciences_Auth::getUid(), $invitations)) {
-                    $lastArrayInvitation = end($invitations[Episciences_Auth::getUid()]);
-                    $oLastInvitation = Episciences_User_InvitationsManager::find(['ID' => $lastArrayInvitation['INVITATION_ID']]);
-
-                    if ($paper->getDocid() == $lastArrayInvitation['DOCID'] && !$oLastInvitation->hasExpired() && $oLastInvitation->getStatus() === Episciences_User_Invitation::STATUS_PENDING) {
-                        $message = $translator->translate("Vous avez été redirigé, car une invitation vous a été envoyé.");
-                        $url = '/reviewer/invitation/id/' . $invitations[Episciences_Auth::getUid()][0]['INVITATION_ID'];
-                        $accessResult['message'] = $message;
-                        $accessResult['url'] = $url;
-                        return $accessResult;
-                    }
-                }
-
-                // Pas d'invitaion en cours => il peut relire cet article
-                $accessResult['canReviewing'] = true;
-
-            } else {
-                $message = $translator->translate("Vous avez été redirigé, car vous n'êtes pas relecteur pour cet article.");
-                $url = '/';
-                $accessResult['message'] = $message;
-                $accessResult['url'] = $url;
-            }// End not reviewer
-
-        } else {
-            $accessResult['canReviewing'] = true;
+        if ($refusal === null) {
+            return true;
         }
 
-        return $accessResult;
+        AccessLog::denied(AccessLog::ACCESS_REDIRECTED, $refusal->value, static::paperLogContext($paper) + ['reviewer_uid' => $reviewerUid]);
+
+        $isAuthorRefusal = in_array($refusal, [RatingAccessRefusal::AUTHOR_OR_CO_AUTHOR, RatingAccessRefusal::TARGET_IS_AUTHOR_OR_CO_AUTHOR], true);
+        [$message, $url] = match (true) {
+            $isAuthorRefusal => [
+                'Cet article ne peut pas être relu par son auteur',
+                $this->isRatingEditorialMember($paper) ? '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list' : '/' . self::CONTROLLER_NAME . '/' . self::RATINGS_ACTION,
+            ],
+            $refusal === RatingAccessRefusal::PENDING_INVITATION => [
+                'Vous avez été redirigé, car une invitation vous a été envoyé.',
+                $this->findPendingRatingInvitationUrl($paper) ?? '/',
+            ],
+            default => ["Vous avez été redirigé, car vous n'êtes pas relecteur pour cet article.", '/'],
+        };
+
+        $this->_helper->FlashMessenger
+            ->setNamespace($isAuthorRefusal ? self::ERROR : self::WARNING)
+            ->addMessage($this->view->translate($message));
+        $this->_helper->redirector->gotoUrl($url);
+
+        return false;
+    }
+
+    /**
+     * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
+     * @throws Zend_Exception
+     */
+    private function buildRatingAccessContext(Episciences_Review $journal, Episciences_Paper $paper, ?int $reviewerUid): RatingAccessContext
+    {
+        $uid = (int)Episciences_Auth::getUid();
+        $reviewers = $paper->getReviewers([Episciences_User_Assignment::STATUS_ACTIVE, Episciences_User_Assignment::STATUS_INACTIVE]);
+        // The editorial checks only apply to a rating written from the paper management page
+        $isEditorialMember = $reviewerUid !== null && $this->isRatingEditorialMember($paper);
+        $targetUid = $reviewerUid !== $uid ? $reviewerUid : null;
+
+        return new RatingAccessContext(
+            loggedUid: $uid,
+            requestedReviewerUid: $reviewerUid,
+            isAssignedReviewer: array_key_exists($uid, $reviewers),
+            isAuthorOrCoAuthor: $paper->isOwnerOrCoAuthor(),
+            isEditorialMember: $isEditorialMember,
+            hasEditorialPermission: $isEditorialMember && $this->buildPermissionRedirection($journal, $paper) === [],
+            hasConflictOfInterest: $isEditorialMember && self::isConflictDetected($paper, $journal),
+            hasPendingInvitation: $isEditorialMember && $targetUid === null && $this->findPendingRatingInvitationUrl($paper) !== null,
+            isTargetAssignedReviewer: $targetUid !== null && array_key_exists($targetUid, $reviewers),
+            isTargetAuthorOrCoAuthor: $targetUid !== null && ($targetUid === $paper->getUid() || $paper->isCoAuthorByUid($targetUid)),
+        );
+    }
+
+    /**
+     * Secretaries (with the chief editors and administrators), editors, and the editors of the paper
+     * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function isRatingEditorialMember(Episciences_Paper $paper): bool
+    {
+        return Episciences_Auth::isAllowedToUploadPaperReport() || $paper->getEditor(Episciences_Auth::getUid());
+    }
+
+    /**
+     * Invitation of the logged user to review this version of the paper, still waiting for an answer
+     * @return string|null the invitation page, null when there is none
+     */
+    private function findPendingRatingInvitationUrl(Episciences_Paper $paper): ?string
+    {
+        $uid = Episciences_Auth::getUid();
+        $invitations = $this->findRatingInvitations($paper);
+
+        if (empty($invitations[$uid])) {
+            return null;
+        }
+
+        $lastArrayInvitation = end($invitations[$uid]);
+        $oLastInvitation = Episciences_User_InvitationsManager::find(['ID' => $lastArrayInvitation['INVITATION_ID']]);
+
+        if (
+            !$oLastInvitation instanceof Episciences_User_Invitation ||
+            (int)$lastArrayInvitation['DOCID'] !== (int)$paper->getDocid() ||
+            $oLastInvitation->hasExpired() ||
+            $oLastInvitation->getStatus() !== Episciences_User_Invitation::STATUS_PENDING
+        ) {
+            return null;
+        }
+
+        return '/reviewer/invitation/id/' . $invitations[$uid][0]['INVITATION_ID'];
     }
 
     /**
@@ -3489,34 +3573,23 @@ class PaperController extends PaperDefaultController
     }
 
     /**
-     * @param Episciences_Paper $paper
-     * @param int $reviewerUid
-     * @return bool|Episciences_Rating_Report|null
-     * @throws Zend_Db_Adapter_Exception
-     * @throws Zend_Db_Statement_Exception|Zend_Exception|JsonException
+     * Rating report shown on the page: the one of the logged user, or the one of the reviewer given
+     * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
+     * @throws Zend_Exception
      */
-    private function checkRatingProcess(Episciences_Paper $paper, int $reviewerUid = 0): Episciences_Rating_Report|bool|null
+    private function checkRatingProcess(Episciences_Paper $paper, ?int $reviewerUid): ?Episciences_Rating_Report
     {
-        $report = null;
-        if ($reviewerUid < 0) {
-            $this->redirect('/administratepaper/view/id/' . $paper->getDocid());
-
-        } elseif ($reviewerUid === 0) { // Déjà relecteur pour cet article
-            $report = Episciences_Rating_Report::find($paper->getDocid(), Episciences_Auth::getUid());
-
-        } else {  // Ajouter une relecture ou relire à la place d'un autre relecteur
-            $report = $this->reviewFromEditor($paper, $reviewerUid);
+        if ($reviewerUid === null) { // reviewer of the paper
+            return $this->findRatingReport((int)$paper->getDocid(), (int)Episciences_Auth::getUid());
         }
 
-        return $report;
+        // rating by an editorial member, for themselves or for a reviewer
+        return $this->reviewFromEditor($paper, $reviewerUid);
     }
 
     /**
-     * @param Episciences_Paper $paper
-     * @param int $reviewerUid
-     * @return Episciences_Rating_Report|null
-     * @throws InvalidArgumentExceptionAlias
-     * @throws Zend_Db_Adapter_Exception
+     * @throws JsonException
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Exception
      */
@@ -3524,8 +3597,8 @@ class PaperController extends PaperDefaultController
     {
         $user = new Episciences_User();
         if (!$user->find($reviewerUid)) {
-            $message = self::MSG_REVIEWER_DOES_NOT_EXIST;
-            $this->goToUrlAdministratePaper($paper, $message, self::WARNING);
+            $this->goToUrlAdministratePaper($paper, self::MSG_REVIEWER_DOES_NOT_EXIST, self::WARNING);
+            return null;
         }
 
         if ($reviewerUid !== Episciences_Auth::getUid()) {
@@ -3562,83 +3635,219 @@ class PaperController extends PaperDefaultController
     }
 
     /**
-     * @param Episciences_Paper $paper
-     * @param int $reviewerUid
-     * @return Episciences_Rating_Report|null
-     * @throws InvalidArgumentExceptionAlias
-     * @throws Zend_Db_Adapter_Exception
-     * @throws Zend_Db_Statement_Exception
+     * Rating report of the reviewer; a grid not saved yet is built in memory: nothing is recorded before
+     * its first save (see save_rating())
      * @throws Zend_Exception
      */
     private function applyRating(Episciences_Paper $paper, int $reviewerUid): ?Episciences_Rating_Report
     {
+        $report = $this->findRatingReport((int)$paper->getDocid(), $reviewerUid);
 
-        if ($reviewerUid <= 0) {
+        if ($report === null) {
+            return $this->newRatingReport($paper, $reviewerUid);
+        }
+
+        if ($report->isCompleted()) {
+            $this->goToUrlAdministratePaper($paper, self::MSG_REPORT_COMPLETED, self::ERROR, true);
             return null;
         }
 
-        $report = Episciences_Rating_Report::find($paper->getDocid(), $reviewerUid);
-
-        if ($report) {
-            $status = $report->getStatus();
-            switch ($status) {
-                case Episciences_Rating_Report::STATUS_WIP :
-                    $report->setOnbehalf_uid(Episciences_Auth::getUid());
-                    break;
-                case Episciences_Rating_Report::STATUS_COMPLETED:
-                    $message = self::MSG_REPORT_COMPLETED;
-                    $this->goToUrlAdministratePaper($paper, $message, self::ERROR, $report->isCompleted());
-                    break;
-                default:
-                    //not action
-                    break;
-            }
-        } else {
-
-            $user = new Episciences_User();
-            $user->find($reviewerUid);
-
-            $docId = $paper->getDocid();
-
-            //save alias
-            if ($paper->getPaperid() !== $docId) { // new version
-                if ($user->hasAlias($docId, false)) { // already has an alias for at least one version
-                    $user->createAlias($docId, $user->getAlias($docId, false));
-                } else {
-                    $user->createAlias($docId);
-                }
-            } elseif (!$user->hasAlias($docId)) { // first version
-                $user->createAlias($docId);
-            }
-
-            //Assigner l'article
-            $params = [
-                'rvid' => RVID,
-                'itemid' => $docId,
-                'tmp_user' => 0,
-                'item' => Episciences_User_Assignment::ITEM_PAPER,
-                'roleid' => Episciences_User_Assignment::ROLE_REVIEWER,
-            ];
-
-            /** @var Episciences_User_Assignment $eAssignment */
-            $eAssignment = Episciences_UsersManager::assign($reviewerUid, $params)[0];
-            $eAssignment->save();
-            // update paper status
-            if ($paper->getStatus() === Episciences_Paper::STATUS_SUBMITTED) {
-                $paper->setStatus(Episciences_Paper::STATUS_OK_FOR_REVIEWING);
-                $paper->save();
-                $paper->log(Episciences_Paper_Logger::CODE_STATUS, null, ['status' => Episciences_Paper::STATUS_OK_FOR_REVIEWING]);
-
-            } else if ($paper->getStatus() === Episciences_Paper::STATUS_REVIEWED) {
-                $paper->setStatus(Episciences_Paper::STATUS_BEING_REVIEWED);
-                $paper->save();
-                $paper->log(Episciences_Paper_Logger::CODE_STATUS, null, ['status' => Episciences_Paper::STATUS_BEING_REVIEWED]);
-
-            }
-
-            $report = $this->createRatingReport($paper, $reviewerUid);
-        }
         return $report;
+    }
+
+    /**
+     * Rating report of the reviewer, built from the grid of the paper, not saved
+     */
+    protected function newRatingReport(Episciences_Paper $paper, int $reviewerUid): ?Episciences_Rating_Report
+    {
+        $grid = $paper->getGridPath();
+
+        if (!$grid) {
+            return null;
+        }
+
+        $report = new Episciences_Rating_Report();
+        $report->setDocid($paper->getDocid());
+        $report->setUid($reviewerUid);
+        $report->loadXML($grid);
+
+        return $report;
+    }
+
+    /**
+     * Saved rating report of the reviewer, null when there is none
+     */
+    protected function findRatingReport(int $docId, int $reviewerUid): ?Episciences_Rating_Report
+    {
+        return Episciences_Rating_Report::find($docId, $reviewerUid) ?: null;
+    }
+
+    /**
+     * Invitations to review the paper, by reviewer
+     * @return array<int|string, list<array<string, mixed>>>
+     */
+    protected function findRatingInvitations(Episciences_Paper $paper): array
+    {
+        return $paper->getInvitations();
+    }
+
+    /**
+     * Save the first rating of a reviewer: the reviewer is added to the paper (alias, assignment, status) with it,
+     * once, whatever the number of saves sent at the same time. A report saved meanwhile is updated instead,
+     * unless it was completed: nothing is saved then.
+     * @return Episciences_Rating_Report|null the report saved, null when nothing was saved
+     * @throws Throwable
+     */
+    private function saveFirstRating(Episciences_Rating_Report $report, Episciences_Paper $paper): ?Episciences_Rating_Report
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db->beginTransaction();
+
+        try {
+            $status = $this->lockRatingPaper($db, $paper);
+            // Read under the lock: a save sent at the same time is either finished or not started
+            $stored = $this->findRatingReport((int)$paper->getDocid(), (int)$report->getUid());
+            $saved = $stored !== null && $stored->isCompleted()
+                ? null
+                : $this->saveLockedRating($stored, $report, $paper, $status);
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        if ($saved !== null) {
+            $db->commit();
+            return $saved;
+        }
+
+        $db->rollBack();
+
+        if ($stored !== null && $stored->isCompleted()) {
+            $this->goToUrlAdministratePaper($paper, self::MSG_REPORT_COMPLETED, self::ERROR, true);
+        }
+
+        return null;
+    }
+
+    /**
+     * Status of the paper, read on its row locked until the end of the transaction: a concurrent save
+     * waits, then reads what this one added
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function lockRatingPaper(Zend_Db_Adapter_Abstract $db, Episciences_Paper $paper): int
+    {
+        $lockedPaper = $db->fetchRow(
+            $db->select()->from(T_PAPERS, ['STATUS'])->where('DOCID = ?', (int)$paper->getDocid())->forUpdate()
+        );
+
+        return is_array($lockedPaper) && isset($lockedPaper['STATUS']) ? (int)$lockedPaper['STATUS'] : (int)$paper->getStatus();
+    }
+
+    /**
+     * @param Episciences_Rating_Report|null $stored report saved meanwhile, not completed
+     * @throws Zend_Db_Adapter_Exception
+     * @throws Zend_Db_Statement_Exception
+     * @throws Zend_Exception
+     * @throws Zend_File_Transfer_Exception
+     */
+    private function saveLockedRating(?Episciences_Rating_Report $stored, Episciences_Rating_Report $report, Episciences_Paper $paper, int $status): ?Episciences_Rating_Report
+    {
+        if ($stored === null) {
+            $this->addRatingReviewer($paper, (int)$report->getUid(), $status);
+            $target = $report;
+        } else {
+            $stored->setOnbehalf_uid($report->getOnbehalf_uid());
+            $target = $stored;
+        }
+
+        return $this->writeRatingReport($target) ? $target : null;
+    }
+
+    /**
+     * @throws Zend_Db_Adapter_Exception
+     * @throws Zend_Db_Statement_Exception
+     * @throws Zend_Exception
+     */
+    private function addRatingReviewer(Episciences_Paper $paper, int $reviewerUid, int $status): void
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $docId = (int)$paper->getDocid();
+
+        $user = new Episciences_User();
+        $user->find($reviewerUid);
+
+        if ((int)$paper->getPaperid() !== $docId) { // new version
+            if (!$user->hasAlias($docId)) {
+                $previousAlias = $user->getAlias($docId, false);
+                $user->createAlias($docId, $previousAlias === null ? null : (int)$previousAlias);
+            }
+        } elseif (!$user->hasAlias($docId)) { // first version
+            $user->createAlias($docId);
+        }
+
+        if ($this->isActiveRatingReviewer($db, $docId, $reviewerUid)) {
+            return;
+        }
+
+        Episciences_UsersManager::assign($reviewerUid, [
+            'rvid' => RVID,
+            'itemid' => $docId,
+            'tmp_user' => 0,
+            'item' => Episciences_User_Assignment::ITEM_PAPER,
+            'roleid' => Episciences_User_Assignment::ROLE_REVIEWER,
+        ]);
+
+        $newStatus = match ($status) {
+            Episciences_Paper::STATUS_SUBMITTED => Episciences_Paper::STATUS_OK_FOR_REVIEWING,
+            Episciences_Paper::STATUS_REVIEWED => Episciences_Paper::STATUS_BEING_REVIEWED,
+            default => null,
+        };
+
+        if ($newStatus !== null) {
+            $paper->setStatus($newStatus);
+            $paper->save();
+            $paper->log(Episciences_Paper_Logger::CODE_STATUS, null, ['status' => $newStatus]);
+        }
+    }
+
+    /**
+     * Whether the latest reviewer assignment of the user to the paper is active, read in the current transaction
+     */
+    private function isActiveRatingReviewer(Zend_Db_Adapter_Abstract $db, int $docId, int $reviewerUid): bool
+    {
+        $select = $db->select()
+            ->from(T_ASSIGNMENTS, ['STATUS'])
+            ->where('ITEM = ?', Episciences_User_Assignment::ITEM_PAPER)
+            ->where('ITEMID = ?', $docId)
+            ->where('ROLEID = ?', Episciences_User_Assignment::ROLE_REVIEWER)
+            ->where('TMP_USER = ?', 0)
+            ->where('UID = ?', $reviewerUid)
+            ->order('ID DESC')
+            ->limit(1);
+
+        $assignment = $db->fetchRow($select);
+
+        return is_array($assignment) && ($assignment['STATUS'] ?? null) === Episciences_User_Assignment::STATUS_ACTIVE;
+    }
+
+    /**
+     * Upload the attached files, then save the rating report with the posted answers
+     * @throws Zend_File_Transfer_Exception
+     */
+    private function writeRatingReport(Episciences_Rating_Report $report): bool
+    {
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+        // upload attached files
+        $uploads = Episciences_Tools::uploadFiles($report->getPath(), [
+            $report->getAttachments(),
+            'file_unique_id' => uniqid('Report_', false),
+        ]);
+
+        // process rating form and update rating grid
+        $report->populate(array_merge($request->getPost(), $uploads));
+
+        return $report->save();
     }
 
     /**
@@ -3696,23 +3905,23 @@ class PaperController extends PaperDefaultController
      */
     private function save_rating(Episciences_Rating_Report $report, Episciences_Paper $paper): void
     {
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-        // upload attached files
-        $uploads = Episciences_Tools::uploadFiles($report->getPath(), [
-            $report->getAttachments(),
-            'file_unique_id' => uniqid('Report_', false),
-        ]);
+        // A report never saved has no creation date: it was built from the grid when the page was opened
+        if (empty($report->getCreation_date())) {
+            $saved = $this->saveFirstRating($report, $paper);
+        } else {
+            $saved = $this->writeRatingReport($report) ? $report : null;
+        }
 
-        // process rating form and update rating grid
-        $report->populate(array_merge($request->getPost(), $uploads));
+        if ($this->getResponse()->isRedirect()) { // completed meanwhile
+            return;
+        }
 
-        if ($report->save()) {
+        if ($saved !== null) {
             $message = $this->view->translate("Votre évaluation a bien été enregistrée.");
             $this->_helper->FlashMessenger->setNamespace(self::SUCCESS)->addMessage($message);
-            $this->completedRatingSendNotification($report, $paper);
+            $this->completedRatingSendNotification($saved, $paper);
         } else {
-            trigger_error('Error: failed to save review of docid ' . $report->getDocid(), E_USER_WARNING);
+            AppRegistry::getMonoLogger()?->warning('Rating report not saved', ['docid' => $report->getDocid(), 'uid' => $report->getUid()]);
             $message = $this->view->translate("Votre évaluation n'a pas pu être enregistrée.");
             $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
         }
@@ -3894,9 +4103,10 @@ class PaperController extends PaperDefaultController
             return;
         }
 
-        if (Episciences_Auth::isAllowedToUploadPaperReport() || $paper->getEditor(Episciences_Auth::getUid()) || Episciences_Auth::getUid() == $uid) {
-            $report = Episciences_Rating_Report::find($docid, $uid);
-            if (!$report) {
+        $isAllowed = Episciences_Auth::isAllowedToUploadPaperReport() || $paper->getEditor(Episciences_Auth::getUid()) || Episciences_Auth::getUid() == $uid;
+        if ($isAllowed) {
+            $report = $this->findRatingReport($docid, $uid);
+            if ($report === null) {
                 $message = $this->view->translate("Erreur lors de la suppression du fichier.");
                 $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
             } else {
@@ -3921,8 +4131,8 @@ class PaperController extends PaperDefaultController
             $message = $this->view->translate("Vous n'avez pas les autorisations nécessaires pour supprimer ce fichier.");
             $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($message);
         }
-        $url = '/paper/rating?id=' . $docid;
-        $this->redirect($url);
+        // Back to the rating page of the same reviewer when the user may handle it, to their own one otherwise
+        $this->redirect($this->buildRatingPageUrl($paper, $isAllowed && $uid !== (int)Episciences_Auth::getUid() ? $uid : null));
     }
 
     /**

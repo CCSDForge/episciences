@@ -40,6 +40,9 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
     /** @var list<'begin'|'commit'|'rollback'> */
     private array $transactions = [];
 
+    /** @var list<string> every call, in order: "query:<n>", "insert:<n>", "update:<n>", "delete:<n>" (index in the matching list), "begin", "commit", "rollback" */
+    private array $journal = [];
+
     private int $affectedRows = 1;
 
     public function __construct()
@@ -127,6 +130,17 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
     }
 
     /**
+     * Every call, in order, to check that a write comes before or after another one
+     *
+     * @return list<string> "query:<n>", "insert:<n>", "update:<n>" and "delete:<n>" give the index of the call in
+     *         queries(), inserts(), updates() and deletes(); "begin", "commit" and "rollback" the transaction calls
+     */
+    public function journal(): array
+    {
+        return $this->journal;
+    }
+
+    /**
      * @param string|Zend_Db_Select $sql
      * @param mixed $bind
      */
@@ -141,6 +155,7 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
 
         $sql = (string)$sql;
         $bind = is_array($bind) ? $bind : [$bind];
+        $this->journal[] = 'query:' . count($this->queries);
         $this->queries[] = ['sql' => $sql, 'bind' => $bind];
 
         return new ArrayStatement($this->rowsFor($sql, $bind), (int)$this->_fetchMode);
@@ -152,6 +167,7 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
      */
     public function insert($table, array $bind): int
     {
+        $this->journal[] = 'insert:' . count($this->inserts);
         $this->inserts[] = ['table' => $table, 'values' => $bind];
 
         return $this->affectedRows;
@@ -164,6 +180,7 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
      */
     public function update($table, array $bind, $where = ''): int
     {
+        $this->journal[] = 'update:' . count($this->updates);
         $this->updates[] = ['table' => $table, 'values' => $bind, 'where' => $where];
 
         return $this->affectedRows;
@@ -175,6 +192,7 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
      */
     public function delete($table, $where = ''): int
     {
+        $this->journal[] = 'delete:' . count($this->deletes);
         $this->deletes[] = ['table' => $table, 'where' => $where];
 
         return $this->affectedRows;
@@ -185,6 +203,7 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
      */
     public function exec($sql): int
     {
+        $this->journal[] = 'query:' . count($this->queries);
         $this->queries[] = ['sql' => (string)$sql, 'bind' => []];
 
         return $this->affectedRows;
@@ -242,16 +261,19 @@ final class RecordingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql
     protected function _beginTransaction(): void
     {
         $this->transactions[] = 'begin';
+        $this->journal[] = 'begin';
     }
 
     protected function _commit(): void
     {
         $this->transactions[] = 'commit';
+        $this->journal[] = 'commit';
     }
 
     protected function _rollBack(): void
     {
         $this->transactions[] = 'rollback';
+        $this->journal[] = 'rollback';
     }
 
     /**
