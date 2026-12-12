@@ -2884,6 +2884,7 @@ return array(
     // Website pages
     "Le permalien '%s' est réservé aux pages prédéfinies. Veuillez choisir un autre permalien." => "The permalink '%s' is reserved for predefined pages. Please choose a different permalink.",
     "Le permalien '%s' est déjà utilisé par une autre page. Veuillez choisir un autre permalien." => "The permalink '%s' is already used by another page. Please choose a different permalink.",
+    "Le permalien '%s' n'est pas valide : utilisez des lettres minuscules sans accent, des chiffres et des tirets (100 caractères au plus)." => "The permalink '%s' is not valid: use lowercase letters without accents, digits and hyphens (100 characters at most).",
     "Codes réservés (non utilisables) :" => "Reserved codes (cannot be used):",
     "Le titre des pages prédéfinies ne peut pas être modifié" => "The title of predefined pages cannot be modified",
 

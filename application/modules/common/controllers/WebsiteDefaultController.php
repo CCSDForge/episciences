@@ -83,7 +83,7 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $isSubmitted = $this->getRequest()->isPost() && isset($_POST['header']);
+        $isSubmitted = $this->getRequest()->isPost() && $this->getRequest()->getPost('header') !== null;
         if ($isSubmitted && !$this->_validateCsrf()) {
             // The submitted values are not shown again: they may come from another site
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Les modifications n'ont pas été enregistrées car le formulaire a expiré. Veuillez les saisir à nouveau.");
@@ -91,7 +91,7 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $header = new Episciences_Website_Header();
+        $header = $this->newHeader();
         if ($isSubmitted) {
             $isValid = $header->isValid($this->getRequest()->getPost(), $_FILES);
             if (true === $isValid) { //Formulaire valide
@@ -106,6 +106,14 @@ class WebsiteDefaultController extends Zend_Controller_Action
         if (!isset($this->view->forms)) {
             $this->view->forms = $header->getForms();
         }
+    }
+
+    /**
+     * Header of the current journal, edited by headerAction()
+     */
+    protected function newHeader(): Episciences_Website_Header
+    {
+        return new Episciences_Website_Header();
     }
 
     /**
@@ -347,43 +355,15 @@ class WebsiteDefaultController extends Zend_Controller_Action
                 }
 
                 // Validate permalink before setPage() to avoid file renaming on error
-                $pagePermalienError = false;
                 if ($currentPage instanceof Episciences_Website_Navigation_Page_Custom && isset($options['permalien'])) {
-                    $permalien = $options['permalien'];
-
-                    // Check if permalien is reserved for predefined pages
-                    if (Episciences_Website_Navigation_Page_Predefined::isPredefinedPage($permalien)) {
-                        $message = sprintf($this->view->translate("Le permalien '%s' est réservé aux pages prédéfinies. Veuillez choisir un autre permalien."), $permalien);
+                    $permalienError = $this->findPermalienError($currentPage, $options['permalien']);
+                    if ($permalienError !== null) {
                         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
-                            ->addMessage($message);
+                            ->addMessage($permalienError);
                         $pagesDisplay[$pageid] = true;
                         $valid = false;
                         $hasPermalienError = true;
-                        $pagePermalienError = true;
-                    }
-
-                    // Check if permalien is already used by another custom page
-                    if (!$pagePermalienError) {
-                        $currentPermalien = $currentPage->getPermalien();
-
-                        // Only check if the permalien is different from the current one (changing permalien)
-                        if ($permalien !== $currentPermalien) {
-                            $existingPage = Episciences_Page_Manager::findByCodeAndPageCode(RVCODE, $permalien);
-                            if ($existingPage->getId() > 0) {
-                                $message = sprintf($this->view->translate("Le permalien '%s' est déjà utilisé par une autre page. Veuillez choisir un autre permalien."), $permalien);
-                                $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
-                                    ->addMessage($message);
-                                $pagesDisplay[$pageid] = true;
-                                $valid = false;
-                                $hasPermalienError = true;
-                                $pagePermalienError = true;
-                            }
-                        }
-                    }
-
-                    // If permalink is invalid, remove it from options to preserve other fields
-                    // but don't trigger file renaming with the invalid permalink
-                    if ($pagePermalienError) {
+                        // Keep the other fields, the files of the page keep their name
                         unset($options['permalien']);
                     }
                 }
@@ -431,6 +411,30 @@ class WebsiteDefaultController extends Zend_Controller_Action
         $this->view->order = $this->_session->website->getOrder();
         $this->view->pageTypes = $this->_session->website->getPageTypes(true);
 
+    }
+
+    /**
+     * Message refusing the permalink submitted for a custom page, null when it is accepted
+     */
+    private function findPermalienError(Episciences_Website_Navigation_Page_Custom $page, mixed $permalien): ?string
+    {
+        $formatMessage = "Le permalien '%s' n'est pas valide : utilisez des lettres minuscules sans accent, des chiffres et des tirets (100 caractères au plus).";
+        if (!is_string($permalien)) {
+            return sprintf($this->view->translate($formatMessage), '');
+        }
+
+        $message = null;
+        $isChanged = $permalien !== $page->getPermalien();
+        if (Episciences_Website_Navigation_Page_Predefined::isPredefinedPage($permalien)) {
+            $message = "Le permalien '%s' est réservé aux pages prédéfinies. Veuillez choisir un autre permalien.";
+        } elseif ($isChanged && !Episciences_Website_Navigation_Page_Custom::isValidPermalien($permalien)) {
+            // A permalink saved in another format is kept, a new one follows the format
+            $message = $formatMessage;
+        } elseif ($isChanged && Episciences_Page_Manager::findByCodeAndPageCode(RVCODE, $permalien)->getId() > 0) {
+            $message = "Le permalien '%s' est déjà utilisé par une autre page. Veuillez choisir un autre permalien.";
+        }
+
+        return $message === null ? null : sprintf($this->view->translate($message), $this->view->escape($permalien));
     }
 
     /**

@@ -1,6 +1,8 @@
 <?php
 
+use Episciences\Upload\MimeTypePolicy;
 use Episciences\Upload\PublicFileStore;
+use Episciences\Upload\UploadChecker;
 
 /**
  * Gestion du bandeau d'un site
@@ -30,6 +32,19 @@ class Ccsd_Website_Header
      * Alignments offered by the form (the first one is the fallback)
      */
     private const ALIGNMENTS = ['left', 'center', 'right'];
+
+    /**
+     * Fields of a logo stored in the table (the site identifier is set by save())
+     */
+    private const STORED_FIELDS = [
+        'type', 'img', 'img_width', 'img_height', 'img_href', 'img_alt',
+        'text', 'text_class', 'text_style', 'align',
+    ];
+
+    /**
+     * Extensions of the files accepted as logo images
+     */
+    private const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 
     /**
      * Inline tags allowed in the labels, without attribute (in addition to line breaks)
@@ -195,6 +210,8 @@ class Ccsd_Website_Header
                         //Logo de type image
                         if (!($logo['img_tmp'] != '' || (isset($files[$logoid]['name']['img']) && $files[$logoid]['name']['img'] != ''))) {
                             $errors[$logoid] = 'img';
+                        } elseif (!self::isUploadedImageValid($files[$logoid] ?? null)) {
+                            $errors[$logoid] = 'img';
                         }
                     } else {
                         //Logo de type texte
@@ -215,6 +232,27 @@ class Ccsd_Website_Header
     }
 
     /**
+     * A logo file, when one is sent, is an image that can be served to the public.
+     *
+     * @param mixed $file the entry of the logo in the uploaded files
+     */
+    private static function isUploadedImageValid(mixed $file): bool
+    {
+        $name = is_array($file) ? ($file['name']['img'] ?? '') : '';
+        if (!is_string($name) || $name === '') {
+            return true;
+        }
+
+        $error = UploadChecker::firstPublicFileError(
+            (string)($file['tmp_name']['img'] ?? ''),
+            $name,
+            (int)($file['error']['img'] ?? UPLOAD_ERR_OK)
+        );
+
+        return $error === null && in_array(MimeTypePolicy::extensionOf($name), self::IMAGE_EXTENSIONS, true);
+    }
+
+    /**
      * Enregistrement du nouvel en-tête
      * @param array $params
      * @param array $files
@@ -230,19 +268,22 @@ class Ccsd_Website_Header
         $db->delete(self::TABLE, $this->_fieldSID . ' = ' . $this->_sid);
         //2- Enregistrement des nouvelles valeurs
         foreach ($this->_logos as $logoid => $logo) {
-            $data = array($this->_fieldSID => $this->_sid);
-            foreach ($logo as $k => $v) {
+            $data = [];
+            foreach (array_intersect_key($logo, array_flip(self::STORED_FIELDS)) as $k => $v) {
                 if ($k == 'text') {
                     $v = serialize($v);
                 }
                 $data[strtoupper($k)] = $v;
             }
+            $data[$this->_fieldSID] = $this->_sid;
             $db->insert(self::TABLE, $data);
 
             if (!is_dir($this->_publicDir)) {
                 mkdir($this->_publicDir, 0777, true);
             }
-            if (isset($logo['img']) && isset($files[$logoid]['tmp_name']['img']) && is_file($files[$logoid]['tmp_name']['img'])) {
+            // Only the file of an image logo is stored, under the name set by setHeader()
+            $isImageLogo = ($logo['type'] ?? null) === self::LOGO_IMG && ($files[$logoid]['name']['img'] ?? '') !== '';
+            if ($isImageLogo && isset($logo['img']) && isset($files[$logoid]['tmp_name']['img']) && is_file($files[$logoid]['tmp_name']['img'])) {
                 rename($files[$logoid]['tmp_name']['img'], $this->_publicDir . $logo['img']);
             }
         }
