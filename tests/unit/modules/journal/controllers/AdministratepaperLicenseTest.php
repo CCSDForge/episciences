@@ -144,7 +144,10 @@ final class AdministratepaperLicenseTest extends ControllerTestCase
 
         $result = $this->saveLicense('cc-by-2.0');
 
-        self::assertNotSame(['error' => self::NOT_ALLOWED], json_decode($result->body(), true));
+        $answer = $result->json();
+        self::assertIsArray($answer);
+        self::assertArrayNotHasKey('error', $answer);
+        self::assertArrayHasKey('href', $answer);
         self::assertCount(1, $this->licenseCodeWrites(), 'the license code of the paper is saved');
     }
 

@@ -39,7 +39,12 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
     private const int PAPERID = 7;
     private const int REVIEWER_UID = 77;
 
+    private const string ACCOUNT_EMAIL = 'account@example.org';
+
     private ?Zend_Db_Adapter_Abstract $previousCasAdapter = null;
+
+    /** @var list<string> mails waiting to be sent before the test */
+    private array $unsentMailsBefore = [];
 
     #[\Override]
     public static function setUpBeforeClass(): void
@@ -52,6 +57,7 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
     {
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
         self::mailPaperIds([]);
+        $this->unsentMailsBefore = self::unsentMails();
         // Accounts are only found in the account cache, never in a real CAS database
         $casDb = new RecordingDbAdapter();
         $casDb->respondTo('/^DESCRIBE `T_UTILISATEURS`/', array_map(
@@ -65,7 +71,7 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         self::accountCache([self::REVIEWER_UID => [
             'UID' => self::REVIEWER_UID,
             'USERNAME' => 'reviewer',
-            'EMAIL' => 'account@example.org',
+            'EMAIL' => self::ACCOUNT_EMAIL,
             'CIV' => '',
             'FIRSTNAME' => 'Ada',
             'MIDDLENAME' => '',
@@ -113,6 +119,35 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         (new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter'))->setValue(null, $this->previousCasAdapter);
         self::takeFlashMessages('success');
         self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR);
+        $this->removeInvitationMails();
+    }
+
+    /**
+     * @return list<string> folders of the mails waiting to be sent
+     */
+    private static function unsentMails(): array
+    {
+        $spool = EPISCIENCES_MAIL_PATH . 'unsent/';
+
+        return is_dir($spool) ? array_values(array_diff(scandir($spool) ?: [], ['.', '..'])) : [];
+    }
+
+    /**
+     * The mails written by the test are removed from the spool, other mails stay where they are
+     */
+    private function removeInvitationMails(): void
+    {
+        $spool = EPISCIENCES_MAIL_PATH . 'unsent/';
+        foreach (array_diff(self::unsentMails(), $this->unsentMailsBefore) as $folder) {
+            $mailFile = $spool . $folder . '/mail.xml';
+            if (!is_file($mailFile) || !str_contains((string)file_get_contents($mailFile), self::ACCOUNT_EMAIL)) {
+                continue;
+            }
+            foreach (array_diff(scandir($spool . $folder) ?: [], ['.', '..']) as $file) {
+                unlink($spool . $folder . '/' . $file);
+            }
+            rmdir($spool . $folder);
+        }
     }
 
     /**
@@ -201,7 +236,7 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
 
     public function testInvitationMailGivesThePermanentIdOfThePaper(): void
     {
-        $result = $this->invite(json_encode(['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => 'account@example.org', 'full_name' => 'Ada Lovelace', 'locale' => 'en'], JSON_THROW_ON_ERROR));
+        $result = $this->invite(json_encode(['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en'], JSON_THROW_ON_ERROR));
 
         self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'), (string)$result->redirectUrl());
         $mails = $this->loggedMails();
