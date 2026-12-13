@@ -294,7 +294,7 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
     }
 
     // ------------------------------------------------------------------
-    // checkAction (waitingforauthorsources, copyeditingacceptfinalversion, approvedwaitingforfinalpublication)
+    // checkAction (waitingforauthorsources, copyeditingacceptfinalversion)
     // ------------------------------------------------------------------
 
     public function testCheckActionRedirectsGetRequestWithoutQueryingPaper(): void
@@ -397,15 +397,6 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
     // ------------------------------------------------------------------
     // Form token elements
     // ------------------------------------------------------------------
-
-    public function testApprovedFormContainsSessionTokenElement(): void
-    {
-        $form = Episciences_PapersManager::getApprovedForm(self::DOCID);
-        $tokenElement = $form->getElement('csrf_token');
-
-        self::assertNotNull($tokenElement);
-        self::assertSame($this->requestToken(), $tokenElement->getValue());
-    }
 
     public function testWaitingForAuthorSourcesFormContainsSessionTokenElement(): void
     {

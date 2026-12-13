@@ -17,11 +17,15 @@ use Episciences\Http\LocalPath;
 use Episciences\Http\PositiveId;
 use Episciences\Http\MutationRequestRefusal;
 use Episciences\Paper\ReassignmentRefusal;
+use Episciences\Paper\AssignmentCandidate;
+use Episciences\Paper\AssignmentEligibilityPolicy;
+use Episciences\Paper\AssignmentIneligibility;
 use Episciences\Security\AccessLog;
 use Episciences\Mail\RecipientSuggestions;
 use Episciences\Paper\ManagementRefusal;
 use Episciences\Paper\PaperAccess;
 use Episciences\Paper\ReassignmentPolicy;
+use Episciences\Paper\EditorialDecisionPolicy;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Paper\RepositoryVersionsService;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
@@ -484,60 +488,6 @@ class AdministratepaperController extends PaperDefaultController
         $this->view->pageDescription = "Gestion des articles qui m'ont été assignés.";
 
         $this->render('list');
-    }
-
-    /**
-     * Do not seem to be called
-     * Seems deprecated
-     * @throws Zend_Exception
-     * @deprecated
-     */
-    public function ajaxcontrolboardAction(): void
-    {
-        trigger_error('ajaxcontrolboardAction is deprecated.', E_USER_DEPRECATED);
-        return;
-
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-        $params = $request->getParams();
-        $this->_helper->layout()->disableLayout();
-
-
-        if ($request->isXmlHttpRequest()) {
-
-            $review = Episciences_ReviewsManager::find(RVID);
-            $volumes = $review->getVolumes();
-            $sections = $review->getSections();
-
-            $limit = Ccsd_Tools::ifsetor($params['iDisplayLength'], '10');
-            $offset = Ccsd_Tools::ifsetor($params['iDisplayStart'], '0');
-
-            $settings = [
-                'is' => Episciences_PapersManager::getFiltersParams(),
-                'isNot' => ['status' => Episciences_Paper::NOT_LISTED_STATUS],
-                'limit' => $limit,
-                'offset' => $offset];
-
-            $papers = $review->getPapers($settings);
-
-            foreach ($papers as &$paper) {
-                $paper->loadSubmitter(false);
-                $paper->getEditors();
-                $paper->getRatings();
-                $paper->getReviewers([Episciences_User_Assignment::STATUS_ACTIVE, Episciences_User_Assignment::STATUS_PENDING]); // environ 1s
-            }
-            unset($paper);
-
-            $output = ["sEcho" => (int)$_GET['sEcho'], "aaData" => []];
-            $output['iTotalRecords'] = $review->getPapersCount($settings);
-            $output['iTotalDisplayRecords'] = $review->getPapersCount($settings);
-
-            $this->view->output = $output;
-            $this->view->papers = $papers;
-            $this->view->volumes = $volumes;
-            $this->view->sections = $sections;
-        }
-
     }
 
     /**
@@ -1223,6 +1173,12 @@ class AdministratepaperController extends PaperDefaultController
                     unset($oReviewers[$uid]);
                 }
 
+                // Nor the reviewers who may not be invited to review the paper (its contributor, its co-authors...)
+                $offeredUids = array_map('intval', array_keys($oReviewers));
+                foreach ($this->findIneligibleUids($oPaper, $offeredUids, $offeredUids, Episciences_User_Assignment::ROLE_REVIEWER) as $uid) {
+                    unset($oReviewers[$uid]);
+                }
+
                 // **** filter reviewers list
 
                 // TODO: get this code out of the controller: move this to a model
@@ -1462,37 +1418,24 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        $resolved = $this->resolveAssignmentWithPaper($request->getParam('aid'), PaperAccess::MANAGE, Episciences_User_Assignment::ROLE_REVIEWER);
+        if ($resolved instanceof ManagementRefusal) {
+            $this->answerDeadlineRefusal($this->paperRefusalMessage($resolved, PaperAccess::MANAGE), $resolved->httpStatus());
+            return;
+        }
+
+        ['assignment' => $assignment, 'paper' => $paper] = $resolved;
+
+        $userDeadline = $post['deadline'] ?? '';
+        $subject = $post['subject'] ?? null;
+        $body = $post['body'] ?? null;
+        // The deadline, the subject and the body of the message are text fields
+        if (!is_string($userDeadline) || !is_string($subject) || !is_string($body)) {
+            $this->answerDeadlineRefusal('Invalid request', 400);
+            return;
+        }
+
         $result = ['status' => 0];
-
-        //assignment id
-        $id = $request->getParam('aid');
-        if (!$id || !is_numeric($id)) {
-
-            $result['message'] = $translator->translate("Id invalide");
-            echo Zend_Json::encode($result);
-            return;
-        }
-
-        //assignment
-        $assignment = Episciences_User_AssignmentsManager::findById($id);
-        if (!$assignment) {
-            $result['message'] = $translator->translate("Impossible de retrouver l'assignation");
-            echo Zend_Json::encode($result);
-            return;
-        }
-
-        $paper = Episciences_PapersManager::get($assignment->getItemid());
-        if (!$paper) {
-            $this->answerDeadlineRefusal('Le document demandé n’existe pas.', 404);
-            return;
-        }
-
-        $refusal = $this->findManagementRefusal($this->findReview(), $paper);
-        if ($refusal !== null) {
-            $message = $this->refuseManagement($refusal, $paper, false);
-            $this->answerDeadlineRefusal($message, $refusal === ManagementRefusal::OTHER_JOURNAL ? 404 : 403);
-            return;
-        }
 
         //user
         if ($assignment->isTmp_user()) {
@@ -1509,8 +1452,6 @@ class AdministratepaperController extends PaperDefaultController
             echo Zend_Json::encode($result);
             return;
         }
-
-        $userDeadline = $post['deadline'] ?? '';
 
         if (
             $userDeadline === '' ||
@@ -1562,7 +1503,8 @@ class AdministratepaperController extends PaperDefaultController
         $oldDeadline = $assignment->getDeadline();
 
         //assignment update
-        $assignment->setDeadline($userDeadline);
+        // The assignment keeps its deadline as an SQL date (its setter documents a DateTime)
+        $assignment->setDeadline($userDeadline); // @phpstan-ignore argument.type
         $assignment->save();
 
         $paper->log(
@@ -1575,12 +1517,12 @@ class AdministratepaperController extends PaperDefaultController
         );
 
         //mail to the reviewer
-        $this->sendMailFromModal($reviewer, $paper, $post['subject'], $post['body'], $post);
+        $this->sendMailFromModal($reviewer, $paper, $subject, $body, $post);
 
         //ajax response
         $result = [
             'status' => 1,
-            'id' => $id,
+            'id' => (int)$assignment->getId(),
             'deadline' => $this->view->Date($userDeadline, Episciences_Tools::getLocale()),
             'docId' => $paper->getDocid()
         ];
@@ -1666,21 +1608,19 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $post = $request->getPost();
-        $special_issue = $request->getParam('special_issue');
-        $vid = $request->getParam('vid');
 
-        // Access first: a user who may not manage the paper is refused, not told that the form expired
-        $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::MANAGE, false);
-        if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+        $target = $this->findInvitationTarget($request);
+        if ($target === null) {
             return false;
         }
+        ['paper' => $paper, 'volume' => $volume] = $target;
+        // Reviewer pools: the volume of the current journal the invitation comes from, and whether it is a special issue
+        $vid = $volume?->getVid();
+        $special_issue = $volume !== null && (bool)$volume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE);
         $referer = $this->invitationReferer($request, (int)$paper->getDocid());
 
         if (!Episciences_Csrf_Helper::validateFormToken('no_csrf_foo', $post, 'unique')) {
-            $message = $translator->translate('Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.');
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-            $this->_helper->redirector->gotoUrl($referer);
+            $this->refuseInvitation(403, 'Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.', $referer);
             return false;
         }
 
@@ -1692,12 +1632,14 @@ class AdministratepaperController extends PaperDefaultController
         $review->loadSettings();
 
         $reviewer = $request->getPost('reviewer');
+        if (!is_string($reviewer)) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return false;
+        }
         $reviewer = json_decode($reviewer, true);
 
         if (!is_array($reviewer)) {
-            $message = $translator->translate('Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.');
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-            $this->_helper->redirector->gotoUrl($referer);
+            $this->refuseInvitation(400, 'Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.', $referer);
             return false;
         }
 
@@ -1718,15 +1660,17 @@ class AdministratepaperController extends PaperDefaultController
         // A reviewer whose invitation for this paper is pending or accepted is not invited again
         // (a new temporary account, without id yet, by its e-mail address)
         if ($this->hasOngoingReviewerInvitation($paper, $reviewerId, $isTmpReviewer, is_string($reviewer['email'] ?? null) ? $reviewer['email'] : '')) {
-            AppRegistry::getMonoLogger()?->warning(sprintf(
-                'Reviewer invitation refused for document #%d: %s already has a pending or accepted invitation (sender %d)',
-                $paper->getDocid(),
-                $reviewerId > 0 ? 'user ' . ($isTmpReviewer ? 'tmp_' : '') . $reviewerId : 'the address of the new temporary account',
-                (int)Episciences_Auth::getUid()
-            ));
-            $message = $translator->translate('Ce relecteur a déjà une invitation en attente ou acceptée pour cet article.');
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-            $this->_helper->redirector->gotoUrl($referer);
+            $this->refuseInvitedReviewer($paper, $reviewerId, $isTmpReviewer, 'reviewer_already_invited', 'Ce relecteur a déjà une invitation en attente ou acceptée pour cet article.', $referer);
+            return false;
+        }
+
+        // An account is neither the contributor nor a co-author of the paper, nor a user who declared a conflict of
+        // interest with it; a temporary account has its own ids
+        if (
+            !$isTmpReviewer && $reviewerId > 0 &&
+            $this->findIneligibleUids($paper, [$reviewerId], [$reviewerId], Episciences_User_Assignment::ROLE_REVIEWER) !== []
+        ) {
+            $this->refuseInvitedReviewer($paper, $reviewerId, $isTmpReviewer, 'reviewer_not_eligible', 'Cette personne ne peut pas être invitée à relire cet article.', $referer);
             return false;
         }
 
@@ -1950,9 +1894,95 @@ class AdministratepaperController extends PaperDefaultController
      */
     private function refuseReviewerInvitation(string $referer): void
     {
-        $message = Zend_Registry::get('Zend_Translate')->translate("Ce compte n'existe pas.");
-        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+        $this->refuseInvitation(400, "Ce compte n'existe pas.", $referer);
+    }
+
+    /**
+     * Refuses a reviewer invitation. An Ajax request gets the HTTP status only; a form goes back to the page the
+     * invitation was opened from, with the message.
+     */
+    private function refuseInvitation(int $status, string $message, string $referer): void
+    {
+        if ($this->getRequest()->isXmlHttpRequest()) {
+            $this->getResponse()->setHttpResponseCode($status);
+            return;
+        }
+
+        $translated = Zend_Registry::get('Zend_Translate')->translate($message);
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($translated);
         $this->_helper->redirector->gotoUrl($referer);
+    }
+
+    /**
+     * Refuses the invitation of a reviewer who may not review the paper; the refusal is recorded in the access log
+     */
+    private function refuseInvitedReviewer(Episciences_Paper $paper, int $reviewerId, bool $isTmpReviewer, string $reason, string $message, string $referer): void
+    {
+        AccessLog::denied(
+            $this->getRequest()->isXmlHttpRequest() ? AccessLog::HTTP_FORBIDDEN : AccessLog::ACCESS_REDIRECTED,
+            $reason,
+            ['docid' => $paper->getDocid(), 'target_uid' => $reviewerId, 'tmp_user' => $isTmpReviewer]
+        );
+        $this->refuseInvitation(403, $message, $referer);
+    }
+
+    /**
+     * Paper and volume of a reviewer invitation: a POST request for a paper the logged user manages, with text
+     * fields, and a volume of the current journal when one is given.
+     * @return array{paper: Episciences_Paper, volume: Episciences_Volume|null}|null null when the request has been answered
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findInvitationTarget(Zend_Controller_Request_Http $request): ?array
+    {
+        if (!$request->isPost()) {
+            $this->getResponse()->setHttpResponseCode(405);
+            return null;
+        }
+
+        // Access first: a user who may not manage the paper is refused, not told that the form expired
+        $paper = $this->resolvePaper($request->getParam('docid'), PaperAccess::MANAGE, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return null;
+        }
+
+        foreach (['reviewer', 'subject', 'body', 'cc', 'bcc', 'deadline', 'referer'] as $field) {
+            $value = $request->getPost($field);
+            if ($value !== null && !is_string($value)) {
+                $this->getResponse()->setHttpResponseCode(400);
+                return null;
+            }
+        }
+
+        $volume = $this->findInvitationVolume($request->getParam('vid'));
+        if ($volume === false) {
+            // Answered as an unknown paper
+            $this->denyPaperAccess(ManagementRefusal::OTHER_JOURNAL, PaperAccess::MANAGE);
+            return null;
+        }
+
+        return ['paper' => $paper, 'volume' => $volume];
+    }
+
+    /**
+     * Volume of the current journal a reviewer invitation comes from: null when none is given, false when the
+     * given one is not a volume of the current journal
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findInvitationVolume(mixed $rawVid): Episciences_Volume|false|null
+    {
+        if (in_array($rawVid, [null, '', '0'], true)) {
+            return null;
+        }
+
+        $vid = PositiveId::from($rawVid);
+        $volume = $vid === null ? false : Episciences_VolumesManager::find($vid, RVID);
+        if (!$volume instanceof Episciences_Volume) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'volume_not_in_journal', ['vid' => $vid]);
+            return false;
+        }
+
+        return $volume;
     }
 
     /**
@@ -1981,18 +2011,19 @@ class AdministratepaperController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $docId = $request->getParam('id');
+        $paper = $this->resolvePaper($request->getParam('id'), PaperAccess::MANAGE);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return;
+        }
+        $docId = $paper->getDocid();
 
         $journal = Episciences_ReviewsManager::find(RVID);
         $journal->loadSettings();
-        $paper = Episciences_PapersManager::get($docId);
-
-        $this->checkPermissions($journal, $paper);
-
 
         if ($request->isPost()) {
 
-            $csrfName = 'csrf_accept_' . (int)$docId;
+            $csrfName = 'csrf_accept_' . $docId;
             $post = $request->getPost();
             if (!Episciences_Csrf_Helper::validateFormToken($csrfName, $post, 'unique')) {
                 $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
@@ -2204,17 +2235,29 @@ class AdministratepaperController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $docId = $request->getParam('id');
+        $paper = $this->resolvePaper($request->getParam('id'), PaperAccess::MANAGE);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return;
+        }
+
+        if (!EditorialDecisionPolicy::mayPublish(
+            Episciences_Auth::isAllowedToManagePaper(),
+            $paper->isApprovedByAuthor(),
+            $paper->getCopyEditor(Episciences_Auth::getUid())
+        )) {
+            $this->refuseManagement(ManagementRefusal::PERMISSIONS, $paper, !$request->isXmlHttpRequest());
+            $this->denyPaperAccess(ManagementRefusal::PERMISSIONS, PaperAccess::MANAGE);
+            return;
+        }
+        $docId = $paper->getDocid();
 
         $journal = Episciences_ReviewsManager::find(RVID);
         $journal->loadSettings();
-        $paper = Episciences_PapersManager::get($docId);
-
-        $this->checkPermissions($journal, $paper);
 
         if ($request->isPost()) {
 
-            $csrfName = 'csrf_publish_' . (int)$docId;
+            $csrfName = 'csrf_publish_' . $docId;
             $post = $request->getPost();
             if (!Episciences_Csrf_Helper::validateFormToken($csrfName, $post, 'unique')) {
                 $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
@@ -2288,17 +2331,16 @@ class AdministratepaperController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $docId = $request->getParam('id');
-
-        $review = Episciences_ReviewsManager::find(RVID);
-        $review->loadSettings();
-        $paper = Episciences_PapersManager::get($docId);
-
-        $this->checkPermissions($review, $paper);
+        $paper = $this->resolvePaper($request->getParam('id'), PaperAccess::MANAGE);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return;
+        }
+        $docId = $paper->getDocid();
 
         if ($request->isPost()) {
 
-            $csrfName = 'csrf_refuse_' . (int)$docId;
+            $csrfName = 'csrf_refuse_' . $docId;
             $post = $request->getPost();
             if (!Episciences_Csrf_Helper::validateFormToken($csrfName, $post, 'unique')) {
                 $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
@@ -2554,6 +2596,8 @@ class AdministratepaperController extends PaperDefaultController
         // Exclure l'auteur de l'article
         unset($editors[$paper->getUid()]);
 
+        $editors = $this->withoutIneligibleUsers($paper, $editors, $paper->getEditors(), Episciences_User_Assignment::ROLE_EDITOR);
+
         //Exclure les rédacteurs qui ont déjà refusés la supervision de l'article
         foreach ($editors as $uid => $editor) {
             if (!$paper->getEditor($uid) && Episciences_EditorsManager::isMonitoringRefused($uid, $docId)) {
@@ -2619,6 +2663,8 @@ class AdministratepaperController extends PaperDefaultController
         // Exclure l'auteur de l'article
         unset($copyEditors[$paper->getUid()]);
 
+        $copyEditors = $this->withoutIneligibleUsers($paper, $copyEditors, $paper->getCopyEditors(), Episciences_User_Assignment::ROLE_COPY_EDITOR);
+
         if (!empty($copyEditors)) {
             $this->view->copyEditors = $copyEditors;
             try {
@@ -2658,6 +2704,13 @@ class AdministratepaperController extends PaperDefaultController
 
         if ($request->isPost() && $request->get('type') === 'copyeditors') {
 
+            // added and removed copy editors
+            $changes = $this->findAssignmentChanges($request, $paper, 'copyeditors', $paper->getCopyEditors(), Episciences_User_Assignment::ROLE_COPY_EDITOR);
+            if ($changes === null) {
+                return;
+            }
+            ['added' => $added, 'removed' => $removed] = $changes;
+
             $docId = (int)$paper->getDocid();
 
             // Rédacteurs assignés à l'article
@@ -2674,17 +2727,6 @@ class AdministratepaperController extends PaperDefaultController
                 $recipients = $CC;
                 $CC = [];
             }
-
-            // new copy editor assignments
-            $submittedCopyEditors = $request->getPost('copyeditors');
-            $copyEditors = ($submittedCopyEditors) ? array_map('intval', $submittedCopyEditors) : [];
-
-            // currently assigned editors
-            $currentCopyEditors = $paper->getCopyEditors();
-
-            // sort added editors and removed editors
-            $added = array_diff($copyEditors, array_keys($currentCopyEditors));
-            $removed = array_diff(array_keys($currentCopyEditors), $copyEditors);
 
             //admin paper URL
             $adminPaperUrl = $this->buildAdminPaperUrl($docId);
@@ -2814,6 +2856,68 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
+     * Paper whose volumes or section the logged user may change, null when the request is already answered
+     * (request without its token, paper the user may not manage)
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findTaxonomyPaper(Zend_Controller_Request_Http $request, bool $withXsl): ?Episciences_Paper
+    {
+        // Check the request and its token before loading anything
+        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            return null;
+        }
+
+        $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE, $withXsl);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return null;
+        }
+
+        return $paper;
+    }
+
+    /**
+     * Volume or section posted for a paper: 0 for none ('' or '0'), null when the value is not an id
+     */
+    private static function optionalTaxonomyId(mixed $raw): ?int
+    {
+        return in_array($raw, ['', '0'], true) ? 0 : PositiveId::from($raw);
+    }
+
+    /**
+     * Secondary volume ids posted for a paper, null when the value is not a list of ids
+     * @return list<int>|null
+     */
+    private static function postedVolumeIds(mixed $raw): ?array
+    {
+        if (!is_array($raw)) {
+            return null;
+        }
+
+        $vids = [];
+        foreach ($raw as $rawVid) {
+            $vid = PositiveId::from($rawVid);
+            if ($vid === null) {
+                return null;
+            }
+            $vids[] = $vid;
+        }
+
+        return $vids;
+    }
+
+    /**
+     * Answer a volume or a section that is not one of the current journal as an unknown paper
+     * @param array<string, int> $context
+     */
+    private function denyTaxonomyTarget(string $reason, array $context): void
+    {
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, $reason, $context);
+        $this->denyPaperAccess(ManagementRefusal::OTHER_JOURNAL, PaperAccess::MANAGE);
+    }
+
+    /**
      * save paper master volume
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -2827,31 +2931,26 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        // Check the request and its token before loading anything
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
+        // loaded with its metadata: save() rebuilds the stored JSON document from them
+        $paper = $this->findTaxonomyPaper($request, true);
+        if ($paper === null) {
             return;
         }
 
-        $docId = (int)$request->getPost('docid');
-        // loaded with its metadata (not findPaper()): save() rebuilds the stored JSON document from them
-        $paper = $docId > 0 ? Episciences_PapersManager::get($docId) : false;
-
-        if (!$paper || $this->findManagementRefusal($this->findReview(), $paper) !== null) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
+        $vid = self::optionalTaxonomyId($request->getPost('vid'));
+        if ($vid === null) {
+            $this->getResponse()->setHttpResponseCode(400);
             return;
         }
-
-        $oldVid = $paper->getVid();
-        $vid = (int)$request->getPost('vid');
 
         // the target volume must belong to the current journal (0 = no volume)
         if ($vid > 0 && !Episciences_VolumesManager::find($vid, RVID)) {
-            echo false;
+            $this->denyTaxonomyTarget('volume_not_in_journal', ['vid' => $vid]);
             return;
         }
+
+        $docId = (int)$paper->getDocid();
+        $oldVid = $paper->getVid();
 
         if ($vid !== $oldVid) {
 
@@ -2909,39 +3008,29 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        // Check the request and its token before loading anything
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
+        // save() is not called: the stored JSON document is rebuilt below from a fresh copy of the paper
+        $paper = $this->findTaxonomyPaper($request, false);
+        if ($paper === null) {
             return;
         }
 
-        $docid = (int)$request->getPost('docid');
-        $paper = $docid > 0 ? Episciences_PapersManager::get($docid) : false;
-
-        if (!$paper || $this->findManagementRefusal($this->findReview(), $paper) !== null) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
+        // volume ids, submitted as vids[]=1&vids[]=3 by Tom Select (none when no volume is selected)
+        $vids = self::postedVolumeIds($request->getPost('vids', []));
+        if ($vids === null) {
+            $this->getResponse()->setHttpResponseCode(400);
             return;
         }
 
-        $errors = [];
-
-        // process form and retrieve volume ids (submitted as vids[]=1&vids[]=3 by Tom Select)
-        $rawVids = $request->getPost('vids', []);
-        if (!is_array($rawVids)) {
-            $rawVids = [];
-        }
+        $docid = (int)$paper->getDocid();
         $paper_volumes = [];
-        foreach ($rawVids as $rawVid) {
-            $vid = (int) filter_var($rawVid, FILTER_SANITIZE_NUMBER_INT);
-            // skip invalid and primary volume (can't be its own secondary volume)
-            if ($vid <= 0 || $vid === (int) $paper->getVid()) {
+        foreach ($vids as $vid) {
+            // the master volume is not one of the secondary volumes
+            if ($vid === (int)$paper->getVid()) {
                 continue;
             }
-            // ignore volumes of other journals
             if (!Episciences_VolumesManager::find($vid, RVID)) {
-                continue;
+                $this->denyTaxonomyTarget('volume_not_in_journal', ['vid' => $vid]);
+                return;
             }
             $paper_volumes[] = new Episciences_Volume_Paper(['vid' => $vid, 'docid' => $docid]);
         }
@@ -2950,8 +3039,9 @@ class AdministratepaperController extends PaperDefaultController
         $paper->saveOtherVolumes();
         // VOLUME_PAPER is a satellite table: refresh PAPERS.DOCUMENT so API consumers,
         // which read the stored JSON, do not keep serving stale secondary volumes.
+        // The volumes are saved either way: a failed refresh is logged, not reported to the user.
         if (!Episciences_PapersManager::updateJsonDocumentData($docid)) {
-            $errors[] = 'PAPERS.DOCUMENT refresh failed';
+            AppRegistry::getMonoLogger()?->warning('Stored document of the paper not refreshed after saving its secondary volumes', ['docid' => $docid]);
         }
         $oOVolumes = $paper->getOtherVolumes(true);
         $oVolumes = [];
@@ -2972,7 +3062,7 @@ class AdministratepaperController extends PaperDefaultController
             }
         }
 
-        echo empty($errors);
+        echo true;
     }
 
     /**
@@ -2991,25 +3081,19 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        // Check the request and its token before loading anything
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
+        // loaded with its metadata: save() rebuilds the stored JSON document from them
+        $paper = $this->findTaxonomyPaper($request, true);
+        if ($paper === null) {
             return;
         }
 
-        $docId = (int)$request->getPost('docid');
-        // loaded with its metadata (not findPaper()): save() rebuilds the stored JSON document from them
-        $paper = $docId > 0 ? Episciences_PapersManager::get($docId) : false;
-
-        if (!$paper || $this->findManagementRefusal($this->findReview(), $paper) !== null) {
-            $this->getResponse()->setHttpResponseCode(403);
-            echo false;
+        $sid = self::optionalTaxonomyId($request->getPost('sid'));
+        if ($sid === null) {
+            $this->getResponse()->setHttpResponseCode(400);
             return;
         }
 
         $oldSid = $paper->getSid();
-        $sid = (int)$request->getPost('sid');
 
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $db->beginTransaction();
@@ -3019,7 +3103,7 @@ class AdministratepaperController extends PaperDefaultController
             // it stays locked until commit, so that it cannot be deleted meanwhile
             if ($sid > 0 && !Episciences_SectionsManager::lockForPapers($sid, RVID)) {
                 $db->rollBack();
-                echo false;
+                $this->denyTaxonomyTarget('section_not_in_journal', ['sid' => $sid]);
                 return;
             }
 
@@ -3102,7 +3186,7 @@ class AdministratepaperController extends PaperDefaultController
                     $template->setLocale($locale);
 
                     $mail = new Episciences_Mail('UTF-8');
-                    $mail->setDocid($docId);
+                    $mail->setDocid($paper->getDocid());
                     $mail->addTag(Episciences_Mail_Tags::TAG_SENDER_EMAIL, Episciences_Auth::getEmail());
                     $mail->addTag(Episciences_Mail_Tags::TAG_SENDER_FULL_NAME, Episciences_Auth::getFullName());
                     $mail->addTag(Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME, $editor->getUsername());
@@ -3153,16 +3237,12 @@ class AdministratepaperController extends PaperDefaultController
 
         if ($request->isPost() && $request->get('type') === 'editors') {
 
-            // new editor assignments
-            $submittedEditors = $request->getPost('editors');
-            $editors = ($submittedEditors) ? array_map('intval', $submittedEditors) : [];
-
-            // currently assigned editors
-            $currentEditors = $paper->getEditors();
-
-            // sort added editors and removed editors
-            $added = array_diff($editors, array_keys($currentEditors));
-            $removed = array_diff(array_keys($currentEditors), $editors);
+            // added and removed editors
+            $changes = $this->findAssignmentChanges($request, $paper, 'editors', $paper->getEditors(), Episciences_User_Assignment::ROLE_EDITOR);
+            if ($changes === null) {
+                return;
+            }
+            ['added' => $added, 'removed' => $removed] = $changes;
 
             $paper_url = $this->view->url([
                 'controller' => self::ADMINISTRATE_PAPER_CONTROLLER,
@@ -3219,6 +3299,180 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         return $paper;
+    }
+
+    /**
+     * Users added to and removed from the editors (or copy editors) of the paper by its assignment form.
+     * Every added user must be eligible; removals are always accepted.
+     * @param array<int|string, mixed> $current users currently assigned, by uid
+     * @return array{added: list<int>, removed: list<int>}|null null when the form has been refused and answered
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findAssignmentChanges(Zend_Controller_Request_Http $request, Episciences_Paper $paper, string $field, array $current, string $role): ?array
+    {
+        $posted = self::findPostedAssignees($request, $field);
+        if ($posted === null) {
+            $this->answerAssignment(false, 'Invalid request', 400);
+            return null;
+        }
+
+        $currentUids = array_map('intval', array_keys($current));
+        $added = array_values(array_diff($posted, $currentUids));
+
+        if ($this->refuseIneligibleAssignee($paper, $added, $role)) {
+            return null;
+        }
+
+        return ['added' => $added, 'removed' => array_values(array_diff($currentUids, $posted))];
+    }
+
+    /**
+     * Users checked in an editors or copy editors assignment form; an unchecked form posts no list
+     * @return list<int>|null null when the list holds anything else than user ids
+     */
+    private static function findPostedAssignees(Zend_Controller_Request_Http $request, string $field): ?array
+    {
+        $posted = $request->getPost($field);
+        if ($posted === null || $posted === '') {
+            return [];
+        }
+
+        if (!is_array($posted)) {
+            return null;
+        }
+
+        $uids = [];
+        foreach ($posted as $value) {
+            $uid = PositiveId::from($value);
+            if ($uid === null) {
+                return null;
+            }
+            $uids[] = $uid;
+        }
+
+        return array_values(array_unique($uids));
+    }
+
+    /**
+     * Each new editor or copy editor must be eligible: otherwise nothing is saved, and the form is answered with a 403.
+     * @param list<int> $added
+     * @return bool true when the request has been refused
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function refuseIneligibleAssignee(Episciences_Paper $paper, array $added, string $role): bool
+    {
+        $uid = $this->findIneligibleAssignee($paper, $added, $role);
+        if ($uid === null) {
+            return false;
+        }
+
+        AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'assignment_target_not_eligible', [
+            'docid' => $paper->getDocid(),
+            'target_uid' => $uid,
+        ]);
+        $this->answerAssignment(false, 'Cette personne ne peut pas être assignée à cet article.', 403);
+        return true;
+    }
+
+    /**
+     * The first new assignee who may not be assigned to the paper with $role, null when all of them may.
+     * The offered roles are those of the assignment forms: chief editors, editors and editors of the paper volume
+     * for editors; copy editors and copy editors of the paper volume for copy editors.
+     * @param list<int> $added
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findIneligibleAssignee(Episciences_Paper $paper, array $added, string $role): ?int
+    {
+        if ($added === []) {
+            return null;
+        }
+
+        $roleHolders = $this->findAssignmentRoleHolders($paper, $role === Episciences_User_Assignment::ROLE_EDITOR);
+
+        return $this->findIneligibleUids($paper, $added, $roleHolders, $role)[0] ?? null;
+    }
+
+    /**
+     * Users of $uids who may not be assigned to the paper with $role
+     * @param list<int> $uids
+     * @param list<int> $roleHolders users holding a role offered for the assignment
+     * @return list<int>
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findIneligibleUids(Episciences_Paper $paper, array $uids, array $roleHolders, string $role): array
+    {
+        if ($uids === []) {
+            return [];
+        }
+
+        $coAuthors = [];
+        foreach (Episciences_User_AssignmentsManager::findAll(['ITEMID' => $paper->getDocid(), 'ROLEID' => Episciences_Acl::ROLE_CO_AUTHOR]) ?: [] as $assignment) {
+            $coAuthors[] = (int)$assignment->getUid();
+        }
+        $conflictsEnabled = (bool)$this->findReview()->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED);
+        $declaredConflicts = $conflictsEnabled
+            ? array_map('intval', Episciences_Paper_ConflictsManager::fetchSelectedCol('by', ['answer' => Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes'], 'paper_id' => $paper->getPaperid()]))
+            : [];
+        // Only editors decline to handle a paper
+        $declined = $role === Episciences_User_Assignment::ROLE_EDITOR
+            ? array_map(static fn(array $comment): int => (int)$comment['UID'], Episciences_EditorsManager::getRejectionComments((int)$paper->getDocid()))
+            : [];
+
+        $ineligible = [];
+        foreach ($uids as $uid) {
+            $candidate = new AssignmentCandidate(
+                in_array($uid, $roleHolders, true),
+                $uid === (int)$paper->getUid(),
+                in_array($uid, $coAuthors, true),
+                in_array($uid, $declaredConflicts, true),
+                in_array($uid, $declined, true)
+            );
+            if (AssignmentEligibilityPolicy::check($candidate, $conflictsEnabled) !== null) {
+                $ineligible[] = $uid;
+            }
+        }
+
+        return $ineligible;
+    }
+
+    /**
+     * Users offered by an assignment form, without the users who may not be assigned to the paper.
+     * The users already assigned are kept.
+     * @param array<int|string, mixed> $offered offered users, by uid
+     * @param array<int|string, mixed> $current users currently assigned, by uid
+     * @return array<int|string, mixed>
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function withoutIneligibleUsers(Episciences_Paper $paper, array $offered, array $current, string $role): array
+    {
+        $offeredUids = array_map('intval', array_keys($offered));
+        $candidates = array_values(array_diff($offeredUids, array_map('intval', array_keys($current))));
+
+        foreach ($this->findIneligibleUids($paper, $candidates, $offeredUids, $role) as $uid) {
+            unset($offered[$uid]);
+        }
+
+        return $offered;
+    }
+
+    /**
+     * Users of the journal offered by the editors (or copy editors) assignment form of the paper
+     * @return list<int>
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findAssignmentRoleHolders(Episciences_Paper $paper, bool $isEditorAssignment): array
+    {
+        $journalUsers = $isEditorAssignment ? Episciences_Review::getEditors(false) : Episciences_Review::getCopyEditors();
+        $uids = array_map('intval', array_keys($journalUsers));
+
+        $vid = (int)$paper->getVid();
+        $volume = $vid > 0 ? Episciences_VolumesManager::find($vid, RVID) : false;
+        if ($volume instanceof Episciences_Volume) {
+            $volumeUsers = $isEditorAssignment ? $volume->getEditors() : $volume->getCopyEditors();
+            $uids = array_merge($uids, array_map('intval', array_keys($volumeUsers)));
+        }
+
+        return $uids;
     }
 
     /**
@@ -4031,7 +4285,6 @@ class AdministratepaperController extends PaperDefaultController
 
     /**
      * *Formulaire de réassignation du rédacteur d'un article (pour Ajax)
-     * //public function declinepaperassignmentAction()
      * @return bool
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Exception
@@ -4563,7 +4816,6 @@ class AdministratepaperController extends PaperDefaultController
         $docId = $paper->getDocid();
         $attachments = [];
         $tags = [];
-        $comment = null;
 
         // Récup. des infos sur l'auteur
         $submitter = new Episciences_User;
@@ -4613,30 +4865,19 @@ class AdministratepaperController extends PaperDefaultController
             $managerTemplateType = Episciences_Mail_TemplatesManager::TYPE_PAPER_CE_REVIEW_FORMATTING_DEPOSED_EDITOR_AND_COPYEDITOR_COPY;
             $newStatus = Episciences_Paper::STATUS_ACCEPTED_WAITING_FOR_AUTHOR_VALIDATION;
 
-        } elseif ($actionName === 'approvedwaitingforfinalpublication') {
-            $subject = null;
-            $message = null;
-            $commentType = null;
-            $managerTemplateType = null;
-            $newStatus = Episciences_Paper::STATUS_APPROVED_BY_AUTHOR_WAITING_FOR_FINAL_PUBLICATION;
-
         } else {
             return false;
         }
 
 
-        if ($commentType) {
+        $comment = new Episciences_Comment([
+            'docid' => $docId,
+            'uid' => Episciences_Auth::getUid(),
+            'message' => $message,
+            'type' => $commentType
+        ]);
 
-            $comment = new Episciences_Comment([
-                'docid' => $docId,
-                'uid' => Episciences_Auth::getUid(),
-                'message' => $message,
-                'type' => $commentType
-            ]);
-
-            $comment->setCopyEditingComment($isCopyEditingComment);
-
-        }
+        $comment->setCopyEditingComment($isCopyEditingComment);
 
         if (!empty($post[Episciences_Mail_Send::ATTACHMENTS])) {
             // Errors : si une erreur s'est produite lors de la validation d'un fichier attaché par exemple(voir es.fileupload.js)
@@ -4645,16 +4886,14 @@ class AdministratepaperController extends PaperDefaultController
                 (array)$post[Episciences_Mail_Send::ATTACHMENTS]
             );
 
-            if ($comment) {
-                try {
+            try {
 
-                    $comment->setFile(json_encode($attachments, JSON_THROW_ON_ERROR));
+                $comment->setFile(json_encode($attachments, JSON_THROW_ON_ERROR));
 
-                } catch (JsonException $e) {
+            } catch (JsonException $e) {
 
-                    trigger_error($e->getMessage());
+                trigger_error($e->getMessage());
 
-                }
             }
         }
 
@@ -4670,7 +4909,7 @@ class AdministratepaperController extends PaperDefaultController
         }
 
 
-        if ($comment && $comment->save()) {
+        if ($comment->save()) {
 
             // Envoi de mail à l'auteur
             $this->sendMailFromModal($submitter, $paper, $subject, $message, $post, $tags);
@@ -4996,17 +5235,10 @@ class AdministratepaperController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $docId = $request->getPost('docid');
 
-        if (!$docId) {
-            return;
-        }
-
-        $paper = Episciences_PapersManager::get($docId, false);
-
-        // a paper of another journal is handled as not found
-        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
-            $this->getResponse()->setHttpResponseCode(404);
+        $paper = $this->resolvePaper($request->getPost('docid'), PaperAccess::MANAGE, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
             return;
         }
 
@@ -5043,22 +5275,20 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        $docId = ($request->getPost('docid')) ?: $request->getParam('docid');
-
-        $paper = Episciences_PapersManager::get($docId);
-
-        // a paper of another journal is handled as not found
-        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
-            $this->getResponse()->setHttpResponseCode(404);
-            $this->sendJsonError("Échec de l'enregistrement de la licence : article introuvable.");
+        $paper = $this->resolvePaper(($request->getPost('docid')) ?: $request->getParam('docid'), PaperAccess::MANAGE);
+        if ($paper instanceof ManagementRefusal) {
+            $this->getResponse()->setHttpResponseCode($paper->httpStatus());
+            $this->sendJsonError($this->paperRefusalMessage($paper, PaperAccess::MANAGE));
             return;
         }
+        $docId = $paper->getDocid();
 
         // spdx license code
         $currentSpdxCode = $request->getPost('license');
 
-        // Reject missing and non-scalar values (e.g. license[]=MIT) before using the code as a string
+        // The license code is a text field
         if (!is_string($currentSpdxCode) || trim($currentSpdxCode) === '') {
+            $this->getResponse()->setHttpResponseCode(400);
             $this->sendJsonError("Échec de l'enregistrement de la licence : aucun code de licence fourni.");
             return;
         }
@@ -5219,10 +5449,15 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        $docId = (int)(($request->getPost('docid')) ?: $request->getParam('docid'));
-
-        $paper = $this->findPaperOfDateRequest($docId);
+        $paper = $this->resolvePaperOfDateRequest(($request->getPost('docid')) ?: $request->getParam('docid'));
         if ($paper === null) {
+            return;
+        }
+        $docId = (int)$paper->getDocid();
+
+        if (!Episciences_Auth::isSecretary()) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'paper_permissions', ['docid' => $docId]);
+            $this->refusePaperDateRequest($this->paperRefusalMessage(ManagementRefusal::PERMISSIONS, PaperAccess::MANAGE), 403);
             return;
         }
 
@@ -5231,49 +5466,50 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        if ($request->isPost() && $request->isXmlHttpRequest()) {
+        $newPublicationDate = $request->getPost('publication-date-value-' . $docId);
 
-            $oldDate = $paper->getPublication_date();
-
-            $newPublicationDate = $request->getPost('publication-date-value-' . $docId);
-
-            if (
-                Episciences_Auth::isSecretary() &&
-                (DateTime::createFromFormat('Y-m-d', $newPublicationDate) !== false) && // it's a date ?
-                ($newPublicationDate <= date('Y-m-d') && $newPublicationDate >= date('Y-m-d', strtotime($paper->getAcceptanceDate())))
-            ) {
-                {
-                    $local = Episciences_Tools::getLocale();
-                    $localDate = Episciences_View_Helper_Date::Date($newPublicationDate, $local);
-
-                    if ($newPublicationDate !== date('Y-m-d', strtotime($oldDate))) {
-                        $paper->setPublication_date($newPublicationDate);
-                        $paper->save();
-                        $status = $paper->getStatus();
-
-                        // Update DATE in PAPER_LOGS
-
-                        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-                        $sql = 'UPDATE PAPER_LOG pl SET pl.DATE = ? WHERE pl.DOCID = ? AND pl.status = ?';
-                        $stm = $db?->prepare($sql);
-
-                        try {
-                            $stm->execute([$newPublicationDate, $docId, $status]);
-                        } catch (Exception $e) {
-                            Episciences_View_Helper_Log::log($e->getMessage(), Psr\Log\LogLevel::CRITICAL);
-                        }
-
-                        $details = ['user' => ['uid' => Episciences_Auth::getUid(), 'fullname' => Episciences_Auth::getFullName()], 'oldDate' => Episciences_View_Helper_Date::Date($oldDate, $local), 'newDate' => $localDate];
-                        $paper->log(Episciences_Paper_Logger::CODE_ALTER_PUBLICATION_DATE, Episciences_Auth::getUid(), $details);
-
-                        $this->indexAndCOARNotify($paper);
-                    }
-
-                    echo $localDate;
-                }
-
-            }
+        // The date is a text field
+        if (!is_string($newPublicationDate)) {
+            $this->refusePaperDateRequest('Invalid request', 400);
+            return;
         }
+
+        if (
+            DateTime::createFromFormat('Y-m-d', $newPublicationDate) === false ||
+            $newPublicationDate > date('Y-m-d') ||
+            $newPublicationDate < date('Y-m-d', strtotime($paper->getAcceptanceDate()))
+        ) {
+            return;
+        }
+
+        $oldDate = $paper->getPublication_date();
+        $local = Episciences_Tools::getLocale();
+        $localDate = Episciences_View_Helper_Date::Date($newPublicationDate, $local);
+
+        if ($newPublicationDate !== date('Y-m-d', strtotime($oldDate))) {
+            $paper->setPublication_date($newPublicationDate);
+            $paper->save();
+            $status = $paper->getStatus();
+
+            // Update DATE in PAPER_LOGS
+
+            $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+            $sql = 'UPDATE PAPER_LOG pl SET pl.DATE = ? WHERE pl.DOCID = ? AND pl.status = ?';
+            $stm = $db?->prepare($sql);
+
+            try {
+                $stm->execute([$newPublicationDate, $docId, $status]);
+            } catch (Exception $e) {
+                Episciences_View_Helper_Log::log($e->getMessage(), Psr\Log\LogLevel::CRITICAL);
+            }
+
+            $details = ['user' => ['uid' => Episciences_Auth::getUid(), 'fullname' => Episciences_Auth::getFullName()], 'oldDate' => Episciences_View_Helper_Date::Date($oldDate, $local), 'newDate' => $localDate];
+            $paper->log(Episciences_Paper_Logger::CODE_ALTER_PUBLICATION_DATE, Episciences_Auth::getUid(), $details);
+
+            $this->indexAndCOARNotify($paper);
+        }
+
+        echo $localDate;
     }
 
     /**
@@ -5282,14 +5518,27 @@ class AdministratepaperController extends PaperDefaultController
      */
     public function acceptedaskauhorfinalversionAction(): void
     {
-        try {
-            $this->revisionAction();
+        $journal = Episciences_ReviewsManager::find(RVID);
+        $journal->loadSettings();
 
-        } catch (Exception $e) {
-            trigger_error($e->getMessage(), E_USER_ERROR);
-
+        if (!EditorialDecisionPolicy::mayRequestFinalVersion(
+            (int)$journal->getSetting(Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION) === 1,
+            Episciences_Auth::isSecretary(),
+            Episciences_Auth::isCopyEditor()
+        )) {
+            AccessLog::denied(
+                $this->getRequest()->isXmlHttpRequest() ? AccessLog::HTTP_FORBIDDEN : AccessLog::ACCESS_REDIRECTED,
+                'final_version_request_not_allowed',
+                ['docid' => PositiveId::from($this->getRequest()->getParam('id'))]
+            );
+            $this->denyPaperAccess(ManagementRefusal::PERMISSIONS, PaperAccess::MANAGE);
+            return;
         }
 
+        // The form of this action requests the final version only
+        $this->getRequest()->setParam('type', Episciences_PapersManager::ACCEPTED_ASK_AUTHORS_FINAL_VERSION_ACTION_TYPE);
+
+        $this->revisionAction();
     }
 
     /**
@@ -5310,7 +5559,10 @@ class AdministratepaperController extends PaperDefaultController
         $docId = $request->getParam('id');
         $type = $request->getParam('type');
 
-        $allowedTypes = ['minor', 'major', Episciences_PapersManager::ACCEPTED_ASK_AUTHORS_FINAL_VERSION_ACTION_TYPE];
+        // The final version is requested from its own form only (acceptedaskauhorfinalversionAction)
+        $allowedTypes = $request->getActionName() === 'acceptedaskauhorfinalversion'
+            ? [Episciences_PapersManager::ACCEPTED_ASK_AUTHORS_FINAL_VERSION_ACTION_TYPE]
+            : ['minor', 'major'];
 
         if (!in_array($type, $allowedTypes, true)) {
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti : type incorrect !");
@@ -5322,22 +5574,19 @@ class AdministratepaperController extends PaperDefaultController
         $isMajorRevision = ($type === 'major');
         $isAcceptedAskAuthorsFinalVersion = ($type === Episciences_PapersManager::ACCEPTED_ASK_AUTHORS_FINAL_VERSION_ACTION_TYPE);
 
+        $paper = $this->resolvePaper($docId, PaperAccess::MANAGE);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return;
+        }
+        $docId = $paper->getDocid();
+
         $review = Episciences_ReviewsManager::find(RVID);
         $review->loadSettings();
-        $paper = Episciences_PapersManager::get($docId);
-
-        // check that paper exists
-        if (!$paper) {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti : article introuvable !");
-            $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
-        }
-
-        // check permissions
-        $this->checkPermissions($review, $paper);
 
         if ($request->isPost()) {
             $csrfPrefix = $isAcceptedAskAuthorsFinalVersion ? '' : 'revision_';
-            $csrfName = sprintf('csrf_%s%s_%s', $csrfPrefix, $type, (int)$docId);
+            $csrfName = sprintf('csrf_%s%s_%s', $csrfPrefix, $type, $docId);
             $post = $request->getPost();
             if (!Episciences_Csrf_Helper::validateFormToken($csrfName, $post, 'unique')) {
                 $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
@@ -5354,6 +5603,7 @@ class AdministratepaperController extends PaperDefaultController
             if (null === $result) {
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti : auteur introuvable !");
                 $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
+                return;
             }
 
             $locale = $submitter->getLangueid();
@@ -5474,21 +5724,6 @@ class AdministratepaperController extends PaperDefaultController
         } catch (Exception $e) {
             trigger_error($e->getMessage(), E_USER_ERROR);
         }
-    }
-
-    /**
-     * @return void
-     * @deprecated
-     * Final version approved by author, waiting for final publication
-     */
-    public function approvedwaitingforfinalpublicationAction(): void
-    {
-        try {
-            $this->checkAction(false);
-        } catch (Exception $e) {
-            trigger_error($e->getMessage(), E_USER_ERROR);
-        }
-
     }
 
     /**
@@ -5780,7 +6015,12 @@ class AdministratepaperController extends PaperDefaultController
 
     public function addcoauthorAction()
     {
+        // Every answer is a redirection or an HTTP status: this action has no page
+        $this->_helper->layout()->disableLayout();
+        $this->_helper->viewRenderer->setNoRender();
+
         if (!Episciences_Auth::isAdministrator() && !Episciences_Auth::isSecretary() && !Episciences_Auth::isEditor() && !Episciences_Auth::isGuestEditor()) {
+            $this->getResponse()->setHttpResponseCode(403);
             return;
         }
 
@@ -5788,22 +6028,35 @@ class AdministratepaperController extends PaperDefaultController
         $request = $this->getRequest();
 
         if (!$request->isPost()) {
+            $this->getResponse()->setHttpResponseCode(405);
             return;
         }
 
-        $selectedUserId = (int)$request->getPost('selectedUserId');
-        $docId = (int)$request->getPost('docId');
+        $docId = PositiveId::from($request->getPost('docId')) ?? 0;
 
-        if (!$this->findPaperForCoAuthorForm($request, $docId)) {
+        $paper = $this->findPaperForCoAuthorForm($request, $docId);
+        if ($paper === null) {
+            return;
+        }
+
+        $selectedUserId = PositiveId::from($request->getPost('selectedUserId')) ?? 0;
+        $user = new Episciences_User();
+        $isLocalUser = $selectedUserId > 0 && $user->hasLocalData($selectedUserId) && $user->hasRoles($selectedUserId);
+        // An existing account only
+        $refusal = $isLocalUser || ($selectedUserId > 0 && self::findCasAccount($selectedUserId, $user))
+            ? $this->findCoAuthorRefusal($paper, $selectedUserId)
+            : ['reason' => 'co_author_account_unknown', 'message' => "Ce compte n'existe pas."];
+        if ($refusal !== null) {
+            AccessLog::denied(AccessLog::ACCESS_REDIRECTED, $refusal['reason'], ['docid' => $docId, 'target_uid' => $selectedUserId]);
+            $this->_helper->FlashMessenger->setNamespace('error')->addMessage($this->view->translate($refusal['message']));
+            $this->_helper->redirector->gotoUrl(self::ADMINPAPER_URL_STR . $docId);
             return;
         }
 
         // create an episciences account from a CAS account
         if ($selectedUserId) {
 
-            $user = new Episciences_User();
-
-            if ($user->hasLocalData($selectedUserId) && $user->hasRoles($selectedUserId)) {
+            if ($isLocalUser) {
                 $addcoAuthor = $this->addRoleCoAuthor($docId, $selectedUserId);
                 if ($addcoAuthor) {
                     $message = Zend_Registry::get('Zend_Translate')->translate("Utilisateur ajouté en tant que co-auteur");
@@ -5812,9 +6065,7 @@ class AdministratepaperController extends PaperDefaultController
                 }
                 $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
             } else {
-                // Récupération des données CAS
-                $casUserMapper = new Ccsd_User_Models_UserMapper();
-                $casUserMapper->find($selectedUserId, $user);
+                // CAS data, read above
                 $user->setScreenName();
                 $user->setIs_valid();
                 $user->setRegistrationDate();
@@ -5842,6 +6093,45 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
+     * Reads the CAS account into $user: false for an unknown account
+     * @throws Exception
+     */
+    private static function findCasAccount(int $uid, Episciences_User $user): bool
+    {
+        /** @var object|null $row null for an unknown account */
+        $row = (new Ccsd_User_Models_UserMapper())->find($uid, $user);
+
+        return $row !== null;
+    }
+
+    /**
+     * Why the account may not be added as a co-author of the paper: its contributor, or already one of its co-authors.
+     * Null when it may.
+     * @return array{reason: string, message: string}|null
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function findCoAuthorRefusal(Episciences_Paper $paper, int $uid): ?array
+    {
+        $coAuthors = Episciences_User_AssignmentsManager::findAll([
+            'RVID' => RVID,
+            'ITEMID' => $paper->getDocid(),
+            'UID' => $uid,
+            'ROLEID' => Episciences_Acl::ROLE_CO_AUTHOR,
+        ]);
+        // The account holds the co-author role; neither conflicts of interest nor declines apply
+        $candidate = new AssignmentCandidate(true, $uid === (int)$paper->getUid(), !empty($coAuthors), false, false);
+
+        return match (AssignmentEligibilityPolicy::check($candidate, false)) {
+            null => null,
+            AssignmentIneligibility::CO_AUTHOR => ['reason' => 'co_author_already_added', 'message' => "L'utilisateur est déjà co-auteur de ce document"],
+            AssignmentIneligibility::CONTRIBUTOR,
+            AssignmentIneligibility::ROLE_REQUIRED,
+            AssignmentIneligibility::CONFLICT_DECLARED,
+            AssignmentIneligibility::PAPER_DECLINED => ['reason' => 'co_author_not_eligible', 'message' => 'Cette personne ne peut pas être ajoutée aux co-auteurs de cet article.'],
+        };
+    }
+
+    /**
      * Same checks as the paper management page the co-author form comes from
      * (viewAction): paper of the current journal, request token, removed or deleted paper,
      * own submission or conflict of interest, paper permissions.
@@ -5856,6 +6146,8 @@ class AdministratepaperController extends PaperDefaultController
         $refusal = $paper ? $this->findManagementRefusal($review, $paper) : ManagementRefusal::OTHER_JOURNAL;
 
         if ($refusal === ManagementRefusal::OTHER_JOURNAL) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
             $this->_helper->FlashMessenger->setNamespace('error')->addMessage($this->view->translate("Le document demandé n’existe pas."));
             $this->_helper->redirector->gotoUrl($this->_helper->url('list', self::ADMINISTRATE_PAPER_CONTROLLER));
             return null;
@@ -5880,7 +6172,7 @@ class AdministratepaperController extends PaperDefaultController
 
     protected function findPaper(int $docId): ?Episciences_Paper
     {
-        return Episciences_PapersManager::get($docId, false) ?: null;
+        return Episciences_PapersManager::get($docId, false, RVID) ?: null;
     }
 
     protected function findReview(): Episciences_Review
@@ -5921,29 +6213,68 @@ class AdministratepaperController extends PaperDefaultController
         $this->_helper->viewRenderer->setNoRender();
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $post = $request->getPost();
-        if ($request->isXmlHttpRequest()
-            && isset($post['docId'])
-            && isset($post['rvid'])
-            && isset($post['uid'])
-            && (int)$post['rvid'] === RVID
-            && Episciences_Auth::isAdministrator()
-            && Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $getUserAssignment = Episciences_User_AssignmentsManager::find(['RVID' => RVID, "ITEMID" => (int)$post['docId'], "UID" => (int)$post['uid']]);
-            if ($getUserAssignment->getId() !== 0 && ($getUserAssignment->getRoleid() === Episciences_Acl::ROLE_CO_AUTHOR)) {
-                $row = Episciences_User_AssignmentsManager::removeAssignment($getUserAssignment->getId());
-                if ($row > 0) {
-                    $message = Zend_Registry::get('Zend_Translate')->translate("Co-auteur retiré");
-                    $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
-                    echo json_encode($row, JSON_THROW_ON_ERROR);
-                    return;
-                }
-            }
-        } else {
-            $message = "Une erreur est survenue.";
-            $this->_helper->FlashMessenger->setNamespace('error')->addMessage($message);
+
+        // A failure of the request token is logged by the helper
+        if (
+            !$request->isPost() ||
+            !$request->isXmlHttpRequest() ||
+            !Episciences_Auth::isAdministrator() ||
+            !Episciences_Csrf_Helper::validateRequestToken($request)
+        ) {
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
         }
-        echo json_encode(0, JSON_THROW_ON_ERROR);
+
+        $paper = $this->resolvePaper($request->getPost('docId'), PaperAccess::MANAGE, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return;
+        }
+
+        $assignment = $this->findCoAuthorAssignment((int)$paper->getDocid(), $request->getPost('uid'));
+        if ($assignment === null) {
+            $this->getResponse()->setHttpResponseCode(404);
+            return;
+        }
+
+        if (!Episciences_User_AssignmentsManager::removeAssignment((int)$assignment->getId())) {
+            echo json_encode(0, JSON_THROW_ON_ERROR);
+            return;
+        }
+
+        $message = Zend_Registry::get('Zend_Translate')->translate("Co-auteur retiré");
+        $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
+        echo json_encode(1, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Co-author assignment of a paper of the current journal, for a uid read from the request;
+     * null when there is none (logged as unknown)
+     * @param mixed $rawUid uid read from the request
+     */
+    private function findCoAuthorAssignment(int $docId, mixed $rawUid): ?Episciences_User_Assignment
+    {
+        $uid = PositiveId::from($rawUid);
+        $assignment = $uid === null ? false : Episciences_User_AssignmentsManager::find([
+            'RVID' => RVID,
+            'ITEM' => Episciences_User_Assignment::ITEM_PAPER,
+            'ITEMID' => $docId,
+            'UID' => $uid,
+            'ROLEID' => Episciences_Acl::ROLE_CO_AUTHOR,
+        ]);
+
+        if (
+            $assignment instanceof Episciences_User_Assignment &&
+            (int)$assignment->getRvid() === RVID &&
+            $assignment->getItem() === Episciences_User_Assignment::ITEM_PAPER &&
+            (int)$assignment->getItemid() === $docId &&
+            $assignment->getRoleid() === Episciences_Acl::ROLE_CO_AUTHOR
+        ) {
+            return $assignment;
+        }
+
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'co_author_not_of_paper', ['docid' => $docId, 'uid' => $uid]);
+        return null;
     }
 
     /**
@@ -5964,8 +6295,7 @@ class AdministratepaperController extends PaperDefaultController
 
         // 1. Check permissions
         if (!Episciences_Auth::isAdministrator() && !Episciences_Auth::isChiefEditor()) {
-            $this->_helper->FlashMessenger->setNamespace('error')
-                ->addMessage("You don't have permission to change the contributor.");
+            $this->getResponse()->setHttpResponseCode(403);
             echo json_encode(['success' => false, 'error' => $this->view->translate('Permission denied')]);
             return;
         }
@@ -5979,20 +6309,26 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        // 2. Get POST parameters
-        $docId = (int)$request->getPost('docId');
-        $newUid = (int)$request->getPost('new_contributor_uid');
+        // 2. Load the paper of the current journal the user may manage
+        $paper = $this->resolvePaper($request->getPost('docId'), PaperAccess::MANAGE);
+        if ($paper instanceof ManagementRefusal) {
+            $this->getResponse()->setHttpResponseCode($paper->httpStatus());
+            echo json_encode(['success' => false, 'error' => $this->view->translate($this->paperRefusalMessage($paper, PaperAccess::MANAGE))]);
+            return;
+        }
+        $docId = (int)$paper->getDocid();
+
+        // 3. Get POST parameters
+        $newUid = PositiveId::from($request->getPost('new_contributor_uid'));
+        if ($newUid === null) {
+            $this->getResponse()->setHttpResponseCode(400);
+            echo json_encode(['success' => false, 'error' => $this->view->translate('New contributor not found')]);
+            return;
+        }
         $addAsCoAuthor = filter_var(
             $request->getPost('add_as_coauthor', true),
             FILTER_VALIDATE_BOOLEAN
         );
-
-        // 3. Load paper and validate journal
-        $paper = Episciences_PapersManager::get($docId);
-        if (!$paper || $paper->getRvid() !== RVID) {
-            echo json_encode(['success' => false, 'error' => $this->view->translate('Paper not found')]);
-            return;
-        }
 
         // 4. Get old contributor
         $oldUid = $paper->getUid();
@@ -6153,35 +6489,6 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
-     * @param int $docId
-     * @return Ccsd_Form|null
-     * @throws Zend_Form_Exception
-     * @deprecated
-     */
-    private function getApprovedForm(int $docId): ?Ccsd_Form
-    {
-
-        try {
-            $journalSettings = Zend_Registry::get('reviewSettings');
-
-            if (
-                (
-                    !isset($journalSettings[Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION]) ||
-                    (int)$journalSettings[Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION] === 0
-                ) &&
-                !Episciences_Auth::isSecretary() && !Episciences_Auth::isCopyEditor()
-            ) {
-                return null;
-            }
-        } catch (Exception $e) {
-            trigger_error($e->getMessage());
-            return null;
-        }
-
-        return Episciences_PapersManager::getApprovedForm($docId);
-    }
-
-    /**
      *  get revision deadline edit form (ajax)
      * @return bool
      * @throws Zend_Db_Statement_Exception
@@ -6234,12 +6541,11 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        $docId = (int)(($request->getPost('docid')) ?: $request->getParam('docid'));
-
-        $paper = $this->findPaperOfDateRequest($docId);
+        $paper = $this->resolvePaperOfDateRequest(($request->getPost('docid')) ?: $request->getParam('docid'));
         if ($paper === null) {
             return;
         }
+        $docId = (int)$paper->getDocid();
 
         if (!Episciences_Auth::isSecretary() && !$paper->isEditor(Episciences_Auth::getUid())) {
             AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'paper_permissions', ['docid' => $docId]);
@@ -6253,63 +6559,81 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        $pcId = (int)$request->getPost('pcid');
-        $commentData = Episciences_CommentsManager::getComment($pcId);
-        if (!is_array($commentData) || (int)($commentData['DOCID'] ?? 0) !== (int)$paper->getDocid()) {
-            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'comment_of_another_paper', ['docid' => $docId, 'pcid' => $pcId]);
-            $this->refusePaperDateRequest('Invalid request', 403);
+        $commentData = $this->findRevisionRequestOfPaper($request->getPost('pcid'), $docId);
+        if ($commentData === null) {
+            $this->refusePaperDateRequest($this->paperRefusalMessage(ManagementRefusal::OTHER_JOURNAL, PaperAccess::MANAGE), 404);
             return;
         }
 
-        if ($request->isPost() && $request->isXmlHttpRequest()) {
+        $next = $request->getPost('revision-deadline-value-' . $docId);
 
-
-            $current = date($paper->_revisionDeadline ?: 'Y-m-d');
-
-            $maxDate = Episciences_Tools::addDateInterval($current, Episciences_Review::DEFAULT_REVISION_DEADLINE_MAX);
-
-            $next = $request->getPost('revision-deadline-value-' . $docId);
-
-            if (
-                $next >= $current &&
-                $next <= $maxDate &&
-                (DateTime::createFromFormat('Y-m-d', $next) !== false) // it's a date ?
-
-            ) {
-                {
-                    $local = Episciences_Tools::getLocale();
-
-                    $localDate = Episciences_View_Helper_Date::Date($next, $local);
-
-
-                    if ($next !== $current) {
-
-                        $oDemand = new Episciences_Comment($commentData);
-                        $oDemand->setDeadline($next);
-                        $oDemand->setOption('deadline', $oDemand->getDeadline());
-
-                        $oDemand->save();
-
-                        $paper->_revisionDeadline = $next;
-
-
-                        $details = [
-                            'user' => [
-                                'uid' => Episciences_Auth::getUid(), 'fullname' => Episciences_Auth::getFullName()
-                            ],
-                            'oldDate' => $current,
-                            'newDate' => $next
-                        ];
-
-                        $paper->log(Episciences_Paper_Logger::CODE_REVISION_DEADLINE_UPDATED, Episciences_Auth::getUid(), $details);
-
-                    }
-
-                    echo $localDate;
-                }
-
-            }
+        // The date is a text field
+        if (!is_string($next)) {
+            $this->refusePaperDateRequest('Invalid request', 400);
+            return;
         }
+
+        $current = date($paper->_revisionDeadline ?: 'Y-m-d');
+
+        $maxDate = Episciences_Tools::addDateInterval($current, Episciences_Review::DEFAULT_REVISION_DEADLINE_MAX);
+
+        if (
+            $next < $current ||
+            $next > $maxDate ||
+            DateTime::createFromFormat('Y-m-d', $next) === false // not a date
+        ) {
+            return;
+        }
+
+        $localDate = Episciences_View_Helper_Date::Date($next, Episciences_Tools::getLocale());
+
+        if ($next !== $current) {
+
+            $oDemand = new Episciences_Comment($commentData);
+            $oDemand->setDeadline($next);
+            $oDemand->setOption('deadline', $oDemand->getDeadline());
+
+            $oDemand->save();
+
+            $paper->_revisionDeadline = $next;
+
+
+            $details = [
+                'user' => [
+                    'uid' => Episciences_Auth::getUid(), 'fullname' => Episciences_Auth::getFullName()
+                ],
+                'oldDate' => $current,
+                'newDate' => $next
+            ];
+
+            $paper->log(Episciences_Paper_Logger::CODE_REVISION_DEADLINE_UPDATED, Episciences_Auth::getUid(), $details);
+
+        }
+
+        echo $localDate;
+    }
+
+    /**
+     * Revision request of the paper designated by a comment id read from the request, null when it is not one
+     * (logged as unknown)
+     * @param mixed $rawPcId comment id read from the request
+     * @return array<string, mixed>|null
+     */
+    private function findRevisionRequestOfPaper(mixed $rawPcId, int $docId): ?array
+    {
+        $pcId = PositiveId::from($rawPcId);
+        $comment = $pcId === null ? false : Episciences_CommentsManager::getComment($pcId);
+
+        if (
+            is_array($comment) &&
+            (int)($comment['DOCID'] ?? 0) === $docId &&
+            (int)($comment['TYPE'] ?? -1) === Episciences_CommentsManager::TYPE_REVISION_REQUEST
+        ) {
+            return $comment;
+        }
+
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'revision_request_not_of_paper', ['docid' => $docId, 'pcid' => $pcId]);
+        return null;
     }
 
     /**
@@ -6333,19 +6657,18 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
-     * Returns the paper of the current journal whose date is changed, or answers that it does not exist
+     * Returns the paper of the current journal whose date is changed, or answers why it may not be changed
+     * @param mixed $rawDocId docid read from the request
      * @throws Zend_Db_Statement_Exception
      */
-    private function findPaperOfDateRequest(int $docId): ?Episciences_Paper
+    private function resolvePaperOfDateRequest(mixed $rawDocId): ?Episciences_Paper
     {
-        $paper = $docId > 0 ? Episciences_PapersManager::get($docId, true, RVID) : false;
+        $paper = $this->resolvePaper($rawDocId, PaperAccess::MANAGE);
         if ($paper instanceof Episciences_Paper) {
             return $paper;
         }
 
-        // Unknown paper, or paper of another journal: answered as unknown in both cases
-        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
-        $this->refusePaperDateRequest('Le document demandé n’existe pas.', 404);
+        $this->refusePaperDateRequest($this->paperRefusalMessage($paper, PaperAccess::MANAGE), $paper->httpStatus());
         return null;
     }
 

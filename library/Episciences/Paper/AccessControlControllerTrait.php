@@ -24,6 +24,12 @@ use Episciences\User\SuLogger;
 trait Episciences_Paper_AccessControlControllerTrait
 {
     /**
+     * Last refusal of resolvePaper() for a paper of the current journal, with the message explaining it
+     * @var array{refusal: ManagementRefusal, message: string}|null
+     */
+    private ?array $resolvedPaperRefusal = null;
+
+    /**
      * check user permissions according to controller action
      * if access is denied, redirect to another page with an error message
      * @param Episciences_Review $review
@@ -87,6 +93,7 @@ trait Episciences_Paper_AccessControlControllerTrait
      */
     private function resolvePaper(mixed $rawDocId, PaperAccess $access, bool $withXsl = true): Episciences_Paper|ManagementRefusal
     {
+        $this->resolvedPaperRefusal = null;
         $docId = PositiveId::from($rawDocId);
         $paper = $docId === null ? false : Episciences_PapersManager::get($docId, $withXsl, RVID);
 
@@ -109,7 +116,10 @@ trait Episciences_Paper_AccessControlControllerTrait
             return $paper;
         }
 
-        $this->refuseManagement($refusal, $paper, false);
+        $message = $this->refuseManagement($refusal, $paper, false);
+        if ($refusal !== ManagementRefusal::OTHER_JOURNAL) {
+            $this->resolvedPaperRefusal = ['refusal' => $refusal, 'message' => $message];
+        }
 
         return $refusal;
     }
@@ -196,13 +206,33 @@ trait Episciences_Paper_AccessControlControllerTrait
             return;
         }
 
-        $message = match (true) {
-            $refusal === ManagementRefusal::OTHER_JOURNAL => 'Le document demandé n’existe pas.',
-            $access === PaperAccess::READ => "Vous n'avez pas les droits suffisants pour accéder à cet article",
-            default => "Vous n'avez pas les droits suffisants pour modifier cet article",
-        };
+        $message = $this->paperRefusalMessage($refusal, $access);
         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
         $this->_helper->redirector->gotoUrl($this->buildPapersListUrl());
+    }
+
+    /**
+     * Message explaining a refused paper access. A deleted or removed paper, an own submission and a conflict
+     * of interest get the message given by resolvePaper() for this refusal; missing permissions get a message
+     * naming the refused access. A paper of another journal is answered as an unknown one.
+     */
+    private function paperRefusalMessage(ManagementRefusal $refusal, PaperAccess $access): string
+    {
+        if ($refusal === ManagementRefusal::OTHER_JOURNAL) {
+            return 'Le document demandé n’existe pas.';
+        }
+
+        if (
+            $refusal !== ManagementRefusal::PERMISSIONS &&
+            $this->resolvedPaperRefusal !== null &&
+            $this->resolvedPaperRefusal['refusal'] === $refusal
+        ) {
+            return $this->resolvedPaperRefusal['message'];
+        }
+
+        return $access === PaperAccess::READ
+            ? "Vous n'avez pas les droits suffisants pour accéder à cet article"
+            : "Vous n'avez pas les droits suffisants pour modifier cet article";
     }
 
     /**

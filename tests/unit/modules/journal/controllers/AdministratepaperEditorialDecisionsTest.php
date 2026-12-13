@@ -7,8 +7,12 @@ namespace unit\modules\journal\controllers;
 use AdministratepaperController;
 use Ccsd_Db_Adapter_Cas;
 use Ccsd_View_Helper_Message;
+use Episciences\Security\AccessLog;
 use Episciences_Acl;
+use Episciences_CommentsManager;
 use Episciences_Paper;
+use Episciences_PapersManager;
+use Episciences_Review;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
@@ -33,6 +37,20 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
 
     private const int DOCID = 12;
     private const string VIEW_URL = '/administratepaper/view/id/12';
+    private const string LIST_URL = '/administratepaper/list';
+    private const int AUTHOR_UID = 99;
+
+    /** @var array<string, string> journal settings */
+    private array $settings = [];
+
+    /** @var array<string, mixed> row of the paper */
+    private array $paperRow = [];
+
+    /** @var list<int> copy editors assigned to the paper */
+    private array $copyEditorUids = [];
+
+    /** @var list<int> editors assigned to the paper */
+    private array $editorUids = [];
 
     private ?Zend_Db_Adapter_Abstract $previousCasAdapter = null;
 
@@ -60,14 +78,16 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
         }
         self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR);
 
-        $this->givenJournal();
-        $this->db->respondTo('/FROM `PAPERS`/', [[
+        $this->settings = [];
+        $this->copyEditorUids = [];
+        $this->editorUids = [];
+        $this->paperRow = [
             'DOCID' => self::DOCID,
             'PAPERID' => self::DOCID,
             'RVID' => RVID,
             'VID' => 0,
             'SID' => 0,
-            'UID' => 99,
+            'UID' => self::AUTHOR_UID,
             'STATUS' => Episciences_Paper::STATUS_BEING_REVIEWED,
             'VERSION' => 1,
             'IDENTIFIER' => '0123.45678',
@@ -76,8 +96,30 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
-        ]]);
+        ];
+        // Settings, paper and copy editors are read when the query is run: each test sets them first
+        $this->db->respondTo('/FROM `REVIEW_SETTING` WHERE/', fn(): array => array_map(
+            static fn(string $setting, string $value): array => ['RVID' => RVID, 'SETTING' => $setting, 'VALUE' => $value],
+            array_keys($this->settings),
+            array_values($this->settings)
+        ));
+        $this->givenJournal();
+        $this->db->respondTo('/FROM `PAPERS`/', fn(): array => [$this->paperRow]);
+        $this->db->respondTo("/ROLEID = 'copyeditor'/", fn(): array => self::assignmentRows($this->copyEditorUids));
+        $this->db->respondTo("/ROLEID = 'editor'/", fn(): array => self::assignmentRows($this->editorUids));
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+    }
+
+    /**
+     * @param list<int> $uids
+     * @return list<array<string, mixed>>
+     */
+    private static function assignmentRows(array $uids): array
+    {
+        return array_map(
+            static fn(int $uid): array => ['UID' => $uid, 'STATUS' => 'active', 'WHEN' => '2026-01-01 00:00:00', 'LANGUEID' => 'en', 'SCREEN_NAME' => 'Ada Lovelace'],
+            $uids
+        );
     }
 
     #[\Override]
@@ -196,5 +238,362 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
             self::assertStringNotContainsString('`PAPERS`', $sql);
         }
         $this->assertNothingWritten();
+    }
+
+    /**
+     * Field of the form token of a displayed form (stored in the session as the form display stores it)
+     *
+     * @return array<string, string>
+     */
+    private static function displayedFormToken(string $tokenName): array
+    {
+        $session = new Zend_Session_Namespace('Zend_Form_Element_Hash_unique_' . $tokenName);
+        $session->hash = 'token-of-the-displayed-form';
+
+        return [$tokenName => 'token-of-the-displayed-form'];
+    }
+
+    /**
+     * @param array<string, string> $params
+     * @param array<string, string> $fields
+     */
+    private function sendDisplayedForm(string $action, array $params, string $tokenName, array $fields, mixed $docId = self::DOCID): DispatchResult
+    {
+        $request = $this->postRequest(self::displayedFormToken($tokenName) + $fields, false, ['id' => $docId] + $params);
+
+        return $this->send($action, $request);
+    }
+
+    private const string FINAL_VERSION = Episciences_PapersManager::ACCEPTED_ASK_AUTHORS_FINAL_VERSION_ACTION_TYPE;
+
+    /**
+     * Every decision form, the final version request included
+     *
+     * @return iterable<string, array{string, array<string, string>, string, array<string, string>}>
+     */
+    public static function decisionForms(): iterable
+    {
+        yield from self::decisions();
+        yield 'final version request' => [
+            'acceptedaskauhorfinalversion',
+            ['type' => self::FINAL_VERSION],
+            'csrf_' . self::FINAL_VERSION . '_12',
+            [
+                self::FINAL_VERSION . 'revisionsubject' => 'Final version',
+                self::FINAL_VERSION . 'revisionmessage' => 'Please send it',
+                self::FINAL_VERSION . 'revisiondeadline' => '',
+            ],
+        ];
+    }
+
+    /**
+     * Paper, user and journal of each refused decision, with the logged reason
+     *
+     * @return iterable<string, array{array<string, mixed>, list<string>, int, array<string, string>, mixed, array{string, string}}>
+     */
+    private static function refusedPapers(): iterable
+    {
+        $secretary = [Episciences_Acl::ROLE_SECRETARY];
+        yield 'paper of another journal' => [['RVID' => RVID + 1], $secretary, self::UID, [], self::DOCID, [AccessLog::NOT_FOUND_MASKED, 'other_journal']];
+        yield 'deleted paper' => [['STATUS' => Episciences_Paper::STATUS_DELETED], $secretary, self::UID, [], self::DOCID, [AccessLog::HTTP_FORBIDDEN, 'deleted_or_removed']];
+        yield 'own submission' => [[], [Episciences_Acl::ROLE_SECRETARY, Episciences_Acl::ROLE_AUTHOR], self::AUTHOR_UID, [], self::DOCID, [AccessLog::HTTP_FORBIDDEN, 'own_submission']];
+        yield 'conflict of interest' => [[], $secretary, self::UID, [Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1'], self::DOCID, [AccessLog::HTTP_FORBIDDEN, 'conflict_of_interest']];
+        yield 'identifier that is not a number' => [[], $secretary, self::UID, [], 'abc', [AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']];
+        yield 'identifier zero' => [[], $secretary, self::UID, [], '0', [AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']];
+        yield 'list of identifiers' => [[], $secretary, self::UID, [], [(string)self::DOCID], [AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']];
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>, string, array<string, string>, array<string, mixed>, list<string>, int, array<string, string>, mixed, array{string, string}}>
+     */
+    public static function refusedDecisions(): iterable
+    {
+        foreach (self::decisionForms() as $decision => $form) {
+            foreach (self::refusedPapers() as $case => $paper) {
+                yield "$decision, $case" => [...$form, ...$paper];
+            }
+        }
+    }
+
+    /**
+     * @param array<string, string> $params
+     * @param array<string, string> $fields
+     * @param array<string, mixed> $paperChanges
+     * @param list<string> $roles
+     * @param array<string, string> $settings
+     * @param array{string, string} $loggedEvent
+     */
+    #[DataProvider('refusedDecisions')]
+    public function testDecisionIsTakenOnAPaperTheUserManages(
+        string $action,
+        array $params,
+        string $tokenName,
+        array $fields,
+        array $paperChanges,
+        array $roles,
+        int $uid,
+        array $settings,
+        mixed $docId,
+        array $loggedEvent
+    ): void {
+        $this->settings = $settings + [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->paperRow = $paperChanges + $this->paperRow;
+        $this->logInAs($roles, $uid);
+
+        $result = $this->sendDisplayedForm($action, $params, $tokenName, $fields, $docId);
+
+        self::assertSame(self::LIST_URL, $result->redirectUrl());
+        $this->assertNothingWritten();
+        self::assertContains($loggedEvent, $this->loggedEvents());
+    }
+
+    /**
+     * @param array<string, string> $params
+     * @param array<string, string> $fields
+     */
+    #[DataProvider('decisionForms')]
+    public function testXhrDecisionOnAnUnknownPaperIsAnsweredNotFound(string $action, array $params, string $tokenName, array $fields): void
+    {
+        $this->settings = [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->paperRow['RVID'] = RVID + 1;
+        $request = $this->xhrPostRequest(self::displayedFormToken($tokenName) + $fields, false, ['id' => (string)self::DOCID] + $params);
+
+        $result = $this->send($action, $request);
+
+        self::assertSame(404, $result->statusCode());
+        self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
+    public function testFinalVersionIsRequestedWhenTheJournalAllowsRevisionsAfterAcceptance(): void
+    {
+        [$action, $params, $tokenName, $fields] = iterator_to_array(self::decisionForms())['final version request'];
+
+        $result = $this->sendDisplayedForm($action, $params, $tokenName, $fields);
+
+        self::assertSame(self::LIST_URL, $result->redirectUrl());
+        $this->assertNothingWritten();
+        self::assertContains([AccessLog::ACCESS_REDIRECTED, 'final_version_request_not_allowed'], $this->loggedEvents());
+    }
+
+    public function testFinalVersionIsRequestedBySecretariesAndCopyEditors(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        [$action, $params, $tokenName, $fields] = iterator_to_array(self::decisionForms())['final version request'];
+
+        $result = $this->sendDisplayedForm($action, $params, $tokenName, $fields);
+
+        self::assertSame('/administratepaper/assigned', $result->redirectUrl());
+        $this->assertNothingWritten();
+        self::assertContains([AccessLog::ACCESS_REDIRECTED, 'final_version_request_not_allowed'], $this->loggedEvents());
+    }
+
+    public function testXhrFinalVersionRequestOfAnEditorIsAnsweredForbidden(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        [$action, $params, $tokenName, $fields] = iterator_to_array(self::decisionForms())['final version request'];
+
+        $result = $this->send($action, $this->xhrPostRequest(self::displayedFormToken($tokenName) + $fields, false, ['id' => (string)self::DOCID] + $params));
+
+        self::assertSame(403, $result->statusCode());
+        self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'final_version_request_not_allowed'], $this->loggedEvents());
+    }
+
+    public function testCopyEditorAnswersTheFinalVersionRequestForm(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+
+        $result = $this->send('acceptedaskauhorfinalversion', $this->postRequest([], false, ['id' => (string)self::DOCID, 'type' => self::FINAL_VERSION]));
+
+        // the request reached the form check
+        self::assertSame(self::VIEW_URL, $result->redirectUrl());
+    }
+
+    public function testFinalVersionRequestIsTheOnlyDecisionOfItsForm(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+        [, $params, $tokenName, $fields] = iterator_to_array(self::decisions())['minor revision request'];
+
+        $result = $this->sendDisplayedForm('acceptedaskauhorfinalversion', $params, $tokenName, $fields);
+
+        self::assertSame(self::VIEW_URL, $result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * Copy editor (assigned or not), status of the paper, and whether they may publish it
+     *
+     * @return iterable<string, array{bool, int, bool}>
+     */
+    public static function publicationsByACopyEditor(): iterable
+    {
+        $approved = Episciences_Paper::STATUS_APPROVED_BY_AUTHOR_WAITING_FOR_FINAL_PUBLICATION;
+        yield 'assigned copy editor, paper approved by its author' => [true, $approved, true];
+        yield 'copy editor of other papers' => [false, $approved, false];
+        yield 'assigned copy editor, paper not approved by its author' => [true, Episciences_Paper::STATUS_ACCEPTED, false];
+    }
+
+    #[DataProvider('publicationsByACopyEditor')]
+    public function testCopyEditorPublishesTheApprovedPapersTheyCopyEdit(bool $assigned, int $status, bool $mayPublish): void
+    {
+        $this->settings = [Episciences_Review::SETTING_EDITORS_CAN_PUBLISH_PAPERS => '1'];
+        $this->paperRow['STATUS'] = $status;
+        $this->copyEditorUids = $assigned ? [self::UID] : [];
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+
+        // without the form token: the request stops at the form check when it reaches it
+        $result = $this->send('publish', $this->postRequest([], false, ['id' => (string)self::DOCID]));
+
+        self::assertSame($mayPublish ? self::VIEW_URL : '/administratepaper/assigned/ce/1', $result->redirectUrl());
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        if (!$mayPublish) {
+            self::assertContains([AccessLog::ACCESS_REDIRECTED, 'paper_permissions'], $this->loggedEvents());
+        }
+    }
+
+    public function testXhrPublicationOfACopyEditorOfOtherPapersIsAnsweredForbidden(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_EDITORS_CAN_PUBLISH_PAPERS => '1'];
+        $this->paperRow['STATUS'] = Episciences_Paper::STATUS_APPROVED_BY_AUTHOR_WAITING_FOR_FINAL_PUBLICATION;
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+        [, , $tokenName, $fields] = iterator_to_array(self::decisions())['publication'];
+
+        $result = $this->send('publish', $this->xhrPostRequest(self::displayedFormToken($tokenName) + $fields, false, ['id' => (string)self::DOCID]));
+
+        self::assertSame(403, $result->statusCode());
+        self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+        self::assertContains([AccessLog::HTTP_FORBIDDEN, 'paper_permissions'], $this->loggedEvents());
+        self::assertNotContains([AccessLog::ACCESS_REDIRECTED, 'paper_permissions'], $this->loggedEvents());
+    }
+
+    public function testEditorPublishesWhenTheJournalAllowsIt(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_EDITORS_CAN_PUBLISH_PAPERS => '1'];
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+
+        $result = $this->send('publish', $this->postRequest([], false, ['id' => (string)self::DOCID]));
+
+        self::assertSame(self::VIEW_URL, $result->redirectUrl());
+    }
+
+    public function testFinalVersionFormRequestsTheFinalVersionWhateverTheType(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+
+        $result = $this->send('acceptedaskauhorfinalversion', $this->postRequest([], false, ['id' => (string)self::DOCID]));
+
+        self::assertSame(self::VIEW_URL, $result->redirectUrl());
+        self::assertSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR), 'the type is not refused');
+    }
+
+    public function testRevisionRequestFormDoesNotRequestTheFinalVersion(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->paperRow['STATUS'] = Episciences_Paper::STATUS_ACCEPTED;
+        [, $params, $tokenName, $fields] = iterator_to_array(self::decisionForms())['final version request'];
+
+        $result = $this->sendDisplayedForm('revision', $params, $tokenName, $fields);
+
+        self::assertSame(self::VIEW_URL, $result->redirectUrl());
+        self::assertSame(["Les modifications n'ont pas abouti : type incorrect !"], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        $this->assertNothingWritten();
+    }
+
+    public function testCopyEditorRequestsTheFinalVersionOfAnAcceptedPaper(): void
+    {
+        $this->settings = [Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION => '1'];
+        $this->paperRow['STATUS'] = Episciences_Paper::STATUS_ACCEPTED;
+        $this->logInAs([Episciences_Acl::ROLE_COPY_EDITOR]);
+        $this->casDb?->respondTo('/FROM `T_UTILISATEURS`/', [[
+            'UID' => self::AUTHOR_UID,
+            'USERNAME' => 'alovelace',
+            'EMAIL' => 'ada.lovelace@example.org',
+            'CIV' => '',
+            'FIRSTNAME' => 'Ada',
+            'MIDDLENAME' => '',
+            'LASTNAME' => 'Lovelace',
+            'TIME_REGISTERED' => '2026-01-01 00:00:00',
+            'TIME_MODIFIED' => '2026-01-01 00:00:00',
+            'VALID' => 1,
+        ]]);
+        [$action, $params, $tokenName, $fields] = iterator_to_array(self::decisionForms())['final version request'];
+
+        $result = $this->sendDisplayedForm($action, $params, $tokenName, $fields);
+
+        self::assertSame(self::VIEW_URL, $result->redirectUrl());
+        $comments = array_values(array_filter($this->db->inserts(), static fn(array $insert): bool => $insert['table'] === T_PAPER_COMMENTS));
+        self::assertCount(1, $comments);
+        self::assertSame(Episciences_CommentsManager::TYPE_REVISION_REQUEST, (int)$comments[0]['values']['TYPE']);
+        self::assertSame('Please send it', $comments[0]['values']['MESSAGE']);
+        $statuses = array_column(array_filter($this->db->updates(), static fn(array $update): bool => $update['table'] === T_PAPERS), 'values');
+        self::assertContains(
+            Episciences_Paper::STATUS_ACCEPTED_WAITING_FOR_AUTHOR_FINAL_VERSION,
+            array_map(static fn(array $bind): int => (int)($bind['STATUS'] ?? 0), $statuses)
+        );
+    }
+
+    /**
+     * Decision, roles of the user, journal settings, whether the user is an editor of the paper, page the user is sent to
+     *
+     * @return iterable<string, array{string, array<string, string>, list<string>, array<string, string>, bool, string}>
+     */
+    public static function decisionsOfTheEditorialStaff(): iterable
+    {
+        $editor = [Episciences_Acl::ROLE_EDITOR];
+        $guestEditor = [Episciences_Acl::ROLE_GUEST_EDITOR];
+        $canAccept = [Episciences_Review::SETTING_EDITORS_CAN_ACCEPT_PAPERS => '1'];
+        $encapsulated = ['encapsulateEditors' => '1'] + $canAccept;
+        $assignedList = '/administratepaper/assigned';
+        $minor = ['type' => 'minor'];
+
+        yield 'assigned editor, editors encapsulated' => ['accept', [], $editor, $encapsulated, true, self::VIEW_URL];
+        yield 'editor of other papers, editors encapsulated' => ['accept', [], $editor, $encapsulated, false, $assignedList];
+        yield 'assigned guest editor' => ['accept', [], $guestEditor, $canAccept, true, self::VIEW_URL];
+        yield 'guest editor of other papers' => ['accept', [], $guestEditor, $canAccept, false, $assignedList];
+        yield 'chief editor, decisions not allowed to editors' => ['accept', [], [Episciences_Acl::ROLE_CHIEF_EDITOR], [], false, self::VIEW_URL];
+        yield 'editor, acceptance allowed to editors' => ['accept', [], $editor, $canAccept, false, self::VIEW_URL];
+        yield 'editor, acceptance not allowed to editors' => ['accept', [], $editor, [], true, $assignedList];
+        yield 'editor, refusal allowed to editors' => ['refuse', [], $editor, [Episciences_Review::SETTING_EDITORS_CAN_REJECT_PAPERS => '1'], false, self::VIEW_URL];
+        yield 'editor, refusal not allowed to editors' => ['refuse', [], $editor, [], true, $assignedList];
+        yield 'editor, revision request allowed to editors' => ['revision', $minor, $editor, [Episciences_Review::SETTING_EDITORS_CAN_ASK_PAPER_REVISIONS => '1'], false, self::VIEW_URL];
+        yield 'editor, revision request not allowed to editors' => ['revision', $minor, $editor, [], true, $assignedList];
+    }
+
+    /**
+     * @param array<string, string> $params
+     * @param list<string> $roles
+     * @param array<string, string> $settings
+     */
+    #[DataProvider('decisionsOfTheEditorialStaff')]
+    public function testDecisionFollowsTheRolesAndTheJournalSettings(
+        string $action,
+        array $params,
+        array $roles,
+        array $settings,
+        bool $assignedEditor,
+        string $expectedUrl
+    ): void {
+        $this->settings = $settings;
+        $this->editorUids = $assignedEditor ? [self::UID] : [];
+        $this->logInAs($roles);
+
+        // without the form token: a request that reaches the form check is sent back to the paper page
+        $result = $this->send($action, $this->postRequest([], false, ['id' => (string)self::DOCID] + $params));
+
+        self::assertSame($expectedUrl, $result->redirectUrl());
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        if ($expectedUrl !== self::VIEW_URL) {
+            self::assertContains([AccessLog::HTTP_FORBIDDEN, 'paper_permissions'], $this->loggedEvents());
+        }
     }
 }

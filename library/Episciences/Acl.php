@@ -85,7 +85,6 @@ class Episciences_Acl extends Ccsd_Acl
         "administratemail-index",
         'administrate-index',
         'administratemail-refreshreminders', // ajax resources: idem reminders
-        'administratepaper-ajaxcontrolboard', // not used
         'administratemail-savetemplate', // idem edittemplate
         'administrate-review',
         'test-index',
