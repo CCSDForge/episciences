@@ -6,6 +6,7 @@ namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
 use Ccsd_View_Helper_Message;
+use Episciences\Security\AccessLog;
 use CoiController;
 use CommentsController;
 use Episciences_Acl;
@@ -504,10 +505,10 @@ final class EditorialFormsRequestGuardTest extends ControllerTestCase
             $this->postRequest(self::ASK_OTHER_EDITORS_POST, true, ['id' => self::DOCID])
         );
 
-        self::assertSame('/administratepaper/view/id/' . self::DOCID, $result->redirectUrl());
+        self::assertSame('/administratepaper/list', $result->redirectUrl());
         self::assertSame([self::NOT_FOUND_MESSAGE], $this->flashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
         self::assertSame([], $this->db->inserts(), 'no mail logged');
-        self::assertSame([['access_redirected', 'other_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'other_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
     }
 
     public function testAskOtherEditorsRefusesOwnSubmission(): void
@@ -522,12 +523,12 @@ final class EditorialFormsRequestGuardTest extends ControllerTestCase
             $this->postRequest(self::ASK_OTHER_EDITORS_POST, true, ['id' => self::DOCID])
         );
 
-        self::assertSame('/administratepaper/view/id/' . self::DOCID, $result->redirectUrl());
+        self::assertSame('/administratepaper/list', $result->redirectUrl());
         self::assertSame(
             ['Vous ne pouvez pas modifier un article que vous avez vous-même déposé.'],
             $this->flashMessages(Ccsd_View_Helper_Message::MSG_ERROR)
         );
-        self::assertSame([['access_redirected', 'own_submission', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'own_submission', self::DOCID]], $this->loggedEvents('reason', 'docid'));
     }
 
     public function testAskOtherEditorsAnswersUnknownPaper(): void
@@ -541,9 +542,10 @@ final class EditorialFormsRequestGuardTest extends ControllerTestCase
             $this->postRequest(self::ASK_OTHER_EDITORS_POST, true, ['id' => self::DOCID])
         );
 
-        self::assertSame('/administratepaper/view/id/' . self::DOCID, $result->redirectUrl());
+        self::assertSame('/administratepaper/list', $result->redirectUrl());
         self::assertSame([self::NOT_FOUND_MESSAGE], $this->flashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
         self::assertSame([], $this->db->inserts(), 'nothing inserted');
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
     }
 
     public function testAskOtherEditorsLeavesOutAndLogsUsersWhoAreNotEditorsOfTheJournal(): void
@@ -577,7 +579,7 @@ final class EditorialFormsRequestGuardTest extends ControllerTestCase
         self::assertSame('/administratepaper/assigned', $result->redirectUrl());
         self::assertSame([self::NOT_FOUND_MESSAGE], $this->flashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
         self::assertSame([], $this->db->inserts(), 'no refusal comment inserted');
-        self::assertSame([['access_redirected', 'other_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'other_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
     }
 
     public function testSaveRefusedMonitoringRefusesEditorNotAssignedToThePaper(): void
