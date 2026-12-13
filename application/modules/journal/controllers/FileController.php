@@ -250,8 +250,10 @@ class FileController extends DefaultController
                 }
             }
 
-            // No version: the paper does not exist, nothing was refused
-            if ($hasVersion) {
+            // No version: the paper is not one of the journal, refused as an unknown paper
+            if (!$hasVersion) {
+                $this->isDocumentNotFound = true;
+            } else {
                 // Reading is refused with a 404, upload and removal with a 403
                 AccessLog::denied(
                     $toWrite ? AccessLog::HTTP_FORBIDDEN : AccessLog::NOT_FOUND_MASKED,
@@ -911,7 +913,10 @@ class FileController extends DefaultController
 
             $paper = $this->findPaper($docId);
 
-            if (!$paper) {
+            // An unknown paper and a paper of another journal are refused alike
+            if (!$paper || $paper->getRvid() !== RVID) {
+                AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId, 'pcid' => $pcId]);
+                $this->isDocumentNotFound = true;
                 return false;
             }
 

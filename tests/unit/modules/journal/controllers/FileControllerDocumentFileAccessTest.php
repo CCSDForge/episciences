@@ -369,6 +369,18 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
                 return self::storedPaper();
             }
 
+            /**
+             * The versions are looked up in the current journal only
+             *
+             * @return list<Episciences_Paper>
+             */
+            protected function findPaperVersions(int $paperId): array
+            {
+                $paper = self::storedPaper();
+
+                return $paper !== null && $paper->getRvid() === RVID ? [$paper] : [];
+            }
+
             private static function storedPaper(): ?Episciences_Paper
             {
                 $paper = FileControllerDocumentFileAccessTest::$storedPaper;
@@ -592,6 +604,18 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
         self::assertSame(404, $result->statusCode());
         self::assertSame(['status' => 'error'], $result->json());
         self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+    }
+
+    public function testUploadOfATemporaryVersionFileOfAnotherJournalIsAnsweredAsUnknown(): void
+    {
+        $this->logInWith();
+        $this->givenPaper($this->paper(['author' => true, 'rvid' => RVID + 1]));
+        $request = $this->xhrPostRequest(['path' => 'tmp_attachments', 'docId' => (string)self::DOCID], true);
+
+        $result = $this->dispatch(self::documentFileController(), 'upload', $request);
+
+        self::assertSame(404, $result->statusCode());
+        self::assertSame(['status' => 'error'], $result->json());
     }
 
     /**
