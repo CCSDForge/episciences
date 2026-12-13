@@ -567,6 +567,30 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
         $this->assertNothingWritten();
     }
 
+    public function testRatingForOneselfLeadsToTheLastInvitation(): void
+    {
+        $this->givenRatingPage();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+        // An earlier invitation, answered or expired, comes first
+        RatingTestController::$invitations = [self::UID => [
+            ['INVITATION_ID' => 54, 'DOCID' => self::DOCID],
+            ['INVITATION_ID' => 55, 'DOCID' => self::DOCID],
+        ]];
+        $this->db->respondTo('/FROM `' . preg_quote(T_USER_INVITATIONS, '/') . '`/', [[
+            'ID' => 55,
+            'AID' => 1,
+            'STATUS' => Episciences_User_Invitation::STATUS_PENDING,
+            'SENDING_DATE' => '2026-01-01 00:00:00',
+            'SENDER_UID' => self::OWNER_UID,
+            'EXPIRATION_DATE' => '2999-12-31 00:00:00',
+        ]]);
+
+        $result = $this->rate(['id' => (string)self::DOCID, 'reviewer_uid' => (string)self::UID]);
+
+        self::assertSame('/reviewer/invitation/id/55', $result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
     public function testRatingIsNotWrittenForTheAuthor(): void
     {
         $this->givenRatingPage();

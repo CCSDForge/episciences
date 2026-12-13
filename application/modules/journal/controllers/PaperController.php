@@ -3509,7 +3509,7 @@ class PaperController extends PaperDefaultController
             return null;
         }
 
-        return '/reviewer/invitation/id/' . $invitations[$uid][0]['INVITATION_ID'];
+        return '/reviewer/invitation/id/' . $oLastInvitation->getId();
     }
 
     /**
