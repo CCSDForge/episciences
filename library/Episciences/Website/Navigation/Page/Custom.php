@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Security\AccessLog;
 
 /**
  * Page personnalisable
@@ -196,19 +197,62 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
     }
 
     /**
+     * Whether $page is a bare file name stem with no path separators or parent segments.
+     */
+    public static function isSafePageCode(mixed $page): bool
+    {
+        return is_string($page)
+            && $page !== ''
+            && $page !== '.'
+            && $page !== '..'
+            && strpbrk($page, '/\\') === false
+            && preg_match('/[\x00-\x1f\x7f]/', $page) !== 1
+            && !str_contains($page, '..');
+    }
+
+    private static function isValidLanguageCode(mixed $lang): bool
+    {
+        return is_string($lang) && preg_match('/^[a-z]{2,3}(_[A-Z]{2})?\z/', $lang) === 1;
+    }
+
+    /**
      * Enregistrement du contenu d'une page
      * @param array $data
      */
     public function setContent($data, $locales = [])
     {
-        if (!is_dir(REVIEW_PAGE_PATH)) {
-            if (!mkdir($concurrentDirectory = REVIEW_PAGE_PATH, 0777, true) && !is_dir($concurrentDirectory)) {
+        if (!self::isSafePageCode($this->_page)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'page_file_path');
+            return;
+        }
+
+        if (!is_array($locales)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'page_language_format');
+            return;
+        }
+
+        foreach (array_merge(array_keys($data), array_keys($locales)) as $langCode) {
+            if (!self::isValidLanguageCode($langCode)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'page_language_format');
+                return;
+            }
+        }
+
+        $pageDir = $this->getPageDirectory();
+        if (!is_dir($pageDir)) {
+            if (!mkdir($concurrentDirectory = $pageDir, 0777, true) && !is_dir($concurrentDirectory)) {
                 throw new \RuntimeException(sprintf('Directory "%s" was not created', $concurrentDirectory));
             }
         }
 
+        $directory = realpath($pageDir);
+        if ($directory === false) {
+            return;
+        }
+
         foreach ($locales as $code => $lang) {
-            if (($filepath = realpath($this->getPagePath($code))) !== false) {
+            $filepath = $this->resolvePagePath($code);
+            if ($filepath !== null && file_exists($filepath)) {
                 file_put_contents($filepath, "");
             }
         }
@@ -216,19 +260,23 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
         $maxVersionsNb = self::MAX_OLD_VERSIONS;
 
         foreach ($data as $lang => $content) {
+            $filepath = $this->resolvePagePath($lang);
+            if ($filepath === null) {
+                continue;
+            }
 
             // Si une ancienne version de cette page existe déjà
-            if ($this->getContent($lang)) {
-                similar_text($content, $this->getContent($lang), $similarity);
+            $existingContent = $this->getContent($lang);
+            if ($existingContent) {
+                similar_text((string)$content, $existingContent, $similarity);
 
                 // Et qu'elle est différente de ce qu'on souhaite enregistrer
                 if ($similarity < 100) {
-
                     // On renomme l'ancienne page
-                    $oldname = $this->getPagePath($lang);
-                    $extension = strrchr($oldname, '.');
-                    $newname = str_replace($extension, '', $oldname) . '.' . time() . $extension;
-                    rename($oldname, $newname);
+                    $newname = $directory . '/' . $this->_page . '.' . $lang . '.' . time() . '.html';
+                    if (!is_link($newname)) {
+                        rename($filepath, $newname);
+                    }
 
                     $versions = $this->getPreviousVersions($lang);
 
@@ -237,15 +285,59 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
                         krsort($versions);
                         $remove = array_slice($versions, $maxVersionsNb);
                         foreach ($remove as $key => $file) {
-                            unlink(REVIEW_PAGE_PATH . $file);
+                            $removePath = $directory . '/' . $file;
+                            if (
+                                is_file($removePath)
+                                && !is_link($removePath)
+                                && realpath($removePath) !== false
+                                && dirname((string)realpath($removePath)) === $directory
+                            ) {
+                                unlink($removePath);
+                            }
                             unset($versions[$key]);
                         }
                     }
                 }
             }
 
-            file_put_contents($this->getPagePath($lang), $content);
+            file_put_contents($filepath, $content);
         }
+    }
+
+    private function resolvePagePath(mixed $lang, mixed $page = '', bool $logUnsafe = true): ?string
+    {
+        $pageName = ($page === '' || $page === null) ? $this->_page : $page;
+        if (!self::isSafePageCode($pageName) || !self::isValidLanguageCode($lang)) {
+            if ($logUnsafe) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'page_file_path');
+            }
+            return null;
+        }
+
+        $directory = realpath($this->getPageDirectory());
+        if ($directory === false) {
+            return null;
+        }
+
+        $candidate = $directory . '/' . $pageName . '.' . $lang . '.html';
+        if (is_link($candidate)) {
+            if ($logUnsafe) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'page_file_path');
+            }
+            return null;
+        }
+
+        if (file_exists($candidate)) {
+            $resolved = realpath($candidate);
+            if ($resolved === false || dirname($resolved) !== $directory) {
+                if ($logUnsafe) {
+                    AccessLog::denied(AccessLog::UNSAFE_PATH, 'page_file_path');
+                }
+                return null;
+            }
+        }
+
+        return $candidate;
     }
 
     protected function getPagePath($lang, $page = '')
@@ -271,9 +363,10 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
      */
     public function getContent($lang)
     {
-        $filename = $this->getPagePath($lang);
-        if (file_exists($filename)) {
-            return file_get_contents($filename);
+        $filename = $this->resolvePagePath($lang);
+        if ($filename !== null && file_exists($filename)) {
+            $content = file_get_contents($filename);
+            return is_string($content) ? $content : '';
         }
         return '';
     }
@@ -281,14 +374,23 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
     public function getPreviousVersions($lang)
     {
         $versions = [];
+        $directory = realpath($this->getPageDirectory());
+        $targetPath = $this->resolvePagePath($lang, '', false);
+
+        if ($directory === false || $targetPath === null) {
+            return $versions;
+        }
 
         // Parcours du répertoire
-        if ($dir = opendir(REVIEW_PAGE_PATH)) {
-            while ($file = readdir($dir)) {
+        if ($dir = opendir($directory)) {
+            while (($file = readdir($dir)) !== false) {
                 $details = $this->getDetails($file);
-                $filepath = REVIEW_PAGE_PATH . $details['name'] . '.' . $details['lang'] . '.' . $details['extension'];
+                if (!isset($details['timestamp'], $details['name'], $details['lang'], $details['extension'])) {
+                    continue;
+                }
+                $filepath = $directory . '/' . $details['name'] . '.' . $details['lang'] . '.' . $details['extension'];
                 // On cherche les fichiers qui portent le même nom (après suppression du timestamp) que celui qu'on souhaite enregistrer
-                if (array_key_exists('timestamp', $details) && $filepath == $this->getPagePath($lang)) {
+                if ($filepath === $targetPath) {
                     $versions[$details['timestamp']] = $file;
                 }
             }
@@ -299,8 +401,15 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
 
     protected function getDetails($filename)
     {
+        if (!is_string($filename) || $filename === '.' || $filename === '..') {
+            return [];
+        }
+
         $details = [];
         $parts = explode('.', $filename);
+        if (count($parts) < 3) {
+            return [];
+        }
 
         $details['extension'] = array_pop($parts);
         if (is_numeric($parts[count($parts) - 1])) {
@@ -352,20 +461,14 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
      */
     public function renamePage($old, $new)
     {
-        $directory = realpath($this->getPageDirectory());
-        if ($directory === false || !self::isValidPermalien($new)) {
+        if (!self::isSafePageCode($old) || !self::isValidPermalien($new)) {
             return;
         }
 
         foreach ($this->_languages as $lang) {
-            $filename = $this->getPagePath($lang, $old);
-            $newFilename = $this->getPagePath($lang, $new);
-            // Both files are directly in the folder of the pages
-            if (
-                file_exists($filename)
-                && realpath(dirname($filename)) === $directory
-                && realpath(dirname($newFilename)) === $directory
-            ) {
+            $filename = $this->resolvePagePath($lang, $old, false);
+            $newFilename = $this->resolvePagePath($lang, $new, false);
+            if ($filename !== null && $newFilename !== null && file_exists($filename)) {
                 rename($filename, $newFilename);
             }
         }
