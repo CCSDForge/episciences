@@ -54,6 +54,11 @@ class WebsiteDefaultController extends Zend_Controller_Action
         $this->view->form = $form;
     }
 
+    protected function newStyle(): Episciences_Website_Style
+    {
+        return new Episciences_Website_Style();
+    }
+
     /**
      * Personnalisation du style du site
      */
@@ -63,13 +68,21 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $styles = new Episciences_Website_Style();
+        $styles = $this->newStyle();
         Episciences_Csrf_Helper::addSessionTokenElement($styles->getForm());
-        if ($this->getRequest()->isPost() && !$this->_validateCsrf()) {
-            $this->addCsrfError();
-        } elseif ($this->getRequest()->isPost() && $styles->getForm()->isValid($this->getRequest()->getParams())) {
-            $styles->save($styles->getForm()->getValues());
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage("Les modifications ont bien été enregistrées.");
+        if ($this->getRequest()->isPost()) {
+            if (!$this->_validateCsrf()) {
+                $this->addCsrfError();
+            } else {
+                $uploadError = Ccsd_Website_Style::validateBackgroundImageUpload($_FILES['bg_img_file'] ?? null);
+                if ($uploadError !== null) {
+                    AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage(htmlspecialchars($uploadError, ENT_QUOTES));
+                } elseif ($styles->getForm()->isValid($this->getRequest()->getPost())) {
+                    $styles->save($styles->getForm()->getValues());
+                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage("Les modifications ont bien été enregistrées.");
+                }
+            }
         }
         $styles->populate();
         $this->view->form = $styles->getForm();
