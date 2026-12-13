@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Security\AccessLog;
+
 /**
  * Classe permettant d'écrire des fichiers de langues (format php)
  * @author yannick
@@ -27,37 +29,50 @@ class Ccsd_Lang_Writer
 	
 	public function __construct($data)
 	{
-		if (count($data) > 0) {
-			foreach ($data as $row) {
-				foreach (array_keys($row) as $lang) {
-					if (! in_array($lang, $this->_languages)) {
-						$this->_languages[] = $lang;
-					}
+		if (!is_array($data)) {
+			return;
+		}
+
+		foreach ($data as $key => $row) {
+			if (!is_array($row)) {
+				continue;
+			}
+			foreach ($row as $lang => $value) {
+				if (!in_array($lang, $this->_languages, true)) {
+					$this->_languages[] = $lang;
+				}
+				if (is_scalar($value) || $value === null) {
+					$this->_data[$lang][$key] = (string)$value;
 				}
 			}
 		}
-		
-		foreach ($data as $key => $row) {
-			foreach ($row as $lang => $value) {
-				$this->_data[$lang][$key] = $value;
-			}
-		}	
 	}
 	
 	/**
 	 * Ecriture des fichiers de traduction
 	 * @param string $dirPath Répertoire de stockage des fichiers de langues
 	 * @param string $prefixFilename Nom du fichier de langue
+	 * @return bool
 	 */
 	public function write($dirPath = '', $prefixFilename = '')
 	{
-		foreach ($this->_languages as $lang) {
-			if ($dirPath == '') {
-				Zend_Debug::dump($this->createFileContent($this->_data[$lang]));
-			} else {
-				$this->writeFile($dirPath . $lang . '/', $prefixFilename . '.php', $lang);
+		if ($dirPath == '') {
+			foreach ($this->_languages as $lang) {
+				Zend_Debug::dump($this->createFileContent($this->_data[$lang] ?? []));
 			}
-		}		
+			return true;
+		}
+
+		$baseDir = $this->prepareTargetFolders((string)$dirPath, (string)$prefixFilename);
+		if ($baseDir === null) {
+			return false;
+		}
+
+		foreach ($this->_languages as $lang) {
+			$this->writeFile($baseDir . $lang . '/', $prefixFilename . '.php', $lang);
+		}
+
+		return true;
 	}
 	
 	protected function writeFile ($dir, $filename, $lang)
@@ -66,7 +81,7 @@ class Ccsd_Lang_Writer
 			mkdir($dir, 0777, true);
 		}
 		$fullPath = $dir . $filename;
-		file_put_contents($fullPath, $this->createFileContent($this->_data[$lang]));
+		file_put_contents($fullPath, $this->createFileContent($this->_data[$lang] ?? []));
 
 		// Invalidate OPcache if enabled to ensure immediate reload in the next request
 		if (function_exists('opcache_invalidate')) {
@@ -81,25 +96,35 @@ class Ccsd_Lang_Writer
 	 * Ajout de traductions à la suite dans le fichier
 	 * @param string $dirPath Répertoire de stockage des fichiers de langues
 	 * @param string $prefixFilename Nom du fichier de langue
+	 * @return bool
 	 */
 	public function add($dirPath = '', $prefixFilename = '')
 	{
-		foreach ($this->_languages as $lang) {
-			if (is_file($dirPath . $lang . '/' . $prefixFilename . '.php')) {
-				//Le fichier existe on le modifie
-				$this->_data[$lang] = array_merge($this->readFile($dirPath . $lang . '/' . $prefixFilename . '.php'), $this->_data[$lang]);	
-			}
-			$this->writeFile($dirPath . $lang . '/', $prefixFilename . '.php', $lang);
+		$baseDir = $this->prepareTargetFolders((string)$dirPath, (string)$prefixFilename);
+		if ($baseDir === null) {
+			return false;
 		}
+
+		foreach ($this->_languages as $lang) {
+			$filePath = $baseDir . $lang . '/' . $prefixFilename . '.php';
+			if (is_file($filePath)) {
+				//Le fichier existe on le modifie
+				$this->_data[$lang] = array_merge($this->readFile($filePath), $this->_data[$lang] ?? []);
+			}
+			$this->writeFile($baseDir . $lang . '/', $prefixFilename . '.php', $lang);
+		}
+
+		return true;
 	}
 	
 	protected function readFile ($file)
 	{
-		$array = array();
-		if (is_file($file)) {
-			$array = include $file;
+		if (!is_file($file)) {
+			return array();
 		}
-		return $array;
+
+		$array = include $file;
+		return is_array($array) ? $array : array();
 	}
 	
 	/**
@@ -109,14 +134,64 @@ class Ccsd_Lang_Writer
 	 */
 	protected function createFileContent($data)
 	{
-		$content = array();
-		$content[] = '<?php ';		
-		$content[] = 'return array(';
-		foreach ($data as $key => $value) {
-			$content[] = '"' . addslashes($key) .'" => "' . addcslashes($value, '"') . '",';
-		}		
-		$content[] = ');';
-		return implode("\n", $content);		
+		return '<?php' . PHP_EOL . 'return ' . var_export($data, true) . ';' . PHP_EOL;
+	}
+
+	private function prepareTargetFolders(string $dirPath, string $prefixFilename): ?string
+	{
+		if (!is_dir($dirPath)) {
+			return null;
+		}
+
+		if (!self::isSingleFileName($prefixFilename)) {
+			AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_file_name');
+			return null;
+		}
+
+		foreach ($this->_languages as $lang) {
+			if (!self::isValidLanguageCode($lang)) {
+				AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_language_format');
+				return null;
+			}
+		}
+
+		$baseDir = rtrim($dirPath, '/') . '/';
+		foreach ($this->_languages as $lang) {
+			$langDir = $baseDir . $lang;
+			if (!is_dir($langDir) && !mkdir($langDir, 0777, true) && !is_dir($langDir)) {
+				return null;
+			}
+			if (!self::isFolderUnder($langDir, $baseDir)) {
+				AccessLog::denied(AccessLog::UNSAFE_PATH, 'outside_base_directory');
+				return null;
+			}
+		}
+
+		return $baseDir;
+	}
+
+	private static function isSingleFileName(mixed $file): bool
+	{
+		return is_string($file)
+			&& $file !== ''
+			&& $file !== '.'
+			&& $file !== '..'
+			&& strpbrk($file, "/\\\0") === false;
+	}
+
+	private static function isValidLanguageCode(mixed $lang): bool
+	{
+		return is_string($lang) && preg_match('/^[a-z]{2,3}(_[A-Z]{2})?\z/', $lang) === 1;
+	}
+
+	private static function isFolderUnder(string $folder, string $base): bool
+	{
+		$resolvedFolder = realpath($folder);
+		$resolvedBase = realpath($base);
+
+		return $resolvedFolder !== false
+			&& $resolvedBase !== false
+			&& str_starts_with($resolvedFolder, rtrim($resolvedBase, '/') . '/');
 	}
 	
 }

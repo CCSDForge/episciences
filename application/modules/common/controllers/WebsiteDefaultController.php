@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Http\PositiveId;
 use Episciences\Security\AccessLog;
 use Episciences\Upload\PublicFileStore;
 use Episciences\Upload\UploadChecker;
@@ -531,6 +532,11 @@ class WebsiteDefaultController extends Zend_Controller_Action
         $this->redirect('/website/menu');
     }
 
+    protected function newNews(): Episciences_News
+    {
+        return new Episciences_News();
+    }
+
     /**
      * News management — add, edit, delete.
      */
@@ -540,7 +546,7 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $newsObj = new Episciences_News();
+        $newsObj = $this->newNews();
         $newsid  = (int) $this->getRequest()->getParam('newsid', 0);
 
         if ($this->getRequest()->isPost()) {
@@ -556,7 +562,7 @@ class WebsiteDefaultController extends Zend_Controller_Action
 
             // Delete
             if ($this->getRequest()->getPost('action') === 'delete') {
-                $delId = (int) ($post['newsid'] ?? 0);
+                $delId = PositiveId::from($post['newsid'] ?? null) ?? 0;
                 if ($newsObj->delete($delId)) {
                     Episciences_JournalNews::deleteByLegacyId($delId);
                     $this->_helper->FlashMessenger
@@ -572,14 +578,30 @@ class WebsiteDefaultController extends Zend_Controller_Action
             }
 
             // Add / edit
-            $newsid = (int) ($post['newsid'] ?? 0);
-            if ($newsid > 0 && !$newsObj->belongsToSite($newsid)) {
+            $rawNewsid = $post['newsid'] ?? null;
+            if ($rawNewsid === null || $rawNewsid === '' || $rawNewsid === '0' || $rawNewsid === 0) {
+                $newsid = 0;
+            } else {
+                $newsid = PositiveId::from($rawNewsid);
+                if ($newsid === null || !$newsObj->belongsToSite($newsid)) {
+                    $this->_helper->FlashMessenger
+                        ->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
+                        ->addMessage("Actualité introuvable.");
+                    $this->redirect('/website/news');
+                    return;
+                }
+            }
+            $registeredLanguages = Zend_Registry::isRegistered('languages') ? Zend_Registry::get('languages') : [];
+            $allowedLanguages = is_array($registeredLanguages) ? array_values(array_filter($registeredLanguages, 'is_string')) : [];
+            if (!self::hasJournalNewsLanguagesOnly($post, $allowedLanguages)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'news_language_not_allowed');
                 $this->_helper->FlashMessenger
                     ->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
-                    ->addMessage("Actualité introuvable.");
+                    ->addMessage("Les modifications n'ont pas abouti !");
                 $this->redirect('/website/news');
                 return;
             }
+
             $form   = $newsObj->getForm($newsid);
             if ($form->isValid($post)) {
                 $newsObj->save(array_merge($form->getValues(), ['newsid' => $newsid, 'uid' => Episciences_Auth::getUid()]));
@@ -600,6 +622,29 @@ class WebsiteDefaultController extends Zend_Controller_Action
 
         $this->view->news      = $newsObj->getListNews(false);
         $this->view->languages = Zend_Registry::get('languages');
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @param list<string> $allowedLanguages
+     */
+    private static function hasJournalNewsLanguagesOnly(array $post, array $allowedLanguages): bool
+    {
+        foreach (['title', 'content'] as $field) {
+            if (!array_key_exists($field, $post) || $post[$field] === null || $post[$field] === '') {
+                continue;
+            }
+            if (!is_array($post[$field])) {
+                return false;
+            }
+            foreach ($post[$field] as $lang => $text) {
+                if (!is_string($lang) || !in_array($lang, $allowedLanguages, true) || !is_string($text)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }
 
