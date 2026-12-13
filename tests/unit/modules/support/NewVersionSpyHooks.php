@@ -32,6 +32,12 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
     /** rows the files and linked data hooks report as stored */
     public static int $affectedRows = 1;
 
+    /** @var array<string, mixed> returned by hookVersion(); empty, as for a repository without version hook */
+    public static array $version = [];
+
+    /** @var list<array<string, mixed>> parameters of every call of hookVersion(), in order */
+    public static array $versionCalls = [];
+
     /**
      * Resets the recorded calls and the configured failures
      */
@@ -43,6 +49,20 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
         self::$record = ['metadata' => ['related_identifiers' => []]];
         self::$loadedRecord = [];
         self::$affectedRows = 1;
+        self::$version = [];
+        self::$versionCalls = [];
+    }
+
+    /**
+     * @param array<string, mixed> $hookParams
+     * @return array<string, mixed>
+     */
+    public static function hookVersion(array $hookParams): array
+    {
+        self::$versionCalls[] = $hookParams;
+        self::record(__FUNCTION__, $hookParams);
+
+        return self::$version;
     }
 
     /**

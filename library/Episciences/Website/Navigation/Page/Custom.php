@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\AppRegistry;
+
 /**
  * Page personnalisable
  *
@@ -7,6 +9,10 @@
 class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Navigation_Page
 {
     const PERMALIEN = 'permalien';
+    /**
+     * Format of a new permalink: lowercase letters without accent, digits and dashes
+     */
+    public const string PERMALIEN_FORMAT = '/^[a-z0-9][a-z0-9-]{0,99}$/D';
     /**
      * Max old versions of pages
      */
@@ -108,6 +114,11 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
     public function setPermalien($permalien)
     {
         if ($this->_permalien !== '' && $this->_permalien !== $permalien) {
+            // A permalink saved in another format is kept as it is, a new one follows the format
+            if (!self::isValidPermalien($permalien)) {
+                AppRegistry::getMonoLogger()?->warning('Custom page permalink not changed: invalid format');
+                return;
+            }
             // Store previous permalien only on first change to preserve original DB lookup key
             if ($this->_previousPermalien === null) {
                 $this->_previousPermalien = $this->_permalien;
@@ -116,6 +127,15 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
             $this->renamePage($this->_permalien, $permalien);
         }
         $this->_permalien = $permalien;
+    }
+
+    /**
+     * Whether $permalien may be given to a page: lowercase letters without accent, digits and dashes,
+     * starting with a letter or a digit, 100 characters at most
+     */
+    public static function isValidPermalien(mixed $permalien): bool
+    {
+        return is_string($permalien) && preg_match(self::PERMALIEN_FORMAT, $permalien) === 1;
     }
 
     /**
@@ -233,7 +253,15 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
         if ($page == '') {
             $page = $this->_page;
         }
-        return REVIEW_PAGE_PATH . $page . '.' . $lang . '.html';
+        return $this->getPageDirectory() . $page . '.' . $lang . '.html';
+    }
+
+    /**
+     * Folder of the page files of the journal, ending with a slash
+     */
+    protected function getPageDirectory(): string
+    {
+        return REVIEW_PAGE_PATH;
     }
 
     /**
@@ -324,10 +352,21 @@ class Episciences_Website_Navigation_Page_Custom extends Episciences_Website_Nav
      */
     public function renamePage($old, $new)
     {
+        $directory = realpath($this->getPageDirectory());
+        if ($directory === false || !self::isValidPermalien($new)) {
+            return;
+        }
+
         foreach ($this->_languages as $lang) {
             $filename = $this->getPagePath($lang, $old);
-            if (file_exists($filename)) {
-                rename($filename, $this->getPagePath($lang, $new));
+            $newFilename = $this->getPagePath($lang, $new);
+            // Both files are directly in the folder of the pages
+            if (
+                file_exists($filename)
+                && realpath(dirname($filename)) === $directory
+                && realpath(dirname($newFilename)) === $directory
+            ) {
+                rename($filename, $newFilename);
             }
         }
     }

@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Http\PositiveId;
 use Episciences\Security\AccessLog;
 use Episciences\Upload\SafeFileName;
 
@@ -312,39 +313,21 @@ class CommentsController extends PaperController
     }
 
     /**
-     * Edition d'un commentaire
+     * Edition of the cover letter of a paper
      */
     public function editcommentAction(): void
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $pcid = (int)$request->getParam('pcid');
-        $paper = null;
-        $url = '/';
+        $coverLetter = $this->findCoverLetter($request->getParam('pcid'));
 
-        $oldComment = Episciences_CommentsManager::getComment($pcid); // array | false
-
-        if ($oldComment) {
-            try {
-                $paper = Episciences_PapersManager::get($oldComment['DOCID'], false, RVID);
-            } catch (Zend_Db_Statement_Exception $e) {
-                AppRegistry::getMonoLogger()?->critical($e->getMessage());
-            }
-        }
-
-        if (!$paper) {
-            $this->_helper->redirector->gotoUrl($url);
+        if ($coverLetter === null || !$this->checkAccess($coverLetter['paper'])) {
             return;
         }
 
-       $this->checkAccess($paper);
-
-        if ($paper->isOwner()) {
-            $url = $this->buildPublicPaperUrl($paper->getDocid());
-        } elseif (Episciences_Auth::isSecretary()) {
-            $url = $this->buildAdminPaperUrl($paper->getDocid());
-        }
+        ['comment' => $oldComment, 'paper' => $paper] = $coverLetter;
+        $url = $this->buildCoverLetterReturnUrl($paper);
 
         if (in_array($paper->getStatus(), $paper::$_noEditableStatus, true)) {
             $this->_helper->redirector->gotoUrl($url);
@@ -359,32 +342,7 @@ class CommentsController extends PaperController
                 if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
                     $this->rejectCoverLetterRequestToken($form, $request->getPost());
                 } elseif ($form->isValid($request->getPost())) {
-
-                    $formValues = $form->getValues();
-                    $newComment = new Episciences_Comment($oldComment);
-                    $newComment->setMessage($formValues['author_comment'] ?? null);
-
-                    if (isset($formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME])) { // Chargement d'un nouveau fichier
-                        $newComment->setFile($formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME]);
-                    }
-
-                    if ($newComment->getFile() === $oldComment['FILE'] && $newComment->getMessage() === $oldComment['MESSAGE']) {
-                        $this->_helper->redirector->gotoUrl($url);
-                        return;
-                    }
-
-                    $newComment = Episciences_CommentsManager::saveCoverLetter($paper, $newComment);
-
-                    if (!$newComment) {
-                        $message = $this->view->translate("Une erreur est survenue lors de l'enregistrement de votre commentaire.");
-                        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-                    } else {
-                        $this->newCommentNotifyManager($paper, $newComment);
-                        $message = $this->view->translate("Vos changements ont été enregistrés.");
-                        $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
-                    }
-
-                    $this->_helper->redirector->gotoUrl($url);
+                    $this->updateCoverLetter($paper, $oldComment, $form->getValues(), $url);
                     return;
                 }
             }
@@ -409,85 +367,175 @@ class CommentsController extends PaperController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $docId = (int)$request->getParam('docid');
+        $paper = $this->findCoverLetterPaper($request->getParam('docid'));
 
-        $paper = Episciences_PapersManager::get($docId, false, RVID);
+        if ($paper === null || !$this->checkAccess($paper)) {
+            return;
+        }
 
-        $url = '/';
+        $url = $this->buildCoverLetterReturnUrl($paper);
 
-        if ($paper) {
+        if (in_array($paper->getStatus(), $paper::$_noEditableStatus, true)) {
+            $this->_helper->redirector->gotoUrl($url);
+            return;
+        }
 
-            $this->checkAccess($paper);
+        $author_comments = Episciences_CommentsManager::getList(
+            $paper->getDocid(),
+            [
+                'type' => Episciences_CommentsManager::TYPE_AUTHOR_COMMENT
+            ]);
 
-            if ($paper->isOwner()) {
-                $url = $this->buildPublicPaperUrl($docId);
-            } elseif (Episciences_Auth::isSecretary()) {
-                $url = $this->buildAdminPaperUrl($docId);
-            }
+        if ($author_comments) {
+            return;
+        }
 
-            if (in_array($paper->getStatus(), $paper::$_noEditableStatus, true)) {
-                $this->_helper->redirector->gotoUrl($url);
+        $form = Episciences_CommentsManager::getEditAuthorCommentForm();
+
+        if ($request->isPost()) {
+            if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                $this->rejectCoverLetterRequestToken($form, $request->getPost());
+            } elseif ($form->isValid($request->getPost())) {
+
+                $formValues = $form->getValues();
+
+                $coverLetter = [
+                    "message" => $formValues[Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME] ?? '',
+                    "attachedFile" => $formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME] ?? null
+                ];
+
+                $this->answerCoverLetterSave($paper, Episciences_CommentsManager::saveCoverLetter($paper, $coverLetter), $url);
                 return;
             }
-
-            $author_comments = Episciences_CommentsManager::getList(
-                $paper->getDocid(),
-                [
-                    'type' => Episciences_CommentsManager::TYPE_AUTHOR_COMMENT
-                ]);
-
-            if (!$author_comments) {
-
-                $form = Episciences_CommentsManager::getEditAuthorCommentForm();
-
-                if ($request->isPost()) {
-                    if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-                        $this->rejectCoverLetterRequestToken($form, $request->getPost());
-                    } elseif ($form->isValid($request->getPost())) {
-
-                        $formValues = $form->getValues();
-
-                        $coverLetter = [
-                            "message" => $formValues[Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME] ?? '',
-                            "attachedFile" => $formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME] ?? null
-                        ];
-
-                        $savedComment = Episciences_CommentsManager::saveCoverLetter($paper, $coverLetter);
-
-                        if ($savedComment) {
-                            $this->newCommentNotifyManager($paper, $savedComment);
-                            $message = $this->view->translate("Vos changements ont été enregistrés.");
-                            $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
-
-                        } else {
-                            $message = $this->view->translate("Une erreur est survenue lors de l'enregistrement de votre commentaire.");
-                            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-                        }
-
-                        $this->_helper->redirector->gotoUrl($url);
-                        return;
-                    }
-                }
-
-                $this->view->form = $form;
-
-            }
-
-
-        } else {
-            $this->_helper->redirector->gotoUrl($url);
         }
+
+        $this->view->form = $form;
     }
 
-    private function checkAccess(Episciences_Paper $paper): void
+    /**
+     * The cover letter is edited by the author of the paper, and by the secretaries
+     * (administrator, editor-in-chief, secretary) without conflict of interest with the paper.
+     * Otherwise the user is redirected and false is returned.
+     */
+    private function checkAccess(Episciences_Paper $paper): bool
     {
-        // Comments are edited by the author, administrator, editor-in-chief or secretary.
-        if (!$paper->isOwner() && !Episciences_Auth::isSecretary()) {
-            AccessLog::denied(AccessLog::ACCESS_REDIRECTED, 'not_comment_author', self::paperLogContext($paper));
-            $message = "Vous avez été redirigé, car vous n'êtes pas l'auteur de ce commentaire.";
-            $this->_helper->FlashMessenger->setNamespace('warning')->addMessage($message);
-            $this->_helper->redirector->gotoUrl('/paper/submitted');
+        if ($paper->isOwner() || (Episciences_Auth::isSecretary() && !self::isConflictDetected($paper))) {
+            return true;
         }
+
+        AccessLog::denied(AccessLog::ACCESS_REDIRECTED, 'not_comment_author', self::paperLogContext($paper));
+        $message = "Vous avez été redirigé, car vous n'êtes pas l'auteur de ce commentaire.";
+        $this->_helper->FlashMessenger->setNamespace('warning')->addMessage($message);
+        $this->_helper->redirector->gotoUrl('/paper/submitted');
+
+        return false;
+    }
+
+    /**
+     * Cover letter of a paper of the current journal, with its paper.
+     * Null when the request was answered (redirected).
+     * @param mixed $rawPcid comment id read from the request
+     * @return array{comment: array<string, mixed>, paper: Episciences_Paper}|null
+     */
+    private function findCoverLetter(mixed $rawPcid): ?array
+    {
+        $pcid = PositiveId::from($rawPcid);
+        $comment = $pcid === null ? false : Episciences_CommentsManager::getComment($pcid);
+        // Only the cover letter is editable from this page
+        $isCoverLetter = is_array($comment) && (int)$comment['TYPE'] === Episciences_CommentsManager::TYPE_AUTHOR_COMMENT;
+        $paper = $isCoverLetter ? $this->findJournalPaper((int)$comment['DOCID']) : null;
+
+        if (!$isCoverLetter || $paper === null) {
+            // Unknown comment, other comment type, or comment of a paper of another journal: same answer
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'comment_not_in_journal', ['pcid' => $pcid]);
+            $this->addErrorFlashMessage($this->view->translate("Le commentaire demandé n’existe pas."));
+            $this->_helper->redirector->gotoUrl('/');
+            return null;
+        }
+
+        return ['comment' => $comment, 'paper' => $paper];
+    }
+
+    /**
+     * Paper of the current journal whose cover letter is added; null when the request was answered (redirected)
+     * @param mixed $rawDocId docid read from the request
+     */
+    private function findCoverLetterPaper(mixed $rawDocId): ?Episciences_Paper
+    {
+        $docId = PositiveId::from($rawDocId);
+        $paper = $docId === null ? null : $this->findJournalPaper($docId);
+
+        if ($paper === null) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            $this->addErrorFlashMessage($this->view->translate('Le document demandé n’existe pas.'));
+            $this->_helper->redirector->gotoUrl('/');
+        }
+
+        return $paper;
+    }
+
+    private function findJournalPaper(int $docId): ?Episciences_Paper
+    {
+        try {
+            $paper = Episciences_PapersManager::get($docId, false, RVID);
+        } catch (Zend_Db_Statement_Exception $e) {
+            AppRegistry::getMonoLogger()?->critical($e->getMessage());
+            return null;
+        }
+
+        return $paper instanceof Episciences_Paper ? $paper : null;
+    }
+
+    /**
+     * Page the user goes back to: the paper page for its author, the paper management page for a secretary
+     */
+    private function buildCoverLetterReturnUrl(Episciences_Paper $paper): string
+    {
+        if ($paper->isOwner()) {
+            return $this->buildPublicPaperUrl($paper->getDocid());
+        }
+
+        return Episciences_Auth::isSecretary() ? $this->buildAdminPaperUrl($paper->getDocid()) : '/';
+    }
+
+    /**
+     * @param array<string, mixed> $oldComment
+     * @param array<string, mixed> $formValues
+     * @throws Zend_Exception
+     */
+    private function updateCoverLetter(Episciences_Paper $paper, array $oldComment, array $formValues, string $url): void
+    {
+        $newComment = new Episciences_Comment($oldComment);
+        $newComment->setMessage($formValues['author_comment'] ?? null);
+
+        if (isset($formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME])) { // A new file is uploaded
+            $newComment->setFile($formValues[Episciences_Submit::COVER_LETTER_FILE_ELEMENT_NAME]);
+        }
+
+        if ($newComment->getFile() === $oldComment['FILE'] && $newComment->getMessage() === $oldComment['MESSAGE']) {
+            $this->_helper->redirector->gotoUrl($url);
+            return;
+        }
+
+        $this->answerCoverLetterSave($paper, Episciences_CommentsManager::saveCoverLetter($paper, $newComment), $url);
+    }
+
+    /**
+     * Notifies the managers of a saved cover letter, then redirects to $url with the result
+     */
+    private function answerCoverLetterSave(Episciences_Paper $paper, Episciences_Comment|bool $savedComment, string $url): void
+    {
+        if ($savedComment instanceof Episciences_Comment) {
+            $this->newCommentNotifyManager($paper, $savedComment);
+            $message = $this->view->translate("Vos changements ont été enregistrés.");
+            $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
+        } else {
+            $message = $this->view->translate("Une erreur est survenue lors de l'enregistrement de votre commentaire.");
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+        }
+
+        $this->_helper->redirector->gotoUrl($url);
     }
 
     /**
