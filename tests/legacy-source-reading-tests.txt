@@ -37,8 +37,6 @@ tests/unit/modules/journal/controllers/AdministrategraphabstractControllerReques
 tests/unit/modules/journal/controllers/AdministratemailinglistControllerTest.php
 tests/unit/modules/journal/controllers/FileControllerPathHandlingTest.php
 tests/unit/modules/journal/controllers/JournalModuleAclCoverageTest.php
-tests/unit/modules/journal/controllers/PaperControllerContributorGuardTest.php
-tests/unit/modules/journal/controllers/PaperControllerMasterFileGuardTest.php
 tests/unit/modules/journal/controllers/PaperControllerTest.php
 tests/unit/scripts/ProcessInboxNotificationsCommandTest.php
 tests/unit/scripts/RemindersTest.php

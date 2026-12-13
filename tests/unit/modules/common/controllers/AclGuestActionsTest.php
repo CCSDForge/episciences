@@ -33,7 +33,6 @@ final class AclGuestActionsTest extends TestCase
         'export-jsonv2',
         'export-openaire',
         'export-tei',
-        'export-volumesdoaj',
         'export-zbjats',
         'feed-atom',
         'feed-index',
