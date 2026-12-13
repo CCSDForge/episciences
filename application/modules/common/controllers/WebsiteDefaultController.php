@@ -323,6 +323,8 @@ class WebsiteDefaultController extends Zend_Controller_Action
             $valid = true;
             $pagesDisplay = [];
             $hasPermalienError = false;
+            // New permalinks rename the files of their page: applied once the whole menu is valid
+            $newPermaliens = [];
 
             foreach ($request->getPost() as $id => $options) {
 
@@ -374,7 +376,13 @@ class WebsiteDefaultController extends Zend_Controller_Action
                     unset($options['labels']);
                 }
 
-                $this->_session->website->setPage($pageid, $options);
+                $pageOptions = $options;
+                if ($this->isNewPermalien($currentPage, $options)) {
+                    $newPermaliens[$pageid] = $options['permalien'];
+                    unset($pageOptions['permalien']);
+                }
+
+                $this->_session->website->setPage($pageid, $pageOptions);
                 $this->_session->website->getPage($pageid)->initForm();
 
                 // Skip form validation for File pages and Predefined pages (labels are managed via translations)
@@ -392,6 +400,9 @@ class WebsiteDefaultController extends Zend_Controller_Action
 
             if ($valid) {
                 //Tous les elements sont valides
+                foreach ($newPermaliens as $pageid => $permalien) {
+                    $this->_session->website->setPage($pageid, ['permalien' => $permalien]);
+                }
                 //Enregistrement du menu
 
                 $this->_session->website->save();
@@ -411,6 +422,18 @@ class WebsiteDefaultController extends Zend_Controller_Action
         $this->view->order = $this->_session->website->getOrder();
         $this->view->pageTypes = $this->_session->website->getPageTypes(true);
 
+    }
+
+    /**
+     * Whether the options give a custom page another permalink (which renames the files of the page)
+     *
+     * @param array<array-key, mixed> $options
+     */
+    private function isNewPermalien(mixed $page, array $options): bool
+    {
+        return $page instanceof Episciences_Website_Navigation_Page_Custom
+            && isset($options['permalien'])
+            && $options['permalien'] !== $page->getPermalien();
     }
 
     /**

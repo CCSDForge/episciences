@@ -36,15 +36,21 @@ class Ccsd_Website_Header
     /**
      * Fields of a logo stored in the table (the site identifier is set by save())
      */
-    private const STORED_FIELDS = [
+    private const array STORED_FIELDS = [
         'type', 'img', 'img_width', 'img_height', 'img_href', 'img_alt',
         'text', 'text_class', 'text_style', 'align',
     ];
 
     /**
-     * Extensions of the files accepted as logo images
+     * Files accepted as logo images: extension => content types
      */
-    private const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+    private const array IMAGE_MIME_TYPES = [
+        'png' => ['image/png'],
+        'jpg' => ['image/jpeg'],
+        'jpeg' => ['image/jpeg'],
+        'gif' => ['image/gif'],
+        'webp' => ['image/webp'],
+    ];
 
     /**
      * Inline tags allowed in the labels, without attribute (in addition to line breaks)
@@ -217,7 +223,7 @@ class Ccsd_Website_Header
                         //Logo de type texte
                         $complete = true;
                         foreach ($this->_languages as $lang) {
-                            if (!isset($logo['text'][$lang]) || $logo['text'][$lang] == '') {
+                            if (!is_string($logo['text'][$lang] ?? null) || trim($logo['text'][$lang]) === '') {
                                 $complete = false;
                             }
                         }
@@ -243,13 +249,15 @@ class Ccsd_Website_Header
             return true;
         }
 
-        $error = UploadChecker::firstPublicFileError(
+        // Own policy: the journal upload settings do not list every image format accepted as a logo
+        $error = UploadChecker::firstError(
             (string)($file['tmp_name']['img'] ?? ''),
             $name,
-            (int)($file['error']['img'] ?? UPLOAD_ERR_OK)
+            (int)($file['error']['img'] ?? UPLOAD_ERR_OK),
+            new MimeTypePolicy(self::IMAGE_MIME_TYPES)
         );
 
-        return $error === null && in_array(MimeTypePolicy::extensionOf($name), self::IMAGE_EXTENSIONS, true);
+        return $error === null;
     }
 
     /**
@@ -307,7 +315,7 @@ class Ccsd_Website_Header
                         $key = 'img';
                     } elseif ($key == 'text' && is_array($value)) {
                         foreach ($value as $k => $v) {
-                            if (trim($v) == '') {
+                            if (!is_string($v) || trim($v) === '') {
                                 unset($value[$k]);
                             }
                         }

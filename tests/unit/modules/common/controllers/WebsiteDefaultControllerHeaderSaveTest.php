@@ -8,6 +8,7 @@ use Episciences_Acl;
 use Episciences_Website_Header;
 use PHPUnit\Framework\Attributes\DataProvider;
 use unit\modules\ControllerTestCase;
+use unit\modules\support\DispatchResult;
 use WebsiteDefaultController;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
@@ -21,6 +22,12 @@ use Zend_Registry;
  */
 final class WebsiteDefaultControllerHeaderSaveTest extends ControllerTestCase
 {
+    /** 1x1 PNG image */
+    private const string PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+    /** 1x1 WebP image */
+    private const string WEBP = 'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
+
     private string $uploadDir = '';
 
     private string $reviewDir = '';
@@ -66,6 +73,56 @@ final class WebsiteDefaultControllerHeaderSaveTest extends ControllerTestCase
     #[DataProvider('filesOtherThanImagesProvider')]
     public function testLogoFileMustBeAnImage(string $name, string $content): void
     {
+        $path = $this->sendLogoFile($name, $content);
+
+        $result = $this->postImageLogo();
+
+        self::assertSame(['logo_0' => 'img'], $result->view?->errors);
+        self::assertSame([], $this->db->deletes(), 'the header in place is kept');
+        self::assertSame([], $this->db->inserts());
+        self::assertFileExists($path, 'the file is not moved');
+        self::assertDirectoryDoesNotExist($this->reviewDir . 'public');
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function imagesProvider(): iterable
+    {
+        yield 'png image' => ['logo.png', self::PNG];
+        yield 'webp image' => ['logo.webp', self::WEBP];
+    }
+
+    #[DataProvider('imagesProvider')]
+    public function testLogoImageIsStoredInThePublicDirectory(string $name, string $base64Content): void
+    {
+        $this->sendLogoFile($name, (string)base64_decode($base64Content));
+
+        $this->postImageLogo();
+
+        self::assertFileExists($this->reviewDir . 'public/' . $name);
+        self::assertSame($name, $this->db->inserts()[0]['values']['IMG'] ?? null);
+    }
+
+    public function testTextLogoSentAsAListIsRefused(): void
+    {
+        $logo = ['type' => 'text', 'text' => ['en' => ['Journal'], 'fr' => 'Revue'], 'align' => 'left'];
+
+        $result = $this->dispatch(
+            $this->controllerClass,
+            'header',
+            $this->postRequest(['header' => '', 'logo_0' => $logo], true)
+        );
+
+        self::assertSame(['logo_0' => 'text'], $result->view?->errors);
+        self::assertSame([], $this->db->inserts());
+    }
+
+    /**
+     * Logo file sent by the browser, stored where PHP puts uploads
+     */
+    private function sendLogoFile(string $name, string $content): string
+    {
         $path = $this->uploadDir . 'upload';
         file_put_contents($path, $content);
         $_FILES = ['logo_0' => [
@@ -75,6 +132,12 @@ final class WebsiteDefaultControllerHeaderSaveTest extends ControllerTestCase
             'error' => ['img' => UPLOAD_ERR_OK],
             'size' => ['img' => strlen($content)],
         ]];
+
+        return $path;
+    }
+
+    private function postImageLogo(): DispatchResult
+    {
         $logo = [
             'type' => 'img',
             'img_tmp' => '',
@@ -85,17 +148,11 @@ final class WebsiteDefaultControllerHeaderSaveTest extends ControllerTestCase
             'align' => 'left',
         ];
 
-        $result = $this->dispatch(
+        return $this->dispatch(
             $this->controllerClass,
             'header',
             $this->postRequest(['header' => '', 'logo_0' => $logo], true)
         );
-
-        self::assertSame(['logo_0' => 'img'], $result->view?->errors);
-        self::assertSame([], $this->db->deletes(), 'the header in place is kept');
-        self::assertSame([], $this->db->inserts());
-        self::assertFileExists($path, 'the file is not moved');
-        self::assertDirectoryDoesNotExist($this->reviewDir . 'public');
     }
 
     /**

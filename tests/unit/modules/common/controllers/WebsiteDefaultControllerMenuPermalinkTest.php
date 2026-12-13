@@ -89,12 +89,12 @@ final class WebsiteDefaultControllerMenuPermalinkTest extends ControllerTestCase
     }
 
     /**
-     * Custom page of the menu, whose permalink was saved as $permalien
+     * Custom page of the menu, whose permalink was saved as $permalien and whose form answers $isFormValid
      */
-    private function customPage(string $permalien): Episciences_Website_Navigation_Page_Custom
+    private function customPage(string $permalien, bool $isFormValid = false): Episciences_Website_Navigation_Page_Custom
     {
         $form = $this->createMock(Zend_Form::class);
-        $form->method('isValid')->willReturn(false);
+        $form->method('isValid')->willReturn($isFormValid);
 
         return new class ($this->pageDirectory, $form, $permalien) extends Episciences_Website_Navigation_Page_Custom {
             public function __construct(private readonly string $directory, private readonly Zend_Form $refusedForm, string $permalien)
@@ -220,12 +220,31 @@ final class WebsiteDefaultControllerMenuPermalinkTest extends ControllerTestCase
         self::assertSame(['/a/b/c/d/pages/old-page.en.html', '/a/b/c/d/pages/old-page.fr.html'], $this->files());
     }
 
-    public function testFilesFollowTheNewPermalink(): void
+    public function testRefusedMenuKeepsTheFilesOfANewPermalink(): void
     {
         $this->postPermalink('new-page-2');
 
         self::assertSame(['Erreur de saisie'], $this->errorMessages());
-        self::assertSame('new-page-2', $this->page?->getPermalien());
+        self::assertSame(self::OLD, $this->page?->getPermalien());
+        self::assertSame(['/a/b/c/d/pages/old-page.en.html', '/a/b/c/d/pages/old-page.fr.html'], $this->files());
+    }
+
+    public function testFilesFollowTheNewPermalinkOfASavedMenu(): void
+    {
+        $this->page = $this->customPage(self::OLD, true);
+        $navigation = $this->createMock(Episciences_Website_Navigation::class);
+        $navigation->method('getPage')->willReturnCallback(fn(): ?Episciences_Website_Navigation_Page_Custom => $this->page);
+        $navigation->method('setPage')->willReturnCallback(function (mixed $pageId, array $options): void {
+            $this->page?->setOptions(array_merge($options, ['languages' => ['en', 'fr']]));
+        });
+        $navigation->expects(self::once())->method('save');
+        $session = new Zend_Session_Namespace(SESSION_NAMESPACE);
+        $session->website = $navigation;
+
+        $this->postPermalink('new-page-2');
+
+        self::assertSame([], $this->errorMessages());
+        self::assertSame('new-page-2', $this->page->getPermalien());
         self::assertSame(['/a/b/c/d/pages/new-page-2.en.html', '/a/b/c/d/pages/new-page-2.fr.html'], $this->files());
     }
 
