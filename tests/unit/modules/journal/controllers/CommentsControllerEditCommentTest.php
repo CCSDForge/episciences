@@ -257,6 +257,20 @@ final class CommentsControllerEditCommentTest extends ControllerTestCase
         self::assertSame([], $this->loggedEvents());
     }
 
+    public function testUnchangedCoverLetterIsNotSavedAgain(): void
+    {
+        $this->givenJournal(self::TEXT_ONLY_COVER_LETTER);
+        $this->givenPaper();
+        $this->givenComment(Episciences_CommentsManager::TYPE_AUTHOR_COMMENT, self::OWNER_UID);
+        $this->logInAsOwner();
+
+        $result = $this->editComment(self::PCID, ['author_comment' => 'Initial message']);
+
+        self::assertSame(APPLICATION_URL . '/paper/view/id/' . self::DOCID, $result->redirectUrl());
+        $this->assertNothingWritten();
+        self::assertSame([], $this->flashMessages('success'));
+    }
+
     public function testSecretaryWithoutConflictOfInterestSavesTheCoverLetter(): void
     {
         $this->givenJournal(self::TEXT_ONLY_COVER_LETTER + [Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);

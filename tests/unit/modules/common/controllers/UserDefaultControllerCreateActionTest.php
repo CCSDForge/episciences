@@ -233,9 +233,8 @@ final class UserDefaultControllerCreateActionTest extends ControllerTestCase
         $this->assertNoAccountWritten();
     }
 
-    public function testDirectoryAccountIsAddedToTheJournal(): void
+    private static function givenDirectoryAccount(): void
     {
-        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         self::accountCache([self::DIRECTORY_UID => [
             'UID' => self::DIRECTORY_UID,
             'USERNAME' => 'alovelace',
@@ -248,6 +247,28 @@ final class UserDefaultControllerCreateActionTest extends ControllerTestCase
             'TIME_MODIFIED' => '2026-01-01 00:00:00',
             'VALID' => 1,
         ]]);
+    }
+
+    public function testAccountAlreadyInTheJournalIsNotAddedAgain(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        self::givenDirectoryAccount();
+        $this->db->respondTo('/FROM `' . preg_quote(T_USERS, '/') . '`/', [['uuid' => '00000000-0000-4000-8000-000000000001', 'nombre' => 1]]);
+        $this->db->respondTo('/FROM `' . preg_quote(T_USER_ROLES, '/') . '`/', [['ROLEID' => Episciences_Acl::ROLE_MEMBER]]);
+
+        $result = $this->create($this->postRequest(['selectedUserId' => (string)self::DIRECTORY_UID], true));
+
+        self::assertTrue($result->stopped);
+        self::assertStringEndsWith('/user/list', (string)$result->redirectUrl());
+        self::assertSame(['Cet utilisateur possède déjà un compte Episciences'], $this->flashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        self::assertSame([], $this->flashMessages('success'));
+        $this->assertNoAccountWritten();
+    }
+
+    public function testDirectoryAccountIsAddedToTheJournal(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        self::givenDirectoryAccount();
 
         $result = $this->create($this->postRequest(['selectedUserId' => (string)self::DIRECTORY_UID], true));
 

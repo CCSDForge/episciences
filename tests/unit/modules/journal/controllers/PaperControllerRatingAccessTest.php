@@ -10,6 +10,7 @@ use Episciences_CommentsManager;
 use Episciences_Paper;
 use Episciences_Paper_Logger;
 use Episciences_Rating_Criterion;
+use Episciences_Rating_Grid;
 use Episciences_Rating_Report;
 use Episciences_Review;
 use Episciences_User_Assignment;
@@ -25,6 +26,7 @@ use unit\modules\support\RecordingDbAdapter;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
+use Zend_Controller_Response_HttpTestCase;
 use Zend_Db_Table_Abstract;
 use Zend_Form;
 
@@ -53,6 +55,12 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 
     /** status of the paper read on its locked row, null for the stored status */
     private ?int $lockedStatus = null;
+
+    /** permanent id of the paper: another docid for a new version */
+    private int $paperId = self::DOCID;
+
+    /** @var array<int, int> aliases saved before the request, by docid */
+    private array $storedAliases = [];
 
     protected function setUp(): void
     {
@@ -315,6 +323,78 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
         self::assertSame(1, $this->statusLogs(Episciences_Paper::STATUS_OK_FOR_REVIEWING));
         self::assertSame(1, RatingTestReport::$saved);
         self::assertSame(['begin', 'commit'], $this->db->transactions());
+    }
+
+    public function testFirstSaveOnAReviewedPaperPutsItBackUnderReview(): void
+    {
+        $this->givenRatingPage();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+        // the reviews already received were all completed
+        $this->lockedStatus = Episciences_Paper::STATUS_REVIEWED;
+
+        $this->rate(['id' => (string)self::DOCID, 'reviewer_uid' => (string)self::UID], $this->draft());
+
+        self::assertSame(1, $this->reviewerAssignmentsInserted(self::UID));
+        self::assertSame(1, $this->statusLogs(Episciences_Paper::STATUS_BEING_REVIEWED));
+        self::assertSame(0, $this->statusLogs(Episciences_Paper::STATUS_OK_FOR_REVIEWING));
+    }
+
+    public function testFirstSaveOnANewVersionKeepsTheAliasOfTheReviewer(): void
+    {
+        $this->givenRatingPage();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+        // reviewer 5 of the first version
+        $this->paperId = self::DOCID - 1;
+        $this->storedAliases = [self::DOCID - 1 => 5];
+
+        $this->rate(['id' => (string)self::DOCID, 'reviewer_uid' => (string)self::UID], $this->draft());
+
+        $aliases = array_values(array_filter($this->db->inserts(), static fn(array $insert): bool => $insert['table'] === T_ALIAS));
+        self::assertCount(1, $aliases);
+        self::assertSame(self::DOCID, (int)$aliases[0]['values']['DOCID']);
+        self::assertSame(5, (int)$aliases[0]['values']['ALIAS']);
+    }
+
+    public function testReportNotSavedYetIsBuiltFromTheGridOfThePaper(): void
+    {
+        $directory = dirname(__DIR__, 5) . '/build/rating-grid-' . bin2hex(random_bytes(6)) . '/';
+        $grid = new Episciences_Rating_Grid(['filename' => 'grid_0.xml']);
+        $grid->setCriteria([new Episciences_Rating_Criterion([
+            'visibility' => 'editors',
+            'type' => Episciences_Rating_Criterion::TYPE_CRITERION,
+            'labels' => ['en' => 'Sound methodology'],
+            'comment_setting' => 1,
+        ])]);
+        self::assertTrue($grid->save($directory));
+        $paper = $this->createMock(Episciences_Paper::class);
+        $paper->method('getGridPath')->willReturn($directory . 'grid_0.xml');
+        $paper->method('getDocid')->willReturn(self::DOCID);
+
+        try {
+            $report = (new RatingGridController(new Zend_Controller_Request_HttpTestCase(), new Zend_Controller_Response_HttpTestCase()))
+                ->reportFromGrid($paper, self::REVIEWER_UID);
+        } finally {
+            @unlink($directory . 'grid_0.xml');
+            @rmdir($directory);
+        }
+
+        self::assertInstanceOf(Episciences_Rating_Report::class, $report);
+        self::assertSame(self::DOCID, (int)$report->getDocid());
+        self::assertSame(self::REVIEWER_UID, (int)$report->getUid());
+        self::assertCount(1, $report->getCriteria());
+        self::assertSame(['en' => 'Sound methodology'], $report->getCriteria()[0]->getLabels());
+        self::assertEmpty($report->getCreation_date(), 'the report is not saved');
+        self::assertSame([], $this->db->inserts());
+    }
+
+    public function testPaperWithoutGridHasNoReport(): void
+    {
+        $paper = $this->createMock(Episciences_Paper::class);
+        $paper->method('getGridPath')->willReturn(false);
+
+        $controller = new RatingGridController(new Zend_Controller_Request_HttpTestCase(), new Zend_Controller_Response_HttpTestCase());
+
+        self::assertNull($controller->reportFromGrid($paper, self::REVIEWER_UID));
     }
 
     public function testSavingTwiceDoesNotDuplicateTheReview(): void
@@ -686,6 +766,8 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 
         $this->editors = [];
         $this->lockedStatus = null;
+        $this->paperId = self::DOCID;
+        $this->storedAliases = [];
 
         $this->db->respondTo('/FROM `' . preg_quote(T_PAPERS, '/') . '`/', fn(string $sql): array => $this->paperRows($sql, $rvid));
         $this->db->respondTo('/FROM `' . preg_quote(T_ALIAS, '/') . '`/', fn(string $sql): array => $this->aliasRows($sql));
@@ -711,9 +793,20 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
             return [];
         }
 
+        if (str_contains($sql, 'DISTINCT')) {
+            // Versions of the paper, the earliest first
+            $versions = $this->paperId === self::DOCID ? [self::DOCID] : [$this->paperId, self::DOCID];
+            $rows = [];
+            foreach ($versions as $index => $docId) {
+                $rows[] = ['DOCID' => $docId, 'VERSION' => $index + 1, 'WHEN' => '2026-01-0' . ($index + 1) . ' 00:00:00'];
+            }
+
+            return $rows;
+        }
+
         return [[
             'DOCID' => self::DOCID,
-            'PAPERID' => self::DOCID,
+            'PAPERID' => $this->paperId,
             'RVID' => $rvid,
             'VID' => 0,
             'SID' => 0,
@@ -742,6 +835,9 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
         }
 
         $rows = [];
+        foreach ($this->storedAliases as $docId => $alias) {
+            $rows[] = ['DOCID' => $docId, 'ALIAS' => $alias];
+        }
         foreach ($this->db->inserts() as $insert) {
             if ($insert['table'] === T_ALIAS) {
                 $rows[] = ['DOCID' => $insert['values']['DOCID'], 'ALIAS' => $insert['values']['ALIAS']];
@@ -933,6 +1029,17 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 /**
  * The rating page with its reports kept in memory, out of the journal files and of the database
  */
+/**
+ * Gives access to the report built from the grid of the paper (see PaperController::newRatingReport())
+ */
+final class RatingGridController extends PaperController
+{
+    public function reportFromGrid(Episciences_Paper $paper, int $reviewerUid): ?Episciences_Rating_Report
+    {
+        return $this->newRatingReport($paper, $reviewerUid);
+    }
+}
+
 final class RatingTestController extends PaperController
 {
     /** the saved reports are only found once the paper row is locked: saved by a request sent at the same time */
