@@ -33,7 +33,6 @@ tests/unit/modules/common/controllers/UserDefaultControllerAffiliationsTest.php
 tests/unit/modules/common/controllers/UserDefaultControllerRequestGuardTest.php
 tests/unit/modules/common/controllers/UserViewTokenRenderingTest.php
 tests/unit/modules/common/controllers/WebsiteDefaultControllerTest.php
-tests/unit/modules/journal/controllers/AdministrategraphabstractControllerRequestTest.php
 tests/unit/modules/journal/controllers/AdministratemailinglistControllerTest.php
 tests/unit/modules/journal/controllers/FileControllerPathHandlingTest.php
 tests/unit/modules/journal/controllers/JournalModuleAclCoverageTest.php

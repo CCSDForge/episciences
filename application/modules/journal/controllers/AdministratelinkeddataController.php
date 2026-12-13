@@ -1,5 +1,10 @@
 <?php
 
+use Episciences\Http\PositiveId;
+use Episciences\Paper\PaperConflictChecker;
+use Episciences\Paper\PaperEditAccessPolicy;
+use Episciences\Paper\PaperEditContext;
+use Episciences\Paper\PaperEditRefusal;
 use Episciences\Paper\RelationshipMapper;
 use Episciences\Security\AccessLog;
 
@@ -9,6 +14,8 @@ class AdministratelinkeddataController extends Zend_Controller_Action
     private const PERMISSIONS_MESSAGE = "Vous n'avez pas les droits suffisants pour modifier cet article";
     /** Untranslated message of a linked data change refused because the paper has been published */
     private const PUBLISHED_PAPER_MESSAGE = "Les données liées d'un article publié ne peuvent plus être modifiées par ses auteurs : merci de contacter la revue.";
+    private const PAPER_NOT_FOUND_MESSAGE = 'Le document demandé n’existe pas.';
+    private const DATASET_NOT_FOUND_MESSAGE = 'La donnée liée demandée n’existe pas.';
 
     public function addldAction(){
         $this->_helper->layout()->disableLayout();
@@ -20,15 +27,25 @@ class AdministratelinkeddataController extends Zend_Controller_Action
             return;
         }
 
-        $docId = (int)$request->getPost('docId');
+        $docId = PositiveId::from($request->getPost('docId'));
         $paper = $this->findManageablePaper($docId);
         if ($paper === null) {
             return;
         }
-        $inputTypeLd = filter_var(trim($this->getRequest()->getPost('typeld') ?? ''), FILTER_SANITIZE_SPECIAL_CHARS);
-        $rawValueLd = str_replace(' ','',trim($this->getRequest()->getPost('valueld')));
+
+        $rawTypeLd = $this->readPostScalar($request, 'typeld');
+        $rawValueLdInput = $this->readPostScalar($request, 'valueld');
+        $rawRelationship = $this->readPostScalar($request, 'relationship');
+        if ($rawTypeLd === null || $rawValueLdInput === null || $rawRelationship === null) {
+            $this->denyLinkedDataChange(400, 'Invalid request');
+            return;
+        }
+
+        $docId = (int)$paper->getDocid();
+        $inputTypeLd = filter_var(trim($rawTypeLd), FILTER_SANITIZE_SPECIAL_CHARS);
+        $rawValueLd = str_replace(' ', '', trim($rawValueLdInput));
         $paperId = (string)$paper->getPaperid();
-        $relationship = RelationshipMapper::toCrossref((string)$this->getRequest()->getPost('relationship'));
+        $relationship = RelationshipMapper::toCrossref($rawRelationship);
         if ($relationship === null) {
             $this->rejectUnknownRelationship();
             return;
@@ -163,7 +180,6 @@ class AdministratelinkeddataController extends Zend_Controller_Action
         }
     }
     public function removeldAction(){
-        ob_start();
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
@@ -173,34 +189,42 @@ class AdministratelinkeddataController extends Zend_Controller_Action
             return;
         }
 
-        $idLd = filter_var($request->getPost('id'), FILTER_SANITIZE_NUMBER_INT);
-        $datasetInDb = $this->findDataset((int)$idLd);
-        if ($datasetInDb === null) {
+        $idLd = PositiveId::from($request->getPost('id'));
+        $resolved = $this->findDatasetWithManageablePaper($idLd);
+        if ($resolved === null) {
             return;
         }
 
-        // The paper is derived from the stored dataset, never from the request
-        $docId = $datasetInDb->getDocId();
-        $paper = $this->findManageablePaper($docId);
-        if ($paper === null) {
-            return;
-        }
+        $datasetInDb = $resolved['dataset'];
+        $paper = $resolved['paper'];
+        $datasetId = (int)$datasetInDb->getId();
+        $docId = (int)$paper->getDocid();
         $paperId = (string)$paper->getPaperid();
-        $typeLd = htmlspecialchars($datasetInDb->getName() ?? '', ENT_QUOTES, 'UTF-8');
+        $typeLd = htmlspecialchars($datasetInDb->getName(), ENT_QUOTES, 'UTF-8');
         $valueLd = htmlspecialchars($datasetInDb->getValue(), ENT_QUOTES, 'UTF-8');
-        if (($ds = $datasetInDb->getIdPaperDatasetsMeta()) !== null){
-            $isDeleted = Episciences_Paper_DatasetsMetadataManager::deleteMetaDataAndDatasetsByIdMd((int)$ds);
-        } else {
-            $isDeleted = Episciences_Paper_DatasetsManager::deleteById((int)$idLd);
+
+        $obLevel = ob_get_level();
+        ob_start();
+        try {
+            if (($ds = $datasetInDb->getIdPaperDatasetsMeta()) !== null){
+                $isDeleted = Episciences_Paper_DatasetsMetadataManager::deleteMetaDataAndDatasetsByIdMd((int)$ds);
+            } else {
+                $isDeleted = Episciences_Paper_DatasetsManager::deleteById($datasetId);
+            }
+            if ($isDeleted) {
+                Episciences_PapersManager::updateJsonDocumentData($docId);
+                Episciences_Paper_Logger::log($paperId,$docId,Episciences_Paper_Logger::CODE_LD_REMOVED,Episciences_Auth::getUid(), json_encode(['typeLd' => $typeLd,'valueLd' => $valueLd,'docId'=>$docId,'paperId' => $paperId,'username' => Episciences_Auth::getFullName()]));
+            }
+        } finally {
+            while (ob_get_level() > $obLevel) {
+                ob_end_clean();
+            }
         }
+
         if ($isDeleted) {
-            Episciences_PapersManager::updateJsonDocumentData($docId);
-            Episciences_Paper_Logger::log($paperId,$docId,Episciences_Paper_Logger::CODE_LD_REMOVED,Episciences_Auth::getUid(), json_encode(['typeLd' => $typeLd,'valueLd' => $valueLd,'docId'=>$docId,'paperId' => $paperId,'username' => Episciences_Auth::getFullName()]));
-            ob_clean();
             echo json_encode([true], JSON_THROW_ON_ERROR);
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_SUCCESS)->addMessage('Suppression de la donnée liée bien prise en compte');
         } else {
-            ob_clean();
             echo json_encode([false], JSON_THROW_ON_ERROR);
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('La suppression de la donnée liée a échoué.');
         }
@@ -259,88 +283,163 @@ class AdministratelinkeddataController extends Zend_Controller_Action
     }
 
     /**
-     * Returns the stored linked data, or answers the refusal when it does not exist
+     * Returns a dataset of the current journal along with its manageable paper,
+     * answering a uniform 404 when the dataset id, dataset row, or journal paper is invalid/missing.
+     *
+     * @return array{dataset: Episciences_Paper_Dataset, paper: Episciences_Paper}|null
      */
-    private function findDataset(int $id): ?Episciences_Paper_Dataset
+    private function findDatasetWithManageablePaper(?int $datasetId): ?array
     {
-        $dataset = Episciences_Paper_DatasetsManager::findById($id);
-        if ($dataset instanceof Episciences_Paper_Dataset) {
-            return $dataset;
+        $dataset = $datasetId !== null ? Episciences_Paper_DatasetsManager::findById($datasetId) : false;
+        $paperDocId = $dataset instanceof Episciences_Paper_Dataset ? (int)$dataset->getDocId() : 0;
+        $paper = $paperDocId > 0 ? Episciences_PapersManager::get($paperDocId, false, RVID) : false;
+
+        if (!$dataset instanceof Episciences_Paper_Dataset || !$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
+            AccessLog::denied(
+                AccessLog::NOT_FOUND_MASKED,
+                'dataset_not_in_journal',
+                ['dataset_id' => $datasetId, 'docid' => $paperDocId]
+            );
+            $this->denyLinkedDataChange(404, self::DATASET_NOT_FOUND_MESSAGE);
+            return null;
         }
 
-        $this->denyLinkedDataChange(404, 'La donnée liée demandée n’existe pas.');
-        return null;
+        $allowedPaper = $this->checkPaperAccessForLinkedData($paper);
+        if ($allowedPaper === null) {
+            return null;
+        }
+
+        return ['dataset' => $dataset, 'paper' => $allowedPaper];
     }
 
     /**
      * Returns the paper of the current journal when the user is a secretary, an editor assigned to the
      * paper, or, as long as the paper is not published, its owner or a co-author. A refusal is logged in
-     * the security log and answered here.
+     * the access log and answered here.
      */
-    private function findManageablePaper(int $docId): ?Episciences_Paper
+    private function findManageablePaper(?int $docId): ?Episciences_Paper
     {
-        $paper = $docId > 0 ? Episciences_PapersManager::get($docId, false, RVID) : null;
-        if (!$paper instanceof Episciences_Paper) {
+        $paper = $docId !== null ? Episciences_PapersManager::get($docId, false, RVID) : false;
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
             // Unknown paper, or paper of another journal: answered as unknown in both cases
             AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
-            $this->denyLinkedDataChange(404, 'Le document demandé n’existe pas.');
+            $this->denyLinkedDataChange(404, self::PAPER_NOT_FOUND_MESSAGE);
             return null;
         }
 
-        if ($paper->isAllowedToEditAuthorsAndLinkedData()) {
+        return $this->checkPaperAccessForLinkedData($paper);
+    }
+
+    private function checkPaperAccessForLinkedData(Episciences_Paper $paper): ?Episciences_Paper
+    {
+        $context = $this->buildPaperEditContext($paper);
+        $refusal = PaperEditAccessPolicy::checkAuthorMetadataEdit($context);
+        if ($refusal === null) {
             return $paper;
         }
 
-        $publishedByItsAuthor = $paper->isPublished() && $paper->isOwnerOrCoAuthor();
-        AccessLog::denied(
-            AccessLog::HTTP_FORBIDDEN,
-            $publishedByItsAuthor ? 'published_paper' : 'paper_permissions',
-            ['docid' => $paper->getDocid()]
-        );
+        $publishedByItsAuthor = $refusal === PaperEditRefusal::ROLE_OR_ASSIGNMENT_REQUIRED
+            && $paper->isPublished()
+            && $paper->isOwnerOrCoAuthor();
+
+        $reason = match ($refusal) {
+            PaperEditRefusal::ROLE_OR_ASSIGNMENT_REQUIRED => $publishedByItsAuthor ? 'published_paper' : 'paper_permissions',
+            default => $refusal->value,
+        };
+
+        AccessLog::denied(AccessLog::HTTP_FORBIDDEN, $reason, ['docid' => $paper->getDocid()]);
         $this->denyLinkedDataChange(403, $publishedByItsAuthor ? self::PUBLISHED_PAPER_MESSAGE : self::PERMISSIONS_MESSAGE);
         return null;
     }
 
+    private function buildPaperEditContext(Episciences_Paper $paper): PaperEditContext
+    {
+        $isOwner = $paper->isOwner();
+
+        return new PaperEditContext(
+            isDeletedOrRemoved: $paper->isDeleted() || $paper->isRemoved(),
+            isPublished: $paper->isPublished(),
+            isAbandoned: $paper->isAbandoned(),
+            isAbandonableStatus: false,
+            isOwner: $isOwner,
+            isCoAuthor: !$isOwner && $paper->isCoauthor(),
+            isSecretary: Episciences_Auth::isSecretary(),
+            isEditorialStaffOfPaper: false,
+            isAssignedEditor: $paper->isEditor((int)Episciences_Auth::getUid()),
+            hasConflict: PaperConflictChecker::isDetected($paper),
+            canOwnerAbandon: false,
+            canEditorAbandon: false,
+        );
+    }
+
+    private function readPostScalar(Zend_Controller_Request_Http $request, string $key): ?string
+    {
+        $value = $request->getPost($key);
+        if ($value === null) {
+            return '';
+        }
+
+        return is_scalar($value) ? (string)$value : null;
+    }
+
     public function ajaxgetldformAction()
     {
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $this->_helper->layout()->disableLayout();
         // The form is rendered below only for allowed AJAX requests: no view otherwise
         $this->_helper->viewRenderer->setNoRender();
-        if ($request->isXmlHttpRequest() && $request->isPost()
-            && (Episciences_Auth::isAllowedToManagePaper() || Episciences_Auth::isAuthor())) {
-            $valueLd = '';
-            $idLd = '';
-            $disabledValue = false;
-            $idForm = "addld";
-            if ($request->getPost('option') !== null){
-                $ldOptions = $request->getPost('option');
-                if ($ldOptions['modifyForm'] === "true"){
-                    $idForm = "modifyLd";
-                }
-                if (isset($ldOptions['valueLd'])) {
-                    $valueLd = $ldOptions['valueLd'];
-                    $disabledValue = true;
-                }
-                if (isset($ldOptions['idLd'])) {
-                    $idLd = $ldOptions['idLd'];
-                }
-            }
-            $this->view->supportedRelationShips = array_merge(
-                \Episciences\Paper\Relationship::getSupportedRelationShips(),
-                \Episciences\Paper\Relationship::getDisplayedRelationShipsIntraWorkRelation()
-            );
-            $this->view->disabledValue = $disabledValue;
-            $this->view->valueLd = $valueLd;
-            $this->view->formId = $idForm;
-            $this->view->idLd = $idLd;
-            $this->view->typeld = $request->getPost('typeld');
-            $this->view->placeholder = $request->getPost('placeholder');
-            $this->renderScript('paper/paper_manage_datasets.phtml');
+
+        if (!$request->isXmlHttpRequest()) {
+            $this->getResponse()->setHttpResponseCode(404);
+            return;
         }
+
+        if (!$request->isPost()) {
+            $this->getResponse()->setHttpResponseCode(405);
+            return;
+        }
+
+        if (!(Episciences_Auth::isAllowedToManagePaper() || Episciences_Auth::isAuthor())) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'linked_data_form_not_allowed');
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        $valueLd = '';
+        $idLd = '';
+        $disabledValue = false;
+        $idForm = 'addld';
+        $ldOptions = $request->getPost('option');
+        if (is_array($ldOptions)) {
+            if (($ldOptions['modifyForm'] ?? null) === 'true') {
+                $idForm = 'modifyLd';
+            }
+            if (is_scalar($ldOptions['valueLd'] ?? null)) {
+                $valueLd = (string)$ldOptions['valueLd'];
+                $disabledValue = true;
+            }
+            if (is_scalar($ldOptions['idLd'] ?? null)) {
+                $idLd = (string)$ldOptions['idLd'];
+            }
+        }
+        $this->view->supportedRelationShips = array_merge(
+            \Episciences\Paper\Relationship::getSupportedRelationShips(),
+            \Episciences\Paper\Relationship::getDisplayedRelationShipsIntraWorkRelation()
+        );
+        $this->view->disabledValue = $disabledValue;
+        $this->view->valueLd = $valueLd;
+        $this->view->formId = $idForm;
+        $this->view->idLd = $idLd;
+        $typeld = $request->getPost('typeld');
+        $placeholder = $request->getPost('placeholder');
+        $this->view->typeld = is_string($typeld) ? $typeld : '';
+        $this->view->placeholder = is_string($placeholder) ? $placeholder : '';
+        $this->renderScript('paper/paper_manage_datasets.phtml');
     }
 
     public function setnewinfoldAction() {
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
@@ -348,34 +447,40 @@ class AdministratelinkeddataController extends Zend_Controller_Action
             return;
         }
 
-        $ldId = (int)filter_var($request->getPost('ldId'), FILTER_SANITIZE_NUMBER_INT);
-        $datasetInDb = $this->findDataset($ldId);
-        if ($datasetInDb === null) {
+        $ldId = PositiveId::from($request->getPost('ldId'));
+        $resolved = $this->findDatasetWithManageablePaper($ldId);
+        if ($resolved === null) {
             return;
         }
 
-        // The paper is derived from the stored dataset, never from the request
-        $paper = $this->findManageablePaper($datasetInDb->getDocId());
-        if ($paper === null) {
+        $datasetInDb = $resolved['dataset'];
+        $paper = $resolved['paper'];
+        $datasetId = (int)$datasetInDb->getId();
+
+        $rawRelationship = $this->readPostScalar($request, 'relationship');
+        $rawTypeLd = $this->readPostScalar($request, 'typeld');
+        $rawValueLd = $this->readPostScalar($request, 'valueLd');
+        if ($rawRelationship === null || $rawTypeLd === null || $rawValueLd === null) {
+            $this->denyLinkedDataChange(400, 'Invalid request');
             return;
         }
 
         // Sanitize all input parameters
-        $relationship = RelationshipMapper::toCrossref((string)$request->getPost('relationship'));
+        $relationship = RelationshipMapper::toCrossref($rawRelationship);
         if ($relationship === null) {
             $this->rejectUnknownRelationship();
             return;
         }
-        $typeLd = filter_var(trim($request->getPost('typeld')), FILTER_SANITIZE_SPECIAL_CHARS);
-        $valueLd = htmlspecialchars(trim($request->getPost('valueLd')), ENT_QUOTES, 'UTF-8');
-        $docId = $paper->getDocid();
+        $typeLd = filter_var(trim($rawTypeLd), FILTER_SANITIZE_SPECIAL_CHARS);
+        $valueLd = htmlspecialchars(trim($rawValueLd), ENT_QUOTES, 'UTF-8');
+        $docId = (int)$paper->getDocid();
         $paperId = (string)$paper->getPaperid();
 
         $ld = new Episciences_Paper_Dataset();
-        $ld->setId($ldId);
+        $ld->setId($datasetId);
         $ld->setRelationship($relationship);
         $ld->setCode($typeLd);
-        $ld->setSourceId(Episciences_Repositories::EPI_USER_ID);
+        $ld->setSourceId((int)Episciences_Repositories::EPI_USER_ID);
         if (Episciences_Paper_DatasetsManager::updateRelationAndTypeById($ld) > 0){
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_SUCCESS)->addMessage("Modification de la donnée liée bien prise en compte");
             Episciences_Paper_Logger::log($paperId, $docId, Episciences_Paper_Logger::CODE_LD_CHANGED, Episciences_Auth::getUid(),
