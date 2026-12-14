@@ -598,6 +598,15 @@ class PaperController extends PaperDefaultController
     }
 
     /**
+     * Reviewer and author comments that show a reply form on the paper page
+     * @var list<int>
+     */
+    private const array REPLYABLE_REVIEWER_COMMENT_TYPES = [
+        Episciences_CommentsManager::TYPE_INFO_REQUEST,
+        Episciences_CommentsManager::TYPE_CONTRIBUTOR_TO_REVIEWER,
+    ];
+
+    /**
      * save reply
      * @param int $id : request comment
      * @param Episciences_Paper $paper
@@ -616,7 +625,7 @@ class PaperController extends PaperDefaultController
         if (
             $id <= 0
             || (int)$oComment->getDocid() !== (int)$paper->getDocid()
-            || (int)$oComment->getType() !== Episciences_CommentsManager::TYPE_INFO_REQUEST
+            || !in_array((int)$oComment->getType(), self::REPLYABLE_REVIEWER_COMMENT_TYPES, true)
             || (int)$oComment->getUid() === (int)Episciences_Auth::getUid()
         ) {
             AccessLog::denied(
@@ -1032,8 +1041,11 @@ class PaperController extends PaperDefaultController
 
             if ($paper === null) {
                 AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'author_metadata_edit_not_allowed', ['docid' => $docId]);
-                $this->getResponse()->setHttpResponseCode(403);
-                $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage("Vous ne disposez pas des droits nécessaires pour mettre à jours les ORCID");
+                // XHR: the refusal is shown by the caller from the JSON answer, no flash message
+                $this->getResponse()
+                    ->setHttpResponseCode(403)
+                    ->setHeader('Content-Type', 'application/json', true);
+                $this->jsonEncodedResult(['message' => $this->view->translate("Vous ne disposez pas des droits nécessaires pour mettre à jours les ORCID")]);
                 return;
             }
 
@@ -4227,7 +4239,8 @@ class PaperController extends PaperDefaultController
         }
 
         $loggedUid = (int)Episciences_Auth::getUid();
-        $refusalReason = $this->attachmentDeletionRefusalReason($paper, $uid, $loggedUid);
+        $requestedReviewerUid = $this->attachmentRatingReviewerUid($paper, $uid, $loggedUid);
+        $refusalReason = $this->attachmentDeletionRefusalReason($paper, $requestedReviewerUid);
         if ($refusalReason !== null) {
             AccessLog::denied(
                 AccessLog::ACCESS_REDIRECTED,
@@ -4244,10 +4257,29 @@ class PaperController extends PaperDefaultController
         $this->removeReportAttachment($docid, $uid, $itemId, $file);
 
         // Back to the rating page of the same reviewer
-        $this->redirect($this->buildRatingPageUrl($paper, $uid !== $loggedUid ? $uid : null));
+        $this->redirect($this->buildRatingPageUrl($paper, $requestedReviewerUid));
     }
 
-    private function attachmentDeletionRefusalReason(Episciences_Paper $paper, int $reviewerUid, int $loggedUid): ?string
+    /**
+     * Reviewer uid to check the deletion with, as on the rating page:
+     * their own uid when an editorial member who is not a reviewer of the paper rated it themselves,
+     * null for the other own attachments (reviewer path: the user must be an assigned reviewer),
+     * the reviewer uid when they manage the rating of another reviewer.
+     * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function attachmentRatingReviewerUid(Episciences_Paper $paper, int $reviewerUid, int $loggedUid): ?int
+    {
+        if ($reviewerUid !== $loggedUid) {
+            return $reviewerUid;
+        }
+
+        $reviewers = $paper->getReviewers([Episciences_User_Assignment::STATUS_ACTIVE, Episciences_User_Assignment::STATUS_INACTIVE]);
+
+        return !array_key_exists($loggedUid, $reviewers) && $this->isRatingEditorialMember($paper) ? $loggedUid : null;
+    }
+
+    private function attachmentDeletionRefusalReason(Episciences_Paper $paper, ?int $requestedReviewerUid): ?string
     {
         $journal = Episciences_ReviewsManager::find(RVID);
         if (!$journal instanceof Episciences_Review) {
@@ -4255,7 +4287,6 @@ class PaperController extends PaperDefaultController
         }
         $journal->loadSettings();
 
-        $requestedReviewerUid = $reviewerUid === $loggedUid ? null : $reviewerUid;
         $policyRefusal = RatingAccessPolicy::check($this->buildRatingAccessContext($journal, $paper, $requestedReviewerUid));
         if ($policyRefusal !== null) {
             return $policyRefusal->value;

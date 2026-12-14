@@ -4228,7 +4228,8 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         if ($this->isAcceptanceTargetIneligible($paper, $context['assignment'])) {
-            $this->getResponse()->setHttpResponseCode(403);
+            // Shown in the modal like the other invitation states (status 200): the modal loader
+            // replaces any error response with a generic message. The save action answers 403.
             $this->view->errorMessage = 'Cette personne ne peut pas être invitée à relire cet article.';
             return;
         }

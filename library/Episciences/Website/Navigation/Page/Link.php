@@ -123,7 +123,7 @@ class Episciences_Website_Navigation_Page_Link extends Episciences_Website_Navig
     {
     	parent::getForm($pageidx);
     	$linkValidator = new Zend_Validate_Callback([NavigationUrl::class, 'isSafeNavigationHref']);
-    	$linkValidator->setMessage("Le lien doit être une URL HTTP(S), un lien mailto ou un chemin relatif commençant par '/'.");
+    	$linkValidator->setMessage("Le lien doit être une URL HTTP(S), un lien mailto ou un chemin relatif au site.");
     	$this->_form->addElement('text', 'link',
     			array('required' => true,
     				'label' => 'Lien',

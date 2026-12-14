@@ -2773,7 +2773,13 @@ class Episciences_Review
                     throw new RuntimeException('Unable to create journal key file');
                 }
 
-                @chmod($path, 0400); // owner read-only
+                // Read-only for the owner and its group; the group of the journal folder (the web
+                // server group) can read it even when a CLI script created the file. Not world-readable.
+                $folderGroup = @filegroup(dirname($path));
+                if ($folderGroup !== false) {
+                    @chgrp($path, $folderGroup);
+                }
+                @chmod($path, 0440);
             }
         }
     }

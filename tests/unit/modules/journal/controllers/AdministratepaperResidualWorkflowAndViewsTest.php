@@ -321,7 +321,7 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
             $this->xhrPostRequest([], false, ['aid' => (string)self::AID])
         );
 
-        self::assertSame(403, $preview->statusCode());
+        self::assertSame(200, $preview->statusCode());
         self::assertSame('Cette personne ne peut pas être invitée à relire cet article.', $preview->view?->errorMessage);
         self::assertFalse(isset($preview->view->csrfInput));
         self::assertSame(

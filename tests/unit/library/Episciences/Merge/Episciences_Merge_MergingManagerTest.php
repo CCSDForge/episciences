@@ -40,34 +40,35 @@ final class Episciences_Merge_MergingManagerTest extends TestCase
         self::assertNotSame($first, $second);
     }
 
-    public function testIsTokenFreshValidatesAgeWindow(): void
+    public function testIsTokenAgeFreshValidatesAgeWindow(): void
     {
-        $now = 1700000000;
+        $ttl = Episciences_Merge_MergingManager::TOKEN_TTL_SECONDS;
 
-        self::assertTrue(Episciences_Merge_MergingManager::isTokenFresh(date('Y-m-d H:i:s', $now - 60), $now));
-        self::assertTrue(Episciences_Merge_MergingManager::isTokenFresh(date('Y-m-d H:i:s', $now - Episciences_Merge_MergingManager::TOKEN_TTL_SECONDS), $now));
-        self::assertFalse(Episciences_Merge_MergingManager::isTokenFresh(date('Y-m-d H:i:s', $now - Episciences_Merge_MergingManager::TOKEN_TTL_SECONDS - 1), $now));
-        self::assertTrue(Episciences_Merge_MergingManager::isTokenFresh(date('Y-m-d H:i:s', $now + 60), $now));
-        self::assertFalse(Episciences_Merge_MergingManager::isTokenFresh(date('Y-m-d H:i:s', $now + 61), $now));
-        self::assertFalse(Episciences_Merge_MergingManager::isTokenFresh('', $now));
-        self::assertFalse(Episciences_Merge_MergingManager::isTokenFresh(null, $now));
-        self::assertFalse(Episciences_Merge_MergingManager::isTokenFresh('not-a-date', $now));
+        self::assertTrue(Episciences_Merge_MergingManager::isTokenAgeFresh(0));
+        self::assertTrue(Episciences_Merge_MergingManager::isTokenAgeFresh(60));
+        self::assertTrue(Episciences_Merge_MergingManager::isTokenAgeFresh((string)$ttl));
+        self::assertFalse(Episciences_Merge_MergingManager::isTokenAgeFresh($ttl + 1));
+        self::assertFalse(Episciences_Merge_MergingManager::isTokenAgeFresh(-1));
+        self::assertFalse(Episciences_Merge_MergingManager::isTokenAgeFresh(''));
+        self::assertFalse(Episciences_Merge_MergingManager::isTokenAgeFresh(null));
+        self::assertFalse(Episciences_Merge_MergingManager::isTokenAgeFresh('12.5'));
     }
 
-    public function testFindByTokenAcceptsFreshRowAndRejectsExpiredOrMissingDateRow(): void
+    public function testFindByTokenComputesTheAgeInTheDatabaseAndRejectsExpiredOrMissingAge(): void
     {
-        $freshDate = date('Y-m-d H:i:s', time() - 120);
-        $expiredDate = date('Y-m-d H:i:s', time() - Episciences_Merge_MergingManager::TOKEN_TTL_SECONDS - 5);
+        $expiredAge = (string)(Episciences_Merge_MergingManager::TOKEN_TTL_SECONDS + 5);
+        $queries = [];
 
-        $db = (new RecordingDbAdapter())->respondTo('/FROM `USER_MERGE`/i', static function (string $sql) use ($freshDate, $expiredDate): array {
+        $db = (new RecordingDbAdapter())->respondTo('/FROM `USER_MERGE`/i', static function (string $sql) use ($expiredAge, &$queries): array {
+            $queries[] = $sql;
             if (str_contains($sql, "'fresh-token'")) {
-                return [['MID' => 5, 'MERGER_UID' => 10, 'KEEPER_UID' => 20, 'DATE' => $freshDate]];
+                return [['MID' => 5, 'MERGER_UID' => 10, 'KEEPER_UID' => 20, 'TOKEN_AGE' => '120']];
             }
             if (str_contains($sql, "'expired-token'")) {
-                return [['MID' => 6, 'MERGER_UID' => 10, 'KEEPER_UID' => 20, 'DATE' => $expiredDate]];
+                return [['MID' => 6, 'MERGER_UID' => 10, 'KEEPER_UID' => 20, 'TOKEN_AGE' => $expiredAge]];
             }
             if (str_contains($sql, "'missing-date-token'")) {
-                return [['MID' => 7, 'MERGER_UID' => 10, 'KEEPER_UID' => 20]];
+                return [['MID' => 7, 'MERGER_UID' => 10, 'KEEPER_UID' => 20, 'TOKEN_AGE' => null]];
             }
             return [];
         });
@@ -76,6 +77,8 @@ final class Episciences_Merge_MergingManagerTest extends TestCase
         $freshRow = Episciences_Merge_MergingManager::findByToken('fresh-token');
         self::assertIsArray($freshRow);
         self::assertSame(5, $freshRow['MID']);
+        self::assertArrayNotHasKey('TOKEN_AGE', $freshRow);
+        self::assertStringContainsString('TIMESTAMPDIFF(SECOND, DATE, NOW())', $queries[0] ?? '');
 
         self::assertFalse(Episciences_Merge_MergingManager::findByToken('expired-token'));
         self::assertFalse(Episciences_Merge_MergingManager::findByToken('missing-date-token'));

@@ -253,6 +253,11 @@ class Ccsd_Website_Style
             && in_array(MimeTypePolicy::extensionOf($originalName), self::IMAGE_EXTENSIONS, true);
     }
 
+    /**
+     * Refuses the whole save only for a new upload that is not a single valid image.
+     * A stored image name that is no longer allowed is dropped by save(), not refused here,
+     * so that the other style settings can still be saved.
+     */
     private function validatePendingImageSettings(): bool
     {
         foreach ($this->_tags as $tag => $value) {
@@ -261,31 +266,26 @@ class Ccsd_Website_Style
             }
 
             $element = $this->getForm()->getElement($tag);
-            if ($element !== null && method_exists($element, 'getFileName')) {
-                $fileName = $element->getFileName();
-                if (is_array($fileName)) {
-                    foreach ($fileName as $candidate) {
-                        if (is_string($candidate) && is_file($candidate)) {
-                            @unlink($candidate);
-                        }
-                    }
-                    AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
-                    return false;
-                }
-                if (is_string($fileName) && is_file($fileName)) {
-                    $originalName = is_string($value) ? $value : basename($fileName);
-                    if (!self::isStoredImageFileValid($fileName, $originalName)) {
-                        AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
-                        @unlink($fileName);
-                        return false;
-                    }
-                    continue;
-                }
+            if ($element === null || !method_exists($element, 'getFileName')) {
+                continue;
             }
 
-            if ($tag === 'bg_img_file') {
-                if (!is_string($value) || basename($value) !== $value || !in_array(MimeTypePolicy::extensionOf($value), self::IMAGE_EXTENSIONS, true)) {
+            $fileName = $element->getFileName();
+            if (is_array($fileName) && $fileName !== []) {
+                // zf1 returns [] when nothing was uploaded; several files mean a forged request.
+                foreach ($fileName as $candidate) {
+                    if (is_string($candidate) && is_file($candidate)) {
+                        @unlink($candidate);
+                    }
+                }
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                return false;
+            }
+            if (is_string($fileName) && is_file($fileName)) {
+                $originalName = is_string($value) ? $value : basename($fileName);
+                if (!self::isStoredImageFileValid($fileName, $originalName)) {
                     AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                    @unlink($fileName);
                     return false;
                 }
             }
@@ -297,15 +297,16 @@ class Ccsd_Website_Style
     /**
      * Enregistrement des styles
      * @param array $params
+     * @return bool false when the settings were refused and nothing was saved
      */
-    public function save($params = [])
+    public function save($params = []): bool
     {
         if (count($params) > 0) {
             $this->setStyles($params);
         }
 
         if (!$this->validatePendingImageSettings()) {
-            return;
+            return false;
         }
 
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
@@ -344,16 +345,25 @@ class Ccsd_Website_Style
                     $this->_tags[$tag] = $storedName;
                     rename($sourcePath, rtrim($this->_dirname, '/') . '/' . $storedName);
                 }
-            } elseif ($tag === 'bg_img_file') {
-                if (!is_string($value) || basename($value) !== $value || !in_array(MimeTypePolicy::extensionOf($value), self::IMAGE_EXTENSIONS, true)) {
-                    unset($this->_tags[$tag]);
-                    continue;
-                }
+            } elseif ($tag === 'bg_img_file' && !self::isAllowedStoredImageName($value)) {
+                // Stored name not allowed (path, other extension): drop this setting only.
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                unset($this->_tags[$tag]);
+                continue;
             }
 
             $db->insert(self::TABLE, [$this->_fieldSID => $this->_sid, 'SETTING' => $tag, 'VALUE' => $value]);
         }
         $this->saveCss();
+
+        return true;
+    }
+
+    private static function isAllowedStoredImageName(mixed $value): bool
+    {
+        return is_string($value)
+            && basename($value) === $value
+            && in_array(MimeTypePolicy::extensionOf($value), self::IMAGE_EXTENSIONS, true);
     }
 
     /**

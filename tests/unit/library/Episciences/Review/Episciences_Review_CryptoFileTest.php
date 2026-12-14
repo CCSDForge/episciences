@@ -56,14 +56,15 @@ final class Episciences_Review_CryptoFileTest extends TestCase
         return $review;
     }
 
-    public function testCryptoFileIsCreatedWithOwnerReadOnlyPermissions(): void
+    public function testCryptoFileIsReadOnlyForOwnerAndGroupOfTheJournalFolder(): void
     {
         $path = $this->tempDir . '/journal-crypto.json';
         $this->buildReview()->createCryptoAt($path);
 
         self::assertFileExists($path);
         clearstatcache(true, $path);
-        self::assertSame(0400, fileperms($path) & 0777);
+        self::assertSame(0440, fileperms($path) & 0777);
+        self::assertSame(filegroup($this->tempDir), filegroup($path));
     }
 
     public function testFailureToWriteCryptoFileThrowsGenericRuntimeExceptionWithoutExposingPath(): void

@@ -606,7 +606,17 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
 
         $coiReq = $this->xhrPostRequest([], true);
         $coiReq->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => []], JSON_THROW_ON_ERROR));
-        self::assertSame(403, $this->dispatch(PaperController::class, 'postorcidauthor', $coiReq)->statusCode());
+        $refused = $this->dispatch(PaperController::class, 'postorcidauthor', $coiReq);
+        self::assertSame(403, $refused->statusCode());
+        // XHR refusal: JSON message read by the caller, no flash message for the next page
+        $refusalBody = json_decode($refused->body(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($refusalBody);
+        self::assertNotSame('', $refusalBody['message'] ?? '');
+        self::assertFalse(
+            \Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger')
+                ->setNamespace(\Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
+                ->hasCurrentMessages()
+        );
         $this->assertNothingWritten();
     }
 
@@ -827,6 +837,47 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
         self::assertFalse($controller->probeSaveReply(503, $paper));
         self::assertFalse($controller->probeSaveReply(504, $paper));
         $this->assertNothingWritten();
+    }
+
+    public function testReviewerRepliesToContributorToReviewerComment(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_REPOSITORIES => '[1]']);
+        $this->assignments[] = ['uid' => self::REVIEWER_UID, 'role' => Episciences_User_Assignment::ROLE_REVIEWER, 'status' => Episciences_User_Assignment::STATUS_ACTIVE];
+        $this->commentsById = [
+            505 => [
+                'PCID' => 505,
+                'PARENTID' => null,
+                'TYPE' => Episciences_CommentsManager::TYPE_CONTRIBUTOR_TO_REVIEWER,
+                'DOCID' => self::DOCID,
+                'UID' => self::OWNER_UID,
+                'SCREEN_NAME' => 'Author',
+                'MESSAGE' => 'Note for the reviewers',
+                'FILE' => null,
+                'OPTIONS' => null,
+                'DEADLINE' => null,
+                'WHEN' => '2026-01-01 00:00:00',
+            ],
+        ];
+        // The notification of the reply looks the journal up by its code
+        $this->db->respondTo('/FROM `REVIEW` WHERE \\(CODE = /', [['RVID' => RVID, 'CODE' => 'unittests', 'NAME' => 'Unit tests', 'STATUS' => 1]]);
+        $this->givenViewPaper(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_REVIEWER], self::REVIEWER_UID);
+
+        $paper = Episciences_PapersManager::get(self::DOCID, false, RVID);
+        self::assertInstanceOf(Episciences_Paper::class, $paper);
+
+        $controller = new ReplyProbePaperController(
+            $this->postRequest(['comment_505' => 'Thanks, noted']),
+            new \Zend_Controller_Response_HttpTestCase()
+        );
+        $controller->probeSaveReply(505, $paper);
+
+        self::assertNotContains([AccessLog::ACCESS_REDIRECTED, 'comment_reply_not_allowed'], $this->loggedEvents());
+        $parentIds = array_map(
+            static fn(array $insert): mixed => $insert['values']['PARENTID'] ?? null,
+            $this->db->inserts()
+        );
+        self::assertContains(505, $parentIds);
     }
 
     // ==================================================================

@@ -64,6 +64,10 @@ final class NavigationUrlTest extends TestCase
         yield 'mailto' => ['mailto:contact@example.org', 'mailto:contact@example.org'];
         yield 'relative path' => ['/page/about', '/page/about'];
         yield 'trimmed relative path' => [' /about ', '/about'];
+        yield 'bare relative path' => ['page/about', 'page/about'];
+        yield 'legacy html page' => ['about.html', 'about.html'];
+        yield 'legacy host without scheme' => ['www.partner.org', 'www.partner.org'];
+        yield 'anchor' => ['#contact', '#contact'];
     }
 
     #[DataProvider('unsafeNavigationHrefProvider')]
@@ -86,7 +90,8 @@ final class NavigationUrlTest extends TestCase
         yield 'mixed case javascript' => ['JaVaScRiPt:alert(1)'];
         yield 'data' => ['data:text/html,abc'];
         yield 'vbscript' => ['vbscript:msgbox(1)'];
-        yield 'bare relative without slash' => ['page/about'];
+        yield 'leading backslash' => ['\\example.org/path'];
+        yield 'double backslash' => ['\\\\example.org/path'];
         yield 'control char newline' => ["javascript\n:alert(1)"];
         yield 'https without host slashes' => ['https:example.org'];
         yield 'array' => [['https://example.org']];

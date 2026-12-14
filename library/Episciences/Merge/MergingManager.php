@@ -7,7 +7,7 @@ class Episciences_Merge_MergingManager
 
     public const TABLE = T_USER_MERGE;
     public const TOKEN_LENGTH = 40;
-    public const int TOKEN_TTL_SECONDS = 3600;
+    public const int TOKEN_TTL_SECONDS = 7200; // 2 hours
     public const SUCCESS = 'The merge has been successfully applied';
     public const FAILED = 'Failed to merge';
     public const HTTP_SUCCESS_STATUS = 200;
@@ -115,35 +115,34 @@ class Episciences_Merge_MergingManager
             return false;
         }
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $cols = ['MID', 'MERGER_UID', 'KEEPER_UID', 'DATE'];
+        // The age is computed by MySQL: DATE is written with NOW() in the database timezone.
+        $cols = ['MID', 'MERGER_UID', 'KEEPER_UID', 'TOKEN_AGE' => new Zend_Db_Expr('TIMESTAMPDIFF(SECOND, DATE, NOW())')];
         $sql = $db
             ->select()
             ->from(self::TABLE, $cols)
             ->where('TOKEN = ? ', $token);
         $row = $db->fetchRow($sql);
-        if (!is_array($row) || !self::isTokenFresh($row['DATE'] ?? null)) {
+        if (!is_array($row) || !self::isTokenAgeFresh($row['TOKEN_AGE'] ?? null)) {
             return false;
         }
+        unset($row['TOKEN_AGE']);
 
         return $row;
     }
 
-    public static function isTokenFresh(mixed $createdAt, ?int $now = null): bool
+    /**
+     * @param mixed $ageInSeconds token age as computed by the database (int or numeric string)
+     */
+    public static function isTokenAgeFresh(mixed $ageInSeconds): bool
     {
-        if (!is_string($createdAt) || trim($createdAt) === '') {
+        if (is_string($ageInSeconds) && preg_match('/^-?\d+\z/', $ageInSeconds) === 1) {
+            $ageInSeconds = (int)$ageInSeconds;
+        }
+        if (!is_int($ageInSeconds)) {
             return false;
         }
 
-        try {
-            $created = new DateTimeImmutable($createdAt);
-        } catch (Exception) {
-            return false;
-        }
-
-        $reference = $now ?? time();
-        $elapsed = $reference - $created->getTimestamp();
-
-        return $elapsed >= -60 && $elapsed <= self::TOKEN_TTL_SECONDS;
+        return $ageInSeconds >= 0 && $ageInSeconds <= self::TOKEN_TTL_SECONDS;
     }
 
     /**

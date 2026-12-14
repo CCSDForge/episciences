@@ -5,8 +5,8 @@ use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 
 class ArxivController extends Zend_Controller_Action
 {
+    /** Number of papers of the feed, unless the whole feed is requested with limit=all */
     public const int DEFAULT_LIMIT = 1000;
-    public const int MAX_LIMIT = 10000;
     public const int CACHE_TTL = 3600;
 
     private string $locale = 'en';
@@ -17,8 +17,8 @@ class ArxivController extends Zend_Controller_Action
         $this->setResponseHeader();
 
         $settings = $this->getSettings();
-        $limitKey = array_key_exists('limit', $settings) ? (string)$settings['limit'] : 'all';
-        $cacheKey = 'arxiv_bibfeed_' . $limitKey . '_' . date('Y-m-d');
+        // Two feeds only (default and "all"): the request cannot create other cache entries
+        $cacheKey = 'arxiv_bibfeed_' . (array_key_exists('limit', $settings) ? (string)$settings['limit'] : 'all');
         $cache = $this->getFeedCache();
         $item = $cache->getItem($cacheKey);
         if ($item->isHit()) {
@@ -127,13 +127,8 @@ class ArxivController extends Zend_Controller_Action
             ]
         ];
 
-        $rawLimit = $request->getParam('limit');
-        if ($rawLimit !== 'all') {
-            $limit = self::DEFAULT_LIMIT;
-            if ((is_int($rawLimit) || (is_string($rawLimit) && ctype_digit($rawLimit))) && (int)$rawLimit > 0) {
-                $limit = min((int)$rawLimit, self::MAX_LIMIT);
-            }
-            $settings['limit'] = $limit;
+        if ($request->getParam('limit') !== 'all') {
+            $settings['limit'] = self::DEFAULT_LIMIT;
             $settings['offset'] = 1;
         }
 

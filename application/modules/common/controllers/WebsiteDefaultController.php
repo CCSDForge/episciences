@@ -79,8 +79,11 @@ class WebsiteDefaultController extends Zend_Controller_Action
                     AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
                     $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage(htmlspecialchars($uploadError, ENT_QUOTES));
                 } elseif ($styles->getForm()->isValid($this->getRequest()->getPost())) {
-                    $styles->save($styles->getForm()->getValues());
-                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage("Les modifications ont bien été enregistrées.");
+                    if ($styles->save($styles->getForm()->getValues())) {
+                        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage("Les modifications ont bien été enregistrées.");
+                    } else {
+                        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage('Format de fichier non pris en charge.');
+                    }
                 }
             }
         }

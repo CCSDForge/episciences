@@ -652,6 +652,25 @@ final class PaperControllerLookupAndAttachmentTest extends ControllerTestCase
         self::assertSame('', $report->getCriterion(0)?->getAttachment());
     }
 
+    public function testSecretaryWhoIsNotReviewerDeletesAttachmentOfOwnRating(): void
+    {
+        $this->givenJournal();
+        $this->givenAttachmentPaper();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
+        $filePath = LookupAttachmentTestReport::storeWithFile(self::DOCID, self::UID, 'item_0', 'report.pdf');
+
+        $result = $this->dispatch(
+            LookupAttachmentTestController::class,
+            'deleteattachmentreport',
+            $this->attachmentPost(self::DOCID, self::UID, 'item_0', 'report.pdf')
+        );
+
+        self::assertSame('/paper/rating?id=' . self::DOCID . '&reviewer_uid=' . self::UID, $result->redirectUrl());
+        self::assertSame([], $this->loggedEvents());
+        self::assertFileDoesNotExist($filePath);
+        self::assertSame(1, LookupAttachmentTestReport::$saved);
+    }
+
     public function testSecretaryDeletesAssignedReviewerMatchingAttachment(): void
     {
         $this->givenJournal();

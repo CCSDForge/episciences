@@ -90,22 +90,25 @@ final class ArxivControllerTest extends ControllerTestCase
         self::assertCount(1, self::$recordedSettings);
     }
 
-    public function testBibfeedNormalizesNumericAndInvalidLimits(): void
+    public function testBibfeedServesEveryLimitOtherThanAllFromTheDefaultFeed(): void
     {
-        $requestArrayLimit = $this->getRequest();
-        $requestArrayLimit->setParam('limit', ['50']);
-        $this->dispatch(TestableArxivController::class, 'bibfeed', $requestArrayLimit);
-        self::assertSame(1000, self::$recordedSettings[0]['limit'] ?? null);
+        self::$sharedCache = new ArrayAdapter(0, false);
 
-        $requestBounded = $this->getRequest();
-        $requestBounded->setParam('limit', '999999');
-        $this->dispatch(TestableArxivController::class, 'bibfeed', $requestBounded);
-        self::assertSame(10000, self::$recordedSettings[1]['limit'] ?? null);
+        foreach ([['50'], '999999', '1', 'abc'] as $limit) {
+            $request = $this->getRequest();
+            $request->setParam('limit', $limit);
+            $this->dispatch(TestableArxivController::class, 'bibfeed', $request);
+        }
+
+        // Built once with the default limit, then served from the cache
+        self::assertCount(1, self::$recordedSettings);
+        self::assertSame(ArxivController::DEFAULT_LIMIT, self::$recordedSettings[0]['limit'] ?? null);
 
         $requestAll = $this->getRequest();
         $requestAll->setParam('limit', 'all');
         $this->dispatch(TestableArxivController::class, 'bibfeed', $requestAll);
-        self::assertArrayNotHasKey('limit', self::$recordedSettings[2]);
+        self::assertCount(2, self::$recordedSettings);
+        self::assertArrayNotHasKey('limit', self::$recordedSettings[1]);
     }
 }
 

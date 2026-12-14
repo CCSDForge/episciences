@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\AppRegistry;
 use Episciences\Security\AccessLog;
 
 /**
@@ -139,10 +140,6 @@ class Ccsd_Lang_Writer
 
 	private function prepareTargetFolders(string $dirPath, string $prefixFilename): ?string
 	{
-		if (!is_dir($dirPath)) {
-			return null;
-		}
-
 		if (!self::isSingleFileName($prefixFilename)) {
 			AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_file_name');
 			return null;
@@ -155,10 +152,17 @@ class Ccsd_Lang_Writer
 			}
 		}
 
+		// The languages folder of a journal may not exist yet: create it, as before.
+		if ($dirPath === '' || (!is_dir($dirPath) && !mkdir($dirPath, 0777, true) && !is_dir($dirPath))) {
+			AppRegistry::getMonoLogger()?->warning('Translation folder could not be created', ['folder' => $dirPath]);
+			return null;
+		}
+
 		$baseDir = rtrim($dirPath, '/') . '/';
 		foreach ($this->_languages as $lang) {
 			$langDir = $baseDir . $lang;
 			if (!is_dir($langDir) && !mkdir($langDir, 0777, true) && !is_dir($langDir)) {
+				AppRegistry::getMonoLogger()?->warning('Translation folder could not be created', ['folder' => $langDir]);
 				return null;
 			}
 			if (!self::isFolderUnder($langDir, $baseDir)) {

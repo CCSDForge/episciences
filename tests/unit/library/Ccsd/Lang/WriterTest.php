@@ -231,13 +231,30 @@ final class WriterTest extends TestCase
         ], $this->loggedEvents());
     }
 
-    public function testWriteAndAddDoNotCreateMissingRootDirectory(): void
+    public function testWriteCreatesMissingRootDirectory(): void
     {
-        $missing = $this->root . '/missing/';
+        $missing = $this->root . '/missing/languages/';
         $writer = new Ccsd_Lang_Writer(['item_1' => ['en' => 'Home']]);
 
-        self::assertFalse($writer->write($missing, 'menu'));
-        self::assertFalse($writer->add($missing, 'menu'));
+        self::assertTrue($writer->write($missing, 'menu'));
+        self::assertSame(['item_1' => 'Home'], include $missing . 'en/menu.php');
+    }
+
+    public function testAddCreatesMissingRootDirectory(): void
+    {
+        $missing = $this->root . '/other/languages/';
+        $writer = new Ccsd_Lang_Writer(['item_1' => ['en' => 'Home']]);
+
+        self::assertTrue($writer->add($missing, 'menu'));
+        self::assertSame(['item_1' => 'Home'], include $missing . 'en/menu.php');
+    }
+
+    public function testMissingRootDirectoryIsNotCreatedForAnUnsafeFileName(): void
+    {
+        $missing = $this->root . '/unsafe/';
+        $writer = new Ccsd_Lang_Writer(['item_1' => ['en' => 'Home']]);
+
+        self::assertFalse($writer->write($missing, '../menu'));
         self::assertDirectoryDoesNotExist($missing);
     }
 }

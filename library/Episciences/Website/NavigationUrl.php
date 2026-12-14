@@ -46,7 +46,7 @@ final class NavigationUrl
         }
 
         $normalized = preg_replace('/[\x00-\x20\x7f]+/', '', $trimmed);
-        if (!is_string($normalized) || $normalized === '' || str_starts_with($normalized, '//') || str_starts_with($normalized, '/\\')) {
+        if (!is_string($normalized) || $normalized === '' || self::leavesTheSiteWithoutScheme($normalized)) {
             return false;
         }
 
@@ -54,7 +54,17 @@ final class NavigationUrl
             return preg_match('/^(?:https?:\/\/|mailto:)/i', $normalized) === 1;
         }
 
-        return str_starts_with($trimmed, '/') && !str_starts_with($trimmed, '//');
+        // Links without a scheme stay relative to the site (`/about`, `about.html`, `#top`):
+        // existing menus store such values.
+        return true;
+    }
+
+    /**
+     * Protocol-relative forms that browsers resolve to another host (`//host`, `/\host`, `\\host`).
+     */
+    private static function leavesTheSiteWithoutScheme(string $href): bool
+    {
+        return str_starts_with($href, '//') || str_starts_with($href, '/\\') || str_starts_with($href, '\\');
     }
 
     public static function safeNavigationHref(mixed $value): string

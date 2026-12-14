@@ -101,12 +101,15 @@ final class Ccsd_Website_StyleSaveTest extends TestCase
         return base64_decode(self::MINIMAL_PNG_BASE64, true);
     }
 
-    private function styleWithUploadedFile(string $tmpFilePath): Ccsd_Website_Style
+    /**
+     * @param string|array<string, string> $fileName what zf1 returns: a path, or [] when nothing was uploaded
+     */
+    private function styleWithUploadedFile(string|array $fileName): Ccsd_Website_Style
     {
         $style = new Ccsd_Website_Style(7, $this->publicDir, '/public/');
         $fileElement = $this->createMock(Zend_Form_Element_File::class);
         $fileElement->method('getType')->willReturn('Zend_Form_Element_File');
-        $fileElement->method('getFileName')->willReturn($tmpFilePath);
+        $fileElement->method('getFileName')->willReturn($fileName);
         $style->getForm()->removeElement('bg_img_file');
         $style->getForm()->addElement($fileElement, 'bg_img_file');
 
@@ -273,5 +276,56 @@ final class Ccsd_Website_StyleSaveTest extends TestCase
 
         $settingNames = array_column(array_column($this->insertedRows, 'bind'), 'SETTING');
         self::assertNotContains('csrf_token', $settingNames);
+    }
+
+    public function testSaveKeepsStoredBackgroundImageWhenNothingIsUploaded(): void
+    {
+        $saved = $this->styleWithUploadedFile([])->save([
+            'navigation' => 'tabs',
+            'type' => 'form',
+            'link_color' => '#123456',
+            'bg_img' => '1',
+            'bg_img_file' => 'banner.png',
+        ]);
+
+        self::assertTrue($saved);
+        $settings = array_column(array_column($this->insertedRows, 'bind'), 'VALUE', 'SETTING');
+        self::assertSame('banner.png', $settings['bg_img_file'] ?? null);
+        self::assertSame('#123456', $settings['link_color'] ?? null);
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testSaveDropsOnlyAStoredBackgroundImageWithAnExtensionNoLongerAllowed(): void
+    {
+        $saved = $this->styleWithUploadedFile([])->save([
+            'navigation' => 'tabs',
+            'type' => 'form',
+            'link_color' => '#123456',
+            'bg_img' => '1',
+            'bg_img_file' => 'legacy.svg',
+        ]);
+
+        self::assertTrue($saved);
+        $settings = array_column(array_column($this->insertedRows, 'bind'), 'VALUE', 'SETTING');
+        self::assertArrayNotHasKey('bg_img_file', $settings);
+        self::assertSame('#123456', $settings['link_color'] ?? null);
+    }
+
+    public function testSaveRefusesSeveralUploadedFilesAndReportsIt(): void
+    {
+        $this->db->expects(self::never())->method('insert');
+        $tmpPath = $this->uploadDir . 'multi_' . bin2hex(random_bytes(4));
+        file_put_contents($tmpPath, $this->validPngBytes());
+
+        $saved = $this->styleWithUploadedFile(['a' => $tmpPath, 'b' => $tmpPath . '_2'])->save([
+            'navigation' => 'tabs',
+            'type' => 'form',
+            'bg_img' => '1',
+            'bg_img_file' => 'a.png',
+        ]);
+
+        self::assertFalse($saved);
+        self::assertFileDoesNotExist($tmpPath);
+        self::assertSame([[AccessLog::UNSAFE_PATH, 'style_image_not_allowed']], $this->loggedEvents());
     }
 }
