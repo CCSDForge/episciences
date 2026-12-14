@@ -1,10 +1,13 @@
 <?php
 
+use Episciences\AppRegistry;
+
 class Episciences_Merge_MergingManager
 {
 
     public const TABLE = T_USER_MERGE;
     public const TOKEN_LENGTH = 40;
+    public const int TOKEN_TTL_SECONDS = 3600;
     public const SUCCESS = 'The merge has been successfully applied';
     public const FAILED = 'Failed to merge';
     public const HTTP_SUCCESS_STATUS = 200;
@@ -112,13 +115,35 @@ class Episciences_Merge_MergingManager
             return false;
         }
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $cols = ['MID', 'MERGER_UID', 'KEEPER_UID'];
+        $cols = ['MID', 'MERGER_UID', 'KEEPER_UID', 'DATE'];
         $sql = $db
             ->select()
             ->from(self::TABLE, $cols)
             ->where('TOKEN = ? ', $token);
-        return $db->fetchRow($sql);
+        $row = $db->fetchRow($sql);
+        if (!is_array($row) || !self::isTokenFresh($row['DATE'] ?? null)) {
+            return false;
+        }
 
+        return $row;
+    }
+
+    public static function isTokenFresh(mixed $createdAt, ?int $now = null): bool
+    {
+        if (!is_string($createdAt) || trim($createdAt) === '') {
+            return false;
+        }
+
+        try {
+            $created = new DateTimeImmutable($createdAt);
+        } catch (Exception) {
+            return false;
+        }
+
+        $reference = $now ?? time();
+        $elapsed = $reference - $created->getTimestamp();
+
+        return $elapsed >= -60 && $elapsed <= self::TOKEN_TTL_SECONDS;
     }
 
     /**
@@ -295,9 +320,23 @@ class Episciences_Merge_MergingManager
 
     public static function showException(Exception $e): array
     {
-        $result = self::FAILED;
-        return ['result' => $result, 'exception' => [
-            'code' => $e->getCode(), 'message' => $e->getMessage()]];
+        $logger = AppRegistry::getMonoLogger();
+        if ($logger !== null) {
+            $logger->error('Account merge operation failed', [
+                'code' => $e->getCode(),
+                'message' => $e->getMessage(),
+            ]);
+        } else {
+            error_log('Account merge operation failed (' . $e->getCode() . '): ' . $e->getMessage());
+        }
+
+        return [
+            'result' => self::FAILED,
+            'exception' => [
+                'code' => 0,
+                'message' => self::FAILED,
+            ],
+        ];
     }
 
     /**
@@ -394,8 +433,8 @@ class Episciences_Merge_MergingManager
      */
     public static function getToken()
     {
-        $token = (sha1(time() . uniqid(mt_rand(), true)));
-        $token = filter_var($token, FILTER_DEFAULT);
+        $byteLength = (int)max(1, intdiv(self::TOKEN_LENGTH, 2));
+        $token = bin2hex(random_bytes($byteLength));
         if (strlen($token) !== self::TOKEN_LENGTH) {
             throw new InvalidArgumentException("Le jeton n'est pas valide");
         }

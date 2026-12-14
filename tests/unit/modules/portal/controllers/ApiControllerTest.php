@@ -69,4 +69,90 @@ final class ApiControllerTest extends TestCase
         self::assertSame('***', $records[0]->context['params']['authToken'], 'the token is never logged');
         self::assertStringNotContainsString('forged-token', (string)json_encode($records[0]->context));
     }
+
+    public function testArrayAuthTokenIsRejectedWithoutWarningOnGetAndPost(): void
+    {
+        foreach (['GET', 'POST'] as $method) {
+            $request = new Zend_Controller_Request_HttpTestCase();
+            $request->setMethod($method);
+            if ($method === 'POST') {
+                $request->setPost(['authToken' => ['bad'], 'token' => 'abc']);
+            } else {
+                $request->setParams(['merger' => '100', 'keeper' => '200', 'authToken' => ['bad']]);
+            }
+            $response = new Zend_Controller_Response_HttpTestCase();
+            $front = \Zend_Controller_Front::getInstance();
+            $previousRequest = $front->getRequest();
+            $front->setRequest($request);
+
+            try {
+                (new \ApiController($request, $response))->mergeAction();
+            } finally {
+                (new \ReflectionProperty(\Zend_Controller_Front::class, '_request'))->setValue($front, $previousRequest);
+            }
+
+            self::assertSame(\Episciences_Merge_MergingManager::HTTP_UNAUTHORIZED, $response->getHttpResponseCode());
+        }
+    }
+
+    public function testPostWithArrayOrEmptyTokenReturnsBadRequestWithoutCallingMerge(): void
+    {
+        foreach ([['bad'], ''] as $badToken) {
+            $request = new Zend_Controller_Request_HttpTestCase();
+            $request->setMethod('POST')->setPost(['authToken' => 'valid-secret', 'token' => $badToken]);
+            $response = new Zend_Controller_Response_HttpTestCase();
+            $front = \Zend_Controller_Front::getInstance();
+            $previousRequest = $front->getRequest();
+            $front->setRequest($request);
+
+            $controller = new class ($request, $response) extends \ApiController {
+                protected static function configuredMergeAuthToken(): string
+                {
+                    return 'valid-secret';
+                }
+            };
+
+            try {
+                $controller->mergeAction();
+            } finally {
+                (new \ReflectionProperty(\Zend_Controller_Front::class, '_request'))->setValue($front, $previousRequest);
+            }
+
+            self::assertSame(400, $response->getHttpResponseCode());
+            $body = $response->getBody();
+            self::assertIsString($body);
+            $decoded = json_decode($body, true);
+            self::assertSame(400, $decoded['httpStatusCode'] ?? null);
+            self::assertSame('Parameter missing or incorrect : token', $decoded['message'] ?? null);
+        }
+    }
+
+    public function testGetWithArrayKeeperOrMergerDoesNotEmitWarning(): void
+    {
+        $request = new Zend_Controller_Request_HttpTestCase();
+        $request->setMethod('GET')->setParams(['keeper' => ['200'], 'merger' => ['100'], 'authToken' => 'valid-secret']);
+        $response = new Zend_Controller_Response_HttpTestCase();
+        $front = \Zend_Controller_Front::getInstance();
+        $previousRequest = $front->getRequest();
+        $front->setRequest($request);
+
+        $controller = new class ($request, $response) extends \ApiController {
+            protected static function configuredMergeAuthToken(): string
+            {
+                return 'valid-secret';
+            }
+        };
+
+        try {
+            $controller->mergeAction();
+        } finally {
+            (new \ReflectionProperty(\Zend_Controller_Front::class, '_request'))->setValue($front, $previousRequest);
+        }
+
+        $body = $response->getBody();
+        self::assertIsString($body);
+        $decoded = json_decode($body, true);
+        self::assertSame(\Episciences_Merge_MergingManager::HTTP_ERROR_SERVER, $decoded['httpStatusCode'] ?? null);
+        self::assertSame('Parameter incorrect : merger [ 0 ]', $decoded['message'] ?? null);
+    }
 }
