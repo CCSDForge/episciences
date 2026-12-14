@@ -227,6 +227,9 @@ abstract class Ccsd_Website_Navigation
 
         $this->_order = array();
         foreach ($order as $pageid => $value) {
+            if (!is_string($value) && !is_int($value)) {
+                continue;
+            }
             if ($value == 'root') {
                 $this->_order[$pageid] = array();
             } else {

@@ -511,11 +511,26 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $params = $request->getPost();
-        if ($request->isXmlHttpRequest() && $request->isPost() && isset($params['page']) && is_array($params['page'])) {
-            $this->sessionNavigation()->changeOrder($params['page']);
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            return;
         }
+
+        if (!isset($params['page']) || !is_array($params['page'])) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        foreach ($params['page'] as $parentValue) {
+            if (!is_string($parentValue) && !is_int($parentValue)) {
+                $this->getResponse()->setHttpResponseCode(400);
+                return;
+            }
+        }
+
+        $this->sessionNavigation()->changeOrder($params['page']);
     }
 
     /**
@@ -527,18 +542,32 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $pageCodeToRemove = null;
-
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $params = $request->getPost();
-        if ($request->isXmlHttpRequest() && $request->isPost() && isset($params['idx'])) {
-            $nav = $this->sessionNavigation();
-            if (!empty($params['page_id'])) {
-                $pageCodeToRemove = $params['page_id'];
-            }
-            $nav->deletePage((int)$params['idx'], $pageCodeToRemove);
-
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            return;
         }
+
+        $idx = $params['idx'] ?? null;
+        if (!is_int($idx) && (!is_string($idx) || !ctype_digit($idx))) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+        $pageIdx = (int)$idx;
+        if ($pageIdx < 0) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        if (isset($params['page_id']) && !is_string($params['page_id'])) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        $nav = $this->sessionNavigation();
+        $pageCodeToRemove = !empty($params['page_id']) ? $params['page_id'] : null;
+        $nav->deletePage($pageIdx, $pageCodeToRemove);
     }
 
     /**
@@ -547,6 +576,21 @@ class WebsiteDefaultController extends Zend_Controller_Action
     public function resetAction()
     {
         if (!$this->allowSiteManagers()) {
+            return;
+        }
+
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+        if (!$request->isPost()) {
+            $this->_helper->layout()->disableLayout();
+            $this->_helper->viewRenderer->setNoRender(true);
+            $this->getResponse()->setHttpResponseCode(405);
+            return;
+        }
+
+        if (!$this->_validateCsrf()) {
+            $this->addCsrfError();
+            $this->redirect('/website/menu');
             return;
         }
 
