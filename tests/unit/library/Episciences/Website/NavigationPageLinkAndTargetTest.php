@@ -14,7 +14,6 @@ use Episciences_Website_Navigation_Page_Link;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use unit\modules\support\RecordingDbAdapter;
-use Zend_Controller_Action_HelperBroker;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Table_Abstract;
 use Zend_Navigation;
@@ -44,7 +43,6 @@ final class NavigationPageLinkAndTargetTest extends TestCase
         if ($this->previousTranslate !== null) {
             Zend_Registry::set('Zend_Translate', $this->previousTranslate);
         }
-        Zend_Controller_Action_HelperBroker::resetHelpers();
     }
 
     public function testPageLinkRejectsUnsafeHrefAndInvalidTarget(): void
