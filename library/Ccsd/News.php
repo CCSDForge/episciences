@@ -103,8 +103,8 @@ class Ccsd_News
                     $news[$key] = $this->sanitizeTranslatedField($value);
                     break;
                 case 'link':
-                    $filteredUrl = filter_var($value, FILTER_SANITIZE_URL);
-                    if (filter_var($filteredUrl, FILTER_VALIDATE_URL)) {
+                    $filteredUrl = is_string($value) ? filter_var($value, FILTER_SANITIZE_URL) : false;
+                    if (is_string($filteredUrl) && \Episciences\Website\NavigationUrl::isHttpUrl($filteredUrl)) {
                         $bind[mb_strtoupper($key)] = strip_tags($filteredUrl);
                     } else {
                         $bind[mb_strtoupper($key)] = '';

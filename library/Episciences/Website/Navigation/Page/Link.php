@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Website\NavigationUrl;
+
 /**
  * Lien exterieur
  * @author yannick
@@ -79,7 +81,7 @@ class Episciences_Website_Navigation_Page_Link extends Episciences_Website_Navig
      */
     public function setLink($link)
     {
-    	$this->_link = $link;
+    	$this->_link = NavigationUrl::safeNavigationHref($link);
     }
     
     /**
@@ -97,7 +99,7 @@ class Episciences_Website_Navigation_Page_Link extends Episciences_Website_Navig
      */
     public function setTarget($target)
     {
-    	$this->_target = $target;
+    	$this->_target = NavigationUrl::sanitizeTarget($target, '');
     }
     
     /**
@@ -114,16 +116,20 @@ class Episciences_Website_Navigation_Page_Link extends Episciences_Website_Navig
     
     /**
      * Retour du formulaire de création de la page
+     * @param int|string $pageidx
      * @see Ccsd_Website_Navigation_Page::getForm()
      */
     public function getForm($pageidx)
     {
     	parent::getForm($pageidx);
-    	$this->_form->addElement('text', 'link', 
-    			array('required' => true, 
-    				'label' => 'Lien', 
-    				'value'=>$this->getLink(), 
-    				'belongsTo'	=> 'pages_' . $pageidx));
+    	$linkValidator = new Zend_Validate_Callback([NavigationUrl::class, 'isSafeNavigationHref']);
+    	$linkValidator->setMessage("Le lien doit être une URL HTTP(S), un lien mailto ou un chemin relatif commençant par '/'.");
+    	$this->_form->addElement('text', 'link',
+    			array('required' => true,
+    				'label' => 'Lien',
+    				'value'=>$this->getLink(),
+    				'belongsTo'	=> 'pages_' . $pageidx,
+    				'validators' => [$linkValidator]));
     	$this->_form->addElement('select', 'target', 
     			array('required' => true, 
     				'label' => 'Cible', 'value'=>$this->getTarget(), 
