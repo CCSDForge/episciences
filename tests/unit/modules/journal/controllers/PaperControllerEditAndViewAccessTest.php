@@ -63,8 +63,25 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
     /** @var array<int, array<string, mixed>> */
     private array $commentsById = [];
 
+    private bool $hadMetadataSources = false;
+
+    private mixed $originalMetadataSources = null;
+
+    private bool $hadReviewSettings = false;
+
+    private mixed $originalReviewSettings = null;
+
     protected function setUp(): void
     {
+        $registry = Zend_Registry::getInstance();
+        $this->hadMetadataSources = $registry->isRegistered('metadataSources');
+        $this->originalMetadataSources = $this->hadMetadataSources ? $registry->get('metadataSources') : null;
+        $this->hadReviewSettings = $registry->isRegistered('reviewSettings');
+        $this->originalReviewSettings = $this->hadReviewSettings ? $registry->get('reviewSettings') : null;
+
+        Zend_Registry::set('metadataSources', self::defaultMetadataSources());
+        self::resetRepositoriesCache();
+
         Episciences_CommentsManager::getCachePool()->clear();
         Episciences_User_AssignmentsManager::getCachePool()->clear();
         Episciences_Paper_Authors_Repository::setCachePool(new ArrayAdapter());
@@ -94,6 +111,19 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
         Episciences_User_AssignmentsManager::getCachePool()->clear();
         Episciences_Paper_Authors_Repository::setCachePool(new ArrayAdapter());
         $this->restoreStaticQueuePort(SolrIndexing::class);
+
+        $registry = Zend_Registry::getInstance();
+        if ($this->hadMetadataSources) {
+            $registry->set('metadataSources', $this->originalMetadataSources);
+        } elseif ($registry->isRegistered('metadataSources')) {
+            $registry->offsetUnset('metadataSources');
+        }
+        if ($this->hadReviewSettings) {
+            $registry->set('reviewSettings', $this->originalReviewSettings);
+        } elseif ($registry->isRegistered('reviewSettings')) {
+            $registry->offsetUnset('reviewSettings');
+        }
+        self::resetRepositoriesCache();
     }
 
     // ==================================================================
@@ -1095,6 +1125,45 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
     private static function clearMapperCache(): void
     {
         $property = new ReflectionProperty(Ccsd_User_Models_UserMapper::class, '_cache');
+        $property->setValue(null, []);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private static function defaultMetadataSources(): array
+    {
+        return [
+            (int)Episciences_Repositories::HAL_REPO_ID => [
+                'id' => Episciences_Repositories::HAL_REPO_ID,
+                'name' => 'HAL',
+                'type' => 'repository',
+                'status' => '1',
+                'identifier' => 'oai:HAL:%%IDv%%VERSION',
+                'base_url' => 'https://api.archives-ouvertes.fr/oai/hal/',
+                'doi_prefix' => '',
+                'api_url' => 'https://api.archives-ouvertes.fr',
+                'doc_url' => 'https://hal.science/%%IDv%%VERSION',
+                'paper_url' => 'https://hal.science/%%IDv%%VERSION/document',
+            ],
+            (int)Episciences_Repositories::ZENODO_REPO_ID => [
+                'id' => Episciences_Repositories::ZENODO_REPO_ID,
+                'name' => 'Zenodo',
+                'type' => 'repository',
+                'status' => '1',
+                'identifier' => 'oai:zenodo.org:%%ID',
+                'base_url' => null,
+                'doi_prefix' => '10.5281',
+                'api_url' => 'https://zenodo.org/api/',
+                'doc_url' => 'https://zenodo.org/record/%%ID',
+                'paper_url' => '',
+            ],
+        ];
+    }
+
+    private static function resetRepositoriesCache(): void
+    {
+        $property = new ReflectionProperty(Episciences_Repositories::class, '_repositories');
         $property->setValue(null, []);
     }
 }

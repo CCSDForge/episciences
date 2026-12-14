@@ -14,6 +14,7 @@ use Episciences_CommentsManager;
 use Episciences_Paper;
 use Episciences_Paper_Conflict;
 use Episciences_Paper_Logger;
+use Episciences_Rating_Grid;
 use Episciences_Review;
 use Episciences_User_Assignment;
 use Episciences_User_AssignmentsManager;
@@ -61,6 +62,8 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
 
     private ?int $paperRvid = RVID;
 
+    private int $paperVid = 0;
+
     private int $paperStatus = Episciences_Paper::STATUS_BEING_REVIEWED;
 
     private ?int $assignmentRvid = RVID;
@@ -106,6 +109,7 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
         $this->previousReviewSettings = $registry->isRegistered('reviewSettings') ? $registry->get('reviewSettings') : null;
         $registry->set('reviewSettings', []);
 
+        $this->paperVid = 0;
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
         Episciences_CommentsManager::getCachePool()->clear();
         Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
@@ -119,6 +123,7 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
     protected function tearDown(): void
     {
         $this->clearFlashMessages();
+        $this->paperVid = 0;
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
         self::accountCache([]);
         (new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter'))->setValue(null, $this->previousCasAdapter);
@@ -400,16 +405,40 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
         $this->withInvitation = true;
         $this->assignmentUid = self::EDITOR_UID;
 
-        $save = $this->dispatch(
-            AdministratepaperController::class,
-            'saveacceptreviewerinvitation',
-            $this->xhrPostRequest($this->formToken('accept_invitation_' . self::AID), false, ['aid' => (string)self::AID])
-        );
+        do {
+            $vid = random_int(900000, 999999);
+            $filename = 'grid_' . $vid . '.xml';
+            $gridFile = REVIEW_GRIDS_PATH . $filename;
+        } while (file_exists($gridFile));
 
-        self::assertSame(200, $save->statusCode());
-        self::assertSame(['status' => 1, 'id' => self::AID], $save->json());
-        self::assertSame([], $this->loggedEvents());
-        self::assertNotEmpty($this->db->inserts());
+        $grid = new Episciences_Rating_Grid(['filename' => $filename]);
+        $grid->setCriteria([]);
+        self::assertTrue($grid->save(REVIEW_GRIDS_PATH));
+
+        $reportFile = REVIEW_FILES_PATH . self::DOCID . '/reports/' . self::EDITOR_UID . '/report.xml';
+        $reportExistedBefore = file_exists($reportFile);
+        $this->paperVid = $vid;
+
+        try {
+            $save = $this->dispatch(
+                AdministratepaperController::class,
+                'saveacceptreviewerinvitation',
+                $this->xhrPostRequest($this->formToken('accept_invitation_' . self::AID), false, ['aid' => (string)self::AID])
+            );
+
+            self::assertSame(200, $save->statusCode());
+            self::assertSame(['status' => 1, 'id' => self::AID], $save->json());
+            self::assertSame([], $this->loggedEvents());
+            self::assertNotEmpty($this->db->inserts());
+        } finally {
+            $this->paperVid = 0;
+            if (file_exists($gridFile)) {
+                @unlink($gridFile);
+            }
+            if (!$reportExistedBefore && file_exists($reportFile)) {
+                @unlink($reportFile);
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -954,7 +983,7 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
                 'DOCID' => self::DOCID,
                 'PAPERID' => self::DOCID,
                 'RVID' => $this->paperRvid,
-                'VID' => 0,
+                'VID' => $this->paperVid,
                 'SID' => 0,
                 'UID' => self::AUTHOR_UID,
                 'STATUS' => $this->paperStatus,
