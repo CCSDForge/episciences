@@ -1506,7 +1506,7 @@ class Episciences_Mail_Reminder
      * on the same paper, in another assignment, from the expiration day of ui1 (a reviewer added before it is a second
      * reviewer, not an answer to the expiration):
      * - an invitation sent: the pending assignment row created with it (re-inviting a reviewer creates a new
-     *   assignment and leaves the expired invitation pending);
+     *   assignment and leaves the expired invitation pending), once the invitation is saved (INVITATION_ID set);
      * - a reviewer assigned without invitation: an active assignment row without INVITATION_ID.
      * The answers to earlier invitations add rows too (active, declined... with an INVITATION_ID): they are not new
      * reviewers and do not count.
@@ -1517,7 +1517,9 @@ class Episciences_Mail_Reminder
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
-        $invited = $db->quoteInto('later_ua.STATUS = ?', Episciences_User_Assignment::STATUS_PENDING);
+        // the pending row is saved before its invitation: without INVITATION_ID, the invitation was not saved
+        $invited = $db->quoteInto('later_ua.STATUS = ?', Episciences_User_Assignment::STATUS_PENDING)
+            . ' AND later_ua.INVITATION_ID IS NOT NULL';
         $assignedWithoutInvitation = $db->quoteInto('later_ua.STATUS = ?', Episciences_User_Assignment::STATUS_ACTIVE)
             . ' AND later_ua.INVITATION_ID IS NULL';
 

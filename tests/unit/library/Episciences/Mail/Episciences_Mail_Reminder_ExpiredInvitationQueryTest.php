@@ -312,6 +312,18 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
         $this->assertSame([], $this->fetchDocids('2024-02-06', 2, 3));
     }
 
+    /**
+     * The pending row of an invitation is saved before the invitation: when the invitation fails to save, the row
+     * stays without INVITATION_ID and no reviewer has been invited
+     */
+    public function testAPendingRowWhoseInvitationWasNotSavedDoesNotStopTheReminder(): void
+    {
+        $this->insertPendingInvitation();
+        $this->insertAssignment(self::UID + 1, Episciences_User_Assignment::STATUS_PENDING, '2024-02-02 10:00:00');
+
+        $this->assertSame([self::DOCID], $this->fetchDocids('2024-02-06', 2, 3));
+    }
+
     public function testTheReminderStopsOnceAReviewerIsAssignedWithoutInvitation(): void
     {
         $this->insertPendingInvitation();
