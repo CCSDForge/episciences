@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Security\AccessLog;
+
 /**
  * Classe Website permettant de gérer le conteu d'un site web
  * @author Yannick Barborini
@@ -7,6 +9,7 @@
  */
 abstract class Ccsd_Website_Navigation
 {
+    private const string FOLDER_TYPE = 'folder';
 
     /**
      * Informations sur la DB
@@ -104,13 +107,39 @@ abstract class Ccsd_Website_Navigation
     }
 
     /**
+     * @return list<string>
+     */
+    public static function allowedPageTypesFor(self $navigation): array
+    {
+        $types = [self::FOLDER_TYPE];
+        $reflect = new ReflectionClass($navigation);
+        foreach ($reflect->getConstants() as $const => $value) {
+            if (str_starts_with($const, 'PAGE_') && is_string($value)) {
+                $types[] = $value;
+            }
+        }
+
+        return $types;
+    }
+
+    public static function isAllowedPageTypeFor(self $navigation, mixed $type): bool
+    {
+        return is_string($type) && in_array($type, self::allowedPageTypesFor($navigation), true);
+    }
+
+    /**
      * Retourne le nom de la classe d'une page
      * @param string $page
      * @return string
-     * @throws Zend_Loader_Exception
+     * @throws InvalidArgumentException|Zend_Loader_Exception
      */
     public function getPageClass($page)
     {
+        if (!self::isAllowedPageTypeFor($this, $page)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'navigation_page_type');
+            throw new InvalidArgumentException('Unknown navigation page type');
+        }
+
         $class = get_class($this) . '_' . 'Page' . '_' . ucfirst($page);
 
         if (!$this->getPluginLoader('page', get_class($this))->load($page, false)) {
@@ -217,12 +246,16 @@ abstract class Ccsd_Website_Navigation
     /**
      * Ajoute une nouvelle page à un site
      * @param mixed $page
-     * @return integer
+     * @return int|false
      * @throws Zend_Loader_Exception
      */
     public function addPage($page)
     {
-        if (is_string($page)) {
+        if (!$page instanceof Ccsd_Website_Navigation_Page) {
+            if (!self::isAllowedPageTypeFor($this, $page)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'navigation_page_type');
+                return false;
+            }
             $class = $this->getPageClass($page);
             $page = new $class(array('languages' => $this->_languages));
         }

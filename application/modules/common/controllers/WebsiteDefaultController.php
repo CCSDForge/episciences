@@ -484,13 +484,22 @@ class WebsiteDefaultController extends Zend_Controller_Action
         }
 
         $request = $this->getRequest();
-        $params = $request->getPost();
-        if ($request->isXmlHttpRequest() && $request->isPost() && isset($params['type']) && $params['type'] != '') {
-            $navigation = $this->sessionNavigation();
-            $this->view->i = $navigation->addPage($params['type']);
-            $this->view->page = $navigation->getPage($this->view->i);
-            $this->render('menu-page-form');
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            return;
         }
+
+        $params = $request->getPost();
+        $type = $params['type'] ?? null;
+        $navigation = $this->sessionNavigation();
+        if (!Ccsd_Website_Navigation::isAllowedPageTypeFor($navigation, $type)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'navigation_page_type');
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        $this->view->i = $navigation->addPage($type);
+        $this->view->page = $navigation->getPage($this->view->i);
+        $this->render('menu-page-form');
     }
 
     /**
