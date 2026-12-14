@@ -205,9 +205,17 @@ class Episciences_Oai_Server extends Ccsd_Oai_Server
      * @param string $date
      * @return bool
      */
+    /**
+     * @param mixed $date
+     * @return bool
+     */
     protected function checkDateFormat($date): bool
     {
-        return (new Zend_Validate_Date(['format' => 'yyyy-MM-dd']))->isValid($date);
+        if (!is_string($date) || preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $date, $matches) !== 1) {
+            return false;
+        }
+
+        return checkdate((int)$matches[2], (int)$matches[3], (int)$matches[1]);
     }
 
     /**
@@ -222,7 +230,7 @@ class Episciences_Oai_Server extends Ccsd_Oai_Server
         // identifier format -> oai:episciences.org:jdmdh:1
         $identifier = (int)substr(strrchr($identifier, ":"), 1);
         $paper = Episciences_PapersManager::get($identifier);
-        if (false === $paper) {
+        if (false === $paper || !$paper->isPublished()) {
             return false;
         }
         if (!array_key_exists($format, $this->_formats)) {
@@ -266,13 +274,22 @@ class Episciences_Oai_Server extends Ccsd_Oai_Server
     }
 
     /**
+     * @param array<int, mixed> $docIds
+     * @return array<int, Episciences_Paper>
+     */
+    protected function loadPapersByDocIds(array $docIds): array
+    {
+        return Episciences_PapersManager::getByDocIds($docIds);
+    }
+
+    /**
      * @param string $method
      * @param string $format
-     * @param string $until
-     * @param string $from
-     * @param string $set
-     * @param string $token
-     * @return array|false|int|string
+     * @param ?string $until
+     * @param ?string $from
+     * @param ?string $set
+     * @param ?string $token
+     * @return array<mixed>|false|int|string
      * @throws Zend_Db_Statement_Exception|\Psr\Cache\InvalidArgumentException
      */
     protected function getIds($method, $format, $until, $from, $set, $token)
@@ -287,6 +304,9 @@ class Episciences_Oai_Server extends Ccsd_Oai_Server
             $conf['format'] = $format;
             $query = '';
             if ($until !== null || $from !== null) {
+                if (($from !== null && !$this->checkDateFormat($from)) || ($until !== null && !$this->checkDateFormat($until))) {
+                    return false;
+                }
                 $query .= "&fq=publication_date_tdate:" . urlencode('[' . (($from == null) ? "*" : '"' . $from . 'T00:00:00Z"') . " TO " . (($until == null) ? "*" : '"' . $until . 'T23:59:59Z"') . "]");
             }
             if ($set !== null && str_starts_with($set, self::SET_JOURNAL_PREFIX)) {
@@ -327,11 +347,11 @@ class Episciences_Oai_Server extends Ccsd_Oai_Server
 
                 // Batch-load all papers in a single IN query to avoid N+1 DB round-trips.
                 $docIds = array_column($result['response']['docs'], 'docid');
-                $papers = Episciences_PapersManager::getByDocIds($docIds);
+                $papers = $this->loadPapersByDocIds($docIds);
 
                 foreach ($result['response']['docs'] as $res) {
                     $paper = $papers[$res['docid']] ?? false;
-                    if (false === $paper) {
+                    if (false === $paper || !$paper->isPublished()) {
                         continue;
                     }
                     $oaiHeader = $paper->getOaiHeader();

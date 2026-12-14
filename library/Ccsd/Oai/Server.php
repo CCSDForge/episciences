@@ -55,7 +55,7 @@ abstract class Ccsd_Oai_Server
         $this->_oaipmh->setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns', 'http://www.openarchives.org/OAI/2.0/');
         $this->_oaipmh->setAttributeNS('http://www.w3.org/2001/XMLSchema-instance', 'xsi:schemaLocation', 'http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd');
         $this->_oaipmh->appendChild($this->_xml->createElement('responseDate', gmdate('Y-m-d\TH:i:s\Z')));
-        $requete = $this->_xml->createElement('request', $request->getScheme() . '://' . $request->getHttpHost() . $request->getPathInfo());
+        $requete = $this->_xml->createElement('request', self::resolveBaseUrl($request));
         $this->_oaipmh->appendChild($requete);
 
         if ($request->isPost()) {
@@ -87,7 +87,7 @@ abstract class Ccsd_Oai_Server
         if (isset($this->_params['XDEBUG_SESSION_START'])) {
             unset($this->_params['XDEBUG_SESSION_START']);
         }
-        $this->_params = array_map('rawurldecode', $this->_params);
+        $this->_params = self::sanitizeParams($this->_params);
 
         // Handle &amp; in query string that PHP doesn't decode in keys (common mistake when copying from XML/XSL)
         foreach ($this->_params as $key => $val) {
@@ -102,7 +102,7 @@ abstract class Ccsd_Oai_Server
 
         if (array_key_exists('verb', $this->_params) && is_string($this->_params['verb'])) {
             foreach ($this->_params as $key => $param) {
-                if (is_string($param) && !empty($param)) {
+                if (self::isValidXmlAttributeName($key) && $param !== '') {
                     $requete->setAttribute($key, $param);
                 }
             }
@@ -110,7 +110,7 @@ abstract class Ccsd_Oai_Server
             unset($this->_params['verb']);
             switch ($verb) {
                 case self::OAI_VERB_IDENTIFY:
-                    $this->identify($request->getScheme() . '://' . $request->getHttpHost() . $request->getPathInfo());
+                    $this->identify(self::resolveBaseUrl($request));
                     break;
                 case self::OAI_VERB_LIST_SETS:
                     $this->listSets();
@@ -754,6 +754,36 @@ abstract class Ccsd_Oai_Server
      * @param string $token
      */
     abstract protected function getIds($method, $format, $until, $from, $set, $token);
+
+    /**
+     * @param array<mixed, mixed> $rawParams
+     * @return array<string, string>
+     */
+    public static function sanitizeParams(array $rawParams): array
+    {
+        $clean = [];
+        foreach ($rawParams as $key => $value) {
+            if (is_string($key) && is_string($value)) {
+                $clean[$key] = rawurldecode($value);
+            }
+        }
+
+        return $clean;
+    }
+
+    public static function isValidXmlAttributeName(string $name): bool
+    {
+        return preg_match('/^[a-zA-Z_][a-zA-Z0-9_.-]*\z/', $name) === 1;
+    }
+
+    public static function resolveBaseUrl(Zend_Controller_Request_Http $request): string
+    {
+        if (defined('APPLICATION_URL') && is_string(APPLICATION_URL) && APPLICATION_URL !== '') {
+            return rtrim(APPLICATION_URL, '/') . $request->getPathInfo();
+        }
+
+        return $request->getScheme() . '://' . $request->getHttpHost() . $request->getPathInfo();
+    }
 
     /**
      * feuille de style pour un affichage sympa des flux OAI
