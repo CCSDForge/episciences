@@ -80,6 +80,7 @@ final class ReviewControllerEditorsAssignationTest extends ControllerTestCase
         $result = $this->dispatch(ReviewController::class, 'editorsassignation', $request);
 
         self::assertNotNull($result->redirectUrl());
+        self::assertSame([], WrittenReviewSettings::from($this->db));
         self::assertSame([], $this->db->inserts());
         self::assertSame([], $this->db->updates());
         self::assertSame([], $this->db->deletes());
@@ -158,6 +159,7 @@ final class ReviewControllerEditorsAssignationTest extends ControllerTestCase
         $result = $this->dispatch(ReviewController::class, 'assignationmode', $request);
 
         self::assertSame(403, $result->statusCode());
+        self::assertSame([], WrittenReviewSettings::from($this->db));
         self::assertSame([], $this->db->inserts());
         self::assertSame([], $this->db->updates());
         self::assertSame([], $this->db->deletes());
@@ -177,6 +179,79 @@ final class ReviewControllerEditorsAssignationTest extends ControllerTestCase
         self::assertSame(
             Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
             WrittenReviewSettings::from($this->db)[Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT] ?? null
+        );
+    }
+
+    public function testGetWithUnsetModeDoesNotWriteToDatabase(): void
+    {
+        $this->givenJournal();
+
+        $form = $this->dispatch(ReviewController::class, 'editorsassignation', $this->getRequest())->view?->form;
+
+        self::assertInstanceOf(Zend_Form::class, $form);
+        self::assertSame(
+            Episciences_Review::ASSIGNMENT_EDITORS_MODE['predefined'],
+            $form->getElement(Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT)?->getValue()
+        );
+        self::assertSame([], WrittenReviewSettings::from($this->db));
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        self::assertSame([], $this->db->deletes());
+    }
+
+    public function testPostWithNonArrayAssignmentOptionsDoesNotSaveOrFail(): void
+    {
+        $this->givenEditorsAssignationJournal();
+        $specialVolumeValue = (string)Episciences_Review::ASSIGNMENT_EDITORS_DETAIL[Episciences_Review::SETTING_SYSTEM_CAN_ASSIGN_SPECIAL_VOLUME_EDITORS];
+
+        // Scalar advancedAssignation subform value
+        $request1 = $this->postRequest([
+            Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT => Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
+            'advancedAssignation' => 'invalid',
+        ], true);
+        $this->dispatch(ReviewController::class, 'editorsassignation', $request1);
+        self::assertSame([], WrittenReviewSettings::from($this->db));
+
+        // Scalar top-level editorsAssignmentDetails alongside save and valid subform
+        $request2 = $this->postRequest([
+            Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT => Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
+            'editorsAssignmentDetails' => 'invalid',
+            'advancedAssignation' => [
+                Episciences_Review::SETTING_EDITORS_ASSIGNMENT_DETAILS => [$specialVolumeValue],
+            ],
+            'save' => 'save',
+        ], true);
+        $this->dispatch(ReviewController::class, 'editorsassignation', $request2);
+        self::assertCount(0, WrittenReviewSettings::from($this->db));
+
+        // Nested array inside top-level editorsAssignmentDetails is ignored while valid scalar entries save cleanly
+        $request3 = $this->postRequest([
+            Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT => Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
+            'editorsAssignmentDetails' => [['nested'], $specialVolumeValue],
+            'advancedAssignation' => [
+                Episciences_Review::SETTING_EDITORS_ASSIGNMENT_DETAILS => [$specialVolumeValue],
+            ],
+            'save' => 'save',
+        ], true);
+        $this->dispatch(ReviewController::class, 'editorsassignation', $request3);
+        // Non-string systemAutoEditorsAssignment and omitted editorsAssignmentDetails do not save or fail
+        $request4 = $this->postRequest([
+            Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT => [Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced']],
+            'advancedAssignation' => ['save' => 'save'],
+        ], true);
+        $this->dispatch(ReviewController::class, 'editorsassignation', $request4);
+
+        $request5 = $this->postRequest([
+            Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT => Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
+            'advancedAssignation' => ['save' => 'save'],
+        ], true);
+        $this->dispatch(ReviewController::class, 'editorsassignation', $request5);
+
+        $journal = Episciences_ReviewsManager::find(RVID);
+        self::assertInstanceOf(Episciences_Review::class, $journal);
+        self::assertSame(
+            Episciences_Review::ENABLED,
+            $journal->getSetting(Episciences_Review::SETTING_SYSTEM_CAN_ASSIGN_SPECIAL_VOLUME_EDITORS)
         );
     }
 }

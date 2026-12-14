@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Http\PositiveId;
 use Episciences\Security\AccessLog;
 use Episciences\Upload\PublicFileStore;
 use Episciences\Upload\UploadChecker;
@@ -53,6 +54,11 @@ class WebsiteDefaultController extends Zend_Controller_Action
         $this->view->form = $form;
     }
 
+    protected function newStyle(): Episciences_Website_Style
+    {
+        return new Episciences_Website_Style();
+    }
+
     /**
      * Personnalisation du style du site
      */
@@ -62,13 +68,24 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $styles = new Episciences_Website_Style();
+        $styles = $this->newStyle();
         Episciences_Csrf_Helper::addSessionTokenElement($styles->getForm());
-        if ($this->getRequest()->isPost() && !$this->_validateCsrf()) {
-            $this->addCsrfError();
-        } elseif ($this->getRequest()->isPost() && $styles->getForm()->isValid($this->getRequest()->getParams())) {
-            $styles->save($styles->getForm()->getValues());
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage("Les modifications ont bien été enregistrées.");
+        if ($this->getRequest()->isPost()) {
+            if (!$this->_validateCsrf()) {
+                $this->addCsrfError();
+            } else {
+                $uploadError = Ccsd_Website_Style::validateBackgroundImageUpload($_FILES['bg_img_file'] ?? null);
+                if ($uploadError !== null) {
+                    AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage(htmlspecialchars($uploadError, ENT_QUOTES));
+                } elseif ($styles->getForm()->isValid($this->getRequest()->getPost())) {
+                    if ($styles->save($styles->getForm()->getValues())) {
+                        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage("Les modifications ont bien été enregistrées.");
+                    } else {
+                        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage('Format de fichier non pris en charge.');
+                    }
+                }
+            }
         }
         $styles->populate();
         $this->view->form = $styles->getForm();
@@ -470,13 +487,22 @@ class WebsiteDefaultController extends Zend_Controller_Action
         }
 
         $request = $this->getRequest();
-        $params = $request->getPost();
-        if ($request->isXmlHttpRequest() && $request->isPost() && isset($params['type']) && $params['type'] != '') {
-            $navigation = $this->sessionNavigation();
-            $this->view->i = $navigation->addPage($params['type']);
-            $this->view->page = $navigation->getPage($this->view->i);
-            $this->render('menu-page-form');
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            return;
         }
+
+        $params = $request->getPost();
+        $type = $params['type'] ?? null;
+        $navigation = $this->sessionNavigation();
+        if (!Ccsd_Website_Navigation::isAllowedPageTypeFor($navigation, $type)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'navigation_page_type');
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        $this->view->i = $navigation->addPage($type);
+        $this->view->page = $navigation->getPage($this->view->i);
+        $this->render('menu-page-form');
     }
 
     /**
@@ -488,11 +514,26 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $params = $request->getPost();
-        if ($request->isXmlHttpRequest() && $request->isPost() && isset($params['page']) && is_array($params['page'])) {
-            $this->sessionNavigation()->changeOrder($params['page']);
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            return;
         }
+
+        if (!isset($params['page']) || !is_array($params['page'])) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        foreach ($params['page'] as $parentValue) {
+            if (!is_string($parentValue) && !is_int($parentValue)) {
+                $this->getResponse()->setHttpResponseCode(400);
+                return;
+            }
+        }
+
+        $this->sessionNavigation()->changeOrder($params['page']);
     }
 
     /**
@@ -504,18 +545,32 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $pageCodeToRemove = null;
-
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $params = $request->getPost();
-        if ($request->isXmlHttpRequest() && $request->isPost() && isset($params['idx'])) {
-            $nav = $this->sessionNavigation();
-            if (!empty($params['page_id'])) {
-                $pageCodeToRemove = $params['page_id'];
-            }
-            $nav->deletePage((int)$params['idx'], $pageCodeToRemove);
-
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            return;
         }
+
+        $idx = $params['idx'] ?? null;
+        if (!is_int($idx) && (!is_string($idx) || !ctype_digit($idx))) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+        $pageIdx = (int)$idx;
+        if ($pageIdx < 0) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        if (isset($params['page_id']) && !is_string($params['page_id'])) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        $nav = $this->sessionNavigation();
+        $pageCodeToRemove = !empty($params['page_id']) ? $params['page_id'] : null;
+        $nav->deletePage($pageIdx, $pageCodeToRemove);
     }
 
     /**
@@ -527,8 +582,28 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+        if (!$request->isPost()) {
+            $this->_helper->layout()->disableLayout();
+            $this->_helper->viewRenderer->setNoRender(true);
+            $this->getResponse()->setHttpResponseCode(405);
+            return;
+        }
+
+        if (!$this->_validateCsrf()) {
+            $this->addCsrfError();
+            $this->redirect('/website/menu');
+            return;
+        }
+
         unset($this->_session->website);
         $this->redirect('/website/menu');
+    }
+
+    protected function newNews(): Episciences_News
+    {
+        return new Episciences_News();
     }
 
     /**
@@ -540,7 +615,7 @@ class WebsiteDefaultController extends Zend_Controller_Action
             return;
         }
 
-        $newsObj = new Episciences_News();
+        $newsObj = $this->newNews();
         $newsid  = (int) $this->getRequest()->getParam('newsid', 0);
 
         if ($this->getRequest()->isPost()) {
@@ -556,7 +631,7 @@ class WebsiteDefaultController extends Zend_Controller_Action
 
             // Delete
             if ($this->getRequest()->getPost('action') === 'delete') {
-                $delId = (int) ($post['newsid'] ?? 0);
+                $delId = PositiveId::from($post['newsid'] ?? null) ?? 0;
                 if ($newsObj->delete($delId)) {
                     Episciences_JournalNews::deleteByLegacyId($delId);
                     $this->_helper->FlashMessenger
@@ -572,14 +647,30 @@ class WebsiteDefaultController extends Zend_Controller_Action
             }
 
             // Add / edit
-            $newsid = (int) ($post['newsid'] ?? 0);
-            if ($newsid > 0 && !$newsObj->belongsToSite($newsid)) {
+            $rawNewsid = $post['newsid'] ?? null;
+            if ($rawNewsid === null || $rawNewsid === '' || $rawNewsid === '0' || $rawNewsid === 0) {
+                $newsid = 0;
+            } else {
+                $newsid = PositiveId::from($rawNewsid);
+                if ($newsid === null || !$newsObj->belongsToSite($newsid)) {
+                    $this->_helper->FlashMessenger
+                        ->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
+                        ->addMessage("Actualité introuvable.");
+                    $this->redirect('/website/news');
+                    return;
+                }
+            }
+            $registeredLanguages = Zend_Registry::isRegistered('languages') ? Zend_Registry::get('languages') : [];
+            $allowedLanguages = is_array($registeredLanguages) ? array_values(array_filter($registeredLanguages, 'is_string')) : [];
+            if (!self::hasJournalNewsLanguagesOnly($post, $allowedLanguages)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'news_language_not_allowed');
                 $this->_helper->FlashMessenger
                     ->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
-                    ->addMessage("Actualité introuvable.");
+                    ->addMessage("Les modifications n'ont pas abouti !");
                 $this->redirect('/website/news');
                 return;
             }
+
             $form   = $newsObj->getForm($newsid);
             if ($form->isValid($post)) {
                 $newsObj->save(array_merge($form->getValues(), ['newsid' => $newsid, 'uid' => Episciences_Auth::getUid()]));
@@ -600,6 +691,29 @@ class WebsiteDefaultController extends Zend_Controller_Action
 
         $this->view->news      = $newsObj->getListNews(false);
         $this->view->languages = Zend_Registry::get('languages');
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @param list<string> $allowedLanguages
+     */
+    private static function hasJournalNewsLanguagesOnly(array $post, array $allowedLanguages): bool
+    {
+        foreach (['title', 'content'] as $field) {
+            if (!array_key_exists($field, $post) || $post[$field] === null || $post[$field] === '') {
+                continue;
+            }
+            if (!is_array($post[$field])) {
+                return false;
+            }
+            foreach ($post[$field] as $lang => $text) {
+                if (!is_string($lang) || !in_array($lang, $allowedLanguages, true) || !is_string($text)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }
 

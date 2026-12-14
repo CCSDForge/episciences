@@ -4141,39 +4141,6 @@ class Episciences_PapersManager
     }
 
     /**
-     *
-     * @param $docId
-     * @return Ccsd_Form
-     * @throws Zend_Form_Exception
-     */
-    public static function getApprovedForm($docId): \Ccsd_Form
-    {
-        $action = 'approvedwaitingforfinalpublication';
-        $id = 'approved';
-        $form = new Ccsd_Form();
-        $form->setAttrib('class', 'form-horizontal');
-        $form->setName($id);
-        $form->setAction('/administratepaper/' . $action . '?id=' . $docId);
-
-        Episciences_Csrf_Helper::addSessionTokenElement($form);
-
-        $form->addElement('submit', 'submit', [
-            'label' => 'Envoyer',
-            'class' => 'btn btn-primary',
-            'decorators' => [['HtmlTag', ['tag' => 'div', 'openOnly' => true, 'class' => 'form-actions text-center']], 'ViewHelper']]);
-
-        $form->addElement('button', 'cancel', [
-            'label' => 'Annuler',
-            'class' => 'btn btn-default',
-            'data-dismiss' => 'modal',
-            'onclick' => "cancel()",
-            'decorators' => ['ViewHelper', ['HtmlTag', ['tag' => 'div', 'closeOnly' => true]]]]);
-
-        return $form;
-    }
-
-
-    /**
      * @param array $option
      * @return Ccsd_Form
      * @throws Zend_Form_Exception

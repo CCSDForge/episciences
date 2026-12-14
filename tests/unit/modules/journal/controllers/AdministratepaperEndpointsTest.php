@@ -781,6 +781,28 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         $this->assertNothingWritten();
     }
 
+    /**
+     * @return iterable<string, array{int, int, string}>
+     */
+    public static function papersTheSecretaryMayNotChange(): iterable
+    {
+        yield 'own submission' => [self::AUTHOR_UID, Episciences_Paper::STATUS_SUBMITTED, 'Vous ne pouvez pas modifier un article que vous avez vous-même déposé.'];
+        yield 'deleted paper' => [self::UID, Episciences_Paper::STATUS_DELETED, 'Le document demandé a été supprimé par son auteur.'];
+        yield 'removed paper' => [self::UID, Episciences_Paper::STATUS_REMOVED, 'Le document demandé a été supprimé par la revue.'];
+    }
+
+    #[DataProvider('papersTheSecretaryMayNotChange')]
+    public function testStatusSuggestionRefusalNamesItsReason(int $uid, int $status, string $message): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY], $uid);
+        $this->givenPaper(RVID, ['STATUS' => $status]);
+
+        $request = $this->postRequest(['confirm_accept' => '1', 'comment_accept' => 'ok'])->setQuery(['id' => (string)self::DOCID]);
+        $result = $this->dispatch(AdministratepaperController::class, 'suggeststatus', $request);
+
+        $this->assertSentBackToThePapers($result, $message);
+    }
+
     public function testStatusSuggestionOfAnEditorialTeamMember(): void
     {
         $this->logInAsSecretary();

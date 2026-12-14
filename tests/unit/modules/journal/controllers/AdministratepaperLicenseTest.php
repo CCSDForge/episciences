@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
+use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
 use Episciences_Review;
@@ -12,12 +13,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
+use Zend_Controller_Action_HelperBroker;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
 /**
  * License of a paper changed by the journal staff (getlicenselistform, savespdxlicense):
- * the licenses allowed by the journal, the current license of the paper, papers of the current journal only.
+ * the licenses allowed by the journal, the current license of the paper, papers of the current journal the user may manage.
  */
 final class AdministratepaperLicenseTest extends ControllerTestCase
 {
@@ -37,6 +39,8 @@ final class AdministratepaperLicenseTest extends ControllerTestCase
     protected function setUp(): void
     {
         $this->db->recordPreparedStatements();
+        // Variables of the shared view are set by the form of an earlier test
+        Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
     }
 
@@ -49,7 +53,11 @@ final class AdministratepaperLicenseTest extends ControllerTestCase
     private function givenPaper(?string $savedCode = null, ?string $repositoryLicense = null, int $rvid = RVID): void
     {
         $this->givenJournal([Episciences_Review::SETTING_LICENSES_ALLOWED => json_encode(['CC-BY-4.0'], JSON_THROW_ON_ERROR)]);
-        $this->db->respondTo('/FROM `' . T_LICENSE . '`/', [['code' => 'CC-BY-2.0'], ['code' => 'CC-BY-4.0'], ['code' => 'MIT']]);
+        $this->db->respondTo('/FROM `' . T_LICENSE . '`/', [
+            ['code' => 'CC-BY-2.0', 'name' => 'Creative Commons Attribution 2.0 Generic', 'recommended' => 1],
+            ['code' => 'CC-BY-4.0', 'name' => 'Creative Commons Attribution 4.0 International', 'recommended' => 1],
+            ['code' => 'MIT', 'name' => 'MIT License', 'recommended' => 0],
+        ]);
         $this->db->respondTo('/FROM `' . T_PAPER_LICENSE_CODE . '`/', $savedCode === null ? [] : [['code' => $savedCode]]);
         $this->db->respondTo('/FROM `' . T_PAPER_LICENCES . '`/', $repositoryLicense === null ? [] : [[
             'id' => 3,
@@ -174,5 +182,117 @@ final class AdministratepaperLicenseTest extends ControllerTestCase
         self::assertSame(404, $result->statusCode());
         self::assertFalse(isset($result->view->licenseCode), 'the license of the paper is not read');
         $this->assertNothingWritten();
+    }
+
+    public function testSecretarySavesALicenseAllowedByTheJournal(): void
+    {
+        $this->givenPaper();
+
+        $result = $this->saveLicense('CC-BY-4.0');
+
+        self::assertSame(200, $result->statusCode());
+        $json = $result->json();
+        self::assertIsArray($json);
+        self::assertArrayNotHasKey('error', $json);
+        self::assertCount(1, $this->licenseCodeWrites(), 'the license code of the paper is saved');
+    }
+
+    public function testLicenseFormOffersTheCurrentLicenseOfThePaper(): void
+    {
+        $this->givenPaper('CC-BY-2.0');
+
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            'getlicenselistform',
+            $this->xhrPostRequest(['docid' => (string)self::DOCID], true)
+        );
+
+        self::assertSame(200, $result->statusCode());
+        self::assertNotNull($result->view);
+        self::assertSame(self::DOCID, $result->view->docId);
+        self::assertSame('CC-BY-2.0', $result->view->licenseCode);
+    }
+
+    public function testLicenseCodeIsAText(): void
+    {
+        $this->givenPaper();
+
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+            return true;
+        }, E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE | E_DEPRECATED);
+        try {
+            $result = $this->dispatch(
+                AdministratepaperController::class,
+                'savespdxlicense',
+                $this->xhrPostRequest(['docid' => (string)self::DOCID, 'license' => ['CC-BY-4.0']], true)
+            );
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([], $warnings);
+
+        self::assertSame(400, $result->statusCode());
+        self::assertSame(['error' => "Échec de l'enregistrement de la licence : aucun code de licence fourni."], $result->json());
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * @return iterable<string, array{string, mixed}>
+     */
+    public static function unusablePaperIds(): iterable
+    {
+        foreach (self::licenseActions() as $name => [$action]) {
+            yield $name . ', list of ids' => [$action, [(string)self::DOCID]];
+            yield $name . ', zero' => [$action, '0'];
+        }
+    }
+
+    #[DataProvider('unusablePaperIds')]
+    public function testLicenseOfAnUnusablePaperIdIsAnsweredAsUnknown(string $action, mixed $docId): void
+    {
+        $this->givenPaper('CC-BY-2.0');
+
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            $action,
+            $this->xhrPostRequest(['docid' => $docId, 'license' => 'CC-BY-4.0'], true)
+        );
+
+        self::assertSame(404, $result->statusCode());
+        self::assertFalse(isset($result->view->licenseCode), 'the license of the paper is not read');
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    #[DataProvider('licenseActions')]
+    public function testLicenseOfAnOwnSubmissionIsKept(string $action): void
+    {
+        $this->givenPaper('CC-BY-2.0');
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY], 99);
+
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            $action,
+            $this->xhrPostRequest(['docid' => (string)self::DOCID, 'license' => 'CC-BY-4.0'], true)
+        );
+
+        self::assertSame(403, $result->statusCode());
+        self::assertNull($result->redirectUrl());
+        self::assertFalse(isset($result->view->licenseCode), 'the license of the paper is not read');
+        self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'own_submission']], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    public function testLicenseSavingExplainsTheRefusal(): void
+    {
+        $this->givenPaper('CC-BY-2.0');
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY], 99);
+
+        $result = $this->saveLicense('CC-BY-4.0');
+
+        self::assertSame(['error' => 'Vous ne pouvez pas modifier un article que vous avez vous-même déposé.'], $result->json());
     }
 }

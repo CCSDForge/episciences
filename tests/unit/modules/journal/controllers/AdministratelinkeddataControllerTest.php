@@ -6,7 +6,9 @@ namespace unit\modules\journal\controllers;
 
 use Episciences_Acl;
 use Episciences_Csrf_Helper;
+use Episciences_ReviewsManager;
 use Episciences_User;
+use ReflectionProperty;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Zend_Auth;
@@ -58,9 +60,17 @@ final class AdministratelinkeddataControllerTest extends TestCase
     /** @var array<mixed> flash messages already in the session before the last dispatch */
     private array $flashMessagesBefore = [];
 
+    /** @var array<mixed> */
+    private array $previousReviewCache = [];
+
     protected function setUp(): void
     {
         require_once APPLICATION_PATH . '/modules/journal/controllers/AdministratelinkeddataController.php';
+
+        $property = new ReflectionProperty(Episciences_ReviewsManager::class, '_cache');
+        $current = $property->getValue();
+        $this->previousReviewCache = is_array($current) ? $current : [];
+        $property->setValue(null, []);
 
         $this->previousSessionTestMode = Zend_Session::$_unitTestEnabled;
         $this->previousSession = $_SESSION ?? null;
@@ -69,7 +79,7 @@ final class AdministratelinkeddataControllerTest extends TestCase
         $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
         $this->adapter = $this->getMockBuilder($this->previousAdapter::class)
             ->setConstructorArgs([$this->previousAdapter->getConfig()])
-            ->onlyMethods(['fetchRow', 'query', 'insert', 'update', 'delete'])
+            ->onlyMethods(['fetchRow', 'fetchAll', 'fetchAssoc', 'query', 'insert', 'update', 'delete'])
             ->getMock();
         Zend_Db_Table_Abstract::setDefaultAdapter($this->adapter);
 
@@ -79,6 +89,7 @@ final class AdministratelinkeddataControllerTest extends TestCase
 
     protected function tearDown(): void
     {
+        (new ReflectionProperty(Episciences_ReviewsManager::class, '_cache'))->setValue(null, $this->previousReviewCache);
         Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
         Zend_Auth::getInstance()->setStorage($this->previousAuthStorage);
         $_SESSION = $this->previousSession ?? [];
@@ -102,9 +113,29 @@ final class AdministratelinkeddataControllerTest extends TestCase
     {
         $this->adapter->method('fetchRow')->willReturnCallback(
             function ($select) use ($datasetRow) {
-                $this->queries[] = $select instanceof Zend_Db_Select ? $select->assemble() : (string)$select;
+                $sql = $select instanceof Zend_Db_Select ? (string)$select->assemble() : (string)$select;
+                $this->queries[] = $sql;
+                if (str_contains($sql, 'FROM `' . T_REVIEW . '`')) {
+                    return false;
+                }
 
                 return $datasetRow;
+            }
+        );
+
+        $this->adapter->method('fetchAll')->willReturnCallback(
+            function ($select): array {
+                $this->queries[] = $select instanceof Zend_Db_Select ? (string)$select->assemble() : (string)$select;
+
+                return [];
+            }
+        );
+
+        $this->adapter->method('fetchAssoc')->willReturnCallback(
+            function ($select): array {
+                $this->queries[] = $select instanceof Zend_Db_Select ? (string)$select->assemble() : (string)$select;
+
+                return [];
             }
         );
 
@@ -285,12 +316,12 @@ final class AdministratelinkeddataControllerTest extends TestCase
         $this->stubDatabase(false, false);
 
         $this->assertRefused($this->dispatch('removeldAction', ['docId' => '5', 'id' => '9']), 404, 'La donnée liée demandée n’existe pas.');
-        self::assertSame([], $this->loggedEvents());
+        self::assertSame([['not_found_masked', 'dataset_not_in_journal']], $this->loggedEvents());
     }
 
     /**
      * The paper is derived from the stored dataset (DOCID 77), whatever docId the client sends
-     * (5), and looked up in the current journal: a dataset of another journal is refused.
+     * (5), and looked up in the current journal: a dataset of another journal is refused identically.
      */
     public function testRemovalUsesTheDocIdOfTheStoredDatasetAndTheCurrentJournal(): void
     {
@@ -300,8 +331,8 @@ final class AdministratelinkeddataControllerTest extends TestCase
 
         $output = $this->dispatch('removeldAction', ['docId' => '5', 'paperId' => '5', 'id' => '9']);
 
-        $this->assertRefused($output, 404, 'Le document demandé n’existe pas.');
-        self::assertSame([['not_found_masked', 'paper_not_in_journal', 77]], $this->loggedEvents('reason', 'docid'));
+        $this->assertRefused($output, 404, 'La donnée liée demandée n’existe pas.');
+        self::assertSame([['not_found_masked', 'dataset_not_in_journal', 77]], $this->loggedEvents('reason', 'docid'));
 
         $paperQueries = array_values(array_filter(
             $this->queries,

@@ -3080,4 +3080,7 @@ return array(
     "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre commentaire n'a pas été envoyé. Merci de saisir à nouveau votre commentaire." => "Your session has expired or the page has been open for too long: for security reasons, your comment was not sent. Please enter your comment again.",
     "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre relecture n'a pas été enregistrée. Vos réponses sont toujours affichées : merci de valider à nouveau le formulaire." => "Your session has expired or the page has been open for too long: for security reasons, your review was not saved. Your answers are still displayed: please submit the form again.",
     "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, les métadonnées n'ont pas été mises à jour. Merci de recharger cette page puis de recommencer." => "Your session has expired or the page has been open for too long: for security reasons, the metadata was not updated. Please reload this page and try again.",
+    "Cette personne ne peut pas être assignée à cet article." => "This person cannot be assigned to this article.",
+    "Cette personne ne peut pas être invitée à relire cet article." => "This person cannot be invited to review this article.",
+    "Cette personne ne peut pas être ajoutée aux co-auteurs de cet article." => "This person cannot be added to the co-authors of this article.",
 );

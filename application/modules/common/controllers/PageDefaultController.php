@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Security\AccessLog;
 
 class PageDefaultController extends Zend_Controller_Action
 {
@@ -27,6 +28,13 @@ class PageDefaultController extends Zend_Controller_Action
      */
     public function renderAction()
     {
+        if (!Episciences_Website_Navigation_Page_Custom::isSafePageCode($this->_page)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'page_code_invalid');
+            $this->getResponse()->setHttpResponseCode(404);
+            $this->_helper->viewRenderer->setNoRender();
+            return;
+        }
+
         $page = $this->newCustomPage();
 
         if (Episciences_Auth::isSecretary() || Episciences_Auth::isWebmaster()) {
