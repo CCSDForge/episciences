@@ -31,7 +31,6 @@ final class AclGuestActionsTest extends TestCase
         'export-doaj',
         'export-json',
         'export-jsonv2',
-        'export-openaire',
         'export-tei',
         'export-zbjats',
         'feed-atom',
@@ -39,7 +38,6 @@ final class AclGuestActionsTest extends TestCase
         'feed-rss',
         'file-index',
         'file-oafiles',
-        'hal-bibfeed',
         'page-index',
         'paper-csl',
         'paper-pdf',
@@ -48,7 +46,6 @@ final class AclGuestActionsTest extends TestCase
         'reviewer-invitation',
         'reviewer-invitationfile',
         'robots-index',
-        'robots-sitemap',
         'rss-atom',
         'rss-index',
         'rss-news',
@@ -61,7 +58,6 @@ final class AclGuestActionsTest extends TestCase
         'user-altcha-challenge',
         'user-cancelemailchange',
         'user-card',
-        'user-change_account_email',
         'user-confirmemailchange',
         'user-create',
         'user-index',
@@ -104,12 +100,23 @@ final class AclGuestActionsTest extends TestCase
         foreach (['guest', 'member'] as $role) {
             self::assertIsArray($acl[$role] ?? null);
             foreach (array_keys($acl[$role]) as $key) {
-                self::assertDoesNotMatchRegularExpression(
+                $this->assertDoesNotMatchRegularExpression(
                     '/^allow\.user-(ajax)?find/',
                     (string)$key,
                     "User lookup action '$key' is reserved to editorial roles"
                 );
             }
         }
+    }
+
+    public function testChangeAccountEmailRequiresMemberRole(): void
+    {
+        $acl = parse_ini_file(APPLICATION_PATH . '/configs/acl.ini', true);
+        self::assertIsArray($acl);
+        self::assertIsArray($acl['guest'] ?? null);
+        self::assertIsArray($acl['member'] ?? null);
+
+        self::assertArrayNotHasKey('allow.user-change_account_email', $acl['guest']);
+        self::assertArrayHasKey('allow.user-change_account_email', $acl['member']);
     }
 }

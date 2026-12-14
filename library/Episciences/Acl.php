@@ -66,7 +66,6 @@ class Episciences_Acl extends Ccsd_Acl
         'feed-index',
         'file-oafiles',
         'user-reset_api_password',
-        'hal-bibfeed',
         'export-json',
         'comments-addcomment',
         'api-openaire-metrics',
@@ -81,7 +80,6 @@ class Episciences_Acl extends Ccsd_Acl
         'index-index',
         'sitemap-index', //----- end portal actions
         'robots-index',
-        'robots-sitemap',
         "administratemail-index",
         'administrate-index',
         'administratemail-refreshreminders', // ajax resources: idem reminders

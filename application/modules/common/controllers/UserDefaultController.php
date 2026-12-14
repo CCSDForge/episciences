@@ -1620,6 +1620,7 @@ class UserDefaultController extends Zend_Controller_Action
 
         if (!Episciences_Auth::isLogged()) {
             $this->redirectToUser('login', [], ['forward-controller' => 'user', 'forward-action' => $this->getRequest()->getActionName()]);
+            return;
         }
 
         /** @var Zend_Controller_Request_Http $request */
