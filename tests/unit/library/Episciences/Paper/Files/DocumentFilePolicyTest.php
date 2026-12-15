@@ -78,7 +78,10 @@ final class DocumentFilePolicyTest extends TestCase
         self::assertTrue(DocumentFilePolicy::isAllowed(DocumentFilePolicy::FOLDER_COPY_EDITING, false, true, true, false, false));
     }
 
-    public function testEditorialStaffAuthorReadsTheInternalComments(): void
+    /**
+     * A co-author of the paper who is also its editorial staff: the owner never is (see FileController)
+     */
+    public function testEditorialStaffCoAuthorReadsTheInternalComments(): void
     {
         self::assertTrue(DocumentFilePolicy::isAllowed(
             DocumentFilePolicy::FOLDER_COMMENTS, false, true, false, true, false, [Episciences_CommentsManager::TYPE_EDITOR_COMMENT]
