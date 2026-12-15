@@ -41,8 +41,10 @@ require_once __DIR__ . '/Command/AbstractCommand.php';
 require_once __DIR__ . '/Command/Bootstrapper.php';
 require_once __DIR__ . '/Command/E2EExternalAccountCommand.php';
 require_once __DIR__ . '/Command/E2EExpireInvitationCommand.php';
+require_once __DIR__ . '/Command/BackfillVersionLicensesCommand.php';
 // Extends Command/AbstractCommand.php: must be loaded after it
 require_once __DIR__ . '/NormalizeRecordTitlesCommand.php';
+require_once __DIR__ . '/RemoveCitationOrcidsCommand.php';
 require_once __DIR__ . '/UpdateLicensesCommand.php';
 require_once __DIR__ . '/ImportSpdxLicenseListCommand.php';
 require_once __DIR__ . '/NormalizeUserAffiliationsCommand.php';
@@ -87,6 +89,7 @@ $application->addCommand(new ImportLegacyUserTokensCommand());
 // Enrichment commands
 $application->addCommand(new ExtractBiblioRefsCommand());
 $application->addCommand(new GetCitationsDataCommand());
+$application->addCommand(new RemoveCitationOrcidsCommand());
 $application->addCommand(new GetCreatorDataCommand());
 $application->addCommand(new GetLicenceDataCommand());
 $application->addCommand(new GetLinkDataCommand());
@@ -137,6 +140,7 @@ $application->addCommand(new UpdateGeoIpCommand());
 $application->addCommand(new UpdatePapersDocumentCommand());
 $application->addCommand(new UpdateLicensesCommand());
 $application->addCommand(new ImportSpdxLicenseListCommand());
+$application->addCommand(new \scripts\Command\BackfillVersionLicensesCommand());
 $application->addCommand(new CleanHalRecordDescriptionsCommand());
 $application->addCommand(new NormalizeRecordTitlesCommand());
 $application->addCommand(new DeletePapersCommand());

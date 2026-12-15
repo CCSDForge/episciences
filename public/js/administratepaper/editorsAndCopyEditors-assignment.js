@@ -70,6 +70,16 @@ function getAssignUserForm(button, docid, vid, partial) {
     };
     $(button).one('hide.bs.popover', abortRequest);
 
+    request.fail(function (jqXHR, textStatus) {
+        if (textStatus === 'abort') {
+            return;
+        }
+        const popover = $(button).data('bs.popover');
+        if (popover) {
+            popover.tip().find('.popover-content').html(getLoadingErrorAlert(jqXHR.status));
+        }
+    });
+
     request.done(function (result) {
         // destroy loading popup, without aborting the request that just completed
         $(button).off('hide.bs.popover', abortRequest);
@@ -111,9 +121,11 @@ function getAssignUserForm(button, docid, vid, partial) {
         let saveAction = '/administratepaper/save' + buttonId;
 
         $('form[id^=assign]').on('submit', function () {
+            let form = this;
             if (!$(this).data('submitted')) {
                 // to fix duplicate ajax request
                 $(this).data('submitted', true);
+                showAssignmentError(form, '');
                 // ajax form processing
                 let saveActionRequest = ajaxRequest(
                     saveAction,
@@ -146,13 +158,21 @@ function getAssignUserForm(button, docid, vid, partial) {
                             $(container).html(refResponse);
                             $(container).fadeIn();
                         });
+                        refreshRequest.fail(function (jqXHR) {
+                            $(container).html(getLoadingErrorAlert(jqXHR.status));
+                        });
 
                         // refresh paper history
                         if (!isPartial) {
                             // not partial
                             refreshPaperHistory(docid);
                         }
+                    } else {
+                        rejectAssignment(form, response);
                     }
+                });
+                saveActionRequest.fail(function (jqXHR) {
+                    rejectAssignment(form, jqXHR && jqXHR.responseJSON);
                 });
             }
             return false;
@@ -161,24 +181,93 @@ function getAssignUserForm(button, docid, vid, partial) {
 }
 
 /**
- *
- * @param docId
- * @param uid
+ * Shows why the server refused an assignment, and lets the user submit the form again
+ * @param {HTMLFormElement} form
+ * @param {{message?: string}|undefined} response
  */
-function getRefusedMonitoringForm(docId, uid) {
+function rejectAssignment(form, response) {
+    $(form).data('submitted', false);
+    showAssignmentError(
+        form,
+        (response && response.message) || translate('Une erreur est survenue.')
+    );
+}
+
+/**
+ * Displays an error message at the top of an assignment form; an empty message removes it
+ * @param {HTMLFormElement} form
+ * @param {string} message
+ */
+function showAssignmentError(form, message) {
+    let errorBox = form.querySelector('.assignment-error');
+    if (!message) {
+        if (errorBox) {
+            errorBox.remove();
+        }
+        return;
+    }
+    if (!errorBox) {
+        errorBox = document.createElement('div');
+        errorBox.className = 'alert alert-danger assignment-error';
+        errorBox.setAttribute('role', 'alert');
+        form.prepend(errorBox);
+    }
+    errorBox.textContent = message;
+}
+
+const REFUSED_MONITORING_ERROR_ID = 'refused-monitoring-error';
+
+/**
+ * Loads the form by which the logged editor declines to manage the paper
+ * @param {number} docId
+ */
+function getRefusedMonitoringForm(docId) {
     let refuseManagingFormRequest = $.ajax({
         type: 'POST',
         url: '/administratepaper/refusedmonitoringform',
-        data: { docId: docId, uid: uid },
+        data: { docId: docId },
     });
 
     refuseManagingFormRequest.done(function (form) {
+        document.getElementById(REFUSED_MONITORING_ERROR_ID)?.remove();
         $('#editors').after(form);
         // Le re-affichage de ce même boutton est géré dans le formulaire.
         $("button[id^='refused_monitoring_button-']").hide();
     });
+
+    refuseManagingFormRequest.fail(function (jqXHR) {
+        showRefusedMonitoringError(jqXHR.status);
+    });
+}
+
+/**
+ * Shows, after the editors block, why the monitoring decline form could not be loaded.
+ * A later failure replaces the alert instead of adding another one.
+ * @param {number} [status] HTTP status of the answer
+ */
+function showRefusedMonitoringError(status) {
+    const editors = document.getElementById('editors');
+    if (!editors) {
+        return;
+    }
+    let container = document.getElementById(REFUSED_MONITORING_ERROR_ID);
+    if (!container) {
+        container = document.createElement('div');
+        container.id = REFUSED_MONITORING_ERROR_ID;
+        editors.after(container);
+    }
+    container.innerHTML = getLoadingErrorAlert(status); // eslint-disable-line no-unsanitized/property -- static markup
 }
 
 function closeResult() {
     $('button').popover('destroy');
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        getAssignUserForm,
+        getRefusedMonitoringForm,
+        rejectAssignment,
+        showAssignmentError,
+    };
 }

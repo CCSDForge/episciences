@@ -1,4 +1,4 @@
 <?php if ($this->form) : ?>
-	<?php // The form action is set by UserDefaultController::editAction() ?>
-	<?php echo $this->form; ?>
+    <?php // The form action is set by UserDefaultController::editAction() ?>
+    <?= $this->partial('user/account_form.phtml', ['form' => $this->form]) ?>
 <?php endif; ?>

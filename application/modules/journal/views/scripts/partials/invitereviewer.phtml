@@ -158,7 +158,7 @@ $invitation_panel_title = '';
 
     <div id="new-user-footer" class="panel-body">
         <div class="col-md-4">
-            <a href="<?php echo $this->referer; ?>" class="btn btn-default btn-sm pull-left">
+            <a href="<?= $this->escape($this->referer) ?>" class="btn btn-default btn-sm pull-left">
                 <span class="glyphicon glyphicon-chevron-left"
                       style="top: 2px; margin-right: 5px; color: #aaa"></span><?php echo $this->translate($back); ?>
             </a>

@@ -283,7 +283,7 @@ foreach ($this->list as $paper) : ?>
                 data-original-title="<?= $this->translate("Vous ne pouvez pas voir les rédacteurs d'un article que vous avez déposé vous-même") ?>">
             </td>
         <?php else : ?>
-            <td>
+            <td id="editors_block_<?= (int) $paper->getDocid() ?>">
                 <?= $this->partial('partials/partial_paper_editors.phtml', ['paper' => $paper, 'users' => $editors]) ?>
             </td>
         <?php endif; // endif (Episciences_Auth::getUid() != $paper->getUid()) ?>

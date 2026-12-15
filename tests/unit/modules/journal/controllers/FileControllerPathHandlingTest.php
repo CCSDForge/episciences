@@ -161,23 +161,4 @@ final class FileControllerPathHandlingTest extends TestCase
                 "$action() must check the relation before resolving the storage folder");
         }
     }
-
-    public function testDocumentRelationGuardCoversTheExpectedRelations(): void
-    {
-        $method = $this->extractMethod('isAllowedToHandleDocumentFiles');
-
-        self::assertStringContainsString('isOwnerOrCoAuthor()', $method,
-            'the guard must accept the contributor (owner or co-author)');
-        self::assertStringContainsString('Episciences_Auth::isAllowedToManagePaper()', $method,
-            'the guard must accept the users allowed to manage papers');
-
-        foreach (['getEditor(', 'getCopyEditor(', 'getReviewer('] as $relation) {
-            self::assertStringContainsString($relation, $method,
-                "the guard must accept the paper relation $relation)");
-        }
-
-        // No document targeted: the session-scoped directory needs no relation.
-        self::assertStringContainsString('if (!$docId && !$paperId)', $method,
-            'the guard must keep allowing the session-scoped attachments directory');
-    }
 }

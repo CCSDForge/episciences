@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace unit\modules\common\views;
 
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
+use Zend_Controller_Front;
+use Zend_Controller_Request_Http;
 use Zend_Form;
 use Zend_View;
 
@@ -13,6 +16,28 @@ use Zend_View;
  */
 final class UserCancelEmailChangeViewTest extends TestCase
 {
+    private bool $requestWasSet = false;
+
+    protected function setUp(): void
+    {
+        $front = Zend_Controller_Front::getInstance();
+        if ($front->getRequest() === null) {
+            $front->setRequest(new Zend_Controller_Request_Http('http://localhost/'));
+            $this->requestWasSet = true;
+        }
+        $router = $front->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->requestWasSet) {
+            (new ReflectionProperty(Zend_Controller_Front::class, '_request'))->setValue(Zend_Controller_Front::getInstance(), null);
+        }
+    }
+
     /**
      * @param array<string, mixed> $vars
      */

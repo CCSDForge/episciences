@@ -2246,6 +2246,7 @@ class Episciences_PapersManager
         $form->addSubForms(['askEditors' => $askeditors_subform, 'attachment' => $attachment_subform]);
 
         self::addHiddenDocIdElement($form, $formId, $default['id']);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
     }
@@ -2789,6 +2790,8 @@ class Episciences_PapersManager
             'rows' => 15
         ]);
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -2855,6 +2858,8 @@ class Episciences_PapersManager
 
         }
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -2903,6 +2908,8 @@ class Episciences_PapersManager
             'tiny' => true,
             'rows' => 15
         ]);
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
 
@@ -3248,7 +3255,8 @@ class Episciences_PapersManager
     /**
      * Updates a paper from its repository: its record and version, then its files, linked data, enrichment,
      * authors, licence and HAL / OpenAIRE data.
-     * When anything changed, PAPERS.DOCUMENT is rebuilt (step "jsonDocument").
+     * PAPERS.DOCUMENT is then rebuilt (step "jsonDocument"), even when nothing changed: a previous update may
+     * have saved the data but failed to rebuild it.
      * Once the record is loaded, each step runs on its own: a failure is reported as a warning
      * (Episciences_Submit::runPostSaveStep()) and does not stop the following steps, nor the update of the record.
      *
@@ -3258,8 +3266,12 @@ class Episciences_PapersManager
      * @param bool $refreshHalTei HAL papers: read the TEI from HAL again instead of the cached one,
      *                            so that metadata edited on HAL without a new version (fundings, affiliations) are seen;
      *                            when HAL does not return it, the step "halData" fails
-     * @param bool $refreshJsonDocument rebuild PAPERS.DOCUMENT when anything changed; false for the callers
+     * @param bool $refreshJsonDocument rebuild PAPERS.DOCUMENT; false for the callers
      *                                  that rebuild it themselves right after
+     * @param bool $syncAuthors latest version: update the stored authors from the contributors of the repository,
+     *                          otherwise from the new record (ORCID and affiliations kept, see
+     *                          Episciences_Paper_Authors_Repository::syncFromPaper()); false for the batch scripts,
+     *                          which only insert the authors of the record when the paper has none
      * @return int number of affected rows
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -3270,7 +3282,8 @@ class Episciences_PapersManager
         Episciences_Paper $paper,
         ?array &$failedSteps = null,
         bool $refreshHalTei = false,
-        bool $refreshJsonDocument = true
+        bool $refreshJsonDocument = true,
+        bool $syncAuthors = true
     ): int
     {
         $failedSteps = [];
@@ -3298,23 +3311,32 @@ class Episciences_PapersManager
         $enrichment = $recordData['enrichment'];
         // The record already loaded, if any: the files and the linked data hooks do not load it again
         $response = $recordData['response'] ?? [];
+        $hasContributors = isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT]);
+
+        if (!$syncAuthors) {
+            unset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT]);
+        }
 
         $affectedRows = Episciences_Submit::runPostSaveSteps($paper, [
             'hookFilesProcessing' => static fn(): int => self::updateRecordDataProcessFilesHook($context, $enrichment, $response),
             // HAL linked data: the TEI read again from HAL, unless it was just refreshed above
             'linkedData' => static fn(): int => self::processLinkedDataOrDatasets($paper, $context, $response, !$refreshHalTei),
             'enrichmentProcess' => static fn(): int => Episciences_Submit::storeEnrichmentOrFail($paper, $enrichment),
-            'verifyExistOrInsertAuthors' => static fn(): int => Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail(
-                $context['docId'], $context['paperId']
-            ),
+        ], $failedSteps);
+
+        // Before the authors step, which reads the authors from the new record
+        $affectedRows += $db?->update(T_PAPERS, ['RECORD' => $record, 'VERSION' => $context['version']], ['DOCID = ?' => $context['docId']]);
+
+        $affectedRows += Episciences_Submit::runPostSaveSteps($paper, [
+            // before the HAL step, which completes the stored authors from the TEI
+            // The contributors of the repository, synchronized by the enrichment step, win over the record
+            'authors' => static fn(): int => self::processAuthors($context, $syncAuthors && !$hasContributors),
             'licence' => static fn(): int => self::processLicence($context, 0),
             'halData' => static fn(): int => self::processHalData($context, $halTeiRefreshFailed),
             'openAireData' => static fn(): int => self::processOpenAireData($context),
         ], $failedSteps);
 
-        $affectedRows += $db?->update(T_PAPERS, ['RECORD' => $record, 'VERSION' => $context['version']], ['DOCID = ?' => $context['docId']]);
-
-        if ($refreshJsonDocument && $affectedRows > 0) {
+        if ($refreshJsonDocument) {
             self::refreshJsonDocumentAfterRecordUpdate((int)$context['docId'], $failedSteps);
         }
 
@@ -3494,6 +3516,11 @@ class Episciences_PapersManager
 
     private static function processLicence(array $context, int $affectedRows): int
     {
+        // The license of the other repositories comes from the enrichment (enrichmentProcess step)
+        if (!Episciences_Paper_LicenceManager::hasLicenceApi($context['repoId'])) {
+            return $affectedRows;
+        }
+
         return self::updateRecordDataProcessLicence(
             $context['repoId'], $context['identifier'], $context['version'], $context['docId'], $affectedRows
         );
@@ -3506,6 +3533,32 @@ class Episciences_PapersManager
      * @param bool $teiRefreshFailed the TEI was to be read again from HAL, which did not return it
      * @return int number of rows affected by this step
      */
+
+    /**
+     * Stored authors: updated from the record just saved (latest version only), or only inserted when missing
+     *
+     * @param array<string, mixed> $context
+     * @return int number of rows affected by this step
+     * @throws Zend_Db_Exception
+     * @throws JsonException
+     */
+    private static function processAuthors(array $context, bool $syncAuthors): int
+    {
+        if (!$syncAuthors) {
+            return Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail((int)$context['docId'], $context['paperId']);
+        }
+
+        $paper = self::get((int)$context['docId'], false);
+
+        if (!$paper instanceof Episciences_Paper) {
+            return 0;
+        }
+
+        // A former version does not change the authors of the latest one, but a paper without authors gets them
+        return $paper->isLatestVersion()
+            ? Episciences_Paper_Authors_Repository::syncFromPaperOrFail($paper)
+            : Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail((int)$context['docId'], $context['paperId']);
+    }
 
     private static function processHalData(array $context, bool $teiRefreshFailed = false): int
     {
@@ -3589,17 +3642,27 @@ class Episciences_PapersManager
 
     /**
      * Return latest article version
+     * Same journal scope as get(): the current journal outside the command line, else $rvId when given.
      * @param $paperId
      * @param bool $withTmpVersions
+     * @param int|null $rvId journal of the paper (command line only)
      * @return Episciences_Paper | null
      * @throws Zend_Db_Statement_Exception
      */
-    public static function getLastPaper($paperId, bool $withTmpVersions = false): ?Episciences_Paper
+    public static function getLastPaper($paperId, bool $withTmpVersions = false, ?int $rvId = null): ?Episciences_Paper
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $select = $db->select()
             ->from(T_PAPERS)
             ->where('PAPERID = ?', $paperId);
+
+        if (defined('RVID') && !Ccsd_Tools::isFromCli()) {
+            $rvId = RVID;
+        }
+
+        if ($rvId) {
+            $select->where('RVID = ?', $rvId);
+        }
 
         if (!$withTmpVersions) {
             $select
@@ -3658,6 +3721,7 @@ class Episciences_PapersManager
         $csrfName = sprintf('csrf_%s_%s', $prefix,(int)$id);
         $form->addElement('hash', $csrfName, ['salt' => 'unique']);
         $form->getElement($csrfName)->setTimeout(3600);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 
         $subjectStr = 'Subject';
@@ -4084,38 +4148,6 @@ class Episciences_PapersManager
     }
 
     /**
-     *
-     * @param $docId
-     * @return Ccsd_Form
-     * @throws Zend_Form_Exception
-     */
-    public static function getApprovedForm($docId): \Ccsd_Form
-    {
-        $action = 'approvedwaitingforfinalpublication';
-        $id = 'approved';
-        $form = new Ccsd_Form();
-        $form->setAttrib('class', 'form-horizontal');
-        $form->setName($id);
-        $form->setAction('/administratepaper/' . $action . '?id=' . $docId);
-
-
-        $form->addElement('submit', 'submit', [
-            'label' => 'Envoyer',
-            'class' => 'btn btn-primary',
-            'decorators' => [['HtmlTag', ['tag' => 'div', 'openOnly' => true, 'class' => 'form-actions text-center']], 'ViewHelper']]);
-
-        $form->addElement('button', 'cancel', [
-            'label' => 'Annuler',
-            'class' => 'btn btn-default',
-            'data-dismiss' => 'modal',
-            'onclick' => "cancel()",
-            'decorators' => ['ViewHelper', ['HtmlTag', ['tag' => 'div', 'closeOnly' => true]]]]);
-
-        return $form;
-    }
-
-
-    /**
      * @param array $option
      * @return Ccsd_Form
      * @throws Zend_Form_Exception
@@ -4161,6 +4193,9 @@ class Episciences_PapersManager
 
 
         $form->addElement('hidden', 'paperid', ['id' => 'paper-id-authors', 'name' => 'paper-id-authors', 'value' => $option['paperid']]);
+        // name of the edited author: the list may change before the form is saved
+        $form->addElement('hidden', 'authorfullname', ['id' => 'author-fullname', 'value' => $option['authorFullname'] ?? '']);
+        $form->addElement('hidden', 'authororcid', ['id' => 'author-orcid', 'value' => $option['authorOrcid'] ?? '']);
         Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 
@@ -4213,7 +4248,7 @@ class Episciences_PapersManager
      */
     public static function getAuthorsData(Episciences_Paper $paper): array
     {
-        $enrichedAuthor = Episciences_Paper_AuthorsManager::getArrayAuthorsAffi($paper->getPaperid());
+        $enrichedAuthor = $paper->getAuthors();
         $language = $paper->getMetadata('language') ?? 'en';
         $abstract = $paper->getAbstract($language, true);
         $googleScholarData = [];

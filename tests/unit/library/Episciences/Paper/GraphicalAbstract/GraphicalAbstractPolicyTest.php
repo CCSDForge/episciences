@@ -77,4 +77,15 @@ final class GraphicalAbstractPolicyTest extends TestCase
         self::assertFalse(GraphicalAbstractPolicy::isAllowed($published, true, false, false, true, false), 'author');
         self::assertFalse(GraphicalAbstractPolicy::isAllowed($published, false, true, true, true, true), 'not the latest version');
     }
+
+    public function testConflictDeniesEditorialStaffWhileOwnerKeepsInProgressAccess(): void
+    {
+        $inProgress = Episciences_Paper::STATUS_SUBMITTED;
+        $published = Episciences_Paper::STATUS_PUBLISHED;
+
+        self::assertFalse(GraphicalAbstractPolicy::isAllowed($inProgress, true, true, false, false, false, true), 'secretary with conflict');
+        self::assertFalse(GraphicalAbstractPolicy::isAllowed($inProgress, true, false, true, false, false, true), 'assigned editor with conflict');
+        self::assertFalse(GraphicalAbstractPolicy::isAllowed($published, true, true, true, false, true, true), 'chief editor with conflict on published paper');
+        self::assertTrue(GraphicalAbstractPolicy::isAllowed($inProgress, true, false, false, true, false, true), 'owner on unpublished paper');
+    }
 }

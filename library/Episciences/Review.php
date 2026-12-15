@@ -1254,6 +1254,8 @@ class Episciences_Review
         }
 
         // submit button
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         $form->setActions(true)->createSubmitButton('submit', [
                 'label' => 'Enregistrer les paramètres',
                 'class' => 'btn btn-primary'
@@ -1358,7 +1360,7 @@ class Episciences_Review
                 'label' => 'Page de contact de la revue',
                 'description' => 'Adresse web complète (https://…), affichée dans le pied de page du site',
                 'filters' => ['StringTrim'],
-                'validators' => [new Zend_Validate_StringLength(['max' => 255])],
+                'validators' => [new Zend_Validate_StringLength(['max' => 255]), new \Episciences\User\Validate\HttpUrl()],
                 'decorators' => self::settingsFieldDecorators(),
             ]
         );
@@ -1367,7 +1369,7 @@ class Episciences_Review
                 'label' => 'Page de la notice dans le catalogue',
                 'description' => "Adresse web complète (https://…) de la notice de la revue dans un catalogue (ex. : le portail ISSN), affichée dans le pied de page du site",
                 'filters' => ['StringTrim'],
-                'validators' => [new Zend_Validate_StringLength(['max' => 255])],
+                'validators' => [new Zend_Validate_StringLength(['max' => 255]), new \Episciences\User\Validate\HttpUrl()],
                 'decorators' => self::settingsFieldDecorators(),
             ]
         );
@@ -2033,6 +2035,8 @@ class Episciences_Review
         ], 'licenses', ['legend' => 'Licences']);
         $form->getDisplayGroup('licenses')->removeDecorator('DtDdWrapper');
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         $form->setActions(true)->createSubmitButton('submit', [
                 'label' => 'Enregistrer les paramètres',
                 'class' => 'btn btn-primary'
@@ -2390,6 +2394,7 @@ class Episciences_Review
             'multioptions' => $multiOptions]);
 
         $form->addSubForm($this->getEditorsAssignationDetailForm(), 'advancedAssignation');
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
         return $form;
     }
 
@@ -2743,26 +2748,39 @@ class Episciences_Review
     /**
      * @return void
      */
-    private function checkAndCreateIfNotExistsCryptoFile(): void
+    protected function checkAndCreateIfNotExistsCryptoFile(?string $path = null): void
     {
-
-
         if ($this->acceptsRepository(Episciences_Repositories::ARXIV_REPO_ID) && $this->getSetting(self::SETTING_ARXIV_PAPER_PASSWORD)) {
-
-            $path = self::getCryptoFilePath();
+            $path ??= self::getCryptoFilePath();
 
             if (!file_exists($path)) {
                 try {
-                    if (!file_put_contents($path, json_encode(['key' => Defuse\Crypto\Key::createNewRandomKey()->saveToAsciiSafeString()]), LOCK_EX)) {
-                        die('Fatal error: unable to create file: ' . $path);
-                    }
-                } catch (\Defuse\Crypto\Exception\EnvironmentIsBrokenException $e) {
-                    error_log($e->getMessage());
+                    $keyJson = json_encode(
+                        ['key' => Defuse\Crypto\Key::createNewRandomKey()->saveToAsciiSafeString()],
+                        JSON_THROW_ON_ERROR
+                    );
+                } catch (\Defuse\Crypto\Exception\EnvironmentIsBrokenException|\JsonException $e) {
+                    \Episciences\AppRegistry::getMonoLogger()?->error('Unable to generate journal key', [
+                        'message' => $e->getMessage(),
+                    ]);
+                    return;
                 }
 
-                @chmod($path, 0444); // read only
-            }
+                if (@file_put_contents($path, $keyJson, LOCK_EX) === false) {
+                    \Episciences\AppRegistry::getMonoLogger()?->error('Unable to create journal key file', [
+                        'rvid' => $this->_rvid,
+                    ]);
+                    throw new RuntimeException('Unable to create journal key file');
+                }
 
+                // Read-only for the owner and its group; the group of the journal folder (the web
+                // server group) can read it even when a CLI script created the file. Not world-readable.
+                $folderGroup = @filegroup(dirname($path));
+                if ($folderGroup !== false) {
+                    @chgrp($path, $folderGroup);
+                }
+                @chmod($path, 0440);
+            }
         }
     }
 

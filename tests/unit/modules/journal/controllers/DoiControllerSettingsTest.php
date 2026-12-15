@@ -58,7 +58,7 @@ final class DoiControllerSettingsTest extends ControllerTestCase
     /**
      * @param array<string, string> $values
      */
-    private function post(array $values): DispatchResult
+    private function post(array $values, bool $withRequestToken = true): DispatchResult
     {
         return $this->dispatch(DoiController::class, 'settings', $this->postRequest(array_merge([
             'submit' => 'submit',
@@ -66,7 +66,7 @@ final class DoiControllerSettingsTest extends ControllerTestCase
             Episciences_Review_DoiSettings::SETTING_DOI_FORMAT => self::FORMAT,
             Episciences_Review_DoiSettings::SETTING_DOI_ASSIGN_MODE => Episciences_Review_DoiSettings::DOI_ASSIGN_MODE_MANUAL,
             Episciences_Review_DoiSettings::SETTING_DOI_REGISTRATION_AGENCY => 'crossref',
-        ], $values)));
+        ], $values), $withRequestToken));
     }
 
     private static function form(DispatchResult $result): Zend_Form
@@ -144,5 +144,49 @@ final class DoiControllerSettingsTest extends ControllerTestCase
 
         self::assertSame(self::PREFIX, $form->getValue(Episciences_Review_DoiSettings::SETTING_DOI_PREFIX));
         self::assertNull(self::savedValues($form));
+    }
+
+    public function testGetFormContainsSessionToken(): void
+    {
+        $this->givenSavedDoiSettings();
+
+        $form = self::form($this->dispatch(DoiController::class, 'settings', $this->getRequest()));
+        $tokenElement = $form->getElement('csrf_token');
+
+        self::assertNotNull($tokenElement);
+        self::assertSame($this->requestToken(), $tokenElement->getValue());
+    }
+
+    public function testPostWithoutTokenIsRejectedWithoutSaving(): void
+    {
+        $this->givenSavedDoiSettings();
+        $this->requestToken();
+
+        $result = $this->post([Episciences_Review_DoiSettings::SETTING_DOI_FORMAT => '%R%-%V_INT%'], false);
+
+        self::assertNotNull($result->redirectUrl());
+        self::assertSame([], WrittenReviewSettings::from($this->db));
+        self::assertNotSame(
+            [],
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
+        );
+    }
+
+    public function testPostWithInvalidTokenIsRejectedWithoutSaving(): void
+    {
+        $this->givenSavedDoiSettings();
+        $this->requestToken();
+
+        $result = $this->post([
+            Episciences_Review_DoiSettings::SETTING_DOI_FORMAT => '%R%-%V_INT%',
+            'csrf_token' => 'invalid-token',
+        ], false);
+
+        self::assertNotNull($result->redirectUrl());
+        self::assertSame([], WrittenReviewSettings::from($this->db));
+        self::assertNotSame(
+            [],
+            (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
+        );
     }
 }

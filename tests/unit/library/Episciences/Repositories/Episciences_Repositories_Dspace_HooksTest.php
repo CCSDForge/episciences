@@ -373,6 +373,42 @@ XML;
         self::assertIsArray($result);
         self::assertNotEmpty($result);
         self::assertArrayHasKey(Episciences_Repositories_Common::TO_COMPILE_OAI_DC, $result);
+        self::assertSame(
+            'https://creativecommons.org/licenses/by/4.0/',
+            $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] ?? null
+        );
+    }
+
+    /**
+     * Without datacite:rights, the enrichment has no license.
+     */
+    public function testExtractMetadataWithoutLicense(): void
+    {
+        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractMetadata');
+        $method->setAccessible(true);
+
+        $xmlString = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<record xmlns="http://www.openarchives.org/OAI/2.0/"
+        xmlns:oaire="http://namespace.openaire.eu/schema/oaire/"
+        xmlns:datacite="http://datacite.org/schema/kernel-4"
+        xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <header>
+    <identifier>oai:repo:1822/99998</identifier>
+    <datestamp>2024-01-15</datestamp>
+  </header>
+  <metadata>
+    <dc:language>en</dc:language>
+  </metadata>
+</record>
+XML;
+
+        $result = $method->invoke(null, $xmlString);
+
+        self::assertArrayNotHasKey(
+            Episciences_Repositories_Common::LICENSE_ENRICHMENT,
+            $result[Episciences_Repositories_Common::ENRICHMENT] ?? []
+        );
     }
 
     // =========================================================================

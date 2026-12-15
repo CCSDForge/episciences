@@ -4,11 +4,15 @@ $paper = $this->paper;
 $licence = $paper->getLicence();
 // Same rule as the paper stylesheets: only an http(s) licence becomes a link
 $isLinkable = Episciences_Tools::isHttpUrl($licence);
+// No license, all rights reserved: "No license" of the journal (NONE) or HAL copyright notice
+$label = $licence === '' && $paper->isAllRightsReserved()
+    ? $this->translate(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL)
+    : Ccsd_Tools::translateLicense($licence);
 ?>
 <div class="small">
     <?= $this->escape($this->translate('Licence : ')) ?>
     <a rel="noopener" target="_blank" id="paper-license-link"<?php if ($isLinkable) : ?> href="<?= $this->escape($licence) ?>"<?php endif; ?>>
-        <?= $this->escape(Ccsd_Tools::translateLicense($licence)) ?>
+        <?= $this->escape($label) ?>
     </a>
 
     <?php // Only the roles allowed to save the license (secretary and above) get the button ?>

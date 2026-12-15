@@ -169,14 +169,10 @@ final class WebsiteCloner
         $sourcePublicDir = DataDirectoryProvisioner::pathFor($fromRvcode) . 'public/';
         $targetPublicDir = DataDirectoryProvisioner::pathFor($toRvcode) . 'public/';
 
-        // Each loaded logo carries the source row's own 'rvid' key (lower-cased column name).
-        // Ccsd_Website_Header::save() seeds its insert with [$_fieldSID => $this->_sid] and then
-        // lets the logo's own keys overwrite it — so an un-stripped 'rvid' key would silently
-        // re-point every cloned row back at the *template*'s RVID instead of the new journal's.
+        // Ccsd_Website_Header::save() stores the logo fields only, under the identifier of the
+        // target header: the keys of the source rows (logoid, rvid) are not copied.
         $logos = $source->_logos;
-        foreach ($logos as &$logo) {
-            unset($logo['rvid'], $logo['sid']);
-
+        foreach ($logos as $logo) {
             // Only the specific logo image file is copied — not the whole public/ directory,
             // which on a real journal also holds per-volume generated exports (DOAJ XML,
             // merged PDFs) that have nothing to do with the header.
@@ -184,7 +180,6 @@ final class WebsiteCloner
                 $this->copyLogoFile($sourcePublicDir, $targetPublicDir, (string)$logo['img']);
             }
         }
-        unset($logo);
 
         $target = new ClonableWebsiteHeader(
             $toRvid,

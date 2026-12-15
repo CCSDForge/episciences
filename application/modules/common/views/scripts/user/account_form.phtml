@@ -1,0 +1,58 @@
+<?php
+/**
+ * Account form (creation, edition, password, e-mail address, lost login and password): the required fields notice
+ * when the form does not give it, the error summary (WCAG 3.3.1), one entry per field in error linked to the field, and the form; queues the
+ * scripts of its fields (see Episciences\User\Form\AccountFormAssets).
+ * The summary is focused on load by public/js/user/account-form.js.
+ *
+ * The form action must be set before (with $this->url() on the views, so that it follows the routes).
+ *
+ * @var Zend_Form $this->form
+ */
+
+use Episciences\User\Form\AccountFieldsAccessibility;
+use Episciences\User\Form\AccountFormAssets;
+
+/** @var Zend_Form $form */
+$form = $this->form;
+
+foreach (AccountFormAssets::scripts($form) as $script) {
+    $this->jQuery()->addJavascriptFile($script);
+}
+foreach (AccountFormAssets::webpackEntries($form) as $entry) {
+    // Queued in <head> with the layout's webpack entries, so the shared runtime chunk is loaded only once
+    $this->getHelper('webpackAssets')->queueScript($entry);
+}
+
+$form->setAttrib(AccountFormAssets::FORM_ATTRIBUTE, '1');
+$errors = AccountFieldsAccessibility::errorSummary($form);
+$formId = (string)$form->getId();
+$summaryId = ($formId !== '' ? $formId : 'account-form') . '-error-summary';
+?>
+<?php if (AccountFieldsAccessibility::needsRequiredNotice($form)) : ?>
+    <p class="help-block">
+        <?= $this->escape($this->translate("Les champs marqués d'un astérisque (*) sont obligatoires.")) ?>
+    </p>
+<?php endif; ?>
+
+<?php if ($errors !== []) : ?>
+    <div id="<?= $this->escape($summaryId) ?>" class="alert alert-danger" role="alert" tabindex="-1" data-error-summary>
+        <p><strong><?= $this->escape($this->translate('Veuillez corriger les erreurs suivantes :')) ?></strong></p>
+        <ul>
+            <?php foreach ($errors as $error) : ?>
+                <li>
+                    <?php if ($error['id'] === null) : ?>
+                        <?= $this->escape($error['message']) ?>
+                    <?php else : ?>
+                        <a href="#<?= $this->escape($error['id']) ?>">
+                            <strong><?= $this->escape($error['label']) ?></strong> :
+                            <?= $this->escape($error['message']) ?>
+                        </a>
+                    <?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
+
+<?= $form ?>

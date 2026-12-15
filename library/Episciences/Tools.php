@@ -4,6 +4,7 @@ use Defuse\Crypto\Crypto;
 use Defuse\Crypto\Exception\EnvironmentIsBrokenException;
 use Defuse\Crypto\Exception\WrongKeyOrModifiedCiphertextException;
 use Defuse\Crypto\Key;
+use Episciences\Security\AccessLog;
 use Episciences\Tools\Http\Exceptions\FileGetContentsException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
@@ -335,10 +336,15 @@ class Episciences_Tools
     }
 
     /**
-     * @param $translations
-     * @param $path
-     * @param $file
-     * @return bool|false|int
+     * Write $file in the folder of each language, directly under $path.
+     *
+     * Language keys are language codes ("en", "pt_BR"), and $file is a single file name: otherwise
+     * nothing is written.
+     *
+     * @param array<int|string, array<string, mixed>> $translations translations, keyed by language code
+     * @param string $path folder of the language folders, ending with a slash
+     * @param string $file file name
+     * @return int|false the number of bytes written, false when nothing was written
      */
     public static function writeTranslations($translations, $path, $file)
     {
@@ -346,21 +352,36 @@ class Episciences_Tools
             return false;
         }
 
+        if (!self::isSingleFileName($file)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_file_name');
+            return false;
+        }
+
         static::multi_ksort($translations);
-        $langs = array_keys($translations);
+        // Numeric keys are ignored, so that a list does not overwrite the translations
+        $langs = array_filter(array_keys($translations), static fn($lang): bool => !is_numeric($lang));
+
+        foreach ($langs as $lang) {
+            if (preg_match('/^[a-z]{2,3}(_[A-Z]{2})?\z/', (string)$lang) !== 1) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_language_format');
+                return false;
+            }
+        }
+
+        foreach ($langs as $lang) {
+            if (!is_dir($path . $lang) && !mkdir($concurrentDirectory = $path . $lang) && !is_dir($concurrentDirectory)) {
+                trigger_error(sprintf('Write translation failed: directory "%s" was not created', $concurrentDirectory));
+                return false;
+            }
+
+            if (!self::isFolderUnder($path . $lang, $path)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'outside_base_directory');
+                return false;
+            }
+        }
 
         $totalBytesWritten = 0;
         foreach ($langs as $lang) {
-
-            // Fix temporaire pour éviter de perdre les traductions en cas de bug sur les langues envoyées
-            if (is_numeric($lang)) {
-                continue;
-            }
-
-            if (!is_dir($path . $lang) && !mkdir($concurrentDirectory = $path . $lang) && !is_dir($concurrentDirectory)) {
-                trigger_error(sprintf('Write translation failed: directory "%s" was not created', $concurrentDirectory));
-            }
-
             $filePath = $path . $lang . '/' . $file;
             $result = '<?php' . PHP_EOL . 'return ' . var_export($translations[$lang], true) . ';';
 
@@ -371,6 +392,31 @@ class Episciences_Tools
         }
 
         return $totalBytesWritten;
+    }
+
+    /**
+     * Whether $file is the name of a file of the folder it is written in (no folder part).
+     */
+    private static function isSingleFileName(mixed $file): bool
+    {
+        return is_string($file)
+            && $file !== ''
+            && $file !== '.'
+            && $file !== '..'
+            && strpbrk($file, "/\\\0") === false;
+    }
+
+    /**
+     * Whether the existing folder $folder resolves to a folder strictly under the existing folder $base.
+     */
+    private static function isFolderUnder(string $folder, string $base): bool
+    {
+        $resolvedFolder = realpath($folder);
+        $resolvedBase = realpath($base);
+
+        return $resolvedFolder !== false
+            && $resolvedBase !== false
+            && str_starts_with($resolvedFolder, rtrim($resolvedBase, '/') . '/');
     }
 
     public static function addTranslations($newTranslations, $path, $file)

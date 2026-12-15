@@ -245,4 +245,40 @@ final class ErrorDefaultControllerTest extends TestCase
 
         return [$layout, $viewRenderer];
     }
+
+    public function testErrorActionIgnoresQueryAndPostErrorMessages(): void
+    {
+        $request = new \Zend_Controller_Request_Http();
+        $request->setQuery('error_message', 'Query text');
+        $request->setQuery('error_description', 'Query description');
+        $request->setPost('error_message', ['array']);
+
+        $response = new \Zend_Controller_Response_Http();
+        $this->controller->setRequest($request);
+        $this->controller->setResponse($response);
+        $this->controller->view = new \Zend_View();
+
+        $this->controller->errorAction();
+
+        self::assertNull($this->controller->view->message);
+        self::assertNull($this->controller->view->description);
+        self::assertSame(200, $response->getHttpResponseCode());
+    }
+
+    public function testErrorActionRejectsNonStringInternalErrorMessageAndDescription(): void
+    {
+        $request = new \Zend_Controller_Request_Http();
+        $request->setParam('error_message', ['not-a-string']);
+        $request->setParam('error_description', ['not-a-string']);
+
+        $response = new \Zend_Controller_Response_Http();
+        $this->controller->setRequest($request);
+        $this->controller->setResponse($response);
+        $this->controller->view = new \Zend_View();
+
+        $this->controller->errorAction();
+
+        self::assertNull($this->controller->view->message);
+        self::assertNull($this->controller->view->description);
+    }
 }

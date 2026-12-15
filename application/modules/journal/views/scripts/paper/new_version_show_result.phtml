@@ -4,10 +4,14 @@
     // Scoped so that rendering this partial twice on a page (one form per final-version request,
     // or the new version modal opened again) does not redeclare these variables.
     (function () {
+        const checklistUrl = "/js/submit/checklist.js?_=v<?= APPLICATION_VERSION ?>";
         const srcUrl = "/js/submit/functions.js?_=v<?= APPLICATION_VERSION ?>";
         const visualDeleteUrl = "/js/common/visualDeleteFile.js?_=v<?= APPLICATION_VERSION ?>";
 
-        $.getScript(srcUrl);
+        // checklist.js first: functions.js uses its functions
+        $.getScript(checklistUrl).always(function () {
+            $.getScript(srcUrl);
+        });
         $.getScript(visualDeleteUrl);
     })();
 </script>
