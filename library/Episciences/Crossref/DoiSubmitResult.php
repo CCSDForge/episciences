@@ -21,9 +21,19 @@ final class DoiSubmitResult
         return new self(DoiSubmitStatus::Submitted, $message, $xmlHash);
     }
 
+    public static function unchanged(string $xmlHash): self
+    {
+        return new self(DoiSubmitStatus::Unchanged, 'identical to the last deposit sent', $xmlHash);
+    }
+
     public static function sentNotRecorded(string $message, string $xmlHash): self
     {
         return new self(DoiSubmitStatus::SentNotRecorded, $message, $xmlHash);
+    }
+
+    public static function busy(string $reason): self
+    {
+        return new self(DoiSubmitStatus::Busy, $reason);
     }
 
     public static function refused(string $reason): self

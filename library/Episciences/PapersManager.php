@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Hal\HalTeiSource;
 use Episciences\Mail\RecipientFieldDecorator;
 use Episciences\Paper\Record\TitleNormalizer;
@@ -3337,6 +3338,12 @@ class Episciences_PapersManager
 
         if ($refreshJsonDocument) {
             self::refreshJsonDocumentAfterRecordUpdate((int)$context['docId'], $failedSteps);
+        }
+
+        if ($affectedRows > 0) {
+            // After the record and its satellite tables are saved: the worker reads them at sending time.
+            // A no-op unless automatic updates are on and the DOI of the paper is registered at Crossref.
+            CrossrefDeposit::enqueueUpdate((int)$context['paperId']);
         }
 
         return $affectedRows;

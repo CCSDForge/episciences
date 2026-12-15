@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
+use Episciences\Crossref\Enqueue\CrossrefDepositQueuePort;
+use Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage;
 use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
 use Episciences\Next\Enqueue\NextRevalidationQueuePort;
 use Episciences\Next\RevalidationService;
@@ -33,7 +36,8 @@ require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCap
  * Moving a paper to another section (savesection): request token, paper of the current journal,
  * and the same permissions as the paper management page.
  *
- * The logged user is a real identity with roles; papers and journal are stubbed.
+ * The logged user is a real identity with roles; papers and journal are stubbed. The Solr,
+ * Next.js and Crossref queues are spies (automatic Crossref updates on, every paper eligible).
  */
 final class AdministratepaperSaveSectionTest extends ControllerTestCase
 {
@@ -48,6 +52,8 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
 
     private ?SpyMessageBus $revalidationQueue = null;
 
+    private SpyMessageBus $crossrefQueue;
+
     protected function setUp(): void
     {
         self::loadController('journal', 'AdministratepaperController');
@@ -57,15 +63,24 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
         SolrIndexing::setPort(new SolrIndexQueuePort(new BoundedRetryDispatcher(new SpyMessageBus(), new SpyEnqueueFailureStore())));
         $this->revalidationQueue = new SpyMessageBus();
         RevalidationService::setPort(new NextRevalidationQueuePort(new BoundedRetryDispatcher($this->revalidationQueue, new SpyEnqueueFailureStore())));
+        $this->captureStaticQueuePort(CrossrefDeposit::class);
+        $this->crossrefQueue = new SpyMessageBus();
+        CrossrefDeposit::setPort(new CrossrefDepositQueuePort(
+            new BoundedRetryDispatcher($this->crossrefQueue, new SpyEnqueueFailureStore()),
+            static fn(int $paperId): bool => true
+        ));
+        CrossrefDeposit::setEnabled(true);
     }
 
     protected function tearDown(): void
     {
         $this->restoreStaticQueuePort(SolrIndexing::class);
+        $this->restoreStaticQueuePort(CrossrefDeposit::class);
+        CrossrefDeposit::setEnabled(null);
         self::writeStaticQueuePort(RevalidationService::class, $this->previousRevalidationPort);
     }
 
-    private function givenPaperInASection(int $rvid = RVID): void
+    private function givenPaperInASection(int $rvid = RVID, int $status = Episciences_Paper::STATUS_BEING_REVIEWED, int $sid = self::CURRENT_SID): void
     {
         $this->givenJournal();
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
@@ -74,9 +89,9 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
             'PAPERID' => self::DOCID,
             'RVID' => $rvid,
             'VID' => 0,
-            'SID' => self::CURRENT_SID,
+            'SID' => $sid,
             'UID' => 99,
-            'STATUS' => Episciences_Paper::STATUS_BEING_REVIEWED,
+            'STATUS' => $status,
             'VERSION' => 1,
             'IDENTIFIER' => '1234',
             'REPOID' => 1,
@@ -84,6 +99,7 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+            'PUBLICATION_DATE' => '2026-01-02 00:00:00',
         ]]);
     }
 
@@ -110,12 +126,23 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
         return array_values(array_map(static fn(array $update): mixed => $update['values']['SID'] ?? null, $updates));
     }
 
+    /**
+     * @return list<int> ids of the papers queued for a Crossref metadata update
+     */
+    private function crossrefUpdatedPapers(): array
+    {
+        $messages = array_filter($this->crossrefQueue->dispatched, static fn(object $message): bool => $message instanceof UpdateDoiMetadataMessage);
+
+        return array_values(array_map(static fn(UpdateDoiMetadataMessage $message): int => $message->paperId, $messages));
+    }
+
     private function assertNothingWritten(DispatchResult $result, int $status): void
     {
         self::assertSame('', $result->output);
         self::assertSame($status, $result->statusCode());
         self::assertNull($result->redirectUrl());
         self::assertSame([], $this->revalidationQueue?->dispatched);
+        self::assertSame([], $this->crossrefUpdatedPapers());
         self::assertSame([], $this->db->inserts());
         self::assertSame([], $this->db->updates());
         self::assertSame([], $this->db->deletes());
@@ -261,6 +288,41 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
 
         self::assertSame(ManagementRefusal::PERMISSIONS, $this->refusal($this->paper()));
+    }
+
+    // ------------------------------------------------------------------
+    // Crossref metadata update
+    // ------------------------------------------------------------------
+
+    public function testPublishedPaperMovedToAnotherSectionQueuesACrossrefUpdate(): void
+    {
+        $this->givenPaperInASection(RVID, Episciences_Paper::STATUS_PUBLISHED);
+        $this->givenTargetSectionInTheJournal();
+
+        self::assertSame('true', $this->saveSection(['docid' => (string)self::DOCID, 'sid' => (string)self::TARGET_SID])->output);
+
+        // the section is sent to Crossref as the issue
+        self::assertSame([self::DOCID], $this->crossrefUpdatedPapers());
+    }
+
+    public function testUnpublishedPaperMovedToAnotherSectionQueuesNothing(): void
+    {
+        $this->givenPaperInASection(RVID, Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->givenTargetSectionInTheJournal();
+
+        self::assertSame('true', $this->saveSection(['docid' => (string)self::DOCID, 'sid' => (string)self::TARGET_SID])->output);
+
+        self::assertSame([], $this->crossrefUpdatedPapers());
+    }
+
+    public function testPostingTheCurrentSectionQueuesNothing(): void
+    {
+        $this->givenPaperInASection(RVID, Episciences_Paper::STATUS_PUBLISHED, self::TARGET_SID);
+        $this->givenTargetSectionInTheJournal();
+
+        self::assertSame('true', $this->saveSection(['docid' => (string)self::DOCID, 'sid' => (string)self::TARGET_SID])->output);
+
+        self::assertSame([], $this->crossrefUpdatedPapers());
     }
 
     // ------------------------------------------------------------------

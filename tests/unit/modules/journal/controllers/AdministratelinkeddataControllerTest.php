@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
+use Episciences\Crossref\Enqueue\CrossrefDepositQueuePort;
+use Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage;
+use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
 use Episciences_Acl;
 use Episciences_Csrf_Helper;
 use Episciences_ReviewsManager;
@@ -20,7 +24,14 @@ use Zend_Db_Select;
 use Zend_Db_Statement_Interface;
 use Zend_Db_Table_Abstract;
 use Zend_Session;
+use unit\library\Episciences\Messenger\Enqueue\RestoresStaticQueuePort;
+use unit\library\Episciences\Messenger\Enqueue\SpyEnqueueFailureStore;
+use unit\library\Episciences\Messenger\Enqueue\SpyMessageBus;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
+
+require_once __DIR__ . '/../../../library/Episciences/Messenger/Enqueue/SpyMessageBus.php';
+require_once __DIR__ . '/../../../library/Episciences/Messenger/Enqueue/SpyEnqueueFailureStore.php';
+require_once __DIR__ . '/../../../library/Episciences/Messenger/Enqueue/RestoresStaticQueuePort.php';
 
 /**
  * Authorization of the linked data actions (add, remove, update).
@@ -32,6 +43,7 @@ use unit\library\Episciences\Security\SecurityLogCaptureTrait;
  */
 final class AdministratelinkeddataControllerTest extends TestCase
 {
+    use RestoresStaticQueuePort;
     use SecurityLogCaptureTrait;
 
     /** Answer of a change refused for its content (unknown relationship), explained by a flash message */
@@ -49,6 +61,8 @@ final class AdministratelinkeddataControllerTest extends TestCase
     private array $queries = [];
 
     private mixed $previousAuthStorage;
+
+    private SpyMessageBus $crossrefQueue;
 
     private bool $previousSessionTestMode;
 
@@ -85,10 +99,21 @@ final class AdministratelinkeddataControllerTest extends TestCase
 
         $this->previousAuthStorage = Zend_Auth::getInstance()->getStorage();
         Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
+
+        // automatic Crossref updates on, every paper eligible
+        $this->captureStaticQueuePort(CrossrefDeposit::class);
+        $this->crossrefQueue = new SpyMessageBus();
+        CrossrefDeposit::setPort(new CrossrefDepositQueuePort(
+            new BoundedRetryDispatcher($this->crossrefQueue, new SpyEnqueueFailureStore()),
+            static fn(int $paperId): bool => true
+        ));
+        CrossrefDeposit::setEnabled(true);
     }
 
     protected function tearDown(): void
     {
+        $this->restoreStaticQueuePort(CrossrefDeposit::class);
+        CrossrefDeposit::setEnabled(null);
         (new ReflectionProperty(Episciences_ReviewsManager::class, '_cache'))->setValue(null, $this->previousReviewCache);
         Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
         Zend_Auth::getInstance()->setStorage($this->previousAuthStorage);
@@ -96,10 +121,10 @@ final class AdministratelinkeddataControllerTest extends TestCase
         Zend_Session::$_unitTestEnabled = $this->previousSessionTestMode;
     }
 
-    private function logIn(): void
+    private function logIn(string $role = Episciences_Acl::ROLE_MEMBER): void
     {
         $user = new Episciences_User(['UID' => 12345]);
-        $user->setRoles([RVID => [Episciences_Acl::ROLE_MEMBER]]);
+        $user->setRoles([RVID => [$role]]);
         Zend_Auth::getInstance()->getStorage()->write($user);
     }
 
@@ -486,5 +511,74 @@ final class AdministratelinkeddataControllerTest extends TestCase
             'remove' => ['removeldAction', ['id' => '9']],
             'update' => ['setnewinfoldAction', ['ldId' => '9', 'valueLd' => 'v', 'typeld' => 'software', 'relationship' => 'cites']],
         ];
+    }
+
+    // ------------------------------------------------------------------
+    // Crossref metadata update
+    // ------------------------------------------------------------------
+
+    /**
+     * @return list<int> ids of the papers queued for a Crossref metadata update
+     */
+    private function crossrefUpdatedPapers(): array
+    {
+        $messages = array_filter($this->crossrefQueue->dispatched, static fn(object $message): bool => $message instanceof UpdateDoiMetadataMessage);
+
+        return array_values(array_map(static fn(UpdateDoiMetadataMessage $message): int => $message->paperId, $messages));
+    }
+
+    public function testRelationshipChangeOfAPublishedPaperQueuesACrossrefUpdate(): void
+    {
+        $this->logIn(Episciences_Acl::ROLE_SECRETARY);
+        $this->adapter->method('update')->willReturn(1);
+        $this->stubDatabase(
+            ['id' => 9, 'doc_id' => 77, 'code' => 'x', 'value' => 'v', 'name' => 'n'],
+            ['DOCID' => 77, 'PAPERID' => 70, 'RVID' => RVID, 'UID' => 1, 'STATUS' => \Episciences_Paper::STATUS_PUBLISHED]
+        );
+
+        $output = $this->dispatch('setnewinfoldAction', ['ldId' => '9', 'valueLd' => 'v', 'typeld' => 'software', 'relationship' => 'cites']);
+
+        self::assertSame('[true]', $output);
+        // the linked data are sent to Crossref as relations
+        self::assertSame([70], $this->crossrefUpdatedPapers());
+    }
+
+    public function testRelationshipChangeOfAnUnpublishedPaperQueuesNothing(): void
+    {
+        $this->logIn();
+        $this->adapter->method('update')->willReturn(1);
+        $this->stubDatabase(
+            ['id' => 9, 'doc_id' => 77, 'code' => 'x', 'value' => 'v', 'name' => 'n'],
+            $this->paperOwnedByTheLoggedInUser(\Episciences_Paper::STATUS_SUBMITTED)
+        );
+
+        self::assertSame('[true]', $this->dispatch('setnewinfoldAction', ['ldId' => '9', 'valueLd' => 'v', 'typeld' => 'software', 'relationship' => 'cites']));
+        self::assertSame([], $this->crossrefUpdatedPapers());
+    }
+
+    public function testUnchangedRelationshipQueuesNothing(): void
+    {
+        $this->logIn(Episciences_Acl::ROLE_SECRETARY);
+        $this->adapter->method('update')->willReturn(0);
+        $this->stubDatabase(
+            ['id' => 9, 'doc_id' => 77, 'code' => 'x', 'value' => 'v', 'name' => 'n'],
+            ['DOCID' => 77, 'PAPERID' => 70, 'RVID' => RVID, 'UID' => 1, 'STATUS' => \Episciences_Paper::STATUS_PUBLISHED]
+        );
+
+        self::assertSame(self::DENIED, $this->dispatch('setnewinfoldAction', ['ldId' => '9', 'valueLd' => 'v', 'typeld' => 'software', 'relationship' => 'cites']));
+        self::assertSame([], $this->crossrefUpdatedPapers());
+    }
+
+    public function testRefusedChangeQueuesNothing(): void
+    {
+        $this->logIn();
+        $this->stubDatabase(
+            ['id' => 9, 'doc_id' => 77, 'code' => 'x', 'value' => 'v', 'name' => 'n'],
+            $this->paperOwnedByTheLoggedInUser(\Episciences_Paper::STATUS_PUBLISHED)
+        );
+
+        $output = $this->dispatch('setnewinfoldAction', ['ldId' => '9', 'valueLd' => 'v', 'typeld' => 'software', 'relationship' => 'cites']);
+        $this->assertRefused($output, 403, self::PUBLISHED_PAPER_MESSAGE);
+        self::assertSame([], $this->crossrefUpdatedPapers());
     }
 }

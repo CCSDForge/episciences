@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Files\UploadedFileToken;
 use Episciences\Files\Uploader;
 use Episciences\Http\MutationRequestGuard;
@@ -1100,6 +1101,12 @@ class PaperController extends PaperDefaultController
                 return;
             }
 
+            if ($updateAuthor > 0 && $paper->isPublished()) {
+                // The ORCID are part of the Crossref metadata. A no-op unless automatic updates
+                // are on and the DOI of the paper is registered at Crossref.
+                CrossrefDeposit::enqueueUpdate($paperId);
+            }
+
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_SUCCESS)->addMessage(
                 $updateAuthor > 0 ? 'Vos modifications ont bien été prises en compte' : 'Informations déjà prises en compte'
             );
@@ -1238,6 +1245,11 @@ class PaperController extends PaperDefaultController
                 return;
             }
 
+            if ($affectedRows > 0 && $paper->isPublished()) {
+                // The affiliations are part of the Crossref metadata. A no-op unless automatic updates
+                // are on and the DOI of the paper is registered at Crossref.
+                CrossrefDeposit::enqueueUpdate($paperId);
+            }
             $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Modifications des affiliations bien prise en compte');
         } catch (Zend_Db_Exception $e) {
             trigger_error(sprintf('Affiliations update failed for paperid %s: %s', $paperId, $e->getMessage()), E_USER_WARNING);

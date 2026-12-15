@@ -6,6 +6,7 @@ namespace unit\library\Episciences\Crossref;
 
 use DateTimeInterface;
 use Episciences\Api\CrossrefSubmissionApiClient;
+use Episciences\Crossref\CrossrefXmlInspector;
 use Episciences\Crossref\DoiDepositOperation;
 use Episciences\Crossref\DoiSubmitStatus;
 use Episciences\Crossref\DoiUpdater;
@@ -321,7 +322,7 @@ final class DoiUpdaterTest extends TestCase
 
         $result = $this->submit($this->updater($repository, [new Response(200)]));
 
-        self::assertSame(DoiSubmitStatus::Refused, $result->status);
+        self::assertSame(DoiSubmitStatus::Busy, $result->status);
         self::assertStringContainsString('another process', $result->message);
         self::assertSame(['acquire'], $repository->lockCalls);
         $this->assertNothingSent($repository);
@@ -352,5 +353,74 @@ final class DoiUpdaterTest extends TestCase
         self::assertSame([], $this->sentRequests, 'no request may reach Crossref');
         self::assertSame([], $repository->transitions);
         self::assertSame([], $repository->loggedDeposits);
+    }
+
+    private function repositoryWithLastHash(string $status, ?string $lastHash): InMemoryDoiDepositRepository
+    {
+        $doiQueue = CrossrefTestFixtures::doiQueue($status);
+        $doiQueue->setLast_deposit_hash($lastHash);
+
+        return new InMemoryDoiDepositRepository($doiQueue, CrossrefTestFixtures::publishedPaper());
+    }
+
+    private function submitSkippingUnchanged(DoiUpdater $updater): \Episciences\Crossref\DoiSubmitResult
+    {
+        return $updater->submit(
+            CrossrefTestFixtures::journal(),
+            CrossrefTestFixtures::PAPER_ID,
+            CrossrefTestFixtures::DOI,
+            DoiDepositOperation::Update,
+            false,
+            'queue',
+            true
+        );
+    }
+
+    public function testADepositIdenticalToTheLastOneSentIsSkippedWhenAsked(): void
+    {
+        // Same metadata, later <timestamp>: the hash ignores the timestamp and the batch ID
+        $lastHash = (new CrossrefXmlInspector())->depositHash(CrossrefTestFixtures::depositXml(timestamp: '20250101000000000'));
+        $repository = $this->repositoryWithLastHash(Episciences_Paper_DoiQueue::STATUS_PUBLIC, $lastHash);
+
+        $result = $this->submitSkippingUnchanged($this->updater($repository, [new Response(200)]));
+
+        self::assertSame(DoiSubmitStatus::Unchanged, $result->status);
+        self::assertSame($lastHash, $result->xmlHash);
+        self::assertSame([], $this->sentRequests, 'no request may reach Crossref');
+        self::assertSame([], $repository->transitions);
+        self::assertSame([], $repository->loggedDeposits);
+    }
+
+    public function testADepositWithOtherMetadataIsSentWhenSkippingUnchanged(): void
+    {
+        $repository = $this->repositoryWithLastHash(Episciences_Paper_DoiQueue::STATUS_PUBLIC, str_repeat('a', 64));
+
+        $result = $this->submitSkippingUnchanged($this->updater($repository, [new Response(200)]));
+
+        self::assertSame(DoiSubmitStatus::Submitted, $result->status);
+        self::assertCount(1, $this->sentRequests);
+        self::assertSame([['last_deposit_hash' => $result->xmlHash]], $repository->trackings);
+        self::assertSame('queue', $repository->loggedDeposits[0]['origin']);
+    }
+
+    public function testADepositWithoutAPreviousHashIsSentWhenSkippingUnchanged(): void
+    {
+        $repository = $this->repositoryWithLastHash(Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED, null);
+
+        $result = $this->submitSkippingUnchanged($this->updater($repository, [new Response(200)]));
+
+        self::assertSame(DoiSubmitStatus::Submitted, $result->status);
+        self::assertCount(1, $this->sentRequests);
+    }
+
+    public function testTheConsoleCommandSendsAnIdenticalDepositAnyway(): void
+    {
+        $lastHash = (new CrossrefXmlInspector())->depositHash(CrossrefTestFixtures::depositXml());
+        $repository = $this->repositoryWithLastHash(Episciences_Paper_DoiQueue::STATUS_PUBLIC, $lastHash);
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]), DoiDepositOperation::Update);
+
+        self::assertSame(DoiSubmitStatus::Submitted, $result->status);
+        self::assertCount(1, $this->sentRequests);
     }
 }
