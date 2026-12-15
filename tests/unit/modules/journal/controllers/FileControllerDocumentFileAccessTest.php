@@ -71,13 +71,17 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
     }
 
     /**
-     * @param array{published?: bool, author?: bool, reviewer?: bool, assigned?: bool, copyEditor?: bool, rvid?: int} $state
+     * @param array{published?: bool, author?: bool, owner?: bool, reviewer?: bool, assigned?: bool, copyEditor?: bool, rvid?: int, deleted?: bool, removed?: bool} $state
      */
     private function paper(array $state = []): Episciences_Paper
     {
         $paper = $this->createMock(Episciences_Paper::class);
         $paper->method('isPublished')->willReturn($state['published'] ?? false);
-        $paper->method('isOwnerOrCoAuthor')->willReturn($state['author'] ?? false);
+        // The owner is an author; the other authors are co-authors
+        $paper->method('isOwnerOrCoAuthor')->willReturn(($state['author'] ?? false) || ($state['owner'] ?? false));
+        $paper->method('isOwner')->willReturn($state['owner'] ?? false);
+        $paper->method('isDeleted')->willReturn($state['deleted'] ?? false);
+        $paper->method('isRemoved')->willReturn($state['removed'] ?? false);
         $paper->method('getReviewers')->willReturn(($state['reviewer'] ?? false) ? [self::UID => new \stdClass()] : []);
         $paper->method('getReviewer')->willReturn(($state['reviewer'] ?? false) ? new \stdClass() : false);
         $paper->method('isAssignedEditorOrCopyEditor')->willReturn(($state['assigned'] ?? false) || ($state['copyEditor'] ?? false));
@@ -282,6 +286,80 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
         );
 
         self::assertTrue($this->isAllowed($controller, 'comments'));
+    }
+
+    // own submission
+
+    /**
+     * As on the administration page (findManagementRefusal()), the author does not handle their own paper: a
+     * secretary reads the files of their paper shown to its author, not those of the internal comments
+     */
+    public function testEditorialStaffOwnerReadsTheFilesShownToTheAuthorOnly(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        self::assertFalse($this->isAllowed(
+            $this->controller($this->paper(['owner' => true]), [], [Episciences_CommentsManager::TYPE_EDITOR_COMMENT]),
+            'comments'
+        ));
+        self::assertTrue($this->isAllowed(
+            $this->controller($this->paper(['owner' => true]), [], [Episciences_CommentsManager::TYPE_AUTHOR_COMMENT]),
+            'comments'
+        ));
+        self::assertTrue($this->isAllowed($this->controller($this->paper(['owner' => true])), 'copy_editing_sources'));
+    }
+
+    public function testEditorialStaffCoAuthorReadsEveryFile(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $controller = $this->controller($this->paper(['author' => true]), [], [Episciences_CommentsManager::TYPE_EDITOR_COMMENT]);
+
+        self::assertTrue($this->isAllowed($controller, 'comments'));
+    }
+
+    // deleted or removed paper
+
+    /**
+     * @return array<string, array{array<string, bool>, string[], string, int[]}> paper state, roles, folder, comment types
+     */
+    public static function closedToNonStaffProvider(): array
+    {
+        $cases = [];
+
+        foreach (['deleted', 'removed'] as $status) {
+            $cases += [
+                "owner, $status" => [['owner' => true, $status => true], [Episciences_Acl::ROLE_MEMBER], 'comments', [Episciences_CommentsManager::TYPE_AUTHOR_COMMENT]],
+                "co-author, $status" => [['author' => true, $status => true], [Episciences_Acl::ROLE_MEMBER], 'copy_editing_sources', []],
+                "reviewer, $status" => [['reviewer' => true, $status => true], [Episciences_Acl::ROLE_REVIEWER], 'comments', [Episciences_CommentsManager::TYPE_AUTHOR_COMMENT]],
+                "editorial staff owner, $status" => [['owner' => true, $status => true], [Episciences_Acl::ROLE_SECRETARY], 'comments', [Episciences_CommentsManager::TYPE_AUTHOR_COMMENT]],
+            ];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * As its pages, a paper deleted by its author or removed by the journal is closed to its author, co-authors
+     * and reviewers
+     *
+     * @param array<string, bool> $state
+     * @param string[] $roles
+     * @param int[] $commentTypes
+     */
+    #[DataProvider('closedToNonStaffProvider')]
+    public function testDeletedOrRemovedPaperIsClosedToItsAuthorsAndReviewers(array $state, array $roles, string $folder, array $commentTypes): void
+    {
+        $this->logInAs($roles);
+
+        self::assertFalse($this->isAllowed($this->controller($this->paper($state), [], $commentTypes), $folder));
+    }
+
+    public function testDeletedOrRemovedPaperStaysReadableByItsEditorialStaff(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        self::assertTrue($this->isAllowed($this->controller($this->paper(['deleted' => true])), 'copy_editing_sources'));
+        self::assertTrue($this->isAllowed($this->controller($this->paper(['removed' => true])), 'comments'));
     }
 
     // security log

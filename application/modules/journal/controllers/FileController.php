@@ -162,8 +162,10 @@ class FileController extends DefaultController
             $review = $this->findJournal();
             $uid = (int)Episciences_Auth::getUid();
 
-            $isOwnerOrCoAuthor = $paper->isOwnerOrCoAuthor();
-            $isReviewer = array_key_exists($uid, $paper->getReviewers());
+            // As on the paper pages: a deleted or removed paper is closed to its author, co-authors and reviewers
+            $isClosed = self::isDeletedOrRemoved($paper);
+            $isOwnerOrCoAuthor = !$isClosed && $paper->isOwnerOrCoAuthor();
+            $isReviewer = !$isClosed && array_key_exists($uid, $paper->getReviewers());
 
             // The author and the reviewers only see some of the comments: the type of the comment carrying the file decides
             $commentTypes = ($isOwnerOrCoAuthor || $isReviewer) && $folder === DocumentFilePolicy::FOLDER_COMMENTS
@@ -175,7 +177,8 @@ class FileController extends DefaultController
                 $paper->isPublished(),
                 $isOwnerOrCoAuthor,
                 static::isConflictDetected($paper, $review),
-                static::isEditorialStaff($paper, $review->getSettings()),
+                // As on the administration page (findManagementRefusal()), the author never handles their own paper
+                !$paper->isOwner() && static::isEditorialStaff($paper, $review->getSettings()),
                 $isReviewer,
                 $commentTypes
             );
@@ -226,9 +229,14 @@ class FileController extends DefaultController
             // The versions are loaded one at a time, the latest first: the first one granting access ends the check
             foreach ($this->findPaperVersions($paperId) as $paper) {
                 $hasVersion = true;
-                $isOwnerOrCoAuthor = $paper->isOwnerOrCoAuthor();
-                // Not isAssignedEditorOrCopyEditor(), which loads the latest version again: it is one of the versions
-                $isEditorialStaff = $isStaffOfEveryPaper || $paper->getEditor($uid) || $paper->getCopyEditor($uid);
+                // Reading follows the paper pages: a deleted or removed version is closed to its author, co-authors
+                // and reviewers (see isAllowedToReadDocumentFile())
+                $isClosed = !$toWrite && self::isDeletedOrRemoved($paper);
+                $isOwnerOrCoAuthor = !$isClosed && $paper->isOwnerOrCoAuthor();
+                // Not isAssignedEditorOrCopyEditor(), which loads the latest version again: it is one of the versions.
+                // The author never handles their own paper (findManagementRefusal()).
+                $isEditorialStaff = !$paper->isOwner()
+                    && ($isStaffOfEveryPaper || $paper->getEditor($uid) || $paper->getCopyEditor($uid));
 
                 // Only withdraws the access of the editorial staff: not looked up for the others. Declared for the
                 // paper, not for a version: looked up once.
@@ -242,7 +250,7 @@ class FileController extends DefaultController
                         $isOwnerOrCoAuthor,
                         (bool)$hasConflict,
                         $isEditorialStaff,
-                        array_key_exists($uid, $paper->getReviewers())
+                        !$isClosed && array_key_exists($uid, $paper->getReviewers())
                     );
 
                 if ($isAllowed) {
@@ -271,6 +279,15 @@ class FileController extends DefaultController
             ]);
             return false;
         }
+    }
+
+    /**
+     * A paper version deleted by its author or removed by the journal: its pages are closed to everyone but its
+     * editorial staff (see findManagementRefusal()).
+     */
+    private static function isDeletedOrRemoved(Episciences_Paper $paper): bool
+    {
+        return $paper->isDeleted() || $paper->isRemoved();
     }
 
     /**

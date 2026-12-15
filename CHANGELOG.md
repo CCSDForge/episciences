@@ -105,6 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1571](https://github.com/CCSDForge/episciences/pull/1571): License labels and translations: normalize license URLs in `Ccsd_Tools::translateLicense()` (used by paper XSL templates) so unknown external license URLs no longer log missing translations, and add the missing `Peerreview` translation.
 - [#1532](https://github.com/CCSDForge/episciences/pull/1532): HAL TEI enrichment: read the TEI of the exact paper version from the repository OAI-PMH server (`GetRecord`, `metadataPrefix=xml-tei`) instead of the HAL search API, so authors, licence, fundings, linked data and import publication dates are enriched for papers published from older HAL versions as well (`Episciences\Hal\HalTeiSource`, `OaiTeiResponse`).
 - [#1533](https://github.com/CCSDForge/episciences/pull/1533): Author enrichment (`enrichment:creators`): update all author rows for a `paperid` when duplicate rows exist, instead of updating only the first row.
+- Document files of a paper (comments, copy-editing, data descriptor, temporary versions): reading follows the paper pages for deleted or removed papers and for the papers submitted by members of the editorial staff.
 
 ### Removed
 
@@ -123,6 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1617](https://github.com/CCSDForge/episciences/pull/1617): Upgrade `nesbot/carbon` from 3.15.1 to 3.15.2 (security release).
 - [#1218](https://github.com/CCSDForge/episciences/pull/1218), [#1598](https://github.com/CCSDForge/episciences/pull/1598), [#1599](https://github.com/CCSDForge/episciences/pull/1599), [#1606](https://github.com/CCSDForge/episciences/pull/1606): Development dependencies (JavaScript tooling): upgrade `brace-expansion` to 1.1.21, `terser` to 5.51.4 and `ws` to 8.23.1 (security releases).
 - Development dependencies (JavaScript tooling): upgrade `tar` to 8.1.8 (with `node-gyp` 13.2.0), `css-what` to 8.1.0, `glob` to 14.0.9 (including `test-exclude`) and `minimatch` to 11.0.13 through `resolutions` (security releases).
+- Upgrade `league/commonmark` from 2.10.8 to 2.10.12 (security release, [GHSA-jj45-w5cj-2hc8](https://github.com/thephpleague/commonmark/security/advisories/GHSA-jj45-w5cj-2hc8)).
 
 ## v1.0.59 - 2026-11-25
 
