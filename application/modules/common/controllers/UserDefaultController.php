@@ -1446,7 +1446,7 @@ class UserDefaultController extends Episciences_Controller_Action
     {
         if (!$isAllowedToAddUserAccounts) {
             AccessLog::denied(AccessLog::ACL_DENIED, 'user_management_role_required');
-            $this->_helper->redirector->gotoUrl('/error/deny');
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'error', 'action' => 'deny']));
             return;
         }
 

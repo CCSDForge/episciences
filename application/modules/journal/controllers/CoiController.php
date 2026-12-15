@@ -124,7 +124,7 @@ class CoiController extends PaperDefaultController
         $docId = $paper->getDocid();
         $coiReport = is_string($post['coiReport'] ?? null) ? $post['coiReport'] : '';
         if (!in_array($coiReport, Episciences_Paper_Conflict::AVAILABLE_ANSWER, true)) {
-            $this->_helper->redirector->gotoUrl('/' . self::PAPER_URL_STR . $docId);
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => self::PUBLIC_PAPER_CONTROLLER, 'action' => 'view', 'id' => $docId]));
             return;
         }
         $message = is_string($post['message'] ?? null) ? $post['message'] : '';

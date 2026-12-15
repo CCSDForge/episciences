@@ -657,7 +657,7 @@ class WebsiteDefaultController extends Episciences_Controller_Action
 
         if (!$this->_validateCsrf()) {
             $this->addCsrfError();
-            $this->redirect('/website/menu');
+            $this->redirect($this->url(['controller' => 'website', 'action' => 'menu']));
             return;
         }
 
@@ -720,7 +720,7 @@ class WebsiteDefaultController extends Episciences_Controller_Action
                     $this->_helper->FlashMessenger
                         ->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)
                         ->addMessage("Actualité introuvable.");
-                    $this->redirect('/website/news');
+                    $this->redirect($this->url(['controller' => 'website', 'action' => 'news']));
                     return;
                 }
             }

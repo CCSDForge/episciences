@@ -160,7 +160,7 @@ class AdministratemailController extends Episciences_Controller_Action
         // only a default template or a custom template of the current journal can be saved
         if ($id === null || $options === null || !$template->findForJournal($id, RVID)) {
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
-            $this->_helper->redirector->gotoUrl('/administratemail/templates');
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'administratemail', 'action' => 'templates']));
             return;
         }
 

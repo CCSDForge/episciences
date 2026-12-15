@@ -6508,7 +6508,7 @@ class AdministratepaperController extends PaperDefaultController
         if ($refusal !== null) {
             AccessLog::denied(AccessLog::ACCESS_REDIRECTED, $refusal['reason'], ['docid' => $docId, 'target_uid' => $selectedUserId]);
             $this->_helper->FlashMessenger->setNamespace('error')->addMessage($this->view->translate($refusal['message']));
-            $this->_helper->redirector->gotoUrl(self::ADMINPAPER_URL_STR . $docId);
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => self::ADMINISTRATE_PAPER_CONTROLLER, 'action' => 'view', 'id' => $docId]));
             return;
         }
 

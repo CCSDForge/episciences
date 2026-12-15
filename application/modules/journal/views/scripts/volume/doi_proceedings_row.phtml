@@ -40,7 +40,7 @@ if ($hasError) {
             <p class="help-block">
                 <?= $this->escape($this->translate("Pour attribuer un DOI aux actes, le préfixe DOI de la revue doit d'abord être configuré.")) ?>
                 <?php if ($doi['canEditDoiSettings']) : ?>
-                    <a href="/doi/settings"><?= $this->escape($this->translate('Configurer les DOI de la revue')) ?></a>
+                    <a href="<?= $this->escape($this->url(['controller' => 'doi', 'action' => 'settings'])) ?>"><?= $this->escape($this->translate('Configurer les DOI de la revue')) ?></a>
                 <?php endif; ?>
             </p>
         <?php else : ?>
@@ -92,7 +92,7 @@ if ($hasError) {
                         }) ?>
                     </p>
                     <?php if ($doi['vid'] !== null && $doi['doi'] !== '') : ?>
-                        <a class="btn btn-default btn-sm pull-right" href="<?= $this->escape('/volume/export/id/' . $doi['vid']) ?>">
+                        <a class="btn btn-default btn-sm pull-right" href="<?= $this->escape($this->url(['controller' => 'volume', 'action' => 'export', 'id' => $doi['vid']])) ?>">
                             <span class="glyphicon glyphicon-eye-open" aria-hidden="true"></span>
                             <?= $this->escape($this->translate('Prévisualiser le XML Crossref')) ?>
                         </a>

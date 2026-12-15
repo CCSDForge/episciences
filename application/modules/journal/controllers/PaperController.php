@@ -3406,7 +3406,7 @@ class PaperController extends PaperDefaultController
         AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
         $message = $this->view->translate(self::MSG_PAPER_DOES_NOT_EXIST);
         $this->_helper->FlashMessenger->setNamespace(self::WARNING)->addMessage($message);
-        $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME);
+        $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME, null, [PREFIX_ROUTE => RVCODE]);
 
         return null;
     }
@@ -3461,9 +3461,12 @@ class PaperController extends PaperDefaultController
      */
     private function buildRatingPageUrl(Episciences_Paper $paper, ?int $reviewerUid): string
     {
-        $url = '/paper/rating?id=' . $paper->getDocid();
+        $params = ['controller' => self::CONTROLLER_NAME, 'action' => 'rating', 'id' => $paper->getDocid()];
+        if ($reviewerUid !== null) {
+            $params['reviewer_uid'] = $reviewerUid;
+        }
 
-        return $reviewerUid === null ? $url : $url . '&reviewer_uid=' . $reviewerUid;
+        return $this->url($params);
     }
 
     /**
@@ -3548,13 +3551,15 @@ class PaperController extends PaperDefaultController
         [$message, $url] = match (true) {
             $isAuthorRefusal => [
                 'Cet article ne peut pas être relu par son auteur',
-                $this->isRatingEditorialMember($paper) ? '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/list' : '/' . self::CONTROLLER_NAME . '/' . self::RATINGS_ACTION,
+                $this->isRatingEditorialMember($paper)
+                    ? $this->url(['controller' => self::ADMINISTRATE_PAPER_CONTROLLER, 'action' => 'list'])
+                    : $this->url(['controller' => self::CONTROLLER_NAME, 'action' => self::RATINGS_ACTION]),
             ],
             $refusal === RatingAccessRefusal::PENDING_INVITATION => [
                 'Vous avez été redirigé, car une invitation vous a été envoyé.',
-                $this->findPendingRatingInvitationUrl($paper) ?? '/',
+                $this->findPendingRatingInvitationUrl($paper) ?? $this->url(['controller' => 'index']),
             ],
-            default => ["Vous avez été redirigé, car vous n'êtes pas relecteur pour cet article.", '/'],
+            default => ["Vous avez été redirigé, car vous n'êtes pas relecteur pour cet article.", $this->url(['controller' => 'index'])],
         };
 
         $this->_helper->FlashMessenger
@@ -3627,7 +3632,7 @@ class PaperController extends PaperDefaultController
             return null;
         }
 
-        return '/reviewer/invitation/id/' . $oLastInvitation->getId();
+        return $this->url(['controller' => 'reviewer', 'action' => 'invitation', 'id' => $oLastInvitation->getId()]);
     }
 
     /**
@@ -4219,7 +4224,7 @@ class PaperController extends PaperDefaultController
             || $file === '..'
             || preg_match('/^[a-zA-Z0-9._-]+$/', $file) !== 1
         ) {
-            $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME);
+            $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME, null, [PREFIX_ROUTE => RVCODE]);
             return;
         }
 
@@ -4227,7 +4232,7 @@ class PaperController extends PaperDefaultController
 
         if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
             AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docid]);
-            $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME);
+            $this->_helper->redirector(self::RATINGS_ACTION, self::CONTROLLER_NAME, null, [PREFIX_ROUTE => RVCODE]);
             return;
         }
 
@@ -4241,7 +4246,7 @@ class PaperController extends PaperDefaultController
                 ? 'Le document demandé a été supprimé par son auteur.'
                 : 'Le document demandé a été supprimé par la revue.';
             $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($this->view->translate($msg));
-            $this->_helper->redirector->gotoUrl('/');
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'index']));
             return;
         }
 

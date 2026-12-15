@@ -426,7 +426,7 @@ class CommentsController extends PaperController
         AccessLog::denied(AccessLog::ACCESS_REDIRECTED, 'not_comment_author', self::paperLogContext($paper));
         $message = "Vous avez été redirigé, car vous n'êtes pas l'auteur de ce commentaire.";
         $this->_helper->FlashMessenger->setNamespace('warning')->addMessage($message);
-        $this->_helper->redirector->gotoUrl('/paper/submitted');
+        $this->_helper->redirector->gotoUrl($this->url(['controller' => 'paper', 'action' => 'submitted']));
 
         return false;
     }
@@ -449,7 +449,7 @@ class CommentsController extends PaperController
             // Unknown comment, other comment type, or comment of a paper of another journal: same answer
             AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'comment_not_in_journal', ['pcid' => $pcid]);
             $this->addErrorFlashMessage($this->view->translate("Le commentaire demandé n’existe pas."));
-            $this->_helper->redirector->gotoUrl('/');
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'index']));
             return null;
         }
 
@@ -469,7 +469,7 @@ class CommentsController extends PaperController
             // Unknown paper, or paper of another journal: answered as unknown in both cases
             AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
             $this->addErrorFlashMessage($this->view->translate('Le document demandé n’existe pas.'));
-            $this->_helper->redirector->gotoUrl('/');
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'index']));
         }
 
         return $paper;
