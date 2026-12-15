@@ -1479,7 +1479,8 @@ class Episciences_Mail_Reminder
 
     /**
      * Pending invitations whose reminder is due on $date: delay days (at least 1) after their expiration date,
-     * then every repetition days, until the editorial team gets another reviewer on the paper.
+     * then every repetition days, until the editorial team acts on the expired invitation (re-invites the reviewer,
+     * removes them or accepts the invitation on their behalf).
      * The IS_FIRST_REMINDER column tells the first reminder from the repeated ones.
      *
      * @param string $date SQL expression of the reference date (quoted date or CURDATE())
@@ -1495,33 +1496,25 @@ class Episciences_Mail_Reminder
             'IS_FIRST_REMINDER' => new Zend_Db_Expr("DATE($date) = DATE_ADD(DATE(ui1.EXPIRATION_DATE), INTERVAL $delay DAY)"),
         ]);
         $this->addDelayAndRepetitionConditions($sql, $date, 'EXPIRATION_DATE', $delay);
-        // an expired invitation stays pending forever: the reminder stops once the editorial team has acted on it
-        $sql->where('NOT EXISTS (' . $this->getReviewerAddedSinceExpirationQuery()->assemble() . ')');
+
+        // removing the reviewer cancels the invitation and accepting it on their behalf answers it: the invitation
+        // is no longer pending. Re-inviting them leaves it pending, with a newer assignment of the same reviewer
+        $sql->where('NOT EXISTS (' . $this->getNewerAssignmentOfTheReviewerQuery()->assemble() . ')');
 
         return $sql;
     }
 
     /**
-     * Correlated subquery (on ui1 and ua of getLatestPendingInvitationsQuery()): the reviewers the editorial team got
-     * on the same paper, in another assignment, from the expiration day of ui1 (a reviewer added before it is a second
-     * reviewer, not an answer to the expiration):
-     * - an invitation sent: the pending assignment row created with it (re-inviting a reviewer creates a new
-     *   assignment and leaves the expired invitation pending), once the invitation is saved (INVITATION_ID set);
-     * - a reviewer assigned without invitation: an active assignment row without INVITATION_ID.
-     * The answers to earlier invitations add rows too (active, declined... with an INVITATION_ID): they are not new
-     * reviewers and do not count.
+     * Correlated subquery (on ui1 and ua of getLatestPendingInvitationsQuery()): a newer assignment of the same
+     * reviewer on the same paper than the one of the expired invitation (re-invitation, review entered on their
+     * behalf...). Another reviewer invited on the paper does not count: they may be a second reviewer as well as a
+     * replacement, and only the editorial team knows it (it removes the reviewer whose invitation expired).
      *
      * @return Zend_Db_Select
      */
-    private function getReviewerAddedSinceExpirationQuery(): Zend_Db_Select
+    private function getNewerAssignmentOfTheReviewerQuery(): Zend_Db_Select
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-
-        // the pending row is saved before its invitation: without INVITATION_ID, the invitation was not saved
-        $invited = $db->quoteInto('later_ua.STATUS = ?', Episciences_User_Assignment::STATUS_PENDING)
-            . ' AND later_ua.INVITATION_ID IS NOT NULL';
-        $assignedWithoutInvitation = $db->quoteInto('later_ua.STATUS = ?', Episciences_User_Assignment::STATUS_ACTIVE)
-            . ' AND later_ua.INVITATION_ID IS NULL';
 
         return $db->select()
             ->from(['later_ua' => T_ASSIGNMENTS], [new Zend_Db_Expr('1')])
@@ -1529,10 +1522,10 @@ class Episciences_Mail_Reminder
             ->where('later_ua.ITEMID = ua.ITEMID')
             ->where('later_ua.ITEM = ?', Episciences_User_Assignment::ITEM_PAPER)
             ->where('later_ua.ROLEID = ?', Episciences_User_Assignment::ROLE_REVIEWER)
-            ->where('later_ua.ID <> ui1.AID')
-            ->where("($invited) OR ($assignedWithoutInvitation)")
-            // whole days: a reviewer invited on the expiration day, before the expiration time, counts
-            ->where('DATE(later_ua.`WHEN`) >= DATE(ui1.EXPIRATION_DATE)');
+            ->where('later_ua.UID = ua.UID')
+            ->where('later_ua.TMP_USER = ua.TMP_USER')
+            // highest ID: two assignments can have the same date
+            ->where('later_ua.ID > ui1.AID');
     }
 
     /**

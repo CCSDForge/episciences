@@ -1304,6 +1304,7 @@ return array(
     "La date limite saisie est invalide." => "The entered deadline is invalid.",
     "La date limite de rendu de relecture est obligatoire" => "The review deadline is mandatory",
     "Impossible de trouver le relecteur" => "Reviewer not found",
+    "Ce relecteur a été invité de nouveau depuis cette invitation : la retirer annulerait sa nouvelle invitation ou sa relecture." => "This reviewer was invited again since this invitation: removing it would cancel their new invitation or their review.",
     "Impossible de retrouver l'assignation" => "Assignment not found",
     "Id invalide" => "Id is invalid",
 

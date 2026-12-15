@@ -38,6 +38,8 @@ class AdministratepaperController extends PaperDefaultController
     private const INVITATION_TYPE_NEW_USER = 3;
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
+    /** The reviewer of an expired invitation was invited again: removing them would cancel the new invitation */
+    private const string REVIEWER_REINVITED_MESSAGE = "Ce relecteur a été invité de nouveau depuis cette invitation : la retirer annulerait sa nouvelle invitation ou sa relecture.";
     public const ACTION_ASSIGNED = 'assigned';
     public const DATATABLE_COLUMNS = [
         '0' => 'paperid',
@@ -3505,6 +3507,15 @@ class AdministratepaperController extends PaperDefaultController
         ['assignment' => $oAssignment, 'paper' => $oPaper] = $resolved;
         $aid = (int)$oAssignment->getId();
 
+        if (!$isUninvited && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            $this->getResponse()->setHttpResponseCode(409);
+            $this->_helper->viewRenderer->setNoRender();
+            echo '<div class="alert alert-warning" role="alert">'
+                . $this->view->escape(Zend_Registry::get('Zend_Translate')->translate(self::REVIEWER_REINVITED_MESSAGE))
+                . '</div>';
+            return false;
+        }
+
         if (!$isUninvited) {
             //invitation object
             $oInvitation = Episciences_User_InvitationsManager::findById($oAssignment->getInvitation_id());
@@ -3691,6 +3702,13 @@ class AdministratepaperController extends PaperDefaultController
         $oAssignment = $resolved['assignment'];
         $paper = $resolved['paper'];
         $id = (int)$oAssignment->getId();
+
+        if (!$isUninvited && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($id)) {
+            $this->getResponse()->setHttpResponseCode(409);
+            $result['message'] = $translator->translate(self::REVIEWER_REINVITED_MESSAGE);
+            echo Zend_Json::encode($result);
+            return;
+        }
 
         if (!$isUninvited) {
             $post = $request->getPost(); //subject, body

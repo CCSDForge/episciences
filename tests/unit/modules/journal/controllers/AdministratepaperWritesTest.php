@@ -791,6 +791,46 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame([], $this->loggedEvents());
     }
 
+    /**
+     * The reviewer of an expired invitation was invited again since (newer assignment of the same reviewer)
+     */
+    private function givenReviewerInvitedAgain(): void
+    {
+        $this->db->respondTo('/FROM `USER_ASSIGNMENT` AS `a`\s+INNER JOIN `USER_ASSIGNMENT` AS `later`/', [['1' => '1']]);
+    }
+
+    /**
+     * The status of a reviewer is read from their latest assignment: removing them from an older invitation would
+     * cancel the new invitation or the review
+     */
+    public function testReviewerRemovalOfAnInvitationOfAReviewerInvitedAgainIsRefused(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+        $this->givenReviewerInvitedAgain();
+
+        $request = $this->xhrPostRequest(['subject' => 'Removal', 'body' => 'Body'], true, ['aid' => '5']);
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerremoval', $request);
+
+        $this->assertReviewerChangeRefused($result, 409);
+    }
+
+    public function testReviewerRemovalFormOfAnInvitationOfAReviewerInvitedAgainIsRefused(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+        $this->givenReviewerInvitedAgain();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'removereviewer', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame(409, $result->statusCode());
+        self::assertStringContainsString('role="alert"', $result->body());
+        self::assertStringContainsString('invité de nouveau', $result->body());
+        $this->assertNothingWritten();
+    }
+
     public function testCancelledInvitationAcceptedBySecretary(): void
     {
         $this->logInAsSecretary();
