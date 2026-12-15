@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use Episciences_Acl;
+use Episciences_Csrf_Helper;
 use Episciences_Paper;
 use Episciences_Paper_Authors_Repository;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
 
@@ -20,6 +22,8 @@ use unit\modules\support\DispatchResult;
  */
 final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const int DOCID = 12;
     private const int PAPERID = 10;
     private const string AUTHORS = '{"0":{"fullname":"C. Hooley"},"1":{"fullname":"A. Author"}}';
@@ -71,6 +75,7 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         $post += [
             'paperidauthors' => (string)self::PAPERID,
             'ideditedaffiauthor' => '1',
+            'authorfullname' => 'A. Author',
             'affiliations' => ['CCSD#https://ror.org/01xyz'],
             'affiliationAcronym' => '',
         ];
@@ -226,6 +231,40 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         self::assertSame([], $this->db->updates());
     }
 
+    public function testAffiliationsOfANamesakeWithAnotherOrcidSaveNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // Same name, but the form was loaded for the author who had this ORCID
+        $this->saveAffiliations(['authororcid' => '0000-0002-1825-0097']);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testAffiliationsAreNotWrittenOverAuthorsChangedSinceTheyWereRead(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        // Read again under lock: a synchronization wrote the authors after the action read them
+        $this->db->respondTo('/FOR UPDATE/', [['idauthors' => 1, 'authors' => '{"0":{"fullname":"Written meanwhile"}}']]);
+        $this->givenPaper();
+
+        $this->saveAffiliations();
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testAffiliationsOfAnAuthorNoLongerAtThisPositionSaveNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // The form was loaded for "B. Other": a new version changed the list before it was saved
+        $this->saveAffiliations(['authorfullname' => 'B. Other']);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
     private function affiliationsForm(int $paperId): DispatchResult
     {
         $request = $this->postRequest();
@@ -244,6 +283,7 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         self::assertStringContainsString('form-affi-authors', $result->output);
         self::assertStringContainsString('name="csrf_token"', $result->output);
+        self::assertMatchesRegularExpression('/name="authorfullname"[^>]*value="A\. Author"|value="A\. Author"[^>]*name="authorfullname"/', $result->output);
     }
 
     public function testTheFormIsRefusedForAPaperOfAnotherJournal(): void
@@ -261,13 +301,40 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
     // ORCID
     // ------------------------------------------------------------------
 
-    private function postOrcid(): void
+    /**
+     * @param list<array{0: string, 1: string}>|null $authors [name, ORCID] of each author shown by the page
+     */
+    private function postOrcid(?string $csrfToken = null, bool $withCsrf = true, ?array $authors = null): DispatchResult
     {
         $request = $this->postRequest();
         $request->setHeader('X-Requested-With', 'XMLHttpRequest');
-        $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']]], JSON_THROW_ON_ERROR));
+        if ($withCsrf) {
+            $request->setHeader('X-CSRF-Token', $csrfToken ?? $this->requestToken());
+        }
+        $authors ??= [['C. Hooley', ''], ['A. Author', '0000-0002-1825-0097']];
+        $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => $authors], JSON_THROW_ON_ERROR));
 
-        $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
+        return $this->dispatch(\PaperController::class, 'postorcidauthor', $request);
+    }
+
+    public function testPostOrcidRejectsMissingOrInvalidRequestToken(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // The page holds a session token, which these requests do not send
+        $this->requestToken();
+        $expired = ['message' => Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE];
+
+        $missing = $this->postOrcid(null, false);
+        self::assertSame(403, $missing->statusCode());
+        self::assertSame($expired, json_decode($missing->output, true));
+
+        $invalid = $this->postOrcid('invalid-token', true);
+        self::assertSame(403, $invalid->statusCode());
+        self::assertSame($expired, json_decode($invalid->output, true));
+        self::assertSame([['csrf_failed', 'missing'], ['csrf_failed', 'mismatch']], $this->loggedEvents());
+        self::assertSame([], $this->db->updates());
     }
 
     public function testSecretarySavesTheOrcidOfAnAuthor(): void
@@ -279,6 +346,39 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         self::assertCount(1, $this->authorUpdates());
         self::assertStringContainsString('0000-0002-1825-0097', (string)$this->authorUpdates()[0]['authors']);
+    }
+
+    public function testOrcidOfAnotherAuthorListSavesNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // A former version whose authors were kept apart shows another list than the stored one
+        $this->postOrcid(null, true, [['C. Hooley', '0000-0002-1825-0097']]);
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testOrcidIsNotWrittenOverAuthorsChangedSinceTheyWereRead(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->db->respondTo('/FOR UPDATE/', [['idauthors' => 1, 'authors' => '{"0":{"fullname":"Written meanwhile"}}']]);
+        $this->givenPaper();
+
+        $this->postOrcid();
+
+        self::assertSame([], $this->authorUpdates());
+    }
+
+    public function testOrcidOfAReorderedAuthorListSavesNothing(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        // Same number of authors, but the page was loaded before a new version changed their order
+        $this->postOrcid(null, true, [['A. Author', ''], ['C. Hooley', '0000-0002-1825-0097']]);
+
+        self::assertSame([], $this->authorUpdates());
     }
 
     public function testOwnerSavesTheOrcidOfAnUnpublishedPaper(): void
@@ -319,6 +419,26 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
 
         self::assertFalse($paper->isEditor(self::UID));
         self::assertSame([], $paper->getEditors());
+        self::assertTrue($paper->isAllowedToEditAuthorsAndLinkedData());
+    }
+
+    public function testSecretaryWithConflictOfInterestSeesNoAuthorControls(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+        $paper = $this->createPartialMock(Episciences_Paper::class, ['isConflictDetectedForLoggedUser']);
+        $paper->method('isConflictDetectedForLoggedUser')->willReturn(true);
+        $paper->setUid(self::UID + 1);
+
+        self::assertFalse($paper->isAllowedToEditAuthorsAndLinkedData());
+    }
+
+    public function testOwnerOfAnUnpublishedPaperKeepsAuthorControlsWhateverTheConflictAnswer(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $paper = $this->createPartialMock(Episciences_Paper::class, ['isConflictDetectedForLoggedUser']);
+        $paper->expects(self::never())->method('isConflictDetectedForLoggedUser');
+        $paper->setUid(self::UID);
+
         self::assertTrue($paper->isAllowedToEditAuthorsAndLinkedData());
     }
 

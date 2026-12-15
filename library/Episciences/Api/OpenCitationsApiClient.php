@@ -3,8 +3,7 @@ declare(strict_types=1);
 
 namespace Episciences\Api;
 
-use GuzzleHttp\Exception\ClientException;
-use GuzzleHttp\Exception\GuzzleException;
+use Episciences_DoiTools;
 use JsonException;
 use Psr\Cache\InvalidArgumentException;
 
@@ -12,7 +11,7 @@ use Psr\Cache\InvalidArgumentException;
  * OpenCitations REST API v2 client.
  *
  * Cache namespace : enrichmentCitations
- * Cache key      : sha1($doi) . '_citations.json'
+ * Cache key      : sha1(Episciences_DoiTools::toKey($doi)) . '_citations.json'
  *
  */
 class OpenCitationsApiClient extends AbstractApiClient
@@ -33,8 +32,8 @@ class OpenCitationsApiClient extends AbstractApiClient
      */
     public function fetchCitingDois(string $doi): ?array
     {
-        $trimDoi = self::normalizeDoi($doi);
-        $key = sha1(strtolower($trimDoi)) . self::CACHE_KEY_SUFFIX;
+        $trimDoi = Episciences_DoiTools::normalize($doi);
+        $key = sha1(Episciences_DoiTools::toKey($doi)) . self::CACHE_KEY_SUFFIX;
 
         $cached = $this->getCached($key);
         if ($cached !== null) {
@@ -61,51 +60,11 @@ class OpenCitationsApiClient extends AbstractApiClient
             $headers['authorization'] = constant('OPENCITATIONS_TOKEN');
         }
 
-        $attempt = 0;
-        $body = null;
-        while ($attempt < static::MAX_RETRIES) {
-            $attempt++;
-            $this->throttle();
-
-            try {
-                $response = $this->client->get(OPENCITATIONS_APIURL . $apiId, [
-                    'headers' => $headers,
-                    'timeout' => 30,
-                ]);
-
-                $this->logRateLimitStatus($response, 'OpenCitations');
-                $body = $response->getBody()->getContents();
-                break;
-            } catch (ClientException $e) {
-                $statusCode = $e->getResponse()->getStatusCode();
-
-                // 429 Too Many Requests: back off and retry up to MAX_RETRIES (rate limit: 180 req/min).
-                if ($statusCode === 429) {
-                    if (!$this->isCliContext()) {
-                        $this->logger->warning("OpenCitations 429 Too Many Requests for DOI {$trimDoi}; not retrying outside CLI execution");
-                        return null;
-                    }
-
-                    if ($attempt >= static::MAX_RETRIES) {
-                        $this->logger->critical("OpenCitations API: rate limit (429) exhausted after {$attempt} attempts for DOI {$trimDoi}, giving up");
-                        return null;
-                    }
-
-                    $retryAfter = (int) $e->getResponse()->getHeaderLine('Retry-After');
-                    $sleepSeconds = $retryAfter > 0 ? $retryAfter : ($attempt * 2);
-
-                    $this->logger->warning("OpenCitations 429 Too Many Requests for DOI {$trimDoi} (attempt {$attempt}/" . static::MAX_RETRIES . "). Waiting {$sleepSeconds}s...");
-                    $this->backoff($sleepSeconds);
-                    continue;
-                }
-
-                $this->logger->error('OpenCitations API error for DOI ' . $trimDoi . " (HTTP {$statusCode}): " . $e->getMessage());
-                return null;
-            } catch (GuzzleException $e) {
-                $this->logger->error('OpenCitations API connection error for DOI ' . $trimDoi . ': ' . $e->getMessage());
-                return null;
-            }
-        }
+        // Rate limit: 180 req/min per IP. Throttled before every attempt.
+        $body = $this->getWithRetry(OPENCITATIONS_APIURL . $apiId, $headers, 'OpenCitations', 'DOI ' . $trimDoi, new HttpRetryPolicy(
+            delayPerAttempt: 2,
+            beforeEachAttempt: fn () => $this->throttle(),
+        ));
 
         if ($body === null) {
             return null;
@@ -120,18 +79,6 @@ class OpenCitationsApiClient extends AbstractApiClient
         $this->logger->info('OpenCitations data cached for DOI ' . $trimDoi);
 
         return $decoded;
-    }
-
-    /**
-     * Reduce any accepted spelling of a DOI to the bare DOI ("10.x/y"):
-     * surrounding spaces, "doi:" scheme (any case) and doi.org URLs are removed.
-     */
-    private static function normalizeDoi(string $doi): string
-    {
-        $doi = trim($doi);
-        $doi = (string) preg_replace('~^https?://(?:dx\.)?doi\.org/~i', '', $doi);
-
-        return trim((string) preg_replace('~^doi:~i', '', $doi));
     }
 
     /**

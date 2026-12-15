@@ -67,6 +67,8 @@ const test = workerSessions.extend({
     // Second reviewer
     refereePage: rolePageFixture('referee'),
     editorPage: rolePageFixture('editor'),
+    guestEditorPage: rolePageFixture('guestEditor'),
+    copyEditorPage: rolePageFixture('copyEditor'),
     secretaryPage: rolePageFixture('secretary'),
     // Administrator and editor in chief
     adminPage: rolePageFixture('admin'),

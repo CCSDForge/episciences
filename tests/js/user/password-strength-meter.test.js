@@ -33,7 +33,6 @@ function renderForm(identifiers = ['jdupont', 'jean.dupont@example.org']) {
                     data-password-identifiers='${JSON.stringify(identifiers)}'>
             </div>
             <span id="PASSWORD-help"></span>
-            <input type="password" id="PASSWORD_VERIFY" name="PASSWORD_VERIFY">
         </form>`;
     meter.init(document, estimate);
 }
@@ -174,24 +173,6 @@ describe('password strength meter', function () {
         await type('PASSWORD', 'zorglub and 3 green apples');
 
         expect(ruleState('personal')).toBe('missed');
-    });
-
-    test('tells whether the confirmation matches', async function () {
-        await type('PASSWORD', 'le chat mange 3 pommes');
-        await type('PASSWORD_VERIFY', 'le chat mange 3 poires');
-        jest.advanceTimersByTime(1200);
-
-        const status = document.getElementById('PASSWORD_VERIFY-match');
-        expect(status.getAttribute('aria-live')).toBe('polite');
-        expect(status.textContent).toBe(
-            'Les deux mots de passe sont différents.'
-        );
-
-        await type('PASSWORD_VERIFY', 'le chat mange 3 pommes');
-        jest.advanceTimersByTime(1200);
-        expect(status.textContent).toBe(
-            'Les deux mots de passe sont identiques.'
-        );
     });
 
     test('an emptied field goes back to the rules not checked yet', async function () {

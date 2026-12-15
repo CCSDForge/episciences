@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Paper\GraphicalAbstract;
 
+use Episciences\Paper\PaperConflictChecker;
 use Episciences_Auth;
 use Episciences_Paper;
 
@@ -35,7 +36,8 @@ final class GraphicalAbstractPolicy
             Episciences_Auth::isSecretary(),
             self::isAssignedEditor($paper),
             $paper->isOwnerOrCoAuthor(),
-            Episciences_Auth::isAdministrator()
+            Episciences_Auth::isAdministrator(),
+            PaperConflictChecker::isDetected($paper),
         );
     }
 
@@ -46,6 +48,7 @@ final class GraphicalAbstractPolicy
      * @param bool $isAssignedEditor the user is an editor or guest editor assigned to the paper
      * @param bool $isOwnerOrCoAuthor the user is the owner or a co-author of the paper
      * @param bool $isChiefEditor the user is a chief editor, an administrator or has a similar role
+     * @param bool $hasConflict the user has an unresolved conflict of interest on the paper
      */
     public static function isAllowed(
         int  $status,
@@ -53,7 +56,8 @@ final class GraphicalAbstractPolicy
         bool $isSecretary,
         bool $isAssignedEditor,
         bool $isOwnerOrCoAuthor,
-        bool $isChiefEditor
+        bool $isChiefEditor,
+        bool $hasConflict = false
     ): bool
     {
         if (!$isLatestVersion || in_array($status, self::CLOSED_STATUSES, true)) {
@@ -61,10 +65,14 @@ final class GraphicalAbstractPolicy
         }
 
         if ($status === Episciences_Paper::STATUS_PUBLISHED) {
-            return $isChiefEditor;
+            return $isChiefEditor && !$hasConflict;
         }
 
-        return $isSecretary || $isAssignedEditor || $isOwnerOrCoAuthor;
+        if ($isOwnerOrCoAuthor) {
+            return true;
+        }
+
+        return ($isSecretary || $isAssignedEditor) && !$hasConflict;
     }
 
     /**

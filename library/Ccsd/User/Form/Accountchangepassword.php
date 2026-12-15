@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Form\NewPasswordFields;
 
 /**
@@ -12,6 +13,7 @@ class Ccsd_User_Form_Accountchangepassword extends Ccsd_Form
         parent::init();
         $this->setConfig(new Zend_Config_Ini('Ccsd/User/configs/accountchangepassword.ini'));
         NewPasswordFields::configure($this);
+        AccountFieldsAccessibility::configure($this);
     }
 
     /**
@@ -30,7 +32,7 @@ class Ccsd_User_Form_Accountchangepassword extends Ccsd_Form
     public function isValid($data): bool
     {
         $valid = parent::isValid($data);
-        NewPasswordFields::flagErrors($this);
+        AccountFieldsAccessibility::flagErrors($this);
 
         return $valid;
     }

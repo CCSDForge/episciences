@@ -93,6 +93,8 @@ final class PaperAddAffiliationsAuthorTest extends ControllerTestCase
         $post = [
             'paperidauthors' => (string)self::PAPERID,
             'ideditedaffiauthor' => '0',
+            'authorfullname' => 'C. Hooley',
+            'authororcid' => '',
             'affiliations' => ['CCSD#https://ror.org/01xyz'],
             'affiliationAcronym' => '',
         ];

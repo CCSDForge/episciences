@@ -116,11 +116,42 @@ function submit() {
                     .html(response.deadline)
                     .fadeIn();
             } else {
-                $('#modal-box')
-                    .find('.errors-message')
-                    .html('* ' + response.message);
-                $('#modal-box').find('.errors').fadeIn();
+                showDeadlineError(
+                    document.getElementById('modal-box'),
+                    response && response.message
+                );
             }
         },
+        // refusals (expired request token, paper of another journal...) are answered with an HTTP error code
+        error: function (xhr) {
+            showDeadlineError(
+                document.getElementById('modal-box'),
+                xhr && xhr.responseJSON && xhr.responseJSON.message
+            );
+        },
     });
+}
+
+/**
+ * Show why the new deadline was not saved, as text, in the error area of the modal
+ * @param {HTMLElement|null} container
+ * @param {string|undefined} message
+ */
+function showDeadlineError(container, message) {
+    if (!container) {
+        return;
+    }
+    const errors = container.querySelector('.errors');
+    const target = container.querySelector('.errors-message');
+    if (!errors || !target) {
+        return;
+    }
+    target.textContent =
+        '* ' + (message || translate('Une erreur est survenue.'));
+    errors.setAttribute('role', 'alert');
+    errors.style.display = 'block';
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { showDeadlineError };
 }

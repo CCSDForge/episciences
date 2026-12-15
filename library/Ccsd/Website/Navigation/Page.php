@@ -227,7 +227,7 @@ abstract class Ccsd_Website_Navigation_Page
 
     /**
      * Récupération du formulaire pour éditer une page
-     * @param unknown_type $pageidx
+     * @param int|string $pageidx
      * @return Ccsd_Form|Zend_Form
      * @throws Zend_Form_Exception
      * @throws Zend_Validate_Exception

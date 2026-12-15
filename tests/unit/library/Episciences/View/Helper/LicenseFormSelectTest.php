@@ -255,4 +255,32 @@ class LicenseFormSelectTest extends TestCase
 
         $this->assertStringNotContainsString('<script>', $html);
     }
+
+    public function testNoLicenseOptionIsOfferedAfterTheEmptyOption(): void
+    {
+        $html = $this->createHelper($this->recommended())
+            ->licenseFormSelect('license', 'CC-BY-4.0', [], ['CC-BY-4.0'], true);
+
+        preg_match_all('/<option value="([^"]*)"/', $html, $matches);
+
+        $this->assertSame(['', 'NONE', 'CC-BY-4.0'], $matches[1]);
+        $this->assertStringContainsString(Episciences_View_Helper_LicenseFormSelect::NO_LICENSE_LABEL, $html);
+        $this->assertMatchesRegularExpression('/value="CC-BY-4.0"[^>]*selected="selected"/', $html);
+    }
+
+    public function testNoLicenseIsSelectedAndNotAddedAsALicense(): void
+    {
+        $html = $this->createHelper($this->recommended())
+            ->licenseFormSelect('license', 'NONE', [], null, true);
+
+        $this->assertSame(1, substr_count($html, 'value="NONE"'));
+        $this->assertMatchesRegularExpression('/value="NONE"[^>]*selected="selected"/', $html);
+    }
+
+    public function testNoLicenseOptionIsNotOfferedByDefault(): void
+    {
+        $html = $this->createHelper($this->recommended())->licenseFormSelect('license');
+
+        $this->assertStringNotContainsString('value="NONE"', $html);
+    }
 }

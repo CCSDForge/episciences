@@ -277,6 +277,8 @@ class Episciences_Rating_Manager
                     'options' => array('tag' => 'div', 'closeOnly' => true))
             )));
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 

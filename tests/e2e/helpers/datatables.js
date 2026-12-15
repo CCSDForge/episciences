@@ -77,6 +77,64 @@ async function sortByColumn(page, { tableId, header, column, expectedDirection, 
 }
 
 /**
+ * Types a search in the search field of a table and returns the JSON answer the table shows.
+ *
+ * Typing then pressing Enter may send the same search twice, and DataTables only draws the answer of
+ * its latest request: the answers of every request of the search are awaited, then the table is
+ * expected to show the latest one.
+ * @param {import('@playwright/test').Page} page
+ * @param {Object} options
+ * @param {string} options.tableId id of the table, without "#"
+ * @param {string} options.term searched text ('' clears the search)
+ * @param {string} options.requestPath path of the request that loads the rows (e.g. "administratemail/history")
+ * @param {number} [options.timeout] a search on a large database takes longer than an assertion timeout
+ * @returns {Promise<{data: string[][]}>}
+ */
+async function searchTable(page, { tableId, term, requestPath, timeout = 60000 }) {
+    const requests = [];
+    const collect = request => {
+        if (
+            request.url().includes(requestPath) &&
+            request.method() === 'POST' &&
+            new URLSearchParams(request.postData() ?? '').get('search[value]') === term
+        ) {
+            requests.push(request);
+        }
+    };
+    page.on('request', collect);
+
+    let latest;
+    try {
+        const searchInput = page.locator(`#${tableId}_filter input[type="search"]`);
+        await searchInput.fill(term);
+        await searchInput.press('Enter');
+        await expect.poll(() => requests.length, { timeout }).toBeGreaterThan(0);
+
+        // A request may still be sent while the previous ones are answered: wait until none is left
+        let answered = 0;
+        while (answered < requests.length) {
+            answered = requests.length;
+            latest = await requests[answered - 1].response();
+            expect(latest, 'the search request failed').not.toBeNull();
+            await latest.finished();
+        }
+    } finally {
+        page.off('request', collect);
+    }
+
+    expect(latest.status()).toBe(200);
+    const answer = await latest.json();
+    if (answer.data.length === 0) {
+        await expect(page.locator(`#${tableId} tbody td.dataTables_empty`)).toBeVisible({ timeout });
+    } else {
+        const firstColumn = await answerColumnTexts(page, answer, 0);
+        await expect.poll(() => columnTexts(page, tableId, 0), { timeout }).toEqual(firstColumn);
+    }
+
+    return answer;
+}
+
+/**
  * @param {string[]} values
  * @param {(a: string, b: string) => number} compare
  */
@@ -84,4 +142,4 @@ function isSorted(values, compare) {
     return values.every((value, i) => i === 0 || compare(values[i - 1], value) <= 0);
 }
 
-module.exports = { columnHeader, columnTexts, answerColumnTexts, sortByColumn, isSorted };
+module.exports = { columnHeader, columnTexts, answerColumnTexts, sortByColumn, searchTable, isSorted };

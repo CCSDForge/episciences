@@ -71,7 +71,7 @@ class DashboardPaperSearch {
             body: formData,
         })
             .then(response => {
-                if (!response.ok) {
+                if (!response.ok && response.status !== 404) {
                     throw new Error(
                         'Network response was not ok: ' + response.status
                     );

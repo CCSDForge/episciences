@@ -496,46 +496,6 @@
     }
 
     /**
-     * Tells whether the confirmation matches, once something has been typed in it
-     * @param {HTMLInputElement} verify
-     * @param {HTMLInputElement} password
-     */
-    function attachConfirmation(verify, password) {
-        if (verify.dataset.passwordMatchReady === '1') {
-            return;
-        }
-        verify.dataset.passwordMatchReady = '1';
-
-        const status = element('p', 'password-match help-block');
-        status.id = (verify.id || verify.name) + '-match';
-        status.setAttribute('aria-live', 'polite');
-        (verify.closest('.input-group') || verify).after(status);
-        let timer = null;
-
-        function check() {
-            clearTimeout(timer);
-            timer = setTimeout(function () {
-                if (verify.value === '') {
-                    status.textContent = '';
-                    return;
-                }
-                const same = verify.value === password.value;
-                status.className =
-                    'password-match help-block ' +
-                    (same ? 'text-success' : 'text-danger');
-                status.textContent = translate(
-                    same
-                        ? 'Les deux mots de passe sont identiques.'
-                        : 'Les deux mots de passe sont différents.'
-                );
-            }, ANNOUNCE_DELAY);
-        }
-
-        verify.addEventListener('input', check);
-        password.addEventListener('input', check);
-    }
-
-    /**
      * @param {ParentNode} root
      * @param {function(string, string[]): Promise<object>} estimate
      */
@@ -544,11 +504,6 @@
             .querySelectorAll('input[type="password"][data-password-rules]')
             .forEach(function (input) {
                 attach(input, estimate);
-                const verify =
-                    input.form?.elements.namedItem('PASSWORD_VERIFY');
-                if (verify instanceof HTMLInputElement) {
-                    attachConfirmation(verify, input);
-                }
             });
     }
 

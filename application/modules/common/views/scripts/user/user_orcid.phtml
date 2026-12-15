@@ -1,7 +1,7 @@
 <?php if (!empty($this->orcid)) : ?>
     <small>
-        <a href="https://orcid.org/<?= $this->escape($this->orcid) ?>" target="_blank">
-            <img srcset="/img/orcid_id.svg" src="/img/ORCID-iD.png" alt="ORCID" height="<?= $this->height ?? 20 ?>px"/>
+        <a href="https://orcid.org/<?= $this->escape($this->orcid) ?>" target="_blank" rel="noopener noreferrer">
+            <img srcset="/img/orcid_id.svg" src="/img/ORCID-iD.png" alt="ORCID" height="<?= (int)($this->height ?? 20) ?>"/><span class="sr-only"> (<?= $this->escape($this->translate('nouvelle fenêtre')) ?>)</span>
         </a>
     </small>
 <?php endif; ?>

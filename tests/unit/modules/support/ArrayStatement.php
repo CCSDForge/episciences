@@ -19,9 +19,13 @@ final class ArrayStatement implements Zend_Db_Statement_Interface
 
     /**
      * @param list<array<string, mixed>> $rows
+     * @param (\Closure(array<mixed>): void)|null $onExecute called with the bound values of each execute()
      */
-    public function __construct(private readonly array $rows, private int $fetchMode = Zend_Db::FETCH_ASSOC)
-    {
+    public function __construct(
+        private readonly array $rows,
+        private int $fetchMode = Zend_Db::FETCH_ASSOC,
+        private readonly ?\Closure $onExecute = null
+    ) {
     }
 
     /**
@@ -86,6 +90,10 @@ final class ArrayStatement implements Zend_Db_Statement_Interface
      */
     public function execute(array $params = []): bool
     {
+        if ($this->onExecute !== null) {
+            ($this->onExecute)($params);
+        }
+
         return true;
     }
 

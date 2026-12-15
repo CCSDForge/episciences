@@ -90,7 +90,7 @@ ul.nav {
 					<?php
 				} else {
 					?>
-					<li class="<?php echo $active ? 'active' : ''?>"><a href="<?php echo $this->view->pagelink($page, $prefix); ?>"><?php echo $this->view->escape($this->view->translate($page->getLabel()));?></a></li>
+					<li class="<?php echo $active ? 'active' : ''?>"><a href="<?php echo $this->view->escape($this->view->pagelink($page, $prefix)); ?>"><?php echo $this->view->escape($this->view->translate($page->getLabel()));?></a></li>
 					<?php
 				}
 			} else {
@@ -115,7 +115,7 @@ ul.nav {
 							<?php 
 							foreach ($spages as $sspages) {
 								?>
-								<li><a href="<?php echo $this->view->pagelink($sspages, $prefix)?>"><?php echo $this->view->escape($this->view->translate($sspages->getLabel()));?></a></li>
+								<li><a href="<?php echo $this->view->escape($this->view->pagelink($sspages, $prefix)); ?>"><?php echo $this->view->escape($this->view->translate($sspages->getLabel()));?></a></li>
 								<?php
 							}
 							?>
@@ -124,7 +124,7 @@ ul.nav {
 					<?php
 				} else {
 					?>
-					<div class="menu-slider-elem"><a href="<?php echo $this->view->pagelink($spages, $prefix)?>"><?php echo $this->view->escape($this->view->translate($spages->getLabel()));?></a></div>
+					<div class="menu-slider-elem"><a href="<?php echo $this->view->escape($this->view->pagelink($spages, $prefix)); ?>"><?php echo $this->view->escape($this->view->translate($spages->getLabel()));?></a></div>
 					<?php
 				}
 			}

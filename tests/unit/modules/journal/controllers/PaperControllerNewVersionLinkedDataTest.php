@@ -80,6 +80,9 @@ final class PaperControllerNewVersionLinkedDataTest extends ControllerTestCase
         Episciences_Repositories_NewVersionSpy_Hooks::$exceptions = [];
         Episciences_Repositories_NewVersionSpy_Hooks::$loadedRecord = [];
 
+        // The paper is not in the database: PAPERS.DOCUMENT is not rebuilt
+        Episciences_Submit::setJsonDocumentRefresher(static fn(int $docId): bool => true);
+
         // The HAL TEI requests get an unavailable service
         Episciences_Hal_TeiCacheManager::setCachePool(new ArrayAdapter(0, false));
         Episciences_Hal_TeiCacheManager::setHttpClient(new Client([
@@ -95,6 +98,7 @@ final class PaperControllerNewVersionLinkedDataTest extends ControllerTestCase
 
     protected function tearDown(): void
     {
+        Episciences_Submit::setJsonDocumentRefresher(null);
         Episciences_Hal_TeiCacheManager::setCachePool(null);
         Episciences_Hal_TeiCacheManager::setHttpClient(null);
 

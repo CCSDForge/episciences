@@ -1,9 +1,21 @@
 <?php
+
+declare(strict_types=1);
+
+use Episciences\AppRegistry;
+use Episciences\Http\PositiveId;
+use Episciences\Paper\CoiManagementContext;
+use Episciences\Paper\CoiManagementPolicy;
+use Episciences\Paper\CoiManagementRefusal;
+use Episciences\Security\AccessLog;
+
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
 
 class CoiController extends PaperDefaultController
 {
+    /** Untranslated message of a conflict of interest declaration rejected for its request token */
+    private const EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre déclaration n'a pas été enregistrée. Votre réponse a été conservée, merci de la valider à nouveau.";
 
     /**
      * @throws JsonException
@@ -19,21 +31,31 @@ class CoiController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        $docId = (int)(!$request->getPost('id') ? $request->getParam('id') : $request->getPost('id'));
+        $rawId = $request->getPost('id');
+        if ($rawId === null || $rawId === '') {
+            $rawId = $request->getParam('id');
+        }
+        $docId = PositiveId::from($rawId);
+        $paper = $docId === null ? false : Episciences_PapersManager::get($docId, true, RVID);
 
-        $paper = Episciences_PapersManager::get($docId);
-
-        // check if paper exists
-        if (!$paper || $paper->getRvid() !== RVID) {
-            $this->getResponse()?->setHttpResponseCode(404);
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            $this->getResponse()->setHttpResponseCode(404);
             $this->renderScript('index/notfound.phtml');
             return;
         }
 
+        $loggedUid = (int)Episciences_Auth::getUid();
+        $declarationRefusal = CoiManagementPolicy::checkDeclaration(
+            $paper->isDeleted() || $paper->isRemoved(),
+            $paper->isOwnerOrCoAuthor()
+        );
+        if ($declarationRefusal !== null) {
+            $this->redirectDeclarationRefusal($declarationRefusal, $paper);
+            return;
+        }
+
         $post = $request->getPost();
-
-        $loggedUid = Episciences_Auth::getUid();
-
         $checkConflictResponse = $paper->checkConflictResponse($loggedUid);
 
         if (self::isConflictDetected($paper)) {
@@ -43,36 +65,54 @@ class CoiController extends PaperDefaultController
             if ($checkConflictResponse === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']) {
 
                 if (array_key_exists('coiReport', $post) && $request->isPost()) {
-
-                    if ($form->isValid($post)) {
+                    // a failure is logged by the helper; the form is shown again with the answer and a valid token
+                    if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+                        $form->setDefaults(array_diff_key($post, ['csrf_token' => true]));
+                        $this->addErrorFlashMessage(self::EXPIRED_TOKEN_MESSAGE);
+                    } elseif (in_array($post['coiReport'], Episciences_Paper_Conflict::AVAILABLE_ANSWER, true) && $form->isValid($post)) {
                         $this->conflictProcessing($post, $paper);
                         return;
+                    } else {
+                        $form->setDefaults(array_diff_key($post, ['csrf_token' => true]));
+                        $this->addErrorFlashMessage("Ce formulaire comporte des erreurs.");
                     }
-
-                    $form->setDefaults($post);
-                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($this->view->translate("Ce formulaire comporte des erreurs."));
                 }
 
                 $this->view->paper = $paper;
                 $this->view->form = $form;
+                $this->view->metadata = $paper->getDatasetsFromEnrichment();
                 return;
             }
 
             $url = '/' . self::PAPER_URL_STR . $paper->getDocid();
 
-
         } else {
             $url = '/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/view?id=' . $paper->getDocid();
-
         }
 
         $this->_helper->redirector->gotoUrl($url);
-        $this->view->metadata = $paper->getDatasetsFromEnrichment();
+    }
+
+    private function redirectDeclarationRefusal(CoiManagementRefusal $refusal, Episciences_Paper $paper): void
+    {
+        AccessLog::denied(AccessLog::ACCESS_REDIRECTED, $refusal->value, static::paperLogContext($paper));
+
+        if ($refusal === CoiManagementRefusal::DELETED_OR_REMOVED) {
+            $message = $paper->isDeleted()
+                ? 'Le document demandé a été supprimé par son auteur.'
+                : 'Le document demandé a été supprimé par la revue.';
+            $this->addErrorFlashMessage($message);
+            $target = Episciences_Auth::isSecretary() ? 'list' : 'assigned';
+            $this->_helper->redirector->gotoUrl('/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/' . $target);
+            return;
+        }
+
+        $this->_helper->redirector->gotoUrl('/' . self::PAPER_URL_STR . $paper->getDocid());
     }
 
     /**
      * Save reported conflict
-     * @param array $post
+     * @param array<string, mixed> $post
      * @param Episciences_Paper $paper
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -83,12 +123,16 @@ class CoiController extends PaperDefaultController
     private function conflictProcessing(array $post, Episciences_Paper $paper): void
     {
         $docId = $paper->getDocid();
-        $coiReport = $post['coiReport'];
-        $message = $post['message'];
+        $coiReport = is_string($post['coiReport'] ?? null) ? $post['coiReport'] : '';
+        if (!in_array($coiReport, Episciences_Paper_Conflict::AVAILABLE_ANSWER, true)) {
+            $this->_helper->redirector->gotoUrl('/' . self::PAPER_URL_STR . $docId);
+            return;
+        }
+        $message = is_string($post['message'] ?? null) ? $post['message'] : '';
 
-        if ((isset($post['message'])) && ($post['message'] !== '')) {
+        if ($message !== '') {
 
-            $message = trim($post['message']);
+            $message = trim($message);
             $htmlPurifier = new Episciences_HTMLPurifier([
                 'HTML.AllowedElements' => ['p', 'b', 'u', 'i', 'a', 'strong', 'em', 'span']
             ]);
@@ -125,7 +169,7 @@ class CoiController extends PaperDefaultController
                     $conflict->setDate();
 
                 } catch (Exception $e) {
-                    trigger_error($e->getMessage(), E_USER_ERROR);
+                    AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE]);
                 }
 
                 $details = ['user' => ['fullname' => Episciences_Auth::getFullName()], 'conflict' => $conflict->toArray()];
@@ -214,56 +258,112 @@ class CoiController extends PaperDefaultController
      */
     public function deleteAction(): void
     {
-
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
-        if (Episciences_Auth::isSecretary() && $request->isXmlHttpRequest() && $request->isPost()) {
-            $id = (int)$request->getPost('conflictId');
-            $docId = (int)$request->getPost('docId');
-
-            $respond = false;
-
-            try {
-
-                // get() is scoped to the current journal (RVID)
-                $paper = Episciences_PapersManager::get($docId, false);
-
-                if ($paper instanceof Episciences_Paper) {
-                    $currentConflict = Episciences_Paper_ConflictsManager::findById($id);
-                    $respond = Episciences_Paper_ConflictsManager::deleteByIdAndPaperId($id, $paper->getPaperid());
-                }
-
-                if ($respond) {
-
-                    $details = ['user' => [
-                        'fullname' => Episciences_Auth::getFullName()
-                    ],
-                        'conflict' => $currentConflict ? $currentConflict->toArray() : [],
-                        'docid' => $paper->getDocid()
-                    ];
-
-                    $paper->log(Episciences_Paper_Logger::CODE_COI_REVERTED, Episciences_Auth::getUid(), $details);
-                }
-
-
-            } catch (Exception $e) {
-                trigger_error($e->getMessage());
-
-            }
-
-            $this->_helper->viewRenderer->setNoRender();
-            $this->_helper->getHelper('layout')->disableLayout();
-            echo $respond;
-
-        } elseif ($request->isXmlHttpRequest()) {
-            echo false;
-
-        } else {
-            $this->getResponse()?->setHttpResponseCode(404);
+        if (!$request->isXmlHttpRequest()) {
+            $this->getResponse()->setHttpResponseCode(404);
             $this->renderScript('index/notfound.phtml');
-
+            return;
         }
 
+        $this->_helper->viewRenderer->setNoRender();
+        $this->_helper->getHelper('layout')->disableLayout();
+
+        if (!$request->isPost()) {
+            $this->sendDeleteJsonError(405, 'Méthode non autorisée');
+            return;
+        }
+
+        if (!Episciences_Auth::isSecretary()) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, CoiManagementRefusal::NOT_SECRETARY->value);
+            $this->sendDeleteJsonError(403, "Vous n'avez pas les droits suffisants pour effectuer cette action.");
+            return;
+        }
+
+        // A failure is logged by the helper
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->sendDeleteJsonError(403, Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE);
+            return;
+        }
+
+        $id = PositiveId::from($request->getPost('conflictId'));
+        $docId = PositiveId::from($request->getPost('docId'));
+        if ($id === null || $docId === null) {
+            $this->sendDeleteJsonError(400, 'Une erreur est survenue.');
+            return;
+        }
+
+        // get() is scoped to the current journal (RVID)
+        $paper = Episciences_PapersManager::get($docId, false, RVID);
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            $this->sendDeleteJsonError(404, 'Le document demandé n’existe pas.');
+            return;
+        }
+
+        $review = Episciences_ReviewsManager::find(RVID);
+        $review->loadSettings();
+        $refusal = CoiManagementPolicy::checkDeletion(new CoiManagementContext(
+            true,
+            $paper->isDeleted() || $paper->isRemoved(),
+            $paper->isOwnerOrCoAuthor(),
+            self::isConflictDetected($paper, $review)
+        ));
+        if ($refusal !== null) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, $refusal->value, static::paperLogContext($paper));
+            $this->sendDeleteJsonError(403, self::deleteRefusalMessage($refusal, $paper));
+            return;
+        }
+
+        $this->executeConflictDelete($id, $paper);
+    }
+
+    private function executeConflictDelete(int $id, Episciences_Paper $paper): void
+    {
+        $docId = (int)$paper->getDocid();
+        $currentConflict = Episciences_Paper_ConflictsManager::findById($id);
+        if ($currentConflict === null || (int)$currentConflict->getPaperId() !== (int)$paper->getPaperid()) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'conflict_not_in_paper', ['docid' => $docId, 'cid' => $id]);
+            $this->sendDeleteJsonError(404, 'La suppression a échoué.');
+            return;
+        }
+
+        $respond = false;
+        try {
+            $respond = Episciences_Paper_ConflictsManager::deleteByIdAndPaperId($id, $paper->getPaperid());
+            if ($respond) {
+                $details = [
+                    'user' => ['fullname' => Episciences_Auth::getFullName()],
+                    'conflict' => $currentConflict->toArray(),
+                    'docid' => $docId,
+                ];
+                $paper->log(Episciences_Paper_Logger::CODE_COI_REVERTED, Episciences_Auth::getUid(), $details);
+            }
+        } catch (Exception $e) {
+            AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE]);
+        }
+
+        echo $respond;
+    }
+
+    private function sendDeleteJsonError(int $status, string $message): void
+    {
+        $this->getResponse()
+            ->setHttpResponseCode($status)
+            ->setHeader('Content-Type', 'application/json', true);
+        echo Zend_Json::encode(['message' => $this->view->translate($message)]);
+    }
+
+    private static function deleteRefusalMessage(CoiManagementRefusal $refusal, Episciences_Paper $paper): string
+    {
+        return match ($refusal) {
+            CoiManagementRefusal::NOT_SECRETARY => "Vous n'avez pas les droits suffisants pour effectuer cette action.",
+            CoiManagementRefusal::DELETED_OR_REMOVED => $paper->isDeleted()
+                ? 'Le document demandé a été supprimé par son auteur.'
+                : 'Le document demandé a été supprimé par la revue.',
+            CoiManagementRefusal::OWN_SUBMISSION => 'Vous ne pouvez pas modifier un article que vous avez vous-même déposé.',
+            CoiManagementRefusal::CONFLICT_OF_INTEREST => "Vous ne pouvez pas modifier cet article, car vous avez déclaré un conflit d'intérêts avec cette soumission.",
+        };
     }
 }

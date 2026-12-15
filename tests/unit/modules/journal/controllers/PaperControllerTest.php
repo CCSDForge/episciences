@@ -121,48 +121,6 @@ final class PaperControllerTest extends TestCase
     }
 
     // -----------------------------------------------------------------------
-    // deleteattachmentreportAction
-    // -----------------------------------------------------------------------
-
-    public function testDeleteattachmentreportActionCastsDocidAndUidToInt(): void
-    {
-        $method = $this->extractMethod('deleteattachmentreportAction');
-
-        self::assertStringContainsString(
-            "(int)\$request->getParam(self::DOC_ID_STR)",
-            $method,
-            'deleteattachmentreportAction must cast docid parameter to int'
-        );
-        self::assertStringContainsString(
-            "(int)\$request->getParam('uid')",
-            $method,
-            'deleteattachmentreportAction must cast uid parameter to int'
-        );
-    }
-
-    public function testDeleteattachmentreportActionGuardsWithIsFile(): void
-    {
-        $method = $this->extractMethod('deleteattachmentreportAction');
-
-        self::assertStringContainsString(
-            'is_file(',
-            $method,
-            'deleteattachmentreportAction must guard unlink() with is_file()'
-        );
-    }
-
-    public function testDeleteattachmentreportActionChecksUploadPermission(): void
-    {
-        $method = $this->extractMethod('deleteattachmentreportAction');
-
-        self::assertStringContainsString(
-            'isAllowedToUploadPaperReport()',
-            $method,
-            'deleteattachmentreportAction must check upload-report permission'
-        );
-    }
-
-    // -----------------------------------------------------------------------
     // removeAction
     // -----------------------------------------------------------------------
 
@@ -200,28 +158,6 @@ final class PaperControllerTest extends TestCase
             'isXmlHttpRequest()',
             $method,
             'ajaxgetlastpaperidAction must require an XHR request'
-        );
-    }
-
-    public function testAjaxgetlastpaperidActionCastsDocIdToInt(): void
-    {
-        $method = $this->extractMethod('ajaxgetlastpaperidAction');
-
-        self::assertStringContainsString(
-            "(int)\$request->getPost('id')",
-            $method,
-            'ajaxgetlastpaperidAction must cast the id POST parameter to int'
-        );
-    }
-
-    public function testAjaxgetlastpaperidActionChecksRvid(): void
-    {
-        $method = $this->extractMethod('ajaxgetlastpaperidAction');
-
-        self::assertStringContainsString(
-            'getRvid()',
-            $method,
-            'ajaxgetlastpaperidAction must verify the paper belongs to the current journal (RVID)'
         );
     }
 

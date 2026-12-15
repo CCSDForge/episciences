@@ -142,9 +142,7 @@ $this->jQuery()
     </div>
 
     <div class="form-actions text-center">
-        <a href="/website/reset">
-            <button type="button" class="btn btn-default btn-sm"><?php echo $this->translate('Annuler'); ?></button>
-        </a>
+        <button type="submit" formaction="/website/reset" formmethod="post" formnovalidate class="btn btn-default btn-sm"><?php echo $this->translate('Annuler'); ?></button>
         <button type="submit" class="btn btn-primary"><?php echo $this->translate('Enregistrer'); ?></button>
     </div>
 

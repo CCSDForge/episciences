@@ -53,7 +53,22 @@
 
 ## Conventions
 - New PHP classes use a real namespace (`Episciences\...`), not the legacy underscore naming; import legacy global classes with `use`
-- New PHP files must pass `make phpstan LEVEL=6`
+- PHPStan (`make phpstan TARGET=<file> LEVEL=X`; do not raise the global level in `phpstan.neon`):
+  - new pure files (enums, value objects, validators, policies without I/O): LEVEL=9, no `@phpstan-ignore`, no baseline
+  - other new files (code calling ZF1 or legacy managers): LEVEL=8 minimum
+  - modified legacy files (controllers, traits): no new error at LEVEL=6 (compare before/after);
+    a trait is only analysed through a class using it, so analyse that class
+- PHP 8.3 in new code: `declare(strict_types=1)`; `final` classes, `final readonly class` for value objects;
+  enums for finite states, exhaustive `match` without `default` on enums; typed class constants;
+  `#[\Override]` on overridden methods; explicit union return types (no `bool|false`, no `mixed` return;
+  `mixed` only as input of validators); no implicit nullable parameter (`int $x = null`); strict comparisons
+- Request input: cast and validate ids (strictly positive int, reject arrays); keep the existing source
+  (`getPost` / `getQuery` / `getParam`) of an id when refactoring, JS callers depend on it
+- Paper access: load papers of the current journal only (`Episciences_PapersManager::get($docId, $withXsl, RVID)`),
+  then check `findManagementRefusal()` (`Episciences_Paper_AccessControlControllerTrait`) before reading or
+  changing them; same for assignments and logs (check their journal before loading the paper).
+  An unknown id and an id of another journal get the same 404 (masked, logged with `AccessLog`).
+  XHR endpoints never redirect nor add flash messages on refusal: answer 403/404
 - Logging in new code: `AppRegistry::getMonoLogger()?->warning(...)`, not `Ccsd_Log::message()`
 - Cache: Symfony Cache PSR-6; `Episciences_Cache` / `Ccsd_Cache` are deprecated
 - Validate external URLs (HTTP/HTTPS only) before fetching them (SSRF)
@@ -61,5 +76,7 @@
 - `date_create()->format()` and `preg_replace()` may return false/null: handle it (see `Repositories\Common::safeDateFormat`)
 - Tests: typed properties without default need `= null`; do not mock `Zend_Translate`; use `ArrayAdapter(0, false)` for `assertSame()` on cached objects
 - Access control: every new controller action must be listed in `acl.ini` or a `*.navigation.json` with the right roles; an unlisted action runs without authentication on XHR requests (`JournalModuleAclCoverageTest` covers the journal module)
-- CSRF: AJAX POST requests use `Episciences_Csrf_Helper` (token in the `X-CSRF-Token` header or `csrf_token` field, checked with `validateRequestToken()`); one-shot forms use `Zend_Form_Element_Hash`
+- CSRF: AJAX POST requests and re-editable forms (settings pages) use `Episciences_Csrf_Helper`
+  (session token: `X-CSRF-Token` header or `csrf_token` field via `addSessionTokenElement()`,
+  checked with `validateRequestToken()`); one-shot destructive actions use `Zend_Form_Element_Hash`
 - Quality bar for all new code: escape every HTML output (`$this->escape()`), WCAG 2.1 AA (labels, `aria-describedby` on errors, `aria-label` on icon-only buttons), cognitive complexity <= 15 per PHP/JS function
