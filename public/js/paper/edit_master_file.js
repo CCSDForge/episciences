@@ -31,6 +31,10 @@ function getMasterFileForm(button, docId) {
     }
 
     const $commonForm = getCommonForm(button, docId, masterFileEp.ENDPOINTS.GET_FORM);
+    // false: the click closed the form opened by the same button
+    if ($commonForm === false) {
+        return Promise.resolve();
+    }
 
     // Destroy any existing popovers to avoid conflicts
     $button.popover('destroy');
@@ -98,6 +102,8 @@ function getMasterFileForm(button, docId) {
                     // refresh master file icon
                     if (result.success && result.targetId) {
                         refreshMasterFileIcon(result.targetId);
+                    } else if (result.message) {
+                        alert(result.message);
                     }
 
                     return result;
@@ -107,6 +113,11 @@ function getMasterFileForm(button, docId) {
                     $button.popover('hide');
                     $button.popover('destroy');
                     openedPopover = null;
+                    // The popover is closed: say that nothing was saved
+                    alert(
+                        (xhr.responseJSON && xhr.responseJSON.message) ||
+                            translate('Une erreur est survenue.')
+                    );
 
                     return false;
                 });
@@ -115,7 +126,9 @@ function getMasterFileForm(button, docId) {
         return $formInPopover;
     }).fail(function (error) {
         console.error('[getMasterFileForm] Get form failed:', error);
-        return Promise.reject(error);
+        // The loading popover was destroyed above: open one with the error
+        popoverParams.content = getLoadingErrorAlert(error ? error.status : undefined);
+        $button.popover(popoverParams).popover('show');
     });
 }
 
@@ -152,5 +165,6 @@ function refreshMasterFileIcon(targetId) {
     return true;
 }
 
-
-
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { getMasterFileForm, refreshMasterFileIcon };
+}

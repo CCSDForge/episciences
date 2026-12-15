@@ -130,16 +130,15 @@ class Ccsd_LangTest extends TestCase
     {
         $writer = new Ccsd_Lang_Writer([]);
         $content = $this->callCreateFileContent($writer, ['key' => 'value']);
-        $this->assertStringContainsString('return array(', $content);
-        $this->assertStringContainsString('"key" => "value"', $content);
+        $this->assertMatchesRegularExpression('/return array\s*\(/', $content);
+        $this->assertStringContainsString("'key' => 'value'", $content);
     }
 
     public function testCreateFileContentEscapesSpecialChars(): void
     {
         $writer = new Ccsd_Lang_Writer([]);
-        $content = $this->callCreateFileContent($writer, ['key' => 'say "hello"']);
-        // addcslashes escapes " in value
-        $this->assertStringContainsString('say \"hello\"', $content);
+        $content = $this->callCreateFileContent($writer, ['key' => "say 'hello' \"world\""]);
+        $this->assertStringContainsString("\\'hello\\'", $content);
     }
 
     public function testCreateFileContentEmptyData(): void
@@ -147,7 +146,7 @@ class Ccsd_LangTest extends TestCase
         $writer = new Ccsd_Lang_Writer([]);
         $content = $this->callCreateFileContent($writer, []);
         $this->assertStringContainsString('<?php', $content);
-        $this->assertStringContainsString('return array(', $content);
+        $this->assertMatchesRegularExpression('/return array\s*\(/', $content);
         $this->assertStringContainsString(');', $content);
     }
 
@@ -163,9 +162,10 @@ class Ccsd_LangTest extends TestCase
         ];
         $writer = new Ccsd_Lang_Writer($data);
 
-        $tmpDir = sys_get_temp_dir() . '/ccsd_lang_test_' . uniqid() . '/';
+        $tmpDir = dirname(__DIR__, 4) . '/build/ccsd_lang_test_' . bin2hex(random_bytes(6)) . '/';
+        mkdir($tmpDir, 0777, true);
         try {
-            $writer->write($tmpDir, 'test');
+            $this->assertTrue($writer->write($tmpDir, 'test'));
 
             // Verify the written files can be included and match the original data
             $enFile = $tmpDir . 'en/test.php';
@@ -183,10 +183,10 @@ class Ccsd_LangTest extends TestCase
             $this->assertSame('Au revoir', $frData['farewell']);
         } finally {
             // Clean up
-            foreach (glob($tmpDir . '*/*.php') as $f) {
+            foreach (glob($tmpDir . '*/*.php') ?: [] as $f) {
                 @unlink($f);
             }
-            foreach (glob($tmpDir . '*/') as $d) {
+            foreach (glob($tmpDir . '*/') ?: [] as $d) {
                 @rmdir($d);
             }
             @rmdir($tmpDir);

@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\Validate\EmailAvailability;
 
@@ -35,14 +36,16 @@ class Ccsd_User_Form_Accountcreate extends Ccsd_Form
         if ($email) {
             $validator = new EmailAvailability(
                 0,
-                "A record matching email (%value%) was found.  Use login retrieve tools"
+                EmailAvailability::DEFAULT_MESSAGE
             );
             $email->addValidator($validator);
         }
 
         // the password cannot be the login nor the e-mail address submitted with it
         NewPasswordFields::configure($this);
+        AccountFieldsAccessibility::configure($this);
     }
+
 
     /**
      * @param array<string, mixed> $data
@@ -50,7 +53,7 @@ class Ccsd_User_Form_Accountcreate extends Ccsd_Form
     public function isValid($data): bool
     {
         $valid = parent::isValid($data);
-        NewPasswordFields::flagErrors($this);
+        AccountFieldsAccessibility::flagErrors($this);
 
         return $valid;
     }

@@ -35,4 +35,28 @@ function toAppPath(link) {
     return url.pathname.slice(basePath.length) + url.search;
 }
 
-module.exports = { isManager, baseURL, basePath, toAppPath };
+/**
+ * Whether an application link targets this controller action. The application writes the parameters
+ * as path segments in journal mode (reviewer/invitation/id/7) and as a query string in manager mode
+ * (reviewer/invitation?id=7): both forms match.
+ * @param {string} link absolute URL or root-relative path
+ * @param {string} action controller/action, e.g. 'reviewer/invitation'
+ * @returns {boolean}
+ */
+function linksToAction(link, action) {
+    return new RegExp(`/${action}(/|\\?|$)`).test(link);
+}
+
+/**
+ * Pattern of the URL of a controller action called with this id, in both parameter forms
+ * (paper/rating/id/12 in journal mode, paper/rating?id=12 in manager mode). Another id starting
+ * with the same digits does not match.
+ * @param {string} action controller/action, e.g. 'paper/rating'
+ * @param {number|string} id
+ * @returns {RegExp} to be passed to `toHaveURL()` or `waitForURL()`
+ */
+function actionUrlPattern(action, id) {
+    return new RegExp(`${action}(/id/|\\?id=)${id}(?![0-9])`);
+}
+
+module.exports = { isManager, baseURL, basePath, toAppPath, linksToAction, actionUrlPattern };

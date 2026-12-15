@@ -129,20 +129,30 @@ class Episciences_Paper_Projects_RepositoryTest extends TestCase
     public function testInvalidateFundingExportCachesDropsTheCachedFundingExportsOnly(): void
     {
         $paperId = 987654321;
-        $cache = new \Symfony\Component\Cache\Adapter\FilesystemAdapter(\Episciences_Paper::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA);
+        $cache = new \Symfony\Component\Cache\Adapter\TagAwareAdapter(
+            new \Symfony\Component\Cache\Adapter\FilesystemAdapter(\Episciences_Paper::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA)
+        );
         $methods = ['getCrossref', 'getOpenaire', 'getDatacite', 'getTei'];
 
+        // Items as written by Episciences_Paper::get() for a version (docid 1) of the paper
         foreach ($methods as $method) {
-            $cache->save($cache->getItem($paperId . '-' . $method)->set('<xml/>'));
+            $item = $cache->getItem($paperId . '-1-' . $method)->set('<xml/>');
+            $item->tag(['paper-' . $paperId, 'paper-' . $paperId . '-' . $method]);
+            $cache->save($item);
         }
 
         Episciences_Paper_Projects_Repository::invalidateFundingExportCaches($paperId);
 
-        $this->assertFalse($cache->getItem($paperId . '-getCrossref')->isHit());
-        $this->assertFalse($cache->getItem($paperId . '-getOpenaire')->isHit());
-        $this->assertFalse($cache->getItem($paperId . '-getDatacite')->isHit());
-        $this->assertTrue($cache->getItem($paperId . '-getTei')->isHit(), 'exports without fundings are kept');
+        // A new pool, as another request: a pool keeps the tag versions it knows for a short time
+        $cache = new \Symfony\Component\Cache\Adapter\TagAwareAdapter(
+            new \Symfony\Component\Cache\Adapter\FilesystemAdapter(\Episciences_Paper::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA)
+        );
 
-        $cache->deleteItem($paperId . '-getTei');
+        $this->assertFalse($cache->getItem($paperId . '-1-getCrossref')->isHit());
+        $this->assertFalse($cache->getItem($paperId . '-1-getOpenaire')->isHit());
+        $this->assertFalse($cache->getItem($paperId . '-1-getDatacite')->isHit());
+        $this->assertTrue($cache->getItem($paperId . '-1-getTei')->isHit(), 'exports without fundings are kept');
+
+        \Episciences_Paper::deleteAllMetadataCache($paperId);
     }
 }

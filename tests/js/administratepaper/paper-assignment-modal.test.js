@@ -29,10 +29,20 @@ const {
     _initTomSelectMulti,
     _initSectionAssignEditors,
     _refreshMasterVolumeView,
+    _refreshMasterVolumesInList,
+    _refreshOtherVolumes,
+    _refreshSectionBlock,
+    _refreshEditorsBlock,
     openVolumeModal,
     openOtherVolumesModal,
     openSectionModal,
 } = require('../../../public/js/administratepaper/paper-assignment-modal');
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+
+const getLoadingErrorAlert = loadGetLoadingErrorAlert();
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -741,5 +751,265 @@ describe('openSectionModal', () => {
         expect(options.headers['X-CSRF-Token']).toBe('page-token');
         expect(options.body).toContain('sid=4');
         expect(options.body).toContain('docid=91');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Secondary volumes sent on save
+// ---------------------------------------------------------------------------
+
+describe('secondary volumes sent on save', () => {
+    async function submitOtherVolumes(selectedValues) {
+        const form = makeFormDOM('volumes-form-210');
+        const select = document.createElement('select');
+        select.id = 'other_volumes_select';
+        select.name = 'vids[]';
+        select.multiple = true;
+        ['3', '5', '7'].forEach(function (value) {
+            const option = document.createElement('option');
+            option.value = value;
+            option.selected = selectedValues.includes(value);
+            select.appendChild(option);
+        });
+        form.appendChild(select);
+
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve('') })
+            .mockResolvedValue({ ok: true, text: () => Promise.resolve('1') });
+
+        const btn = document.createElement('button');
+        btn.dataset.docid = '210';
+        btn.dataset.partial = 'false';
+
+        openOtherVolumesModal(btn);
+        await flushPromises();
+        form.dispatchEvent(new Event('submit', { bubbles: true }));
+        await flushPromises();
+
+        const [url, options] = fetch.mock.calls[1];
+        expect(url).toBe('/administratepaper/saveothervolumes');
+        return new URLSearchParams(options.body);
+    }
+
+    test('sends each selected volume as vids[] with the paper', async () => {
+        const body = await submitOtherVolumes(['3', '7']);
+
+        expect(body.getAll('vids[]')).toEqual(['3', '7']);
+        expect(body.get('docid')).toBe('210');
+    });
+
+    test('sends no volume when none is selected', async () => {
+        const body = await submitOtherVolumes([]);
+
+        expect(body.has('vids[]')).toBe(false);
+        expect(body.has('vids')).toBe(false);
+        expect(body.get('docid')).toBe('210');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Saves that are not accepted
+// ---------------------------------------------------------------------------
+
+describe('saves that are not accepted', () => {
+    let alertSpy;
+
+    beforeEach(() => {
+        alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        alertSpy.mockRestore();
+    });
+
+    function buildForm(formId, selectId, multiple) {
+        const form = makeFormDOM(formId);
+        const select = makeSelectDOM(selectId);
+        select.multiple = Boolean(multiple);
+        form.appendChild(select);
+        return form;
+    }
+
+    function answerSaveWith(saveResponse) {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve('') })
+            .mockResolvedValueOnce(saveResponse);
+    }
+
+    const cases = [
+        ['master volume', openVolumeModal, 'volume-form-200', 'master_volume_select', false],
+        ['secondary volumes', openOtherVolumesModal, 'volumes-form-200', 'other_volumes_select', true],
+        ['section', openSectionModal, 'section-assignment-form-200', 'section_select', false],
+    ];
+
+    test.each(cases)('%s: a refused save tells the user and keeps the form open', async (_name, open, formId, selectId, multiple) => {
+        const form = buildForm(formId, selectId, multiple);
+        answerSaveWith({ ok: false, status: 404, text: () => Promise.resolve('') });
+
+        const btn = document.createElement('button');
+        btn.dataset.docid = '200';
+        btn.dataset.partial = 'false';
+
+        open(btn);
+        await flushPromises();
+        form.dispatchEvent(new Event('submit', { bubbles: true }));
+        await flushPromises();
+
+        expect(alertSpy).toHaveBeenCalledWith('Une erreur est survenue.');
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(_ensureDialog().open).toBe(true);
+        expect(form.dataset.submitting).toBeUndefined();
+    });
+
+    test.each(cases)('%s: an unexpected answer tells the user', async (_name, open, formId, selectId, multiple) => {
+        const form = buildForm(formId, selectId, multiple);
+        answerSaveWith({ ok: true, text: () => Promise.resolve('') });
+
+        const btn = document.createElement('button');
+        btn.dataset.docid = '200';
+        btn.dataset.partial = 'false';
+
+        open(btn);
+        await flushPromises();
+        form.dispatchEvent(new Event('submit', { bubbles: true }));
+        await flushPromises();
+
+        expect(alertSpy).toHaveBeenCalledWith('Une erreur est survenue.');
+        expect(form.dataset.submitting).toBeUndefined();
+    });
+
+    test('an accepted save does not tell about an error', async () => {
+        const form = buildForm('volumes-form-201', 'other_volumes_select', true);
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve('') })
+            .mockResolvedValue({ ok: true, text: () => Promise.resolve('1') });
+
+        const btn = document.createElement('button');
+        btn.dataset.docid = '201';
+        btn.dataset.partial = 'false';
+
+        openOtherVolumesModal(btn);
+        await flushPromises();
+        form.dispatchEvent(new Event('submit', { bubbles: true }));
+        await flushPromises();
+
+        expect(alertSpy).not.toHaveBeenCalled();
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Blocks that cannot be refreshed after a save
+// ---------------------------------------------------------------------------
+
+describe('blocks that cannot be refreshed', () => {
+    beforeEach(() => {
+        global.getLoadingErrorAlert = getLoadingErrorAlert;
+    });
+
+    afterEach(() => {
+        delete global.getLoadingErrorAlert;
+    });
+
+    function addBlock(id) {
+        const block = document.createElement('div');
+        block.id = id;
+        block.textContent = 'Previous content';
+        document.body.appendChild(block);
+        return block;
+    }
+
+    test.each([
+        ['other volumes', 'other_volumes_list_61', () => _refreshOtherVolumes('61')],
+        ['master volume in the list', 'master_volume_name_62', () => _refreshMasterVolumesInList('62', '5', '1')],
+        ['master volume', 'master_volume_name_63', () => _refreshMasterVolumeView('63', '5')],
+        ['section', 'section_block_64', () => _refreshSectionBlock('64', false)],
+        ['editors', 'editors', () => _refreshEditorsBlock('65', false)],
+        ['editors in the list', 'editors_block_66', () => _refreshEditorsBlock('66', true)],
+    ])('shows an error alert in place of the %s block', async (_name, blockId, refresh) => {
+        mockFetchFail();
+        const block = addBlock(blockId);
+
+        refresh();
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(block)).not.toBeNull();
+        expect(block.textContent).not.toContain('Previous content');
+        block.remove();
+    });
+
+    test('refreshes only the editors cell of the paper in the list', async () => {
+        const firstRow = addBlock('editors_block_70');
+        const secondRow = addBlock('editors_block_71');
+        global.fetch = jest.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            text: () => Promise.resolve('<div class="editors">New editors</div>'),
+        });
+
+        _refreshEditorsBlock('71', true);
+        await flushPromises();
+
+        expect(firstRow.textContent).toBe('Previous content');
+        expect(secondRow.textContent).toBe('New editors');
+        firstRow.remove();
+        secondRow.remove();
+    });
+
+    test('shows the error in the editors cell of the paper in the list', async () => {
+        const firstRow = addBlock('editors_block_72');
+        const secondRow = addBlock('editors_block_73');
+        mockFetchFail();
+
+        _refreshEditorsBlock('73', true);
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(firstRow)).toBeNull();
+        expect(firstRow.textContent).toBe('Previous content');
+        expect(findLoadingErrorAlert(secondRow)).not.toBeNull();
+        firstRow.remove();
+        secondRow.remove();
+    });
+
+    test('tells that the block is not allowed when the server refuses it', async () => {
+        global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve('') });
+        const block = addBlock('section_block_68');
+
+        _refreshSectionBlock('68', true);
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(block).textContent).toContain("vous n'avez pas l'autorisation");
+        block.remove();
+    });
+
+    test('tells that the block could not be loaded when the network fails', async () => {
+        global.fetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+        const block = addBlock('section_block_69');
+
+        _refreshSectionBlock('69', true);
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(block).textContent).toContain("Ce contenu n'a pas pu être chargé.");
+        block.remove();
+    });
+
+    test('leaves the page unchanged when the block is not displayed', async () => {
+        mockFetchFail();
+
+        _refreshSectionBlock('66', true);
+        await flushPromises();
+
+        expect(findLoadingErrorAlert(document.body)).toBeNull();
+    });
+
+    test('leaves the block unchanged when the alert helper is not loaded', async () => {
+        delete global.getLoadingErrorAlert;
+        mockFetchFail();
+        const block = addBlock('section_block_67');
+
+        _refreshSectionBlock('67', true);
+        await flushPromises();
+
+        expect(block.textContent).toBe('Previous content');
+        block.remove();
     });
 });

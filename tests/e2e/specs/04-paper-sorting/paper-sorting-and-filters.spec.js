@@ -1,6 +1,6 @@
 const { test, expect } = require('../../fixtures/e2e-fixtures');
 const { submitArxivPaper } = require('../../helpers/editorial-workflow');
-const { sortByColumn, isSorted } = require('../../helpers/datatables');
+const { sortByColumn, searchTable, isSorted } = require('../../helpers/datatables');
 
 // Two papers of the list are known, whatever the journal already holds
 const SEARCHED_PAPER = { arxivId: '1608.06993', titleWords: 'Densely Connected Convolutional' };
@@ -40,18 +40,20 @@ test.describe('Paper DataTables Sorting, Search & Length Pagination', () => {
         expect(isSorted([...descending].reverse(), byNumber)).toBe(true);
         await expect(processingIndicator).toBeHidden({ timeout: 5000 });
 
-        // 2. Search: the list is filtered by the server, the search starts on a key press
-        const searchInput = secretaryPage.locator('#papers_filter input[type="search"]');
-        await expect(searchInput).toBeVisible();
-        await searchInput.fill(SEARCHED_PAPER.titleWords);
-        await searchInput.press('Enter');
+        // 2. Search: the list is filtered by the server, the search starts on a key press.
+        // The title search scans the paper records: on a large local database it takes longer than an
+        // assertion timeout, so the assertions wait for the answer the table shows first
+        const searchPapers = term =>
+            searchTable(secretaryPage, { tableId: 'papers', term, requestPath: 'administratepaper/list' });
+        await expect(secretaryPage.locator('#papers_filter input[type="search"]')).toBeVisible();
+        await searchPapers(SEARCHED_PAPER.titleWords);
+        await expect(processingIndicator).toBeHidden({ timeout: 5000 });
 
         await expect(rowOfPaper(otherDocid)).toHaveCount(0);
         await expect(rowOfPaper(searchedDocid)).toContainText(SEARCHED_PAPER.titleWords);
 
         // Clearing the search restores the other papers
-        await searchInput.fill('');
-        await searchInput.press('Enter');
+        await searchPapers('');
         await expect(rowOfPaper(otherDocid)).toBeVisible({ timeout: 10000 });
 
         // 3. Page Length Selector: Change to 25 lines

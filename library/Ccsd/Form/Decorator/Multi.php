@@ -45,7 +45,13 @@ class Ccsd_Form_Decorator_Multi extends Zend_Form_Decorator_HtmlTag
     /** @param Ccsd_Form_Element_MultiText $element */
     protected function render_default ($element, $class, $style) 
     {
-        $xhtml = "<button type='button' class='$class'  style='$style' ";
+        $translator = Ccsd_Form::getDefaultTranslator();
+        $label = $element->isClone()
+            ? (string)$translator->translate('Ajouter')
+            : (string)$translator->translate('Supprimer');
+        $escapedLabel = htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $xhtml = "<button type='button' class='$class' style='$style' aria-label='$escapedLabel' ";
         
         if ($element->isClone()) {
             $xhtml .= "onclick='" . $this->add . "(this, \"" . $element->getFullyQualifiedName() . "\");'";
@@ -54,9 +60,9 @@ class Ccsd_Form_Decorator_Multi extends Zend_Form_Decorator_HtmlTag
         }
         
         if ($element->isClone()) {
-            $xhtml .= "data-toggle='tooltip' data-placement='right' data-original-title='" . Ccsd_Form::getDefaultTranslator()->translate("Ajouter") . "'><i class='glyphicon glyphicon-plus'></i>";
+            $xhtml .= " data-toggle='tooltip' data-placement='right' data-original-title='$escapedLabel'><i class='glyphicon glyphicon-plus' aria-hidden='true'></i>";
         } else {
-            $xhtml .= "data-toggle='tooltip' data-placement='right' data-original-title='" . Ccsd_Form::getDefaultTranslator()->translate("Supprimer") . "'><i class='glyphicon glyphicon-trash'></i>";
+            $xhtml .= " data-toggle='tooltip' data-placement='right' data-original-title='$escapedLabel'><i class='glyphicon glyphicon-trash' aria-hidden='true'></i>";
         }
         
         $xhtml .= "</button>";
@@ -66,10 +72,13 @@ class Ccsd_Form_Decorator_Multi extends Zend_Form_Decorator_HtmlTag
     
     protected function render_edit ($element, $class, $style)
     {
-        $xhtml = "<button type='button' class='$class'  style='$style' ";
+        $label = (string)Ccsd_Form::getDefaultTranslator()->translate('Modifier');
+        $escapedLabel = htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $xhtml = "<button type='button' class='$class' style='$style' aria-label='$escapedLabel' title='$escapedLabel' ";
         $xhtml .= "onclick='" . $this->modify . "(this, \"" . $element->getFullyQualifiedName() . "\");'";
         $xhtml .= ">";
-        $xhtml .= "<i class='glyphicon glyphicon-pencil'></i>";
+        $xhtml .= "<i class='glyphicon glyphicon-pencil' aria-hidden='true'></i>";
         $xhtml .= "</button>";
         return $xhtml;
     }

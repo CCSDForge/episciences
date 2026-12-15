@@ -113,8 +113,29 @@ final class Episciences_Paper_IsAllowedToEditMasterFileTest extends TestCase
     {
         $this->loginUser($this->createMockUser(1, [Episciences_Acl::ROLE_SECRETARY]));
 
-        $paper = new Episciences_Paper();
+        $paper = $this->createPartialMock(Episciences_Paper::class, ['isConflictDetectedForLoggedUser']);
+        $paper->method('isConflictDetectedForLoggedUser')->willReturn(false);
         $paper->setUid(42);
+
+        self::assertTrue($paper->isAllowedToEditMasterFile());
+    }
+
+    public function testSecretaryWithConflictOfInterestIsNotAllowed(): void
+    {
+        $this->loginUser($this->createMockUser(1, [Episciences_Acl::ROLE_SECRETARY]));
+
+        $paper = $this->createPartialMock(Episciences_Paper::class, ['isConflictDetectedForLoggedUser']);
+        $paper->method('isConflictDetectedForLoggedUser')->willReturn(true);
+        $paper->setUid(42);
+
+        self::assertFalse($paper->isAllowedToEditMasterFile());
+    }
+
+    public function testOwnerIsAllowedWhateverTheConflictAnswer(): void
+    {
+        $paper = $this->createPartialMock(Episciences_Paper::class, ['isConflictDetectedForLoggedUser']);
+        $paper->expects(self::never())->method('isConflictDetectedForLoggedUser');
+        $paper->setUid(0);
 
         self::assertTrue($paper->isAllowedToEditMasterFile());
     }
@@ -127,8 +148,9 @@ final class Episciences_Paper_IsAllowedToEditMasterFileTest extends TestCase
     {
         $this->loginUser($this->createMockUser(5, [Episciences_Acl::ROLE_EDITOR]));
 
-        $paper = $this->createPartialMock(Episciences_Paper::class, ['isEditor']);
+        $paper = $this->createPartialMock(Episciences_Paper::class, ['isEditor', 'isConflictDetectedForLoggedUser']);
         $paper->method('isEditor')->willReturn(true);
+        $paper->method('isConflictDetectedForLoggedUser')->willReturn(false);
         $paper->setUid(42);
 
         self::assertTrue($paper->isAllowedToEditMasterFile());

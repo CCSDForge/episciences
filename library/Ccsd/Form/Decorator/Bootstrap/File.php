@@ -88,13 +88,15 @@ class Ccsd_Form_Decorator_Bootstrap_File extends Zend_Form_Decorator_File
 
         $markup[] = '<div class="input-group">';
 
-        $markup[] = '<input  name="' . $name . '" id="value_' . $inputId . '" class="form-control input-sm filename-text" type="text" disabled>';
+        $fieldLabel = trim((string)$element->getLabel());
+        $fileTextLabel = $view->escape($fieldLabel !== '' ? $fieldLabel : $buttonLabel);
+        $markup[] = '<input name="' . $name . '" id="value_' . $inputId . '" class="form-control input-sm filename-text" type="text" disabled aria-label="' . $fileTextLabel . '">';
 
         $markup[] = '<div class="input-group-btn">';
 
-        $markup[] = '<a onclick="$(this).closest(\'.form-group\').find(\'input:file:first\').click();" class="btn btn-default">
-                                        <span class="glyphicon glyphicon-file"></span>&nbsp;' . $buttonLabel . '&hellip;
-                                        </a>';
+        $markup[] = '<button type="button" onclick="$(this).closest(\'.form-group\').find(\'input:file:first\').click();" class="btn btn-default">
+                                        <span class="glyphicon glyphicon-file" aria-hidden="true"></span>&nbsp;' . $buttonLabel . '&hellip;
+                                        </button>';
 
 
         $markup[] = '</div>';

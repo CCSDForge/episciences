@@ -11,6 +11,7 @@ use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use Episciences\User\PasswordPolicy;
+use Episciences_User_Form_Create;
 use PHPUnit\Framework\TestCase;
 use Zend_Form;
 use Zend_View;
@@ -61,11 +62,7 @@ final class NewPasswordFormsTest extends TestCase
         self::assertSame((string)PasswordPolicy::MAX_LENGTH, $password->getAttribute('maxlength'));
         self::assertSame('1', $password->getAttribute('data-password-toggle'));
         self::assertStringContainsString((string)PasswordPolicy::MIN_LENGTH, $this->single($xpath, '//*[@id="PASSWORD-help"]')->textContent);
-
-        $verify = $this->single($xpath, '//input[@name="PASSWORD_VERIFY"]');
-        self::assertSame('new-password', $verify->getAttribute('autocomplete'));
-        self::assertSame('PASSWORD_VERIFY-help', $verify->getAttribute('aria-describedby'));
-        $this->single($xpath, '//*[@id="PASSWORD_VERIFY-help"]');
+        self::assertSame(0, $xpath->query('//input[@name="PASSWORD_VERIFY"]')?->length);
     }
 
     public function testTheStrengthMeterGetsTheRulesOfTheServerAndTheAccountIdentifiers(): void
@@ -104,20 +101,19 @@ final class NewPasswordFormsTest extends TestCase
     {
         $form = $this->resetForm();
 
-        self::assertFalse($form->isValid(['PASSWORD' => 'short', 'PASSWORD_VERIFY' => 'other', 'token' => 'abc']));
+        self::assertFalse($form->isValid(['PASSWORD' => 'short', 'token' => 'abc']));
         $xpath = $this->xpath($form);
 
         $password = $this->single($xpath, '//input[@name="PASSWORD"]');
         self::assertSame('true', $password->getAttribute('aria-invalid'));
         self::assertSame('PASSWORD-help PASSWORD-errors', $password->getAttribute('aria-describedby'));
         self::assertStringContainsString((string)PasswordPolicy::MIN_LENGTH, $this->single($xpath, '//*[@id="PASSWORD-errors"]')->textContent);
-        self::assertSame('true', $this->single($xpath, '//input[@name="PASSWORD_VERIFY"]')->getAttribute('aria-invalid'));
     }
 
     public function testTheResetFormRefusesTheLoginOfTheAccount(): void
     {
         $form = $this->resetForm();
-        $form->isValid(['PASSWORD' => 'JDOE@example.org', 'PASSWORD_VERIFY' => 'JDOE@example.org', 'token' => 'abc']);
+        $form->isValid(['PASSWORD' => 'JDOE@example.org', 'token' => 'abc']);
 
         self::assertNotEmpty($form->getElement('PASSWORD')?->getMessages());
     }
@@ -147,5 +143,52 @@ final class NewPasswordFormsTest extends TestCase
         self::assertFalse($password->isValid('a-new-login-1', ['USERNAME' => 'a-new-login-1']));
         self::assertTrue($password->isValid(self::GOOD_PASSWORD, ['USERNAME' => 'a-new-login-1']));
         self::assertFalse($password->isValid('seven77', []), 'the former minimum length is not enough anymore');
+    }
+
+    public function testTheCreationFormUsesAccessibleHtml5AttributesAndFieldsets(): void
+    {
+        $form = new Episciences_User_Form_Create();
+        $xpath = $this->xpath($form);
+
+        self::assertSame(0, $xpath->query('//input[@name="PASSWORD_VERIFY"]')?->length);
+
+        $username = $this->single($xpath, '//input[@name="USERNAME"]');
+        self::assertSame('username', $username->getAttribute('autocomplete'));
+        self::assertSame('false', $username->getAttribute('spellcheck'));
+        self::assertSame('off', $username->getAttribute('autocapitalize'));
+        self::assertSame('required', $username->getAttribute('required'));
+        self::assertSame('3', $username->getAttribute('minlength'));
+        self::assertSame('USERNAME-help', $username->getAttribute('aria-describedby'));
+
+        $email = $this->single($xpath, '//input[@name="EMAIL"]');
+        self::assertSame('email', $email->getAttribute('type'));
+        self::assertSame('email', $email->getAttribute('autocomplete'));
+        self::assertSame('required', $email->getAttribute('required'));
+        self::assertSame('EMAIL-help', $email->getAttribute('aria-describedby'));
+
+        $firstname = $this->single($xpath, '//input[@name="FIRSTNAME"]');
+        self::assertSame('given-name', $firstname->getAttribute('autocomplete'));
+        self::assertSame('required', $firstname->getAttribute('required'));
+
+        $lastname = $this->single($xpath, '//input[@name="LASTNAME"]');
+        self::assertSame('family-name', $lastname->getAttribute('autocomplete'));
+        self::assertSame('required', $lastname->getAttribute('required'));
+
+        $bio = $this->single($xpath, '//textarea[@name="BIOGRAPHY"]');
+        self::assertSame('700', $bio->getAttribute('maxlength'));
+        self::assertSame('5', $bio->getAttribute('rows'));
+
+        self::assertSame(2, $xpath->query('//fieldset')?->length);
+        self::assertSame(2, $xpath->query('//fieldset/legend')?->length);
+    }
+
+    public function testTheChangePasswordFormDoesNotRequireConfirmingPasswordTwice(): void
+    {
+        $form = (new Ccsd_User_Form_Accountchangepassword())->setAccount('jdoe', 'jdoe@example.org');
+        $xpath = $this->xpath($form);
+
+        self::assertSame(0, $xpath->query('//input[@name="PASSWORD_VERIFY"]')?->length);
+        $this->single($xpath, '//input[@name="PASSWORD"]');
+        $this->single($xpath, '//input[@name="PREVIOUS_PASSWORD"]');
     }
 }

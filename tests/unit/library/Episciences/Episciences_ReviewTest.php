@@ -241,6 +241,18 @@ class Episciences_ReviewTest extends TestCase
         self::assertSame(['MIT', 'Apache-2.0'], $this->review->getAllowedLicenses());
     }
 
+    public function testContactPageUrlsAcceptHttpUrlsOnly(): void
+    {
+        $form = $this->review->settingsForm();
+
+        foreach ([Episciences_Review::SETTING_CONTACT_JOURNAL, Episciences_Review::SETTING_JOURNAL_NOTICE] as $name) {
+            $element = $form->getElement($name);
+            self::assertNotNull($element, $name);
+            self::assertTrue($element->isValid('https://example.org/contact'), $name);
+            self::assertFalse($element->isValid('javascript:alert(1)'), $name);
+        }
+    }
+
     private function buildLicensesSettingsForm(): Ccsd_Form
     {
         return $this->review->licensesSettingsForm();

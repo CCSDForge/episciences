@@ -164,6 +164,9 @@ class LicenseSpdxResolverTest extends TestCase
         $this->assertEquals($expected, $result);
     }
 
+    /**
+     * Repository licenses: no code while the license table does not list them (migration not applied)
+     */
     public static function authorizationProvider(): array
     {
         return [
@@ -174,6 +177,92 @@ class LicenseSpdxResolverTest extends TestCase
                 ['https://about.hal.science/hal-authorisation-v1', LicenseSpdxResolver::NO_ASSERTION]
         ];
 
+    }
+
+    /**
+     * @covers ::resolve
+     * @dataProvider repositoryLicenseProvider
+     */
+    public function testResolveRepositoryLicenseListedInTheLicenseTable(string $url, string $expected): void
+    {
+        $this->assertSame($expected, $this->resolverWithRepositoryLicenses()->resolve($url));
+    }
+
+    public static function repositoryLicenseProvider(): array
+    {
+        return [
+            // stored form
+                ['https://arxiv.org/licenses/nonexclusive-distrib/1.0', LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE],
+                ['https://arxiv.org/licenses/assumed-1991-2003', LicenseSpdxResolver::ARXIV_ASSUMED_CODE],
+                ['https://about.hal.science/hal-authorisation-v1', LicenseSpdxResolver::HAL_AUTHORISATION_CODE],
+            // scheme, case and final slash ignored
+                ['http://arxiv.org/licenses/nonexclusive-distrib/1.0/', LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE],
+                ['HTTPS://arXiv.org/licenses/assumed-1991-2003/', LicenseSpdxResolver::ARXIV_ASSUMED_CODE],
+                [' http://about.hal.science/hal-authorisation-v1/ ', LicenseSpdxResolver::HAL_AUTHORISATION_CODE],
+            // other repository statements are still not resolved
+                ['https://arxiv.org/licenses/nonexclusive-distrib/2.0', LicenseSpdxResolver::NO_ASSERTION],
+                ['https://hal.science/licences/copyright', LicenseSpdxResolver::NO_ASSERTION],
+            // SPDX licenses are not affected
+                ['https://creativecommons.org/licenses/by/4.0/', 'CC-BY-4.0'],
+        ];
+    }
+
+    /**
+     * @covers ::isValid
+     */
+    public function testRepositoryLicenseCodeIsValidOnceListedInTheLicenseTable(): void
+    {
+        $resolver = $this->resolverWithRepositoryLicenses();
+
+        foreach (array_keys(LicenseSpdxResolver::CUSTOM_REFERENCES) as $code) {
+            $this->assertTrue($resolver->isValid($code, true), $code);
+        }
+
+        $this->assertFalse($this->resolver->isValid(LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE));
+    }
+
+    /**
+     * @covers ::customReferenceCode
+     * @dataProvider customReferenceCodeProvider
+     */
+    public function testCustomReferenceCode(string $url, string $expected): void
+    {
+        $this->assertSame($expected, LicenseSpdxResolver::customReferenceCode($url));
+    }
+
+    public static function customReferenceCodeProvider(): array
+    {
+        return [
+                [LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_URL, LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE],
+                ['http://ARXIV.org/licenses/nonexclusive-distrib/1.0/', LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE],
+                [LicenseSpdxResolver::ARXIV_ASSUMED_URL, LicenseSpdxResolver::ARXIV_ASSUMED_CODE],
+                [LicenseSpdxResolver::HAL_AUTHORISATION_URL, LicenseSpdxResolver::HAL_AUTHORISATION_CODE],
+                ['https://spdx.org/licenses/MIT.html', ''],
+                ['https://about.hal.science/hal-authorisation-v2', ''],
+                ['', ''],
+        ];
+    }
+
+    public function testCustomReferencesAreLicenseRefCodes(): void
+    {
+        foreach (LicenseSpdxResolver::CUSTOM_REFERENCES as $code => $reference) {
+            // SPDX syntax of the licenses outside the list
+            $this->assertMatchesRegularExpression('/^LicenseRef-[A-Za-z0-9.\-]+$/', $code);
+            $this->assertSame($code, LicenseSpdxResolver::customReferenceCode($reference));
+        }
+    }
+
+    private function resolverWithRepositoryLicenses(): LicenseSpdxResolver
+    {
+        $provider = $this->createMock(LicenseProviderInterface::class);
+        $provider->method('loadSpdxCode')->willReturn([
+                'cc-by-4.0' => 'CC-BY-4.0',
+                strtolower(LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE) => LicenseSpdxResolver::ARXIV_NONEXCLUSIVE_CODE,
+                strtolower(LicenseSpdxResolver::ARXIV_ASSUMED_CODE) => LicenseSpdxResolver::ARXIV_ASSUMED_CODE,
+                strtolower(LicenseSpdxResolver::HAL_AUTHORISATION_CODE) => LicenseSpdxResolver::HAL_AUTHORISATION_CODE,
+        ]);
+
+        return new LicenseSpdxResolver($provider);
     }
 
     /**
