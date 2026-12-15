@@ -215,7 +215,7 @@ final class WebsiteDefaultControllerMenuPermalinkTest extends ControllerTestCase
 
         $this->postPermalink(self::OLD);
 
-        self::assertSame(['Erreur de saisie'], $this->errorMessages());
+        self::assertSame(['Error while saving, please try again, it might be a temporary problem'], $this->errorMessages());
         self::assertSame(self::OLD, $this->savedOptions['permalien'] ?? null);
         self::assertSame(['/a/b/c/d/pages/old-page.en.html', '/a/b/c/d/pages/old-page.fr.html'], $this->files());
     }
@@ -224,7 +224,7 @@ final class WebsiteDefaultControllerMenuPermalinkTest extends ControllerTestCase
     {
         $this->postPermalink('new-page-2');
 
-        self::assertSame(['Erreur de saisie'], $this->errorMessages());
+        self::assertSame(['Error while saving, please try again, it might be a temporary problem'], $this->errorMessages());
         self::assertSame(self::OLD, $this->page?->getPermalien());
         self::assertSame(['/a/b/c/d/pages/old-page.en.html', '/a/b/c/d/pages/old-page.fr.html'], $this->files());
     }
@@ -254,7 +254,7 @@ final class WebsiteDefaultControllerMenuPermalinkTest extends ControllerTestCase
 
         $this->postPermalink('Former_Page');
 
-        self::assertSame(['Erreur de saisie'], $this->errorMessages());
+        self::assertSame(['Error while saving, please try again, it might be a temporary problem'], $this->errorMessages());
         self::assertSame('Former_Page', $this->savedOptions['permalien'] ?? null);
     }
 

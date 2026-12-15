@@ -96,7 +96,7 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 
         $result = $this->rate(['id' => (string)self::DOCID, 'reviewer_uid' => (string)self::REVIEWER_UID]);
 
-        self::assertSame('/paper/ratings', $result->redirectUrl());
+        self::assertSame('/paper/ratings/rv-code/dev', $result->redirectUrl());
         self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
@@ -120,7 +120,7 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 
         $result = $this->rate(['id' => $id]);
 
-        self::assertSame('/paper/ratings', $result->redirectUrl());
+        self::assertSame('/paper/ratings/rv-code/dev', $result->redirectUrl());
         self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
@@ -449,7 +449,7 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 
         $result = $this->rate(['id' => (string)self::DOCID, 'reviewer_uid' => (string)self::UID], $this->draft());
 
-        self::assertSame('/administratepaper/view/id/' . self::DOCID . '/is_completed/true', $result->redirectUrl());
+        self::assertSame('/administratepaper/view/rv-code/dev/id/' . self::DOCID . '/is_completed/true', $result->redirectUrl());
         self::assertSame(['begin', 'rollback'], $this->db->transactions());
         $this->assertNothingWritten();
         self::assertSame(Episciences_Rating_Report::STATUS_COMPLETED, RatingTestReport::stored(self::UID)?->getStatus());
@@ -642,7 +642,7 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 
         $result = $this->rate(['id' => (string)self::DOCID, 'reviewer_uid' => (string)self::UID]);
 
-        self::assertSame('/reviewer/invitation/id/55', $result->redirectUrl());
+        self::assertSame('/reviewer/invitation?id=55', $result->redirectUrl());
         self::assertSame([[AccessLog::ACCESS_REDIRECTED, 'pending_invitation']], $this->loggedEvents());
         $this->assertNothingWritten();
     }
@@ -667,7 +667,7 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 
         $result = $this->rate(['id' => (string)self::DOCID, 'reviewer_uid' => (string)self::UID]);
 
-        self::assertSame('/reviewer/invitation/id/55', $result->redirectUrl());
+        self::assertSame('/reviewer/invitation?id=55', $result->redirectUrl());
         $this->assertNothingWritten();
     }
 

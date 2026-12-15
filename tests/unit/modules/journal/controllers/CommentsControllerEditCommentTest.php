@@ -251,7 +251,7 @@ final class CommentsControllerEditCommentTest extends ControllerTestCase
 
         $result = $this->editComment(self::PCID, ['author_comment' => 'Updated cover letter']);
 
-        self::assertSame(APPLICATION_URL . '/paper/view/id/' . self::DOCID, $result->redirectUrl());
+        self::assertSame('/paper/view/id/' . self::DOCID, $result->redirectUrl());
         $this->assertCoverLetterUpdated('Updated cover letter');
         self::assertSame(['Vos changements ont été enregistrés.'], $this->flashMessages('success'));
         self::assertSame([], $this->loggedEvents());
@@ -266,7 +266,7 @@ final class CommentsControllerEditCommentTest extends ControllerTestCase
 
         $result = $this->editComment(self::PCID, ['author_comment' => 'Initial message']);
 
-        self::assertSame(APPLICATION_URL . '/paper/view/id/' . self::DOCID, $result->redirectUrl());
+        self::assertSame('/paper/view/id/' . self::DOCID, $result->redirectUrl());
         $this->assertNothingWritten();
         self::assertSame([], $this->flashMessages('success'));
     }
@@ -281,7 +281,7 @@ final class CommentsControllerEditCommentTest extends ControllerTestCase
 
         $result = $this->editComment(self::PCID, ['author_comment' => 'Updated cover letter']);
 
-        self::assertSame(APPLICATION_URL . '/administratepaper/view/id/' . self::DOCID, $result->redirectUrl());
+        self::assertSame('/administratepaper/view/id/' . self::DOCID, $result->redirectUrl());
         $this->assertCoverLetterUpdated('Updated cover letter');
         self::assertSame([], $this->loggedEvents());
     }
@@ -298,7 +298,7 @@ final class CommentsControllerEditCommentTest extends ControllerTestCase
 
         $result = $this->addComment(self::DOCID, ['author_comment' => 'New cover letter']);
 
-        self::assertSame(APPLICATION_URL . '/paper/view/id/' . self::DOCID, $result->redirectUrl());
+        self::assertSame('/paper/view/id/' . self::DOCID, $result->redirectUrl());
         $comments = array_values(array_filter(
             $this->db->inserts(),
             static fn(array $insert): bool => $insert['table'] === T_PAPER_COMMENTS

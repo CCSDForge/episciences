@@ -36,7 +36,7 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
     use SecurityLogCaptureTrait;
 
     private const int DOCID = 12;
-    private const string VIEW_URL = '/administratepaper/view/id/12';
+    private const string VIEW_URL = '/administratepaper/view?id=12';
     private const string LIST_URL = '/administratepaper/list';
     private const int AUTHOR_UID = 99;
 

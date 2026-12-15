@@ -234,7 +234,7 @@ final class AdministratepaperManagementFormsTest extends ControllerTestCase
         $request = $this->xhrPostRequest([], true, ['id' => (string)self::DOCID, 'reviewer_uid' => '77']);
         $result = $this->dispatch(AdministratepaperController::class, 'refreshrating', $request);
 
-        self::assertSame('/administratepaper/view/id/' . self::DOCID, $result->redirectUrl());
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
         self::assertSame(
             ["Vous n'avez pas les droits suffisants pour changer le statut de cette relecture"],
             self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR)

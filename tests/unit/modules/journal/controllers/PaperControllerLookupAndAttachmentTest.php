@@ -411,7 +411,7 @@ final class PaperControllerLookupAndAttachmentTest extends ControllerTestCase
         $request = $this->postRequest([], true, $params);
         $result = $this->dispatch(LookupAttachmentTestController::class, 'deleteattachmentreport', $request);
 
-        self::assertSame('/paper/ratings', $result->redirectUrl());
+        self::assertSame('/paper/ratings/rv-code/dev', $result->redirectUrl());
         self::assertSame([], $this->db->selects());
     }
 
@@ -428,7 +428,7 @@ final class PaperControllerLookupAndAttachmentTest extends ControllerTestCase
             $this->attachmentPost(self::DOCID, self::REVIEWER_UID, 'item_0', 'report.pdf')
         );
 
-        self::assertSame('/paper/ratings', $result->redirectUrl());
+        self::assertSame('/paper/ratings/rv-code/dev', $result->redirectUrl());
         self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
         self::assertFileExists($filePath);
         self::assertSame(0, LookupAttachmentTestReport::$saved);
