@@ -617,9 +617,12 @@ CREATE TABLE `authors` (
   `idauthors` int unsigned NOT NULL AUTO_INCREMENT,
   `authors` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'json',
   `paperid` int unsigned NOT NULL,
+  `docid` int unsigned DEFAULT NULL COMMENT 'NULL: authors of the latest version; set: authors of a former version',
   `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `docid_key` int unsigned GENERATED ALWAYS AS (ifnull(`docid`,0)) STORED,
   PRIMARY KEY (`idauthors`),
-  KEY `paperid` (`paperid`)
+  KEY `paperid` (`paperid`),
+  UNIQUE KEY `paperid_docid` (`paperid`,`docid_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `classification_jel`;

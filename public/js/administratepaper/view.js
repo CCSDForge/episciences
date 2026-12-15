@@ -525,7 +525,7 @@ function getReviewerMenu(button) {
             docid +
             '/reviewer_uid/' +
             uid +
-            '"  ';
+            '" class="js-refresh-rating" ';
         content += 'data-callback="submit"';
         content +=
             'title="' +
@@ -581,6 +581,10 @@ function getPublicationDateForm(button, docId) {
         docId,
         '/administratepaper/publicationdateform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -608,6 +612,7 @@ function getPublicationDateForm(button, docId) {
                     $(this).serialize() + '&docid=' + docId,
                     'POST'
                 );
+                sRequest.fail(alertPaperDateRefusal);
                 sRequest.done(function (response) {
                     // Destruction du popup
                     $(button).popover('destroy');
@@ -623,6 +628,17 @@ function getPublicationDateForm(button, docId) {
             }
         );
     });
+}
+
+/**
+ * Explains why the server refused to change a date of the paper (expired page, permissions...)
+ * @param {{responseJSON?: {message?: string}}|undefined} jqXHR
+ */
+function alertPaperDateRefusal(jqXHR) {
+    const response = jqXHR && jqXHR.responseJSON;
+    alert(
+        (response && response.message) || translate('Une erreur est survenue.')
+    );
 }
 
 /** DOI regex pattern — must match the pattern used in savedoiAction PHP. */
@@ -753,24 +769,35 @@ function getDoiForm(button, docId, url = '/administratepaper/doiform') {
                         headers: {
                             'Content-Type': 'application/x-www-form-urlencoded',
                             'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-Token':
+                                document.querySelector('meta[name="csrf-token"]')?.content || '',
                         },
                         body,
                     });
 
                     if (!response.ok) {
+                        const refusal = doiRefusalMessage(response.status);
+                        if (refusal) {
+                            showDoiRequestError(
+                                form,
+                                'doi-form-error text-danger',
+                                { error: refusal },
+                                submitBtn
+                            );
+                            return;
+                        }
                         throw new Error('Server error ' + response.status);
                     }
 
                     const data = await response.json();
 
                     if (!data.success) {
-                        const errEl = document.createElement('p');
-                        errEl.className = 'doi-form-error text-danger';
-                        errEl.textContent = data.error || 'An error occurred.';
-                        form.prepend(errEl);
-                        if (submitBtn) {
-                            submitBtn.disabled = false;
-                        }
+                        showDoiRequestError(
+                            form,
+                            'doi-form-error text-danger',
+                            data,
+                            submitBtn
+                        );
                         return;
                     }
 
@@ -899,6 +926,9 @@ function refreshPaperHistory(docid) {
         $(logs_container).html(logs);
         $(logs_container).fadeIn();
     });
+    refreshLogs.fail(function (jqXHR) {
+        $(logs_container).html(getLoadingErrorAlert(jqXHR.status));
+    });
 
     return refreshLogs;
 }
@@ -960,6 +990,10 @@ function getVersionEditingForm(button, docId) {
         docId,
         '/administratepaper/latestversioneditingform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1031,6 +1065,63 @@ function getVersionEditingForm(button, docId) {
 }
 
 /**
+ * Show the refusal of a DOI request in place of the previous one, if any.
+ *
+ * When the server asks for a reload (expired session), retrying cannot
+ * succeed: the alert offers a "Reload the page" button and the button that
+ * sent the request stays disabled. Otherwise that button is enabled again.
+ *
+ * @param {HTMLElement} container - element the alert is prepended to
+ * @param {string} className - classes of the alert
+ * @param {{ error?: string, reload?: boolean }} data - server response
+ * @param {HTMLButtonElement|null} triggerBtn - button that sent the request
+ */
+function showDoiRequestError(container, className, data, triggerBtn) {
+    const previous = container.querySelector('.doi-request-error');
+    if (previous) {
+        previous.remove();
+    }
+
+    const errEl = document.createElement(
+        container.tagName === 'FORM' ? 'p' : 'div'
+    );
+    errEl.className = className + ' doi-request-error';
+    errEl.setAttribute('role', 'alert');
+    errEl.textContent = data.error || 'An error occurred.';
+
+    const needsReload = data.reload === true;
+    if (needsReload && typeof createDoiReloadButton === 'function') {
+        errEl.appendChild(createDoiReloadButton());
+    }
+    if (triggerBtn) {
+        triggerBtn.disabled = needsReload;
+    }
+    container.prepend(errEl);
+}
+
+/**
+ * Hide the loader and show why the DOI cancellation failed.
+ *
+ * @param {HTMLElement|null} loader
+ * @param {{ error?: string, reload?: boolean }} data - server response
+ * @param {HTMLButtonElement|null} button - the "Cancel DOI" button
+ */
+function showRemoveDoiError(loader, data, button) {
+    if (loader) {
+        loader.hidden = true;
+    }
+    const doiStatus = document.getElementById('doi-status');
+    if (doiStatus) {
+        showDoiRequestError(
+            doiStatus,
+            'alert alert-danger alert-dismissible',
+            data,
+            button instanceof HTMLButtonElement ? button : null
+        );
+    }
+}
+
+/**
  * Request the cancellation of a pending DOI assignment.
  *
  * Sends a POST request to remove the paper from the DOI queue and clear its
@@ -1053,6 +1144,8 @@ function removeDoi(button, paperId, docId, doi) {
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-Token':
+                document.querySelector('meta[name="csrf-token"]')?.content || '',
         },
         body: new URLSearchParams({
             paperId: String(paperId),
@@ -1062,6 +1155,10 @@ function removeDoi(button, paperId, docId, doi) {
     })
         .then(function (response) {
             if (!response.ok) {
+                const refusal = doiRefusalMessage(response.status);
+                if (refusal) {
+                    return { success: false, error: refusal };
+                }
                 throw new Error('Server error ' + response.status);
             }
             return response.json();
@@ -1153,30 +1250,14 @@ function removeDoi(button, paperId, docId, doi) {
 
                 return;
             }
-            if (loader) {
-                loader.hidden = true;
-            }
-            const doiStatus = document.getElementById('doi-status');
-            if (doiStatus) {
-                const errEl = document.createElement('div');
-                errEl.className = 'alert alert-danger alert-dismissible';
-                errEl.setAttribute('role', 'alert');
-                errEl.textContent = data.error || 'An error occurred.';
-                doiStatus.prepend(errEl);
-            }
+            showRemoveDoiError(loader, data, button);
         })
         .catch(function (err) {
-            if (loader) {
-                loader.hidden = true;
-            }
-            const doiStatus = document.getElementById('doi-status');
-            if (doiStatus) {
-                const errEl = document.createElement('div');
-                errEl.className = 'alert alert-danger alert-dismissible';
-                errEl.setAttribute('role', 'alert');
-                errEl.textContent = 'Network error. Please try again.';
-                doiStatus.prepend(errEl);
-            }
+            showRemoveDoiError(
+                loader,
+                { error: 'Network error. Please try again.' },
+                button
+            );
             console.error('[removeDoi] Fetch error:', err);
         });
 }
@@ -1195,7 +1276,12 @@ function removeCoAuthor(docId, uid, rvid) {
         },
         body: new URLSearchParams({ docId: docId, uid: uid, rvid: rvid }),
     })
-        .then(function () {
+        .then(function (response) {
+            // a refused request has no flash message: tell the user instead of reloading
+            if (!response.ok) {
+                alert(translate('Une erreur est survenue.'));
+                return;
+            }
             // the outcome is reported by a flash message
             location.reload();
         })
@@ -1210,6 +1296,10 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
         docId,
         '/administratepaper/revisiondeadlineform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1241,6 +1331,7 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
                         commentId,
                     'POST'
                 );
+                sRequest.fail(alertPaperDateRefusal);
                 sRequest.done(function (response) {
                     // Destruction du popup
                     $(button).popover('destroy');
@@ -1296,6 +1387,10 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
         docId,
         preAction
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1349,9 +1444,13 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
                                     bootbox.alert(translate(parsed.warning));
                                 } else {
                                     if ($target.length) {
-                                        $target
-                                            .text(parsed.name)
-                                            .attr("href", parsed.href);
+                                        $target.text(parsed.name);
+                                        // no license: no link
+                                        if (parsed.href) {
+                                            $target.attr('href', parsed.href);
+                                        } else {
+                                            $target.removeAttr('href');
+                                        }
                                     }
 
                                     // Update (or remove) the info-license-box with the freshly rendered block
@@ -1412,6 +1511,18 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
 }
 
 
+// Submit completed-review reopen links as POST with CSRF token.
+document.addEventListener('click', function (event) {
+    const link = event.target.closest('a.js-refresh-rating');
+    if (!link) {
+        return;
+    }
+    event.preventDefault();
+    if (typeof submitPostWithCsrf === 'function') {
+        submitPostWithCsrf(link.getAttribute('href') || '');
+    }
+});
+
 // Expose pure helpers for unit testing only.
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
@@ -1420,6 +1531,14 @@ if (typeof module !== 'undefined' && module.exports) {
         DOI_PATTERN,
         removeCoAuthor,
         profileMenuItem,
+        getDoiForm,
+        removeDoi,
+        alertPaperDateRefusal,
+        getPublicationDateForm,
+        getVersionEditingForm,
+        getRevisionDeadlineForm,
+        getEditingPopover,
+        refreshPaperHistory,
     };
 }
 

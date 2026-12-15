@@ -90,7 +90,7 @@ $alertMsg = "Vous ne souhaitez plus gérer cet article, sa gestion vous sera bie
         <button id="refused_monitoring_button-<?= $loggedUid; ?>" data-toggle="tooltip" data-placement="right"
                 title="<?= $this->translate($title); ?>"
                 class="btn btn-default btn-sm popover-link <?= $disabled; ?>" role="button" <?= $ariaDisabled; ?>
-                onclick="getRefusedMonitoringForm(<?= $paper->getDocid(); ?>, <?= $loggedUid; ?>)"
+                onclick="getRefusedMonitoringForm(<?= (int)$paper->getDocid(); ?>)"
         >
             <span class="glyphicon glyphicon-log-out"></span>
             <?= $this->translate('Je ne souhaite plus gérer cet article'); ?>

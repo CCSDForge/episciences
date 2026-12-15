@@ -215,4 +215,40 @@ class Episciences_DoiToolsTest extends TestCase
 
         $this->assertSame('', $result);
     }
+
+    // -------------------------------------------------------------------------
+    // normalize() / toKey()
+    // -------------------------------------------------------------------------
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function doiSpellingsProvider(): array
+    {
+        return [
+            'bare'               => ['10.1234/AbC'],
+            'https doi.org'      => ['https://doi.org/10.1234/AbC'],
+            'http dx.doi.org'    => ['http://dx.doi.org/10.1234/AbC'],
+            'scheme'             => ['doi:10.1234/AbC'],
+            'uppercase scheme'   => ['DOI: 10.1234/AbC'],
+            'surrounding spaces' => ['  https://doi.org/10.1234/AbC  '],
+        ];
+    }
+
+    #[DataProvider('doiSpellingsProvider')]
+    public function testNormalize_EverySpelling_ReturnsBareDoiWithCaseKept(string $spelling): void
+    {
+        $this->assertSame('10.1234/AbC', Episciences_DoiTools::normalize($spelling));
+    }
+
+    #[DataProvider('doiSpellingsProvider')]
+    public function testToKey_EverySpelling_ReturnsLowercaseBareDoi(string $spelling): void
+    {
+        $this->assertSame('10.1234/abc', Episciences_DoiTools::toKey($spelling));
+    }
+
+    public function testNormalize_EmptyString_ReturnsEmptyString(): void
+    {
+        $this->assertSame('', Episciences_DoiTools::normalize('  '));
+    }
 }

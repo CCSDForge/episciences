@@ -7,7 +7,8 @@
 
 /* When a change takes effect: the summary looks like a toggle button, with a chevron turning when open */
 .journal-settings-effects {
-    margin: -0.5em 0 1.25em;
+    /* the space below separates this explanation from the form */
+    margin: -0.5em 0 2em;
 }
 
 .journal-settings-effects summary {
@@ -124,111 +125,6 @@ details[open] > summary .journal-settings-chevron {
     background: #007cba;
     border: 1px solid #007cba;
     border-bottom: 0;
-}
-
-/* DOI and licenses summaries */
-.journal-settings-related {
-    display: flex;
-    flex-wrap: wrap;
-    margin-bottom: 1em;
-}
-
-.journal-settings-card {
-    height: 100%;
-    margin-bottom: 1em;
-    padding: .9em 1.1em;
-    background: #f8f9fa;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-}
-
-.journal-settings-card-title {
-    margin: 0 0 .6em;
-    font-size: 15px;
-    line-height: 1.4;
-    color: #333;
-}
-
-.journal-settings-card-title .fa-solid {
-    margin-right: .35em;
-    color: #007cba;
-}
-
-.journal-settings-summary {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: .3em 1em;
-    margin: 0 0 .8em;
-}
-
-.journal-settings-summary dt {
-    font-weight: 600;
-}
-
-.journal-settings-summary dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-
-/* Allowed licenses: collapsible, one per line, name then code */
-.journal-settings-licenses-allowed summary {
-    display: inline-flex;
-    align-items: center;
-    gap: .4em;
-    color: #005a87;
-    list-style: none;
-    cursor: pointer;
-}
-
-.journal-settings-licenses-allowed summary::-webkit-details-marker {
-    display: none;
-}
-
-.journal-settings-licenses-allowed summary:hover {
-    text-decoration: underline;
-}
-
-.journal-settings-licenses-allowed summary:focus-visible {
-    outline: 2px solid #005a87;
-    outline-offset: 2px;
-}
-
-.journal-settings-licenses-allowed[open] summary {
-    margin-bottom: .4em;
-}
-
-.journal-settings-license-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.journal-settings-license-list li {
-    padding: .2em 0;
-    border-bottom: 1px solid #e5e5e5;
-}
-
-.journal-settings-license-list li:first-child {
-    padding-top: 0;
-}
-
-.journal-settings-license-list li:last-child {
-    border-bottom: 0;
-}
-
-.journal-settings-license-name {
-    margin-right: .3em;
-}
-
-.journal-settings-license-list .label {
-    margin-left: .3em;
-    vertical-align: middle;
-}
-
-.journal-settings-card-note {
-    margin: 0;
-    font-size: 12px;
-    color: #666;
 }
 
 /* Table of contents */

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use scripts\Command\AbstractCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -115,7 +116,11 @@ class UpdateLicensesCommand extends AbstractCommand
         $result = [];
 
         $query = $this->buildQuery($options);
-        $licenses = $this->db->fetchPairs($query);
+        // A statement that grants no license (HAL copyright notice) is read as no license: nothing to normalize
+        $licenses = array_filter(
+                $this->db->fetchPairs($query),
+                static fn($url) => !Episciences_Paper_LicenceManager::isNonLicense((string)$url)
+        );
 
         $count = count($licenses);
         $isProgressBarStarted = $count > 0;
@@ -144,7 +149,7 @@ class UpdateLicensesCommand extends AbstractCommand
                 $result[] = [
                         $docId,
                         $url,
-                        $isResolved ? sprintf('%s%s.html', LicenseSpdxResolver::SPDX_LICENSE_LIST_URL, $resolved) : LicenseSpdxResolver::NO_ASSERTION
+                        $isResolved ? (new LicenseCode(['code' => $resolved]))->getReference() : LicenseSpdxResolver::NO_ASSERTION
                 ];
 
                 $this->io->progressAdvance();
@@ -300,8 +305,13 @@ class UpdateLicensesCommand extends AbstractCommand
 
         if ($action === 'resolve') {
             $query->where('plc.docid IS NULL');  // to retrieve only those records from table T_PAPER_LICENCES that have no match in tableT_PAPER_LICENSE_CODE
+            // "No license", chosen by the journal (raw license NONE): not a license URL, nothing to normalize
+            $query->where('pl.licence <> ?', Episciences_Paper_LicenceManager::NO_LICENSE);
         } elseif ($action === 'update' && !$isForced) {
             $query->where('pl.uid IS NULL'); // so as not to overwrite a manual change
+            // "No license" is a choice of the journal too, even when stored without user (SQL): replaced with --force
+            // only, like any other choice of the journal (see applyTransaction())
+            $query->where('pl.licence <> ?', Episciences_Paper_LicenceManager::NO_LICENSE);
         }
 
         if ($docId) {
@@ -396,7 +406,7 @@ class UpdateLicensesCommand extends AbstractCommand
             }
         }
 
-        $res = $this->applyTransaction($isDryRun, $codesByDocId);
+        $res = $this->applyTransaction($isDryRun, $codesByDocId, true);
 
         if ($isProgressBarStarted) {
             $this->io->progressFinish();
@@ -427,7 +437,17 @@ class UpdateLicensesCommand extends AbstractCommand
      * Upsert the SPDX codes in a single transaction, with one prepared statement executed per document
      * @param array $codesByDocId [docid => SPDX code]
      */
-    private function applyTransaction(bool $isDryRun = false, array $codesByDocId = []): ?int
+    /**
+     * @param array<int|string, string> $codesByDocId
+     * @param bool $isLeavingNoLicense true for --update: a raw license NONE ("No license", chosen by the journal,
+     *        selected with --force) is replaced with the reference of the new code, as the license form of the paper
+     *        page does, so that the paper is no longer read as without license
+     */
+    private function applyTransaction(
+            bool $isDryRun = false,
+            array $codesByDocId = [],
+            bool $isLeavingNoLicense = false
+    ): ?int
     {
 
         if ($isDryRun || empty($codesByDocId)) {
@@ -435,6 +455,7 @@ class UpdateLicensesCommand extends AbstractCommand
         }
 
         $tableName = T_PAPER_LICENSE_CODE;
+        $licencesTable = T_PAPER_LICENCES;
 
         try {
             $this->db->beginTransaction();
@@ -442,8 +463,19 @@ class UpdateLicensesCommand extends AbstractCommand
                     "INSERT INTO `$tableName` (`docid`, `code`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `code` = ?"
             );
 
+            $noLicenseStatement = $isLeavingNoLicense
+                    ? $this->db->prepare(
+                            "UPDATE `$licencesTable` SET `licence` = ? WHERE `docid` = ? AND `licence` = ?"
+                    )
+                    : null;
+
             foreach ($codesByDocId as $docId => $code) {
                 $statement->execute([(int)$docId, $code, $code]);
+                $noLicenseStatement?->execute([
+                        (new LicenseCode(['code' => $code]))->getReference(),
+                        (int)$docId,
+                        Episciences_Paper_LicenceManager::NO_LICENSE
+                ]);
             }
 
             $this->db->commit();
@@ -506,12 +538,19 @@ class UpdateLicensesCommand extends AbstractCommand
                 []
         );
 
+        // "No license", chosen by the journal: not a license URL, nothing to normalize
+        $query->where('pl.licence <> ?', Episciences_Paper_LicenceManager::NO_LICENSE);
+
         // Join on pl.docid: plc.docid is always NULL here (unmatched rows only)
         $this->joinPapersReview($query, $rvCode, 'pl.docid'); // ignored if $rvCode is null
 
         $query->where('plc.docid IS NULL');
 
-        return $this->db->fetchCol($query);
+        // A statement that grants no license (HAL copyright notice): nothing to normalize
+        return array_values(array_filter(
+                $this->db->fetchCol($query),
+                static fn($url) => !Episciences_Paper_LicenceManager::isNonLicense((string)$url)
+        ));
 
     }
 

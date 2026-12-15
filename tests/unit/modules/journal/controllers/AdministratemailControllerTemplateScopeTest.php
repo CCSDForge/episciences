@@ -227,7 +227,16 @@ final class AdministratemailControllerTemplateScopeTest extends TestCase
     {
         $this->assertNoWrite();
 
-        $url = $this->callAction('savetemplateAction', ['en' => ['subject' => 'x', 'body' => 'y', 'name' => 'z']]);
+        $request = new Zend_Controller_Request_HttpTestCase();
+        $request->setQuery(['id' => '7']);
+        $url = $this->callAction(
+            'savetemplateAction',
+            ['en' => ['subject' => 'x', 'body' => 'y', 'name' => 'z'], 'csrf_token' => Episciences_Csrf_Helper::getSessionToken()],
+            true,
+            true,
+            [],
+            $request
+        );
 
         self::assertStringEndsWith('/administratemail/templates', $url);
         self::assertCount(1, $this->selects);

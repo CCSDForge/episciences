@@ -380,7 +380,8 @@ final class PaperControllerRevisionRequestAnswerAccessTest extends ControllerTes
         yield 'co-author' => [[$member, Episciences_Acl::ROLE_AUTHOR], self::UID, Episciences_Acl::ROLE_CO_AUTHOR, true];
         yield 'secretary' => [[$member, Episciences_Acl::ROLE_SECRETARY], self::UID, null, true];
         yield 'editor' => [[$member, Episciences_Acl::ROLE_EDITOR], self::UID, null, true];
-        yield 'guest editor' => [[$member, Episciences_Acl::ROLE_GUEST_EDITOR], self::UID, null, true];
+        yield 'assigned guest editor' => [[$member, Episciences_Acl::ROLE_GUEST_EDITOR], self::UID, Episciences_Acl::ROLE_EDITOR, true];
+        yield 'unassigned guest editor' => [[$member, Episciences_Acl::ROLE_GUEST_EDITOR], self::UID, null, false];
         yield 'any other member' => [[$member], self::UID, null, false];
     }
 

@@ -96,10 +96,16 @@ $displayConflictsSection = isset($this->paperConflicts) && Episciences_Auth::isA
         bootbox.setDefaults({locale: locale});
         bootbox.confirm(translate("Êtes-vous sûr ?"), function (isConfirmed) {
             if (isConfirmed) {
-                $.post(
-                    '/coi/delete/',
-                    {ajax: 1, conflictId: cId, docId: docId},
-                    function (respond) {
+                $.ajax({
+                    type: 'POST',
+                    url: '/coi/delete/',
+                    headers: {
+                        'X-CSRF-Token':
+                            document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    },
+                    data: {ajax: 1, conflictId: cId, docId: docId},
+                })
+                    .done(function (respond) {
                         if (parseInt(respond) === 1) {
 
                             let updatedNb = getNbConflictsByAnswer(answer) - 1;
@@ -131,8 +137,11 @@ $displayConflictsSection = isset($this->paperConflicts) && Episciences_Auth::isA
                         } else {
                             bootbox.alert(translate("La suppression a échoué : ") + respond);
                         }
-                    }
-                );
+                    })
+                    .fail(function (jqXHR) {
+                        const response = jqXHR && jqXHR.responseJSON;
+                        bootbox.alert((response && response.message) || translate("La suppression a échoué."));
+                    });
             }
         });
         });

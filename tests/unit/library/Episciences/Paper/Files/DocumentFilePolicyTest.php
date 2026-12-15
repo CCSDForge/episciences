@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace unit\library\Episciences\Paper\Files;
 
 use Episciences\Paper\Files\DocumentFilePolicy;
+use Episciences\Paper\Files\DocumentFileWriteContext;
 use Episciences_CommentsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
  * @covers \Episciences\Paper\Files\DocumentFilePolicy
+ * @covers \Episciences\Paper\Files\DocumentFileWriteContext
  */
 final class DocumentFilePolicyTest extends TestCase
 {
@@ -248,5 +250,43 @@ final class DocumentFilePolicyTest extends TestCase
     {
         // Reviewers among them: copy-editing files are not for them
         self::assertFalse(DocumentFilePolicy::isCopyEditingFileWritable(false, false, false));
+    }
+
+    /**
+     * Every combination of the roles: owner or co-author, editorial staff, conflict of interest
+     *
+     * @return array<string, array{bool, bool, bool, bool}>
+     */
+    public static function documentAttachmentWriteProvider(): array
+    {
+        return [
+            'any other member' => [false, false, false, false],
+            'any other member, conflict declared' => [false, false, true, false],
+            'editorial staff' => [false, true, false, true],
+            'editorial staff in conflict of interest' => [false, true, true, false],
+            'author' => [true, false, false, true],
+            'author, conflict declared' => [true, false, true, true],
+            'author and editorial staff' => [true, true, false, true],
+            'author and editorial staff in conflict of interest' => [true, true, true, true],
+        ];
+    }
+
+    #[DataProvider('documentAttachmentWriteProvider')]
+    public function testDocumentAttachmentsAreWrittenByTheAuthorAndTheEditorialStaffOutOfConflict(
+        bool $isOwnerOrCoAuthor,
+        bool $isEditorialStaff,
+        bool $hasConflict,
+        bool $expected
+    ): void
+    {
+        $context = new DocumentFileWriteContext($isOwnerOrCoAuthor, $isEditorialStaff, $hasConflict);
+
+        self::assertSame($expected, DocumentFilePolicy::isDocumentAttachmentWritable($context));
+    }
+
+    public function testReviewerDoesNotWriteTheDocumentAttachments(): void
+    {
+        // Reviewing a paper gives no role among the author and the editorial staff
+        self::assertFalse(DocumentFilePolicy::isDocumentAttachmentWritable(new DocumentFileWriteContext(false, false, false)));
     }
 }

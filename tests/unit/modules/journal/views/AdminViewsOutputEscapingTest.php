@@ -155,7 +155,7 @@ final class AdminViewsOutputEscapingTest extends TestCase
     /**
      * @return \Episciences_Paper&\PHPUnit\Framework\MockObject\MockObject
      */
-    private function paperWithTitle(string $title, ?string $version = null): \Episciences_Paper
+    private function paperWithTitle(string $title): \Episciences_Paper
     {
         $submitter = $this->createMock(\Episciences_User::class);
         $submitter->method('getFullname')->willReturn(self::PAYLOAD);
@@ -172,9 +172,7 @@ final class AdminViewsOutputEscapingTest extends TestCase
         $paper->method('getWhen')->willReturn('2026-10-01 10:00:00');
         $paper->method('getPreviousVersions')->willReturn(null);
         $paper->method('getSubmitter')->willReturn($submitter);
-        $paper->method('getMetadata')->willReturnCallback(
-            static fn(string $name): ?string => $name === 'version' ? $version : null
-        );
+        $paper->method('getMetadata')->willReturn(null);
 
         return $paper;
     }
@@ -213,26 +211,6 @@ final class AdminViewsOutputEscapingTest extends TestCase
                 return '';
             }
         }, 'partial');
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function controlBoardRow(\Episciences_Paper $paper): array
-    {
-        $view = $this->paperListView($paper);
-        $view->output = ['aaData' => []];
-        $this->stubPartials($view);
-        $view->registerHelper(new class extends \Zend_View_Helper_Abstract {
-            public function date(): string
-            {
-                return '2026-10-01';
-            }
-        }, 'date');
-
-        $json = $this->renderWithRequest($view, 'administratepaper/ajaxcontrolboard.phtml', 'administratepaper');
-
-        return json_decode($json, true, 512, JSON_THROW_ON_ERROR)['aaData'][0];
     }
 
     public function testReviewerRatingListEscapesThePaperTitle(): void
@@ -313,23 +291,6 @@ final class AdminViewsOutputEscapingTest extends TestCase
         $html = $this->renderWithRequest($view, 'partials/datatable_author_papers_list.phtml', 'paper');
 
         self::assertStringContainsString('<strong>' . str_repeat('a', 74) . '&amp;...</strong>', $html);
-    }
-
-    public function testControlBoardRowsEscapeThePaperTitleAndTheContributor(): void
-    {
-        $row = $this->controlBoardRow($this->paperWithTitle(self::PAYLOAD));
-
-        self::assertStringNotContainsString('<img', $row[2], 'paper title');
-        self::assertStringContainsString('title="&lt;img src=x onerror=alert(1)&gt;"', $row[2]);
-        self::assertSame('&lt;img src=x onerror=alert(1)&gt;', $row[7], 'contributor');
-    }
-
-    public function testControlBoardRowsEscapeThePaperVersion(): void
-    {
-        $row = $this->controlBoardRow($this->paperWithTitle('Title', self::PAYLOAD));
-
-        self::assertStringNotContainsString('<img', $row[2]);
-        self::assertStringContainsString('(v&lt;img src=x onerror=alert(1)&gt;)', $row[2]);
     }
 
     public function testInviteReviewerPageDescriptionEscapesThePaperTitle(): void

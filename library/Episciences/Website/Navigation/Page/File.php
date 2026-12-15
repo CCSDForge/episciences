@@ -2,6 +2,7 @@
 
 use Episciences\Upload\PublicFileStore;
 use Episciences\Upload\UploadChecker;
+use Episciences\Website\NavigationUrl;
 
 /**
  * Lien exterieur
@@ -120,7 +121,7 @@ class Episciences_Website_Navigation_Page_File extends Episciences_Website_Navig
      */
     public function setTarget($target)
     {
-        $this->_target = $target;
+        $this->_target = NavigationUrl::sanitizeTarget($target, '');
     }
 
     /**
