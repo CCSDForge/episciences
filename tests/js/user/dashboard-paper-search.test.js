@@ -46,6 +46,7 @@ describe('DashboardPaperSearch', () => {
 
         global.alert = jest.fn();
         global.translate = jest.fn(msg => msg);
+        global.JS_PREFIX_URL = '/';
         fakeWindow = { location: { href: '' } };
         DashboardPaperSearch = loadDashboardPaperSearch(fakeWindow);
     });
@@ -54,6 +55,7 @@ describe('DashboardPaperSearch', () => {
         global.fetch = originalFetch;
         global.alert = originalAlert;
         global.translate = originalTranslate;
+        delete global.JS_PREFIX_URL;
     });
 
     test('navigates to latest paper version on 200 JSON response', async () => {
