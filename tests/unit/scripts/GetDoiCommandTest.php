@@ -3,6 +3,8 @@
 namespace unit\scripts;
 
 use Episciences\Api\CrossrefSubmissionApiClient;
+use Episciences\Crossref\DbDoiDepositRepository;
+use Episciences\Crossref\DoiUpdater;
 use Episciences_Paper;
 use Episciences_Review;
 use Episciences_Review_DoiSettings;
@@ -83,6 +85,12 @@ class GetDoiCommandTest extends TestCase
         );
     }
 
+    /** Never reaches Crossref in the guard-clause branches under test. */
+    private function makeDoiUpdater(): DoiUpdater
+    {
+        return new DoiUpdater($this->makeCrossrefClient(), new DbDoiDepositRepository(), new Logger('test'), true);
+    }
+
     // -------------------------------------------------------------------------
     // Command metadata
     // -------------------------------------------------------------------------
@@ -128,8 +136,7 @@ class GetDoiCommandTest extends TestCase
             $io,
             $this->makeReview(),
             false,
-            new Client(),
-            $this->makeCrossrefClient(),
+            $this->makeDoiUpdater(),
             new Logger('test'),
         ]);
 
@@ -137,9 +144,109 @@ class GetDoiCommandTest extends TestCase
         $this->assertStringContainsString('No DOIs to submit', $output->fetch());
     }
 
+    public function testRequestDois_ListsTheDoisAndSendsNothingForARefusedPaper(): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        if (!$db instanceof \Zend_Db_Adapter_Abstract) {
+            self::markTestSkipped('No database adapter available.');
+        }
+
+        $paperId = 999999902;
+        $doi     = '10.12345/' . self::UNKNOWN_CODE . '.' . $paperId;
+        $db->beginTransaction();
+
+        try {
+            $db->insert(T_PAPERS, [
+                'PAPERID' => $paperId, 'RVID' => self::UNKNOWN_RVID, 'UID' => 1,
+                'STATUS' => Episciences_Paper::STATUS_PUBLISHED, 'IDENTIFIER' => 'get-doi-command-test',
+                'VERSION' => 1, 'REPOID' => 1, 'RECORD' => '<record/>', 'DOI' => $doi,
+                'WHEN' => '2026-01-01 00:00:00', 'SUBMISSION_DATE' => '2026-01-01 00:00:00',
+                'PUBLICATION_DATE' => '2026-01-15 00:00:00',
+            ]);
+            $db->insert(T_DOI_QUEUE, [
+                'paperid' => $paperId, 'doi_status' => 'assigned',
+                'date_init' => '2026-01-01 00:00:00', 'date_updated' => '2026-01-01 00:00:00',
+            ]);
+            [$io, $output] = $this->makeIo();
+
+            // The review has no DOI settings loaded: DoiUpdater refuses the paper. The mocked
+            // Crossref client has no response queued, so any request would make the test error.
+            $result = $this->invokePrivate(new GetDoiCommand(), 'requestDois', [
+                $io,
+                $this->makeReview(),
+                false,
+                $this->makeDoiUpdater(),
+                new Logger('test'),
+            ]);
+            $display = $output->fetch();
+
+            $this->assertSame(Command::FAILURE, $result);
+            $this->assertStringContainsString('DOIs to register at Crossref', $display);
+            $this->assertStringContainsString($doi, $display);
+            $this->assertStringContainsString('1 of 1 paper(s) were not sent to Crossref', $display);
+            $this->assertSame('assigned', $db->fetchOne('SELECT doi_status FROM ' . T_DOI_QUEUE . ' WHERE paperid = ?', [$paperId]));
+        } finally {
+            $db->rollBack();
+        }
+    }
+
     // -------------------------------------------------------------------------
     // updateDois() — empty registered-DOI queue guard
     // -------------------------------------------------------------------------
+
+    public function testReportSubmission_SentButNotRecorded_ReturnsFailureAndAsksForReconciliation(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $io,
+            2,
+            ['notSent' => 0, 'notRecorded' => 1],
+            'Submission completed.',
+        ]);
+        $display = $output->fetch();
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertStringContainsString('1 of 2 paper(s) were sent to Crossref but their DOI status', $display);
+        $this->assertStringNotContainsString('were not sent to Crossref', $display);
+        $this->assertStringNotContainsString('Submission completed.', $display);
+    }
+
+    public function testReportSubmission_AllSent_ReturnsSuccess(): void
+    {
+        [$io, $output] = $this->makeIo();
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'reportSubmission', [
+            $io,
+            2,
+            ['notSent' => 0, 'notRecorded' => 0],
+            'Submission completed.',
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertStringContainsString('Submission completed.', $output->fetch());
+    }
+
+    public function testMarkPublic_StatusNotSaved_ReturnsFalseAndDoesNotReportPublic(): void
+    {
+        if (!\Zend_Db_Table_Abstract::getDefaultAdapter() instanceof \Zend_Db_Adapter_Abstract) {
+            self::markTestSkipped('No database adapter available.');
+        }
+
+        $logs = new \Monolog\Handler\TestHandler();
+        // No doi_queue row has this id: the UPDATE changes nothing.
+        $doiQueue = new \Episciences_Paper_DoiQueue([
+            'id_doi_queue' => 999999903,
+            'paperid' => 999999903,
+            'doi_status' => \Episciences_Paper_DoiQueue::STATUS_REQUESTED,
+        ]);
+
+        $saved = $this->invokePrivate(new GetDoiCommand(), 'markPublic', [$doiQueue, 999999903, false, new Logger('test', [$logs])]);
+
+        $this->assertFalse($saved);
+        $this->assertTrue($logs->hasErrorThatContains('could not be saved'));
+        $this->assertFalse($logs->hasInfoThatContains('DOI status is now public'));
+    }
 
     public function testUpdateDois_NoRegisteredDois_ReturnsSuccessWithoutCallingCrossref(): void
     {
@@ -149,8 +256,7 @@ class GetDoiCommandTest extends TestCase
             $io,
             $this->makeReview(),
             false,
-            new Client(),
-            $this->makeCrossrefClient(),
+            $this->makeDoiUpdater(),
             new Logger('test'),
             null,
         ]);

@@ -68,6 +68,8 @@ class Episciences_Paper_Logger
     public const CODE_DOI_UPDATED = 'doi_updated';
 
     public const CODE_DOI_CANCELED = 'doi_canceled';
+    // Metadata deposit sent to Crossref (registration or update), see Episciences\Crossref\DoiUpdater
+    public const CODE_DOI_CROSSREF_DEPOSIT = 'doi_crossref_deposit';
 
     public const CODE_COI_REPORTED = "coi_reported";
     public const CODE_COI_REVERTED = "coi_reverted";
@@ -122,6 +124,7 @@ class Episciences_Paper_Logger
         self::CODE_DD_UPLOADED                          => self::INFO,
         self::CODE_DOI_ASSIGNED                         => self::INFO,
         self::CODE_DOI_CANCELED                         => self::INFO,
+        self::CODE_DOI_CROSSREF_DEPOSIT                 => self::INFO,
         self::CODE_DOI_UPDATED                          => self::INFO,
         self::CODE_DOCUMENT_IMPORTED                    => self::INFO,
         self::CODE_EDITOR_ASSIGNMENT                    => self::WARNING,
@@ -189,6 +192,7 @@ class Episciences_Paper_Logger
         self::CODE_DD_UPLOADED                          => 'Descripteur de données chargé',
         self::CODE_DOI_ASSIGNED                         => 'DOI assigné',
         self::CODE_DOI_CANCELED                         => 'DOI Annulé',
+        self::CODE_DOI_CROSSREF_DEPOSIT                 => 'DOI déposé chez Crossref',
         self::CODE_DOI_UPDATED                          => 'DOI mis à jour',
         self::CODE_DOCUMENT_IMPORTED                    => "Le document a été importé",
         self::CODE_EDITOR_ASSIGNMENT                    => "Assignation d'un rédacteur",
@@ -263,6 +267,7 @@ class Episciences_Paper_Logger
         self::CODE_DD_UPLOADED                          => self::CATEGORY_EDITORIAL,
         self::CODE_DOI_ASSIGNED                         => self::CATEGORY_EDITORIAL,
         self::CODE_DOI_CANCELED                         => self::CATEGORY_EDITORIAL,
+        self::CODE_DOI_CROSSREF_DEPOSIT                 => self::CATEGORY_EDITORIAL,
         self::CODE_DOI_UPDATED                          => self::CATEGORY_EDITORIAL,
         self::CODE_DOCUMENT_IMPORTED                    => self::CATEGORY_SUBMISSION,
         self::CODE_EDITOR_ASSIGNMENT                    => self::CATEGORY_EDITORIAL,
@@ -369,6 +374,7 @@ class Episciences_Paper_Logger
         self::CODE_DOI_ASSIGNED => 'glyphicon-link',
         self::CODE_DOI_UPDATED => 'glyphicon-link',
         self::CODE_DOI_CANCELED => 'glyphicon-link',
+        self::CODE_DOI_CROSSREF_DEPOSIT => 'glyphicon-link',
         self::CODE_DOCUMENT_IMPORTED => 'glyphicon-cloud-upload',
         self::CODE_PAPER_UPDATED => 'glyphicon-cloud-upload',
         self::CODE_VERSION_REPOSITORY_UPDATED => 'glyphicon-cloud-upload',

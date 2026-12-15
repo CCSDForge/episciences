@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\AppRegistry;
+
 class Episciences_Paper_DoiQueueManager
 {
     /**
@@ -68,8 +70,15 @@ class Episciences_Paper_DoiQueueManager
         ];
         try {
             $resUpdate = $db->update(T_DOI_QUEUE, $values, $where);
-        } catch (Zend_Db_Adapter_Exception $exception) {
-            error_log($exception->getMessage());
+        } catch (Zend_Db_Adapter_Exception|Zend_Db_Statement_Exception $exception) {
+            // Statement errors (e.g. a status missing from the doi_status ENUM) must not
+            // stop a batch after a deposit was already sent to Crossref.
+            AppRegistry::getMonoLogger()?->error(sprintf(
+                'doi_queue #%d: status "%s" not saved: %s',
+                $doiQueue->getId_doi_queue(),
+                $doiQueue->getDoi_status(),
+                $exception->getMessage()
+            ));
             $resUpdate = 0;
         }
         return $resUpdate;

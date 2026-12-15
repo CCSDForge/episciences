@@ -6,6 +6,7 @@ use Ccsd_DOMDocument;
 use Ccsd_Tools;
 use Ccsd_View_Helper_FormatIssn;
 use DateTime;
+use DateTimeInterface;
 use DOMDocument;
 use DOMException;
 use Episciences_BibliographicalsReferencesTools;
@@ -39,7 +40,11 @@ class Export
 {
     const MODULES_JOURNAL_VIEWS_SCRIPTS_EXPORT = '/modules/journal/views/scripts/export/';
 
-    public static function getCrossref(Episciences_Paper $paper, bool $forOai = false): string
+    /**
+     * @param DateTimeInterface|null $at date written in <timestamp> and <doi_batch_id> (default: now);
+     *                                   a fixed date gives a reproducible XML (tests, deposit hash)
+     */
+    public static function getCrossref(Episciences_Paper $paper, bool $forOai = false, ?DateTimeInterface $at = null): string
     {
 
         $previousVersionsUrl = self::getPreviousVersionsUrls($paper);
@@ -76,6 +81,7 @@ class Export
             'previousVersionsUrl' => $previousVersionsUrl,
             'emailAddress' => $emailAddress,
             'volumeEditors' => $volumeEditors,
+            'depositDate' => $at ?? new DateTime('now'),
         ]));
 
     }
