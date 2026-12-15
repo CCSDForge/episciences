@@ -9,14 +9,12 @@ use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
 use Episciences_Review;
-use Episciences_User;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Zend_Auth;
-use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
+use Zend_Db_Statement_Exception;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
+use unit\modules\ControllerTestCase;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
@@ -26,10 +24,11 @@ require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCap
  * is dispatched for real with a logged user holding real roles; the versions of the paper, the journal and the
  * conflict of interest answer, all read from the database, are stubbed, and the file delivery is recorded.
  */
-final class FileControllerTemporaryVersionFileTest extends TestCase
+final class FileControllerTemporaryVersionFileTest extends ControllerTestCase
 {
     use SecurityLogCaptureTrait;
 
+    /** Same as ControllerTestCase::UID, public for the controllers under test */
     public const UID = 4242;
     private const PAPERID = 12;
 
@@ -40,24 +39,9 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
     protected function setUp(): void
     {
-        require_once APPLICATION_PATH . '/modules/journal/controllers/FileController.php';
+        self::loadController('journal', 'FileController');
         self::$hasConflict = false;
         self::$conflictLookups = 0;
-    }
-
-    protected function tearDown(): void
-    {
-        Zend_Auth::getInstance()->clearIdentity();
-    }
-
-    /**
-     * @param string[] $roles
-     */
-    private function logInAs(array $roles = [Episciences_Acl::ROLE_MEMBER]): void
-    {
-        $user = new Episciences_User(['UID' => self::UID]);
-        $user->setRoles([RVID => $roles]);
-        Zend_Auth::getInstance()->getStorage()->write($user);
     }
 
     /**
@@ -89,8 +73,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
         $journal = $this->createMock(Episciences_Review::class);
         $journal->method('getSettings')->willReturn([]);
 
-        $request = new Zend_Controller_Request_HttpTestCase();
-        $request->setParams($params + ['docId' => (string)self::PAPERID, 'filename' => 'answer', 'extension' => 'pdf']);
+        $request = $this->getRequest([], $params + ['docId' => (string)self::PAPERID, 'filename' => 'answer', 'extension' => 'pdf']);
         $response = new Zend_Controller_Response_HttpTestCase();
 
         // The stubs reach the controller as invoke arguments, the way the front controller passes its own
@@ -134,7 +117,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
     public function testAuthorGetsTheFileFromTheTemporaryDirectoryOfThePaper(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$code, $delivered, $lookedUp] = $this->runTmpAction([$this->version(['author' => true])]);
 
@@ -145,7 +128,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
     public function testVersionsAfterTheOneGrantingAccessAreNotChecked(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
         $previous = $this->createMock(Episciences_Paper::class);
         $previous->expects(self::never())->method('isOwnerOrCoAuthor');
         $previous->expects(self::never())->method('getReviewers');
@@ -159,7 +142,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
     public function testConflictOfInterestIsNotLookedUpForTheAuthor(): void
     {
         // Only withdraws the access of the editorial staff
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$code] = $this->runTmpAction([$this->version(['author' => true])]);
 
@@ -181,7 +164,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
     public function testAnyOtherMemberIsRefused(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$code, $delivered] = $this->runTmpAction([$this->version(), $this->version()]);
 
@@ -194,7 +177,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
      */
     public function testReadingRefusalIsLoggedAsAMaskedNotFound(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         $this->runTmpAction([$this->version()]);
 
@@ -206,7 +189,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
      */
     public function testEmptyFileNameIsRefusedWithoutBeingLogged(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$code, $delivered, $lookedUp] = $this->runTmpAction(
             [$this->version(['author' => true])],
@@ -332,7 +315,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
      */
     public function testInvalidRequestIsRefusedWithoutLookingUpThePaper(array $params): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$code, $delivered, $lookedUp] = $this->runTmpAction([$this->version(['author' => true])], $params);
 
@@ -368,7 +351,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
         }
 
         $controller = new class (
-            new Zend_Controller_Request_HttpTestCase(),
+            $this->getRequest(),
             new Zend_Controller_Response_HttpTestCase(),
             ['versions' => $versions, 'journal' => $journal, 'version' => $version]
         ) extends \FileController {
@@ -415,7 +398,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
     public function testAuthorCanHandleTheTemporaryVersionFiles(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$allowed, $lookedUp] = $this->runHandleCheck([$this->version(['author' => true])], 15, self::PAPERID);
 
@@ -484,7 +467,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
     public function testPaperIdIsTakenFromTheVersionWhenOnlyTheDocIdIsGiven(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$allowed, $lookedUp] = $this->runHandleCheck([$this->version(['author' => true])], 15, 0);
 
@@ -495,7 +478,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
     public function testPaperIdOfAnotherPaperThanTheVersionIsRefused(): void
     {
         // Allowed on the paper of the version: the paper id given must not point the files elsewhere
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$allowed, $lookedUp] = $this->runHandleCheck([$this->version(['author' => true])], 15, 555);
 
@@ -516,7 +499,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
     public function testVersionWithoutPaperIdFallsBackToItsDocId(): void
     {
         // As the save paths of the temporary versions do (getPaperid() ?: docId)
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$allowed, $lookedUp] = $this->runHandleCheck(
             [$this->version(['author' => true])],
@@ -562,23 +545,15 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
      */
     private function runDeleteAction(bool $isSubmitted): array
     {
-        \Zend_Session::$_unitTestEnabled = true;
-        $session = new \Zend_Session_Namespace(SESSION_NAMESPACE);
-        $session->csrfToken = 'tmp-files-token';
-        // The test request keeps what an earlier one posted
-        $_POST = [];
-
         // The file was uploaded by the user: its token is sent back with the removal
         $token = new UploadedFileToken(self::UID, str_repeat('t', UploadedFileToken::MIN_SECRET_LENGTH));
 
-        $request = new Zend_Controller_Request_HttpTestCase();
-        $request->setMethod('POST')->setPost([
-            'csrf_token' => 'tmp-files-token',
+        $request = $this->postRequest([
             'path' => 'tmp_attachments',
             'paperId' => (string)self::PAPERID,
             'file' => 'answer.pdf',
             'token' => $token->sign(REVIEW_FILES_PATH . self::PAPERID . '/tmp/', 'answer.pdf'),
-        ]);
+        ], true);
         $response = new Zend_Controller_Response_HttpTestCase();
 
         $controller = new class ($request, $response, ['isSubmitted' => $isSubmitted]) extends \FileController {
@@ -602,18 +577,14 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
             }
         };
 
-        try {
-            $controller->deleteAction();
-        } finally {
-            unset($session->csrfToken);
-        }
+        $controller->deleteAction();
 
         return [$response->getHttpResponseCode(), $controller->lookedUp];
     }
 
     public function testFileOfASubmittedAnswerIsNotRemoved(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$code, $lookedUp] = $this->runDeleteAction(true);
 
@@ -623,7 +594,7 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
     public function testUploadNotSubmittedYetCanBeRemoved(): void
     {
-        $this->logInAs();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
 
         [$code, $lookedUp] = $this->runDeleteAction(false);
 
@@ -633,16 +604,10 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
     public function testFileIsConsideredSubmittedWhenTheLookupFails(): void
     {
-        $previousAdapter = \Zend_Db_Table_Abstract::getDefaultAdapter();
-        $adapter = $this->getMockBuilder($previousAdapter::class)
-            ->setConstructorArgs([$previousAdapter->getConfig()])
-            ->onlyMethods(['fetchCol'])
-            ->getMock();
-        $adapter->method('fetchCol')->willThrowException(new \Zend_Db_Statement_Exception('Database unavailable'));
-        \Zend_Db_Table_Abstract::setDefaultAdapter($adapter);
+        $this->db->respondTo('/./', static fn (): array => throw new Zend_Db_Statement_Exception('Database unavailable'));
 
         $controller = new class (
-            new Zend_Controller_Request_HttpTestCase(),
+            $this->getRequest(),
             new Zend_Controller_Response_HttpTestCase()
         ) extends \FileController {
             public function check(int $paperId, string $file): bool
@@ -651,10 +616,8 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
             }
         };
 
-        try {
-            self::assertTrue($controller->check(self::PAPERID, 'answer.pdf'));
-        } finally {
-            \Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
-        }
+        self::assertTrue($controller->check(self::PAPERID, 'answer.pdf'));
+        // The lookup did reach the database
+        self::assertNotSame([], $this->db->queries());
     }
 }
