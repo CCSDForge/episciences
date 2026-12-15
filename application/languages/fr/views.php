@@ -338,6 +338,7 @@ return [
     'not-assigned' => 'Non assigné',
     'assigned' => 'Assigné',
     'requested' => 'Demandé',
+    'failed' => 'Échec',
     'public' => 'Public',
 
 

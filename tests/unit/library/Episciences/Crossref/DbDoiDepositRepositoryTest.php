@@ -139,4 +139,48 @@ final class DbDoiDepositRepositoryTest extends TestCase
             Episciences_Paper_DoiQueue::STATUS_REQUESTED
         ));
     }
+
+    /** @return array{last_error: string|null, last_deposit_hash: string|null} */
+    private function storedTracking(): array
+    {
+        /** @var array{last_error: string|null, last_deposit_hash: string|null} $row */
+        $row = $this->db?->fetchRow(
+            'SELECT last_error, last_deposit_hash FROM ' . T_DOI_QUEUE . ' WHERE paperid = ?',
+            [self::PAPER_ID]
+        );
+
+        return $row;
+    }
+
+    public function testWritesTheTrackingColumnsWithTheStatus(): void
+    {
+        $this->insertQueue(Episciences_Paper_DoiQueue::STATUS_REQUESTED);
+        $this->db?->update(T_DOI_QUEUE, ['last_deposit_hash' => str_repeat('a', 64)], ['paperid = ?' => self::PAPER_ID]);
+
+        self::assertTrue((new DbDoiDepositRepository($this->db))->transitionStatus(
+            self::PAPER_ID,
+            Episciences_Paper_DoiQueue::STATUS_REQUESTED,
+            Episciences_Paper_DoiQueue::STATUS_FAILED,
+            ['last_error' => 'Invalid ISSN', 'last_deposit_hash' => null]
+        ));
+
+        self::assertSame(Episciences_Paper_DoiQueue::STATUS_FAILED, $this->storedStatus());
+        self::assertSame(['last_error' => 'Invalid ISSN', 'last_deposit_hash' => null], $this->storedTracking());
+    }
+
+    public function testATrackingColumnNotGivenIsLeftUnchanged(): void
+    {
+        $this->insertQueue(Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED);
+        $this->db?->update(T_DOI_QUEUE, ['last_error' => 'Timestamp too old'], ['paperid = ?' => self::PAPER_ID]);
+        $hash = str_repeat('b', 64);
+
+        self::assertTrue((new DbDoiDepositRepository($this->db))->transitionStatus(
+            self::PAPER_ID,
+            Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED,
+            Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING,
+            ['last_deposit_hash' => $hash]
+        ));
+
+        self::assertSame(['last_error' => 'Timestamp too old', 'last_deposit_hash' => $hash], $this->storedTracking());
+    }
 }

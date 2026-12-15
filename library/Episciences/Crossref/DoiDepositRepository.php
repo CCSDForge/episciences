@@ -32,9 +32,11 @@ interface DoiDepositRepository
      * Moves the DOI status of the paper from $fromStatus to $toStatus, only if it still is
      * $fromStatus: a status changed by another process in the meantime is never overwritten.
      *
+     * @param array{last_error?: string|null, last_deposit_hash?: string|null} $tracking
+     *        tracking columns written with the status (a missing key leaves the column unchanged)
      * @return bool true when the paper now has $toStatus
      */
-    public function transitionStatus(int $paperId, string $fromStatus, string $toStatus): bool;
+    public function transitionStatus(int $paperId, string $fromStatus, string $toStatus, array $tracking = []): bool;
 
     /** @param array<string, string> $detail */
     public function logDeposit(Episciences_Paper $publishedVersion, array $detail): void;

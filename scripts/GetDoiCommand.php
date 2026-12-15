@@ -5,6 +5,8 @@ use Episciences\Api\CrossrefDiagnosticParser;
 use Episciences\Api\CrossrefSubmissionApiClient;
 use Episciences\Console\ProgressAwareStreamHandler;
 use Episciences\Crossref\CrossrefEnvironment;
+use Episciences\Crossref\DbDoiDepositRepository;
+use Episciences\Crossref\DoiCheckRecorder;
 use Episciences\Crossref\DoiDepositOperation;
 use Episciences\Crossref\DoiUpdater;
 use GuzzleHttp\Client;
@@ -34,12 +36,13 @@ class GetDoiCommand extends Command
         $this
             ->addOption('rvcode',           null, InputOption::VALUE_REQUIRED, 'Journal RV code')
             ->addOption('rvid',             null, InputOption::VALUE_REQUIRED, 'Journal RVID (integer)')
-            ->addOption('paperid',          null, InputOption::VALUE_REQUIRED, 'Restrict --update to a single paper ID')
+            ->addOption('paperid',          null, InputOption::VALUE_REQUIRED, 'Restrict --update or --retry-failed to a single paper ID; with --update, also re-sends a paper whose update is pending or failed')
             ->addOption('assign-accepted',  null, InputOption::VALUE_NONE,     'Assign DOIs to accepted papers')
             ->addOption('assign-published', null, InputOption::VALUE_NONE,     'Assign DOIs to published papers')
             ->addOption('request',          null, InputOption::VALUE_NONE,     'Submit assigned DOIs to Crossref deposit API')
             ->addOption('check',            null, InputOption::VALUE_NONE,     'Check Crossref submission status')
             ->addOption('update',           null, InputOption::VALUE_NONE,     'Re-send metadata to Crossref for already-registered DOIs (free update)')
+            ->addOption('retry-failed',     null, InputOption::VALUE_NONE,     'Re-send the deposits rejected by Crossref (failed, update-failed). Manual use only: never schedule it, a rejected registration usually needs a metadata fix first')
             ->addOption('fetch-journals',   null, InputOption::VALUE_NONE,     'Fetch active journals list from the API')
             ->addOption('dry-run',          null, InputOption::VALUE_NONE,     'Simulate without writing: no DOI assigned/saved for --assign-*, Crossref test API used for --request/--check/--update');
     }
@@ -121,15 +124,21 @@ class GetDoiCommand extends Command
         }
 
         if ($input->getOption('check')) {
-            return $this->checkDois($io, $review, $dryRun, $crossrefClient, $logger, $stdoutHandler);
+            $checkRecorder = new DoiCheckRecorder(new DbDoiDepositRepository(), $logger);
+            return $this->checkDois($io, $review, $dryRun, $crossrefClient, $checkRecorder, $logger, $stdoutHandler);
         }
 
+        $paperId = $input->getOption('paperid') !== null ? (int) $input->getOption('paperid') : null;
+
         if ($input->getOption('update')) {
-            $paperId = $input->getOption('paperid') !== null ? (int) $input->getOption('paperid') : null;
             return $this->updateDois($io, $review, $dryRun, $doiUpdater, $logger, $paperId, $stdoutHandler);
         }
 
-        $io->warning('No action specified. Use --assign-accepted, --assign-published, --request, --check, --update, or --fetch-journals.');
+        if ($input->getOption('retry-failed')) {
+            return $this->retryFailedDois($io, $review, $dryRun, $doiUpdater, $logger, $paperId, $stdoutHandler);
+        }
+
+        $io->warning('No action specified. Use --assign-accepted, --assign-published, --request, --check, --update, --retry-failed, or --fetch-journals.');
         return Command::FAILURE;
     }
 
@@ -279,7 +288,7 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: sending %d papers to Crossref', $rvcode, $total));
-        $outcome = $this->submitAll($io, $review, $res, DoiDepositOperation::Registration, $dryRun, $doiUpdater, $stdoutHandler);
+        $outcome = $this->submitAll($io, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Registration, $dryRun, $doiUpdater, $stdoutHandler);
 
         return $this->reportSubmission($io, $total, $outcome, "Submission completed for journal {$rvcode}.");
     }
@@ -303,6 +312,8 @@ class GetDoiCommand extends Command
      * Sends each paper through DoiUpdater.
      *
      * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
+     * @param Closure(Episciences_Paper_DoiQueue): ?DoiDepositOperation $operationFor deposit to send
+     *        for the doi_queue entry read with the list (DoiUpdater checks the status again)
      * @return array{notSent: int, notRecorded: int} papers not sent to Crossref, and papers
      *         sent whose DOI status could not be saved
      */
@@ -310,7 +321,7 @@ class GetDoiCommand extends Command
         SymfonyStyle                $io,
         Episciences_Review          $review,
         array                       $entries,
-        DoiDepositOperation         $operation,
+        Closure                     $operationFor,
         bool                        $dryRun,
         DoiUpdater                  $doiUpdater,
         ?ProgressAwareStreamHandler $stdoutHandler
@@ -321,11 +332,14 @@ class GetDoiCommand extends Command
         $outcome = ['notSent' => 0, 'notRecorded' => 0];
 
         foreach ($entries as $entry) {
-            $paper  = $entry['paper'];
-            $result = $doiUpdater->submit($review, $paper->getPaperId(), (string) $paper->getDoi(), $operation, $dryRun, 'cli');
-            if ($result->isSentNotRecorded()) {
+            $paper     = $entry['paper'];
+            $operation = $operationFor($entry['doiq']);
+            $result    = $operation === null
+                ? null
+                : $doiUpdater->submit($review, $paper->getPaperId(), (string) $paper->getDoi(), $operation, $dryRun, 'cli');
+            if ($result?->isSentNotRecorded()) {
                 $outcome['notRecorded']++;
-            } elseif (!$result->isSubmitted()) {
+            } elseif ($result === null || !$result->isSubmitted()) {
                 $outcome['notSent']++;
             }
             $progressBar->advance();
@@ -369,72 +383,28 @@ class GetDoiCommand extends Command
         Episciences_Review          $review,
         bool                        $dryRun,
         CrossrefSubmissionApiClient $crossrefClient,
+        DoiCheckRecorder            $checkRecorder,
         Logger                      $logger,
         ?ProgressAwareStreamHandler $stdoutHandler = null
     ): int {
-        $rvid   = $review->getRvid();
         $rvcode = $review->getCode();
 
-        $collection = array_merge(
-            Episciences_Paper_DoiQueueManager::findDoisByStatus($rvid, Episciences_Paper::STATUS_PUBLISHED, Episciences_Paper_DoiQueue::STATUS_REQUESTED),
-            Episciences_Paper_DoiQueueManager::findDoisByStatus($rvid, Episciences_Paper::STATUS_PUBLISHED, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING)
+        $collection = Episciences_Paper_DoiQueueManager::findDoisByStatuses(
+            $review->getRvid(),
+            Episciences_Paper::STATUS_PUBLISHED,
+            [Episciences_Paper_DoiQueue::STATUS_REQUESTED, Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING]
         );
 
         $parser = new CrossrefDiagnosticParser();
-        $notSaved = 0;
         $progressBar = $io->createProgressBar(count($collection));
         $stdoutHandler?->setProgressBar($progressBar);
         $progressBar->start();
+        $failed = 0;
 
         foreach ($collection as $doiData) {
-            /** @var Episciences_Paper $paper */
-            $paper = $doiData['paper'];
-            /** @var Episciences_Paper_DoiQueue $doiQueue */
-            $doiQueue = $doiData['doiq'];
-
-            $paperId     = $paper->getPaperId();
-            $articleDoi  = $paper->getDoi();
-            $xmlFileName = sprintf('%s-%d.xml', $rvcode, $paperId);
-
-            $xmlBody = $crossrefClient->fetchStatus($xmlFileName, $dryRun);
-
-            if ($xmlBody === null) {
-                $logger->error("Failed to fetch DOI status for paper #{$paperId}.");
-                $progressBar->advance();
-                continue;
+            if (!$this->checkOne($rvcode, $doiData['paper'], $doiData['doiq'], $dryRun, $crossrefClient, $parser, $checkRecorder, $logger)) {
+                $failed++;
             }
-
-            $result = $parser->parse($xmlBody, $articleDoi);
-
-            if ($result === null) {
-                $logger->error("Failed to parse Crossref XML for paper #{$paperId}.");
-                $progressBar->advance();
-                continue;
-            }
-
-            $logger->info(sprintf(
-                'Paper #%d Crossref batch [%s]: %d success / %d failure / %d warning',
-                $paperId, $result->batchStatus, $result->batchSuccess, $result->batchFailure, $result->batchWarning
-            ));
-
-            if (!$result->isCompleted()) {
-                $logger->info("Paper #{$paperId}: batch not yet processed by Crossref, will retry on next --check.");
-                $progressBar->advance();
-                continue;
-            }
-
-            if (!$result->doiFound) {
-                $logger->warning(sprintf('Paper #%d: DOI %s not found individually in Crossref response — falling back to batch count.', $paperId, $articleDoi));
-            } else {
-                $logger->info(sprintf('Paper #%d DOI %s: %s — %s', $paperId, $articleDoi, $result->doiStatus, $result->doiMsg));
-            }
-
-            if ($result->isSuccess() && $doiQueue->getDoi_status() !== Episciences_Paper_DoiQueue::STATUS_PUBLIC) {
-                $notSaved += $this->markPublic($doiQueue, $paperId, $dryRun, $logger) ? 0 : 1;
-            } elseif ($result->doiFound && !$result->isSuccess()) {
-                $logger->warning(sprintf('Paper #%d: DOI not confirmed as successful (status: %s).', $paperId, $result->doiStatus));
-            }
-
             $progressBar->advance();
         }
 
@@ -442,8 +412,10 @@ class GetDoiCommand extends Command
         $stdoutHandler?->setProgressBar(null);
         $io->newLine();
 
-        if ($notSaved > 0) {
-            $io->warning(sprintf('%d DOI status(es) confirmed by Crossref could not be saved: see the log. The next --check will retry them.', $notSaved));
+        if ($failed > 0) {
+            $message = sprintf('%d of %d paper(s) could not be checked or were rejected by Crossref: see the log for the reason of each one.', $failed, count($collection));
+            $logger->error("{$rvcode}: {$message}");
+            $io->warning($message);
             return Command::FAILURE;
         }
 
@@ -452,25 +424,42 @@ class GetDoiCommand extends Command
     }
 
     /**
-     * Moves a DOI confirmed by Crossref to the public status.
-     *
-     * @return bool false when the status could not be saved
+     * @return bool false when the Crossref status could not be read or saved, or when Crossref rejected the deposit
      */
-    private function markPublic(Episciences_Paper_DoiQueue $doiQueue, int $paperId, bool $dryRun, Logger $logger): bool
-    {
-        if ($dryRun) {
-            $logger->info("[dry-run] Paper #{$paperId}: DOI status would become public.");
-            return true;
-        }
+    private function checkOne(
+        string                      $rvcode,
+        Episciences_Paper           $paper,
+        Episciences_Paper_DoiQueue  $doiQueue,
+        bool                        $dryRun,
+        CrossrefSubmissionApiClient $crossrefClient,
+        CrossrefDiagnosticParser    $parser,
+        DoiCheckRecorder            $checkRecorder,
+        Logger                      $logger
+    ): bool {
+        $paperId    = $paper->getPaperId();
+        $articleDoi = (string) $paper->getDoi();
 
-        $doiQueue->setDoi_status(Episciences_Paper_DoiQueue::STATUS_PUBLIC);
-        if (Episciences_Paper_DoiQueueManager::update($doiQueue) < 1) {
-            $logger->error("Paper #{$paperId}: Crossref confirmed the DOI, but its public status could not be saved.");
+        $xmlBody = $crossrefClient->fetchStatus(sprintf('%s-%d.xml', $rvcode, $paperId), $dryRun);
+        if ($xmlBody === null) {
+            $logger->error("Failed to fetch DOI status for paper #{$paperId}.");
             return false;
         }
 
-        $logger->info("Paper #{$paperId}: DOI status is now public.");
-        return true;
+        $result = $parser->parse($xmlBody, $articleDoi);
+        if ($result === null) {
+            $logger->error("Failed to parse Crossref XML for paper #{$paperId}.");
+            return false;
+        }
+
+        $logger->info(sprintf(
+            'Paper #%d Crossref batch [%s]: %d success / %d failure / %d warning',
+            $paperId, $result->batchStatus, $result->batchSuccess, $result->batchFailure, $result->batchWarning
+        ));
+
+        $recordedStatus = $checkRecorder->record($paperId, $articleDoi, $doiQueue->getDoi_status(), $result, $dryRun);
+
+        // A Crossref answer that could not be saved needs a manual check, like a rejection
+        return $recordedStatus !== false && !DoiCheckRecorder::isRejection($recordedStatus);
     }
 
     /**
@@ -479,6 +468,9 @@ class GetDoiCommand extends Command
      * Crossref treats a POST for an existing DOI as a free metadata update.
      * doi_status transitions from STATUS_PUBLIC to STATUS_UPDATE_PENDING so
      * --check can verify the update was received before marking it public again.
+     *
+     * With $paperId, a paper whose update is pending or was rejected is sent again too
+     * (never a paper whose registration is not confirmed: see --retry-failed).
      */
     private function updateDois(
         SymfonyStyle                $io,
@@ -492,18 +484,23 @@ class GetDoiCommand extends Command
         $rvid   = $review->getRvid();
         $rvcode = $review->getCode();
 
-        $res = Episciences_Paper_DoiQueueManager::findDoisByStatus(
-            $rvid,
-            Episciences_Paper::STATUS_PUBLISHED,
-            Episciences_Paper_DoiQueue::STATUS_PUBLIC
+        $statuses = $paperId === null
+            ? [Episciences_Paper_DoiQueue::STATUS_PUBLIC]
+            : DoiDepositOperation::Update->allowedQueueStatuses();
+
+        $res = $this->restrictToPaper(
+            Episciences_Paper_DoiQueueManager::findDoisByStatuses($rvid, Episciences_Paper::STATUS_PUBLISHED, $statuses),
+            $paperId
         );
 
-        if ($paperId !== null) {
-            $res = array_filter($res, static fn(array $entry): bool => $entry['paper']->getPaperId() === $paperId);
-            $res = array_values($res);
-        }
-
         $total = count($res);
+
+        if ($total === 0 && $paperId !== null) {
+            $message = sprintf('Paper #%d has no published DOI with the status %s: nothing sent.', $paperId, implode(', ', $statuses));
+            $logger->warning("{$rvcode}: {$message}");
+            $io->warning($message);
+            return Command::FAILURE;
+        }
 
         if ($total === 0) {
             $logger->info("{$rvcode}: no registered DOIs to update.");
@@ -520,7 +517,7 @@ class GetDoiCommand extends Command
         }
 
         $logger->info(sprintf('%s: updating %d DOI(s) on Crossref', $rvcode, $total));
-        $outcome = $this->submitAll($io, $review, $res, DoiDepositOperation::Update, $dryRun, $doiUpdater, $stdoutHandler);
+        $outcome = $this->submitAll($io, $review, $res, static fn(): DoiDepositOperation => DoiDepositOperation::Update, $dryRun, $doiUpdater, $stdoutHandler);
 
         return $this->reportSubmission(
             $io,
@@ -528,6 +525,84 @@ class GetDoiCommand extends Command
             $outcome,
             sprintf('DOI metadata update submitted for journal %s. Use --check to confirm.', $rvcode)
         );
+    }
+
+    /**
+     * Sends again the deposits Crossref rejected: a rejected registration ("failed") is
+     * registered again (back to "requested"), a rejected update ("update-failed") is sent
+     * again as an update (back to "update-pending"). Manual use only: a rejected deposit
+     * usually comes from the metadata and fails again until they are fixed.
+     */
+    private function retryFailedDois(
+        SymfonyStyle                $io,
+        Episciences_Review          $review,
+        bool                        $dryRun,
+        DoiUpdater                  $doiUpdater,
+        Logger                      $logger,
+        ?int                        $paperId,
+        ?ProgressAwareStreamHandler $stdoutHandler = null
+    ): int {
+        $rvcode = $review->getCode();
+
+        $res = $this->restrictToPaper(
+            Episciences_Paper_DoiQueueManager::findDoisByStatuses(
+                $review->getRvid(),
+                Episciences_Paper::STATUS_PUBLISHED,
+                [Episciences_Paper_DoiQueue::STATUS_FAILED, Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED]
+            ),
+            $paperId
+        );
+        $total = count($res);
+
+        if ($total === 0) {
+            $logger->info("{$rvcode}: no rejected deposit to send again.");
+            $io->info('No rejected deposit to send again.');
+            return Command::SUCCESS;
+        }
+
+        $this->listDoisToSend($io, $res, $dryRun ? 'Rejected deposits that would be sent again (Crossref test API)' : 'Rejected deposits to send again to Crossref');
+
+        if ($total > self::MAX_WITHOUT_CONFIRM) {
+            $apiLabel = $dryRun ? 'test' : 'production';
+            if (!$io->confirm(sprintf('Send %d rejected deposits again to %s API?', $total, $apiLabel), false)) {
+                $io->note('Cancelled.');
+                return Command::FAILURE;
+            }
+        }
+
+        $logger->info(sprintf('%s: sending %d rejected deposit(s) again to Crossref', $rvcode, $total));
+        $outcome = $this->submitAll(
+            $io,
+            $review,
+            $res,
+            static fn(Episciences_Paper_DoiQueue $doiQueue): ?DoiDepositOperation => DoiDepositOperation::retryOf($doiQueue->getDoi_status()),
+            $dryRun,
+            $doiUpdater,
+            $stdoutHandler
+        );
+
+        return $this->reportSubmission(
+            $io,
+            $total,
+            $outcome,
+            sprintf('Rejected deposits sent again for journal %s. Use --check to confirm.', $rvcode)
+        );
+    }
+
+    /**
+     * @param array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}> $entries
+     * @return array<int, array{paper: Episciences_Paper, doiq: Episciences_Paper_DoiQueue}>
+     */
+    private function restrictToPaper(array $entries, ?int $paperId): array
+    {
+        if ($paperId === null) {
+            return $entries;
+        }
+
+        return array_values(array_filter(
+            $entries,
+            static fn(array $entry): bool => $entry['paper']->getPaperId() === $paperId
+        ));
     }
 
     private function bootstrap(): void
