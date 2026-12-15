@@ -5,12 +5,17 @@ namespace unit\scripts;
 use Episciences\Api\CrossrefSubmissionApiClient;
 use Episciences\Console\DoiCommandContext;
 use Episciences\Crossref\DbDoiDepositRepository;
+use DateTimeImmutable;
 use Episciences\Crossref\DoiCheckRecorder;
+use Episciences\Crossref\DoiDepositGuard;
 use Episciences\Crossref\DoiUpdater;
 use Episciences_Paper;
 use Episciences_Paper_DoiQueue;
 use Episciences_Review;
 use Episciences_Review_DoiSettings;
+use Episciences_Volume;
+use Episciences\Volume\CrossrefVolumeExporter;
+use Episciences\Volume\DoiQueue as VolumeDoiQueue;
 use GetDoiCommand;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
@@ -140,6 +145,8 @@ class GetDoiCommandTest extends TestCase
             $crossrefClient ?? $this->makeCrossrefClient(),
             $doiUpdater ?? $this->makeDoiUpdater(),
             new DoiCheckRecorder(new DbDoiDepositRepository(), $this->logger),
+            new DoiDepositGuard(),
+            true,
             $dryRun,
             $force,
         );
@@ -175,7 +182,7 @@ class GetDoiCommandTest extends TestCase
                 return $this->testLogger;
             }
 
-            protected function findJournalRowsWithPendingDois(array $doiStatuses): array
+            protected function findJournalRowsWithPendingDois(string $action): array
             {
                 return $this->journalRows;
             }
@@ -337,7 +344,7 @@ class GetDoiCommandTest extends TestCase
 
         foreach ([
             'all', 'rvcode', 'rvid', 'paperid', 'assign-accepted', 'assign-published',
-            'request', 'check', 'update', 'retry-failed', 'force', 'fetch-journals', 'dry-run',
+            'request', 'check', 'update', 'retry-failed', 'force', 'volumes', 'fetch-journals', 'dry-run',
         ] as $option) {
             $this->assertTrue($definition->hasOption($option), "Missing option: --{$option}");
         }
@@ -353,7 +360,7 @@ class GetDoiCommandTest extends TestCase
     {
         $definition = (new GetDoiCommand())->getDefinition();
 
-        foreach (['dry-run', 'all', 'force'] as $option) {
+        foreach (['dry-run', 'all', 'force', 'volumes'] as $option) {
             $this->assertFalse($definition->getOption($option)->acceptValue(), "--{$option} must be a flag");
         }
     }
@@ -369,6 +376,7 @@ class GetDoiCommandTest extends TestCase
         $oneAction  = 'Provide exactly one action';
         $allActions = '--all can only be combined with --request or --check.';
         $paperId    = '--paperid can only be combined with --update or --retry-failed.';
+        $volumes    = '--volumes can only be combined with --request or --check.';
 
         return [
             'no target'                  => [['--request' => true], $oneTarget],
@@ -383,6 +391,14 @@ class GetDoiCommandTest extends TestCase
             '--all --retry-failed'       => [['--all' => true, '--retry-failed' => true], $allActions],
             '--all --paperid'            => [['--all' => true, '--paperid' => '1', '--request' => true], $paperId],
             '--paperid with --request'   => [['--rvcode' => 'X', '--request' => true, '--paperid' => '1'], $paperId],
+            '--volumes alone'            => [['--rvcode' => 'X', '--volumes' => true], $oneAction],
+            '--volumes, two actions'     => [['--rvcode' => 'X', '--volumes' => true, '--request' => true, '--check' => true], $oneAction],
+            '--volumes --assign-accepted' => [['--rvcode' => 'X', '--volumes' => true, '--assign-accepted' => true], $volumes],
+            '--volumes --assign-published' => [['--rvcode' => 'X', '--volumes' => true, '--assign-published' => true], $volumes],
+            '--volumes --update'         => [['--rvcode' => 'X', '--volumes' => true, '--update' => true], $volumes],
+            '--volumes --retry-failed'   => [['--rvcode' => 'X', '--volumes' => true, '--retry-failed' => true], $volumes],
+            '--volumes --paperid'        => [['--rvcode' => 'X', '--volumes' => true, '--request' => true, '--paperid' => '1'], $paperId],
+            '--volumes --fetch-journals' => [['--volumes' => true, '--fetch-journals' => true], '--fetch-journals cannot be combined with --volumes.'],
             '--fetch-journals --all'     => [['--fetch-journals' => true, '--all' => true, '--request' => true], '--fetch-journals cannot be combined with --all, --request.'],
             '--fetch-journals --paperid' => [['--fetch-journals' => true, '--paperid' => '1'], '--fetch-journals cannot be combined with --paperid.'],
         ];
@@ -654,7 +670,7 @@ class GetDoiCommandTest extends TestCase
         }
     }
 
-    public function testForEachPaper_ExceptionOnOnePaper_ProcessesTheNextPapers(): void
+    public function testForEachEntry_ExceptionOnOnePaper_ProcessesTheNextPapers(): void
     {
         $entries = [];
         foreach ([1, 2, 3] as $paperId) {
@@ -673,7 +689,7 @@ class GetDoiCommandTest extends TestCase
             return $paperId === 2;
         };
 
-        $failed = $this->invokePrivate(new GetDoiCommand(), 'forEachPaper', [$this->makeContext(), 'journal', $entries, $step]);
+        $failed = $this->invokePrivate(new GetDoiCommand(), 'forEachEntry', [$this->makeContext(), 'journal', $entries, $step]);
 
         $this->assertSame(2, $failed);
         $this->assertSame([1, 2, 3], $visited);
@@ -1229,5 +1245,415 @@ class GetDoiCommandTest extends TestCase
 
         $this->assertSame(Command::FAILURE, $result);
         $this->assertStringContainsString('API request failed', $output->fetch());
+    }
+
+    // -------------------------------------------------------------------------
+    // --volumes - proceedings volume DOIs (queue, status writes and lock in memory)
+    // -------------------------------------------------------------------------
+
+    private const VOLUME_DOI = '10.12345/' . self::UNKNOWN_CODE . '.proceedings.51';
+
+    /** @return array{volume: Episciences_Volume, doiq: VolumeDoiQueue} */
+    private function makeVolumeEntry(int $vid, string $status, string $doi = self::VOLUME_DOI, ?string $dateUpdated = null): array
+    {
+        $volume = new Episciences_Volume();
+        $volume->setVid($vid);
+        $volume->setRvid(self::UNKNOWN_RVID);
+        $volume->setTitles(['en' => 'Proceedings']);
+        $volume->setSettings([
+            Episciences_Volume::VOLUME_IS_PROCEEDING   => '1',
+            Episciences_Volume::VOLUME_CONFERENCE_NAME => 'Conference',
+            Episciences_Volume::VOLUME_CONFERENCE_DOI  => $doi,
+        ]);
+        $volume->setEditors([]);
+        $volume->markEditorsLoaded();
+
+        return ['volume' => $volume, 'doiq' => VolumeDoiQueue::fromRow(['id' => $vid, 'vid' => $vid, 'doi_status' => $status, 'date_updated' => $dateUpdated])];
+    }
+
+    /**
+     * Runs requestVolumeDois() or checkVolumeDois() for the DOI journal, non-interactively.
+     *
+     * @param list<Response|\Throwable> $responses
+     * @return array{0: int, 1: string} exit code and display
+     */
+    private function runVolumeAction(InMemoryVolumeDoiCommand $command, string $method, array $responses, bool $dryRun = false): array
+    {
+        [$io, $output] = $this->makeIo();
+        $ctx = $this->makeContext($io, null, $this->makeCrossrefClient($responses), $dryRun);
+
+        // As processJournal() does, the journal settings are loaded before the action: otherwise the first
+        // getSetting() call (export) would load them again from the database and drop the DOI settings.
+        $journal     = $this->makeDoiJournal();
+        $doiSettings = $journal->getDoiSettings();
+        $journal->applySettingsFromRows([]);
+        $journal->setDoiSettings($doiSettings);
+
+        $result = $this->invokePrivate($command, $method, [$ctx, $journal]);
+
+        return [$result, $output->fetch()];
+    }
+
+    private static function volumeDiagnostic(string $batchStatus, string $recordStatus, string $doi = self::VOLUME_DOI): Response
+    {
+        return new Response(200, [], '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<doi_batch_diagnostic status="' . $batchStatus . '">'
+            . '<record_diagnostic status="' . $recordStatus . '"><doi>' . $doi . '</doi><msg>done</msg></record_diagnostic>'
+            . '<batch_data><success_count>1</success_count><failure_count>0</failure_count><warning_count>0</warning_count></batch_data>'
+            . '</doi_batch_diagnostic>');
+    }
+
+    public function testRequestVolumeDois_PostsTheVolumeXmlAndClaimsTheDoi(): void
+    {
+        $command = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_ASSIGNED)]);
+
+        [$result, $display] = $this->runVolumeAction($command, 'requestVolumeDois', [new Response(200, [], 'queued')]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame([VolumeDoiQueue::STATUS_ASSIGNED], $command->requestedStatuses);
+        $this->assertCount(1, $this->sentRequests);
+        $request = $this->sentRequests[0]['request'];
+        $this->assertSame('https://deposit.example', (string) $request->getUri());
+        $body = (string) $request->getBody();
+        $this->assertStringContainsString('filename="' . self::UNKNOWN_CODE . '-volume-1134.xml"', $body);
+        $this->assertStringContainsString('<doi>' . self::VOLUME_DOI . '</doi>', $body);
+        $this->assertSame([['1134', VolumeDoiQueue::STATUS_REQUESTED]], $command->saved);
+        $this->assertStringContainsString('Volume DOIs to register at Crossref', $display);
+        $this->assertStringContainsString(self::VOLUME_DOI, $display);
+        $this->assertStringContainsString('Volume DOI submission completed', $display);
+    }
+
+    public function testRequestVolumeDois_DryRun_UsesTheTestApiAndKeepsTheStatus(): void
+    {
+        $command = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_ASSIGNED)]);
+
+        [$result] = $this->runVolumeAction($command, 'requestVolumeDois', [new Response(200, [], 'queued')], true);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame('https://deposit-test.example', (string) $this->sentRequests[0]['request']->getUri());
+        $this->assertSame([], $command->saved);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function refusedVolumeDois(): iterable
+    {
+        yield 'no DOI' => ['', 'Volume #1: deposit refused, nothing sent to Crossref: Volume #1 has no proceedings DOI. It will be sent again once the volume is saved.'];
+        yield 'DOI of another prefix' => [
+            '10.99999/' . self::UNKNOWN_CODE . '.proceedings.51',
+            'Volume #1: deposit refused, nothing sent to Crossref: the DOI 10.99999/' . self::UNKNOWN_CODE . '.proceedings.51 does not start with a prefix accepted for a registration (10.12345). It will be sent again once the volume is saved.',
+        ];
+    }
+
+    #[DataProvider('refusedVolumeDois')]
+    public function testRequestVolumeDois_RefusedVolume_IsLoggedAsAnErrorAndTheOthersAreSent(string $doi, string $error): void
+    {
+        $command = new InMemoryVolumeDoiCommand([
+            $this->makeVolumeEntry(1, VolumeDoiQueue::STATUS_ASSIGNED, $doi),
+            $this->makeVolumeEntry(2, VolumeDoiQueue::STATUS_ASSIGNED),
+        ]);
+
+        [$result, $display] = $this->runVolumeAction($command, 'requestVolumeDois', [new Response(200, [], 'queued')]);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertCount(1, $this->sentRequests, 'Only the second volume is sent');
+        $this->assertSame(
+            [['1', VolumeDoiQueue::STATUS_REQUESTED], ['1', VolumeDoiQueue::STATUS_FAILED], ['2', VolumeDoiQueue::STATUS_REQUESTED]],
+            $command->saved,
+            'The refused DOI is unlocked for the volume form, and not sent again by the cron'
+        );
+        $errors = $this->logMessages(Level::Error);
+        $this->assertContains($error, $errors);
+        $this->assertContains(self::UNKNOWN_CODE . ': 1 of 2 volume(s) were not sent to Crossref: see the log for the reason of each one.', $errors);
+        $this->assertStringContainsString('1 of 2 volume(s) were not sent to Crossref', $display);
+    }
+
+    public function testRequestVolumeDois_CrossrefFailure_GivesTheDoiBackAndSendsTheNextVolume(): void
+    {
+        $command = new InMemoryVolumeDoiCommand([
+            $this->makeVolumeEntry(1, VolumeDoiQueue::STATUS_ASSIGNED),
+            $this->makeVolumeEntry(2, VolumeDoiQueue::STATUS_ASSIGNED, '10.12345/' . self::UNKNOWN_CODE . '.proceedings.52'),
+        ]);
+
+        [$result] = $this->runVolumeAction($command, 'requestVolumeDois', [
+            new ConnectException('down', new Request('POST', 'https://deposit.example')),
+            new Response(200, [], 'queued'),
+        ]);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertCount(2, $this->sentRequests);
+        $this->assertSame(
+            [['1', VolumeDoiQueue::STATUS_REQUESTED], ['1', VolumeDoiQueue::STATUS_ASSIGNED], ['2', VolumeDoiQueue::STATUS_REQUESTED]],
+            $command->saved
+        );
+        $this->assertContains(self::UNKNOWN_CODE . ': volume #1: GuzzleHttp\Exception\ConnectException: down', $this->logMessages(Level::Error));
+    }
+
+    public function testRequestVolumeDois_DoiBeingEdited_IsNotSentNorCountedAsAFailure(): void
+    {
+        $command            = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_ASSIGNED)]);
+        $command->claimable = false;
+
+        [$result] = $this->runVolumeAction($command, 'requestVolumeDois', []);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertSame([], $command->saved);
+        $this->assertSame(
+            ['Volume #1134 skipped: its DOI is being edited or is no longer assigned, it will be sent on the next run.'],
+            $this->logMessages(Level::Warning)
+        );
+    }
+
+    public function testRequestVolumeDois_AboveLimitWithoutForce_SendsNothingAndTellsHowToUnblock(): void
+    {
+        $entries = [];
+        for ($vid = 1; $vid <= 21; $vid++) {
+            $entries[] = $this->makeVolumeEntry($vid, VolumeDoiQueue::STATUS_ASSIGNED, self::VOLUME_DOI . $vid);
+        }
+        $command = new InMemoryVolumeDoiCommand($entries);
+
+        [$result] = $this->runVolumeAction($command, 'requestVolumeDois', []);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertSame([], $command->saved);
+        $this->assertSame(
+            [sprintf('%1$s: 21 DOIs pending, above the limit of 20. Run doi:manage --rvcode %1$s --request --volumes --force to send them.', self::UNKNOWN_CODE)],
+            $this->logMessages(Level::Warning)
+        );
+    }
+
+    public function testRequestVolumeDois_EmptyQueue_ReturnsSuccess(): void
+    {
+        [$result, $display] = $this->runVolumeAction(new InMemoryVolumeDoiCommand([]), 'requestVolumeDois', []);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame([], $this->sentRequests);
+        $this->assertStringContainsString('No volume DOIs to submit', $display);
+    }
+
+    public function testCheckVolumeDois_Success_MarksTheDoiPublic(): void
+    {
+        $command = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED)]);
+
+        [$result, $display] = $this->runVolumeAction($command, 'checkVolumeDois', [
+            self::volumeDiagnostic('completed', 'Success', strtoupper(self::VOLUME_DOI)),
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame([VolumeDoiQueue::STATUS_REQUESTED], $command->requestedStatuses);
+        parse_str($this->sentRequests[0]['request']->getUri()->getQuery(), $query);
+        $this->assertSame(self::UNKNOWN_CODE . '-volume-1134.xml', $query['file_name']);
+        $this->assertSame([['1134', VolumeDoiQueue::STATUS_PUBLIC]], $command->saved);
+        $this->assertStringContainsString('Volume DOI status check completed', $display);
+    }
+
+    /** @return array<string, array{string, string, bool}> */
+    public static function unconfirmedVolumeDiagnostics(): array
+    {
+        return [
+            'batch in progress' => ['in_process', 'Success', false],
+            'dry-run success'   => ['completed', 'Success', true],
+        ];
+    }
+
+    #[DataProvider('unconfirmedVolumeDiagnostics')]
+    public function testCheckVolumeDois_UnconfirmedOrDryRun_KeepsTheStatus(string $batchStatus, string $recordStatus, bool $dryRun): void
+    {
+        $command = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED)]);
+
+        [$result] = $this->runVolumeAction($command, 'checkVolumeDois', [self::volumeDiagnostic($batchStatus, $recordStatus)], $dryRun);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $uri = $this->sentRequests[0]['request']->getUri();
+        $this->assertSame($dryRun ? 'query-test.example' : 'query.example', $uri->getHost());
+        $this->assertSame([], $command->saved);
+    }
+
+    public function testCheckVolumeDois_RejectedDeposit_IsAnErrorAndBecomesFailed(): void
+    {
+        $command = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED)]);
+
+        [$result] = $this->runVolumeAction($command, 'checkVolumeDois', [self::volumeDiagnostic('completed', 'Failure')]);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertSame([['1134', VolumeDoiQueue::STATUS_FAILED]], $command->saved, 'Not sent again by the cron until the volume is saved');
+        $errors = $this->logMessages(Level::Error);
+        $this->assertContains('Volume #1134: deposit of DOI ' . self::VOLUME_DOI . ' rejected by Crossref (status: Failure, done). It will be sent again once the volume is saved.', $errors);
+        $this->assertContains(self::UNKNOWN_CODE . ': 1 of 1 volume(s) could not be checked or were rejected by Crossref: see the log for the reason of each one.', $errors);
+    }
+
+    public function testCheckVolumeDois_DepositUnknownToCrossrefAfterTheGraceDelay_GoesBackToAssigned(): void
+    {
+        $claimedAt = date('Y-m-d H:i:s', time() - 2 * 3600);
+        $command   = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED, self::VOLUME_DOI, $claimedAt)]);
+
+        [$result] = $this->runVolumeAction($command, 'checkVolumeDois', [self::unknownSubmission()]);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $this->assertSame([['1134', VolumeDoiQueue::STATUS_ASSIGNED]], $command->saved, 'Sent again on the next --request --volumes');
+        $this->assertContains(
+            'Volume #1134: Crossref has no deposit of DOI ' . self::VOLUME_DOI . ', it will be sent again on the next --request --volumes.',
+            $this->logMessages(Level::Error)
+        );
+    }
+
+    public function testCheckVolumeDois_DepositJustClaimedAndUnknownToCrossref_KeepsTheStatus(): void
+    {
+        $claimedAt = date('Y-m-d H:i:s', time() - 60);
+        $command   = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED, self::VOLUME_DOI, $claimedAt)]);
+
+        [$result] = $this->runVolumeAction($command, 'checkVolumeDois', [self::unknownSubmission()]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertSame([], $command->saved);
+        $this->assertSame([], $this->logMessages(Level::Error));
+    }
+
+    private static function unknownSubmission(): Response
+    {
+        return new Response(200, [], '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<doi_batch_diagnostic status="unknown_submission" sp="test"><submission_id>0</submission_id><batch_id/></doi_batch_diagnostic>');
+    }
+
+    public function testProcessJournal_VolumeAction_LockFileNameHasNoSpace(): void
+    {
+        $this->trackCacheDirectory(self::UNKNOWN_CODE);
+
+        $result = $this->invokePrivate(new InMemoryVolumeDoiCommand([]), 'processJournal', [
+            $this->makeReview(), $this->makeContext(), 'request --volumes', null,
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $result);
+        $this->assertFileExists(CACHE_PATH_METADATA . self::UNKNOWN_CODE . '/doi_manage_request-volumes.lock');
+    }
+
+    public function testCheckVolumeDois_DryRunRejectedDeposit_KeepsTheStatus(): void
+    {
+        $command = new InMemoryVolumeDoiCommand([$this->makeVolumeEntry(1134, VolumeDoiQueue::STATUS_REQUESTED)]);
+
+        $this->runVolumeAction($command, 'checkVolumeDois', [self::volumeDiagnostic('completed', 'Failure')], true);
+
+        $this->assertSame([], $command->saved);
+    }
+
+    public function testCheckVolumeDois_StatusNotFetchedOrNotSaved_IsAFailure(): void
+    {
+        $command = new InMemoryVolumeDoiCommand([
+            $this->makeVolumeEntry(1, VolumeDoiQueue::STATUS_REQUESTED),
+            $this->makeVolumeEntry(2, VolumeDoiQueue::STATUS_REQUESTED),
+        ]);
+        $command->saveSucceeds = false;
+
+        [$result] = $this->runVolumeAction($command, 'checkVolumeDois', [
+            new Response(500),
+            self::volumeDiagnostic('completed', 'Success'),
+        ]);
+
+        $this->assertSame(Command::FAILURE, $result);
+        $errors = $this->logMessages(Level::Error);
+        $this->assertContains('Volume #1: Crossref status could not be fetched or parsed.', $errors);
+        $this->assertContains('Volume #2: DOI ' . self::VOLUME_DOI . ' registered but its status could not be saved, it will be checked again on the next run.', $errors);
+        $this->assertNotContains('Volume #2: DOI ' . self::VOLUME_DOI . ' is now public.', $this->logMessages(Level::Info));
+    }
+
+    public function testAll_Volumes_SelectsTheJournalsFromTheVolumeQueue(): void
+    {
+        $this->trackCacheDirectory('doi-all-volumes-test');
+        $command = new InMemoryVolumeDoiCommand([], $this->logger, [['RVID' => self::UNKNOWN_RVID, 'CODE' => 'doi-all-volumes-test', 'STATUS' => 1]]);
+
+        $tester = $this->runCommand($command, ['--all' => true, '--check' => true, '--volumes' => true, '--dry-run' => true]);
+
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $this->assertSame(['check --volumes'], $command->journalActions);
+        $this->assertSame([VolumeDoiQueue::STATUS_REQUESTED], $command->requestedStatuses);
+        $this->assertContains('Processing journal doi-all-volumes-test', $this->logMessages(Level::Info));
+    }
+}
+
+/**
+ * doi:manage with the volume DOI queue, the status writes, the DOI lock and the exporter in memory.
+ */
+final class InMemoryVolumeDoiCommand extends GetDoiCommand
+{
+    /** @var list<array{string, string}> vid and status of each saved entry */
+    public array $saved = [];
+
+    /** @var list<string> statuses looked up in the queue */
+    public array $requestedStatuses = [];
+
+    /** @var list<string> actions the journals were looked up for (--all) */
+    public array $journalActions = [];
+
+    /** Whether the DOI can be claimed (not being edited, still assigned) */
+    public bool $claimable = true;
+
+    public bool $saveSucceeds = true;
+
+    /**
+     * @param list<array{volume: Episciences_Volume, doiq: VolumeDoiQueue}> $queue
+     * @param list<array<string, mixed>> $journalRows REVIEW rows returned for --all
+     */
+    public function __construct(
+        private readonly array $queue,
+        private readonly ?Logger $testLogger = null,
+        private readonly array $journalRows = []
+    ) {
+        parent::__construct('doi:manage');
+    }
+
+    protected function hasJournalConstants(): bool
+    {
+        return false;
+    }
+
+    protected function bootstrap(): void
+    {
+    }
+
+    protected function createLogger(): Logger
+    {
+        return $this->testLogger ?? new Logger('test');
+    }
+
+    protected function findJournalRowsWithPendingDois(string $action): array
+    {
+        $this->journalActions[] = $action;
+
+        return $this->journalRows;
+    }
+
+    protected function findVolumeDois(int $rvid, string $status): array
+    {
+        $this->requestedStatuses[] = $status;
+
+        return array_values(array_filter($this->queue, static fn(array $entry): bool => $entry['doiq']->getStatus() === $status));
+    }
+
+    protected function saveVolumeDoiQueue(VolumeDoiQueue $doiQueue): bool
+    {
+        $this->saved[] = [(string) $doiQueue->getVid(), $doiQueue->getStatus()];
+
+        return $this->saveSucceeds;
+    }
+
+    protected function claimVolumeDoi(Episciences_Volume $volume, VolumeDoiQueue $doiQueue): bool
+    {
+        if (!$this->claimable) {
+            return false;
+        }
+
+        $doiQueue->setStatus(VolumeDoiQueue::STATUS_REQUESTED);
+        $this->saved[] = [(string) $doiQueue->getVid(), $doiQueue->getStatus()];
+
+        return true;
+    }
+
+    protected function createVolumeExporter(): CrossrefVolumeExporter
+    {
+        return new CrossrefVolumeExporter(
+            static fn(int $rvid): bool => true,
+            static fn(): DateTimeImmutable => new DateTimeImmutable('2026-11-15 10:00:00')
+        );
     }
 }
