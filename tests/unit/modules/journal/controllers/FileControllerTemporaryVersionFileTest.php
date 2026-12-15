@@ -10,6 +10,7 @@ use Episciences_Acl;
 use Episciences_Paper;
 use Episciences_Review;
 use Episciences_User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Zend_Auth;
@@ -60,12 +61,15 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
     }
 
     /**
-     * @param array{author?: bool, reviewer?: bool, assigned?: bool} $state
+     * @param array{author?: bool, owner?: bool, reviewer?: bool, assigned?: bool, deleted?: bool, removed?: bool} $state
      */
     private function version(array $state = []): Episciences_Paper
     {
         $paper = $this->createMock(Episciences_Paper::class);
-        $paper->method('isOwnerOrCoAuthor')->willReturn($state['author'] ?? false);
+        $paper->method('isOwnerOrCoAuthor')->willReturn(($state['author'] ?? false) || ($state['owner'] ?? false));
+        $paper->method('isOwner')->willReturn($state['owner'] ?? false);
+        $paper->method('isDeleted')->willReturn($state['deleted'] ?? false);
+        $paper->method('isRemoved')->willReturn($state['removed'] ?? false);
         $paper->method('getReviewers')->willReturn(($state['reviewer'] ?? false) ? [self::UID => new \stdClass()] : []);
         $paper->method('getEditor')->willReturn(($state['assigned'] ?? false) ? new \stdClass() : false);
         $paper->method('getCopyEditor')->willReturn(false);
@@ -243,6 +247,51 @@ final class FileControllerTemporaryVersionFileTest extends TestCase
 
         self::assertSame(404, $code);
         self::assertSame([], $delivered);
+    }
+
+    /**
+     * @return array<string, array{array<string, bool>, string[]}> state of the version, roles
+     */
+    public static function closedVersionProvider(): array
+    {
+        $cases = [];
+
+        foreach (['deleted', 'removed'] as $status) {
+            $cases += [
+                "author, $status" => [['author' => true, $status => true], [Episciences_Acl::ROLE_MEMBER]],
+                "reviewer, $status" => [['reviewer' => true, $status => true], [Episciences_Acl::ROLE_REVIEWER]],
+                // Not its editorial staff either (findManagementRefusal())
+                "owner who is a secretary, $status" => [['owner' => true, $status => true], [Episciences_Acl::ROLE_SECRETARY]],
+            ];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * As its pages, a version deleted by its author or removed by the journal is closed to its authors and reviewers
+     *
+     * @param array<string, bool> $state
+     * @param string[] $roles
+     */
+    #[DataProvider('closedVersionProvider')]
+    public function testDeletedOrRemovedVersionIsClosedToItsAuthorsAndReviewers(array $state, array $roles): void
+    {
+        $this->logInAs($roles);
+
+        [$code, $delivered] = $this->runTmpAction([$this->version($state)]);
+
+        self::assertSame(404, $code);
+        self::assertSame([], $delivered);
+    }
+
+    public function testDeletedVersionStaysReadableByItsEditorialStaff(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+
+        [$code] = $this->runTmpAction([$this->version(['assigned' => true, 'deleted' => true])]);
+
+        self::assertSame(200, $code);
     }
 
     public function testPaperWithoutVersionInTheJournalIsRefused(): void
