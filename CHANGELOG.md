@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reviewer invitation page: the file of the author's cover letter opens for the invitee before they answer, including a reviewer without an account. It was refused (page not found) until the invitation was accepted; it is now served through the invitation link.
 - Account activation and password recovery: links now require the expected account status (`VALID` = `0` for activation or setup, `1` for password reset). Activation links for an account not awaiting activation are refused before updating the account and revoked (recorded in the security log unless the account is already active), and password reset requests ignore accounts that are neither active nor awaiting activation.
 - Paper page: the missing license alert on an already published paper no longer asks to set the license before publication.
+- Document files of a paper (comments, copy-editing, data descriptor, temporary versions): reading follows the paper pages for deleted or removed papers and for the papers submitted by members of the editorial staff.
 
 ### Security
 
@@ -57,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `phpmailer/phpmailer` from 6.12 to 7.4 (security release). No change is needed in the code that sends the mails.
 - Upgrade `guzzlehttp/guzzle` from 7.17.0 to 7.17.5 and `guzzlehttp/psr7` from 2.13.6 to 2.13.7 (security release, [GHSA-q8xj-qg45-4pvq](https://github.com/guzzle/guzzle/security/advisories/GHSA-q8xj-qg45-4pvq)).
 - Upgrade `smalot/pdfparser` from 2.13.1 to 2.15.0 (security release, [GHSA-4w9h-57gf-h3px](https://github.com/smalot/pdfparser/security/advisories/GHSA-4w9h-57gf-h3px), [GHSA-2fjp-6r8q-fg35](https://github.com/smalot/pdfparser/security/advisories/GHSA-2fjp-6r8q-fg35)).
+- Upgrade `league/commonmark` from 2.10.8 to 2.10.12 (security release, [GHSA-jj45-w5cj-2hc8](https://github.com/thephpleague/commonmark/security/advisories/GHSA-jj45-w5cj-2hc8)).
 
 ## v1.0.59 - 2026-11-25
 
