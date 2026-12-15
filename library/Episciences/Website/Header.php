@@ -8,18 +8,21 @@ class Episciences_Website_Header extends Ccsd_Website_Header
      */
     protected string $_langDir;
 
-    public function __construct()
-	{
+    /**
+     * @param string|null $reviewPath directory of the journal (REVIEW_PATH by default)
+     */
+    public function __construct(?string $reviewPath = null)
+    {
+        $reviewPath ??= REVIEW_PATH;
+        $this->_fieldSID = 'RVID';
+        $this->_sid = RVID;
 
-		$this->_fieldSID = 'RVID';
-		$this->_sid = RVID;
+        parent::__construct($this->_sid);
 
-        parent::__construct($this->_sid );
-
-		$this->_publicDir = REVIEW_PATH . 'public/';
-		$this->_publicUrl = REVIEW_URL;
-		$this->_langDir = REVIEW_PATH . 'languages/';
-		$this->_layoutDir = REVIEW_PATH . 'layout/';
+        $this->_publicDir = $reviewPath . 'public/';
+        $this->_publicUrl = REVIEW_URL;
+        $this->_langDir = $reviewPath . 'languages/';
+        $this->_layoutDir = $reviewPath . 'layout/';
         try {
             $this->_languages = Zend_Registry::get('languages');
         } catch (Zend_Exception $e) {

@@ -17,6 +17,7 @@ use ReflectionProperty;
 use RuntimeException;
 use Zend_Controller_Action;
 use Zend_Controller_Request_HttpTestCase;
+use Zend_Controller_Response_HttpTestCase;
 use Zend_Session_Namespace;
 
 require_once APPLICATION_PATH . '/modules/journal/controllers/AdministratepaperController.php';
@@ -124,12 +125,11 @@ final class CoAuthorTestController extends \AdministratepaperController
 
 /**
  * Behavioural tests of the co-author form of the paper management page
- * (addcoauthorAction) and of the co-author removal (ajaxrequestremovecoauthorAction).
+ * (addcoauthorAction); the co-author removal is covered by AdministratepaperCoAuthorRemovalTest.
  *
  * The form must go through the same checks as the page it comes from (viewAction).
  *
  * @covers \AdministratepaperController::addcoauthorAction
- * @covers \AdministratepaperController::ajaxrequestremovecoauthorAction
  */
 final class AdministratepaperControllerCoAuthorTest extends TestCase
 {
@@ -151,6 +151,7 @@ final class AdministratepaperControllerCoAuthorTest extends TestCase
 
         $this->setControllerProperty('_helper', $this->helper);
         $this->setControllerProperty('_request', $this->request);
+        $this->setControllerProperty('_response', new Zend_Controller_Response_HttpTestCase());
         $this->setControllerProperty('view', new class {
             public function translate(string $message): string
             {
@@ -336,7 +337,7 @@ final class AdministratepaperControllerCoAuthorTest extends TestCase
     {
         $this->login(42, [Episciences_Acl::ROLE_SECRETARY]);
         $this->controller->paper = $this->createPaper();
-        $this->postCoAuthorForm('forged-token');
+        $this->postCoAuthorForm('stale-token');
 
         self::assertSame('/administratepaper/view?id=' . self::DOC_ID, $this->addCoAuthor());
         self::assertSame([], $this->controller->addedCoAuthors);
@@ -433,41 +434,5 @@ final class AdministratepaperControllerCoAuthorTest extends TestCase
 
         self::assertSame($this->controller->paper, $this->findPaperForCoAuthorForm());
         self::assertNull($this->helper->redirectedTo);
-    }
-
-    // =========================================================================
-    // ajaxrequestremovecoauthorAction()
-    // =========================================================================
-
-    private function postCoAuthorRemoval(?string $token): void
-    {
-        $this->request->setHeader('X-Requested-With', 'XMLHttpRequest');
-        $this->post(['docId' => self::DOC_ID, 'uid' => self::CO_AUTHOR_UID, 'rvid' => RVID], null);
-
-        if ($token !== null) {
-            $this->request->setHeader('X-CSRF-Token', $token);
-        }
-    }
-
-    public function testCoAuthorRemovalWithoutRequestTokenIsRejected(): void
-    {
-        $this->login(42, [Episciences_Acl::ROLE_ADMIN]);
-        $this->postCoAuthorRemoval(null);
-
-        $this->expectOutputString('0');
-        $this->controller->ajaxrequestremovecoauthorAction();
-
-        self::assertSame(['error'], $this->helper->namespaces());
-    }
-
-    public function testCoAuthorRemovalWithWrongRequestTokenIsRejected(): void
-    {
-        $this->login(42, [Episciences_Acl::ROLE_ADMIN]);
-        $this->postCoAuthorRemoval('forged-token');
-
-        $this->expectOutputString('0');
-        $this->controller->ajaxrequestremovecoauthorAction();
-
-        self::assertSame(['error'], $this->helper->namespaces());
     }
 }

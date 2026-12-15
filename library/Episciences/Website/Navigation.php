@@ -93,6 +93,12 @@ class Episciences_Website_Navigation extends Ccsd_Website_Navigation
         self::PAGE_SEARCH,
         self::PAGE_EDITORIAL_STAFF,
     ];
+
+    /**
+     * Maximum length of a permalink (see Episciences_Website_Navigation_Page_Custom::PERMALIEN_FORMAT)
+     */
+    private const int PERMALIEN_MAX_LENGTH = 100;
+
     protected $_table = 'WEBSITE_NAVIGATION';
     protected $_primary = 'NAVIGATIONID';
     protected $_sid = 0;
@@ -479,8 +485,24 @@ class Episciences_Website_Navigation extends Ccsd_Website_Navigation
                 }
             }, $permalien);
             $permalien = ($permalien == $newPermalien) ? $permalien . '1' : $newPermalien;
+            $permalien = self::fitPermalienLength($permalien);
         }
         return $permalien;
+    }
+
+    /**
+     * Shortens the start of a numbered permalink so that it keeps its number within the maximum length
+     */
+    private static function fitPermalienLength(string $permalien): string
+    {
+        if (strlen($permalien) <= self::PERMALIEN_MAX_LENGTH) {
+            return $permalien;
+        }
+
+        $suffix = preg_match('#[-_]?\d+$#', $permalien, $matches) === 1 ? $matches[0] : '';
+        $start = substr($permalien, 0, strlen($permalien) - strlen($suffix));
+
+        return substr($start, 0, self::PERMALIEN_MAX_LENGTH - strlen($suffix)) . $suffix;
     }
 
     /**

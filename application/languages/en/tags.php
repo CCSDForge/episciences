@@ -395,6 +395,7 @@ return array(
     Episciences_Paper_Logger::CODE_DOI_ASSIGNED => 'DOI assignment',
     Episciences_Paper_Logger::CODE_DOI_UPDATED => 'DOI Updated',
     Episciences_Paper_Logger::CODE_DOI_CANCELED => 'DOI canceled',
+    Episciences_Paper_Logger::CODE_DOI_CROSSREF_DEPOSIT => 'DOI deposited with Crossref',
     Episciences_Paper_Logger::CODE_COI_REPORTED => 'Conflict Of Interest (COI)',
     Episciences_Paper_Logger::CODE_COI_REVERTED => 'Conflict Of Interest (COI): cancelled',
     Episciences_Paper_Logger::CODE_DD_UPLOADED => 'Data descriptor uploaded',

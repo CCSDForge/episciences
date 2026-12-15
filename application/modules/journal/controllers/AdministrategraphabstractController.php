@@ -1,10 +1,12 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Http\PositiveId;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstract;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractPolicy;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractValidator;
+use Episciences\Security\AccessLog;
 
 /**
  * Illustration or graphical abstract of a paper version (AJAX endpoints of paper/paper_graphical_abstract.phtml).
@@ -95,7 +97,8 @@ class AdministrategraphabstractController extends Episciences_Controller_Action
 
         $docId = (int)$paper->getDocid();
         // the file shown on the page, so that a stale page does not delete a newer illustration
-        $file = basename((string)$this->getRequest()->getPost('file'));
+        $rawFile = $this->getRequest()->getPost('file');
+        $file = is_string($rawFile) ? basename($rawFile) : '';
         $current = GraphicalAbstractRepository::find($docId);
 
         if ($current === null || basename($current->file) !== $file) {
@@ -129,20 +132,38 @@ class AdministrategraphabstractController extends Episciences_Controller_Action
             return null;
         }
 
-        if (!$request->isXmlHttpRequest() || !$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+        if (!$request->isXmlHttpRequest()) {
+            $this->sendErrors(404, [self::GLOBAL_MESSAGE => $this->view->translate('Erreur: modification non autorisée')]);
+            return null;
+        }
+
+        if (!$request->isPost()) {
+            $this->sendErrors(405, [self::GLOBAL_MESSAGE => $this->view->translate('Erreur: modification non autorisée')]);
+            return null;
+        }
+
+        if (!Episciences_Auth::isLogged()) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'not_logged_in');
             $this->sendForbidden();
             return null;
         }
 
-        $docId = (int)$request->getPost('docId');
-        $paper = $docId > 0 ? Episciences_PapersManager::get($docId, false, RVID) : false;
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->sendForbidden();
+            return null;
+        }
 
-        if (!$paper instanceof Episciences_Paper) {
+        $docId = PositiveId::from($request->getPost('docId'));
+        $paper = $docId !== null ? Episciences_PapersManager::get($docId, false, RVID) : false;
+
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
             $this->sendErrors(404, [self::GLOBAL_MESSAGE => $this->view->translate("L'article demandé n'existe pas.")]);
             return null;
         }
 
         if (!GraphicalAbstractPolicy::canEdit($paper)) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'graphical_abstract_not_allowed', ['docid' => $paper->getDocid()]);
             $this->sendForbidden();
             return null;
         }

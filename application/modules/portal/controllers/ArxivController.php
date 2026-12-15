@@ -1,7 +1,14 @@
 <?php
 
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+
 class ArxivController extends Zend_Controller_Action
 {
+    /** Number of papers of the feed, unless the whole feed is requested with limit=all */
+    public const int DEFAULT_LIMIT = 1000;
+    public const int CACHE_TTL = 3600;
+
     private string $locale = 'en';
 
     public function bibfeedAction(): void
@@ -9,21 +16,66 @@ class ArxivController extends Zend_Controller_Action
         $this->disableLayoutAndRender();
         $this->setResponseHeader();
 
+        $settings = $this->getSettings();
+        // Two feeds only (default and "all"): the request cannot create other cache entries
+        $cacheKey = 'arxiv_bibfeed_' . (array_key_exists('limit', $settings) ? (string)$settings['limit'] : 'all');
+        $cache = $this->getFeedCache();
+        $item = $cache->getItem($cacheKey);
+        if ($item->isHit()) {
+            $cachedXml = $item->get();
+            if (is_string($cachedXml)) {
+                $this->getResponse()->setBody($cachedXml);
+                return;
+            }
+        }
+
         $dom = $this->initializeDomDocument();
         $root = $this->createRootElement($dom);
         $date = $this->createDateElement($dom);
         $root->appendChild($date);
 
-        $settings = $this->getSettings();
-        $papers = Episciences_PapersManager::getList($settings);
+        $papers = $this->loadPapers($settings);
         $reviews = $this->getReviews($papers);
 
         foreach ($papers as $paper) {
+            $journalId = $paper->getRvid();
+            if (!isset($reviews[$journalId])) {
+                continue;
+            }
             $article = $this->createArticleElement($dom, $paper, $reviews);
             $root->appendChild($article);
         }
 
-        $this->outputXml($dom);
+        $xml = $this->renderXml($dom);
+        $item->set($xml);
+        $item->expiresAfter(self::CACHE_TTL);
+        $cache->save($item);
+
+        $this->getResponse()->setBody($xml);
+    }
+
+    protected function getFeedCache(): CacheItemPoolInterface
+    {
+        return new FilesystemAdapter('arxivBibfeed', self::CACHE_TTL, dirname(APPLICATION_PATH) . '/cache/');
+    }
+
+    /**
+     * @param array<string, mixed> $settings
+     * @return array<int|string, Episciences_Paper>
+     */
+    protected function loadPapers(array $settings): array
+    {
+        return Episciences_PapersManager::getList($settings);
+    }
+
+    protected function loadReview(int $journalId): ?Episciences_Review
+    {
+        if ($journalId <= 0 || !Episciences_Review::exist($journalId)) {
+            return null;
+        }
+
+        $review = Episciences_ReviewsManager::find($journalId);
+        return $review instanceof Episciences_Review ? $review : null;
     }
 
     private function disableLayoutAndRender(): void
@@ -34,7 +86,7 @@ class ArxivController extends Zend_Controller_Action
 
     private function setResponseHeader(): void
     {
-        header('Content-Type: text/xml');
+        $this->getResponse()->setHeader('Content-Type', 'text/xml; charset=utf-8', true);
     }
 
     private function initializeDomDocument(): Ccsd_DOMDocument
@@ -76,22 +128,26 @@ class ArxivController extends Zend_Controller_Action
         ];
 
         if ($request->getParam('limit') !== 'all') {
-            $settings['limit'] = 1000;
+            $settings['limit'] = self::DEFAULT_LIMIT;
             $settings['offset'] = 1;
         }
 
         return $settings;
     }
 
-    private function getReviews($papers): array
+    /**
+     * @param array<int|string, Episciences_Paper> $papers
+     * @return array<int, Episciences_Review>
+     */
+    private function getReviews(array $papers): array
     {
         $reviews = [];
 
         foreach ($papers as $paper) {
-            $journalId = $paper->getRvid();
+            $journalId = (int)$paper->getRvid();
             if (!array_key_exists($journalId, $reviews)) {
-                if (Episciences_Review::exist($journalId)) {
-                    $review = Episciences_ReviewsManager::find($journalId);
+                $review = $this->loadReview($journalId);
+                if ($review !== null && (int)$review->getStatus() === Episciences_Review::STATUS_VALID) {
                     $reviews[$journalId] = $review;
                 }
             }
@@ -126,10 +182,10 @@ class ArxivController extends Zend_Controller_Action
         return $article;
     }
 
-    private function outputXml($dom): void
+    private function renderXml($dom): string
     {
         $dom->formatOutput = false;
         $dom->normalizeDocument();
-        echo $dom->saveXML();
+        return (string)$dom->saveXML();
     }
 }

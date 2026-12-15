@@ -167,9 +167,7 @@ $this->jQuery()
     </div>
 
     <div class="form-actions text-center">
-        <a href="<?= $this->url(['controller' => 'website', 'action' => 'reset']) ?>">
-            <button type="button" class="btn btn-default btn-sm"><?= $this->translate('Annuler') ?></button>
-        </a>
+        <button type="submit" formaction="<?= $this->escape($this->url(['controller' => 'website', 'action' => 'reset'])) ?>" formmethod="post" formnovalidate class="btn btn-default btn-sm"><?= $this->translate('Annuler') ?></button>
         <button type="submit" class="btn btn-primary"><?= $this->translate('Enregistrer') ?></button>
     </div>
 

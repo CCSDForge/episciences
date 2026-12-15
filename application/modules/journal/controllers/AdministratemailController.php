@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Http\PositiveId;
 use Episciences\Mail\AuthPaperAccessProvider;
 use Episciences\Mail\RecipientAccessDenied;
 use Episciences\Mail\RecipientAccessPolicy;
@@ -138,16 +139,6 @@ class AdministratemailController extends Episciences_Controller_Action
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $id = (int)$request->getQuery('id');
-
-        $template = new Episciences_Mail_Template();
-
-        // only a default template or a custom template of the current journal can be saved
-        if (!$template->findForJournal($id, RVID)) {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
-            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'administratemail', 'action' => 'templates']));
-            return;
-        }
 
         if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
@@ -155,13 +146,22 @@ class AdministratemailController extends Episciences_Controller_Action
             return;
         }
 
+        $id = PositiveId::from($request->getQuery('id'));
         $post = $request->getPost();
         unset($post['csrf_token']);
-        $options = [];
-        foreach ($post as $lang => $data) {
-            foreach ($data as $field => $value) {
-                $options[$field][$lang] = $value;
-            }
+        $options = self::templateFormOptions($post, Episciences_Tools::getLanguages());
+
+        if ($options === null) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'template_form_mismatch');
+        }
+
+        $template = new Episciences_Mail_Template();
+
+        // only a default template or a custom template of the current journal can be saved
+        if ($id === null || $options === null || !$template->findForJournal($id, RVID)) {
+            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
+            $this->_helper->redirector->gotoUrl('/administratemail/templates');
+            return;
         }
 
         $options['rvid'] = RVID;
@@ -175,6 +175,34 @@ class AdministratemailController extends Episciences_Controller_Action
         }
 
         $this->_helper->redirector->gotoUrl($this->url(['controller' => 'administratemail', 'action' => 'templates']));
+    }
+
+    /**
+     * Template options (field => language => text) of the posted form: one entry per journal
+     * language, holding the name, subject and body fields as text. Null for any other post.
+     *
+     * @param array<mixed> $post
+     * @param array<string, string> $journalLanguages language names, keyed by language code
+     * @return array<string, array<string, string>>|null
+     */
+    private static function templateFormOptions(array $post, array $journalLanguages): ?array
+    {
+        $options = [];
+
+        foreach ($post as $lang => $data) {
+            if (!is_string($lang) || !array_key_exists($lang, $journalLanguages) || !is_array($data)) {
+                return null;
+            }
+
+            foreach ($data as $field => $value) {
+                if (!in_array($field, ['name', 'subject', 'body'], true) || !is_string($value)) {
+                    return null;
+                }
+                $options[$field][$lang] = $value;
+            }
+        }
+
+        return $options === [] ? null : $options;
     }
 
     /**

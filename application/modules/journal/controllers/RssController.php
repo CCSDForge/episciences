@@ -14,7 +14,7 @@ class RssController extends Episciences_Controller_Action
 
     public function init(): void
     {
-        if (in_array($this->getRequest()->getActionName(), ['papers', 'atom', 'news'], true)) {
+        if (in_array(strtolower((string)$this->getRequest()->getActionName()), ['papers', 'atom', 'news'], true)) {
             $this->_helper->layout()->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
         }

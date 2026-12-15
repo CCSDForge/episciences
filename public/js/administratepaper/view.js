@@ -1295,7 +1295,12 @@ function removeCoAuthor(docId, uid, rvid) {
         },
         body: new URLSearchParams({ docId: docId, uid: uid, rvid: rvid }),
     })
-        .then(function () {
+        .then(function (response) {
+            // a refused request has no flash message: tell the user instead of reloading
+            if (!response.ok) {
+                alert(translate('Une erreur est survenue.'));
+                return;
+            }
             // the outcome is reported by a flash message
             location.reload();
         })

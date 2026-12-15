@@ -20,7 +20,12 @@ class Ccsd_View_Helper_Pagelink
         $action = $page->getAction();
 
         if ($controller === '') {
-            return $prefixUrl . ltrim($action, '/');
+            $href = \Episciences\Website\NavigationUrl::safeNavigationHref($action);
+            // External links (scheme) and fragments are kept as is; site paths get the journal prefix
+            if ($href === '' || $href[0] === '#' || preg_match('/^[a-z][a-z0-9+.\-]*:/i', $href) === 1) {
+                return $href;
+            }
+            return $prefixUrl . ltrim($href, '/');
         }
 
         if ($controller === 'index' && $action === 'index') {

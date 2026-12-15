@@ -422,6 +422,26 @@ final class PaperAuthorChangesPermissionsTest extends ControllerTestCase
         self::assertTrue($paper->isAllowedToEditAuthorsAndLinkedData());
     }
 
+    public function testSecretaryWithConflictOfInterestSeesNoAuthorControls(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+        $paper = $this->createPartialMock(Episciences_Paper::class, ['isConflictDetectedForLoggedUser']);
+        $paper->method('isConflictDetectedForLoggedUser')->willReturn(true);
+        $paper->setUid(self::UID + 1);
+
+        self::assertFalse($paper->isAllowedToEditAuthorsAndLinkedData());
+    }
+
+    public function testOwnerOfAnUnpublishedPaperKeepsAuthorControlsWhateverTheConflictAnswer(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $paper = $this->createPartialMock(Episciences_Paper::class, ['isConflictDetectedForLoggedUser']);
+        $paper->expects(self::never())->method('isConflictDetectedForLoggedUser');
+        $paper->setUid(self::UID);
+
+        self::assertTrue($paper->isAllowedToEditAuthorsAndLinkedData());
+    }
+
     // ------------------------------------------------------------------
     // Author controls displayed on an obsolete version
     // ------------------------------------------------------------------

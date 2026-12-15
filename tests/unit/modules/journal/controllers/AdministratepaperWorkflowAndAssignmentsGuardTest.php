@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
+use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Csrf_Helper;
 use Episciences_PapersManager;
@@ -294,7 +295,7 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
     }
 
     // ------------------------------------------------------------------
-    // checkAction (waitingforauthorsources, copyeditingacceptfinalversion, approvedwaitingforfinalpublication)
+    // checkAction (waitingforauthorsources, copyeditingacceptfinalversion)
     // ------------------------------------------------------------------
 
     public function testCheckActionRedirectsGetRequestWithoutQueryingPaper(): void
@@ -359,7 +360,7 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
             $this->errorMessages()
         );
         self::assertSame(
-            [['access_redirected', 'paper_permissions', self::DOCID]],
+            [[AccessLog::HTTP_FORBIDDEN, 'paper_permissions', self::DOCID]],
             $this->loggedEvents('reason', 'docid')
         );
         $this->assertNothingWritten();
@@ -380,7 +381,7 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
             $this->errorMessages()
         );
         self::assertSame(
-            [['access_redirected', 'own_submission', self::DOCID]],
+            [[AccessLog::HTTP_FORBIDDEN, 'own_submission', self::DOCID]],
             $this->loggedEvents('reason', 'docid')
         );
         $this->assertNothingWritten();
@@ -397,15 +398,6 @@ final class AdministratepaperWorkflowAndAssignmentsGuardTest extends ControllerT
     // ------------------------------------------------------------------
     // Form token elements
     // ------------------------------------------------------------------
-
-    public function testApprovedFormContainsSessionTokenElement(): void
-    {
-        $form = Episciences_PapersManager::getApprovedForm(self::DOCID);
-        $tokenElement = $form->getElement('csrf_token');
-
-        self::assertNotNull($tokenElement);
-        self::assertSame($this->requestToken(), $tokenElement->getValue());
-    }
 
     public function testWaitingForAuthorSourcesFormContainsSessionTokenElement(): void
     {

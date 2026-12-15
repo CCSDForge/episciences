@@ -392,9 +392,9 @@ class ReviewController extends Episciences_Controller_Action
 
         $post = $request->getPost();
 
-        if (!$review->getSetting($review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT)) {//Au  premier lancement, si ces variables ne sont pas définies, on les initialises
+        if (!$review->getSetting($review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT)) {
+            // Keep the default mode in memory for rendering without persisting on GET
             $review->setSetting($review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT, $review::ASSIGNMENT_EDITORS_MODE['predefined']);
-            $review->save();
         }
 
         try {
@@ -405,10 +405,15 @@ class ReviewController extends Episciences_Controller_Action
                 $doSave = false;
                 $selectedOptions = [];
 
-                if (isset($post['editorsAssignmentDetails'])) {
+                if (isset($post['editorsAssignmentDetails']) && is_array($post['editorsAssignmentDetails'])) {
                     $selectedOptions = $post['editorsAssignmentDetails'];
                     $doSave = array_key_exists('save', $post);
-                } elseif (isset($post['advancedAssignation'])) {
+                } elseif (
+                    isset($post['advancedAssignation'])
+                    && is_array($post['advancedAssignation'])
+                    && isset($post['advancedAssignation']['editorsAssignmentDetails'])
+                    && is_array($post['advancedAssignation']['editorsAssignmentDetails'])
+                ) {
                     $selectedOptions = $post['advancedAssignation']['editorsAssignmentDetails'];
                     $doSave = array_key_exists('save', $post['advancedAssignation']);
                 }
@@ -416,14 +421,15 @@ class ReviewController extends Episciences_Controller_Action
                 if ($doSave) {
                     $tmp = array_keys($review::ASSIGNMENT_EDITORS_DETAIL);
                     foreach ($selectedOptions as $value) {
+                        if (!is_string($value) && !is_int($value)) {
+                            continue;
+                        }
                         $setting = array_search($value, $review::ASSIGNMENT_EDITORS_DETAIL, true);
 
-                        if($setting !== false){
+                        if ($setting !== false) {
                             $review->setSetting($setting, $review::ENABLED);
                             unset($tmp[(int)$value]);
-
                         }
-
                     }
 
                     if (!empty($tmp)) {

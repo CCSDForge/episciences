@@ -44,7 +44,7 @@
                 </p>
             </div>
             <?php } ?>
-            <?php if ($news['LINK']) { ?>
+            <?php if (\Episciences\Website\NavigationUrl::isHttpUrl($news['LINK'] ?? null)) { ?>
 
                 <aside>
                     <a href="<?php echo $this->escape($news['LINK']); ?>" rel="noopener"

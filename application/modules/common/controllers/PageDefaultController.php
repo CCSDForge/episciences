@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Security\AccessLog;
 
 class PageDefaultController extends Episciences_Controller_Action
 {
@@ -27,11 +28,14 @@ class PageDefaultController extends Episciences_Controller_Action
      */
     public function renderAction()
     {
-        $page = new Episciences_Website_Navigation_Page_Custom([
-            'languages' => Zend_Registry::get('languages'),
-            'page' => $this->_page
-        ]);
+        if (!Episciences_Website_Navigation_Page_Custom::isSafePageCode($this->_page)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'page_code_invalid');
+            $this->getResponse()->setHttpResponseCode(404);
+            $this->_helper->viewRenderer->setNoRender();
+            return;
+        }
 
+        $page = $this->newCustomPage();
 
         if (Episciences_Auth::isSecretary() || Episciences_Auth::isWebmaster()) {
             $this->view->canEdit = true;
@@ -49,6 +53,11 @@ class PageDefaultController extends Episciences_Controller_Action
                     // Nothing is saved: show the edit form again with the saved content,
                     // the submitted one may come from another site
                     $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage($this->view->translate('Votre session a expiré, veuillez réessayer.'));
+                    $this->view->mode = 'edit';
+                    $this->view->form = $page->getContentForm();
+                } elseif (isset($pageContent) && !self::hasJournalLanguagesOnly($pageContent)) {
+                    // Nothing is saved: one text per language of the journal is expected
+                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage($this->view->translate("Les modifications n'ont pas abouti !"));
                     $this->view->mode = 'edit';
                     $this->view->form = $page->getContentForm();
                 } elseif (isset($pageContent)) {
@@ -108,6 +117,33 @@ class PageDefaultController extends Episciences_Controller_Action
 
         $this->view->content = $pageContentForOutput;
         $this->view->page = $this->_page;
+    }
+
+    protected function newCustomPage(): Episciences_Website_Navigation_Page_Custom
+    {
+        return new Episciences_Website_Navigation_Page_Custom([
+            'languages' => Zend_Registry::get('languages'),
+            'page' => $this->_page
+        ]);
+    }
+
+    /**
+     * Whether $content is a text per language of the journal
+     */
+    private static function hasJournalLanguagesOnly(mixed $content): bool
+    {
+        if (!is_array($content)) {
+            return false;
+        }
+
+        $languages = Episciences_Tools::getLanguages();
+        foreach ($content as $lang => $text) {
+            if (!is_string($lang) || !array_key_exists($lang, $languages) || !is_string($text)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static function findLabelAndPrivilegeByPageCode(array $menuItemArray, string $pageCode): array

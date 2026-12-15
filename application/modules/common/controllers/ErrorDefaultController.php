@@ -12,12 +12,16 @@ class ErrorDefaultController extends Episciences_Controller_Action
 
     public function errorAction()
     {
-        $errors = $this->_getParam('error_handler');
-        
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+        $errors = $request->getUserParam('error_handler');
+
         if (!$errors || !$errors instanceof ArrayObject) {
-            $this->view->message = $this->_getParam('error_message');
-            $this->view->description = $this->_getParam('error_description');
-            if (in_array($this->view->message, ["Accès refusé", "Access denied", "Erreur d'authentification", "Erreur d'autorisation"])) {
+            $rawMessage = $request->getUserParam('error_message');
+            $rawDescription = $request->getUserParam('error_description');
+            $this->view->message = is_string($rawMessage) ? $rawMessage : null;
+            $this->view->description = is_string($rawDescription) ? $rawDescription : null;
+            if (in_array($this->view->message, ["Accès refusé", "Access denied", "Erreur d'authentification", "Erreur d'autorisation"], true)) {
                 $this->getResponse()->setHttpResponseCode(403);
             }
             //return;

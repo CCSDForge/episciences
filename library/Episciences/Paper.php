@@ -8,6 +8,7 @@ use Episciences\Paper\Export;
 use Episciences\Paper\Funding\FundingReference;
 use Episciences\Paper\Funding\FundingReferenceFactory;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
+use Episciences\Paper\PaperConflictChecker;
 use Episciences\Paper\RelationshipMapper;
 use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseCodeManager;
@@ -3475,7 +3476,7 @@ class Episciences_Paper
 
     /**
      * fetch reviewers
-     * @param null $status
+     * @param string|array<int, string>|null $status assignment status(es)
      * @param bool $getCASdata
      * @param bool $vid
      * @return array
@@ -5639,9 +5640,13 @@ class Episciences_Paper
      */
     public function isAllowedToEditAuthorsAndLinkedData(): bool
     {
-        return Episciences_Auth::isSecretary()
-            || $this->isEditor((int)Episciences_Auth::getUid())
-            || (!$this->isPublished() && $this->isOwnerOrCoAuthor());
+        if (!$this->isPublished() && $this->isOwnerOrCoAuthor()) {
+            return true;
+        }
+
+        // Same rule as PaperEditAccessPolicy::checkAuthorMetadataEdit(): no change with a conflict of interest
+        return (Episciences_Auth::isSecretary() || $this->isEditor((int)Episciences_Auth::getUid()))
+            && !$this->isConflictDetectedForLoggedUser();
     }
 
     /**
@@ -6406,12 +6411,23 @@ class Episciences_Paper
 
     public function isAllowedToEditMasterFile(): bool
     {
-        return
-                Episciences_Auth::isSecretary() ||
-                $this->isOwner() ||
-                $this->isEditor(Episciences_Auth::getUid());
+        if ($this->isOwner()) {
+            return true;
+        }
+
+        // Same rule as PaperEditAccessPolicy::checkMasterFileEdit(): no change with a conflict of interest
+        return (Episciences_Auth::isSecretary() || $this->isEditor(Episciences_Auth::getUid()))
+            && !$this->isConflictDetectedForLoggedUser();
     }
 
+
+    /**
+     * Whether the logged user has a conflict of interest on this paper (journal COI setting applied)
+     */
+    public function isConflictDetectedForLoggedUser(): bool
+    {
+        return PaperConflictChecker::isDetected($this);
+    }
 
     public function isEligibleForMasterFileChoice(): bool
     {

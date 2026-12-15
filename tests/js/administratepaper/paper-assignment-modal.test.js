@@ -756,6 +756,149 @@ describe('openSectionModal', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Secondary volumes sent on save
+// ---------------------------------------------------------------------------
+
+describe('secondary volumes sent on save', () => {
+    async function submitOtherVolumes(selectedValues) {
+        const form = makeFormDOM('volumes-form-210');
+        const select = document.createElement('select');
+        select.id = 'other_volumes_select';
+        select.name = 'vids[]';
+        select.multiple = true;
+        ['3', '5', '7'].forEach(function (value) {
+            const option = document.createElement('option');
+            option.value = value;
+            option.selected = selectedValues.includes(value);
+            select.appendChild(option);
+        });
+        form.appendChild(select);
+
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve('') })
+            .mockResolvedValue({ ok: true, text: () => Promise.resolve('1') });
+
+        const btn = document.createElement('button');
+        btn.dataset.docid = '210';
+        btn.dataset.partial = 'false';
+
+        openOtherVolumesModal(btn);
+        await flushPromises();
+        form.dispatchEvent(new Event('submit', { bubbles: true }));
+        await flushPromises();
+
+        const [url, options] = fetch.mock.calls[1];
+        expect(url).toBe('/administratepaper/saveothervolumes');
+        return new URLSearchParams(options.body);
+    }
+
+    test('sends each selected volume as vids[] with the paper', async () => {
+        const body = await submitOtherVolumes(['3', '7']);
+
+        expect(body.getAll('vids[]')).toEqual(['3', '7']);
+        expect(body.get('docid')).toBe('210');
+    });
+
+    test('sends no volume when none is selected', async () => {
+        const body = await submitOtherVolumes([]);
+
+        expect(body.has('vids[]')).toBe(false);
+        expect(body.has('vids')).toBe(false);
+        expect(body.get('docid')).toBe('210');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Saves that are not accepted
+// ---------------------------------------------------------------------------
+
+describe('saves that are not accepted', () => {
+    let alertSpy;
+
+    beforeEach(() => {
+        alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        alertSpy.mockRestore();
+    });
+
+    function buildForm(formId, selectId, multiple) {
+        const form = makeFormDOM(formId);
+        const select = makeSelectDOM(selectId);
+        select.multiple = Boolean(multiple);
+        form.appendChild(select);
+        return form;
+    }
+
+    function answerSaveWith(saveResponse) {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve('') })
+            .mockResolvedValueOnce(saveResponse);
+    }
+
+    const cases = [
+        ['master volume', openVolumeModal, 'volume-form-200', 'master_volume_select', false],
+        ['secondary volumes', openOtherVolumesModal, 'volumes-form-200', 'other_volumes_select', true],
+        ['section', openSectionModal, 'section-assignment-form-200', 'section_select', false],
+    ];
+
+    test.each(cases)('%s: a refused save tells the user and keeps the form open', async (_name, open, formId, selectId, multiple) => {
+        const form = buildForm(formId, selectId, multiple);
+        answerSaveWith({ ok: false, status: 404, text: () => Promise.resolve('') });
+
+        const btn = document.createElement('button');
+        btn.dataset.docid = '200';
+        btn.dataset.partial = 'false';
+
+        open(btn);
+        await flushPromises();
+        form.dispatchEvent(new Event('submit', { bubbles: true }));
+        await flushPromises();
+
+        expect(alertSpy).toHaveBeenCalledWith('Une erreur est survenue.');
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(_ensureDialog().open).toBe(true);
+        expect(form.dataset.submitting).toBeUndefined();
+    });
+
+    test.each(cases)('%s: an unexpected answer tells the user', async (_name, open, formId, selectId, multiple) => {
+        const form = buildForm(formId, selectId, multiple);
+        answerSaveWith({ ok: true, text: () => Promise.resolve('') });
+
+        const btn = document.createElement('button');
+        btn.dataset.docid = '200';
+        btn.dataset.partial = 'false';
+
+        open(btn);
+        await flushPromises();
+        form.dispatchEvent(new Event('submit', { bubbles: true }));
+        await flushPromises();
+
+        expect(alertSpy).toHaveBeenCalledWith('Une erreur est survenue.');
+        expect(form.dataset.submitting).toBeUndefined();
+    });
+
+    test('an accepted save does not tell about an error', async () => {
+        const form = buildForm('volumes-form-201', 'other_volumes_select', true);
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve('') })
+            .mockResolvedValue({ ok: true, text: () => Promise.resolve('1') });
+
+        const btn = document.createElement('button');
+        btn.dataset.docid = '201';
+        btn.dataset.partial = 'false';
+
+        openOtherVolumesModal(btn);
+        await flushPromises();
+        form.dispatchEvent(new Event('submit', { bubbles: true }));
+        await flushPromises();
+
+        expect(alertSpy).not.toHaveBeenCalled();
+    });
+});
+
+// ---------------------------------------------------------------------------
 // Blocks that cannot be refreshed after a save
 // ---------------------------------------------------------------------------
 

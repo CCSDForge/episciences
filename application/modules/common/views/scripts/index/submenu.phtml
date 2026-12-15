@@ -23,20 +23,27 @@
                     continue;
                 }
                 ?>
-                <?php if ($multilevel) { ?>
+                <?php if ($multilevel) {
+                    $spageController = (string)$spage->getController();
+                    $spageHref = $spageController !== ''
+                        ? $this->url(['controller' => $spageController, 'action' => $spage->getAction()])
+                        : \Episciences\Website\NavigationUrl::safeNavigationHref($spage->getAction());
+                    ?>
                     <li>
-                    <a href="<?= $this->url(['controller' => $spage->getController(), 'action' => $spage->getAction()]) ?>"><?= $this->translate($spage->getLabel()) ?></a>
+                    <a href="<?php echo $this->escape($spageHref); ?>"><?php echo $this->escape($this->translate($spage->getLabel())); ?></a>
                 <?php } ?>
                 <?php if ($page->hasChildren()) { ?>
                     <?php if ($multilevel) { ?>
                         <ul>
                     <?php } ?>
                     <?php foreach ($spage->getPages() as $sspage) {
-                        if (!$this->nav()->accept($sspage)) {
-                            continue;
-                        }
+                        if (!$this->nav()->accept($sspage)) continue;
+                        $sspageController = (string)$sspage->getController();
+                        $sspageHref = $sspageController !== ''
+                            ? $this->url(['controller' => $sspageController, 'action' => $sspage->getAction()])
+                            : \Episciences\Website\NavigationUrl::safeNavigationHref($sspage->getAction());
                         ?>
-                        <li><a href="<?= $this->url(['controller' => $sspage->getController(), 'action'=> $sspage->getAction()]) ?>"><?= $this->translate($sspage->getLabel())?></a></li>
+                        <li><a href="<?php echo $this->escape($sspageHref); ?>"><?php echo $this->escape($this->translate($sspage->getLabel())); ?></a></li>
                     <?php } ?>
                     <?php if ($multilevel) { ?>
                         </ul>
