@@ -111,6 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `smalot/pdfparser` from 2.13.1 to 2.15.0 (security release, [GHSA-4w9h-57gf-h3px](https://github.com/smalot/pdfparser/security/advisories/GHSA-4w9h-57gf-h3px), [GHSA-2fjp-6r8q-fg35](https://github.com/smalot/pdfparser/security/advisories/GHSA-2fjp-6r8q-fg35)).
 - [#1617](https://github.com/CCSDForge/episciences/pull/1617): Upgrade `nesbot/carbon` from 3.15.1 to 3.15.2 (security release).
 - [#1218](https://github.com/CCSDForge/episciences/pull/1218), [#1598](https://github.com/CCSDForge/episciences/pull/1598), [#1599](https://github.com/CCSDForge/episciences/pull/1599), [#1606](https://github.com/CCSDForge/episciences/pull/1606): Development dependencies (JavaScript tooling): upgrade `brace-expansion` to 1.1.21, `terser` to 5.51.4 and `ws` to 8.23.1 (security releases).
+- Development dependencies (JavaScript tooling): upgrade `tar` to 8.1.8 (with `node-gyp` 13.2.0), `css-what` to 8.1.0, `glob` to 14.0.9 (including `test-exclude`) and `minimatch` to 11.0.13 through `resolutions` (security releases).
 
 ## v1.0.59 - 2026-11-25
 
