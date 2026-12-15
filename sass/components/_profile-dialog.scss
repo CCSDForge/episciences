@@ -54,10 +54,7 @@
   }
 }
 
-// Square crop of any photo, whatever its proportions
+// Circular crop of any photo, whatever its proportions
 .profile-card-photo {
-  width: 96px;
-  height: 96px;
-  object-fit: cover;
-  border-radius: 20px;
+  @include circular-avatar(96px);
 }

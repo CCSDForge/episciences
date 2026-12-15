@@ -65,6 +65,8 @@ class Episciences_EditorsManager
             'decorators' => ['ViewHelper', ['HtmlTag', ['tag' => 'div', 'closeOnly' => true]]]
         ]);
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 

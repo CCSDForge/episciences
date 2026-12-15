@@ -1,17 +1,16 @@
 'use strict';
 
-// public/js/common/utils.js is a plain global script (no module.exports),
-// loaded via a <script> tag alongside jQuery in the browser. We eval it at
-// module scope (like tests/js/readableBytes.test.js does for functions.js)
-// so getCommonForm() and its shared `openedPopover` state become directly
-// usable from the tests below.
-const fs = require('fs');
-const path = require('path');
+// public/js/common/utils.js is a plain global script loaded alongside jQuery
+// in the browser; it is required again before each test so that its
+// `openedPopover` state starts empty.
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
 
-const utilsJsSource = fs.readFileSync(
-    path.join(__dirname, '../../../public/js/common/utils.js'),
-    'utf8'
-);
+const getLoadingErrorAlert = loadGetLoadingErrorAlert();
+
+let getCommonForm;
 
 function makeJQueryMock() {
     const jqObj = {};
@@ -32,18 +31,16 @@ beforeEach(() => {
     global.getLoader = jest.fn(() => '<div class="loader"></div>');
 
     ajaxResult = { done: jest.fn(), fail: jest.fn() };
+    ajaxResult.done.mockReturnValue(ajaxResult);
+    ajaxResult.fail.mockReturnValue(ajaxResult);
     ajaxRequestMock = jest.fn(() => ajaxResult);
     global.ajaxRequest = ajaxRequestMock;
 
-    // Safe: not arbitrary/external input — utilsJsSource is this repo's own
-    // public/js/common/utils.js, read from disk at test time (same pattern
-    // as tests/js/readableBytes.test.js). It's plain source with no
-    // module.exports, so eval() is how the test gets a fresh
-    // `var openedPopover = null;` and getCommonForm() for every test.
-    // Indirect eval (the `(0, eval)` form) runs in global scope, so the
-    // declarations are visible from every test()/describe() callback below
-    // rather than being scoped to just this beforeEach closure.
-    (0, eval)(utilsJsSource);
+    global.getLoadingErrorAlert = getLoadingErrorAlert;
+
+    jest.isolateModules(() => {
+        ({ getCommonForm } = require('../../../public/js/common/utils'));
+    });
 });
 
 describe('getCommonForm', () => {
@@ -123,5 +120,77 @@ describe('getCommonForm', () => {
 
         expect(result).toBe(ajaxResult);
         expect(ajaxRequestMock).toHaveBeenCalledWith('/url', { docid: 2 });
+    });
+});
+
+describe('getCommonForm when the form cannot be loaded', () => {
+    function openPopoverTip() {
+        const tip = document.createElement('div');
+        tip.innerHTML = '<div class="popover-content"><div class="loader"></div></div>';
+        return tip;
+    }
+
+    function mockPopover(tip) {
+        const jqObj = $mock();
+        $mock.mockClear();
+        jqObj.data = jest.fn(key =>
+            key === 'bs.popover' && tip
+                ? {
+                      tip: () => ({
+                          find: selector => ({
+                              html: html => {
+                                  tip.querySelector(selector).innerHTML = html;
+                              },
+                          }),
+                      }),
+                  }
+                : undefined
+        );
+    }
+
+    function failLoading(status = 500) {
+        ajaxResult.fail.mock.calls.forEach(([callback]) => callback({ status }, 'error'));
+    }
+
+    test('shows an error alert in place of the loader', () => {
+        const tip = openPopoverTip();
+        mockPopover(tip);
+
+        getCommonForm({}, 9, '/url');
+        failLoading();
+
+        expect(findLoadingErrorAlert(tip)).not.toBeNull();
+        expect(tip.querySelector('.loader')).toBeNull();
+    });
+
+    test('tells that the form is not allowed when the server refuses it', () => {
+        const tip = openPopoverTip();
+        mockPopover(tip);
+
+        getCommonForm({}, 9, '/url');
+        failLoading(403);
+
+        expect(findLoadingErrorAlert(tip).textContent).toContain("vous n'avez pas l'autorisation");
+    });
+
+    test('loads the form again on the next click for the same paper', () => {
+        mockPopover(openPopoverTip());
+
+        getCommonForm({}, 9, '/url');
+        failLoading();
+        ajaxRequestMock.mockClear();
+
+        const result = getCommonForm({}, 9, '/url');
+
+        expect(result).toBe(ajaxResult);
+        expect(ajaxRequestMock).toHaveBeenCalledWith('/url', { docid: 9 });
+    });
+
+    test('does nothing when the popover was closed meanwhile', () => {
+        mockPopover(null);
+
+        getCommonForm({}, 9, '/url');
+
+        expect(failLoading).not.toThrow();
     });
 });

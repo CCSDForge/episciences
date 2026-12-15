@@ -27,11 +27,11 @@ class Episciences_Rss
 
             $this->setFeed($this->createFeed($review->getName()));
 
-            if ($settings["action"] === 'news') {
+            if (strtolower((string)($settings['action'] ?? '')) === 'news') {
                 $this->listNews($settings);
             } else {
                 // The papers feeds are built by the Episciences API (see RssController)
-                trigger_error(sprintf('RSS Undefined method %s', $settings["action"]), E_USER_ERROR);
+                trigger_error(sprintf('RSS Undefined method %s', (string)($settings['action'] ?? '')), E_USER_ERROR);
             }
 
         }

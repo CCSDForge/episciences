@@ -1,5 +1,5 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
-const { toAppPath } = require('../../helpers/app-url');
+const { toAppPath, linksToAction, actionUrlPattern } = require('../../helpers/app-url');
 const {
     submitArxivPaper,
     openPaperManagement,
@@ -53,12 +53,12 @@ test.describe('Reviewer on-behalf rating, communications and dashboard', () => {
                 to: REVIEWER_EMAIL,
                 subjectContains: [`#${docid} `, 'You are invited to review an article'],
             });
-            const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+            const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
             expect(invitationUrl).toBeTruthy();
 
             await reviewerPage.goto(toAppPath(invitationUrl));
             await reviewerPage.locator('#submitaccept').click();
-            await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+            await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
         });
 
         await test.step('the editorial team fills and validates the rating grid on behalf of the reviewer', async () => {
@@ -110,12 +110,12 @@ test.describe('Reviewer on-behalf rating, communications and dashboard', () => {
                 to: REVIEWER_EMAIL,
                 subjectContains: [`#${docid} `, 'You are invited to review an article'],
             });
-            const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+            const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
             expect(invitationUrl).toBeTruthy();
 
             await reviewerPage.goto(toAppPath(invitationUrl));
             await reviewerPage.locator('#submitaccept').click();
-            await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+            await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
 
             await reviewerPage.goto('paper/ratings');
             const row = myReviewsRow(reviewerPage, docid);

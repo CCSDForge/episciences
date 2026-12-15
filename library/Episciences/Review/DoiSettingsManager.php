@@ -85,6 +85,8 @@ class Episciences_Review_DoiSettingsManager
         $form->getDisplayGroup('doi')->setDecorators(['FormElements', 'Fieldset']);
         $form->getDisplayGroup('doi')->removeDecorator('DtDdWrapper');
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         // submit button
         $form->setActions(true)->createSubmitButton('submit', [
             'label' => 'Enregistrer les paramètres',

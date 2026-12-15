@@ -1,6 +1,6 @@
 const { test, expect } = require('../../fixtures/e2e-fixtures');
 const { submitArxivPaper, openPaperManagement } = require('../../helpers/editorial-workflow');
-const { sortByColumn, answerColumnTexts, columnTexts, isSorted } = require('../../helpers/datatables');
+const { sortByColumn, searchTable, answerColumnTexts, columnTexts, isSorted } = require('../../helpers/datatables');
 
 // A preprint can be submitted once only: each spec uses its own
 const ARXIV_ID = '1503.02531';
@@ -52,11 +52,12 @@ test.describe('Mail history sorting', () => {
             await secretaryPage.locator('#history_length select').selectOption('100');
             await resized;
 
-            const searched = waitForHistoryRows(secretaryPage, params => params.get('search[value]') === searchedSubject);
-            const searchInput = secretaryPage.locator('#history_filter input[type="search"]');
-            await searchInput.fill(searchedSubject);
-            await searchInput.press('Enter');
-            const subjects = await answerColumnTexts(secretaryPage, await (await searched).json(), SUBJECT);
+            const answer = await searchTable(secretaryPage, {
+                tableId: 'history',
+                term: searchedSubject,
+                requestPath: HISTORY_PATH,
+            });
+            const subjects = await answerColumnTexts(secretaryPage, answer, SUBJECT);
 
             expect(subjects.length).toBeGreaterThan(1);
             expect(subjects.every(subject => subject.includes(searchedSubject))).toBe(true);

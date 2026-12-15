@@ -90,8 +90,7 @@ final class PaperPostOrcidAuthorTest extends ControllerTestCase
 
     private function postOrcid(string $orcid): void
     {
-        $request = $this->postRequest();
-        $request->setHeader('X-Requested-With', 'XMLHttpRequest');
+        $request = $this->xhrPostRequest([], true);
         $request->setRawBody(json_encode(['docid' => self::DOCID, 'authors' => [['C. Hooley', $orcid]]], JSON_THROW_ON_ERROR));
 
         $this->dispatch(\PaperController::class, 'postorcidauthor', $request);

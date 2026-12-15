@@ -1,5 +1,10 @@
 <?php
 
+use Episciences\Security\AccessLog;
+use Episciences\Upload\MimeTypePolicy;
+use Episciences\Upload\PublicFileStore;
+use Episciences\Upload\UploadChecker;
+
 /**
  * Gestion de l'apparence d'un site
  * @author yannick
@@ -7,6 +12,10 @@
  */
 class Ccsd_Website_Style
 {
+    /**
+     * Extensions accepted for uploaded background images
+     */
+    private const array IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
     /**
      * Types d'orientation du menu du site
      */
@@ -199,30 +208,162 @@ class Ccsd_Website_Style
     }
 
     /**
+     * Validates the background image file upload before saving style settings.
+     */
+    public static function validateBackgroundImageUpload(mixed $upload): ?string
+    {
+        if (!is_array($upload)) {
+            return null;
+        }
+
+        if (
+            is_array($upload['name'] ?? null)
+            || is_array($upload['tmp_name'] ?? null)
+            || is_array($upload['error'] ?? null)
+            || is_array($upload['size'] ?? null)
+        ) {
+            return 'Format de fichier non pris en charge.';
+        }
+
+        $uploadError = is_int($upload['error'] ?? null) || is_string($upload['error'] ?? null)
+            ? (int)$upload['error']
+            : UPLOAD_ERR_NO_FILE;
+        $name = is_string($upload['name'] ?? null) ? $upload['name'] : '';
+        $tmpName = is_string($upload['tmp_name'] ?? null) ? $upload['tmp_name'] : '';
+
+        if ($uploadError === UPLOAD_ERR_NO_FILE && $name === '') {
+            return null;
+        }
+
+        $error = UploadChecker::firstPublicFileError($tmpName, $name, $uploadError);
+        if ($error !== null) {
+            return $error;
+        }
+
+        if (!in_array(MimeTypePolicy::extensionOf($name), self::IMAGE_EXTENSIONS, true)) {
+            return 'Format de fichier non pris en charge.';
+        }
+
+        return null;
+    }
+
+    private static function isStoredImageFileValid(string $sourcePath, string $originalName): bool
+    {
+        return UploadChecker::firstPublicFileError($sourcePath, $originalName) === null
+            && in_array(MimeTypePolicy::extensionOf($originalName), self::IMAGE_EXTENSIONS, true);
+    }
+
+    /**
+     * Refuses the whole save only for a new upload that is not a single valid image.
+     * A stored image name that is no longer allowed is dropped by save(), not refused here,
+     * so that the other style settings can still be saved.
+     */
+    private function validatePendingImageSettings(): bool
+    {
+        foreach ($this->_tags as $tag => $value) {
+            if ($tag == 'css' || $value == '') {
+                continue;
+            }
+
+            $element = $this->getForm()->getElement($tag);
+            if ($element === null || !method_exists($element, 'getFileName')) {
+                continue;
+            }
+
+            $fileName = $element->getFileName();
+            if (is_array($fileName) && $fileName !== []) {
+                // zf1 returns [] when nothing was uploaded; several files mean a forged request.
+                foreach ($fileName as $candidate) {
+                    if (is_string($candidate) && is_file($candidate)) {
+                        @unlink($candidate);
+                    }
+                }
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                return false;
+            }
+            if (is_string($fileName) && is_file($fileName)) {
+                $originalName = is_string($value) ? $value : basename($fileName);
+                if (!self::isStoredImageFileValid($fileName, $originalName)) {
+                    AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                    @unlink($fileName);
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Enregistrement des styles
      * @param array $params
+     * @return bool false when the settings were refused and nothing was saved
      */
-    public function save($params = [])
+    public function save($params = []): bool
     {
         if (count($params) > 0) {
             $this->setStyles($params);
         }
 
+        if (!$this->validatePendingImageSettings()) {
+            return false;
+        }
+
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         //1- Suppression des anciennes valeurs
-        $db->delete(self::TABLE, $this->_fieldSID . ' = ' . $this->_sid);
+        $db->delete(self::TABLE, $this->_fieldSID . ' = ' . (int)$this->_sid);
         //2- Enregistrement des nouvelles valeurs
         foreach ($this->_tags as $tag => $value) {
             if ($tag == 'css' || $value == '') {
                 continue;
             }
-            $db->insert(self::TABLE, [$this->_fieldSID => $this->_sid, 'SETTING' => $tag, 'VALUE' => $value]);
-            if ($this->getForm()->getElement($tag) && ($this->getForm()->getElement($tag)->getType() == 'Zend_Form_Element_File' || $this->getForm()->getElement($tag)->getType() == 'Ccsd_Form_Element_File') && is_string($this->getForm()->getElement($tag)->getFileName())) {
-                //Enregistrement d'un fichier
-                rename($this->getForm()->getElement($tag)->getFileName(), $this->_dirname . $value);
+
+            $element = $this->getForm()->getElement($tag);
+            $hasUploadedFile = $element !== null
+                && ($element->getType() == 'Zend_Form_Element_File' || $element->getType() == 'Ccsd_Form_Element_File')
+                && method_exists($element, 'getFileName')
+                && is_string($element->getFileName())
+                && is_file($element->getFileName());
+
+            if ($hasUploadedFile) {
+                /** @var Zend_Form_Element_File $element */
+                $sourcePath = (string)$element->getFileName();
+                $originalName = is_string($value) ? $value : basename($sourcePath);
+                if (!self::isStoredImageFileValid($sourcePath, $originalName)) {
+                    AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                    @unlink($sourcePath);
+                    unset($this->_tags[$tag]);
+                    continue;
+                }
+
+                if ($this->_dirname !== '') {
+                    if (!is_dir($this->_dirname) && !mkdir($concurrentDirectory = $this->_dirname, 0777, true) && !is_dir($concurrentDirectory)) {
+                        throw new \RuntimeException(sprintf('Directory "%s" was not created', $concurrentDirectory));
+                    }
+                    $storedName = PublicFileStore::uniqueSanitizedName(PublicFileStore::storedName($originalName), $this->_dirname);
+                    $value = $storedName;
+                    $this->_tags[$tag] = $storedName;
+                    rename($sourcePath, rtrim($this->_dirname, '/') . '/' . $storedName);
+                }
+            } elseif ($tag === 'bg_img_file' && !self::isAllowedStoredImageName($value)) {
+                // Stored name not allowed (path, other extension): drop this setting only.
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'style_image_not_allowed');
+                unset($this->_tags[$tag]);
+                continue;
             }
+
+            $db->insert(self::TABLE, [$this->_fieldSID => $this->_sid, 'SETTING' => $tag, 'VALUE' => $value]);
         }
         $this->saveCss();
+
+        return true;
+    }
+
+    private static function isAllowedStoredImageName(mixed $value): bool
+    {
+        return is_string($value)
+            && basename($value) === $value
+            && in_array(MimeTypePolicy::extensionOf($value), self::IMAGE_EXTENSIONS, true);
     }
 
     /**
@@ -232,7 +373,7 @@ class Ccsd_Website_Style
     public function setStyles($params)
     {
         foreach ($params as $key => $value) {
-            if (in_array($key, ['module', 'action', 'controller', 'MAX_FILE_SIZE', 'save'])) {
+            if (in_array($key, ['module', 'action', 'controller', 'MAX_FILE_SIZE', 'save', 'csrf_token'])) {
                 continue;
             }
             $this->_tags[$key] = $value;

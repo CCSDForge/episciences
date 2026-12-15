@@ -82,7 +82,15 @@ test.describe('Isolation between two reviewers of the same paper', () => {
         });
 
         await test.step('the second reviewer cannot delete the attachment of the first one', async () => {
-            await refereePage.goto(toAppPath(deleteUrl));
+            // A GET request deletes nothing
+            expect((await refereePage.request.get(toAppPath(deleteUrl))).status()).toBe(405);
+
+            // A POST request with the request token of the second reviewer, as the delete button sends it
+            await refereePage.goto(`paper/rating/id/${docid}`);
+            await Promise.all([
+                refereePage.waitForURL(/paper\/rating\?id=/),
+                refereePage.evaluate(url => submitPostWithCsrf(url), deleteUrl),
+            ]);
             await expect(refereePage.getByText("You don't have the required permissions to delete this file").first()).toBeVisible();
 
             await reviewerPage.goto(`paper/rating/id/${docid}`);

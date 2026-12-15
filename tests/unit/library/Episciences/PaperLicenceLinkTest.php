@@ -101,6 +101,42 @@ final class PaperLicenceLinkTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string, string}>
+     */
+    public static function nonLicenseRightsProvider(): array
+    {
+        $cases = [];
+
+        foreach (['full_paper.xsl', 'admin_paper.xsl', 'partial_paper.xsl'] as $stylesheet) {
+            // as stored in the HAL OAI-DC record: http, final slash
+            $cases[$stylesheet . ' hal.archives-ouvertes.fr'] = [$stylesheet, 'http://hal.archives-ouvertes.fr/licences/copyright/'];
+            $cases[$stylesheet . ' hal.science'] = [$stylesheet, 'https://hal.science/licences/copyright'];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * The HAL copyright notice grants no license: it is not shown in place of a missing license,
+     * unlike a license of the record
+     *
+     * @dataProvider nonLicenseRightsProvider
+     */
+    public function testRecordRightsThatAreNoLicenseAreNotShown(string $stylesheet, string $rights): void
+    {
+        $license = 'https://creativecommons.org/licenses/by/4.0';
+
+        $html = $this->renderStylesheet(
+            $stylesheet,
+            '',
+            '<dc:rights>' . $rights . '</dc:rights><dc:rights>' . $license . '</dc:rights>'
+        );
+
+        self::assertStringNotContainsString('licences/copyright', $html);
+        self::assertSame([$license], $this->hrefs($html, $license));
+    }
+
+    /**
      * @return array<string, array{string, bool}>
      */
     public static function viewLicenceProvider(): array

@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Paper\Spdx\LicenseCode;
+use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
@@ -18,6 +19,40 @@ class Episciences_Paper_LicenceManager
     const DATACITE_DOI_API = Episciences_Repositories_Common::DATACITE_DOI_API;
 
     /**
+     * The license of this repository is fetched by getApiResponseByRepoId(); for the other ones,
+     * it comes from the enrichment of the record (Episciences\Paper\Spdx\EnrichmentLicense)
+     */
+    public static function hasLicenceApi(string|int $repoId): bool
+    {
+        return self::licenceFetcher((string)$repoId) !== null;
+    }
+
+    /**
+     * Statements that a repository returns as a license although they grant no license to the readers:
+     * HAL "Copyright - All rights reserved". Stored as the repository returns them (they stay replaceable by the
+     * repository), but read as no license: neither shown nor exported as the license of the paper.
+     * Written without scheme, in lowercase and without final slash (see isNonLicense()).
+     */
+    public const NON_LICENSES = [
+            'hal.science/licences/copyright',
+            'hal.archives-ouvertes.fr/licences/copyright',
+    ];
+
+    /**
+     * Raw license of a paper that the journal has chosen to leave without license (SPDX "NONE").
+     * Stored in T_PAPER_LICENCES only, never as a license code: read as no license (see getLicenceByDocId()),
+     * and never replaced by the license of the repository (see isJournalChoice()).
+     */
+    public const NO_LICENSE = 'NONE';
+
+    /**
+     * Label of the "No license" choice, in the license form and on the paper management page, also shown there for
+     * the HAL copyright notice (see isAllRightsReserved()): the paper is protected by copyright, unlike a paper whose
+     * license is missing. Not shown to the readers (the public paper page shows no license).
+     */
+    public const NO_LICENSE_LABEL = 'Aucune licence (tous droits réservés)';
+
+    /**
      * @param string|int $repoId
      * @param string $identifier
      * @param float $version
@@ -27,26 +62,37 @@ class Episciences_Paper_LicenceManager
      */
     public static function getApiResponseByRepoId($repoId, string $identifier, float $version): string
     {
-        if (empty(trim($identifier))) {
+        $repoId = (string)$repoId;
+        $fetcher = self::licenceFetcher($repoId);
+
+        if ($fetcher === null || empty(trim($identifier))) {
             return '';
         }
 
-        $repoId = (string)$repoId;
-
-        $response = match ($repoId) {
-            Episciences_Repositories::HAL_REPO_ID => self::getLicenceFromTeiHal($identifier, $version),
-            Episciences_Repositories::ARXIV_REPO_ID => self::getDataciteLicence(self::ARXIV_DOI_PREFIX . $identifier),
-            Episciences_Repositories::ZENODO_REPO_ID => self::getDataciteLicence(self::ZENODO_DOI_PREFIX . $identifier),
-            Episciences_Repositories::ARCHE_ID => self::getLicenceFromArcheDatacite($identifier),
-            Episciences_Repositories::BAOBAB_REPO_ID => self::getLicenceFromBaobab($identifier),
-            default => ''
-        };
+        $response = $fetcher($identifier, $version);
 
         if (self::shouldRateLimit($repoId)) {
             self::applyRateLimit();
         }
 
         return $response;
+    }
+
+    /**
+     * License fetcher of a repository; the only list of the repositories with a license API (see hasLicenceApi())
+     *
+     * @return (callable(string, float): string)|null
+     */
+    private static function licenceFetcher(string $repoId): ?callable
+    {
+        return match ($repoId) {
+            Episciences_Repositories::HAL_REPO_ID => static fn(string $identifier, float $version): string => self::getLicenceFromTeiHal($identifier, (int)$version),
+            Episciences_Repositories::ARXIV_REPO_ID => static fn(string $identifier): string => self::getDataciteLicence(self::ARXIV_DOI_PREFIX . $identifier),
+            Episciences_Repositories::ZENODO_REPO_ID => static fn(string $identifier): string => self::getDataciteLicence(self::ZENODO_DOI_PREFIX . $identifier),
+            Episciences_Repositories::ARCHE_ID => static fn(string $identifier): string => self::getLicenceFromArcheDatacite($identifier),
+            Episciences_Repositories::BAOBAB_REPO_ID => static fn(string $identifier): string => self::getLicenceFromBaobab($identifier),
+            default => null
+        };
     }
 
     /**
@@ -101,6 +147,129 @@ class Episciences_Paper_LicenceManager
             return self::cleanLicence($licence);
         }
         return $licence;
+    }
+
+    /**
+     * True if the raw license is NONE (no license, chosen by the journal); case and spaces ignored
+     */
+    public static function isNoLicense(string $licence): bool
+    {
+        return strcasecmp(trim($licence), self::NO_LICENSE) === 0;
+    }
+
+    /**
+     * True if the journal has chosen to leave the paper without license: raw license NONE and no license code
+     */
+    public static function isNoLicenseChosen(?int $docId): bool
+    {
+        $row = self::fetchRawLicenseWithoutCode($docId);
+
+        return $row !== null && self::isNoLicense($row);
+    }
+
+    /**
+     * True if the paper is without license but protected by copyright ("all rights reserved"), with no license code:
+     * - "No license", chosen by the journal (raw license NONE, see isNoLicenseChosen());
+     * - or a repository statement that grants no license (HAL copyright notice, see NON_LICENSES), which stays
+     *   replaceable by the repository and still asks the editorial staff for a license.
+     */
+    public static function isAllRightsReserved(?int $docId): bool
+    {
+        $row = self::fetchRawLicenseWithoutCode($docId);
+
+        return $row !== null && (self::isNoLicense($row) || self::isNonLicense($row));
+    }
+
+    /**
+     * Raw license of the paper when it has no license code (a code takes precedence); null otherwise
+     */
+    private static function fetchRawLicenseWithoutCode(?int $docId): ?string
+    {
+        if (!$docId) {
+            return null;
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        if (!$db) {
+            return null;
+        }
+
+        $row = $db->fetchRow(
+                $db->select()
+                        ->from(['pl' => T_PAPER_LICENCES], ['pl.licence'])
+                        ->joinLeft(['c' => T_PAPER_LICENSE_CODE], 'c.docid = pl.docid', ['c.code'])
+                        ->where('pl.docid = ?', $docId)
+        );
+
+        return is_array($row) && $row['code'] === null ? (string)$row['licence'] : null;
+    }
+
+    /**
+     * Records the choice of the journal to leave the paper without license, in a single transaction (the caller's one
+     * if a transaction is already open):
+     * - raw license NONE with the user, the row being created if there is none (protects it from the enrichment);
+     * - license code removed (it would take precedence);
+     * - change recorded in the paper history, shown as "no license".
+     *
+     * Choosing a license afterwards replaces this choice, from the license form of the paper page or with
+     * papers:licenses --update --force, like any other choice of the journal. papers:licenses --resolve and
+     * --update without --force leave it untouched, and so does the enrichment.
+     *
+     * @return bool false if the paper was already without license by choice (nothing is written)
+     * @throws Zend_Db_Exception
+     */
+    public static function saveNoLicense(Episciences_Paper $paper, int $uid, string $fullName = ''): bool
+    {
+        $docId = (int)$paper->getDocid();
+
+        if ($docId < 1) {
+            throw new InvalidArgumentException('The paper has no docid.');
+        }
+
+        if (self::isNoLicenseChosen($docId)) {
+            return false;
+        }
+
+        $code = LicenseCodeManager::getCode($docId);
+        $previousLicense = is_string($code) && $code !== '' ? $code : (string)self::getLicenceObjectByDocId($docId)?->getLicence();
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $connection = $db->getConnection();
+        $ownsTransaction = !($connection instanceof PDO && $connection->inTransaction());
+
+        try {
+            if ($ownsTransaction) {
+                $db->beginTransaction();
+            }
+
+            self::insertOrFail(new Episciences_Paper_Licence([
+                    'licence' => self::NO_LICENSE,
+                    'docid' => $docId,
+                    'sourceId' => (int)Episciences_Repositories::EPISCIENCES_REPO_ID,
+                    'uid' => $uid
+            ]));
+
+            LicenseCodeManager::delete($docId);
+
+            $paper->log(Episciences_Paper_Logger::CODE_LICENSE_UPDATED, $uid, [
+                    'user' => ['uid' => $uid, 'fullname' => $fullName],
+                    'previousLicense' => $previousLicense,
+                    'newLicense' => ''
+            ]);
+
+            if ($ownsTransaction) {
+                $db->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownsTransaction) {
+                $db->rollBack();
+            }
+
+            throw $e;
+        }
+
+        return true;
     }
 
     /**
@@ -251,7 +420,10 @@ class Episciences_Paper_LicenceManager
             return 0;
         }
 
-        if (self::isPreviouslyUpdatedManually($docId)) {
+        // A license chosen by the journal is never replaced by the repository license
+        $code = LicenseCodeManager::getCode($docId);
+
+        if (self::isJournalChoice(self::getLicenceObjectByDocId($docId), is_string($code) ? $code : null)) {
             return 0;
         }
 
@@ -264,33 +436,56 @@ class Episciences_Paper_LicenceManager
 
         self::cacheLicenceData($identifier, $licenceData['cacheData']);
 
-        $licences = [
-                [
-                        'licence' => $licenceData['licence'],
-                        'docid' => $docId,
-                        'sourceId' => $licenceData['sourceId']
-                ]
+        $licence = [
+                'licence' => $licenceData['licence'],
+                'docid' => $docId,
+                'sourceId' => $licenceData['sourceId']
         ];
-        $paperLicenseResult = $orFail ? self::insertOrFail($licences) : self::insert($licences);
+        $code = self::resolveSpdxCode($licenceData['licence'], $docId);
 
-        // Insert also into "paper_license_code" if the license code has an SPDX equivalent
-        // A failure here must not abort the paper submission: the paper row is already saved
+        $write = static fn(): int => self::storeWithCode($licence, $code);
+
+        // Without $orFail, a failure must not abort the paper submission: the paper row is already saved
+        return $orFail ? $write() : WriteFailure::reportAsWarning(__METHOD__, $write);
+    }
+
+    /**
+     * @return string|null SPDX code, LicenseSpdxResolver::NO_ASSERTION without equivalent, null if the resolution failed
+     */
+    private static function resolveSpdxCode(string $licence, int $docId): ?string
+    {
         try {
-            $resolved = (new LicenseSpdxResolver())->resolve($licenceData['licence']);
-
-            if ($resolved !== LicenseSpdxResolver::NO_ASSERTION) {
-
-                (new LicenseCode([
-                        'code' => $resolved,
-                        'docid' => $docId
-                ]))->save();
-
-            }
+            return (new LicenseSpdxResolver())->resolve($licence);
         } catch (Throwable $e) {
             trigger_error(sprintf('SPDX license resolution failed for docid %d: %s', $docId, $e->getMessage()), E_USER_WARNING);
+            return null;
         }
+    }
 
-        return $paperLicenseResult;
+    /**
+     * Stores a raw license (replacing the previous one) and its SPDX code in one transaction:
+     * a code alone would be taken for a journal choice (isJournalChoice())
+     *
+     * @param array{licence: string, docid: int, sourceId: int|string} $licence
+     * @param string|null $code SPDX code; LicenseSpdxResolver::NO_ASSERTION: the previous code is deleted;
+     *                          null (resolution failed): the code is left as is
+     * @return int number of stored raw license rows
+     * @throws Zend_Db_Exception
+     */
+    public static function storeWithCode(array $licence, ?string $code): int
+    {
+        return self::writeTogether(static function () use ($licence, $code): int {
+            $stored = self::insertOrFail([$licence]);
+
+            if ($code === LicenseSpdxResolver::NO_ASSERTION) {
+                // A code left from a previous license would replace the new one (see Episciences_Paper::getLicence())
+                LicenseCodeManager::delete($licence['docid']);
+            } elseif ($code !== null) {
+                (new LicenseCode(['code' => $code, 'docid' => $licence['docid']]))->save();
+            }
+
+            return $stored;
+        });
     }
 
     /**
@@ -466,11 +661,24 @@ class Episciences_Paper_LicenceManager
             return (new LicenseCode(['code' => $result['code']]))->getReference();
         }
 
-        // Fall back to the raw licence stored in T_PAPER_LICENCES
+        // Fall back to the raw licence stored in T_PAPER_LICENCES, read as no license when it is NONE (no license, chosen
+        // by the journal) or a statement that grants no license (HAL copyright notice)
         $result = $db->fetchRow(self::getLicenceByDocIdQuery($docId, ['licence']));
+        $licence = (string)($result['licence'] ?? '');
 
-        return $result['licence'] ?? '';
+        return self::isNoLicense($licence) || self::isNonLicense($licence) ? '' : $licence;
 
+    }
+
+    /**
+     * True if the URL grants no license to the readers (see NON_LICENSES).
+     * The scheme, the case and the final slash are ignored.
+     */
+    public static function isNonLicense(string $licence): bool
+    {
+        $normalized = (string)preg_replace('~^https?://(www\.)?~', '', strtolower(trim($licence)));
+
+        return in_array(rtrim($normalized, '/'), self::NON_LICENSES, true);
     }
 
     public static function deleteLicenceByDocId(int $docId): bool
@@ -509,8 +717,55 @@ class Episciences_Paper_LicenceManager
     }
 
 
-    private static function isPreviouslyUpdatedManually($docId): bool
+    /**
+     * The license was chosen by the journal: a saved raw license with the user who saved it,
+     * a paper left without license by the journal (NONE), or only an SPDX code without any repository license.
+     * The author accepted the license of the journal when submitting: this choice applies to every version and is
+     * never replaced by the repository license.
+     */
+    public static function isJournalChoice(?Episciences_Paper_Licence $licence, ?string $code): bool
     {
-        return self::getLicenceObjectByDocId($docId)?->getUid() > 0;
+        if ($licence === null) {
+            return $code !== null && $code !== '';
+        }
+
+        return ($licence->getUid() ?? 0) > 0 || self::isNoLicense((string)$licence->getLicence());
     }
+
+    /**
+     * Runs the writes of a raw license and of its SPDX code in one transaction: both are kept, or none.
+     * Within a transaction already started, the writes belong to it.
+     *
+     * @template T
+     * @param callable(): T $writes
+     * @return T
+     * @throws Throwable the error of the writes, after the rollback
+     */
+    public static function writeTogether(callable $writes): mixed
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        if (!$db) {
+            throw new RuntimeException('The database adapter has not been initialized correctly.');
+        }
+
+        $connection = $db->getConnection();
+
+        if ($connection instanceof PDO && $connection->inTransaction()) {
+            return $writes();
+        }
+
+        $db->beginTransaction();
+
+        try {
+            $result = $writes();
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        return $result;
+    }
+
 }

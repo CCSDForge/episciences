@@ -6,7 +6,11 @@ use Episciences\Api\OpenCitationsApiClient;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -242,6 +246,28 @@ class OpenCitationsApiClientTest extends TestCase
     // -------------------------------------------------------------------------
     // Robustness: invalid payloads and corrupted cache
     // -------------------------------------------------------------------------
+
+    /**
+     * Error log lines name the DOI and the status, never the requested URL nor the Guzzle message.
+     */
+    public function testFetchCitingDois_HttpOrConnectionError_LogsNoUrl(): void
+    {
+        $handler = new TestHandler();
+        $guzzle  = new Client(['handler' => HandlerStack::create(new MockHandler([
+            new Response(500, [], 'boom'),
+            new ConnectException('cURL error 6 for https://secret.example/x', new Request('GET', 'https://secret.example/x')),
+        ]))]);
+        $client = new OpenCitationsApiClientNoSleep($guzzle, new ArrayAdapter(), new Logger('t', [$handler]));
+
+        $this->assertNull($client->fetchCitingDois('10.1234/a'));
+        $this->assertNull($client->fetchCitingDois('10.1234/b'));
+
+        $this->assertTrue($handler->hasErrorThatContains('OpenCitations API error for DOI 10.1234/a (HTTP 500)'));
+        $this->assertTrue($handler->hasErrorThatContains('OpenCitations API connection error for DOI 10.1234/b'));
+        foreach ($handler->getRecords() as $record) {
+            $this->assertStringNotContainsString('http', $record->message);
+        }
+    }
 
     public function testFetchCitingDois_ScalarJsonPayload_ReturnsNullAndIsNotCached(): void
     {

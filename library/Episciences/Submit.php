@@ -8,16 +8,22 @@ use Episciences\Paper\DataDescriptor;
 use Episciences\Paper\DataDescriptorManager;
 use Episciences\Paper\LinkedDataNotStoredException;
 use Episciences\Paper\PartiallyStoredException;
+use Episciences\Paper\Spdx\EnrichmentLicense;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Paper\RelationshipMapper;
 use Episciences\Repositories\HAL\TeiLinkedDataParser;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
+use Episciences\Submit\Checklist\ChecklistFormBuilder;
+use Episciences\Submit\Checklist\ChecklistProvider;
 use Episciences\Submit\SubmittedRecord;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 
 class Episciences_Submit
 {
+    /** @var (callable(int): bool)|null see setJsonDocumentRefresher() */
+    private static $jsonDocumentRefresher = null;
+
     public const SUBMIT_DOCUMENT_LABEL = 'Proposer un document';
 
     public const CSRF_TOKEN_ELEMENT_NAME = 'csrf_token';
@@ -403,34 +409,8 @@ class Episciences_Submit
         $form = self::addDdElement($form, $group);
 
 
-        $form->addElement('checkbox', 'disclaimer1', [
-            'required' => true,
-            'uncheckedValue' => null,
-            'label' => "Je certifie être l'auteur de cet article, ou être mandaté par l'un des auteurs",
-            'belongsTo' => "disclaimers",
-            'decorators' => [
-                'ViewHelper',
-                ['Label', ['placement' => 'APPEND']],
-                ['HtmlTag', ['tag' => 'div', 'class' => 'col-md-9 col-md-offset-3']],
-                ['Errors', ['placement' => 'APPEND']]
-            ]
-        ]);
-        $group[] = 'disclaimer1';
-
-
-        $form->addElement('checkbox', 'disclaimer2', [
-            'required' => true,
-            'uncheckedValue' => null,
-            'label' => "Je certifie ne pas avoir publié/soumis cet article ailleurs",
-            'belongsTo' => "disclaimers",
-            'decorators' => [
-                'ViewHelper',
-                ['Label', ['placement' => 'APPEND']],
-                ['HtmlTag', ['tag' => 'div', 'class' => 'col-md-9 col-md-offset-3']],
-                ['Errors', ['placement' => 'APPEND']]
-            ]
-        ]);
-        $group[] = 'disclaimer2';
+        (new ChecklistFormBuilder(ChecklistProvider::create()))
+            ->addElements($form, $group, RVID, Episciences_Tools::getLocale() ?? 'en');
 
         $form->addElement('button', 'searchAgain', [
             'label' => 'Annuler',
@@ -475,6 +455,7 @@ class Episciences_Submit
         $form = new Ccsd_Form;
         $form->setAttrib('enctype', 'multipart/form-data');
         $form->setAttrib('class', 'form-horizontal');
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         if ($comment) {
             $docId = $comment->getDocid();
@@ -779,34 +760,8 @@ class Episciences_Submit
                 self::addDdElement($form, $group, $settings['dataType']);
             }
 
-            $form->addElement('checkbox', 'disclaimer1', [
-                'required' => true,
-                'uncheckedValue' => null,
-                'label' => "Je certifie être l'auteur de cet article, ou être mandaté par l'un des auteurs",
-                'belongsTo' => "disclaimers",
-                'decorators' => [
-                    'ViewHelper',
-                    ['Label', ['placement' => 'APPEND']],
-                    ['HtmlTag', ['tag' => 'div', 'class' => 'col-md-9 col-md-offset-3']],
-                    ['Errors', ['placement' => 'APPEND']]
-                ]
-            ]);
-            $group[] = 'disclaimer1';
-
-
-            $form->addElement('checkbox', 'disclaimer2', [
-                'required' => true,
-                'uncheckedValue' => null,
-                'label' => "Je certifie ne pas avoir publié/soumis cet article ailleurs",
-                'belongsTo' => "disclaimers",
-                'decorators' => [
-                    'ViewHelper',
-                    ['Label', ['placement' => 'APPEND']],
-                    ['HtmlTag', ['tag' => 'div', 'class' => 'col-md-9 col-md-offset-3']],
-                    ['Errors', ['placement' => 'APPEND']]
-                ]
-            ]);
-            $group[] = 'disclaimer2';
+            (new ChecklistFormBuilder(ChecklistProvider::create()))
+                ->addElements($form, $group, (int)$paper->getRvid(), Episciences_Tools::getLocale() ?? 'en');
 
 
             $form->addElement('button', 'submitPaper', [
@@ -1896,11 +1851,11 @@ class Episciences_Submit
         $authorsStored = true;
         if (!isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT])) {
             // Without contributors in the enrichment (stored by processSavedPaper()), the authors are taken from
-            // the paper metadata, unless authors are already stored for the paper
+            // the paper metadata: a new version updates the stored authors (ORCID and affiliations kept)
             $authorsStored = self::runPostSaveStep(
-                'insertAuthorsFromPaper',
+                'syncAuthorsFromPaper',
                 $paper,
-                static fn() => Episciences_Paper_Authors_Repository::insertFromPaperOrFail($paper)
+                static fn() => Episciences_Paper_Authors_Repository::syncFromPaperOrFail($paper)
             );
         }
 
@@ -1994,7 +1949,7 @@ class Episciences_Submit
 
     /**
      * Processing of a saved paper, shared by an initial submission and a new version (PaperController):
-     * repository hooks, submitted enrichment, then authors from the HAL TEI.
+     * repository hooks, submitted enrichment, authors from the HAL TEI, then PAPERS.DOCUMENT rebuilt.
      * The paper is already saved and notified: a failed step is reported as a warning and
      * does not stop the following ones.
      *
@@ -2022,7 +1977,36 @@ class Episciences_Submit
         $failedSteps = [];
         self::runPostSaveSteps($paper, $steps, $failedSteps);
 
+        self::refreshJsonDocument($paper);
+
         return $repositoryProcessed && $failedSteps === [];
+    }
+
+    /**
+     * PAPERS.DOCUMENT is built when the paper is inserted, before the data stored since then
+     * (files, linked data, authors, enrichment, license): rebuilt so that the API serves them.
+     * A failure is only reported: the author cannot act on it, and the next save of the paper rebuilds the document.
+     *
+     * @param Episciences_Paper|DataSet $paper
+     */
+    private static function refreshJsonDocument(Episciences_Paper|DataSet $paper): void
+    {
+        $refresher = self::$jsonDocumentRefresher ?? Episciences_PapersManager::updateJsonDocumentData(...);
+
+        self::runPostSaveStep('refreshJsonDocument', $paper, static function () use ($paper, $refresher): void {
+            if (!$refresher((int)$paper->getDocid())) {
+                throw new RuntimeException('PAPERS.DOCUMENT not rebuilt');
+            }
+        });
+    }
+
+    /**
+     * @param (callable(int): bool)|null $refresher rebuilds PAPERS.DOCUMENT of a docid;
+     *                                              null: Episciences_PapersManager::updateJsonDocumentData()
+     */
+    public static function setJsonDocumentRefresher(?callable $refresher): void
+    {
+        self::$jsonDocumentRefresher = $refresher;
     }
 
     /**
@@ -3181,24 +3165,8 @@ class Episciences_Submit
         $jsonVals = json_encode($values, JSON_FORCE_OBJECT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 
         if ($key === Episciences_Repositories_Common::CONTRIB_ENRICHMENT) {
-
-            if (empty(Episciences_Paper_Authors_Repository::getAuthorByPaperId($paperId))) { // to prevent manual changes being overwritten.
-                return Episciences_Paper_Authors_Repository::insertOrFail([
-                    [
-                        'authors' => $jsonVals,
-                        'paperId' => $paperId
-                    ]
-                ]);
-            }
-
-            if ($paper->getRepoid() !== (int)Episciences_Repositories::ARXIV_REPO_ID) {
-                return Episciences_Paper_Authors_Repository::update(new Episciences_Paper_Authors([
-                    'authors' => $jsonVals,
-                    'paperId' => $paperId
-                ]));
-            }
-
-            return 0;
+            // The contributors of the repository win; the ORCID and affiliations already stored are kept
+            return is_array($values) ? Episciences_Paper_Authors_Repository::syncFromPaperOrFail($paper, $values) : 0;
         }
 
         if ($key === Episciences_Repositories_Common::CITATIONS) {
@@ -3233,6 +3201,11 @@ class Episciences_Submit
         // The submitted enrichment is client controlled: processDatasets() takes an array
         if ($key === Episciences_Repositories_Common::RELATED_IDENTIFIERS && is_array($values)) {
             return self::processDatasets($paper->getDocid(), $values);
+        }
+
+        if ($key === Episciences_Repositories_Common::LICENSE_ENRICHMENT) {
+            // Only for the repositories whose license is not fetched from their API; validated (HTTP(S) URL or SPDX identifier)
+            return (new EnrichmentLicense())->store($paper, $values);
         }
 
         return 0;

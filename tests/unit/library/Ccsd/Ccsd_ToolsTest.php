@@ -366,4 +366,121 @@ class Ccsd_ToolsTest extends TestCase
         $this->expectException(\Ccsd_Error::class);
         Ccsd_Tools::curlSourceGetContents('gopher://example.com/');
     }
+
+    // ------------------------------------------------------------------
+    // translateLicense & Peerreview translation
+    // ------------------------------------------------------------------
+
+    /**
+     * @dataProvider licenseNormalizationProvider
+     */
+    public function testTranslateLicenseNormalizesLegacyUrls(string $url, string $lang, string $expected): void
+    {
+        $this->withRealTranslator($lang, function () use ($url, $lang, $expected): void {
+            $this->assertSame($expected, Ccsd_Tools::translateLicense($url, $lang));
+        });
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    public static function licenseNormalizationProvider(): array
+    {
+        return [
+            'CC BY without version over HTTP' => [
+                'http://creativecommons.org/licenses/by/',
+                'en',
+                'Attribution 4.0 International (CC BY 4.0)',
+            ],
+            'CC0 1.0 over HTTP with trailing slash (en)' => [
+                'http://creativecommons.org/publicdomain/zero/1.0/',
+                'en',
+                'CC0 1.0 Universal (CC0 1.0) Public Domain Dedication',
+            ],
+            'CC0 1.0 over HTTP with trailing slash (fr)' => [
+                'http://creativecommons.org/publicdomain/zero/1.0/',
+                'fr',
+                'CC0 1.0 universel (CC0 1.0) Transfert dans le Domaine Public',
+            ],
+            'CC BY-NC-ND 4.0 with trailing slash' => [
+                'https://creativecommons.org/licenses/by-nc-nd/4.0/',
+                'en',
+                'Attribution-Non Commercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)',
+            ],
+            'HAL authorisation v1 with trailing slash' => [
+                'https://about.hal.science/hal-authorisation-v1/',
+                'en',
+                'Hal authorisation v1',
+            ],
+            'HAL copyright with trailing slash preserved' => [
+                'https://hal.science/licences/copyright/',
+                'en',
+                'Copyright - All rights reserved',
+            ],
+            'Unknown external license URL returned unchanged' => [
+                'https://example.org/custom-license/1.0/',
+                'en',
+                'https://example.org/custom-license/1.0/',
+            ],
+        ];
+    }
+
+    public function testTranslatePeerreviewSubmissionType(): void
+    {
+        $this->withRealTranslator('en', function (): void {
+            $this->assertSame('Peer review', Ccsd_Tools::translate('Peerreview', 'en'));
+        });
+
+        $this->withRealTranslator('fr', function (): void {
+            $this->assertSame('Évaluation scientifique', Ccsd_Tools::translate('Peerreview', 'fr'));
+        });
+    }
+
+    private function withRealTranslator(string $lang, callable $callback): void
+    {
+        $hadTranslator = \Zend_Registry::isRegistered('Zend_Translate');
+        $previousTranslator = $hadTranslator ? \Zend_Registry::get('Zend_Translate') : null;
+        $hadLang = \Zend_Registry::isRegistered('lang');
+        $previousLang = $hadLang ? \Zend_Registry::get('lang') : null;
+
+        try {
+            $translator = new \Zend_Translate([
+                'adapter' => 'array',
+                'content' => APPLICATION_PATH . '/languages/en/license.php',
+                'locale' => 'en',
+                'disableNotices' => true,
+            ]);
+            $translator->addTranslation([
+                'content' => APPLICATION_PATH . '/languages/fr/license.php',
+                'locale' => 'fr',
+            ]);
+            $translator->addTranslation([
+                'content' => APPLICATION_PATH . '/languages/en/views.php',
+                'locale' => 'en',
+            ]);
+            $translator->addTranslation([
+                'content' => APPLICATION_PATH . '/languages/fr/views.php',
+                'locale' => 'fr',
+            ]);
+            $translator->setLocale($lang);
+
+            \Zend_Registry::set('Zend_Translate', $translator);
+            \Zend_Registry::set('lang', $lang);
+
+            $callback();
+        } finally {
+            // Restore the registry exactly as it was, so later tests do not depend on execution order
+            $registry = \Zend_Registry::getInstance();
+            if ($hadTranslator) {
+                \Zend_Registry::set('Zend_Translate', $previousTranslator);
+            } else {
+                $registry->offsetUnset('Zend_Translate');
+            }
+            if ($hadLang) {
+                \Zend_Registry::set('lang', $previousLang);
+            } else {
+                $registry->offsetUnset('lang');
+            }
+        }
+    }
 }

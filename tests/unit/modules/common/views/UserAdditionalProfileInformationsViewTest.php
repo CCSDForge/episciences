@@ -40,4 +40,23 @@ final class UserAdditionalProfileInformationsViewTest extends TestCase
 
         self::assertStringNotContainsString('<p>', $html);
     }
+
+    public function testSocialMediaUrlsAreEncodedAndLabelsEscapedOnce(): void
+    {
+        $view = new Zend_View();
+        $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts/');
+
+        $html = $view->partial('user/user_additional_profile_informations.phtml', [
+            'webSites' => [],
+            'socialMedias' => ['@a?b#c', '@alice@mastodon.social', 'bob.bsky.social', 'O&Brien'],
+        ]);
+
+        // X handle: a path segment, never a query or a fragment
+        self::assertStringContainsString('href="https://x.com/a%3Fb%23c"', $html);
+        self::assertStringContainsString('href="https://mastodon.social/@alice"', $html);
+        self::assertStringContainsString('href="https://bsky.app/profile/bob.bsky.social"', $html);
+        // Escaped once: no double-escaped entity in the label
+        self::assertStringContainsString('O&amp;Brien', $html);
+        self::assertStringNotContainsString('&amp;amp;', $html);
+    }
 }
