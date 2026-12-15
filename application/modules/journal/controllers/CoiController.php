@@ -142,7 +142,8 @@ class CoiController extends PaperDefaultController
         }
 
         $loggedUid = Episciences_Auth::getUid();
-        
+        $url = $this->url(['controller' => self::PUBLIC_PAPER_CONTROLLER, 'action' => 'view', 'id' => $docId]);
+
         if ($coiReport !== Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']) {
 
             $conflict = new Episciences_Paper_Conflict([
@@ -246,7 +247,7 @@ class CoiController extends PaperDefaultController
 
         }
 
-        $this->_helper->redirector->gotoUrl($this->url(['controller' => 'paper', 'action' => 'view', 'id' => $docId ]));
+        $this->_helper->redirector->gotoUrl($url);
     }
 
     /**
