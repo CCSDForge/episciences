@@ -124,16 +124,18 @@ final class AdminPaperXslLicenseTest extends TestCase
     }
 
     /**
-     * "No license" chosen by the journal: same label as the license form and the paper page.
+     * "No license" chosen by the journal: same label as the license form and the paper page, as plain text.
      */
     public function testNoLicenseChosenUsesTheNoLicenseLabel(): void
     {
         $lines = self::lines($this->renderLicenseBlock('', [self::CC_BY], '1', true));
 
         self::assertCount(1, $lines);
+        // not a license: plain text, not a link
+        self::assertSame(0, $lines[0]->getElementsByTagName('a')->length);
         self::assertSame(
             Episciences_Paper_LicenceManager::NO_LICENSE_LABEL,
-            trim($lines[0]->getElementsByTagName('a')->item(0)?->textContent ?? '')
+            trim($lines[0]->getElementsByTagName('span')->item(0)?->textContent ?? '')
         );
         self::assertEditButtonOnClick($lines[0]);
     }

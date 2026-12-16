@@ -67,7 +67,7 @@ final class LicenseLinkPartialTest extends TestCase
 
     /**
      * "No license" chosen by the journal: labelled "protected by copyright", to tell it apart from a missing license,
-     * without link
+     * as plain text, not a link
      */
     public function testNoLicenseIsLabelledAllRightsReserved(): void
     {
@@ -75,6 +75,8 @@ final class LicenseLinkPartialTest extends TestCase
 
         $this->assertStringContainsString(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL, $html);
         $this->assertStringNotContainsString('href=', $html);
+        $this->assertStringNotContainsString('<a ', $html);
+        $this->assertStringContainsString('<span id="paper-license-link">', $html);
     }
 
     /**
@@ -87,6 +89,8 @@ final class LicenseLinkPartialTest extends TestCase
         $this->assertStringContainsString(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL, $html);
         $this->assertStringNotContainsString('copyright', $html);
         $this->assertStringNotContainsString('href=', $html);
+        $this->assertStringNotContainsString('<a ', $html);
+        $this->assertStringContainsString('<span id="paper-license-link">', $html);
     }
 
     public function testLicenseIsShownAsALink(): void
