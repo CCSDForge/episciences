@@ -1,5 +1,18 @@
 var openedPopover = null;
 
+/**
+ * Closes the editors popover and tells the user that the editors cannot be shown or changed.
+ */
+function alertEditorsUnavailable(button) {
+    $(button).popover('destroy');
+    openedPopover = null;
+    bootbox.alert(
+        translate(
+            "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+        )
+    );
+}
+
 function getEditors(button, sid) {
     // Destruction des anciens popups
     $('button').popover('destroy');
@@ -23,6 +36,10 @@ function getEditors(button, sid) {
             content: getLoader(),
         })
         .popover('show');
+
+    editorsFormRequest.fail(function () {
+        alertEditorsUnavailable(button);
+    });
 
     editorsFormRequest.done(function (result) {
         // Destruction du popup de chargement
@@ -49,6 +66,7 @@ function getEditors(button, sid) {
         });
 
         $('form[action="/section/saveeditors"]').on('submit', function () {
+            let form = this;
             if (!$(this).data('submitted')) {
                 // to fix duplicate ajax request
                 $(this).data('submitted', true);
@@ -60,8 +78,15 @@ function getEditors(button, sid) {
                     data
                 );
 
+                let refuseSave = function () {
+                    $(form).data('submitted', false);
+                    alertEditorsUnavailable(button);
+                };
+                saveEditorsRequest.fail(refuseSave);
                 saveEditorsRequest.done(function (response) {
-                    if (response == 1) {
+                    if (response != 1) {
+                        refuseSave();
+                    } else {
                         // Destruction du popup des rédacteurs
                         $(button).popover('destroy');
 

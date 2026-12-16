@@ -1,6 +1,8 @@
 <?php
 
+use Episciences\Http\PositiveId;
 use Episciences\Section\SectionHasPapersException;
+use Episciences\Security\AccessLog;
 
 class SectionController extends Zend_Controller_Action
 {
@@ -233,44 +235,54 @@ class SectionController extends Zend_Controller_Action
 
     // Affiche le formulaire d'assignation de rédacteurs à une rubrique
     // (utilisé dans un popover en ajax) 
-    public function editorsformAction()
+    public function editorsformAction(): void
     {
+        $this->_helper->layout->disableLayout();
         $request = $this->getRequest();
-        $sid = $request->getPost('sid');
-        if (!$sid) {
-            return false;
+        $sid = PositiveId::from($request->getPost('sid'));
+
+        if ($sid === null) {
+            $this->_helper->viewRenderer->setNoRender();
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
         }
 
-        $section = Episciences_SectionsManager::find($sid, RVID);
+        $section = $this->findSectionOfJournal($sid);
         if (!$section) {
-            $this->_helper->layout->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
-            return false;
+            return;
         }
         $currentEditors = $section->getEditors();
         $this->view->editorsForm = Episciences_SectionsManager::getEditorsForm($currentEditors);
-
-        $this->_helper->layout->disableLayout();
     }
 
     // Assignation de rédacteurs à une rubrique
-    public function saveeditorsAction()
+    public function saveeditorsAction(): void
     {
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
         $request = $this->getRequest();
-        $sid = ($request->getPost('sid')) ? $request->getPost('sid') : $request->getParam('sid');
 
         if ($request->isPost() && Episciences_Csrf_Helper::validateRequestToken($request)) {
 
+            $sid = PositiveId::from($request->getPost('sid') ?: $request->getParam('sid'));
             // Rédacteurs nouvellement assignés
-            $submittedEditors = $request->getPost('editors');
-            $editors = ($submittedEditors) ? array_map('intval', $submittedEditors) : [];
+            $editors = self::submittedEditors($request->getPost('editors'));
+
+            if ($sid === null || $editors === null) {
+                $this->getResponse()->setHttpResponseCode(403);
+                return;
+            }
 
             // Rédacteurs déjà assignés
-            $section = Episciences_SectionsManager::find($sid, RVID);
+            $section = $this->findSectionOfJournal($sid);
             if (!$section) {
+                return;
+            }
+
+            if (!self::areOfferedEditors($editors)) {
+                $this->getResponse()->setHttpResponseCode(403);
                 return;
             }
             $currentEditors = ($section->getEditors()) ? array_keys($section->getEditors()) : [];
@@ -294,22 +306,95 @@ class SectionController extends Zend_Controller_Action
             }
 
             echo true;
+            return;
         }
 
-        return;
+        $this->getResponse()->setHttpResponseCode(403);
+    }
+
+    /**
+     * Editors posted for a section: a list of user ids, none when nothing is checked.
+     *
+     * @return list<int>|null null when a value is not a user id
+     */
+    private static function submittedEditors(mixed $submitted): ?array
+    {
+        if ($submitted === null || $submitted === '' || $submitted === []) {
+            return [];
+        }
+
+        if (!is_array($submitted)) {
+            return null;
+        }
+
+        $uids = [];
+        foreach ($submitted as $value) {
+            $uid = PositiveId::from($value);
+            if ($uid === null) {
+                return null;
+            }
+            $uids[$uid] = $uid;
+        }
+
+        return array_values($uids);
+    }
+
+    /**
+     * Whether the users are among those offered by the editors form (editors of the journal).
+     *
+     * @param list<int> $uids
+     */
+    private static function areOfferedEditors(array $uids): bool
+    {
+        if ($uids === []) {
+            return true;
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->distinct()
+            ->from(['u' => T_USERS], ['UID'])
+            ->joinUsing(T_USER_ROLES, 'UID', [])
+            ->where('IS_VALID = ?', Episciences_UsersManager::VALID_USER)
+            ->where('RVID = ?', RVID)
+            ->where('ROLEID IN (?)', [Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_EDITOR])
+            ->where('u.UID IN (?)', $uids);
+
+        return count($db->fetchCol($select)) === count($uids);
+    }
+
+    /**
+     * Section of the current journal; otherwise answers "not found"
+     */
+    private function findSectionOfJournal(int $sid): Episciences_Section|false
+    {
+        $section = Episciences_SectionsManager::find($sid, RVID);
+        if (!$section) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'section_not_in_journal', ['sid' => $sid]);
+            $this->getResponse()->setHttpResponseCode(404);
+            return false;
+        }
+
+        return $section;
     }
 
     /**
      * Render section's editors
      * @return void
      */
-    public function displayeditorsAction()
+    public function displayeditorsAction(): void
     {
         $request = $this->getRequest();
-        $params = $request->getPost();
-        $sid = $params['sid'];
+        $sid = PositiveId::from($request->getPost('sid'));
 
-        $section = Episciences_SectionsManager::find($sid, RVID);
+        if ($sid === null) {
+            $this->_helper->layout->disableLayout();
+            $this->_helper->viewRenderer->setNoRender();
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        $section = $this->findSectionOfJournal($sid);
         if (!$section) {
             $this->_helper->layout->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
@@ -330,12 +415,12 @@ class SectionController extends Zend_Controller_Action
     public function viewAction()
     {
         $request = $this->getRequest();
-        $sid = $request->getParam('id');
+        $sid = PositiveId::from($request->getParam('id'));
         $errorMessage = false;
         $section = false;
         $arrayOfVolumesOrSections = [];
 
-        if (!$sid || !is_numeric($sid)) {
+        if ($sid === null) {
             $errorMessage = "Identifiant de la rubrique absent ou incorrect.";
         }
 

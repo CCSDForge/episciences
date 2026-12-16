@@ -1,6 +1,9 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Http\LocalPath;
+use Episciences\Http\PositiveId;
+use Episciences\Security\AccessLog;
 use Episciences\Upload\UploadChecker;
 use Episciences\Volume\CrossrefVolumeExporter;
 use Episciences\Volume\DoiQueue;
@@ -59,7 +62,10 @@ class VolumeController extends Zend_Controller_Action
 
                 $oVolume = new Episciences_Volume();
 
-                $this->checkValidateDate($post['year'], $request);
+                if (!$this->checkValidateDate($post['year'], $request)) {
+                    $doiLock->release();
+                    return;
+                }
                 $resVol = $oVolume->save($form->getValues(), null, $post, $journalPrefixDoi, false);
                 $oVolume->saveVolumeMetadata($post);
 
@@ -88,20 +94,23 @@ class VolumeController extends Zend_Controller_Action
     }
 
     /**
-     * @param $year
-     * @param Zend_Controller_Request_Http $request
-     * @return void
+     * @param mixed $year
+     * @return bool false when the year is refused: the form page is shown again
      */
-    private function checkValidateDate($year, Zend_Controller_Request_Http $request): void
+    private function checkValidateDate($year, Zend_Controller_Request_Http $request): bool
     {
         if ($year !== '' && is_string($year)) {
             $maxDate = date('Y', strtotime('+ 5 years'));
             if (!($year >= self::MIN_VOLUME_DATE && $year <= $maxDate)) {
                 $message = '<strong>' . $this->view->translate("L'année du volume est incorrecte veuillez saisir entre: ") . self::MIN_VOLUME_DATE . ' ' . $this->view->translate('et') . ' ' . $maxDate . '</strong>';
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-                $this->_helper->redirector->gotoUrl($request->getRequestUri());
+                // Back to the form, on this site only
+                $this->_helper->redirector->gotoUrl(LocalPath::from($request->getRequestUri()) ?? $this->_helper->url('list', 'volume'));
+                return false;
             }
         }
+
+        return true;
     }
 
     /**
@@ -156,20 +165,22 @@ class VolumeController extends Zend_Controller_Action
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Exception
      */
-    public function editorsformAction()
+    public function editorsformAction(): void
     {
+        $this->_helper->layout->disableLayout();
         $request = $this->getRequest();
-        $vid = $request->getPost('vid');
+        $vid = PositiveId::from($request->getPost('vid'));
 
-        if (!$vid) {
-            return false;
+        if ($vid === null) {
+            $this->_helper->viewRenderer->setNoRender();
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
         }
 
-        $volume = Episciences_VolumesManager::find($vid, RVID);
+        $volume = $this->findVolumeOfJournal($vid);
         if (!$volume) {
-            $this->_helper->layout->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
-            return false;
+            return;
         }
         $currentEditors = $volume->getEditors();
         $formData = Episciences_VolumesManager::getEditorsForm($currentEditors);
@@ -181,29 +192,35 @@ class VolumeController extends Zend_Controller_Action
             $this->view->editorsForm = false;
             $this->view->unavailableEditors = [];
         }
-
-        $this->_helper->layout->disableLayout();
-        return true;
     }
 
     // Assignation de rédacteurs à un volume
-    public function saveeditorsAction()
+    public function saveeditorsAction(): void
     {
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
         $request = $this->getRequest();
-        $vid = ($request->getPost('vid')) ? $request->getPost('vid') : $request->getParam('vid');
 
         if ($request->isPost() && Episciences_Csrf_Helper::validateRequestToken($request)) {
 
+            $vid = PositiveId::from($request->getPost('vid') ?: $request->getParam('vid'));
             // Rédacteurs nouvellement assignés
-            $submittedEditors = $request->getPost('editors');
-            $editors = ($submittedEditors) ? array_map('intval', $submittedEditors) : [];
+            $editors = self::submittedEditors($request->getPost('editors'));
+
+            if ($vid === null || $editors === null) {
+                $this->getResponse()->setHttpResponseCode(403);
+                return;
+            }
 
             // Rédacteurs déjà assignés
-            $volume = Episciences_VolumesManager::find($vid, RVID);
+            $volume = $this->findVolumeOfJournal($vid);
             if (!$volume) {
+                return;
+            }
+
+            if (!self::areOfferedEditors($editors)) {
+                $this->getResponse()->setHttpResponseCode(403);
                 return;
             }
             $currentEditors = ($volume->getEditors()) ? array_keys($volume->getEditors()) : [];
@@ -227,20 +244,93 @@ class VolumeController extends Zend_Controller_Action
             }
 
             echo true;
+            return;
         }
 
-        return;
+        $this->getResponse()->setHttpResponseCode(403);
+    }
+
+    /**
+     * Editors posted for a volume: a list of user ids, none when nothing is checked.
+     *
+     * @return list<int>|null null when a value is not a user id
+     */
+    private static function submittedEditors(mixed $submitted): ?array
+    {
+        if ($submitted === null || $submitted === '' || $submitted === []) {
+            return [];
+        }
+
+        if (!is_array($submitted)) {
+            return null;
+        }
+
+        $uids = [];
+        foreach ($submitted as $value) {
+            $uid = PositiveId::from($value);
+            if ($uid === null) {
+                return null;
+            }
+            $uids[$uid] = $uid;
+        }
+
+        return array_values($uids);
+    }
+
+    /**
+     * Whether the users are among those offered by the editors form (editors and guest editors of the journal).
+     *
+     * @param list<int> $uids
+     */
+    private static function areOfferedEditors(array $uids): bool
+    {
+        if ($uids === []) {
+            return true;
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->distinct()
+            ->from(['u' => T_USERS], ['UID'])
+            ->joinUsing(T_USER_ROLES, 'UID', [])
+            ->where('IS_VALID = ?', Episciences_UsersManager::VALID_USER)
+            ->where('RVID = ?', RVID)
+            ->where('ROLEID IN (?)', [Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_GUEST_EDITOR])
+            ->where('u.UID IN (?)', $uids);
+
+        return count($db->fetchCol($select)) === count($uids);
+    }
+
+    /**
+     * Volume of the current journal; otherwise answers "not found"
+     */
+    private function findVolumeOfJournal(int $vid): Episciences_Volume|false
+    {
+        $volume = Episciences_VolumesManager::find($vid, RVID);
+        if (!$volume) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'volume_not_in_journal', ['vid' => $vid]);
+            $this->getResponse()->setHttpResponseCode(404);
+            return false;
+        }
+
+        return $volume;
     }
 
     // Rendu partiel
     // Affiche les rédacteurs d'un volume (vid en post)
-    public function displayeditorsAction()
+    public function displayeditorsAction(): void
     {
         $request = $this->getRequest();
-        $params = $request->getPost();
-        $vid = $params['vid'];
+        $vid = PositiveId::from($request->getPost('vid'));
 
-        $volume = Episciences_VolumesManager::find($vid, RVID);
+        if ($vid === null) {
+            $this->_helper->layout->disableLayout();
+            $this->_helper->viewRenderer->setNoRender();
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        $volume = $this->findVolumeOfJournal($vid);
         if (!$volume) {
             $this->_helper->layout->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
@@ -264,7 +354,9 @@ class VolumeController extends Zend_Controller_Action
         $this->_helper->getHelper('layout')->disableLayout();
 
         // Volume management is reserved to editorial staff (secretary / admin).
-        if (!Episciences_Auth::isSecretary()) {
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+        if (!Episciences_Auth::isSecretary() || !$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
             $this->getResponse()->setHttpResponseCode(403);
             return;
         }
@@ -299,12 +391,12 @@ class VolumeController extends Zend_Controller_Action
     public function viewAction()
     {
         $request = $this->getRequest();
-        $vid = $request->getParam('id');
+        $vid = PositiveId::from($request->getParam('id'));
         $errorMessage = false;
         $volume = false;
         $arrayOfVolumesOrSections = [];
 
-        if (!$vid || !is_numeric($vid)) {
+        if ($vid === null) {
             $errorMessage = "Identifiant du volume absent ou incorrect.";
         }
 
@@ -338,6 +430,7 @@ class VolumeController extends Zend_Controller_Action
         if ($errorMessage !== false) {
             $this->_helper->FlashMessenger->setNamespace('warning')->addMessage('<strong>' . $this->view->translate($errorMessage) . '</strong>');
             $this->redirect('/browse/volumes');
+            return;
         }
 
 
@@ -491,7 +584,10 @@ class VolumeController extends Zend_Controller_Action
                     }
                 }
 
-                $this->checkValidateDate($post['year'], $request);
+                if (!$this->checkValidateDate($post['year'], $request)) {
+                    $doiLock->release();
+                    return;
+                }
                 $resVol = $volume->save($form->getValues(), $vid, $post, $journalPrefixDoi, $doiQueue->isLocked());
 
                 $volume->saveVolumeMetadata($request->getPost());
