@@ -1788,6 +1788,7 @@ return array(
     "Cette invitation a expiré." => "This invitation has expired.",
     "Cette invitation a expiré le " => "This invitation has expired on ",
     "Cette invitation ne vous est pas destinée" => "This invitation was not intended for you",
+    "Vous avez déclaré un conflit d'intérêts avec cette soumission : vous ne pouvez pas en être relecteur." => "You declared a conflict of interest with this submission: you cannot review it.",
     "Invitation non destinée à votre compte. Connectez-vous pour plus de détails." => "Invitation not intended for your account. Log in for more details.",
     "Il apparaît qu'une réponse a déjà été transmise." => "It appears that a reply has already been sent.",
     "Lien non valide; le jeton transmis dans la requête est erroné." => "Invalid link; the token sent in the request is corrupted.",
