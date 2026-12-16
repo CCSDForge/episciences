@@ -51,14 +51,6 @@
   "CAPTCHA": {
     "BRAND": ""
   },
-  "RECAPTCHA": {
-    "PUBKEY": "",
-    "PRIVKEY": ""
-  },
-  "HCAPTCHA": {
-    "SITEKEY": "",
-    "SECRETKEY": ""
-  },
   "ENDPOINTS": {
     "INDEXING_HOST": "solr",
     "INDEXING_PROTOCOL": "http",
