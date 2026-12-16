@@ -831,6 +831,33 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         $this->assertNothingWritten();
     }
 
+    /**
+     * A reviewer who no longer exists (temporary account or account): the removal form answers 404 instead of failing
+     *
+     * @return iterable<string, array{0: int}> (TMP_USER of the assignment)
+     */
+    public static function missingReviewers(): iterable
+    {
+        yield 'temporary reviewer' => [1];
+        yield 'reviewer with an account' => [0];
+    }
+
+    #[DataProvider('missingReviewers')]
+    public function testReviewerRemovalFormOfAReviewerWhoNoLongerExistsAnswersNotFound(int $tmpUser): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID, $tmpUser);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'removereviewer', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame(404, $result->statusCode());
+        self::assertStringContainsString('role="alert"', $result->body());
+        self::assertStringContainsString('Impossible de trouver le relecteur', $result->body());
+        self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
     public function testCancelledInvitationAcceptedBySecretary(): void
     {
         $this->logInAsSecretary();

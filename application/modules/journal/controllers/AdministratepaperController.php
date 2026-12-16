@@ -3483,6 +3483,27 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
+     * The reviewer of the assignment: their account, or their temporary account (with its screen name);
+     * null when they no longer exist
+     */
+    private static function findRemovedReviewer(Episciences_User_Assignment $assignment): Episciences_Reviewer|Episciences_User_Tmp|null
+    {
+        if ($assignment->isTmp_user()) {
+            $tmpReviewer = Episciences_TmpUsersManager::findById($assignment->getUid());
+            if (!$tmpReviewer instanceof Episciences_User_Tmp) {
+                return null;
+            }
+            $tmpReviewer->generateScreen_name();
+
+            return $tmpReviewer;
+        }
+
+        $reviewer = new Episciences_Reviewer();
+
+        return $reviewer->findWithCAS($assignment->getUid()) ? $reviewer : null;
+    }
+
+    /**
      * unassign a reviewer
      * @return bool
      * @throws Zend_Db_Statement_Exception
@@ -3528,17 +3549,25 @@ class AdministratepaperController extends PaperDefaultController
             $review = ['rvid' => RVID, 'code' => $oReview->getMailDisplayCode(), 'name' => $oReview->getName()];
 
             //user object
-            if ($oAssignment->isTmp_user()) {
-                $oReviewer = Episciences_TmpUsersManager::findById($oAssignment->getUid());
-                $oReviewer->generateScreen_name();
-                if ('' === $oReviewer->getScreenName()) {
-                    return false;
-                }
-            } else {
-                $oReviewer = new Episciences_Reviewer;
-                if (!$oReviewer->findWithCAS($oAssignment->getUid())) {
-                    return false;
-                }
+            $oReviewer = self::findRemovedReviewer($oAssignment);
+            if ($oReviewer === null) {
+                // a reviewer who no longer exists: answer instead of failing on a missing user
+                AppRegistry::getMonoLogger()?->warning(sprintf(
+                    'Reviewer removal form: reviewer %s%d of assignment #%d not found',
+                    $oAssignment->isTmp_user() ? 'tmp_' : '',
+                    (int)$oAssignment->getUid(),
+                    $aid
+                ));
+                $this->getResponse()->setHttpResponseCode(404);
+                $this->_helper->viewRenderer->setNoRender();
+                echo '<div class="alert alert-danger" role="alert">'
+                    . $this->view->escape(Zend_Registry::get('Zend_Translate')->translate('Impossible de trouver le relecteur'))
+                    . '</div>';
+                return false;
+            }
+
+            if ($oAssignment->isTmp_user() && '' === $oReviewer->getScreenName()) {
+                return false;
             }
 
             $locale = $oReviewer->getLangueid(true);

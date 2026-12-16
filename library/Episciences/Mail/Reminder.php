@@ -16,6 +16,21 @@ class Episciences_Mail_Reminder
     public const TYPE_ARTICLE_BLOCKED_IN_SUBMITTED_STATE = 7;
     public const TYPE_ARTICLE_BLOCKED_IN_REVIEWED_STATE = 8;
     public const int TYPE_EXPIRED_INVITATION = 9;           // reviewer invitation expired without an answer
+    /**
+     * The expired invitation reminder only concerns papers that may still need reviewers: submitted, waiting for
+     * reviewing, being reviewed, or reviewed (first reminder only, @see isExpiredInvitationReminderDue())
+     */
+    public const array EXPIRED_INVITATION_PAPER_STATUSES = [
+        Episciences_Paper::STATUS_SUBMITTED,
+        Episciences_Paper::STATUS_OK_FOR_REVIEWING,
+        Episciences_Paper::STATUS_BEING_REVIEWED,
+        Episciences_Paper::STATUS_REVIEWED,
+    ];
+    /**
+     * Days after the expiration date during which an expired invitation is reminded: a journal that turns the reminder
+     * on is not sent a reminder for every invitation that expired long ago
+     */
+    public const int EXPIRED_INVITATION_REMINDER_MAX_DAYS = 90;
     public const DEFAULT_WAITING_TIME = 0; // days
 
     // reminder types labels
@@ -212,7 +227,10 @@ class Episciences_Mail_Reminder
                 $name = self::$_typeLabel[$this->getType()];
             }
             $name .= ' - ' . $translator->translate('copie destinée au ' . mb_strtolower($translator->translate($this->getRecipient(), 'fr'), 'utf-8'), $code);
-            $name .= sprintf(' (%s %s | %s%s %s)', $delay, $translator->translate(array('jour', 'jours', $this->getDelay()), $code), lcfirst($translator->translate('Répétition', $code)), $translator->translate(' :', $code), lcfirst($translator->translate(Episciences_Mail_RemindersManager::REPETITION_MAP[(int)$this->getRepetition()], $code)));
+            $nameNote = $this->getType() === self::TYPE_EXPIRED_INVITATION
+                ? self::expiredInvitationNameNote((int)$this->getDelay(), (int)$this->getRepetition(), $translator, $code)
+                : '';
+            $name .= sprintf(' (%s %s | %s%s %s%s)', $delay, $translator->translate(array('jour', 'jours', $this->getDelay()), $code), lcfirst($translator->translate('Répétition', $code)), $translator->translate(' :', $code), lcfirst($translator->translate(Episciences_Mail_RemindersManager::REPETITION_MAP[(int)$this->getRepetition()], $code)), $nameNote);
             $translations['name'][$code] = $name;
 
             // Reminder Subject & Body
@@ -369,7 +387,7 @@ class Episciences_Mail_Reminder
 
             // Reviewer invitation expired without an answer
             case self::TYPE_EXPIRED_INVITATION:
-                $recipients = $this->getExpiredInvitationRecipients($debug, $date, $filtersToIgnoreReminders);
+                $recipients = $this->getExpiredInvitationRecipients($debug, $date);
                 break;
 
             // Before reviewer rating deadline
@@ -1267,11 +1285,10 @@ class Episciences_Mail_Reminder
      *
      * @param bool $debug display the query
      * @param string $date SQL expression of the reference date (quoted date or CURDATE())
-     * @param array<int, int> $filters paper statuses that don't need reminders
      * @return array<int, array<string, mixed>>
      * @throws Zend_Db_Statement_Exception
      */
-    private function getExpiredInvitationRecipients(bool $debug, string $date, array $filters): array
+    private function getExpiredInvitationRecipients(bool $debug, string $date): array
     {
         $sql = $this->getExpiredInvitationQuery($date);
 
@@ -1287,7 +1304,6 @@ class Episciences_Mail_Reminder
             // filter papers that don't need reminders
             if (
                 !$paper
-                || in_array($paper->getStatus(), $filters, true)
                 || !self::isExpiredInvitationReminderDue($paper->getStatus(), (bool)$invitation['IS_FIRST_REMINDER'])
             ) {
                 continue;
@@ -1373,6 +1389,38 @@ class Episciences_Mail_Reminder
     }
 
     /**
+     * End of the name of an expired invitation reminder, in the reminders list (@see loadTranslations()):
+     * - a delay of EXPIRED_INVITATION_REMINDER_MAX_DAYS days or more never sends a reminder, the first one would fall
+     *   after the end of the reminder window (@see getExpiredInvitationQuery());
+     * - with a repetition, the reminders stop EXPIRED_INVITATION_REMINDER_MAX_DAYS days after the expiration.
+     *
+     * @param int $delay days after the expiration date
+     * @param int $repetition days between two reminders (0: a single reminder)
+     * @param Zend_Translate $translator
+     * @param string $lang
+     * @return string '' when there is nothing to add
+     */
+    public static function expiredInvitationNameNote(int $delay, int $repetition, Zend_Translate $translator, string $lang): string
+    {
+        if ($delay >= self::EXPIRED_INVITATION_REMINDER_MAX_DAYS) {
+            return ' | ' . sprintf(
+                $translator->translate('aucune relance envoyée : délai de %d jours ou plus', $lang),
+                self::EXPIRED_INVITATION_REMINDER_MAX_DAYS
+            );
+        }
+
+        if ($repetition > 0) {
+            return ', ' . sprintf(
+                $translator->translate('%d jours au plus après l’expiration', $lang),
+                self::EXPIRED_INVITATION_REMINDER_MAX_DAYS
+            );
+        }
+
+        return '';
+    }
+
+    /**
+     * Only papers that may still need reviewers are reminded (@see EXPIRED_INVITATION_PAPER_STATUSES).
      * A reviewed paper has enough reports (@see Episciences_Paper::isReviewed()): the editorial team is told once that
      * the invitation expired, without repeated reminders to invite someone else.
      *
@@ -1382,6 +1430,10 @@ class Episciences_Mail_Reminder
      */
     public static function isExpiredInvitationReminderDue(int $paperStatus, bool $isFirstReminder): bool
     {
+        if (!in_array($paperStatus, self::EXPIRED_INVITATION_PAPER_STATUSES, true)) {
+            return false;
+        }
+
         return $isFirstReminder || $paperStatus !== Episciences_Paper::STATUS_REVIEWED;
     }
 
@@ -1477,7 +1529,8 @@ class Episciences_Mail_Reminder
     /**
      * Pending invitations whose reminder is due on $date: delay days (at least 1) after their expiration date,
      * then every repetition days, until the editorial team acts on the expired invitation (re-invites the reviewer,
-     * removes them or accepts the invitation on their behalf).
+     * removes them or accepts the invitation on their behalf), and at most EXPIRED_INVITATION_REMINDER_MAX_DAYS days
+     * after the expiration date.
      * The IS_FIRST_REMINDER column tells the first reminder from the repeated ones.
      *
      * @param string $date SQL expression of the reference date (quoted date or CURDATE())
@@ -1493,6 +1546,13 @@ class Episciences_Mail_Reminder
             'IS_FIRST_REMINDER' => new Zend_Db_Expr("DATE($date) = DATE_ADD(DATE(ui1.EXPIRATION_DATE), INTERVAL $delay DAY)"),
         ]);
         $this->addDelayAndRepetitionConditions($sql, $date, 'EXPIRATION_DATE', $delay);
+
+        // invitations that expired long ago are not reminded: the first run would remind the whole backlog
+        $sql->where(sprintf(
+            'DATE(ui1.EXPIRATION_DATE) >= DATE_SUB(DATE(%s), INTERVAL %d DAY)',
+            $date,
+            self::EXPIRED_INVITATION_REMINDER_MAX_DAYS
+        ));
 
         // removing the reviewer cancels the invitation and accepting it on their behalf answers it: the invitation
         // is no longer pending. Re-inviting them leaves it pending, with a newer assignment of the same reviewer
@@ -1521,6 +1581,9 @@ class Episciences_Mail_Reminder
             ->where('later_ua.ROLEID = ?', Episciences_User_Assignment::ROLE_REVIEWER)
             ->where('later_ua.UID = ua.UID')
             ->where('later_ua.TMP_USER = ua.TMP_USER')
+            // the re-invitation saves its pending row before its invitation: without INVITATION_ID, the invitation was
+            // not saved and nobody was invited. An active row without invitation (review entered on behalf) counts
+            ->where('later_ua.STATUS <> ? OR later_ua.INVITATION_ID IS NOT NULL', Episciences_User_Assignment::STATUS_PENDING)
             // highest ID: two assignments can have the same date
             ->where('later_ua.ID > ui1.AID');
     }

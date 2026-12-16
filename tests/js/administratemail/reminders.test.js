@@ -11,7 +11,7 @@ const {
 describe('buildReminderMessage', () => {
     it('explains that the expired invitation reminder counts the days from the expiration date', () => {
         expect(buildReminderMessage('9')).toBe(
-            'Saisir un nombre de jours (un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour)).'
+            'Saisir un nombre de jours (un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour et moins de 90 jours : la relance s’arrête 90 jours après l’expiration)).'
         );
     });
 

@@ -1546,26 +1546,81 @@ final class Episciences_Mail_ReminderTest extends TestCase
     }
 
     /**
-     * A reviewed paper has enough reports: only the first reminder tells the editorial team the invitation expired
+     * Only papers that may still need reviewers are reminded (submitted, waiting for reviewing, being reviewed);
+     * a reviewed paper has enough reports: only the first reminder tells the editorial team the invitation expired
      *
      * @return array<string, array{0: int, 1: bool, 2: bool}> (paper status, first reminder, due)
      */
     public static function expiredInvitationReminderDueCases(): array
     {
-        return [
-            'being reviewed, first reminder' => [\Episciences_Paper::STATUS_BEING_REVIEWED, true, true],
-            'being reviewed, repeated reminder' => [\Episciences_Paper::STATUS_BEING_REVIEWED, false, true],
+        $cases = [
             'reviewed, first reminder' => [\Episciences_Paper::STATUS_REVIEWED, true, true],
             'reviewed, repeated reminder' => [\Episciences_Paper::STATUS_REVIEWED, false, false],
         ];
+
+        foreach ([
+            'submitted' => \Episciences_Paper::STATUS_SUBMITTED,
+            'waiting for reviewing' => \Episciences_Paper::STATUS_OK_FOR_REVIEWING,
+            'being reviewed' => \Episciences_Paper::STATUS_BEING_REVIEWED,
+        ] as $label => $status) {
+            $cases["$label, first reminder"] = [$status, true, true];
+            $cases["$label, repeated reminder"] = [$status, false, true];
+        }
+
+        // no reviewer to look for: the editor decides, the author revises, or the review is over
+        foreach ([
+            'answer without modifications' => \Episciences_Paper::STATUS_NO_REVISION,
+            'waiting for minor revision' => \Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION,
+            'pending clarification' => \Episciences_Paper::STATUS_WAITING_FOR_COMMENTS,
+            'temporary version' => \Episciences_Paper::STATUS_TMP_VERSION,
+            'accepted' => \Episciences_Paper::STATUS_ACCEPTED,
+            'accepted, waiting for the author validation' => \Episciences_Paper::STATUS_ACCEPTED_WAITING_FOR_AUTHOR_VALIDATION,
+            'approved by the author, waiting for publication' => \Episciences_Paper::STATUS_APPROVED_BY_AUTHOR_WAITING_FOR_FINAL_PUBLICATION,
+            'published' => \Episciences_Paper::STATUS_PUBLISHED,
+        ] as $label => $status) {
+            $cases["$label, first reminder"] = [$status, true, false];
+        }
+
+        return $cases;
     }
 
     /**
      * @dataProvider expiredInvitationReminderDueCases
      */
-    public function testExpiredInvitationIsRemindedOnlyOnceForAReviewedPaper(int $paperStatus, bool $isFirstReminder, bool $due): void
+    public function testExpiredInvitationIsRemindedOnlyForPapersThatMayNeedReviewers(int $paperStatus, bool $isFirstReminder, bool $due): void
     {
         $this->assertSame($due, Episciences_Mail_Reminder::isExpiredInvitationReminderDue($paperStatus, $isFirstReminder));
+    }
+
+    /**
+     * End of the name of an expired invitation reminder in the reminders list
+     *
+     * @return array<string, array{0: int, 1: int, 2: string, 3: string}> (delay, repetition, French, English)
+     */
+    public static function expiredInvitationNameNotes(): array
+    {
+        return [
+            'single reminder: always within the 90 days' => [5, 0, '', ''],
+            'repeated reminders: stop after 90 days' => [5, 7, ', 90 jours au plus après l’expiration', ', at most 90 days after the expiration'],
+            'last delay that sends a reminder' => [89, 7, ', 90 jours au plus après l’expiration', ', at most 90 days after the expiration'],
+            'delay of 90 days: never sent' => [90, 0, ' | aucune relance envoyée : délai de 90 jours ou plus', ' | no reminder sent: delay of 90 days or more'],
+            'longer delay with a repetition: never sent' => [120, 7, ' | aucune relance envoyée : délai de 90 jours ou plus', ' | no reminder sent: delay of 90 days or more'],
+        ];
+    }
+
+    /**
+     * @dataProvider expiredInvitationNameNotes
+     */
+    public function testExpiredInvitationNameTellsTheReminderWindow(int $delay, int $repetition, string $french, string $english): void
+    {
+        $translator = new \Zend_Translate([
+            'adapter' => \Zend_Translate::AN_ARRAY,
+            'content' => require APPLICATION_PATH . '/languages/en/views.php',
+            'locale' => 'en',
+        ]);
+
+        $this->assertSame($french, Episciences_Mail_Reminder::expiredInvitationNameNote($delay, $repetition, $translator, 'fr'));
+        $this->assertSame($english, Episciences_Mail_Reminder::expiredInvitationNameNote($delay, $repetition, $translator, 'en'));
     }
 
     public function testExpiredInvitationEditorCopyGoesToTheAssignedEditors(): void
@@ -1726,9 +1781,11 @@ final class Episciences_Mail_ReminderTest extends TestCase
     private function getAllTypeConstants(): array
     {
         $rc = new ReflectionClass(Episciences_Mail_Reminder::class);
+        // reminder types only: the class has other int constants (DEFAULT_WAITING_TIME, EXPIRED_INVITATION_REMINDER_MAX_DAYS)
         return array_filter(
             $rc->getConstants(),
-            static fn ($v) => is_int($v)
+            static fn ($v, string $name) => is_int($v) && str_starts_with($name, 'TYPE_'),
+            ARRAY_FILTER_USE_BOTH
         );
     }
 

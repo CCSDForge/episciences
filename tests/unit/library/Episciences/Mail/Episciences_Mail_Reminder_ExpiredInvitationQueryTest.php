@@ -19,7 +19,7 @@ use Zend_Translate;
  * The expired invitation reminder concerns the invitations whose latest row (highest ID of the assignment) is still
  * pending, DELAY days after their expiration date, then every REPETITION days, until the editorial team acts on the
  * expired invitation: it removes the reviewer (invitation cancelled), accepts the invitation on their behalf (invitation
- * accepted) or re-invites them (newer assignment of the same reviewer).
+ * accepted) or re-invites them (newer assignment of the same reviewer), and at most 90 days after the expiration.
  * Rows are inserted in a transaction that is rolled back after each test.
  *
  * @covers Episciences_Mail_Reminder::getExpiredInvitationQuery
@@ -310,6 +310,18 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
         $this->assertSame([], $this->fetchDocids('2024-02-06', 2, 3));
     }
 
+    /**
+     * The re-invitation saves its pending assignment row before its invitation: when the invitation is not saved,
+     * nobody was invited and the reminder goes on
+     */
+    public function testAReInvitationWhoseInvitationWasNotSavedDoesNotStopTheReminder(): void
+    {
+        $this->insertPendingInvitation();
+        $this->insertAssignment(self::UID, Episciences_User_Assignment::STATUS_PENDING, '2024-02-02 10:00:00');
+
+        $this->assertSame([self::DOCID], $this->fetchDocids('2024-02-06', 2, 3));
+    }
+
     public function testTheReminderStopsOnceAReviewIsEnteredOnBehalfOfTheReviewer(): void
     {
         $this->insertPendingInvitation();
@@ -390,14 +402,40 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
     }
 
     /**
-     * The repeated reminders go on as long as the editorial team does not act on the expired invitation
+     * Invitation expired on 2024-02-01, first reminder 2 days later, then every day: the reminders stop
+     * EXPIRED_INVITATION_REMINDER_MAX_DAYS (90) days after the expiration, even if the editorial team does not act
+     *
+     * @return array<string, array{0: string, 1: bool}> (reference date, reminded)
      */
-    public function testTheRepeatedRemindersGoOnUntilTheEditorialTeamActs(): void
+    public static function reminderWindowDates(): array
+    {
+        return [
+            'a month after the expiration' => ['2024-03-01', true],
+            '90 days after the expiration' => ['2024-05-01', true],
+            '91 days after the expiration' => ['2024-05-02', false],
+            'a year after the expiration' => ['2025-01-31', false],
+        ];
+    }
+
+    /**
+     * @dataProvider reminderWindowDates
+     */
+    public function testTheRepeatedRemindersStop90DaysAfterTheExpiration(string $date, bool $reminded): void
     {
         $this->insertPendingInvitation();
 
-        // a year after the first reminder (2024-02-03), on a repetition day
-        $this->assertSame([self::DOCID], $this->fetchDocids('2025-01-28', 2, 3));
+        $this->assertSame($reminded ? [self::DOCID] : [], $this->fetchDocids($date, 2, 1));
+    }
+
+    /**
+     * A journal that turns the reminder on is not sent a reminder for every invitation that expired long ago
+     */
+    public function testAnInvitationThatExpiredLongAgoIsNotRemindedOnARepetitionDay(): void
+    {
+        $this->insertPendingInvitation(RVID, '2021-11-21 10:00:00');
+
+        // every day after the first reminder is a repetition day
+        $this->assertSame([], $this->fetchDocids('2024-02-06', 2, 1));
     }
 
     /**
