@@ -63,7 +63,10 @@ If the journal has allowed licenses, only those are offered. Two options are alw
 - **No license (protected by copyright)**, at the top of the list, for a paper that the journal publishes without
   license: it is then displayed and exported without license, and the "Missing license" alert disappears;
 - the current license of the paper when it is not one of the offered licenses, so that it is not lost, followed by
-  "current license, outside the offered licenses".
+  "current license, outside the offered licenses". Only a recognized license is offered: a license that is not
+  recognized as an SPDX license does not appear in the list.
+
+If the paper has no recognized license, the default license of the journal is pre-selected.
 
 The change appears in the paper history ("License updated").
 
