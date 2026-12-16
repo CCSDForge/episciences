@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `guzzlehttp/guzzle` from 7.17.0 to 7.17.5 and `guzzlehttp/psr7` from 2.13.6 to 2.13.7 (security release, [GHSA-q8xj-qg45-4pvq](https://github.com/guzzle/guzzle/security/advisories/GHSA-q8xj-qg45-4pvq)).
 - Upgrade `smalot/pdfparser` from 2.13.1 to 2.15.0 (security release, [GHSA-4w9h-57gf-h3px](https://github.com/smalot/pdfparser/security/advisories/GHSA-4w9h-57gf-h3px), [GHSA-2fjp-6r8q-fg35](https://github.com/smalot/pdfparser/security/advisories/GHSA-2fjp-6r8q-fg35)).
 - Upgrade `league/commonmark` from 2.10.8 to 2.10.12 (security release, [GHSA-jj45-w5cj-2hc8](https://github.com/thephpleague/commonmark/security/advisories/GHSA-jj45-w5cj-2hc8)).
+- Upgrade `symfony/browser-kit`, `symfony/cache`, `symfony/dom-crawler`, `symfony/mime` and `symfony/serializer` to 7.4.27, with `symfony/var-exporter` 7.4.27 and `masterminds/html5` 2.13.0 (security releases).
 
 ## v1.0.59 - 2026-11-25
 
