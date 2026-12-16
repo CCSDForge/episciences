@@ -1,6 +1,7 @@
 <?php
 
 
+use Episciences\Paper\Spdx\EnrichmentLicense;
 use Episciences\Repositories\CommonHooksInterface;
 use Episciences\Repositories\FilesEnrichmentInterface;
 use Episciences\Repositories\InputSanitizerInterface;
@@ -14,6 +15,11 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
     public const ERROR_CODE = 'error';
     public const TO_COMPILE_OAI_DC = 'toCompileOaiDc';
     public const VERSION_MINOR_NUMBER = 0;
+
+    /**
+     * License names written as text in the terms of use, e.g. "MIT License", "CC-BY 4.0", "LGPL-3.0", "BSD 3-Clause"
+     */
+    private const string LICENSE_NAME_PATTERN = '/\b(?:CC[- ]?BY(?:[- ](?:NC|ND|SA)){0,2}[- ]\d(?:\.\d)?|CC0[- ]1\.0|MIT|Apache[- ]\d\.\d|(?:A|L)?GPL[- ]\d\.\d|BSD[- ]\d[- ]Clause)\b/i';
 
     public static function hookFilesProcessing(array $hookParams): array
     {
@@ -152,6 +158,7 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         $result = [];
         $urlIdentifier = '';
         $license = '';
+        $termsOfUseLicenses = [];
         $creators = [];
 
         $version = $data['versionNumber'] ?? 1;
@@ -202,40 +209,10 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         if (isset($data['license']['uri'])) {
             $license = $data['license']['uri'];
 
-        } elseif (isset($data['termsOfUse'])) {
-            // @see entrepot.recherche.data.gouv responses
-            /**
-             * Exemple 1 #doi:10.15454/JB2WCE
-             * <img src=\"https://licensebuttons.net/l/by-sa/3.0/88x31.png\" alt=\"CC BY-SA\" height=\"100\">\r\n<br>\r\n
-             * <a href=\"https://creativecommons.org/licenses/by-sa/4.0/\">
-             * Attribution - Partage dans les mêmes conditions / Attribution - Share alike licence version 4.0</a>
-             *
-             */
-
-            /**
-             * Exemple 2 #doi:10.57745/3K4BYX
-             * <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/"><img alt="Licence Creative Commons"
-             * style="border-width:0" src="https://i.creativecommons.org/l/by-sa/4.0/88x31.png" /></a><br />
-             * Ce(tte) œuvre est mise à disposition selon les termes de la <a rel="license"
-             * href="http://creativecommons.org/licenses/by-sa/4.0/">
-             * Licence Creative Commons Attribution -  Partage dans les Mêmes Conditions 4.0 International</a>.
-             */
-
-
-            $explodedTermsOfUse = explode("<a", $data['termsOfUse']);
-            $processed = trim(str_replace('"', '', stripslashes(explode(">", $explodedTermsOfUse[array_key_last($explodedTermsOfUse)])[0])));
-
-            if (str_contains($processed, 'href=')) {
-                $license = mb_substr($processed, 5); //5 => size of (href=)
-                $pattern = '~<a.*?(http|https)://[\w]+\.[\w/-]+[\d.]+[\d]?/\\\?~';
-                $isMatched = preg_match_all($pattern, $data['termsOfUse'], $matches, PREG_SET_ORDER, 0);
-                if ($isMatched) {
-                    $license = explode('href="', stripslashes($matches[0][0]))[1];
-                }
-            } else {
-                $license = $processed; // (eg. darus doi:10.18419/DARUS-4228)
-            }
-
+        } elseif (isset($data['termsOfUse']) && is_string($data['termsOfUse'])) {
+            // Free text (HTML), which may cite several licenses (e.g. DaRUS doi:10.18419/DARUS-4729):
+            // chosen once the type of the dataset is known (kindOfData), see below
+            $termsOfUseLicenses = self::termsOfUseLicenses($data['termsOfUse']);
         }
 
         $metadata = $data['metadataBlocks'];
@@ -446,17 +423,68 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         }
 
         $result[self::TO_COMPILE_OAI_DC]['creators'] = $creators;
-        $result[self::TO_COMPILE_OAI_DC]['license'] = $license;
 
-        if ($license !== '') {
+        if ($termsOfUseLicenses !== []) {
+            // The record shows the chosen license only; the enrichment keeps every license, chosen from when stored
+            $isSoftware = self::isSoftwareKind($result[self::TO_COMPILE_OAI_DC]['kindOfDatas'] ?? []);
+            $license = (new EnrichmentLicense())->normalize($termsOfUseLicenses, $isSoftware) ?? '';
+            $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $termsOfUseLicenses;
+        } elseif ($license !== '') {
             $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $license;
         }
+
+        $result[self::TO_COMPILE_OAI_DC]['license'] = $license;
 
         $files = $data['files'] ?? [];
 
         $result[Episciences_Repositories_Common::ENRICHMENT]['files'] = self::processFiles($files, $hookParams);
 
         $data = $result;
+    }
+
+    /**
+     * The first kind of data (kindOfData), which gives the type of the paper, is "Software"
+     *
+     * @param array<mixed> $kindsOfData values of the kindOfData field (strings, or lists of strings when multiple)
+     */
+    private static function isSoftwareKind(array $kindsOfData): bool
+    {
+        $first = $kindsOfData[0] ?? '';
+
+        if (is_array($first)) {
+            $first = reset($first);
+        }
+
+        return is_string($first) && strtolower(trim($first)) === Episciences_Paper::SOFTWARE_TYPE_TITLE;
+    }
+
+    /**
+     * Licenses cited by the terms of use of a dataset: the addresses of the links, then the license names written as
+     * text, in their order
+     *
+     * @return list<string>
+     */
+    private static function termsOfUseLicenses(string $termsOfUse): array
+    {
+        $document = new DOMDocument();
+
+        if (trim($termsOfUse) === '' || !$document->loadHTML('<?xml encoding="utf-8"?><div>' . $termsOfUse . '</div>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return [];
+        }
+
+        $licenses = [];
+
+        foreach ($document->getElementsByTagName('a') as $link) {
+            $href = trim($link->getAttribute('href'));
+
+            if (Episciences_Tools::isHttpUrl($href)) {
+                $licenses[] = $href;
+            }
+        }
+
+        preg_match_all(self::LICENSE_NAME_PATTERN, (string)$document->textContent, $matches);
+
+        return [...$licenses, ...$matches[0]];
     }
 
     private static function processFiles(array $files = [], $hookParams = []): array

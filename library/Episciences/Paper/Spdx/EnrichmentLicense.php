@@ -42,7 +42,7 @@ final class EnrichmentLicense
             return 0;
         }
 
-        $licence = $this->normalize($value);
+        $licence = $this->normalize($value, $paper->isSoftware());
 
         if ($licence === null || !self::shouldStore(Episciences_Paper_LicenceManager::getLicenceObjectByDocId($docId), LicenseCodeManager::getCode($docId))) {
             return 0;
@@ -57,23 +57,28 @@ final class EnrichmentLicense
     /**
      * License to store: an HTTP(S) URL cleaned like a license fetched from a repository
      * (Episciences_Paper_LicenceManager::cleanLicence()), an SPDX identifier as its SPDX URL; null otherwise.
-     * Several values (e.g. several dc:rights, some of them a rights statement): the first accepted one
+     * Several values (e.g. several dc:rights, licenses cited by terms of use): the accepted values are chosen from
+     * by RepositoryLicenseSelector (a single license, else the only one matching the type of the paper, else none).
+     *
+     * @param bool $isSoftware the paper is a software: software licenses are preferred to content licenses
      */
-    public function normalize(mixed $value): ?string
+    public function normalize(mixed $value, bool $isSoftware = false): ?string
     {
         if (!is_array($value)) {
             return $this->normalizeOne($value);
         }
 
+        $candidates = [];
+
         foreach ($value as $one) {
             $licence = $this->normalizeOne($one);
 
             if ($licence !== null) {
-                return $licence;
+                $candidates[] = $licence;
             }
         }
 
-        return null;
+        return (new RepositoryLicenseSelector($this->resolver()))->select($candidates, $isSoftware);
     }
 
     private function normalizeOne(mixed $value): ?string

@@ -28,6 +28,18 @@ Seules les adresses web (http ou https) et les identifiants [SPDX](https://spdx.
 (ex. `CC-BY-4.0`) sont retenus. Une mention libre comme « Tous droits réservés » est ignorée :
 l'article reste alors sans licence et l'alerte « Licence manquante » invite la revue à la définir.
 
+Quand les métadonnées de l'archive citent plusieurs licences (par exemple les conditions d'utilisation d'un jeu
+de données, avec une licence pour le logiciel et une autre pour les données) :
+
+- une même licence citée plusieurs fois compte une seule fois, et un lien vers un fichier de licence est ignoré ;
+- si plusieurs licences différentes restent, seules celles qui correspondent au type de document sont gardées :
+  licences logicielles (MIT, GPL, BSD…) pour un logiciel, licences de contenus et de données (Creative Commons,
+  Etalab…) pour les autres documents ;
+- s'il en reste une seule, elle est retenue ; sinon l'article reste sans licence et la revue la choisit.
+
+Pour DSpace, le droit d'accès (« open access », « restricted access ») n'est pas une licence : seule la condition
+de licence de la notice est lue.
+
 La licence est aussi mise à jour quand on met à jour les métadonnées de l'article depuis sa page de gestion.
 
 ## Une licence choisie par la revue

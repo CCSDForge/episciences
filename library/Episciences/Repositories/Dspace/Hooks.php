@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Paper\Spdx\EnrichmentLicense;
 use Episciences\Repositories\CommonHooksInterface;
 use Episciences\Repositories\ConceptIdentifierInterface;
 use Episciences\Repositories\FilesEnrichmentInterface;
@@ -9,6 +10,9 @@ use GuzzleHttp\Exception\GuzzleException;
 
 class Episciences_Repositories_Dspace_Hooks implements CommonHooksInterface, FilesEnrichmentInterface, \Episciences\Repositories\InputSanitizerInterface, ConceptIdentifierInterface
 {
+    /** Access rights vocabulary of COAR, used by datacite:rights: not a license */
+    private const string COAR_ACCESS_RIGHT = 'purl.org/coar/access_right/';
+
     /**
      * Le paramétrage se fait en base de données, table "metadata_sources"
      * Exemple
@@ -224,8 +228,11 @@ class Episciences_Repositories_Dspace_Hooks implements CommonHooksInterface, Fil
         // Extract related identifiers
         $relatedIdentifiers = Episciences_Repositories_Common::extractRelatedIdentifiersFromMetadata($xml);
 
-        // Extract license information
-        $license = self::extractLicense($xml);
+        // Extract license information: every license cited, the record shows the one chosen for the type of the item
+        $licenses = self::extractLicenses($xml);
+        $license = $licenses === []
+            ? ''
+            : (new EnrichmentLicense())->normalize($licenses, strtolower(trim($dcType)) === Episciences_Paper::SOFTWARE_TYPE_TITLE) ?? '';
 
         // Extract persons (creators and contributors)
         $authors = Episciences_Repositories_Common::extractPersons($xml, $creatorsDc, 'datacite:creatorName'); // for enrichment
@@ -290,8 +297,9 @@ class Episciences_Repositories_Dspace_Hooks implements CommonHooksInterface, Fil
             $enrichment[Episciences_Repositories_Common::RELATED_IDENTIFIERS] = $relatedIdentifiers;
         }
 
-        if ($license !== '') {
-            $enrichment[Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $license;
+        if ($licenses !== []) {
+            // Several licenses: chosen from when stored, with the type of the paper
+            $enrichment[Episciences_Repositories_Common::LICENSE_ENRICHMENT] = count($licenses) === 1 ? $licenses[0] : $licenses;
         }
 
         Episciences_Repositories_Common::assembleData(['headers' => $header, 'body' => $body], $enrichment, $data);
@@ -330,15 +338,31 @@ class Episciences_Repositories_Dspace_Hooks implements CommonHooksInterface, Fil
         return Episciences_Repositories_Common::convertTo2LetterCode($language) ?? 'en';
     }
 
-    private static function extractLicense(SimpleXMLElement $xml): string
+    /**
+     * Licenses of the item (OpenAIRE Guidelines 4): the URI of oaire:licenseCondition, then the datacite:rights
+     * that are not an access right (COAR access rights: "open access", "restricted access"…)
+     *
+     * @return list<string>
+     */
+    private static function extractLicenses(SimpleXMLElement $xml): array
     {
-        $rightsNodes = $xml->xpath('//' . Episciences_Repositories_Common::XML_OPENAIRE_RIGHTS_NODE);
-        if (empty($rightsNodes)) {
-            return '';
+        $xml->registerXPathNamespace('oaire', 'http://namespace.openaire.eu/schema/oaire/');
+        $xml->registerXPathNamespace('datacite', 'http://datacite.org/schema/kernel-4');
+
+        $licenses = [];
+
+        foreach ($xml->xpath('//oaire:licenseCondition') ?: [] as $licenseCondition) {
+            $licenses[] = trim((string)$licenseCondition['uri']);
         }
 
-        $rightsNode = $rightsNodes[0];
-        return (string)$rightsNode['rightsURI'] ?: (string)$rightsNode;
+        foreach ($xml->xpath('//' . Episciences_Repositories_Common::XML_OPENAIRE_RIGHTS_NODE) ?: [] as $rightsNode) {
+            $licenses[] = trim((string)$rightsNode['rightsURI'] ?: (string)$rightsNode);
+        }
+
+        return array_values(array_filter(
+            $licenses,
+            static fn(string $license): bool => $license !== '' && !str_contains(strtolower($license), self::COAR_ACCESS_RIGHT)
+        ));
     }
 
     private static function buildDataForOaiDc(

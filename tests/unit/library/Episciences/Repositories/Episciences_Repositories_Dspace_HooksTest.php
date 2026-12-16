@@ -221,49 +221,66 @@ final class Episciences_Repositories_Dspace_HooksTest extends TestCase
     }
 
     // =========================================================================
-    // extractLicense() — private static, tested via ReflectionMethod
+    // extractLicenses() — private static, tested via ReflectionMethod
     // =========================================================================
 
     /**
-     * extractLicense() returns the rightsURI attribute value when present.
+     * @return list<string>
      */
-    public function testExtractLicenseWithUri(): void
+    private static function extractLicenses(string $rightsXml): array
     {
-        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractLicense');
-        $method->setAccessible(true);
-
-        $xmlString = '<?xml version="1.0"?>'
-            . '<root xmlns:datacite="http://datacite.org/schema/kernel-4">'
-            . '<datacite:rightsList>'
-            . '<datacite:rights rightsURI="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</datacite:rights>'
-            . '</datacite:rightsList>'
-            . '</root>';
-
-        $xml = simplexml_load_string($xmlString);
-        $xml->registerXPathNamespace('datacite', 'http://datacite.org/schema/kernel-4');
-
-        $result = $method->invoke(null, $xml);
-
-        self::assertSame('https://creativecommons.org/licenses/by/4.0/', $result);
-    }
-
-    /**
-     * extractLicense() returns an empty string when there is no datacite:rights node.
-     */
-    public function testExtractLicenseEmpty(): void
-    {
-        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractLicense');
-        $method->setAccessible(true);
+        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractLicenses');
 
         $xml = simplexml_load_string(
             '<?xml version="1.0"?>'
-            . '<root xmlns:datacite="http://datacite.org/schema/kernel-4"></root>'
+            . '<root xmlns:datacite="http://datacite.org/schema/kernel-4" xmlns:oaire="http://namespace.openaire.eu/schema/oaire/">'
+            . $rightsXml
+            . '</root>'
         );
-        $xml->registerXPathNamespace('datacite', 'http://datacite.org/schema/kernel-4');
+        self::assertInstanceOf(\SimpleXMLElement::class, $xml);
 
-        $result = $method->invoke(null, $xml);
+        return $method->invoke(null, $xml);
+    }
 
-        self::assertSame('', $result);
+    /**
+     * extractLicenses() returns the rightsURI attribute value when present.
+     */
+    public function testExtractLicensesWithUri(): void
+    {
+        self::assertSame(
+            ['https://creativecommons.org/licenses/by/4.0/'],
+            self::extractLicenses('<datacite:rightsList><datacite:rights rightsURI="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</datacite:rights></datacite:rightsList>')
+        );
+    }
+
+    /**
+     * extractLicenses() returns no license when there is no license nor rights node.
+     */
+    public function testExtractLicensesEmpty(): void
+    {
+        self::assertSame([], self::extractLicenses(''));
+    }
+
+    /**
+     * RepositóriUM (OpenAIRE Guidelines 4): datacite:rights is the access right, the license is oaire:licenseCondition
+     */
+    public function testExtractLicensesReadsTheLicenseConditionAndSkipsTheAccessRight(): void
+    {
+        self::assertSame(
+            ['http://creativecommons.org/licenses/by/4.0/'],
+            self::extractLicenses(
+                '<datacite:rights rightsURI="http://purl.org/coar/access_right/c_abf2">open access</datacite:rights>'
+                . '<oaire:licenseCondition startDate="2020-12-01" uri="http://creativecommons.org/licenses/by/4.0/">openAccess</oaire:licenseCondition>'
+            )
+        );
+    }
+
+    /**
+     * An access right alone is not a license (it was stored as the license of the paper before)
+     */
+    public function testExtractLicensesAccessRightOnly(): void
+    {
+        self::assertSame([], self::extractLicenses('<datacite:rights rightsURI="http://purl.org/coar/access_right/c_16ec">restricted access</datacite:rights>'));
     }
 
     // =========================================================================
