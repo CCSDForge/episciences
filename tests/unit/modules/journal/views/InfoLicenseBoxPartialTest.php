@@ -21,8 +21,8 @@ final class InfoLicenseBoxPartialTest extends TestCase
     public static function missingLicenseProvider(): array
     {
         return [
-            'HAL copyright notice, published' => [true, true, 'indique « tous droits réservés ». Merci de préciser sa licence.'],
-            'HAL copyright notice, not published' => [true, false, 'indique « tous droits réservés » pour cette publication'],
+            'HAL copyright notice, published' => [true, true, "indique « protégé par le droit d'auteur/autrice ». Merci de préciser sa licence."],
+            'HAL copyright notice, not published' => [true, false, "indique « protégé par le droit d'auteur/autrice » pour cette publication"],
             'no license at all, published' => [false, true, 'Cette publication est en ligne sans licence : merci de préciser sa licence.'],
             'no license at all, not published' => [false, false, 'Merci de préciser la licence pour cette publication avant sa mise en ligne.'],
         ];

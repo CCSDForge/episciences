@@ -69,7 +69,10 @@ class LicenseFormSelectTest extends TestCase
         $options = $this->createHelper($this->recommended(), ['GPL-3.0-only' => 'GNU General Public License v3.0 only'])
             ->exposeBuildOptions('GPL-3.0-only');
 
-        $this->assertSame('GNU General Public License v3.0 only (GPL-3.0-only)', $options['GPL-3.0-only']);
+        $this->assertSame(
+            'GNU General Public License v3.0 only (GPL-3.0-only) — ' . Episciences_View_Helper_LicenseFormSelect::CURRENT_OUTSIDE_LIST_LABEL,
+            $options['GPL-3.0-only']
+        );
         $this->assertSame(['', 'Apache-2.0', 'CC-BY-4.0', 'GPL-3.0-only', 'MIT'], array_keys($options));
     }
 
@@ -77,7 +80,7 @@ class LicenseFormSelectTest extends TestCase
     {
         $options = $this->createHelper($this->recommended())->exposeBuildOptions('Unknown-1.0');
 
-        $this->assertSame('Unknown-1.0', $options['Unknown-1.0']);
+        $this->assertSame('Unknown-1.0 — ' . Episciences_View_Helper_LicenseFormSelect::CURRENT_OUTSIDE_LIST_LABEL, $options['Unknown-1.0']);
     }
 
     public function testLabelsContainNameAndCode(): void
@@ -148,7 +151,7 @@ class LicenseFormSelectTest extends TestCase
         $this->assertSame(['', 'GPL-3.0-only', 'MIT'], array_keys($options));
 
         $options = $helper->exposeBuildOptions('Removed-1.0', ['MIT', 'Removed-1.0']);
-        $this->assertSame('Removed-1.0', $options['Removed-1.0']);
+        $this->assertSame('Removed-1.0 — ' . Episciences_View_Helper_LicenseFormSelect::CURRENT_OUTSIDE_LIST_LABEL, $options['Removed-1.0']);
     }
 
     /**
@@ -184,6 +187,62 @@ class LicenseFormSelectTest extends TestCase
         $options = $this->createHelper($this->recommended())->exposeBuildOptions('CC-BY-4.0', ['MIT']);
 
         $this->assertSame(['', 'CC-BY-4.0', 'MIT'], array_keys($options));
+        $this->assertStringEndsWith(' — ' . Episciences_View_Helper_LicenseFormSelect::CURRENT_OUTSIDE_LIST_LABEL, $options['CC-BY-4.0']);
+        $this->assertSame('MIT License (MIT)', $options['MIT']);
+    }
+
+    public function testOfferedCurrentLicenseHasNoOutsideListLabel(): void
+    {
+        $html = $this->createHelper($this->recommended())
+            ->licenseFormSelect('license', 'MIT', [], ['MIT', 'CC-BY-4.0'], true);
+
+        $this->assertStringNotContainsString(Episciences_View_Helper_LicenseFormSelect::CURRENT_OUTSIDE_LIST_LABEL, $html);
+    }
+
+    public function testCurrentLicenseOutsideTheListIsSelectedWithItsLabel(): void
+    {
+        $html = $this->createHelper($this->recommended(), ['CC0-1.0' => 'Creative Commons Zero v1.0 Universal'])
+            ->licenseFormSelect('license', 'CC0-1.0', [], ['CC-BY-4.0'], true);
+
+        $this->assertMatchesRegularExpression(
+            '/<option value="CC0-1.0"[^>]*selected="selected"[^>]*>Creative Commons Zero v1.0 Universal \(CC0-1.0\) — '
+            . preg_quote(Episciences_View_Helper_LicenseFormSelect::CURRENT_OUTSIDE_LIST_LABEL, '/') . '<\/option>/u',
+            $html
+        );
+    }
+
+    /**
+     * A paper without license: the default license of the journal is pre-selected, but it is not
+     * the current license of the paper, even when it is no longer recommended.
+     */
+    public function testDefaultOutsideTheListIsSelectedWithoutTheCurrentLicenseLabel(): void
+    {
+        $html = $this->createHelper($this->recommended(), ['CC0-1.0' => 'Creative Commons Zero v1.0 Universal'])
+            ->licenseFormSelect('license', null, [], null, true, 'CC0-1.0');
+
+        $this->assertMatchesRegularExpression(
+            '/<option value="CC0-1.0"[^>]*selected="selected"[^>]*>Creative Commons Zero v1.0 Universal \(CC0-1.0\)<\/option>/u',
+            $html
+        );
+        $this->assertStringNotContainsString(Episciences_View_Helper_LicenseFormSelect::CURRENT_OUTSIDE_LIST_LABEL, $html);
+    }
+
+    public function testDefaultIsIgnoredWhenThereIsACurrentLicense(): void
+    {
+        $html = $this->createHelper($this->recommended(), ['CC0-1.0' => 'Creative Commons Zero v1.0 Universal'])
+            ->licenseFormSelect('license', 'MIT', [], null, true, 'CC0-1.0');
+
+        $this->assertMatchesRegularExpression('/value="MIT"[^>]*selected="selected"/', $html);
+        $this->assertStringNotContainsString('value="CC0-1.0"', $html);
+    }
+
+    public function testRecommendedDefaultIsSelectedWithoutDuplicate(): void
+    {
+        $html = $this->createHelper($this->recommended())
+            ->licenseFormSelect('license', null, [], null, false, 'cc-by-4.0');
+
+        $this->assertSame(1, substr_count($html, 'value="CC-BY-4.0"'));
+        $this->assertMatchesRegularExpression('/value="CC-BY-4.0"[^>]*selected="selected"/', $html);
     }
 
     public function testRestrictionAcceptsCodeLabelMapFromZendForm(): void

@@ -7,6 +7,7 @@ namespace unit\library\Episciences;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
+use Episciences_Paper_LicenceManager;
 use PHPUnit\Framework\TestCase;
 use XSLTProcessor;
 
@@ -32,10 +33,11 @@ final class AdminPaperXslLicenseTest extends TestCase
         \Zend_Registry::set('lang', $this->previousLang);
     }
 
-    private function renderLicenseBlock(string $paperLicence, array $rights, string $canEditLicense = '1'): DOMElement
+    private function renderLicenseBlock(string $paperLicence, array $rights, string $canEditLicense = '1', bool $noneChosen = false): DOMElement
     {
         $dcRights = implode('', array_map(static fn(string $right) => '<dc:rights>' . htmlspecialchars($right) . '</dc:rights>', $rights));
         $paperLicence = $paperLicence !== '' ? '<paperLicence>' . htmlspecialchars($paperLicence) . '</paperLicence>' : '';
+        $paperLicence .= $noneChosen ? '<paperLicenceNone>1</paperLicenceNone>' : '';
 
         $record = new DOMDocument();
         $record->loadXML(
@@ -118,6 +120,23 @@ final class AdminPaperXslLicenseTest extends TestCase
 
         self::assertCount(1, $lines);
         self::assertSame(0, $lines[0]->getElementsByTagName('a')->length);
+        self::assertEditButtonOnClick($lines[0]);
+    }
+
+    /**
+     * "No license" chosen by the journal: same label as the license form and the paper page, as plain text.
+     */
+    public function testNoLicenseChosenUsesTheNoLicenseLabel(): void
+    {
+        $lines = self::lines($this->renderLicenseBlock('', [self::CC_BY], '1', true));
+
+        self::assertCount(1, $lines);
+        // not a license: plain text, not a link
+        self::assertSame(0, $lines[0]->getElementsByTagName('a')->length);
+        self::assertSame(
+            Episciences_Paper_LicenceManager::NO_LICENSE_LABEL,
+            trim($lines[0]->getElementsByTagName('span')->item(0)?->textContent ?? '')
+        );
         self::assertEditButtonOnClick($lines[0]);
     }
 

@@ -58,8 +58,17 @@ elle est issue, y compris une licence choisie par la revue.
    cliquer sur **Définir la licence** dans l'alerte « Licence manquante ».
 3. Choisissez la licence puis cliquez sur **Enregistrer**.
 
-Si la revue a des licences autorisées, seules celles-ci sont proposées. La modification apparaît dans
-l'historique de l'article (« Licence mise à jour »).
+Si la revue a des licences autorisées, seules celles-ci sont proposées. Deux options s'y ajoutent toujours :
+
+- **Aucune licence (protégé par le droit d'auteur/autrice)**, en tête de liste, pour un article que la revue publie
+  sans licence : il est alors affiché et exporté sans licence, et l'alerte « Licence manquante » disparaît ;
+- la licence actuelle de l'article quand elle ne fait pas partie des licences proposées, pour ne pas la perdre,
+  suivie de la mention « licence actuelle, hors des licences proposées ». Seule une licence reconnue est
+  proposée : une licence qui n'est pas reconnue comme licence SPDX n'apparaît pas dans la liste.
+
+Si l'article n'a pas de licence reconnue, la licence par défaut de la revue est présélectionnée.
+
+La modification apparaît dans l'historique de l'article (« Licence mise à jour »).
 
 ## Alertes sur la page de l'article
 
