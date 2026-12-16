@@ -139,8 +139,8 @@ final class LicenseSpdxResolver
             return $processed;
         }
 
-        // opensource.org
-        if (preg_match('#opensource\.org/licenses/([a-z0-9.\-]+)#', $input, $matches)) {
+        // opensource.org (licenses/ in the former URLs, license/ in the current ones)
+        if (preg_match('#opensource\.org/licenses?/([a-z0-9.\-]+)#', $input, $matches)) {
             return strtolower($matches[1]);
         }
 
@@ -149,9 +149,9 @@ final class LicenseSpdxResolver
             return 'etalab-' . $matches[1];
         }
 
-        // GNU GPL
-        if (str_contains($input, 'gnu.org/licenses') && str_contains($input, 'gpl-3.0')) {
-            return 'gpl-3.0';
+        // GNU GPL, LGPL and AGPL: the family and the version of the URL (an LGPL URL also contains "gpl-")
+        if (preg_match('#gnu\.org/licenses/(?:old-licenses/)?((?:a|l)?gpl)-(\d\.\d)#', $input, $matches)) {
+            return $matches[1] . self::LICENSE_SEPARATOR . $matches[2];
         }
 
         // apache.org
@@ -162,7 +162,23 @@ final class LicenseSpdxResolver
             return 'Apache-' . $version;
         }
 
-        return $input;
+        return $this->normalizeLicenseName($input);
+    }
+
+    /**
+     * License name written as text, e.g. "MIT License", "CC-BY 4.0 License", "BSD 3-Clause License":
+     * the final "license" is removed and the spaces become the separator of the SPDX codes.
+     * URLs are left as they are.
+     */
+    private function normalizeLicenseName(string $input): string
+    {
+        if (str_contains($input, '/')) {
+            return $input;
+        }
+
+        $name = (string)preg_replace('/\s+licen[cs]e$/', '', $input);
+
+        return (string)preg_replace('/\s+/', self::LICENSE_SEPARATOR, trim($name));
     }
 
     private function matchSpdx($norm, bool $strict = false): ?string

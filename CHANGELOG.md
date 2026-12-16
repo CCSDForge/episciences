@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Paper license from the repository: GNU LGPL and AGPL licenses are no longer read as GPL, the current opensource.org license addresses (e.g. `opensource.org/license/mit`) and license names written as text (e.g. "MIT License", "CC-BY 4.0") are recognized.
 - [#1473](https://github.com/CCSDForge/episciences/pull/1473): Proceedings volumes: saving the form no longer erases a DOI already sent to Crossref, nor sets its status back to "assigned"; unchecking "proceedings" no longer leaves hidden required date fields blocking the submit; the DOI queue status is stored without quotes.
 - [#1616](https://github.com/CCSDForge/episciences/pull/1616): Paper management page: tighter request checks on its endpoints; a block, dialog or popover that cannot be loaded shows an error instead of loading forever, and closing a form popover with a second click no longer raises a script error.
 - [#1618](https://github.com/CCSDForge/episciences/pull/1618): Paper management page: tighter request checks on the DOI, reviewer, reassignment, volume and section endpoints; after a reviewer invitation, the user only goes back to a page of the journal site.
