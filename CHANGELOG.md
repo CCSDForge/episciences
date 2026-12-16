@@ -126,6 +126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1218](https://github.com/CCSDForge/episciences/pull/1218), [#1598](https://github.com/CCSDForge/episciences/pull/1598), [#1599](https://github.com/CCSDForge/episciences/pull/1599), [#1606](https://github.com/CCSDForge/episciences/pull/1606): Development dependencies (JavaScript tooling): upgrade `brace-expansion` to 1.1.21, `terser` to 5.51.4 and `ws` to 8.23.1 (security releases).
 - Development dependencies (JavaScript tooling): upgrade `tar` to 8.1.8 (with `node-gyp` 13.2.0), `css-what` to 8.1.0, `glob` to 14.0.9 (including `test-exclude`) and `minimatch` to 11.0.13 through `resolutions` (security releases).
 - Upgrade `league/commonmark` from 2.10.8 to 2.10.12 (security release, [GHSA-jj45-w5cj-2hc8](https://github.com/thephpleague/commonmark/security/advisories/GHSA-jj45-w5cj-2hc8)).
+- Upgrade `symfony/browser-kit`, `symfony/cache`, `symfony/dom-crawler`, `symfony/mime` and `symfony/serializer` to 7.4.27, with `symfony/var-exporter` 7.4.27 and `masterminds/html5` 2.13.0 (security releases).
 
 ## v1.0.59 - 2026-11-25
 
