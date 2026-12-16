@@ -8,6 +8,7 @@ use Episciences\Http\MutationRequestGuard;
 use Episciences\Http\PositiveId;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
+use Episciences\Paper\NewVersionPolicy;
 use Episciences\Paper\PaperEditAccessPolicy;
 use Episciences\Paper\PaperEditContext;
 use Episciences\Paper\PaperEditRefusal;
@@ -20,6 +21,7 @@ use Episciences\Paper\PaperViewPolicy;
 use Episciences\Paper\Review\RatingAccessContext;
 use Episciences\Paper\Review\RatingAccessPolicy;
 use Episciences\Paper\Review\RatingAccessRefusal;
+use Episciences\Paper\RevisionAnswerContext;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Security\AccessLog;
@@ -2421,11 +2423,16 @@ class PaperController extends PaperDefaultController
             return false;
         }
 
-        if ($paper->isOwner()) {
-            return true;
-        }
+        $isOwner = $paper->isOwner();
+        $isSecretary = !$isOwner && Episciences_Auth::isSecretary();
 
-        return Episciences_Auth::isSecretary() && !($isConflictDetected ?? static::isConflictDetected($paper));
+        return NewVersionPolicy::mayAnswerRevisionRequest(new RevisionAnswerContext(
+            isLogged: true,
+            isOwner: $isOwner,
+            isSecretary: $isSecretary,
+            // Read by the rule for a secretary only
+            hasConflict: $isSecretary && ($isConflictDetected ?? static::isConflictDetected($paper)),
+        ));
     }
 
     /**
