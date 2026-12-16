@@ -5700,9 +5700,12 @@ class AdministratepaperController extends PaperDefaultController
         $review = $paper->findReview();
 
         $this->view->docId = $paper->getDocid();
+        // the current license of the paper only: the default license of the journal is pre-selected apart,
+        // since it is not labelled as the current license
         $this->view->licenseCode = $paper->isNoLicenseChosen()
                 ? Episciences_Paper_LicenceManager::NO_LICENSE
-                : ($paper->getSpdxLicenseCode() ?? $review?->getDefaultLicense());
+                : $paper->getSpdxLicenseCode();
+        $this->view->defaultLicenseCode = $review?->getDefaultLicense();
         // null: no restriction, all the recommended licenses are offered
         $this->view->allowedLicenses = $review?->getAllowedLicenses() ?: null;
         $this->renderScript(self::ADMINISTRATE_PAPER_CONTROLLER . '/edit-license-form.phtml');

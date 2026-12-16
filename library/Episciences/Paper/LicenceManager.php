@@ -50,7 +50,7 @@ class Episciences_Paper_LicenceManager
      * the HAL copyright notice (see isAllRightsReserved()): the paper is protected by copyright, unlike a paper whose
      * license is missing. Not shown to the readers (the public paper page shows no license).
      */
-    public const NO_LICENSE_LABEL = 'Aucune licence (tous droits réservés)';
+    public const NO_LICENSE_LABEL = "Aucune licence (protégé par le droit d'auteur/autrice)";
 
     /**
      * @param string|int $repoId
