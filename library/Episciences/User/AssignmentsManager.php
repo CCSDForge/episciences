@@ -276,6 +276,30 @@ class Episciences_User_AssignmentsManager
         return $db->fetchOne($select) !== false;
     }
 
+    /**
+     * Removes the expired invitations of the reviewers invited again since (or whose review was entered on their
+     * behalf): re-inviting a reviewer does not close their older invitation, which stays pending, the newer one
+     * replaces it. The expired invitations of the other reviewers are kept.
+     *
+     * @param array<string, array<int, array<string, mixed>>> $invitations invitations per status
+     *        (@see Episciences_PapersManager::getInvitations())
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    public static function withoutReplacedExpiredInvitations(array $invitations): array
+    {
+        $expired = $invitations[Episciences_User_Assignment::STATUS_EXPIRED] ?? [];
+        if ($expired === []) {
+            return $invitations;
+        }
+
+        $invitations[Episciences_User_Assignment::STATUS_EXPIRED] = array_values(array_filter(
+            $expired,
+            static fn(array $invitation): bool => !self::hasNewerReviewerAssignment((int)($invitation['ASSIGNMENT_ID'] ?? 0))
+        ));
+
+        return $invitations;
+    }
+
     public static function reassignPaperCoAuthors(array $coAuthors, $newPaper) {
         if (!empty($coAuthors)) {
             foreach ($coAuthors as $coAuthor) {

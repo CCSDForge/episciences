@@ -4791,6 +4791,8 @@ class Episciences_Paper
             ],
             true
         );
+        // the newer invitation of a reviewer invited again replaces their expired one
+        $invitations = Episciences_User_AssignmentsManager::withoutReplacedExpiredInvitations($invitations);
 
         if (array_key_exists(Episciences_User_Assignment::STATUS_ACTIVE, $invitations)) {
             foreach ($invitations[Episciences_User_Assignment::STATUS_ACTIVE] as &$invitation) {

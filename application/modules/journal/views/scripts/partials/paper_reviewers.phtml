@@ -135,8 +135,6 @@ try {
                                                 data-uid="<?= $invitation['UID'] ?>"
                                                 data-by_uid="<?= Episciences_Auth::getUid() ?>"
                                                 data-aid="<?= $invitation['ASSIGNMENT_ID'] ?>"
-                                                <?php // an expired invitation of a reviewer invited again since: removing it would cancel the new one ?>
-                                                data-reinvited="<?= ($status === Episciences_Reviewer::STATUS_EXPIRED && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment((int)$invitation['ASSIGNMENT_ID'])) ? '1' : '0' ?>"
                                                 data-tmp="<?= $invitation['TMP_USER'] ?>"
                                                 <?= $invitation['TMP_USER'] ? '' : $this->profileLink()->dataAttributes((int)$invitation['UID'], $invitation['reviewer']['uuid'] ?? null) ?>>
                                             </button>
