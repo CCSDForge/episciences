@@ -8,6 +8,7 @@ use Episciences\Messenger\ArrayContainer;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Messenger\Bridge\Doctrine\Transport\DoctrineTransport;
+use Symfony\Component\Messenger\EventListener\AddErrorDetailsStampListener;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageForRetryListener;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageToFailureTransportListener;
 use Symfony\Component\Messenger\Retry\RetryStrategyInterface;
@@ -33,6 +34,8 @@ final class WorkerEventDispatcherFactory
         ?LoggerInterface $logger = null,
     ): EventDispatcher {
         $dispatcher = new EventDispatcher();
+
+        $dispatcher->addSubscriber(new AddErrorDetailsStampListener());
 
         $dispatcher->addSubscriber(new SendFailedMessageForRetryListener(
             new ArrayContainer([$transportName => $transport]),
