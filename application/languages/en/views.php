@@ -2896,6 +2896,7 @@ return array(
     "Pré-sélectionnée lors du choix de la licence d'un article qui n'en a pas encore" => "Pre-selected when choosing the license of an article that does not have one yet",
     "Licences autorisées" => "Allowed licenses",
     "Aucune sélection : toutes les licences recommandées sont proposées." => "No selection: all the recommended licenses are offered.",
+    "licence actuelle, hors des licences proposées" => "current license, outside the offered licenses",
     // Read-only maintenance mode
     "Maintenance en cours" => "Maintenance in progress",
     "Le site est temporairement en consultation seule : cette page n'est pas disponible pendant la maintenance. Merci de réessayer plus tard." => "The website is temporarily read-only: this page is not available during maintenance. Please try again later.",

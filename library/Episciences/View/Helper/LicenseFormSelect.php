@@ -19,12 +19,14 @@ use Episciences\Paper\Spdx\LicenseManager;
  * $this->licenseFormSelect('license', 'Apache-2.0', ['class' => 'form-control']);
  *
  * If the pre-selected value is not a recommended license, it is added to the options
- * so that the current license of the document is never silently lost.
+ * so that the current license of the document is never silently lost; its label tells
+ * that it is outside the offered licenses.
  */
 class Episciences_View_Helper_LicenseFormSelect extends Zend_View_Helper_FormSelect
 {
     public const EMPTY_LABEL = '--- Sélectionner une licence ---';
     public const NO_LICENSE_LABEL = Episciences_Paper_LicenceManager::NO_LICENSE_LABEL;
+    public const CURRENT_OUTSIDE_LIST_LABEL = 'licence actuelle, hors des licences proposées';
 
     /**
      * @param string|string[]|null $value SPDX code(s); an array for a multiple select
@@ -86,10 +88,15 @@ class Episciences_View_Helper_LicenseFormSelect extends Zend_View_Helper_FormSel
             }
         }
 
-        // the current values are always offered, so that they are never silently lost
+        // the current values are always offered, so that they are never silently lost,
+        // with a label telling that they are outside the offered licenses
         foreach ($currentValues as $code) {
             if (self::findOptionKey($code, $options) === null) {
-                $options[$code] = self::formatLabel((string)$this->fetchLicenseName($code), $code);
+                $options[$code] = sprintf(
+                        '%s — %s',
+                        self::formatLabel((string)$this->fetchLicenseName($code), $code),
+                        $this->view->translate(self::CURRENT_OUTSIDE_LIST_LABEL)
+                );
             }
         }
 
