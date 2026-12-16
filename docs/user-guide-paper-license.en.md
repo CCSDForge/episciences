@@ -36,6 +36,8 @@ software and another one for the data):
   (MIT, GPL, BSD…) for a software, content and data licenses (Creative Commons, Etalab…) for the other documents;
 - if a single one remains, it is chosen; otherwise the paper has no license and the journal chooses it.
 
+For HAL, which gives a license per file, the license of the main file is chosen.
+
 For DSpace, the access right ("open access", "restricted access") is not a license: only the license condition of
 the record is read.
 

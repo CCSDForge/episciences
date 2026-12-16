@@ -140,13 +140,48 @@ class Episciences_Paper_LicenceManager
     public static function getLicenceFromTeiHal(string $identifier, int $version): string
     {
         $cacheTeiHal = Episciences_Hal_TeiCacheManager::fetchAndGet(HalTeiSource::hal($identifier, $version));
-        $xmlString = simplexml_load_string($cacheTeiHal);
-        $licence = '';
-        if (isset($xmlString->text->body->listBibl->biblFull->publicationStmt->availability->licence, $xmlString->text->body->listBibl->biblFull->publicationStmt->availability->licence->attributes()->target)) {
-            $licence = (string)$xmlString->text->body->listBibl->biblFull->publicationStmt->availability->licence->attributes()->target;
-            return self::cleanLicence($licence);
+
+        return self::extractLicenceFromTeiHal((string)$cacheTeiHal);
+    }
+
+    /**
+     * License of a HAL TEI. HAL gives a license per file: each <licence> of the availability lists the files it covers
+     * (<ref corresp="#file-…"/>). The license of the main file (ref type="file" n="1" of the current edition), which is
+     * the published document, is chosen; without main file, the first license.
+     */
+    public static function extractLicenceFromTeiHal(string $tei): string
+    {
+        $xml = $tei !== '' ? simplexml_load_string($tei) : false;
+
+        if ($xml === false) {
+            return '';
         }
-        return $licence;
+
+        $xml->registerXPathNamespace('tei', 'http://www.tei-c.org/ns/1.0');
+        $licences = $xml->xpath('//tei:biblFull/tei:publicationStmt/tei:availability/tei:licence[@target]') ?: [];
+
+        if ($licences === []) {
+            return '';
+        }
+
+        $mainFileIds = $xml->xpath('//tei:biblFull/tei:editionStmt/tei:edition[@type="current"]/tei:ref[@type="file"][@n="1"]/@id') ?: [];
+        $chosen = $licences[0];
+
+        foreach ($mainFileIds as $mainFileId) {
+            // HAL file ids ("file-5912453-5103508"): anything else is not looked up
+            if (preg_match('/^[\w.-]+$/', (string)$mainFileId) !== 1) {
+                continue;
+            }
+
+            $ofMainFile = $xml->xpath(sprintf('//tei:biblFull/tei:publicationStmt/tei:availability/tei:licence[@target][tei:ref[@corresp="#%s"]]', (string)$mainFileId)) ?: [];
+
+            if ($ofMainFile !== []) {
+                $chosen = $ofMainFile[0];
+                break;
+            }
+        }
+
+        return self::cleanLicence((string)$chosen['target']);
     }
 
     /**

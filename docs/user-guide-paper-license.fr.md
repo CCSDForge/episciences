@@ -37,6 +37,8 @@ de données, avec une licence pour le logiciel et une autre pour les données) :
   Etalab…) pour les autres documents ;
 - s'il en reste une seule, elle est retenue ; sinon l'article reste sans licence et la revue la choisit.
 
+Pour HAL, qui donne une licence par fichier, la licence retenue est celle du fichier principal.
+
 Pour DSpace, le droit d'accès (« open access », « restricted access ») n'est pas une licence : seule la condition
 de licence de la notice est lue.
 
