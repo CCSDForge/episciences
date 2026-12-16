@@ -23,7 +23,7 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
             <?php $defaultGrid = null; ?>
             <p><?php echo $this->translate("Aucun critère de notation"); ?>.</p>
             <?php if (Episciences_Auth::isSecretary()) : ?>
-                <a href="/grid/addcriterion">
+                <a href="/grid/addcriterion?rgid=0">
                     <button type="button" class="btn btn-default">
                         <?php echo $this->translate('Ajouter un critère'); ?>
                     </button>
