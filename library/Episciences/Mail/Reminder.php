@@ -1297,7 +1297,7 @@ class Episciences_Mail_Reminder
             // the expired invitation link is useless: the editorial team gets the paper management page
             $paperUrl = $review->getUrl() . '/administratepaper/view/id/' . $paper->getDocid();
 
-            foreach ($this->getEditorialAddressees($paper, $reviewer['uid'], $reviewer['email']) as $addressee) {
+            foreach ($this->getEditorialAddressees($paper) as $addressee) {
                 $recipients[] = self::buildExpiredInvitationRecipient($addressee, $paper, $reviewer, $invitation, $paperUrl);
             }
         }
@@ -1343,24 +1343,21 @@ class Episciences_Mail_Reminder
     /**
      * Recipients of a reminder about a paper, depending on the recipient role of the reminder:
      * the editors assigned to the paper, or the chief editors / secretaries of the journal without conflict of interest
-     * on the paper (the author, the co-authors and the reviewer are excluded). The supervisors get nothing when the
-     * reviewer can be excluded neither by UID nor by email.
+     * on the paper (the author and the co-authors are excluded).
+     * The invited reviewer is not excluded: their invitation expired, nothing is asked of them as a reviewer, and in
+     * each of their editorial roles they are part of the team that has to act on it.
      *
      * @param Episciences_Paper $paper
-     * @param int|null $reviewerUid reviewer UID (null: temporary user or no reviewer)
-     * @param string|null $reviewerEmail reviewer email (null: unknown)
      * @return Episciences_User[]
      * @throws Zend_Db_Statement_Exception
      */
-    private function getEditorialAddressees(Episciences_Paper $paper, ?int $reviewerUid, ?string $reviewerEmail): array
+    private function getEditorialAddressees(Episciences_Paper $paper): array
     {
         if ($this->getRecipient() === Episciences_Acl::ROLE_EDITOR) {
             return $paper->getEditors(true, true);
         }
 
-        // the reviewer must be excluded by UID or by email: a deleted temporary reviewer has neither, he could be one
-        // of the supervisors (the assigned editors are not filtered, they keep their copy)
-        if (!$this->isSupervisorRecipient() || ($reviewerUid === null && $reviewerEmail === null)) {
+        if (!$this->isSupervisorRecipient()) {
             return [];
         }
 
@@ -1370,8 +1367,8 @@ class Episciences_Mail_Reminder
             $context['supervisors'],
             $context['authorUid'],
             $context['coAuthorUids'],
-            $reviewerUid,
-            $reviewerEmail
+            null,
+            null
         );
     }
 

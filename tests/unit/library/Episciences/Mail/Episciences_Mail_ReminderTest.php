@@ -1577,10 +1577,14 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $paper = $this->createPaperMock();
         $paper->expects($this->once())->method('getEditors')->with(true, true)->willReturn($editors);
 
-        $this->assertSame($editors, $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper, 200, 'reviewer@example.com']));
+        $this->assertSame($editors, $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper]));
     }
 
-    public function testExpiredInvitationSupervisorsAreFilteredEvenWithoutReviewerEmail(): void
+    /**
+     * The invited reviewer who is also a chief editor or a secretary gets the reminder in that role too:
+     * only the author and the co-authors are left out
+     */
+    public function testExpiredInvitationSupervisorsKeepTheInvitedReviewer(): void
     {
         $reminder = new Episciences_Mail_Reminder();
         $reminder->setRecipient(\Episciences_Acl::ROLE_SECRETARY);
@@ -1595,13 +1599,12 @@ final class Episciences_Mail_ReminderTest extends TestCase
             ],
         ]]);
 
-        // deleted reviewer account: no email, but its UID still excludes it
-        $addressees = $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$this->createPaperMock(), 200, null]);
+        $addressees = $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$this->createPaperMock()]);
 
-        $this->assertSame([1], array_keys($addressees));
+        $this->assertSame([1, 200], array_keys($addressees));
     }
 
-    public function testExpiredInvitationOfADeletedTemporaryReviewerIsNotSentToTheSupervisors(): void
+    public function testExpiredInvitationOfADeletedTemporaryReviewerIsSentToTheSupervisors(): void
     {
         $reminder = new Episciences_Mail_Reminder();
         $reminder->setRecipient(\Episciences_Acl::ROLE_CHIEF_EDITOR);
@@ -1611,8 +1614,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
             'supervisors' => [1 => $this->createSupervisorMock(1, 'chief@example.com')],
         ]]);
 
-        // neither UID nor email: the reviewer could be one of the supervisors
-        $this->assertSame([], $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$this->createPaperMock(), null, null]));
+        $this->assertSame([1], array_keys($this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$this->createPaperMock()])));
     }
 
     public function testExpiredInvitationOfADeletedTemporaryReviewerIsStillSentToTheAssignedEditors(): void
@@ -1623,7 +1625,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $paper = $this->createPaperMock();
         $paper->method('getEditors')->willReturn($editors);
 
-        $this->assertSame($editors, $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper, null, null]));
+        $this->assertSame($editors, $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper]));
     }
 
     public function testExpiredInvitationHasNoAddresseeOutsideTheEditorialRoles(): void
@@ -1634,7 +1636,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $paper = $this->createPaperMock();
         $paper->expects($this->never())->method('getEditors');
 
-        $this->assertSame([], $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper, 200, 'reviewer@example.com']));
+        $this->assertSame([], $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper]));
     }
 
     // -------------------------------------------------------------------------
