@@ -1,6 +1,8 @@
 <?php
 
+use Episciences\Http\PositiveId;
 use Episciences\Paper\Export;
+use Episciences\Security\AccessLog;
 
 require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.php';
 
@@ -34,11 +36,17 @@ class ExportController extends DefaultController
         /** @var Zend_Controller_Request_Http $request */
 
         $request = $this->getRequest();
-        $docId = $request->getParam('id');
+        $docId = PositiveId::from($request->getParam('id'));
 
-        $paper = is_numeric($docId) ? $this->findPaper((int)$docId) : null;
+        $paper = $docId === null ? null : $this->findPaper($docId);
 
-        if (!$paper || $paper->getRvid() != RVID || $paper->getRepoid() == 0 || $paper->isDeleted() || $paper->isRemoved()) {
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            $this->notFound();
+        }
+
+        if ($paper->getRepoid() == 0 || $paper->isDeleted() || $paper->isRemoved()) {
             $this->notFound();
         }
 
@@ -51,7 +59,7 @@ class ExportController extends DefaultController
      */
     protected function findPaper(int $docId): ?Episciences_Paper
     {
-        return Episciences_PapersManager::get($docId, false) ?: null;
+        return Episciences_PapersManager::get($docId, false, RVID) ?: null;
     }
 
     /**

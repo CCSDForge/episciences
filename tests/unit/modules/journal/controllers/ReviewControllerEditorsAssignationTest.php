@@ -7,6 +7,7 @@ namespace unit\modules\journal\controllers;
 use Episciences_Acl;
 use Episciences_Review;
 use Episciences_ReviewsManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReviewController;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\WrittenReviewSettings;
@@ -178,6 +179,53 @@ final class ReviewControllerEditorsAssignationTest extends ControllerTestCase
         self::assertNotSame(403, $result->statusCode());
         self::assertSame(
             Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced'],
+            WrittenReviewSettings::from($this->db)[Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT] ?? null
+        );
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function modesOutsideTheForm(): iterable
+    {
+        yield 'unknown value' => ['3'];
+        yield 'empty value' => [''];
+        yield 'free text' => ['advanced'];
+        yield 'list' => [[Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced']]];
+    }
+
+    #[DataProvider('modesOutsideTheForm')]
+    public function testAssignationModeAcceptsOnlyTheModesOfTheForm(mixed $mode): void
+    {
+        $this->givenEditorsAssignationJournal(Episciences_Review::ASSIGNMENT_EDITORS_MODE['default']);
+
+        $request = $this->xhrPostRequest(['editors_assignment_mode' => $mode], true);
+
+        $result = $this->dispatch(ReviewController::class, 'assignationmode', $request);
+
+        self::assertSame(400, $result->statusCode());
+        self::assertIsString($result->json()['message'] ?? null);
+        self::assertSame([], WrittenReviewSettings::from($this->db));
+        self::assertSame([], $this->db->inserts());
+        self::assertSame([], $this->db->updates());
+        self::assertSame([], $this->db->deletes());
+    }
+
+    public function testAssignationModeIsReadFromTheSubmittedForm(): void
+    {
+        $this->givenEditorsAssignationJournal(Episciences_Review::ASSIGNMENT_EDITORS_MODE['default']);
+
+        $request = $this->xhrPostRequest(
+            ['editors_assignment_mode' => Episciences_Review::ASSIGNMENT_EDITORS_MODE['predefined']],
+            true,
+            ['editors_assignment_mode' => Episciences_Review::ASSIGNMENT_EDITORS_MODE['advanced']]
+        );
+
+        $result = $this->dispatch(ReviewController::class, 'assignationmode', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(
+            Episciences_Review::ASSIGNMENT_EDITORS_MODE['predefined'],
             WrittenReviewSettings::from($this->db)[Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT] ?? null
         );
     }
