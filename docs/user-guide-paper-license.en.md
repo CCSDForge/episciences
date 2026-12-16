@@ -58,8 +58,14 @@ license chosen by the journal.
    **Set the license** in the "Missing license" alert.
 3. Choose the license and click **Save**.
 
-If the journal has allowed licenses, only those are offered. The change appears in the paper history
-("License updated").
+If the journal has allowed licenses, only those are offered. Two options are always added:
+
+- **No license (protected by copyright)**, at the top of the list, for a paper that the journal publishes without
+  license: it is then displayed and exported without license, and the "Missing license" alert disappears;
+- the current license of the paper when it is not one of the offered licenses, so that it is not lost, followed by
+  "current license, outside the offered licenses".
+
+The change appears in the paper history ("License updated").
 
 ## Alerts on the paper page
 

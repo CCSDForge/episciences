@@ -4,7 +4,7 @@ $paper = $this->paper;
 $licence = $paper->getLicence();
 // Same rule as the paper stylesheets: only an http(s) licence becomes a link
 $isLinkable = Episciences_Tools::isHttpUrl($licence);
-// No license, all rights reserved: "No license" of the journal (NONE) or HAL copyright notice
+// No license, protected by copyright: "No license" of the journal (NONE) or HAL copyright notice
 $label = $licence === '' && $paper->isAllRightsReserved()
     ? $this->translate(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL)
     : Ccsd_Tools::translateLicense($licence);

@@ -3589,7 +3589,7 @@ class Episciences_Paper
             if ($licence !== "") {
                 $node->appendChild($dom->createElement('paperLicence', $licence));
             } elseif ($this->isAllRightsReserved()) {
-                // no license, all rights reserved ("No license" of the journal or HAL copyright notice): the
+                // no license, protected by copyright ("No license" of the journal or HAL copyright notice): the
                 // stylesheets show it as such and must not fall back to the repository rights
                 $node->appendChild($dom->createElement('paperLicenceNone', '1'));
             }

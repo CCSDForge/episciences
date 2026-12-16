@@ -66,7 +66,7 @@ final class LicenseLinkPartialTest extends TestCase
     }
 
     /**
-     * "No license" chosen by the journal: labelled "all rights reserved", to tell it apart from a missing license,
+     * "No license" chosen by the journal: labelled "protected by copyright", to tell it apart from a missing license,
      * without link
      */
     public function testNoLicenseIsLabelledAllRightsReserved(): void
@@ -78,7 +78,7 @@ final class LicenseLinkPartialTest extends TestCase
     }
 
     /**
-     * HAL copyright notice: no license either, all rights reserved; the notice itself is not shown
+     * HAL copyright notice: no license either, protected by copyright; the notice itself is not shown
      */
     public function testHalCopyrightNoticeIsLabelledAllRightsReserved(): void
     {
