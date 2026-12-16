@@ -1,4 +1,8 @@
 <?php
+
+use Episciences\Http\PositiveId;
+use Episciences\Security\AccessLog;
+
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
 /**
@@ -26,31 +30,36 @@ class ActivityController extends PaperDefaultController
     {
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $docId = (int)$request->getParam('id');
+        $docId = PositiveId::from($request->getParam('id'));
 
         $review = Episciences_ReviewsManager::find(RVID);
         $review->loadSettings();
         $this->view->review = $review;
 
-        $paper = Episciences_PapersManager::get($docId);
+        $paper = $docId === null ? false : Episciences_PapersManager::get($docId, true, RVID);
 
-        if (!$paper || $paper->getRvid() !== RVID) {
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
             $actionName = Episciences_Auth::isAllowedToManagePaper() ? 'list' : 'assigned';
             $this->_helper->FlashMessenger->setNamespace('warning')->addMessage($this->view->translate(self::MSG_PAPER_DOES_NOT_EXIST));
             $this->_helper->redirector->gotoUrl('/' . self::ADMINISTRATE_PAPER_CONTROLLER . '/' . $actionName);
+            return;
         }
-        $docId = $paper->getDocid();
 
         $this->redirectWithFlashMessageIfPaperIsRemovedOrDeleted($paper, false);
         $this->redirectWithFlashMessageIfConflictDetected($paper, $review);
+
+        if (!$this->checkPermissions($review, $paper)) {
+            return;
+        }
 
         if ($paper->isObsolete()) {
             // the timeline covers every version of the paper regardless of which docid it was opened from:
             // always redirect to the canonical, latest-version URL
             $this->_helper->redirector->gotoUrl('/activity/view?id=' . $paper->getLatestVersionId());
+            return;
         }
-
-        $this->checkPermissions($review, $paper);
 
         $this->view->paper = $paper;
         $this->view->timelineEvents = $this->buildTimelineEvents($paper);
