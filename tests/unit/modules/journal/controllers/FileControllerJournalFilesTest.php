@@ -8,13 +8,16 @@ use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
 use Episciences_Rating_Report;
+use Episciences_Repositories;
 use Episciences_Review;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
+use Zend_Registry;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
@@ -47,6 +50,8 @@ final class FileControllerJournalFilesTest extends ControllerTestCase
 
     private int $paperRvid = RVID;
     private bool $reportExists = true;
+    private bool $hadMetadataSources = false;
+    private mixed $originalMetadataSources = null;
 
     public static function setUpBeforeClass(): void
     {
@@ -61,6 +66,7 @@ final class FileControllerJournalFilesTest extends ControllerTestCase
         self::$resolved = [];
         self::$permissionChecks = [];
         $this->givenJournal();
+        $this->givenRepositories();
 
         $this->db->respondTo('/FROM `PAPERS`/', function (string $sql): array {
             if (!str_contains($sql, 'DOCID = ' . self::DOCID) || !$this->journalFilterMatches($sql)) {
@@ -80,6 +86,18 @@ final class FileControllerJournalFilesTest extends ControllerTestCase
             'self_link' => 'https://repository.example.org/article.pdf',
             'source' => self::FILES_REPOID,
         ]]);
+    }
+
+    protected function tearDown(): void
+    {
+        $registry = Zend_Registry::getInstance();
+        if ($this->hadMetadataSources) {
+            $registry->set('metadataSources', $this->originalMetadataSources);
+        } elseif ($registry->isRegistered('metadataSources')) {
+            $registry->offsetUnset('metadataSources');
+        }
+        self::resetRepositoriesCache();
+        parent::tearDown();
     }
 
     // repository files of a paper (oafiles)
@@ -379,5 +397,35 @@ final class FileControllerJournalFilesTest extends ControllerTestCase
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
         ];
+    }
+
+    /**
+     * Registers the repository whose files are listed, independently of the repositories of the test database.
+     */
+    private function givenRepositories(): void
+    {
+        $registry = Zend_Registry::getInstance();
+        $this->hadMetadataSources = $registry->isRegistered('metadataSources');
+        $this->originalMetadataSources = $this->hadMetadataSources ? $registry->get('metadataSources') : null;
+        Zend_Registry::set('metadataSources', [
+            self::FILES_REPOID => [
+                'id' => (string)self::FILES_REPOID,
+                'name' => 'Zenodo',
+                'type' => Episciences_Repositories::TYPE_PAPERS_REPOSITORY,
+                'status' => '1',
+                'identifier' => 'oai:zenodo.org:%%ID',
+                'base_url' => null,
+                'doi_prefix' => '10.5281',
+                'api_url' => 'https://zenodo.org/api/',
+                'doc_url' => 'https://zenodo.org/record/%%ID',
+                'paper_url' => '',
+            ],
+        ]);
+        self::resetRepositoriesCache();
+    }
+
+    private static function resetRepositoriesCache(): void
+    {
+        (new ReflectionProperty(Episciences_Repositories::class, '_repositories'))->setValue(null, []);
     }
 }
