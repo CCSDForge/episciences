@@ -211,6 +211,40 @@ class LicenseFormSelectTest extends TestCase
         );
     }
 
+    /**
+     * A paper without license: the default license of the journal is pre-selected, but it is not
+     * the current license of the paper, even when it is no longer recommended.
+     */
+    public function testDefaultOutsideTheListIsSelectedWithoutTheCurrentLicenseLabel(): void
+    {
+        $html = $this->createHelper($this->recommended(), ['CC0-1.0' => 'Creative Commons Zero v1.0 Universal'])
+            ->licenseFormSelect('license', null, [], null, true, 'CC0-1.0');
+
+        $this->assertMatchesRegularExpression(
+            '/<option value="CC0-1.0"[^>]*selected="selected"[^>]*>Creative Commons Zero v1.0 Universal \(CC0-1.0\)<\/option>/u',
+            $html
+        );
+        $this->assertStringNotContainsString(Episciences_View_Helper_LicenseFormSelect::CURRENT_OUTSIDE_LIST_LABEL, $html);
+    }
+
+    public function testDefaultIsIgnoredWhenThereIsACurrentLicense(): void
+    {
+        $html = $this->createHelper($this->recommended(), ['CC0-1.0' => 'Creative Commons Zero v1.0 Universal'])
+            ->licenseFormSelect('license', 'MIT', [], null, true, 'CC0-1.0');
+
+        $this->assertMatchesRegularExpression('/value="MIT"[^>]*selected="selected"/', $html);
+        $this->assertStringNotContainsString('value="CC0-1.0"', $html);
+    }
+
+    public function testRecommendedDefaultIsSelectedWithoutDuplicate(): void
+    {
+        $html = $this->createHelper($this->recommended())
+            ->licenseFormSelect('license', null, [], null, false, 'cc-by-4.0');
+
+        $this->assertSame(1, substr_count($html, 'value="CC-BY-4.0"'));
+        $this->assertMatchesRegularExpression('/value="CC-BY-4.0"[^>]*selected="selected"/', $html);
+    }
+
     public function testRestrictionAcceptsCodeLabelMapFromZendForm(): void
     {
         $html = $this->createHelper($this->recommended())

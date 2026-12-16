@@ -49,10 +49,15 @@ final class AdministratepaperLicenseTest extends ControllerTestCase
      *
      * @param string|null $savedCode SPDX code saved for the paper
      * @param string|null $repositoryLicense license URL read from the repository
+     * @param string|null $defaultLicense default license of the journal
      */
-    private function givenPaper(?string $savedCode = null, ?string $repositoryLicense = null, int $rvid = RVID): void
+    private function givenPaper(?string $savedCode = null, ?string $repositoryLicense = null, int $rvid = RVID, ?string $defaultLicense = null): void
     {
-        $this->givenJournal([Episciences_Review::SETTING_LICENSES_ALLOWED => json_encode(['CC-BY-4.0'], JSON_THROW_ON_ERROR)]);
+        $settings = [Episciences_Review::SETTING_LICENSES_ALLOWED => json_encode(['CC-BY-4.0'], JSON_THROW_ON_ERROR)];
+        if ($defaultLicense !== null) {
+            $settings[Episciences_Review::SETTING_LICENSE_DEFAULT] = $defaultLicense;
+        }
+        $this->givenJournal($settings);
         $this->db->respondTo('/FROM `' . T_LICENSE . '`/', [
             ['code' => 'CC-BY-2.0', 'name' => 'Creative Commons Attribution 2.0 Generic', 'recommended' => 1],
             ['code' => 'CC-BY-4.0', 'name' => 'Creative Commons Attribution 4.0 International', 'recommended' => 1],
@@ -211,6 +216,26 @@ final class AdministratepaperLicenseTest extends ControllerTestCase
         self::assertNotNull($result->view);
         self::assertSame(self::DOCID, $result->view->docId);
         self::assertSame('CC-BY-2.0', $result->view->licenseCode);
+    }
+
+    /**
+     * A paper without license: the default license of the journal is pre-selected, not shown as its current license
+     */
+    public function testLicenseFormPreselectsTheDefaultLicenseApartFromTheCurrentOne(): void
+    {
+        $this->givenPaper(defaultLicense: 'MIT');
+
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            'getlicenselistform',
+            $this->xhrPostRequest(['docid' => (string)self::DOCID], true)
+        );
+
+        self::assertSame(200, $result->statusCode());
+        self::assertNotNull($result->view);
+        self::assertNull($result->view->licenseCode);
+        self::assertSame('MIT', $result->view->defaultLicenseCode);
+        self::assertMatchesRegularExpression('/<option value="MIT"[^>]*selected="selected"[^>]*>MIT License \\(MIT\\)<\/option>/', $result->body());
     }
 
     public function testLicenseCodeIsAText(): void
