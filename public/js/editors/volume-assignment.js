@@ -1,11 +1,12 @@
 var openedPopover = null;
+// Incremented each time the editors popover is opened or closed, so that a pending save
+// does not close a popover opened since (with new unsaved selections)
+var editorsPopoverGeneration = 0;
 
 /**
- * Closes the editors popover and tells the user that the editors cannot be shown or changed.
+ * Tells the user that the editors cannot be shown or changed.
  */
-function alertEditorsUnavailable(button) {
-    $(button).popover('destroy');
-    openedPopover = null;
+function showEditorsUnavailable() {
     bootbox.alert(
         translate(
             "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
@@ -13,7 +14,18 @@ function alertEditorsUnavailable(button) {
     );
 }
 
+/**
+ * Closes the editors popover and tells the user that the editors cannot be shown or changed.
+ */
+function alertEditorsUnavailable(button) {
+    $(button).popover('destroy');
+    openedPopover = null;
+    showEditorsUnavailable();
+}
+
 function getEditors(button, vid) {
+    let generation = ++editorsPopoverGeneration;
+
     // Destruction des anciens popups
     $('button').popover('destroy');
 
@@ -80,15 +92,21 @@ function getEditors(button, vid) {
                 );
                 let refuseSave = function () {
                     $(form).data('submitted', false);
-                    alertEditorsUnavailable(button);
+                    if (generation === editorsPopoverGeneration) {
+                        alertEditorsUnavailable(button);
+                    } else {
+                        showEditorsUnavailable();
+                    }
                 };
                 saveEditorsRequest.fail(refuseSave);
                 saveEditorsRequest.done(function (response) {
                     if (response != 1) {
                         refuseSave();
                     } else {
-                        // Destruction du popup des rédacteurs
-                        $(button).popover('destroy');
+                        // Destruction du popup des rédacteurs, unless it has been closed or reopened while saving
+                        if (generation === editorsPopoverGeneration) {
+                            $(button).popover('destroy');
+                        }
 
                         // Refresh de l'affichage des rédacteurs pour cette rubrique
                         let refreshEditorsRequest = ajaxRequest(
