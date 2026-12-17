@@ -378,7 +378,8 @@ final class GridVolumeOfJournalTest extends ControllerTestCase
 
         $this->assertNotFoundAndNothingWritten($result, $gridBefore, self::actions()[$action][1]);
         self::assertSame(0, $this->volumeLookups());
-        self::assertSame([], $this->loggedEvents());
+        $loggedId = is_scalar($rgid) ? (string)$rgid : '';
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, self::NOT_FOUND_REASON, $loggedId]], $this->loggedEvents('reason', 'rgid'));
     }
 
     // ------------------------------------------------------------------

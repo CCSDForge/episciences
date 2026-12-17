@@ -383,6 +383,7 @@ class GridController extends Zend_Controller_Action
 
         $vid = PositiveId::from($rawId);
         if ($vid === null) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'grid_volume_not_in_journal', ['rgid' => is_scalar($rawId) ? (string)$rawId : '']);
             $this->getResponse()->setHttpResponseCode(404);
             return null;
         }
