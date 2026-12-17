@@ -242,7 +242,14 @@ function setReminder(type, recipient) {
     }
 }
 
-function buildReminderMessage(reminderType) {
+/**
+ * Help text of the delay field of the reminder form.
+ * @param {string} reminderType reminder type (Episciences_Mail_Reminder::TYPE_*)
+ * @param {number} expiredInvitationMaxDays last day after the expiration on which an expired invitation is reminded
+ *        (Episciences_Mail_Reminder::EXPIRED_INVITATION_REMINDER_MAX_DAYS)
+ * @returns {string}
+ */
+function buildReminderMessage(reminderType, expiredInvitationMaxDays) {
     let type = parseInt(reminderType);
     let message = translate('Saisir un nombre de jours');
 
@@ -254,8 +261,8 @@ function buildReminderMessage(reminderType) {
         );
     } else if (type === TYPE_EXPIRED_INVITATION) {
         message += translate(
-            'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour et au plus 90 jours : la relance s’arrête 90 jours après l’expiration)'
-        );
+            'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour et au plus %d jours : la relance s’arrête %d jours après l’expiration)'
+        ).replaceAll('%d', String(expiredInvitationMaxDays));
     } else if (type === TYPE_BEFORE_REVIEWING_DEADLINE) {
         message += translate(
             'un rappel automatique de la date limite pour une relecture peut être envoyé x jours avant cette date (définie dans Gérer la revue/Revue/Paramètres)'

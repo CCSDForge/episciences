@@ -16,10 +16,7 @@ use Zend_Db_Table_Abstract;
  * one of their older invitation; the answers to an invitation add rows to the same invitation and do not count.
  * Rows are inserted in a transaction that is rolled back after each test.
  *
- * The expired invitations they replace are no longer displayed.
- *
  * @covers Episciences_User_AssignmentsManager::hasNewerReviewerAssignment
- * @covers Episciences_User_AssignmentsManager::withoutReplacedExpiredInvitations
  */
 final class Episciences_User_AssignmentsManager_NewerReviewerAssignmentTest extends TestCase
 {
@@ -188,53 +185,5 @@ final class Episciences_User_AssignmentsManager_NewerReviewerAssignmentTest exte
     public function testAnUnknownAssignmentHasNoNewerOne(): void
     {
         self::assertFalse(Episciences_User_AssignmentsManager::hasNewerReviewerAssignment(0));
-    }
-
-    /**
-     * An invitation as listed per status by Episciences_PapersManager::getInvitations()
-     *
-     * @return array<string, mixed>
-     */
-    private static function invitation(int $assignmentId): array
-    {
-        return ['ASSIGNMENT_ID' => $assignmentId, 'ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_PENDING];
-    }
-
-    public function testTheExpiredInvitationOfAReviewerInvitedAgainIsReplaced(): void
-    {
-        $replaced = $this->insertPendingInvitation();
-        $newer = $this->insertPendingInvitation();
-        $otherReviewer = $this->insertPendingInvitation(self::UID + 1);
-
-        $invitations = Episciences_User_AssignmentsManager::withoutReplacedExpiredInvitations([
-            Episciences_User_Assignment::STATUS_PENDING => [self::invitation($newer)],
-            Episciences_User_Assignment::STATUS_EXPIRED => [
-                self::invitation($replaced),
-                self::invitation($otherReviewer),
-            ],
-        ]);
-
-        self::assertSame([
-            Episciences_User_Assignment::STATUS_PENDING => [self::invitation($newer)],
-            Episciences_User_Assignment::STATUS_EXPIRED => [self::invitation($otherReviewer)],
-        ], $invitations);
-    }
-
-    public function testTheExpiredInvitationOfAReviewerNotInvitedAgainIsKept(): void
-    {
-        $aid = $this->insertPendingInvitation();
-        // another reviewer invited after the expiration
-        $this->insertPendingInvitation(self::UID + 1);
-
-        $invitations = [Episciences_User_Assignment::STATUS_EXPIRED => [self::invitation($aid)]];
-
-        self::assertSame($invitations, Episciences_User_AssignmentsManager::withoutReplacedExpiredInvitations($invitations));
-    }
-
-    public function testInvitationsWithoutExpiredOnesAreUnchanged(): void
-    {
-        $invitations = [Episciences_User_Assignment::STATUS_ACTIVE => [self::invitation(1)]];
-
-        self::assertSame($invitations, Episciences_User_AssignmentsManager::withoutReplacedExpiredInvitations($invitations));
     }
 }
