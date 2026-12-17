@@ -1,9 +1,22 @@
 <?php
 
+use Episciences\Controller\RequestTokenTrait;
+
 class ReviewController extends Zend_Controller_Action
 {
+    use RequestTokenTrait;
+
     public const SETTING_JOURNAL_PUBLISHER = 'journalPublisher';
     public const SETTING_JOURNAL_PUBLISHER_LOC = 'journalPublisherLoc';
+
+    /**
+     * Settings of the journal settings form made of several checkboxes
+     */
+    public const MULTI_CHECKBOX_SETTINGS = [
+        Episciences_Review::SETTING_AUTOMATICALLY_REASSIGN_SAME_REVIEWERS_WHEN_NEW_VERSION,
+        Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS,
+        Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT,
+    ];
 
     public function indexAction()
     {
@@ -25,11 +38,17 @@ class ReviewController extends Zend_Controller_Action
         $review->loadSettings();
         $reviewDefaults = $review->getSettings();
 
-        $defaults = ($request->isPost() && array_key_exists('submit', $request->getPost())) ? $request->getPost() : $reviewDefaults;
+        $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
+
+        if ($isSubmitted && $this->rejectInvalidRequestToken($request)) {
+            return;
+        }
+
+        $defaults = $isSubmitted ? $request->getPost() : $reviewDefaults;
 
         $form = $review->settingsForm();
 
-        if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+        if ($isSubmitted) {
 
             if ($form->isValid($request->getPost())) {
 
@@ -66,11 +85,9 @@ class ReviewController extends Zend_Controller_Action
                     Episciences_Review::SETTING_CAN_ABANDON_CONTINUE_PUBLICATION_PROCESS,
                     Episciences_Review::SETTING_REVIEWERS_CAN_COMMENT_ARTICLES,
                     Episciences_Review::SETTING_SHOW_RATINGS,
-                    Episciences_Review::SETTING_AUTOMATICALLY_REASSIGN_SAME_REVIEWERS_WHEN_NEW_VERSION,
                     Episciences_Review::SETTING_SPECIAL_ISSUE_ACCESS_CODE,
                     Episciences_Review::SETTING_ENCAPSULATE_REVIEWERS,
                     Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS,
-                    Episciences_Review::SETTING_SYSTEM_NOTIFICATIONS,
                     Episciences_Review::SETTING_ARXIV_PAPER_PASSWORD,
                     Episciences_Review::SETTING_DISPLAY_STATISTICS,
                     Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS,
@@ -89,12 +106,20 @@ class ReviewController extends Zend_Controller_Action
                     }
                 }
 
+                // Groups of checkboxes (stored as JSON lists): nothing checked is an empty list
+                foreach (self::MULTI_CHECKBOX_SETTINGS as $multiCheckboxSetting) {
+                    if (!is_array($reviewSettingsToSave[$multiCheckboxSetting] ?? null)) {
+                        $reviewSettingsToSave[$multiCheckboxSetting] = [];
+                    }
+                }
+
                 $review->setOptions($reviewSettingsToSave);
                 if ($review->save()) {
                     $message = '<strong>' . $this->view->translate("Les modifications ont bien été enregistrées.") . '</strong>';
                     $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
                     $url = $this->_helper->url($this->getRequest()->getActionName(), $this->getRequest()->getControllerName());
                     $this->_helper->redirector->gotoUrl($url);
+                    return;
                 } else {
                     if ($reviewSettingsToSave[self::SETTING_JOURNAL_PUBLISHER] === '' && $reviewSettingsToSave[self::SETTING_JOURNAL_PUBLISHER_LOC] !== ''){
                         $message = '<strong>' . $this->view->translate("Le lieu de publication est renseigné, veuillez saisir l'éditeur également") . '</strong>';
@@ -127,7 +152,44 @@ class ReviewController extends Zend_Controller_Action
             }
             $form->setDefaults($defaults);
         }
+
+        if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+            // refused: the form shows the posted values, the unsaved changes are those from the saved ones
+            \Episciences\Form\SavedValues::set(
+                $form,
+                self::settingsFormValues($review->settingsForm(), $reviewDefaults),
+                array_values(Episciences_Review::DEADLINE_SETTINGS)
+            );
+        }
+        \Episciences\Form\FieldDescriptions::link($form);
         $this->view->form = $form;
+        $this->view->sections = Episciences_Review::SETTINGS_FORM_SECTIONS;
+        // tabs of the journal settings: the DOI tab is only shown to those who can edit the DOI settings
+        $this->view->canEditDoiSettings = Episciences_Auth::isRoot();
+    }
+
+    /**
+     * Values of the fields of the settings form showing $settings: as set by the form elements,
+     * the deadlines split into their number and their unit (review/deadline_element.phtml).
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
+     */
+    private static function settingsFormValues(Zend_Form $form, array $settings): array
+    {
+        $form->setDefaults($settings);
+        $values = [];
+
+        foreach ($form->getElements() as $name => $element) {
+            if (!$element instanceof Zend_Form_Element_Submit && !$element instanceof Zend_Form_Element_Hash && !$element->getIgnore()) {
+                $values[$name] = $element->getValue();
+            }
+        }
+
+        foreach (Episciences_Review::DEADLINE_SETTINGS as $name => $unitName) {
+            [$values[$name], $values[$unitName]] = Episciences_Review::deadlineParts($name, $settings[$name] ?? '');
+        }
+
+        return $values;
     }
 
     /**
@@ -147,9 +209,19 @@ class ReviewController extends Zend_Controller_Action
         }
 
         $review->loadSettings();
+        $this->view->canEditDoiSettings = Episciences_Auth::isRoot();
 
         $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
+
+        if ($isSubmitted && $this->rejectInvalidRequestToken($request)) {
+            return;
+        }
+
         $form = $review->licensesSettingsForm();
+        $savedValues = [
+            Episciences_Review::SETTING_LICENSE_DEFAULT => (string)$review->getDefaultLicense(),
+            Episciences_Review::SETTING_LICENSES_ALLOWED => $review->getAllowedLicenses(),
+        ];
 
         if ($isSubmitted) {
             if ($form->isValid($request->getPost())) {
@@ -182,10 +254,12 @@ class ReviewController extends Zend_Controller_Action
             }
         }
 
-        $form->setDefaults($isSubmitted ? $request->getPost() : [
-            Episciences_Review::SETTING_LICENSE_DEFAULT => (string)$review->getDefaultLicense(),
-            Episciences_Review::SETTING_LICENSES_ALLOWED => $review->getAllowedLicenses(),
-        ]);
+        $form->setDefaults($isSubmitted ? $request->getPost() : $savedValues);
+
+        if ($isSubmitted) {
+            // refused: the form shows the posted values, the unsaved changes are those from the saved ones
+            \Episciences\Form\SavedValues::set($form, $savedValues);
+        }
 
         $this->view->form = $form;
     }
@@ -246,15 +320,40 @@ class ReviewController extends Zend_Controller_Action
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
+        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+            $this->refuseAssignationMode('Invalid request', 405);
+            return;
+        }
+
+        // A failure is logged by the helper
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->refuseAssignationMode(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE, 403);
+            return;
+        }
+
         $review = Episciences_ReviewsManager::find(RVID);
+        if (!$review instanceof Episciences_Review) {
+            $this->refuseAssignationMode("Les modifications n'ont pas pu être enregistrées.", 404);
+            return;
+        }
+
         $review->loadSettings();
 
-        $editorsAssignmentMode = $request->getParam('editors_assignment_mode');
+        $post = $request->getPost();
+        $isModeSubmitted = array_key_exists('editors_assignment_mode', $post);
+        $editorsAssignmentMode = $post['editors_assignment_mode'] ?? null;
+
+        // Only the modes offered by the settings form are saved
+        if (
+            $isModeSubmitted &&
+            !in_array($editorsAssignmentMode, Episciences_Review::ASSIGNMENT_EDITORS_MODE, true)
+        ) {
+            $this->refuseAssignationMode("Les modifications n'ont pas pu être enregistrées.", 400);
+            return;
+        }
 
         if (
-            $request->isXmlHttpRequest() &&
-            $request->isPost() &&
-            array_key_exists('editors_assignment_mode', $request->getPost()) &&
+            $isModeSubmitted &&
             $review->getSetting(Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT) !== $editorsAssignmentMode
         ) {
             $review->setSetting(Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT, $editorsAssignmentMode);
@@ -275,6 +374,17 @@ class ReviewController extends Zend_Controller_Action
     }
 
     /**
+     * Answers a refused change of the editors assignment mode with {message}
+     * @param string $message untranslated message
+     */
+    private function refuseAssignationMode(string $message, int $httpCode): void
+    {
+        $this->getResponse()
+            ->setHttpResponseCode($httpCode)
+            ->setHeader('Content-Type', 'application/json', true);
+        echo Zend_Json::encode(['message' => $this->view->translate($message)]);
+    }
+    /**
      * @deprecated see suggestion: git #182
      * Assignation automatique des rédacteurs
      */
@@ -286,11 +396,16 @@ class ReviewController extends Zend_Controller_Action
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+
+        if ($request->isPost() && $this->rejectInvalidRequestToken($request)) {
+            return;
+        }
+
         $post = $request->getPost();
 
-        if (!$review->getSetting($review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT)) {//Au  premier lancement, si ces variables ne sont pas définies, on les initialises
+        if (!$review->getSetting($review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT)) {
+            // Keep the default mode in memory for rendering without persisting on GET
             $review->setSetting($review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT, $review::ASSIGNMENT_EDITORS_MODE['predefined']);
-            $review->save();
         }
 
         try {
@@ -301,10 +416,15 @@ class ReviewController extends Zend_Controller_Action
                 $doSave = false;
                 $selectedOptions = [];
 
-                if (isset($post['editorsAssignmentDetails'])) {
+                if (isset($post['editorsAssignmentDetails']) && is_array($post['editorsAssignmentDetails'])) {
                     $selectedOptions = $post['editorsAssignmentDetails'];
                     $doSave = array_key_exists('save', $post);
-                } elseif (isset($post['advancedAssignation'])) {
+                } elseif (
+                    isset($post['advancedAssignation'])
+                    && is_array($post['advancedAssignation'])
+                    && isset($post['advancedAssignation']['editorsAssignmentDetails'])
+                    && is_array($post['advancedAssignation']['editorsAssignmentDetails'])
+                ) {
                     $selectedOptions = $post['advancedAssignation']['editorsAssignmentDetails'];
                     $doSave = array_key_exists('save', $post['advancedAssignation']);
                 }
@@ -312,14 +432,15 @@ class ReviewController extends Zend_Controller_Action
                 if ($doSave) {
                     $tmp = array_keys($review::ASSIGNMENT_EDITORS_DETAIL);
                     foreach ($selectedOptions as $value) {
+                        if (!is_string($value) && !is_int($value)) {
+                            continue;
+                        }
                         $setting = array_search($value, $review::ASSIGNMENT_EDITORS_DETAIL, true);
 
-                        if($setting !== false){
+                        if ($setting !== false) {
                             $review->setSetting($setting, $review::ENABLED);
                             unset($tmp[(int)$value]);
-
                         }
-
                     }
 
                     if (!empty($tmp)) {

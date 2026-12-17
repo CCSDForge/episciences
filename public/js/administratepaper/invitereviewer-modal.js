@@ -236,6 +236,9 @@ function submit() {
                         $(reviewers_container).html(reviewers);
                         $(reviewers_container).fadeIn();
                     },
+                    error: function (xhr) {
+                        $(reviewers_container).html(getLoadingErrorAlert(xhr.status));
+                    },
                 });
 
                 // refresh paper history
@@ -251,6 +254,9 @@ function submit() {
                         $(logs_container).hide();
                         $(logs_container).html(logs);
                         $(logs_container).fadeIn();
+                    },
+                    error: function (xhr) {
+                        $(logs_container).html(getLoadingErrorAlert(xhr.status));
                     },
                 });
             },
@@ -539,11 +545,11 @@ function setInvitationValues(user, type) {
 
     let options = {
         init_instance_callback: function (editor) {
-            editor.setContent(nl2br(body));
+            editor.setContent(templateBodyToHtml(body));
         },
         menubar: false,
         height: 400,
-        plugins: 'link code',
+        plugins: 'lists link code',
         external_plugins: {
             inserttag: '/js/tinymce/plugins/es_tags/plugin.min.js',
         },

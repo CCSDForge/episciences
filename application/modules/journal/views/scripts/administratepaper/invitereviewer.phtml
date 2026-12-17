@@ -1,11 +1,7 @@
 <?php
 
 $this->jQuery()->addJavascriptFile('/js/autocomplete-utils.js');
-$this->jQuery()->addJavascriptFile('/js/library/es.mail.js');
-// Security: DOMPurify for XSS prevention (needed by es.contacts-list.js)
-$this->getHelper('webpackAssets')->queueScript('dompurify');
-$this->jQuery()->addJavascriptFile("/js/utils/sanitizer.js");
-$this->jQuery()->addJavascriptFile("/js/library/es.contacts-list.js");
+$this->render('partials/mail_recipients_scripts.phtml');
 $this->jQuery()->addJavascriptFile("/js/datepicker/datepicker-" . Zend_Registry::get('lang') . ".js");
 $this->jQuery()->addJavascriptFile("/js/datepicker/datepicker.js");
 $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE);

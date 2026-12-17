@@ -31,6 +31,7 @@ Encore
     .addEntry('altcha', './assets/altcha.js')
     .addEntry('filepond', './assets/filepond.js')
     .addEntry('toast', './assets/toast.js')
+    .addEntry('password-strength', './assets/password-strength.js')
     // jQuery / jQuery UI: self-hosted via webpack and emitted ahead of every page script by
     // Episciences_View_Helper_JQuery_Container::_renderScriptTags() (from entrypoints.json), not
     // queued via webpackAssets()->queueScript(). Each sets/uses window.jQuery so non-bundled inline
@@ -176,7 +177,7 @@ Encore
     // core-js polyfills for the features used by the code (Babel 8 removed the "useBuiltIns" and
     // "corejs" options of @babel/preset-env in favour of this plugin)
     .configureBabel((babelConfig) => {
-        babelConfig.plugins.push(['polyfill-corejs3', { method: 'usage-global', version: '3.50' }]);
+        babelConfig.plugins.push(['polyfill-corejs3', { method: 'usage-global', version: '3.51' }]);
     })
 
     // Encore 7 no longer minifies CSS by default: keep the production CSS minified with cssnano,

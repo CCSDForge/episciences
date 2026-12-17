@@ -64,29 +64,23 @@ class Episciences_CrossrefTools
     }
 
     /**
-     * Add event_place to the global metadata array for a proceedings-article.
+     * Return the event place of a proceedings-article from Crossref, or '' for any other type.
      *
      * @param string $typeCrossref Crossref document type
      * @param string $doiWhoCite DOI of the citing paper
-     * @param array<int, array<string, mixed>> $globalInfoMetadata accumulated metadata array
-     * @param int $i current index
-     * @return array<int, array<string, mixed>> updated metadata array
      * @throws InvalidArgumentException
      */
-    public static function addLocationEvent(string $typeCrossref, string $doiWhoCite, array $globalInfoMetadata, int $i): array
+    public static function getEventPlace(string $typeCrossref, string $doiWhoCite): string
     {
         if ($typeCrossref !== 'proceedings-article') {
-            $globalInfoMetadata[$i]['event_place'] = '';
-            return $globalInfoMetadata;
+            return '';
         }
 
         $metadata = self::getClient()->fetchMetadata($doiWhoCite);
         if ($metadata === null || reset($metadata) === '') {
-            $globalInfoMetadata[$i]['event_place'] = '';
-            return $globalInfoMetadata;
+            return '';
         }
 
-        $globalInfoMetadata[$i]['event_place'] = self::getClient()->extractEventPlace($metadata);
-        return $globalInfoMetadata;
+        return self::getClient()->extractEventPlace($metadata);
     }
 }

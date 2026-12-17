@@ -54,6 +54,7 @@ This document lists the various log event types used in the Episciences platform
 | `doi_assigned` | `CODE_DOI_ASSIGNED` | DOI assignment | DOI assigné | info |
 | `doi_updated` | `CODE_DOI_UPDATED` | DOI Updated | - | info |
 | `doi_canceled` | `CODE_DOI_CANCELED` | DOI canceled | DOI Annulé | info |
+| `doi_crossref_deposit` | `CODE_DOI_CROSSREF_DEPOSIT` | DOI deposited with Crossref | DOI déposé chez Crossref | info |
 | `paper_license_updated` | `CODE_LICENSE_UPDATED` | License updated | Licence mise à jour | info |
 | `coi_reported` | `CODE_COI_REPORTED` | Conflict Of Interest (COI) | Conflit d'intérêts (CI) | danger |
 | `coi_reverted` | `CODE_COI_REVERTED` | Conflict Of Interest (COI): cancelled | Conflit d'intérêts (CI) : annulé | success |

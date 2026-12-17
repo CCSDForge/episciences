@@ -57,35 +57,6 @@ class Episciences_UserManager
             ->where('RVID = ?', RVID);
     }
 
-    public static function getCorrespondingUidFromUuid(string $uuid = '', ?int $rvId = null): int
-    {
-
-        if (empty($uuid)){
-            return 0;
-        }
-
-        if (!$rvId && !Ccsd_Tools::isFromCli()) {
-            $rvId = RVID;
-        }
-
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-
-        $query = $db?->select()
-            ->distinct()
-            ->from(['u' => T_USERS], 'u.UID')
-            ->join(['ur' => T_USER_ROLES], 'u.UID = ur.UID', 'ur.UID')
-            ->where('u.uuid = ?', $uuid);
-
-        if ($rvId) {
-            $query->where('ur.RVID = ?', $rvId);
-        }
-
-        return (int)$db?->fetchone($query);
-
-    }
-
-
-
     public static function getUuidFromUid(int $uid, ?int $rvId = null): ?string
     {
 

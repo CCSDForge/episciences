@@ -5,12 +5,17 @@ const { expect } = require('@playwright/test');
  * Requires the MySQL authentication adapter: "AUTH_ADAPTER_NAME": "MYSQL" in pwd.json.
  */
 const E2E_PASSWORD = 'password123';
+// Strong password (12+ chars, zxcvbn score 4) for flows that choose a new password (create, reset, activate)
+const E2E_NEW_PASSWORD = 'Coral-Timber-49-Flute!';
 const E2E_USERNAMES = {
     author: 'e2e_author',
     reviewer: 'e2e_reviewer',
     // Second reviewer, for the tests involving two reviewers of the same paper
     referee: 'e2e_referee',
     editor: 'e2e_editor',
+    // Guest editor, who may only manage the papers they are assigned to
+    guestEditor: 'e2e_guest_editor',
+    copyEditor: 'e2e_copyeditor',
     secretary: 'e2e_secretary',
     admin: 'e2e_admin',
 };
@@ -45,4 +50,4 @@ async function loginAndSaveSession(browser, baseURL, role, storageStatePath) {
     }
 }
 
-module.exports = { E2E_USERNAMES, E2E_PASSWORD, loginAndSaveSession };
+module.exports = { E2E_USERNAMES, E2E_PASSWORD, E2E_NEW_PASSWORD, loginAndSaveSession };

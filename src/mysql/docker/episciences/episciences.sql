@@ -29,7 +29,9 @@ CREATE TABLE `authors` (
                            `idauthors` int UNSIGNED NOT NULL,
                            `authors` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'json',
                            `paperid` int UNSIGNED NOT NULL,
-                           `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                           `docid` int UNSIGNED NULL DEFAULT NULL COMMENT 'NULL: authors of the latest version; set: authors of a former version',
+                           `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                           `docid_key` int UNSIGNED GENERATED ALWAYS AS (IFNULL(`docid`, 0)) STORED
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -79,7 +81,9 @@ CREATE TABLE `data_descriptor` (
 CREATE TABLE `doi_queue` (
                              `id_doi_queue` int UNSIGNED NOT NULL,
                              `paperid` int UNSIGNED NOT NULL,
-                             `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+                             `doi_status` enum('assigned','requested','public','','update-pending','failed','update-failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+                             `last_error` text COLLATE utf8mb4_unicode_ci,
+                             `last_deposit_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
                              `date_init` datetime NOT NULL,
                              `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -93,7 +97,7 @@ CREATE TABLE `doi_queue` (
 CREATE TABLE `doi_queue_volumes` (
                                      `id` int UNSIGNED NOT NULL,
                                      `vid` int UNSIGNED NOT NULL,
-                                     `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
+                                     `doi_status` enum('assigned','requested','public','','failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
                                      `date_init` datetime NOT NULL,
                                      `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -962,7 +966,8 @@ CREATE TABLE `WEBSITE_STYLES` (
 --
 ALTER TABLE `authors`
     ADD PRIMARY KEY (`idauthors`),
-    ADD KEY `paperid` (`paperid`);
+    ADD KEY `paperid` (`paperid`),
+    ADD UNIQUE KEY `paperid_docid` (`paperid`, `docid_key`);
 
 --
 -- Indexes for table `classification_jel`

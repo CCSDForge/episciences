@@ -108,6 +108,58 @@ All enrichment commands live in `scripts/` and run via `php scripts/console.php`
 
 ---
 
+## Stored authors and versions
+
+The authors shown on the paper page and used by the exports (`authors` table, `DOCUMENT.authors`)
+come from the repository, then are completed by the enrichments (HAL TEI, OpenAIRE) and by hand
+(ORCID and affiliations added from the paper page).
+
+- **Synchronization:** when a new version is saved (submission, COAR Notify inbox) and when the metadata
+  of the latest version are updated, the stored authors are synchronized with the repository
+  (`Episciences_Paper_Authors_Repository::syncFromPaper()`): the author list, its order and the names
+  come from the repository (OAI-DC, the HAL TEI when it lists the same authors, or the contributors given
+  by the repository; when the repository gives contributors, the OAI-DC authors do not overwrite them);
+  the ORCID and affiliations already stored are kept for the same authors
+  (`Episciences\Paper\Authors\AuthorListMerger`): first the same ORCID, anywhere in the list; then the
+  same identity at the same position; then the same identity elsewhere, homonyms taken in order. The
+  identity is the family name (case, accent, space and hyphen insensitive) with compatible given names:
+  each given name supplied by both is the same or the initial of the other ("J." matches "Jean",
+  "Marie C." matches "Marie Claire", "Marie Anne" does not; "Wei" does not match "Li"; a missing given
+  name matches any); a name without comma ("Jane Doe") is also read as given name + family name.
+- **ORCID conflicts:** only for the same identity at the same position, a stored ORCID wins over another
+  ORCID given by the repository; the conflict is logged (and listed by `enrichment:creators --dry-run -v`).
+  Elsewhere in the list, two different ORCID are two persons.
+- **Stored data not kept:** a stored author not recognized in the repository list (e.g. family name
+  written differently, "van der Berg" / "Berg") is dropped with the list; its stored ORCID and affiliations
+  are logged as a warning and listed by `enrichment:creators --dry-run -v`, to be added again by hand.
+- Nothing is written when the repository gives no author, nor for a version that is not the latest one.
+  The reference row is replaced in a transaction, only if the version is still the latest one and the
+  row did not change since it was read; otherwise the synchronization fails (reported, to be run again).
+  Every write of the authors drops the cached exports of all the versions of the paper
+  (`Episciences_Paper::deleteAllMetadataCache()`; the exports are cached per version, tagged by paper).
+- **One row per paper, one per former version only when needed:** the `authors` row with `docid` NULL
+  holds the authors of the latest version. When a new version changes the author list (other authors,
+  or another order, homonyms included), each former version without row of its own first gets a copy of
+  the former list (`docid` set), so that it keeps showing its own authors. A unique key allows a single
+  row per version. The copy is made from the list stored when the change happens: for a paper that
+  already had several versions before this mechanism was deployed, the former versions get the list
+  stored at that time, not the one they were submitted with (lists that were never stored cannot be
+  rebuilt).
+- **Author changes from a former version:** a former version whose authors were kept apart shows no
+  ORCID nor affiliation controls; those controls change the authors of the latest version. They are
+  refused when the author list changed after the page was loaded (the names sent back by the form, or the
+  name and ORCID of the author chosen for the affiliations, are checked against the stored list), and the
+  write itself only replaces the authors that were read.
+- **Known limit:** removing a submitted paper (`PaperController::removeAction()`) deletes all the author
+  rows of its `paperid`, those of the former versions included.
+- **Batch scripts:** `papers:update-document` and `UpdatePapersNewJsonFieldDocument` update the records
+  without synchronizing the authors (they only insert missing ones), contributors given by the repository
+  included; use `enrichment:creators`, with `--dry-run -v` first, to synchronize existing papers.
+  `enrichment:creators` only selects **published** papers with a **DOI**, also with `--paperid`: the
+  other papers are synchronized at their next version or metadata update.
+
+---
+
 ## Caching Strategy & Cache Purge
 
 To prevent redundant API queries across repeated cron ticks or web requests, responses from external providers are cached using Symfony PSR-6 `FilesystemAdapter` pools inside `cache/`:

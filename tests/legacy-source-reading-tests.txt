@@ -3,7 +3,6 @@
 # Checked by .github/scripts/check-source-reading-tests.php: no file may be added to this list.
 # Remove a file once it is converted to tests that run the code.
 
-tests/unit/library/Episciences/Episciences_PapersManager_CcBccTest.php
 tests/unit/library/Episciences/Episciences_ReviewersManagerTest.php
 tests/unit/library/Episciences/Episciences_ReviewerTest.php
 tests/unit/library/Episciences/Episciences_ReviewTest.php
@@ -34,14 +33,9 @@ tests/unit/modules/common/controllers/UserDefaultControllerAffiliationsTest.php
 tests/unit/modules/common/controllers/UserDefaultControllerRequestGuardTest.php
 tests/unit/modules/common/controllers/UserViewTokenRenderingTest.php
 tests/unit/modules/common/controllers/WebsiteDefaultControllerTest.php
-tests/unit/modules/journal/controllers/AdministrategraphabstractControllerRequestTest.php
 tests/unit/modules/journal/controllers/AdministratemailinglistControllerTest.php
-tests/unit/modules/journal/controllers/AdministratepaperControllerTest.php
 tests/unit/modules/journal/controllers/FileControllerPathHandlingTest.php
 tests/unit/modules/journal/controllers/JournalModuleAclCoverageTest.php
-tests/unit/modules/journal/controllers/PaperControllerContributorGuardTest.php
-tests/unit/modules/journal/controllers/PaperControllerMasterFileGuardTest.php
-tests/unit/modules/journal/controllers/PaperControllerReportAttachmentTest.php
 tests/unit/modules/journal/controllers/PaperControllerTest.php
 tests/unit/scripts/ProcessInboxNotificationsCommandTest.php
 tests/unit/scripts/RemindersTest.php

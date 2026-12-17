@@ -1,6 +1,6 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
-const { toAppPath } = require('../../helpers/app-url');
-const { E2E_PASSWORD } = require('../../helpers/login');
+const { toAppPath, linksToAction, actionUrlPattern } = require('../../helpers/app-url');
+const { E2E_PASSWORD, E2E_NEW_PASSWORD } = require('../../helpers/login');
 const { runPhp } = require('../../helpers/app-cli');
 const {
     submitArxivPaper,
@@ -42,7 +42,7 @@ async function receivedInvitationPath(mailpit, docid, to) {
         to,
         subjectContains: [`#${docid} `, 'You are invited to review an article'],
     });
-    const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+    const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
     expect(invitationUrl).toBeTruthy();
 
     return toAppPath(invitationUrl);
@@ -79,11 +79,12 @@ async function newLoggedOutContext(browser, baseURL) {
  * Fills the login form the invitee was sent to.
  * @param {import('@playwright/test').Page} page
  * @param {string} username
+ * @param {string} [password]
  */
-async function signIn(page, username) {
+async function signIn(page, username, password = E2E_PASSWORD) {
     const loginForm = page.locator('form#loginform, form#credential');
     await loginForm.locator('input#username, input[name="username"]').fill(username);
-    await loginForm.locator('input#password, input[name="password"]').fill(E2E_PASSWORD);
+    await loginForm.locator('input#password, input[name="password"]').fill(password);
     await loginForm.locator('button[type="submit"], input[type="submit"]').first().click();
 }
 
@@ -98,8 +99,9 @@ async function requestNewPassword(page, username) {
     // Environment setting: the Altcha widget is only displayed when it is the configured CAPTCHA
     if (await form.locator('altcha-widget').count()) {
         // It solves its proof of work once checked (its box is covered by its tick mark)
-        await form.locator('altcha-widget label', { hasText: "I'm not a robot" }).click();
-        await expect(form.locator('altcha-widget [data-state="verified"]')).toBeAttached({ timeout: 30000 });
+        // Straight or typographic apostrophe, depending on the Altcha version
+        await form.locator('altcha-widget label', { hasText: /I.m not a robot/ }).click();
+        await expect(form.locator('altcha-widget [data-state="verified"]')).toBeAttached({ timeout: 60000 });
     }
     await form.locator('button[type="submit"]').click();
 }
@@ -213,7 +215,7 @@ test.describe('Reviewer invitation answer', () => {
                 await page.locator('#refuse_form [name="cancelaccept"]').click();
                 await expect(page.locator('#refuse-button')).toBeFocused();
                 await page.locator('#submitaccept').click();
-                await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
                 await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
             } finally {
                 await context.close();
@@ -288,7 +290,7 @@ test.describe('Reviewer invitation answer', () => {
 
             await reviewerPage.goto(invitationPath);
             await reviewerPage.locator('#submitaccept').click();
-            await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+            await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
         });
 
         await test.step('the reviewer is told they already answered, with the answer', async () => {
@@ -491,7 +493,7 @@ test.describe('Reviewer invitation answer', () => {
         let invitationPath;
 
         await test.step('the editorial team invites a reviewer by e-mail address', async () => {
-            const docid = await submitArxivPaper(authorPage, { arxivId: '2311.14261' });
+            const docid = await submitArxivPaper(authorPage, { arxivId: '1311.2524' });
             await inviteNewReviewer(adminPage, docid, {
                 email: invitedEmail,
                 lastname: `Newreviewer${suffix}`,
@@ -584,14 +586,13 @@ test.describe('Reviewer invitation answer', () => {
                 const accountForm = page.locator('#accept_form');
                 await expect(accountForm).toBeVisible();
                 await accountForm.locator('#USERNAME').fill(username);
-                await accountForm.locator('#PASSWORD').fill(E2E_PASSWORD);
-                await accountForm.locator('#PASSWORD_VERIFY').fill(E2E_PASSWORD);
+                await accountForm.locator('#PASSWORD').fill(E2E_NEW_PASSWORD);
                 await accountForm.locator('#FIRSTNAME').fill('E2E');
                 await accountForm.locator('#LASTNAME').fill(`Createdreviewer${suffix}`);
                 await accountForm.locator('[name="submitaccept"]').click();
 
                 // The new account is signed in: the rating page of the paper is displayed
-                await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
                 await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
                 await expect(page.locator('form#rating-grid')).toBeVisible();
             });
@@ -601,8 +602,8 @@ test.describe('Reviewer invitation answer', () => {
                 await page.goto(`paper/rating/id/${docid}`);
 
                 // The rating page displays the login form to a visitor who is not signed in
-                await signIn(page, username);
-                await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+                await signIn(page, username, E2E_NEW_PASSWORD);
+                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
                 await expect(page.locator('form#rating-grid')).toBeVisible();
             });
 
@@ -672,7 +673,7 @@ test.describe('Reviewer invitation answer', () => {
                 await expect(page.locator('.invitation-answer-account')).toHaveCount(0);
 
                 await page.locator('#submitaccept').click();
-                await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
                 await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
             });
         } finally {
@@ -725,13 +726,12 @@ test.describe('Reviewer invitation answer', () => {
 
             await test.step('the invitee chooses a new password from the e-mail', async () => {
                 const email = await mailpit.waitForEmail({ to: invitedEmail, subjectContains: ['Password reset request'] });
-                const resetUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/user/resetpassword/'));
+                const resetUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'user/resetpassword'));
                 expect(resetUrl).toBeTruthy();
 
                 await page.goto(toAppPath(resetUrl));
-                await page.locator('input[name="PASSWORD"]').fill(E2E_PASSWORD);
-                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_PASSWORD);
-                await page.locator('form:has(input[name="PASSWORD_VERIFY"]) [type="submit"]').click();
+                await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
+                await page.locator('form:has(input[name="PASSWORD"]) [type="submit"]').click();
                 await expect(page.locator('.alert-success').first()).toBeVisible();
             });
 
@@ -739,7 +739,7 @@ test.describe('Reviewer invitation answer', () => {
                 await page.goto(invitationPath);
                 await page.locator('#accept-button').click();
                 await expect(page).toHaveURL(/user\/login/);
-                await signIn(page, username);
+                await signIn(page, username, E2E_NEW_PASSWORD);
 
                 // The account has no Episciences profile yet: it is completed first, then the invitation is back
                 await expect(page).toHaveURL(/user\/edit/);
@@ -748,7 +748,7 @@ test.describe('Reviewer invitation answer', () => {
                 await expect(page.getByText('You are now signed in: please confirm your acceptance below.')).toBeVisible();
 
                 await page.locator('#submitaccept').click();
-                await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
                 await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
             });
         } finally {
@@ -808,13 +808,12 @@ test.describe('Reviewer invitation answer', () => {
 
             await test.step('the invitee activates the account by choosing its password', async () => {
                 const email = await mailpit.waitForEmail({ to: invitedEmail, subjectContains: ['Registration validation'] });
-                const activationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/user/resetpassword/'));
+                const activationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'user/resetpassword'));
                 expect(activationUrl).toBeTruthy();
 
                 await page.goto(toAppPath(activationUrl));
                 await expect(page.getByRole('heading', { name: 'Account activation' })).toBeVisible();
-                await page.locator('input[name="PASSWORD"]').fill(E2E_PASSWORD);
-                await page.locator('input[name="PASSWORD_VERIFY"]').fill(E2E_PASSWORD);
+                await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
                 await page.getByRole('button', { name: 'Activate my account' }).click();
                 await expect(page.getByText('Your account is activated: you can sign in with this password.')).toBeVisible();
             });
@@ -825,7 +824,7 @@ test.describe('Reviewer invitation answer', () => {
 
                 await page.locator('#accept-button').click();
                 await expect(page).toHaveURL(/user\/login/);
-                await signIn(page, username);
+                await signIn(page, username, E2E_NEW_PASSWORD);
 
                 // The account has no Episciences profile yet: it is completed first, then the invitation is back
                 await expect(page).toHaveURL(/user\/edit/);
@@ -834,7 +833,7 @@ test.describe('Reviewer invitation answer', () => {
                 await expect(page.getByText('You are now signed in: please confirm your acceptance below.')).toBeVisible();
 
                 await page.locator('#submitaccept').click();
-                await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
                 await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
             });
         } finally {
@@ -899,7 +898,7 @@ test.describe('Reviewer invitation answer', () => {
 
             await test.step('the invitee accepts with the account', async () => {
                 await page.locator('#submitaccept').click();
-                await expect(page).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
                 await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
             });
         } finally {

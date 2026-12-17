@@ -214,7 +214,7 @@ $this->jQuery()->addJavascriptFile('/js/paper/edit_master_file.js');
 
 
     <?php // author's comments and cover letter ************************************************************************* ?>
-    <?php if (!$paper->isPublished() || $paper->isOwner()) : ?>
+    <?php if ($paper->isOwner() || (!$paper->isPublished() && !$this->isConflictDetected)) : ?>
         <?php // Author comments  *****************************************?>
         <?= $this->render('partials/paper_author_comments_bloc.phtml') ?>
     <?php endif; ?>
@@ -263,9 +263,7 @@ $this->jQuery()->addJavascriptFile('/js/paper/edit_master_file.js');
                         'copyEditingReplyForms' => $this->copyEditingReplyForms,
                         'paperStatus' => $status,
                         'latestDocId' => $this->latestDocId,
-                        'linkToLatestDocId' => $this->linkToLatestDocId,
-                        'isFromZSubmit' => $this->isFromZSubmit,
-                        'zSubmitUrl' => $this->zSubmitUrl
+                        'linkToLatestDocId' => $this->linkToLatestDocId
                     ]
                 ) ?>
             </div>
@@ -349,7 +347,6 @@ $this->jQuery()->addJavascriptFile('/js/paper/edit_master_file.js');
                     'paper' => $paper,
                     'review' => $this->review,
                     'current_demand' => $this->currentDemand,
-                    'zIdentifier' => $this->zIdentifier,
                     'isAllowedToAnswerRevisionRequest' => $this->isAllowedToAnswerRevisionRequest ?? false,
                     'doNotDisplayContactChoice' => $this->doNotDisplayContactChoice,
                     'isAllowedToWriteTemporaryVersion' => $this->isAllowedToWriteTemporaryVersion ?? false
@@ -441,6 +438,4 @@ echo $this->partial('partials/modal.phtml', ['style' => $style]);
 <?= $this->render('paper/view_scripts.phtml') ?>
 <script>
     let isRequiredVersion = <?= json_encode($this->isRequiredVersion) ?>;
-    let isFromZSubmit = <?= $this->isFromZSubmit ?>;
-    let zSubmitStatus = <?= json_encode($this->zSubmitStatus) ?>;
 </script>

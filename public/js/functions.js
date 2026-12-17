@@ -226,6 +226,29 @@ function stripAccents(string) {
     }
 }
 
+/**
+ * Alert shown in place of a content that could not be loaded.
+ * An unknown or refused content (404, 403) and a failed load (server or network error) get different
+ * messages, both telling the user what to do.
+ * @param {number} [status] HTTP status of the answer, 0 or none when there was no answer
+ * @returns {string}
+ */
+function getLoadingErrorAlert(status) {
+    const isRefused = status === 403 || status === 404;
+    const alert = document.createElement('div');
+    alert.className = 'alert alert-danger';
+    alert.setAttribute('role', 'alert');
+    alert.textContent =
+        translate(
+            isRefused
+                ? "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+                : "Ce contenu n'a pas pu être chargé."
+        ) +
+        ' ' +
+        translate('Rechargez la page et réessayez.');
+    return alert.outerHTML;
+}
+
 function getLoader() {
     const loading = `
         <div class="loader">
@@ -396,6 +419,23 @@ function nl2br(str) {
         /([^\r\n]*)(\r\n|\n\r|\r|\n)/g,
         `$1${breakTag}$2`
     );
+}
+
+/**
+ * Body of a mail template as HTML. A default template is plain text: its line breaks become <br>.
+ * A template customised by the journal is already HTML: converting its line breaks would add empty lines
+ * and split its lists.
+ * @param {?string} str
+ * @returns {string}
+ */
+function templateBodyToHtml(str) {
+    if (str == null) return '';
+    const text = String(str);
+    const isHtml =
+        /<(?:p|div|br|ul|ol|li|table|h[1-6]|blockquote|pre|hr)[\s/>]/i.test(
+            text
+        );
+    return isHtml ? text : nl2br(text);
 }
 
 function isPositiveInteger(s) {
@@ -850,6 +890,10 @@ function openModal(url, title, params, source) {
             $modal_body.html(content);
             $modal_form = $modal_box.find('form');
         });
+        displayContactsRequest.fail(function (jqXHR) {
+            $modal_body.html(getLoadingErrorAlert(jqXHR.status));
+            $modal_button.hide();
+        });
     } else if (params['content']) {
         $modal_body.html(params['content']);
     } else if (params['source']) {
@@ -1261,4 +1305,43 @@ function isValidCSSSelector(selector) {
         console.log(e.toString()); // i.e. SyntaxError: Document.querySelectorAll: '#[object%20Object]' is not a valid selector
         return false;
     }
+}
+
+/**
+ * Return the per-session CSRF token from the page meta tag, or empty string.
+ * @returns {string}
+ */
+function getCsrfToken() {
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    return csrfMeta ? csrfMeta.content : '';
+}
+
+/**
+ * Submit a state-changing navigation URL as a POST form carrying csrf_token.
+ * Preserves server-side redirects and FlashMessenger feedback.
+ * @param {string} url
+ */
+function submitPostWithCsrf(url) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    form.style.display = 'none';
+
+    const tokenInput = document.createElement('input');
+    tokenInput.type = 'hidden';
+    tokenInput.name = 'csrf_token';
+    tokenInput.value = getCsrfToken();
+    form.appendChild(tokenInput);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        getCsrfToken,
+        submitPostWithCsrf,
+        getLoadingErrorAlert,
+        openModal,
+    };
 }

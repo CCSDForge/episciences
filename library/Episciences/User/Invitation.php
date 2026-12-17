@@ -63,9 +63,8 @@ class Episciences_User_Invitation
 
     /**
      * Détails de l'expéditeur de l'invitation
-     * @var Episciences_User
      */
-    protected $_sender;
+    protected ?Episciences_User $_sender = null;
 
     /**
      * Réponse à l'invitation
@@ -244,9 +243,9 @@ class Episciences_User_Invitation
     }
 
     /**
-     * @return Episciences_User
+     * Null when the sender account cannot be found (deleted account, missing SENDER_UID)
      */
-    public function getSender(): \Episciences_User
+    public function getSender(): ?\Episciences_User
     {
         return $this->_sender;
     }
@@ -301,6 +300,8 @@ class Episciences_User_Invitation
     {
         if (is_numeric($sender_uid)) {
             $this->_sender_uid = $sender_uid;
+            // a sender left over from a previous UID must not survive a failed lookup
+            $this->_sender = null;
             $sender = new Episciences_User();
             try {
                 if ($sender->findWithCAS($sender_uid)) {

@@ -264,11 +264,63 @@ final class WebsiteDefaultControllerMenuAccessTest extends TestCase
         $this->logInAs($role);
         $this->givenNavigationInSession();
 
-        $this->controller = new WebsiteDefaultController(new Zend_Controller_Request_HttpTestCase(), $this->response);
+        $post = ['csrf_token' => Episciences_Csrf_Helper::getSessionToken()];
+        $request = new Zend_Controller_Request_HttpTestCase();
+        $request->setMethod('POST')->setPost($post);
+        $_POST = $post;
+
+        $this->controller = new WebsiteDefaultController($request, $this->response);
         $this->controller->resetAction();
 
         self::assertTrue($this->response->isRedirect());
         self::assertNull($this->navigationInSession(), 'the pages being edited must be dropped');
         self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testResetRejectsGetAndMissingRequestTokenWithoutDroppingSession(): void
+    {
+        $this->logInAs(Episciences_Acl::ROLE_WEBMASTER);
+        $navigation = $this->givenNavigationInSession();
+
+        $this->controller = new WebsiteDefaultController(new Zend_Controller_Request_HttpTestCase(), $this->response);
+        $this->controller->resetAction();
+
+        self::assertSame(405, $this->response->getHttpResponseCode());
+        self::assertFalse($this->response->isRedirect());
+        self::assertFalse($this->layout->isEnabled());
+        self::assertSame($navigation, $this->navigationInSession());
+
+        $this->response = new Zend_Controller_Response_HttpTestCase();
+        $postRequest = new Zend_Controller_Request_HttpTestCase();
+        $postRequest->setMethod('POST');
+        $_POST = [];
+
+        $this->controller = new WebsiteDefaultController($postRequest, $this->response);
+        $this->controller->resetAction();
+
+        self::assertTrue($this->response->isRedirect());
+        self::assertSame($navigation, $this->navigationInSession());
+        self::assertSame(['Votre session a expiré, veuillez réessayer.'], $this->errorMessages());
+    }
+
+    public function testAjaxOrderAndRemoveRejectInvalidTypesWithBadRequest(): void
+    {
+        $this->logInAs(Episciences_Acl::ROLE_SECRETARY);
+        $this->givenNavigationInSession();
+
+        $this->dispatchPageChange('ajaxorderAction', ['page' => [['nested']]]);
+        self::assertSame(400, $this->response->getHttpResponseCode());
+
+        $this->response = new Zend_Controller_Response_HttpTestCase();
+        $this->dispatchPageChange('ajaxrmpageAction', ['idx' => '-1']);
+        self::assertSame(400, $this->response->getHttpResponseCode());
+
+        $this->response = new Zend_Controller_Response_HttpTestCase();
+        $this->dispatchPageChange('ajaxrmpageAction', ['idx' => '0', 'page_id' => ['bad']]);
+        self::assertSame(400, $this->response->getHttpResponseCode());
+
+        $navigation = new Episciences_Website_Navigation(['languages' => ['en'], 'sid' => 1]);
+        $navigation->changeOrder([['nested']]);
+        self::assertSame([], $navigation->getOrder());
     }
 }

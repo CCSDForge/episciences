@@ -187,9 +187,9 @@ return [
     "'%value%' has a false IBAN format" => "'%value%' has a false IBAN format",
     "'%value%' has failed the IBAN check" => "'%value%' has failed the IBAN check",
 
-    // Zend_Validate_Identical
-    "The two given tokens do not match" => "The two given tokens do not match",
-    "No token was provided to match against" => "No token was provided to match against",
+    // Zend_Validate_Identical: in this application, only used by the CSRF token of Zend_Form_Element_Hash
+    "The two given tokens do not match" => "This form has expired for security reasons. Please submit it again.",
+    "No token was provided to match against" => "This form has expired for security reasons. Please submit it again.",
 
     // Zend_Validate_InArray
     "'%value%' was not found in the haystack" => "'%value%' was not found in the haystack",

@@ -207,7 +207,20 @@ final class GraphicalAbstractRepositoryTest extends TestCase
     {
         self::assertSame('/data/rvcode/public/documents/42/', GraphicalAbstractRepository::documentsDir(42, '/data/rvcode'));
         self::assertSame('/data/rvcode/public/documents/42/x.png', GraphicalAbstractRepository::filePath(42, '../x.png', '/data/rvcode/'));
-        self::assertSame('/public/documents/42/a%20b.png', GraphicalAbstractRepository::publicUrl(42, 'dir/a b.png'));
+        self::assertSame('/public/documents/42/a%20b.png', GraphicalAbstractRepository::publicUrl(42, 'dir/a b.png', ''));
+    }
+
+    public function testPublicUrlStartsWithTheJournalPathPrefix(): void
+    {
+        self::assertSame('/dev/public/documents/42/x.png', GraphicalAbstractRepository::publicUrl(42, 'x.png', '/dev/'));
+        self::assertSame('/dev/public/documents/42/x.png', GraphicalAbstractRepository::publicUrl(42, 'x.png', '/dev'));
+    }
+
+    public function testPublicUrlDefaultsToThePrefixUrlConstant(): void
+    {
+        $prefix = defined('PREFIX_URL') ? rtrim((string)PREFIX_URL, '/') : '';
+
+        self::assertSame($prefix . '/public/documents/42/x.png', GraphicalAbstractRepository::publicUrl(42, 'x.png'));
     }
 
     public function testVersionedPublicUrlAppendsTheModificationTime(): void
@@ -218,12 +231,12 @@ final class GraphicalAbstractRepositoryTest extends TestCase
         clearstatcache();
 
         self::assertSame(
-            '/public/documents/42/graphical_abstract.png?v=1700000000',
-            GraphicalAbstractRepository::versionedPublicUrl(42, 'graphical_abstract.png', $this->reviewPath)
+            '/dev/public/documents/42/graphical_abstract.png?v=1700000000',
+            GraphicalAbstractRepository::versionedPublicUrl(42, 'graphical_abstract.png', $this->reviewPath, '/dev/')
         );
         self::assertSame(
-            '/public/documents/42/missing.png',
-            GraphicalAbstractRepository::versionedPublicUrl(42, 'missing.png', $this->reviewPath)
+            '/dev/public/documents/42/missing.png',
+            GraphicalAbstractRepository::versionedPublicUrl(42, 'missing.png', $this->reviewPath, '/dev/')
         );
     }
 

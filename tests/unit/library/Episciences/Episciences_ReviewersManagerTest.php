@@ -339,6 +339,23 @@ final class Episciences_ReviewersManagerTest extends TestCase
         self::assertFalse($cancel->hasAttribute('onclick'));
     }
 
+    public function testAcceptFormFlagsTheInvalidPasswordAndLinksItsErrors(): void
+    {
+        $form = new \Zend_Form();
+        $form->addElement(new \Zend_Form_Element_Password('PASSWORD'));
+        $form->addElement(new \Zend_Form_Element_Text('LASTNAME', ['required' => true]));
+        \Episciences\User\Form\NewPasswordFields::configure($form);
+        self::assertFalse($form->isValid(['PASSWORD' => 'password123', 'LASTNAME' => '']));
+
+        Episciences_ReviewersManager::describeAcceptFormErrors($form);
+
+        $password = $form->getElement('PASSWORD');
+        self::assertNotNull($password);
+        self::assertSame('true', $password->getAttrib('aria-invalid'));
+        self::assertSame('PASSWORD-help PASSWORD-errors', $password->getAttrib('aria-describedby'));
+        self::assertSame('true', $form->getElement('LASTNAME')?->getAttrib('aria-invalid'));
+    }
+
     public function testRefusalFormErrorsAreLinkedToTheInvalidFieldOnly(): void
     {
         $form = $this->buildRefuseForm();

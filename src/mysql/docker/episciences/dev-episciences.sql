@@ -24,7 +24,9 @@ CREATE TABLE `authors` (
                            `idauthors` int UNSIGNED NOT NULL,
                            `authors` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'json',
                            `paperid` int UNSIGNED NOT NULL,
-                           `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                           `docid` int UNSIGNED NULL DEFAULT NULL COMMENT 'NULL: authors of the latest version; set: authors of a former version',
+                           `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                           `docid_key` int UNSIGNED GENERATED ALWAYS AS (IFNULL(`docid`, 0)) STORED
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -7565,7 +7567,9 @@ CREATE TABLE `data_descriptor` (
 CREATE TABLE `doi_queue` (
                              `id_doi_queue` int UNSIGNED NOT NULL,
                              `paperid` int UNSIGNED NOT NULL,
-                             `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+                             `doi_status` enum('assigned','requested','public','','update-pending','failed','update-failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+                             `last_error` text COLLATE utf8mb4_unicode_ci,
+                             `last_deposit_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
                              `date_init` datetime NOT NULL,
                              `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7579,7 +7583,7 @@ CREATE TABLE `doi_queue` (
 CREATE TABLE `doi_queue_volumes` (
                                      `id` int UNSIGNED NOT NULL,
                                      `vid` int UNSIGNED NOT NULL,
-                                     `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
+                                     `doi_status` enum('assigned','requested','public','','failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
                                      `date_init` datetime NOT NULL,
                                      `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7605,6 +7609,20 @@ CREATE TABLE `files` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `JOURNAL_SETTING`
+--
+
+CREATE TABLE `JOURNAL_SETTING` (
+                                   `ID` int UNSIGNED NOT NULL,
+                                   `RVID` int UNSIGNED NOT NULL,
+                                   `SETTING` json NOT NULL,
+                                   `CREATED_AT` datetime DEFAULT CURRENT_TIMESTAMP,
+                                   `UPDATED_AT` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `mailing_lists`
 --
 
@@ -7613,7 +7631,9 @@ CREATE TABLE `mailing_lists` (
                                  `rvid` int UNSIGNED NOT NULL,
                                  `name` varchar(255) NOT NULL,
                                  `type` varchar(50) DEFAULT NULL,
-                                 `status` tinyint NOT NULL DEFAULT '1'
+                                 `status` tinyint NOT NULL DEFAULT '1',
+                                 `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                 `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- --------------------------------------------------------
@@ -7628,6 +7648,15 @@ CREATE TABLE `license_spdx` (
                                 `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
                                 `recommended` tinyint(1) NOT NULL DEFAULT '0'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `license_spdx`
+--
+
+INSERT INTO `license_spdx` (`code`, `name`, `recommended`) VALUES
+('LicenseRef-arXiv-nonexclusive-distrib-1.0', 'arXiv.org - Non-exclusive license to distribute', 0),
+('LicenseRef-arXiv-assumed-1991-2003', 'arXiv.org - Assumed non-exclusive license to distribute', 0),
+('LicenseRef-HAL-authorisation-1.0', 'HAL authorisation v1', 0);
 
 -- --------------------------------------------------------
 
@@ -7798,7 +7827,15 @@ INSERT INTO `MAIL_TEMPLATE` (`ID`, `PARENTID`, `RVID`, `RVCODE`, `KEY`, `TYPE`, 
 (102, NULL, NULL, NULL, 'paper_coi_unassign_chief_editor_copy', 'paper_editor_assign', 4),
 (103, NULL, NULL, NULL, 'paper_coi_unassign_other_editors_copy', 'paper_editor_assign', 5),
 (104, NULL, NULL, NULL, 'paper_former_contributor_notification', 'paper_submission', NULL),
-(105, NULL, NULL, NULL, 'paper_new_contributor_notification', 'paper_submission', NULL);
+(105, NULL, NULL, NULL, 'paper_new_contributor_notification', 'paper_submission', NULL),
+(106, NULL, NULL, NULL, 'user_email_change_confirmation', 'user', 4),
+(107, NULL, NULL, NULL, 'user_email_change_requested', 'user', 5),
+(108, NULL, NULL, NULL, 'user_email_changed', 'user', 6),
+(109, NULL, NULL, NULL, 'user_email_changed_by_administrator', 'user', 7),
+(110, NULL, NULL, NULL, 'user_email_changed_new_address', 'user', 8),
+(111, NULL, NULL, NULL, 'user_password_changed', 'user', 9),
+(112, NULL, NULL, NULL, 'inbox_anticipated_version_author_copy', 'paper_submission', 9),
+(113, NULL, NULL, NULL, 'inbox_anticipated_version_editor_copy', 'paper_submission', 10);
 
 -- --------------------------------------------------------
 
@@ -7989,9 +8026,10 @@ CREATE TABLE `paper_conflicts` (
                                    `cid` int UNSIGNED NOT NULL,
                                    `paper_id` int UNSIGNED NOT NULL,
                                    `by` int UNSIGNED NOT NULL COMMENT 'uid',
-                                   `answer` enum('yes','no') CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
+                                   `answer` enum('yes','no','later') CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
                                    `message` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci,
-                                   `date` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                   `date` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                   `valid` enum('0','1') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '1'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='conflicts handling';
 
 -- --------------------------------------------------------
@@ -8271,6 +8309,7 @@ CREATE TABLE `REVIEW_SETTING` (
 --
 
 INSERT INTO `REVIEW_SETTING` (`RVID`, `SETTING`, `VALUE`) VALUES
+(0, 'submissionChecklist', '{"version":1,"items":[{"key":"c_000001","labels":{"en":"I confirm that I am an author of this article, or am authorised to submit this article on behalf of the authors","fr":"Je certifie \\u00eatre l''auteur de cet article, ou \\u00eatre mandat\\u00e9 par l''un des auteurs"}},{"key":"c_000002","labels":{"en":"I confirm that this article has not been published or submitted elsewhere","fr":"Je certifie ne pas avoir publi\\u00e9\\/soumis cet article ailleurs"}}]}'),
 (1, 'allowEditVolumeTitleWithPublishedArticles', ''),
 (1, 'canAbandonContinuePublicationProcess', ''),
 (1, 'canAnswerWithTmpVersion', ''),
@@ -8545,7 +8584,7 @@ CREATE TABLE `user_token` (
                               `id` int UNSIGNED NOT NULL,
                               `uid` int UNSIGNED NOT NULL COMMENT 'Account UID',
                               `email` varchar(320) NOT NULL COMMENT 'E-mail address the link was sent to',
-                              `purpose` varchar(30) NOT NULL COMMENT 'ACCOUNT_ACTIVATION, PASSWORD_RESET, ACCOUNT_SETUP',
+                              `purpose` varchar(30) NOT NULL COMMENT 'ACCOUNT_ACTIVATION, PASSWORD_RESET, ACCOUNT_SETUP, EMAIL_CHANGE',
                               `token_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256 of the link token, never the token itself',
                               `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
                               `expires_at` datetime NOT NULL
@@ -8647,6 +8686,8 @@ CREATE TABLE `v_mailing_lists_resolved` (
     ,`list_name` varchar(255)
     ,`list_type` varchar(50)
     ,`list_status` varchar(6)
+    ,`list_created_at` datetime
+    ,`list_updated_at` datetime
     ,`members` json
 );
 
@@ -8729,7 +8770,8 @@ CREATE TABLE `WEBSITE_STYLES` (
 --
 ALTER TABLE `authors`
     ADD PRIMARY KEY (`idauthors`),
-    ADD KEY `paperid` (`paperid`);
+    ADD KEY `paperid` (`paperid`),
+    ADD UNIQUE KEY `paperid_docid` (`paperid`, `docid_key`);
 
 --
 -- Indexes for table `classification_jel`
@@ -8777,6 +8819,13 @@ ALTER TABLE `files`
     ADD PRIMARY KEY (`id`),
     ADD KEY `INDEX_DOCID` (`docid`),
     ADD KEY `INDEX_SOURCE` (`source`);
+
+--
+-- Indexes for table `JOURNAL_SETTING`
+--
+ALTER TABLE `JOURNAL_SETTING`
+    ADD PRIMARY KEY (`ID`),
+    ADD UNIQUE KEY `RVID` (`RVID`);
 
 --
 -- Indexes for table `mailing_lists`
@@ -9287,6 +9336,12 @@ ALTER TABLE `files`
     MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `JOURNAL_SETTING`
+--
+ALTER TABLE `JOURNAL_SETTING`
+    MODIFY `ID` int UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `mailing_lists`
 --
 ALTER TABLE `mailing_lists`
@@ -9557,7 +9612,42 @@ ALTER TABLE `WEBSITE_NAVIGATION`
 --
 DROP TABLE IF EXISTS `v_mailing_lists_resolved`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `v_mailing_lists_resolved`  AS WITH   `list_members_data` as (select `ml`.`id` AS `list_id`,`u`.`UID` AS `UID`,`u`.`FIRSTNAME` AS `FIRSTNAME`,`u`.`LASTNAME` AS `LASTNAME`,`u`.`EMAIL` AS `EMAIL` from ((`mailing_lists` `ml` join (select `mailing_list_users`.`list_id` AS `list_id`,`mailing_list_users`.`uid` AS `uid` from `mailing_list_users` union select `mlr`.`list_id` AS `list_id`,`ur`.`UID` AS `uid` from ((`mailing_list_roles` `mlr` join `mailing_lists` `ml_inner` on((`ml_inner`.`id` = `mlr`.`list_id`))) join `USER_ROLES` `ur` on(((`ur`.`ROLEID` = `mlr`.`role`) and (`ur`.`RVID` = `ml_inner`.`rvid`))))) `lm` on((`ml`.`id` = `lm`.`list_id`))) join `USER` `u` on((`lm`.`uid` = `u`.`UID`))) where (`u`.`IS_VALID` = 1)) select `ml`.`id` AS `list_id`,`ml`.`rvid` AS `journal_id`,`ml`.`name` AS `list_name`,`ml`.`type` AS `list_type`,if((`ml`.`status` = 1),'open','closed') AS `list_status`,if((count(`lmd`.`UID`) = 0),json_array(),json_arrayagg(json_object('firstname',`lmd`.`FIRSTNAME`,'lastname',`lmd`.`LASTNAME`,'email',`lmd`.`EMAIL`))) AS `members` from (`mailing_lists` `ml` left join `list_members_data` `lmd` on((`ml`.`id` = `lmd`.`list_id`))) group by `ml`.`id`,`ml`.`rvid`,`ml`.`name`,`ml`.`type`,`ml`.`status`  ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `v_mailing_lists_resolved` AS
+WITH `list_members_data` AS (
+    SELECT
+        `ml`.`id` AS `list_id`,
+        `u`.`UID` AS `UID`,
+        `u`.`FIRSTNAME` AS `FIRSTNAME`,
+        `u`.`LASTNAME` AS `LASTNAME`,
+        `u`.`EMAIL` AS `EMAIL`
+    FROM ((`mailing_lists` `ml`
+        JOIN (
+            SELECT `mailing_list_users`.`list_id` AS `list_id`, `mailing_list_users`.`uid` AS `uid`
+            FROM `mailing_list_users`
+            UNION
+            SELECT `mlr`.`list_id` AS `list_id`, `ur`.`UID` AS `uid`
+            FROM ((`mailing_list_roles` `mlr`
+                JOIN `mailing_lists` `ml_inner` ON ((`ml_inner`.`id` = `mlr`.`list_id`)))
+                JOIN `USER_ROLES` `ur` ON (((`ur`.`ROLEID` = `mlr`.`role`) AND (`ur`.`RVID` = `ml_inner`.`rvid`))))
+        ) `lm` ON ((`ml`.`id` = `lm`.`list_id`)))
+        JOIN `USER` `u` ON ((`lm`.`uid` = `u`.`UID`)))
+    WHERE (`u`.`IS_VALID` = 1)
+)
+SELECT
+    `ml`.`id` AS `list_id`,
+    `ml`.`rvid` AS `journal_id`,
+    `ml`.`name` AS `list_name`,
+    `ml`.`type` AS `list_type`,
+    IF((`ml`.`status` = 1), 'open', 'closed') AS `list_status`,
+    `ml`.`created_at` AS `list_created_at`,
+    `ml`.`updated_at` AS `list_updated_at`,
+    IF((COUNT(`lmd`.`UID`) = 0),
+       JSON_ARRAY(),
+       JSON_ARRAYAGG(JSON_OBJECT('firstname', `lmd`.`FIRSTNAME`, 'lastname', `lmd`.`LASTNAME`, 'email', `lmd`.`EMAIL`))
+    ) AS `members`
+FROM (`mailing_lists` `ml`
+    LEFT JOIN `list_members_data` `lmd` ON ((`ml`.`id` = `lmd`.`list_id`)))
+GROUP BY `ml`.`id`, `ml`.`rvid`, `ml`.`name`, `ml`.`type`, `ml`.`status`, `ml`.`created_at`, `ml`.`updated_at`;
 
 --
 -- Constraints for dumped tables
@@ -9574,6 +9664,12 @@ ALTER TABLE `data_descriptor`
 --
 ALTER TABLE `doi_queue_volumes`
     ADD CONSTRAINT `doi_queue_volumes_ibfk_1` FOREIGN KEY (`vid`) REFERENCES `VOLUME` (`VID`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `JOURNAL_SETTING`
+--
+ALTER TABLE `JOURNAL_SETTING`
+    ADD CONSTRAINT `JOURNAL_SETTING_ibfk_1` FOREIGN KEY (`RVID`) REFERENCES `REVIEW` (`RVID`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `mailing_list_roles`
@@ -9605,6 +9701,29 @@ ALTER TABLE `paper_datasets`
 --
 ALTER TABLE `paper_projects`
     ADD CONSTRAINT `paper_projects_ibfk_2` FOREIGN KEY (`source_id`) REFERENCES `metadata_sources` (`id`);
+
+--
+-- Triggers for `mailing_list_users` and `mailing_list_roles`
+--
+CREATE TRIGGER `trg_mlu_after_insert`
+    AFTER INSERT ON `mailing_list_users`
+    FOR EACH ROW
+        UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = NEW.list_id;
+
+CREATE TRIGGER `trg_mlu_after_delete`
+    AFTER DELETE ON `mailing_list_users`
+    FOR EACH ROW
+        UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = OLD.list_id;
+
+CREATE TRIGGER `trg_mlr_after_insert`
+    AFTER INSERT ON `mailing_list_roles`
+    FOR EACH ROW
+        UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = NEW.list_id;
+
+CREATE TRIGGER `trg_mlr_after_delete`
+    AFTER DELETE ON `mailing_list_roles`
+    FOR EACH ROW
+        UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = OLD.list_id;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

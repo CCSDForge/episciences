@@ -44,11 +44,31 @@ final class JournalModuleAclCoverageTest extends TestCase
         'browse-specialissues',
         'browse-volumes',
         'doi-index',
+        'folder-render',
         'index-index',
         'index-notfound', // target of the dispatcher fallback for unknown resources
+        'news-index',
+        'page-render',
         'review-index',
         'review-staff',
         'rights-index',
+    ];
+
+    /**
+     * Actions intentionally left outside acl.ini so Episciences_Auth_Plugin blocks direct dispatch.
+     */
+    private const INTENTIONALLY_UNDECLARED_ACTIONS = [
+        'error-index',
+    ];
+
+    /**
+     * CamelCase inherited actions mapped to their underscored resource key in acl.ini.
+     *
+     * @var array<string, string>
+     */
+    private const UNDERSCORED_ACL_ALIASES = [
+        'user-changeaccountemail' => 'user-change_account_email',
+        'user-resetapipassword' => 'user-reset_api_password',
     ];
 
     /** @var array<string, array<string, mixed>> role => key => value */
@@ -114,12 +134,21 @@ final class JournalModuleAclCoverageTest extends TestCase
 
         foreach ($files as $file) {
             $controller = strtolower(substr(basename($file, '.php'), 0, -strlen('Controller')));
-            $source = (string)file_get_contents($file);
-            preg_match_all('/public function (\w+)Action\s*\(/', $source, $matches);
-            foreach ($matches[1] as $method) {
-                // camelCase action methods are reached through dashed action names
-                $action = strtolower(preg_replace('/([a-z0-9])([A-Z])/', '$1-$2', $method));
-                $resources[] = $controller . '-' . $action;
+            $codeBlocks = [(string)file_get_contents($file)];
+            if (preg_match('/class\s+\w+\s+extends\s+(\w+DefaultController)\b/', $codeBlocks[0], $parentMatch)) {
+                $parentFile = APPLICATION_PATH . '/modules/common/controllers/' . $parentMatch[1] . '.php';
+                if (is_file($parentFile)) {
+                    $codeBlocks[] = (string)file_get_contents($parentFile);
+                }
+            }
+            foreach ($codeBlocks as $codeBlock) {
+                $activeCode = (string)preg_replace('#/\*.*?\*/#s', '', $codeBlock);
+                preg_match_all('/public function (\w+)Action\s*\(/', $activeCode, $matches);
+                foreach ($matches[1] as $method) {
+                    // camelCase action methods are reached through dashed action names
+                    $action = strtolower((string)preg_replace('/([a-z0-9])([A-Z])/', '$1-$2', $method));
+                    $resources[] = $controller . '-' . $action;
+                }
             }
         }
 
@@ -136,8 +165,12 @@ final class JournalModuleAclCoverageTest extends TestCase
     {
         $undeclared = [];
         foreach (self::journalActionResources() as $resource) {
+            if (in_array($resource, self::INTENTIONALLY_UNDECLARED_ACTIONS, true)) {
+                continue;
+            }
+            $aclKey = self::UNDERSCORED_ACL_ALIASES[$resource] ?? $resource;
             if (
-                !isset(self::$declaredResources[$resource])
+                !isset(self::$declaredResources[$aclKey])
                 && !in_array($resource, self::RUNTIME_NAVIGATION_PAGES, true)
             ) {
                 $undeclared[] = $resource;
@@ -152,6 +185,20 @@ final class JournalModuleAclCoverageTest extends TestCase
             . 'by the per-journal runtime navigation, to RUNTIME_NAVIGATION_PAGES): '
             . implode(', ', $undeclared)
         );
+    }
+
+    public function testIntentionallyUndeclaredActionsStayUndeclared(): void
+    {
+        $actions = self::journalActionResources();
+        foreach (self::INTENTIONALLY_UNDECLARED_ACTIONS as $resource) {
+            self::assertContains($resource, $actions);
+            self::assertArrayNotHasKey($resource, self::$declaredResources);
+        }
+
+        foreach (self::UNDERSCORED_ACL_ALIASES as $actionResource => $aclKey) {
+            self::assertContains($actionResource, $actions);
+            self::assertArrayHasKey($aclKey, self::$declaredResources);
+        }
     }
 
     /**
@@ -231,7 +278,6 @@ final class JournalModuleAclCoverageTest extends TestCase
     public static function editorialOnlyEndpoints(): iterable
     {
         // recipient/directory lookups
-        yield 'administratemail-getcontacts' => ['administratemail-getcontacts'];
         yield 'administratemail-getrecipients' => ['administratemail-getrecipients'];
         // management actions of volumes / sections / grids / review settings
         yield 'volume-delete' => ['volume-delete'];
@@ -244,5 +290,6 @@ final class JournalModuleAclCoverageTest extends TestCase
         yield 'section-editorsform' => ['section-editorsform'];
         yield 'grid-sortcriterion' => ['grid-sortcriterion'];
         yield 'review-editorsassignation' => ['review-editorsassignation'];
+        yield 'paper-continuepublicationprocess' => ['paper-continuepublicationprocess'];
     }
 }

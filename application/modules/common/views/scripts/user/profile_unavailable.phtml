@@ -1,0 +1,15 @@
+<?php
+/**
+ * Answer of user/view to a malformed UUID, an unknown account and a profile the visitor may not see,
+ * all alike (404), as to the former /user/view/userid/N links.
+ */
+?>
+<div class="es-block-focus es-block-focus-red fixed">
+    <h1 class="h4 text-danger" style="margin-bottom: 20px"><?= $this->escape($this->translate('Profil indisponible')) ?></h1>
+    <p><?= $this->escape($this->translate("Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter.")) ?></p>
+    <?php if (RVID > 0) : ?>
+        <p>
+            <a href="<?= $this->escape($this->url(['controller' => 'review', 'action' => 'staff'], null, true)) ?>"><?= $this->escape($this->translate('Voir le comité éditorial')) ?></a>
+        </p>
+    <?php endif; ?>
+</div>

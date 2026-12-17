@@ -89,6 +89,16 @@ class Episciences_Mail_Tags
     public const TAG_ACTION_DATE = '%%ACTION_DATE%%';
     public const TAG_ACTION_TIME = '%%ACTION_TIME%%';
 
+    // E-mail address change of an account
+    public const TAG_NEW_EMAIL = '%%NEW_EMAIL%%';
+    public const TAG_FORMER_EMAIL = '%%FORMER_EMAIL%%';
+    public const TAG_REQUEST_IP = '%%REQUEST_IP%%';
+    public const TAG_SUPPORT_EMAIL = '%%SUPPORT_EMAIL%%';
+    public const TAG_LINK_VALIDITY = '%%LINK_VALIDITY%%';
+    public const TAG_CANCEL_LINK = '%%CANCEL_LINK%%';
+    // Password change of an account
+    public const TAG_LOST_PASSWORD_LINK = '%%LOST_PASSWORD_LINK%%';
+
     public const TAG_EDITOR_SCREEN_NAME = '%%EDITOR_SCREEN_NAME%%';
     public const TAG_EDITOR_FULL_NAME = '%%EDITOR_FULL_NAME%%';
     // COI - Conflict of Interest
@@ -170,6 +180,13 @@ class Episciences_Mail_Tags
         self::TAG_ACCEPTANCE_DATE_ISO  => "date d'acceptation d'un article au format ISO",
         self::TAG_ACTION_DATE => "date de l'action",
         self::TAG_ACTION_TIME => "heure de l'action",
+        self::TAG_NEW_EMAIL => "nouvelle adresse e-mail du compte",
+        self::TAG_FORMER_EMAIL => "ancienne adresse e-mail du compte",
+        self::TAG_REQUEST_IP => "adresse IP depuis laquelle la demande a été faite",
+        self::TAG_SUPPORT_EMAIL => "courriel du support technique de la revue (à défaut, celui de la plateforme)",
+        self::TAG_LINK_VALIDITY => "durée de validité du lien (e.g. : 24 heures)",
+        self::TAG_CANCEL_LINK => "lien d'annulation de la demande",
+        self::TAG_LOST_PASSWORD_LINK => "lien de la page de réinitialisation du mot de passe",
         self::TAG_ALL_REVIEW_RESOURCES_LINK => 'lien vers les ressources de la revue (e.g. : https://dmtcs.episciences.org/website/public)',
         self::TAG_ANSWER => 'texte de la réponse à une demande de modifications',
         self::TAG_ARTICLE_ID => 'identifiant de l’article',

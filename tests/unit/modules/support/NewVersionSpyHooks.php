@@ -29,6 +29,15 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
     /** @var array<string, mixed> repository record the files hook loaded, returned as 'response' when not empty */
     public static array $loadedRecord = [];
 
+    /** rows the files and linked data hooks report as stored */
+    public static int $affectedRows = 1;
+
+    /** @var array<string, mixed> returned by hookVersion(); empty, as for a repository without version hook */
+    public static array $version = [];
+
+    /** @var list<array<string, mixed>> parameters of every call of hookVersion(), in order */
+    public static array $versionCalls = [];
+
     /**
      * Resets the recorded calls and the configured failures
      */
@@ -39,6 +48,21 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
         self::$exceptions = [];
         self::$record = ['metadata' => ['related_identifiers' => []]];
         self::$loadedRecord = [];
+        self::$affectedRows = 1;
+        self::$version = [];
+        self::$versionCalls = [];
+    }
+
+    /**
+     * @param array<string, mixed> $hookParams
+     * @return array<string, mixed>
+     */
+    public static function hookVersion(array $hookParams): array
+    {
+        self::$versionCalls[] = $hookParams;
+        self::record(__FUNCTION__, $hookParams);
+
+        return self::$version;
     }
 
     /**
@@ -62,7 +86,7 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
     {
         self::record(__FUNCTION__, $hookParams);
 
-        $result = array_merge($hookParams, ['affectedRows' => 1]);
+        $result = array_merge($hookParams, ['affectedRows' => self::$affectedRows]);
         if (self::$loadedRecord !== []) {
             $result['response'] = self::$loadedRecord;
         }
@@ -78,7 +102,7 @@ final class Episciences_Repositories_NewVersionSpy_Hooks implements FilesEnrichm
     {
         self::record(__FUNCTION__, $hookParams);
 
-        return ['affectedRows' => 1];
+        return ['affectedRows' => self::$affectedRows];
     }
 
     /**

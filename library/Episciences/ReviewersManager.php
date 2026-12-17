@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\User\Form\NewPasswordFields;
+
 class Episciences_ReviewersManager
 {
     /**
@@ -169,6 +171,16 @@ class Episciences_ReviewersManager
                 $element->setAttrib('aria-invalid', 'true');
             }
         }
+    }
+
+    /**
+     * Flags the invalid fields of the account form of an invitation; the password fields also refer to their error
+     * messages, as on the account creation page.
+     */
+    public static function describeAcceptFormErrors(Zend_Form $form): void
+    {
+        self::markInvalidElements($form);
+        NewPasswordFields::flagErrors($form);
     }
 
     /**

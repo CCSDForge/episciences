@@ -146,11 +146,6 @@ class Episciences_Auth extends Ccsd_Auth
             self::isCopyEditor();
     }
 
-    public static function isAllowedToManageOrcidAuthor(bool $isOwner = false): bool
-    {
-        return self::isAllowedToManagePaper() || $isOwner;
-    }
-
     /**
      * @param int $rvId
      * @return bool

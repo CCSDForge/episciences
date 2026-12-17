@@ -60,10 +60,10 @@ function getTags() {
                 value: sender.fullname,
             });
         }
-        if (sender.email) {
+        if (sender.mail) {
             tags.push({
                 text: translate("E-mail de l'expéditeur"),
-                value: sender.email,
+                value: sender.mail,
             });
         }
         if (sender.screen_name) {
@@ -90,7 +90,7 @@ $(document).ready(function () {
         menubar: false,
         tags: getTags(),
         height: 400,
-        plugins: 'link image code fullscreen table',
+        plugins: 'lists link image code fullscreen table',
         external_plugins: {
             inserttag: '/js/tinymce/plugins/es_tags/plugin.min.js',
         },
@@ -129,33 +129,6 @@ $(document).ready(function () {
         }
         $modalContent.find('form').first().submit();
     });
-
-    // Initialisation du menu des rédacteurs
-    $('#editors')
-        .find('.editor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
-
-    // Initialisation du menu de contributeur
-    $('#contributor')
-        .find('.contributor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
-
-    // Initialisation du menu des préparateurs de copie
-    $('#copy-editors')
-        .find('.copy-editor .popover-link')
-        .each(function () {
-            $(this).on('click', function () {
-                getUserMenu(this);
-            });
-        });
 
     // Reviewer context menu — event delegation survives AJAX replacement of #reviewers
     $(document).on('click', '#reviewers .reviewer .popover-link', function () {
@@ -297,31 +270,30 @@ $(document).ready(function () {
         $('#btn-hide-citations').hide();
         $('#btn-show-citations').show();
     });
+    // Co-authors in Cc of the paper modals ("<a@b>;<c@d>")
+    function coAuthorsEmails($modal) {
+        const value = $modal.find('input#coauthormail').val() || '';
+        return value.split(';').map(e => e.trim()).filter(e => e);
+    }
+
+    function addCoAuthorsInCc($modal) {
+        const form = $modal.find('input[id$="-cc"]').closest('form').get(0);
+        if (!form) {
+            return;
+        }
+        coAuthorsEmails($modal).forEach(email => {
+            addRecipient('cc', email, 'manual', { silent: true, form });
+        });
+    }
+
     $('input#copycoauthor').click(function () {
-        let coAuthorsMailStr = $('input#coauthormail').val();
-        if (!coAuthorsMailStr) {
-            return;
-        }
         let $modal = $('.modal.in, .modal.show').first();
-        let $ccInput = $modal.find('input[id$="-cc"]');
-        if (!$ccInput.length) {
-            return;
-        }
-        // Split by semicolon to handle multiple co-authors: "<a@b>;<c@d>"
-        let emails = coAuthorsMailStr.split(';').map(e => e.trim()).filter(e => e);
         if ($(this).prop('checked')) {
-            // Add each co-author as a separate CC tag
-            emails.forEach(email => {
-                $ccInput.val(email).trigger('blur');
-            });
+            addCoAuthorsInCc($modal);
         } else {
-            // Remove each co-author tag
-            emails.forEach(email => {
-                let resolved = epResolveManualRecipientToKnown(email);
-                if (resolved.type === 'known' && resolved.recipient.uid) {
-                    let $tag = $modal.find('.recipient-tag[data-uid="' + resolved.recipient.uid + '"]');
-                    removeRecipient($tag);
-                }
+            const form = $modal.find('input[id$="-cc"]').closest('form').get(0);
+            coAuthorsEmails($modal).forEach(email => {
+                epRemoveRecipientByEmail(form, EpMailCombobox.extractEmail(email));
             });
         }
     });
@@ -331,18 +303,7 @@ $(document).ready(function () {
         let $modal = $(this);
         let $checkbox = $modal.find('input#copycoauthor');
         if ($checkbox.length && $checkbox.prop('checked')) {
-            let coAuthorsMailStr = $modal.find('input#coauthormail').val();
-            if (!coAuthorsMailStr) {
-                return;
-            }
-            let $ccInput = $modal.find('input[id$="-cc"]');
-            if (!$ccInput.length) {
-                return;
-            }
-            let emails = coAuthorsMailStr.split(';').map(e => e.trim()).filter(e => e);
-            emails.forEach(email => {
-                $ccInput.val(email).trigger('blur');
-            });
+            addCoAuthorsInCc($modal);
         }
     });
 });
@@ -386,6 +347,31 @@ function searchLogs() {
         .hide();
 }
 
+/**
+ * "See profile" item of a context menu: the URLs come from the server (data-profile-url,
+ * data-profile-card, built by the router and given only when the visitor may see the profile).
+ * The link opens the profile dialog (public/js/user/profile-dialog.js).
+ * @param {HTMLElement} button
+ * @returns {string}
+ */
+function profileMenuItem(button) {
+    const profileUrl = button.dataset.profileUrl;
+    if (!profileUrl) {
+        return '';
+    }
+
+    return (
+        '<li><a href="' +
+        htmlEntities(profileUrl) +
+        '" data-profile-dialog data-profile-card="' +
+        htmlEntities(button.dataset.profileCard || '') +
+        '" aria-haspopup="dialog">' +
+        '<span class="glyphicon glyphicon-user" style="margin-right: 5px" aria-hidden="true"></span> ' +
+        htmlEntities(translate('Voir le profil')) +
+        '</a></li>'
+    );
+}
+
 function getReviewerMenu(button) {
     let docid = $(button).data('docid');
     let uid = $(button).data('uid');
@@ -409,13 +395,7 @@ function getReviewerMenu(button) {
     let content = '<ul class="context-menu">';
 
     if (!tmp) {
-        content += '<li>';
-        content += '<a href="/user/view/userid/' + uid + '" target="_blank">';
-        content +=
-            '<span class="glyphicon glyphicon-user" style="margin-right: 5px"></span> ' +
-            translate('Voir le profil');
-        content += '</a>';
-        content += '</li>';
+        content += profileMenuItem(button);
     }
 
     if (uid !== byUid) {
@@ -545,7 +525,7 @@ function getReviewerMenu(button) {
             docid +
             '/reviewer_uid/' +
             uid +
-            '"  ';
+            '" class="js-refresh-rating" ';
         content += 'data-callback="submit"';
         content +=
             'title="' +
@@ -558,78 +538,6 @@ function getReviewerMenu(button) {
     }
 
     //content += '<li><a href="#"><span class="glyphicon glyphicon-remove" style="margin-right: 5px"></span> ' + translate('Supprimer ce relecteur')+'</a></li>';
-    content += '</ul>';
-
-    $(button)
-        .popover({
-            placement: 'bottom',
-            html: true,
-            content: content,
-        })
-        .popover('show');
-}
-
-function getUserMenu(button) {
-    let uid = $(button).data('uid');
-    let docid = $(button).data('docid');
-    let dataId = $(button).data('id');
-    let modalTitle = '';
-    let userTitle = '';
-
-    switch (dataId) {
-        case 'editors':
-            modalTitle = 'Contacter un rédacteur';
-            userTitle = 'Contacter ce rédacteur';
-            break;
-        case 'copy-editors':
-            modalTitle = 'Contacter un préparateur de copie';
-            userTitle = 'Contacter ce préparateur de copie';
-            break;
-        case 'contributor':
-            modalTitle = 'Contacter un contributeur';
-            userTitle = 'Contacter ce contributeur';
-            break;
-        default:
-            modalTitle = 'Contacter un utilisateur';
-            userTitle = 'Contacter cet utilisateur';
-            break;
-    }
-
-    // Toggle : est-ce qu'on ouvre ou est-ce qu'on ferme le popup ?
-    if (openedPopover && openedPopover === uid) {
-        openedPopover = null;
-        return false;
-    } else {
-        openedPopover = uid;
-    }
-
-    $('.popover-link').popover('destroy');
-
-    let content = '<ul class="context-menu">';
-
-    content += '<li>';
-    content += '<a href="/user/view/userid/' + uid + '" target="_blank">';
-    content +=
-        '<span class="glyphicon glyphicon-user" style="margin-right: 5px"></span> ' +
-        translate('Voir le profil');
-    content += '</a>';
-    content += '</li>';
-
-    content += '<li>';
-    content +=
-        '<a class="modal-opener" href="/administratemail/send/recipient/' +
-        uid +
-        '/paper/' +
-        docid +
-        '" ';
-    content += 'data-width="50%" ';
-    content += 'title="' + translate(modalTitle) + '">';
-    content +=
-        '<span class="glyphicon glyphicon-envelope" style="margin-right: 5px"></span> ' +
-        translate(userTitle);
-    content += '</a>';
-    content += '</li>';
-
     content += '</ul>';
 
     $(button)
@@ -673,6 +581,10 @@ function getPublicationDateForm(button, docId) {
         docId,
         '/administratepaper/publicationdateform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -700,6 +612,7 @@ function getPublicationDateForm(button, docId) {
                     $(this).serialize() + '&docid=' + docId,
                     'POST'
                 );
+                sRequest.fail(alertPaperDateRefusal);
                 sRequest.done(function (response) {
                     // Destruction du popup
                     $(button).popover('destroy');
@@ -715,6 +628,17 @@ function getPublicationDateForm(button, docId) {
             }
         );
     });
+}
+
+/**
+ * Explains why the server refused to change a date of the paper (expired page, permissions...)
+ * @param {{responseJSON?: {message?: string}}|undefined} jqXHR
+ */
+function alertPaperDateRefusal(jqXHR) {
+    const response = jqXHR && jqXHR.responseJSON;
+    alert(
+        (response && response.message) || translate('Une erreur est survenue.')
+    );
 }
 
 /** DOI regex pattern — must match the pattern used in savedoiAction PHP. */
@@ -845,24 +769,35 @@ function getDoiForm(button, docId, url = '/administratepaper/doiform') {
                         headers: {
                             'Content-Type': 'application/x-www-form-urlencoded',
                             'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-Token':
+                                document.querySelector('meta[name="csrf-token"]')?.content || '',
                         },
                         body,
                     });
 
                     if (!response.ok) {
+                        const refusal = doiRefusalMessage(response.status);
+                        if (refusal) {
+                            showDoiRequestError(
+                                form,
+                                'doi-form-error text-danger',
+                                { error: refusal },
+                                submitBtn
+                            );
+                            return;
+                        }
                         throw new Error('Server error ' + response.status);
                     }
 
                     const data = await response.json();
 
                     if (!data.success) {
-                        const errEl = document.createElement('p');
-                        errEl.className = 'doi-form-error text-danger';
-                        errEl.textContent = data.error || 'An error occurred.';
-                        form.prepend(errEl);
-                        if (submitBtn) {
-                            submitBtn.disabled = false;
-                        }
+                        showDoiRequestError(
+                            form,
+                            'doi-form-error text-danger',
+                            data,
+                            submitBtn
+                        );
                         return;
                     }
 
@@ -991,6 +926,9 @@ function refreshPaperHistory(docid) {
         $(logs_container).html(logs);
         $(logs_container).fadeIn();
     });
+    refreshLogs.fail(function (jqXHR) {
+        $(logs_container).html(getLoadingErrorAlert(jqXHR.status));
+    });
 
     return refreshLogs;
 }
@@ -1052,6 +990,10 @@ function getVersionEditingForm(button, docId) {
         docId,
         '/administratepaper/latestversioneditingform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1123,6 +1065,63 @@ function getVersionEditingForm(button, docId) {
 }
 
 /**
+ * Show the refusal of a DOI request in place of the previous one, if any.
+ *
+ * When the server asks for a reload (expired session), retrying cannot
+ * succeed: the alert offers a "Reload the page" button and the button that
+ * sent the request stays disabled. Otherwise that button is enabled again.
+ *
+ * @param {HTMLElement} container - element the alert is prepended to
+ * @param {string} className - classes of the alert
+ * @param {{ error?: string, reload?: boolean }} data - server response
+ * @param {HTMLButtonElement|null} triggerBtn - button that sent the request
+ */
+function showDoiRequestError(container, className, data, triggerBtn) {
+    const previous = container.querySelector('.doi-request-error');
+    if (previous) {
+        previous.remove();
+    }
+
+    const errEl = document.createElement(
+        container.tagName === 'FORM' ? 'p' : 'div'
+    );
+    errEl.className = className + ' doi-request-error';
+    errEl.setAttribute('role', 'alert');
+    errEl.textContent = data.error || 'An error occurred.';
+
+    const needsReload = data.reload === true;
+    if (needsReload && typeof createDoiReloadButton === 'function') {
+        errEl.appendChild(createDoiReloadButton());
+    }
+    if (triggerBtn) {
+        triggerBtn.disabled = needsReload;
+    }
+    container.prepend(errEl);
+}
+
+/**
+ * Hide the loader and show why the DOI cancellation failed.
+ *
+ * @param {HTMLElement|null} loader
+ * @param {{ error?: string, reload?: boolean }} data - server response
+ * @param {HTMLButtonElement|null} button - the "Cancel DOI" button
+ */
+function showRemoveDoiError(loader, data, button) {
+    if (loader) {
+        loader.hidden = true;
+    }
+    const doiStatus = document.getElementById('doi-status');
+    if (doiStatus) {
+        showDoiRequestError(
+            doiStatus,
+            'alert alert-danger alert-dismissible',
+            data,
+            button instanceof HTMLButtonElement ? button : null
+        );
+    }
+}
+
+/**
  * Request the cancellation of a pending DOI assignment.
  *
  * Sends a POST request to remove the paper from the DOI queue and clear its
@@ -1145,6 +1144,8 @@ function removeDoi(button, paperId, docId, doi) {
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-Token':
+                document.querySelector('meta[name="csrf-token"]')?.content || '',
         },
         body: new URLSearchParams({
             paperId: String(paperId),
@@ -1154,6 +1155,10 @@ function removeDoi(button, paperId, docId, doi) {
     })
         .then(function (response) {
             if (!response.ok) {
+                const refusal = doiRefusalMessage(response.status);
+                if (refusal) {
+                    return { success: false, error: refusal };
+                }
                 throw new Error('Server error ' + response.status);
             }
             return response.json();
@@ -1245,30 +1250,14 @@ function removeDoi(button, paperId, docId, doi) {
 
                 return;
             }
-            if (loader) {
-                loader.hidden = true;
-            }
-            const doiStatus = document.getElementById('doi-status');
-            if (doiStatus) {
-                const errEl = document.createElement('div');
-                errEl.className = 'alert alert-danger alert-dismissible';
-                errEl.setAttribute('role', 'alert');
-                errEl.textContent = data.error || 'An error occurred.';
-                doiStatus.prepend(errEl);
-            }
+            showRemoveDoiError(loader, data, button);
         })
         .catch(function (err) {
-            if (loader) {
-                loader.hidden = true;
-            }
-            const doiStatus = document.getElementById('doi-status');
-            if (doiStatus) {
-                const errEl = document.createElement('div');
-                errEl.className = 'alert alert-danger alert-dismissible';
-                errEl.setAttribute('role', 'alert');
-                errEl.textContent = 'Network error. Please try again.';
-                doiStatus.prepend(errEl);
-            }
+            showRemoveDoiError(
+                loader,
+                { error: 'Network error. Please try again.' },
+                button
+            );
             console.error('[removeDoi] Fetch error:', err);
         });
 }
@@ -1287,7 +1276,12 @@ function removeCoAuthor(docId, uid, rvid) {
         },
         body: new URLSearchParams({ docId: docId, uid: uid, rvid: rvid }),
     })
-        .then(function () {
+        .then(function (response) {
+            // a refused request has no flash message: tell the user instead of reloading
+            if (!response.ok) {
+                alert(translate('Une erreur est survenue.'));
+                return;
+            }
             // the outcome is reported by a flash message
             location.reload();
         })
@@ -1302,6 +1296,10 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
         docId,
         '/administratepaper/revisiondeadlineform'
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1333,6 +1331,7 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
                         commentId,
                     'POST'
                 );
+                sRequest.fail(alertPaperDateRefusal);
                 sRequest.done(function (response) {
                     // Destruction du popup
                     $(button).popover('destroy');
@@ -1388,6 +1387,10 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
         docId,
         preAction
     );
+    // false: the click closed the form opened by the same button
+    if (request === false) {
+        return;
+    }
 
     let popoverParams = {
         placement: 'bottom',
@@ -1441,9 +1444,13 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
                                     bootbox.alert(translate(parsed.warning));
                                 } else {
                                     if ($target.length) {
-                                        $target
-                                            .text(parsed.name)
-                                            .attr("href", parsed.href);
+                                        $target.text(parsed.name);
+                                        // no license: no link
+                                        if (parsed.href) {
+                                            $target.attr('href', parsed.href);
+                                        } else {
+                                            $target.removeAttr('href');
+                                        }
                                     }
 
                                     // Update (or remove) the info-license-box with the freshly rendered block
@@ -1504,6 +1511,18 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
 }
 
 
+// Submit completed-review reopen links as POST with CSRF token.
+document.addEventListener('click', function (event) {
+    const link = event.target.closest('a.js-refresh-rating');
+    if (!link) {
+        return;
+    }
+    event.preventDefault();
+    if (typeof submitPostWithCsrf === 'function') {
+        submitPostWithCsrf(link.getAttribute('href') || '');
+    }
+});
+
 // Expose pure helpers for unit testing only.
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
@@ -1511,6 +1530,15 @@ if (typeof module !== 'undefined' && module.exports) {
         updateDoiDisplay,
         DOI_PATTERN,
         removeCoAuthor,
+        profileMenuItem,
+        getDoiForm,
+        removeDoi,
+        alertPaperDateRefusal,
+        getPublicationDateForm,
+        getVersionEditingForm,
+        getRevisionDeadlineForm,
+        getEditingPopover,
+        refreshPaperHistory,
     };
 }
 

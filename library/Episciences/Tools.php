@@ -4,6 +4,7 @@ use Defuse\Crypto\Crypto;
 use Defuse\Crypto\Exception\EnvironmentIsBrokenException;
 use Defuse\Crypto\Exception\WrongKeyOrModifiedCiphertextException;
 use Defuse\Crypto\Key;
+use Episciences\Security\AccessLog;
 use Episciences\Tools\Http\Exceptions\FileGetContentsException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
@@ -322,7 +323,7 @@ class Episciences_Tools
     public static function getLanguages(): array
     {
         $languages = (Zend_Registry::isRegistered('languages')) ? Zend_Registry::get('languages') : [];
-        return array_intersect_key(Ccsd_Locale::getLanguage(), array_flip($languages));
+        return array_intersect_key(\Episciences\Locale::getLanguageNames(), array_flip($languages));
     }
 
     /**
@@ -335,10 +336,15 @@ class Episciences_Tools
     }
 
     /**
-     * @param $translations
-     * @param $path
-     * @param $file
-     * @return bool|false|int
+     * Write $file in the folder of each language, directly under $path.
+     *
+     * Language keys are language codes ("en", "pt_BR"), and $file is a single file name: otherwise
+     * nothing is written.
+     *
+     * @param array<int|string, array<string, mixed>> $translations translations, keyed by language code
+     * @param string $path folder of the language folders, ending with a slash
+     * @param string $file file name
+     * @return int|false the number of bytes written, false when nothing was written
      */
     public static function writeTranslations($translations, $path, $file)
     {
@@ -346,21 +352,36 @@ class Episciences_Tools
             return false;
         }
 
+        if (!self::isSingleFileName($file)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_file_name');
+            return false;
+        }
+
         static::multi_ksort($translations);
-        $langs = array_keys($translations);
+        // Numeric keys are ignored, so that a list does not overwrite the translations
+        $langs = array_filter(array_keys($translations), static fn($lang): bool => !is_numeric($lang));
+
+        foreach ($langs as $lang) {
+            if (preg_match('/^[a-z]{2,3}(_[A-Z]{2})?\z/', (string)$lang) !== 1) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_language_format');
+                return false;
+            }
+        }
+
+        foreach ($langs as $lang) {
+            if (!is_dir($path . $lang) && !mkdir($concurrentDirectory = $path . $lang) && !is_dir($concurrentDirectory)) {
+                trigger_error(sprintf('Write translation failed: directory "%s" was not created', $concurrentDirectory));
+                return false;
+            }
+
+            if (!self::isFolderUnder($path . $lang, $path)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'outside_base_directory');
+                return false;
+            }
+        }
 
         $totalBytesWritten = 0;
         foreach ($langs as $lang) {
-
-            // Fix temporaire pour éviter de perdre les traductions en cas de bug sur les langues envoyées
-            if (is_numeric($lang)) {
-                continue;
-            }
-
-            if (!is_dir($path . $lang) && !mkdir($concurrentDirectory = $path . $lang) && !is_dir($concurrentDirectory)) {
-                trigger_error(sprintf('Write translation failed: directory "%s" was not created', $concurrentDirectory));
-            }
-
             $filePath = $path . $lang . '/' . $file;
             $result = '<?php' . PHP_EOL . 'return ' . var_export($translations[$lang], true) . ';';
 
@@ -371,6 +392,31 @@ class Episciences_Tools
         }
 
         return $totalBytesWritten;
+    }
+
+    /**
+     * Whether $file is the name of a file of the folder it is written in (no folder part).
+     */
+    private static function isSingleFileName(mixed $file): bool
+    {
+        return is_string($file)
+            && $file !== ''
+            && $file !== '.'
+            && $file !== '..'
+            && strpbrk($file, "/\\\0") === false;
+    }
+
+    /**
+     * Whether the existing folder $folder resolves to a folder strictly under the existing folder $base.
+     */
+    private static function isFolderUnder(string $folder, string $base): bool
+    {
+        $resolvedFolder = realpath($folder);
+        $resolvedBase = realpath($base);
+
+        return $resolvedFolder !== false
+            && $resolvedBase !== false
+            && str_starts_with($resolvedFolder, rtrim($resolvedBase, '/') . '/');
     }
 
     public static function addTranslations($newTranslations, $path, $file)
@@ -1144,30 +1190,51 @@ class Episciences_Tools
     }
 
     /**
-     * Retourne les colonnes sur lesquelles l'ordre est exécuté et le sens de l'ordre.
-     * @param array $requestOrder
-     * @param array $columns
-     * @return array
+     * Returns the "<column> <direction>" strings to sort a DataTables query.
+     * Columns are taken from the given whitelist; the direction is restricted to ASC or DESC.
+     * @param mixed $requestOrder DataTables "order" parameter (list of ['column' => index, 'dir' => direction]);
+     *                            any other value gives no order
+     * @param array<int|string, string|list<string>> $columns column index => column name(s)
+     * @return list<string>
      */
-    public static function dataTableOrder(array $requestOrder = [], array $columns = []): array
+    public static function dataTableOrder(mixed $requestOrder = [], array $columns = []): array
     {
         $order = [];
-        if (!empty($columns)) {
-            foreach ($requestOrder as $columnOrder) {
-                $column = $columnOrder['column'];
-                $direction = $columnOrder['dir'];
-                if (!empty($columns[$column])) {
-                    if (is_array($columns[$column])) {
-                        foreach ($columns[$column] as $value) {
-                            $order[] = $value . ' ' . $direction;
-                        }
-                    } else {
-                        $order[] = $columns[$column] . ' ' . $direction;
-                    }
-                }
+        if (!is_array($requestOrder)) {
+            return $order;
+        }
+        foreach ($requestOrder as $columnOrder) {
+            if (!is_array($columnOrder) || !isset($columnOrder['column']) || !is_scalar($columnOrder['column'])) {
+                continue;
+            }
+            $column = (string)$columnOrder['column'];
+            if (empty($columns[$column])) {
+                continue;
+            }
+            $direction = self::dataTableDirection($columnOrder['dir'] ?? null);
+            foreach ((array)$columns[$column] as $value) {
+                $order[] = $value . ' ' . $direction;
             }
         }
         return $order;
+    }
+
+    /**
+     * DataTables draw counter sent back to the table: the posted value when it is a non-negative integer, 1 otherwise.
+     */
+    public static function dataTableDraw(mixed $draw): int
+    {
+        $value = filter_var($draw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        return $value === false ? 1 : $value;
+    }
+
+    /**
+     * Normalizes a DataTables sort direction: ASC or DESC, ASC for any other value.
+     */
+    private static function dataTableDirection(mixed $direction): string
+    {
+        $direction = is_string($direction) ? strtoupper($direction) : '';
+        return $direction === 'DESC' ? 'DESC' : 'ASC';
     }
 
     /**

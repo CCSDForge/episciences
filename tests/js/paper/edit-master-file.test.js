@@ -13,6 +13,14 @@ const utilsJsSource = fs.readFileSync(
     path.join(__dirname, '../../../public/js/common/utils.js'),
     'utf8'
 );
+const { createDeferred } = require('../helpers/jquery-dom-stub');
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+
+const getLoadingErrorAlert = loadGetLoadingErrorAlert();
+
 const editMasterFileJsSource = fs.readFileSync(
     path.join(__dirname, '../../../public/js/paper/edit_master_file.js'),
     'utf8'
@@ -60,6 +68,10 @@ function makeRealDomJQuery({ popoverMock, submitHandlers } = {}) {
                 return self;
             },
             popover: popoverMock || jest.fn(() => self),
+            // No popover data: getMasterFileForm() destroys the loading popover
+            data() {
+                return undefined;
+            },
             off() {
                 return self;
             },
@@ -282,5 +294,194 @@ describe('getMasterFileForm success path', () => {
         submitHandlers[0].call({}, fakeEvent);
 
         expect(document.getElementById('td-7').querySelector('.fa-user-check')).not.toBeNull();
+    });
+});
+
+// -----------------------------------------------------------------------
+// getMasterFileForm() — refused save
+// -----------------------------------------------------------------------
+
+describe('getMasterFileForm refused save', () => {
+    let submitHandlers;
+    let alertMock;
+
+    function submitWithAnswer(saveDeferred) {
+        submitHandlers = [];
+        global.$ = makeRealDomJQuery({ submitHandlers });
+        const getFormDeferred = { done: (cb) => { cb('<form></form>'); return getFormDeferred; }, fail: () => getFormDeferred };
+        global.ajaxRequest = jest.fn()
+            .mockReturnValueOnce(getFormDeferred)
+            .mockReturnValueOnce(saveDeferred);
+        (0, eval)(utilsJsSource);
+        (0, eval)(editMasterFileJsSource);
+
+        getMasterFileForm(document.createElement('button'), '42');
+        submitHandlers[0].call({}, { preventDefault: jest.fn() });
+    }
+
+    beforeEach(() => {
+        alertMock = jest.spyOn(window, 'alert').mockImplementation(() => {});
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    test('alerts the message of the server when the request is refused', () => {
+        submitWithAnswer({
+            done: () => ({
+                fail: (cb) => cb({ responseJSON: { success: false, message: 'Page expired' } }, 'error', 'Forbidden'),
+            }),
+        });
+
+        expect(alertMock).toHaveBeenCalledWith('Page expired');
+    });
+
+    test('alerts a generic message when the failed request gives none', () => {
+        submitWithAnswer({
+            done: () => ({
+                fail: (cb) => cb({}, 'error', 'Internal Server Error'),
+            }),
+        });
+
+        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+    });
+
+    test('alerts the message of an unsuccessful answer', () => {
+        submitWithAnswer({
+            done: (cb) => { cb({ success: false, message: 'Not saved' }); return { fail: () => {} }; },
+        });
+
+        expect(alertMock).toHaveBeenCalledWith('Not saved');
+    });
+
+    test('stays silent when an unsuccessful answer has no message (file already the master file)', () => {
+        submitWithAnswer({
+            done: (cb) => { cb({ success: false }); return { fail: () => {} }; },
+        });
+
+        expect(alertMock).not.toHaveBeenCalled();
+    });
+});
+
+// -----------------------------------------------------------------------
+// getMasterFileForm() — a second click on the same button closes the form
+// -----------------------------------------------------------------------
+
+describe('getMasterFileForm closed by a second click', () => {
+    let getMasterFileForm;
+
+    beforeEach(() => {
+        global.$ = makeRealDomJQuery();
+        global.ajaxRequest = jest.fn(() => createDeferred());
+        // getCommonForm() returns false when the click closes the form
+        global.getCommonForm = jest.fn(() => false);
+        jest.isolateModules(() => {
+            ({ getMasterFileForm } = require('../../../public/js/paper/edit_master_file'));
+        });
+    });
+
+    afterEach(() => {
+        delete global.getCommonForm;
+        delete global.ajaxRequest;
+    });
+
+    test('resolves without requesting the form', async () => {
+        const button = document.createElement('button');
+
+        await expect(getMasterFileForm(button, '42')).resolves.toBeUndefined();
+        expect(global.ajaxRequest).not.toHaveBeenCalled();
+    });
+});
+
+// -----------------------------------------------------------------------
+// getMasterFileForm() — popover state shared with utils.js, as in the page
+// -----------------------------------------------------------------------
+
+describe('getMasterFileForm with the popover state of the page', () => {
+    let requests;
+
+    beforeEach(() => {
+        global.$ = makeRealDomJQuery();
+        requests = [];
+        global.ajaxRequest = jest.fn(() => {
+            const request = createDeferred();
+            requests.push(request);
+            return request;
+        });
+        // Global scope: both scripts share `openedPopover`, as in the browser
+        (0, eval)(utilsJsSource);
+        (0, eval)(editMasterFileJsSource);
+    });
+
+    afterEach(() => {
+        delete global.ajaxRequest;
+    });
+
+    test('closes a loaded form on the second click', async () => {
+        const button = document.createElement('button');
+        getMasterFileForm(button, '42');
+        requests[0].resolve('<form></form>');
+
+        await expect(getMasterFileForm(button, '42')).resolves.toBeUndefined();
+        expect(global.ajaxRequest).toHaveBeenCalledTimes(1);
+    });
+
+    test('opens the form again on a third click', () => {
+        const button = document.createElement('button');
+        getMasterFileForm(button, '42');
+        requests[0].resolve('<form></form>');
+        getMasterFileForm(button, '42');
+
+        getMasterFileForm(button, '42');
+
+        expect(global.ajaxRequest).toHaveBeenCalledTimes(2);
+    });
+});
+
+// -----------------------------------------------------------------------
+// getMasterFileForm() — form that cannot be loaded
+// -----------------------------------------------------------------------
+
+describe('getMasterFileForm when the form cannot be loaded', () => {
+    let popoverMock;
+    let getFormRequest;
+
+    beforeEach(() => {
+        popoverMock = jest.fn(function () {
+            return this;
+        });
+        global.$ = makeRealDomJQuery({ popoverMock });
+        global.getLoadingErrorAlert = getLoadingErrorAlert;
+        getFormRequest = createDeferred();
+        global.ajaxRequest = jest.fn(() => getFormRequest);
+        (0, eval)(utilsJsSource);
+        (0, eval)(editMasterFileJsSource);
+    });
+
+    afterEach(() => {
+        delete global.getLoadingErrorAlert;
+    });
+
+    function shownPopoverContent() {
+        const params = popoverMock.mock.calls
+            .map(([arg]) => arg)
+            .filter(arg => arg && typeof arg === 'object');
+        const holder = document.createElement('div');
+        holder.innerHTML = params[params.length - 1].content;
+        return holder;
+    }
+
+    test('opens a popover with an error alert', () => {
+        const button = document.createElement('button');
+
+        getMasterFileForm(button, '42');
+        getFormRequest.reject({ status: 403 }, 'error');
+
+        const alert = findLoadingErrorAlert(shownPopoverContent());
+        expect(alert).not.toBeNull();
+        expect(alert.textContent).toContain("vous n'avez pas l'autorisation");
+        expect(popoverMock).toHaveBeenLastCalledWith('show');
     });
 });

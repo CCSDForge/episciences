@@ -66,7 +66,6 @@ class Episciences_Acl extends Ccsd_Acl
         'feed-index',
         'file-oafiles',
         'user-reset_api_password',
-        'hal-bibfeed',
         'export-json',
         'comments-addcomment',
         'api-openaire-metrics',
@@ -81,11 +80,9 @@ class Episciences_Acl extends Ccsd_Acl
         'index-index',
         'sitemap-index', //----- end portal actions
         'robots-index',
-        'robots-sitemap',
         "administratemail-index",
         'administrate-index',
         'administratemail-refreshreminders', // ajax resources: idem reminders
-        'administratepaper-ajaxcontrolboard', // not used
         'administratemail-savetemplate', // idem edittemplate
         'administrate-review',
         'test-index',
@@ -101,7 +98,6 @@ class Episciences_Acl extends Ccsd_Acl
         'administratepaper-assign', // to be deleted from acl(s) (to be verified)
         'administratepaper-benchmark', // to be deleted from acl(s) (to be verified)
         'administratepaper-managed', // to be deleted from acl(s) (to be verified)
-        'administratepaper-reviewerslist', // no longer used (to be verified)
         'administratepaper-savereviewerinvitation', // same as invitereviewer
         'administratepaper-status', // to be deleted from acl(s) (to be verified)
         'administratemail-view',
@@ -155,7 +151,6 @@ class Episciences_Acl extends Ccsd_Acl
             'administratepaper-suggeststatus' => self::CONFIGURABLE_RESOURCE,
             'administratemail-deletetemplate' => self::CONFIGURABLE_RESOURCE,
             'administratemail-edittemplate' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE,
             'comments-editcomment' => self::NOT_CONFIGURABLE_RESOURCE,
             'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
@@ -166,46 +161,36 @@ class Episciences_Acl extends Ccsd_Acl
             'administratepaper-refuse' => self::CONFIGURABLE_RESOURCE,
             'administratepaper-revision' => self::CONFIGURABLE_RESOURCE,
             'administratepaper-suggeststatus' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE,
             'comments-editcomment' => self::NOT_CONFIGURABLE_RESOURCE,
             'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
         ],
 
         self::ROLE_MEMBER => [
-            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE
+            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
 
         self::ROLE_EDITORIAL_BOARD => [
-            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE
+            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
         self::ROLE_TECHNICAL_BOARD => [
-            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE
+            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
         self::ROLE_SCIENTIFIC_ADVISORY_BOARD => [
-            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE
+            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
         self::ROLE_ADVISORY_BOARD => [
-            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE
+            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
         self::ROLE_MANAGING_EDITOR => [
-            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE
+            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
         self::ROLE_HANDLING_EDITOR => [
-            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE
+            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
         self::ROLE_FORMER_MEMBER => [
-            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE,
-            'paper-abandon' => self::CONFIGURABLE_RESOURCE
+            'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
         self::ROLE_REVIEWER => [
-            'paper-abandon' => self::NOT_CONFIGURABLE_RESOURCE,
             'comments-editcomment' => self::NOT_CONFIGURABLE_RESOURCE,
             'paper-savetmpversion' => self::CONFIGURABLE_RESOURCE
         ],
@@ -218,7 +203,6 @@ class Episciences_Acl extends Ccsd_Acl
         ],
 
         self::ROLE_WEBMASTER => [
-            'paper-abandon' => self::NOT_CONFIGURABLE_RESOURCE,
             'comments-editcomment' => self::NOT_CONFIGURABLE_RESOURCE,
             "paper-saveanswer" => self::NOT_CONFIGURABLE_RESOURCE,
             "paper-savenewversion" => self::NOT_CONFIGURABLE_RESOURCE,
@@ -226,11 +210,10 @@ class Episciences_Acl extends Ccsd_Acl
         ],
 
         self::ROLE_COPY_EDITOR => [
-            'paper-abandon' => self::NOT_CONFIGURABLE_RESOURCE,
             'comments-editcomment' => self::NOT_CONFIGURABLE_RESOURCE,
             "paper-saveanswer" => self::NOT_CONFIGURABLE_RESOURCE,
             "paper-savenewversion" => self::NOT_CONFIGURABLE_RESOURCE,
-            "paper-savetmpversion" => self::NOT_CONFIGURABLE_RESOURCE
+            "paper-savetmpversion" => self::CONFIGURABLE_RESOURCE
         ]
     ];
 

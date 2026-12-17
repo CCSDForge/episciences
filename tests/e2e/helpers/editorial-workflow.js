@@ -1,5 +1,5 @@
 const path = require('path');
-const { toAppPath } = require('./app-url');
+const { toAppPath, linksToAction, actionUrlPattern } = require('./app-url');
 const { expect } = require('@playwright/test');
 
 /**
@@ -22,6 +22,21 @@ const REPOSITORY_TIMEOUT = 60000;
 // The suite runs without Playwright retries, so the fetch itself is retried.
 const REPOSITORY_FETCH_ATTEMPTS = 3;
 const REPOSITORY_RETRY_DELAY = 5000;
+
+/**
+ * Ticks every checkbox of the submission checklist. Boxes are found by class: their IDs depend on
+ * the list shown (disclaimers-disclaimer1/2 from the code, disclaimers-disclaimer_c_xxxxxx from the
+ * database).
+ * @param {import('@playwright/test').Page | import('@playwright/test').Locator} scope page or modal
+ *   holding the submission form
+ */
+async function checkSubmissionChecklist(scope) {
+    const boxes = scope.locator('input.js-submission-checklist');
+    await expect(boxes.first()).toBeVisible();
+    for (const box of await boxes.all()) {
+        await box.check();
+    }
+}
 
 /**
  * Fetches the document typed in the search form from its repository, retrying on fetch errors,
@@ -73,8 +88,7 @@ async function submitRepositoryPaper(page, { repoId, docId, version = 1, section
         await page.locator('#file_data_descriptor').setInputFiles(MINIMAL_PDF);
     }
 
-    await page.locator('#disclaimers-disclaimer1').check();
-    await page.locator('#disclaimers-disclaimer2').check();
+    await checkSubmissionChecklist(page);
     await page.locator('#submitPaper').click();
 
     await expect(page).toHaveURL(/\/paper\/view(?:\/id\/|\?id=)\d+/, { timeout: REPOSITORY_TIMEOUT });
@@ -208,8 +222,8 @@ async function inviteKnownReviewer(page, docid, username) {
     await page.locator(`#invite_reviewer_${docid}`).click();
     await expect(page).toHaveURL(/administratepaper\/invitereviewer/);
 
-    // The table is paged: a journal with many reviewers may not list this one on the first page
-    await page.locator('#known-reviewers_filter input').fill(username);
+    // The table is paginated: on a journal with many reviewers, the reviewer is not on its first page
+    await page.getByRole('searchbox', { name: 'Filter reviewers' }).fill(username);
     await page.locator('#known-reviewers tbody tr', { hasText: username }).click();
     await submitInvitation(page, docid);
 }
@@ -248,12 +262,12 @@ async function acceptReviewInvitation(mailpit, reviewerPage, docid, reviewerEmai
         to: reviewerEmail,
         subjectContains: [`#${docid} `, 'You are invited to review an article'],
     });
-    const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+    const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
     expect(invitationUrl).toBeTruthy();
 
     await reviewerPage.goto(toAppPath(invitationUrl));
     await reviewerPage.locator('#submitaccept').click();
-    await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+    await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
 }
 
 /**
@@ -310,12 +324,12 @@ async function completeReview({ adminPage, reviewerPage, mailpit }, docid, { vid
         to: REVIEWER_EMAIL,
         subjectContains: [`#${docid} `, 'You are invited to review an article'],
     });
-    const invitationUrl = mailpit.extractLinks(email.Text).find(link => link.includes('/reviewer/invitation/'));
+    const invitationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'reviewer/invitation'));
     expect(invitationUrl).toBeTruthy();
 
     await reviewerPage.goto(toAppPath(invitationUrl));
     await reviewerPage.locator('#submitaccept').click();
-    await expect(reviewerPage).toHaveURL(new RegExp(`paper/rating/id/${docid}`));
+    await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
 
     // The grid has a single criterion, graded on a 0-5 scale, with a comment
     const grade = reviewerPage.locator('form#rating-grid select[name^="note_item_"]');
@@ -481,6 +495,7 @@ async function addSeparator(page, rgid, title) {
 module.exports = {
     MINIMAL_PDF,
     REPOSITORY_TIMEOUT,
+    checkSubmissionChecklist,
     submitArxivPaper,
     submitHalPaper,
     openPaperManagement,

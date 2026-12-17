@@ -218,7 +218,7 @@ final class AdministratemailControllerTemplateScopeTest extends TestCase
             ['X-Requested-With' => 'XMLHttpRequest']
         );
 
-        self::assertStringEndsWith('/error/deny', $url);
+        self::assertSame('', $url, 'answered without redirection');
         self::assertCount(1, $this->selects);
         self::assertMatchesRegularExpression('/\(RVID IS NULL OR RVID = ' . RVID . '\)/', $this->selects[0]);
     }
@@ -227,7 +227,16 @@ final class AdministratemailControllerTemplateScopeTest extends TestCase
     {
         $this->assertNoWrite();
 
-        $url = $this->callAction('savetemplateAction', ['en' => ['subject' => 'x', 'body' => 'y', 'name' => 'z']]);
+        $request = new Zend_Controller_Request_HttpTestCase();
+        $request->setQuery(['id' => '7']);
+        $url = $this->callAction(
+            'savetemplateAction',
+            ['en' => ['subject' => 'x', 'body' => 'y', 'name' => 'z'], 'csrf_token' => Episciences_Csrf_Helper::getSessionToken()],
+            true,
+            true,
+            [],
+            $request
+        );
 
         self::assertStringEndsWith('/administratemail/templates', $url);
         self::assertCount(1, $this->selects);
@@ -309,7 +318,6 @@ final class AdministratemailControllerTemplateScopeTest extends TestCase
     public static function editingActionProvider(): array
     {
         return [
-            'edit form' => ['edittemplateAction'],
             'save' => ['savetemplateAction'],
             'revert' => ['deletetemplateAction'],
         ];
@@ -330,7 +338,7 @@ final class AdministratemailControllerTemplateScopeTest extends TestCase
     {
         $url = $this->callAction('edittemplateAction', ['id' => '7']);
 
-        self::assertStringEndsWith('/error/deny', $url);
+        self::assertSame('', $url, 'answered without redirection');
         self::assertSame([[AccessLog::ACL_DENIED, 'not_xhr']], $this->loggedEvents());
     }
 
@@ -338,6 +346,6 @@ final class AdministratemailControllerTemplateScopeTest extends TestCase
     {
         $this->callAction('edittemplateAction', ['id' => '7'], true, true, ['X-Requested-With' => 'XMLHttpRequest']);
 
-        self::assertSame([[AccessLog::ACL_DENIED, 'foreign_template']], $this->loggedEvents());
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'template_not_in_journal']], $this->loggedEvents());
     }
 }

@@ -10,6 +10,7 @@ use AltchaOrg\Altcha\Challenge;
 use AltchaOrg\Altcha\ChallengeParameters;
 use AltchaOrg\Altcha\Payload;
 use AltchaOrg\Altcha\Solution;
+use AltchaOrg\Altcha\SolveChallengeOptions;
 use AltchaOrg\Altcha\VerifySolutionOptions;
 use Episciences\Altcha\ChallengeHelper;
 use PHPUnit\Framework\TestCase;
@@ -225,5 +226,49 @@ class ChallengeHelperTest extends TestCase
         $this->assertSame($challenge->parameters->salt, $params->salt);
         $this->assertSame($challenge->parameters->cost, $params->cost);
         $this->assertSame($challenge->parameters->memoryCost, $params->memoryCost);
+    }
+
+    public function testCreateChallengeAcceptsCustomCostAndMemoryCost(): void
+    {
+        $challenge = ChallengeHelper::createChallenge(cost: 1, memoryCost: 1024);
+
+        $this->assertSame(1, $challenge->parameters->cost);
+        $this->assertSame(1024, $challenge->parameters->memoryCost);
+
+        $clamped = ChallengeHelper::createChallenge(cost: 0, memoryCost: -5);
+
+        $this->assertSame(1, $clamped->parameters->cost);
+        $this->assertSame(1, $clamped->parameters->memoryCost);
+    }
+
+    public function testCreateChallengeWithCounterProducesDeterministicSolvableChallenge(): void
+    {
+        $this->skipIfNoSodium();
+        if (ALTCHA_HMAC_SECRET === '') {
+            $this->markTestSkipped('ALTCHA_HMAC_SECRET not configured.');
+        }
+
+        $challenge = ChallengeHelper::createChallenge(cost: 1, memoryCost: 1024, counter: 1);
+        $altcha = ChallengeHelper::createAltcha();
+
+        $solution = $altcha->solveChallenge(
+            new SolveChallengeOptions(
+                challenge: $challenge,
+                algorithm: new Argon2id(),
+                timeout: 10,
+            )
+        );
+
+        $this->assertNotNull($solution);
+        $this->assertSame(1, $solution->counter);
+
+        $result = $altcha->verifySolution(
+            new VerifySolutionOptions(
+                payload: new Payload($challenge, $solution),
+                algorithm: new Argon2id(),
+            )
+        );
+
+        $this->assertTrue($result->verified);
     }
 }

@@ -18,7 +18,7 @@ class Ccsd_View_Helper_Pagelink
 		$action = $page->getAction();
 		
 		if ($controller == '') {
-			return $action;
+			return \Episciences\Website\NavigationUrl::safeNavigationHref($action);
 		} else {
 			if ( $controller == 'index' && $action == 'index' ) {
                 return $prefixUrl;

@@ -63,6 +63,12 @@ class Episciences_Repositories_CryptologyePrint_Hooks implements CommonHooksInte
             $data[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::RESOURCE_TYPE_ENRICHMENT] = $type;
         }
 
+        $license = Episciences_Tools::xpath($record, '//dc:rights');
+
+        if (!empty($license)) {
+            $data[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $license;
+        }
+
         $data[Episciences_Repositories_Common::CONCEPT_IDENTIFIER_KEY] = $identifier; // identique pour toutes les versions ; renvoie à la dernière version
 
         return $data;

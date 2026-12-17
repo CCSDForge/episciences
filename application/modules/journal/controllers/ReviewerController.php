@@ -1,8 +1,12 @@
 <?php
 
+use Episciences\AppRegistry;
+use Episciences\Http\PositiveId;
+use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Reviewer\InvitedAccountState;
 use Episciences\Security\AccessLog;
+use Episciences\Upload\SafeFileName;
 use Episciences\User\AccountActivationMailer;
 use Episciences\User\ActivationLinkOutcome;
 use Episciences\User\EmailPolicy;
@@ -39,6 +43,8 @@ class ReviewerController extends PaperDefaultController
     private const CONFIRM_ACCEPTANCE_PARAM = 'confirm-acceptance';
 
     private const INVITATION_NOT_FOUND = "Cette invitation n'existe pas !";
+
+    private const CONFLICT_DECLARED = "Vous avez déclaré un conflit d'intérêts avec cette soumission : vous ne pouvez pas en être relecteur.";
 
     /**
      * @throws JsonException
@@ -89,7 +95,7 @@ class ReviewerController extends PaperDefaultController
         }
 
         // loaded only for an invitation still open: an answered, expired or cancelled one keeps its status message
-        $paper = Episciences_PapersManager::get($assignment->getItemid());
+        $paper = Episciences_PapersManager::get($assignment->getItemid(), true, RVID);
 
         if (!$paper) {
             $this->view->errors = [self::INVITATION_NOT_FOUND];
@@ -112,6 +118,12 @@ class ReviewerController extends PaperDefaultController
 
         if ($result['isAuthor'] ?? false) {
             $this->view->errors = "Cet article ne peut pas être relu par son auteur";
+            return;
+        }
+
+        if (isset($result['conflictMessage'])) {
+            $this->getResponse()->setHttpResponseCode(403);
+            $this->view->errors = $result['conflictMessage'];
             return;
         }
 
@@ -163,7 +175,7 @@ class ReviewerController extends PaperDefaultController
                 'type' => Episciences_CommentsManager::TYPE_AUTHOR_COMMENT
             ]);
 
-        $this->view->author_comments = $author_comments;
+        $this->view->author_comments = $this->withInvitationFileUrls($author_comments, $invitation);
 
         // check if paper still needs to be reviewed
         $error = $this->checkPaperStatus($paper);
@@ -177,6 +189,191 @@ class ReviewerController extends PaperDefaultController
     }
 
     /**
+     * File of the author's cover letter, shown on the invitation page.
+     *
+     * The invitee has not answered yet, so the reviewer rights of /docfiles do not apply to them, and a reviewer
+     * without an account cannot log in: the invitation link is the proof, as for the invitation page itself.
+     * Answers 404 whatever the reason of the refusal, so that nothing tells whether the file exists.
+     */
+    public function invitationfileAction(): void
+    {
+        $this->_helper->layout()->disableLayout();
+        $this->_helper->viewRenderer->setNoRender();
+
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+
+        try {
+            $file = $this->findRequestedInvitationFile($request);
+        } catch (Exception $e) {
+            // Refused, but not to be mistaken for a missing file
+            $invitationId = $request->getParam('id');
+            AppRegistry::getMonoLogger()?->warning('Invitation file access check failed', [
+                'invitationId' => is_scalar($invitationId) ? (string)$invitationId : null,
+                'exception' => $e->getMessage(),
+            ]);
+            $file = null;
+        }
+
+        $filePath = $file === null
+            ? null
+            : $this->resolveSafePath($this->documentPath($file['docId']), DocumentFilePolicy::FOLDER_COMMENTS . '/' . $file['name']);
+
+        if ($filePath === null || !is_readable($filePath)) {
+            $this->getResponse()->setHttpResponseCode(404);
+            return;
+        }
+
+        $this->openFile($filePath);
+    }
+
+    /**
+     * The cover letter file asked for by the request (invitation id, comment id, link token), null when it may not
+     * have it
+     *
+     * @return array{docId: int, name: string}|null
+     */
+    private function findRequestedInvitationFile(Zend_Controller_Request_Http $request): ?array
+    {
+        $found = $this->findInvitationOfJournal($request->getParam('id'));
+
+        if ($found === null) {
+            return null;
+        }
+
+        [$invitation, $assignment] = $found;
+        $tmpUser = !Episciences_Auth::isLogged() && $assignment->isTmp_user()
+            ? $this->findTmpUser((int)$assignment->getUid())
+            : null;
+
+        return $this->findInvitationCoverLetter($request, $invitation, $assignment, $tmpUser);
+    }
+
+    /**
+     * The cover letter file asked for by the invitee, null when the request may not have it.
+     *
+     * Same conditions as the display of the cover letter on the invitation page: an open invitation, a paper still
+     * to be reviewed, and a cover letter comment of the invited version.
+     *
+     * @return array{docId: int, name: string}|null
+     */
+    private function findInvitationCoverLetter(
+        Zend_Controller_Request_Http $request,
+        Episciences_User_Invitation  $invitation,
+        Episciences_User_Assignment  $assignment,
+        ?Episciences_User_Tmp        $tmpUser
+    ): ?array
+    {
+        if (!$this->isInvitationFileRequestAuthorized($request, $invitation, $assignment, $tmpUser)) {
+            return null;
+        }
+
+        $docId = (int)$assignment->getItemid();
+        $paper = $this->findInvitedPaper($docId);
+
+        if (!$paper || $this->checkPaperStatus($paper) !== null) {
+            return null;
+        }
+
+        $pcid = $request->getParam('pcid');
+        $commentId = PositiveId::from($pcid);
+        $comment = $commentId !== null ? $this->findComment($commentId) : null;
+        $name = $comment['FILE'] ?? null;
+
+        if (
+            !is_string($name) ||
+            (int)$comment['DOCID'] !== $docId ||
+            (int)$comment['TYPE'] !== Episciences_CommentsManager::TYPE_AUTHOR_COMMENT ||
+            !SafeFileName::isBare($name)
+        ) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'invitation_file', [
+                'invitation_id' => (int)$invitation->getId(),
+                'pcid' => is_scalar($pcid) ? (string)$pcid : null,
+            ]);
+            return null;
+        }
+
+        return ['docId' => $docId, 'name' => $name];
+    }
+
+    /**
+     * Whether the request may read the files shown on the invitation page: the page conditions, plus an invitation
+     * still open. A legacy invitation of a reviewer with an account is open to anyone holding its id, so its files
+     * are kept for the invitee once logged in.
+     */
+    private function isInvitationFileRequestAuthorized(
+        Zend_Controller_Request_Http $request,
+        Episciences_User_Invitation  $invitation,
+        Episciences_User_Assignment  $assignment,
+        ?Episciences_User_Tmp        $tmpUser
+    ): bool
+    {
+        if (!$this->isInvitationRequestAuthorized($request, $invitation, $assignment, $tmpUser)) {
+            return false;
+        }
+
+        $invitation->loadAnswer();
+
+        if ($this->closedInvitationMessage($invitation, $assignment) !== null) {
+            return false;
+        }
+
+        if ($invitation->getToken() === null && !$assignment->isTmp_user()) {
+            return Episciences_Auth::isLogged() && (int)$assignment->getUid() === (int)Episciences_Auth::getUid();
+        }
+
+        return true;
+    }
+
+    /**
+     * Links the files of the cover letter comments to the invitation (see invitationfileAction())
+     *
+     * @param array<int|string, array<string, mixed>> $comments
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withInvitationFileUrls(array $comments, Episciences_User_Invitation $invitation): array
+    {
+        $linkParams = $this->invitationLinkParams($invitation);
+
+        foreach ($comments as $key => $comment) {
+            if (!empty($comment['FILE'])) {
+                $comments[$key]['FILE_URL'] = $this->view->url(
+                    ['controller' => 'reviewer', 'action' => 'invitationfile', 'pcid' => (int)$comment['PCID']] + $linkParams,
+                    null,
+                    true
+                );
+            }
+        }
+
+        return $comments;
+    }
+
+    protected function findInvitedPaper(int $docId): ?Episciences_Paper
+    {
+        return Episciences_PapersManager::get($docId, false, RVID) ?: null;
+    }
+
+    protected function findTmpUser(int $uid): ?Episciences_User_Tmp
+    {
+        return Episciences_TmpUsersManager::findById($uid) ?: null;
+    }
+
+    protected function documentPath(int $docId): string
+    {
+        return Episciences_PapersManager::buildDocumentPath($docId);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function findComment(int $pcid): ?array
+    {
+        $comment = Episciences_CommentsManager::getComment($pcid);
+
+        return is_array($comment) ? $comment : null;
+    }
+
+    /**
      * The invitation of the request and its assignment in the current journal, null when one of them is missing.
      *
      * The assignment is looked up in the current journal only: an invitation of another journal is reported as
@@ -184,9 +381,11 @@ class ReviewerController extends PaperDefaultController
      *
      * @return array{Episciences_User_Invitation, Episciences_User_Assignment}|null
      */
-    private function findInvitationOfJournal(mixed $invitationId): ?array
+    protected function findInvitationOfJournal(mixed $invitationId): ?array
     {
-        if (!$invitationId || !is_numeric($invitationId)) {
+        $invitationId = PositiveId::from($invitationId);
+
+        if ($invitationId === null) {
             return null;
         }
 
@@ -900,7 +1099,7 @@ class ReviewerController extends PaperDefaultController
                     Episciences_ReviewersManager::describeRefusalFormErrors($refuse_form);
                     $this->view->invalid_refuse_form = true;
                 } elseif (isset($user_form)) {
-                    Episciences_ReviewersManager::markInvalidElements($user_form);
+                    Episciences_ReviewersManager::describeAcceptFormErrors($user_form);
                     $this->view->invalid_form = true;
                 }
             }
@@ -965,6 +1164,16 @@ class ReviewerController extends PaperDefaultController
             return ['isAuthor' => true];
         }
 
+        // same rule as the invitation of a reviewer by the editorial staff
+        if ($this->hasDeclaredConflict($paper, $loggedUid)) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible', [
+                'docid' => (int)$paper->getDocid(),
+                'uid' => $loggedUid,
+                'invitation_id' => (int)$invitation->getId(),
+            ]);
+            return ['conflictMessage' => self::CONFLICT_DECLARED];
+        }
+
         if ($assignment->getFrom_uid()) { // linked to
             return ['isAlreadyLinked' => true];
         }
@@ -1008,6 +1217,28 @@ class ReviewerController extends PaperDefaultController
             'decision' => $decision,
         ];
 
+    }
+
+    /**
+     * Whether the account declared a conflict of interest with the paper, in a journal handling conflicts of interest
+     */
+    private function hasDeclaredConflict(Episciences_Paper $paper, int $uid): bool
+    {
+        return $this->conflictsOfInterestEnabled()
+            && $paper->checkConflictResponse($uid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes'];
+    }
+
+    protected function conflictsOfInterestEnabled(): bool
+    {
+        $review = Episciences_ReviewsManager::find(RVID);
+
+        if (!$review) {
+            return false;
+        }
+
+        $review->loadSettings();
+
+        return (bool)$review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED);
     }
 
     /**

@@ -1,6 +1,31 @@
 var openedPopover = null;
+// Incremented each time the editors popover is opened or closed, so that a pending save
+// does not close a popover opened since (with new unsaved selections)
+var editorsPopoverGeneration = 0;
+
+/**
+ * Tells the user that the editors cannot be shown or changed.
+ */
+function showEditorsUnavailable() {
+    bootbox.alert(
+        translate(
+            "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+        )
+    );
+}
+
+/**
+ * Closes the editors popover and tells the user that the editors cannot be shown or changed.
+ */
+function alertEditorsUnavailable(button) {
+    $(button).popover('destroy');
+    openedPopover = null;
+    showEditorsUnavailable();
+}
 
 function getEditors(button, sid) {
+    let generation = ++editorsPopoverGeneration;
+
     // Destruction des anciens popups
     $('button').popover('destroy');
 
@@ -23,6 +48,10 @@ function getEditors(button, sid) {
             content: getLoader(),
         })
         .popover('show');
+
+    editorsFormRequest.fail(function () {
+        alertEditorsUnavailable(button);
+    });
 
     editorsFormRequest.done(function (result) {
         // Destruction du popup de chargement
@@ -49,6 +78,7 @@ function getEditors(button, sid) {
         });
 
         $('form[action="/section/saveeditors"]').on('submit', function () {
+            let form = this;
             if (!$(this).data('submitted')) {
                 // to fix duplicate ajax request
                 $(this).data('submitted', true);
@@ -60,10 +90,23 @@ function getEditors(button, sid) {
                     data
                 );
 
+                let refuseSave = function () {
+                    $(form).data('submitted', false);
+                    if (generation === editorsPopoverGeneration) {
+                        alertEditorsUnavailable(button);
+                    } else {
+                        showEditorsUnavailable();
+                    }
+                };
+                saveEditorsRequest.fail(refuseSave);
                 saveEditorsRequest.done(function (response) {
-                    if (response == 1) {
-                        // Destruction du popup des rédacteurs
-                        $(button).popover('destroy');
+                    if (response != 1) {
+                        refuseSave();
+                    } else {
+                        // Destruction du popup des rédacteurs, unless it has been closed or reopened while saving
+                        if (generation === editorsPopoverGeneration) {
+                            $(button).popover('destroy');
+                        }
 
                         // Refresh de l'affichage des rédacteurs pour cette rubrique
                         let refreshEditorsRequest = ajaxRequest(

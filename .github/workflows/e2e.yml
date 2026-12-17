@@ -129,8 +129,9 @@ jobs:
           # $_ENV, .env.local overrides the tracked .env
           echo 'MANAGER_APPLICATION_URL=http://manager-dev.episciences.org' >> .env.local
 
-      - name: Use the MySQL authentication adapter and the Solr container
-        # The E2E accounts only exist in the local authentication database
+      - name: Use the MySQL authentication adapter, Solr container and fast ALTCHA config
+        # The E2E accounts only exist in the local authentication database, and CI runners have
+        # limited CPU for Argon2id proof-of-work in headless Chromium
         run: |
           php -r '
             $path = getenv("PWD_PATH") . "/pwd.json";
@@ -142,6 +143,9 @@ jobs:
               $config["ENDPOINTS"][$use . "_PATH"] = "/solr";
             }
             $config["ENDPOINTS"]["CORENAME"] = "episciences";
+            $config["ALTCHA"]["COST"] = 1;
+            $config["ALTCHA"]["MEMORY_COST"] = 1024;
+            $config["ALTCHA"]["COUNTER"] = 1;
             file_put_contents($path, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
           '
 

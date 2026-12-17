@@ -95,11 +95,12 @@ final class FileControllerUploadedFileTest extends TestCase
     }
 
     /**
-     * @param array{author?: bool, assigned?: bool} $state
+     * @param array{author?: bool, assigned?: bool, rvid?: int} $state
      */
     private function version(array $state = []): Episciences_Paper
     {
         $paper = $this->createMock(Episciences_Paper::class);
+        $paper->method('getRvid')->willReturn($state['rvid'] ?? RVID);
         $paper->method('getDocid')->willReturn(self::DOCID);
         $paper->method('getPaperid')->willReturn(self::PAPERID);
         $paper->method('isOwnerOrCoAuthor')->willReturn($state['author'] ?? false);
@@ -329,6 +330,16 @@ final class FileControllerUploadedFileTest extends TestCase
 
         self::assertSame(403, $code);
         self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'copy_editing_file_write']], $this->loggedEvents());
+    }
+
+    public function testCopyEditingFileOfAPaperOfAnotherJournalIsAnsweredAsUnknown(): void
+    {
+        $this->logInAs();
+
+        $code = $this->runDelete(self::copyEditingRemoval(), ['paper' => $this->version(['author' => true, 'rvid' => RVID + 1])]);
+
+        self::assertSame(404, $code);
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
     }
 
     public function testAssignedEditorRemovesACopyEditingFile(): void

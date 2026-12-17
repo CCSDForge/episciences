@@ -18,7 +18,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * Downloads the GeoLite2-City.mmdb from MaxMind using Basic Auth (account_id:license_key),
  * verifies the SHA-256 checksum, backs up the existing database with a date suffix,
- * and installs the new database at the configured path.
+ * installs the new database at the configured path, and deletes older backups
+ * so that only the previous database is kept.
  *
  * Freshness is determined by a HEAD request to check MaxMind's Last-Modified header
  * against the local file's modification time (per MaxMind best practices — HEAD requests
@@ -125,6 +126,7 @@ class UpdateGeoIpCommand extends Command
         $this->tempFiles[] = $mmdbPath;
 
         // Step 5: Backup existing database
+        $backupPath = null;
         if (file_exists($destPath)) {
             $backupPath = $this->buildBackupPath($destPath, date('Ymd_His'));
             if (!rename($destPath, $backupPath)) {
@@ -157,6 +159,16 @@ class UpdateGeoIpCommand extends Command
         $this->cleanupTempFiles();
 
         $logger->info('GeoIP database installed at: ' . $destPath);
+
+        // Step 7: Keep only the previous database as a backup
+        foreach ($this->pruneOldBackups($destPath, $backupPath) as $deleted => $ok) {
+            if ($ok) {
+                $logger->info('Deleted old backup: ' . $deleted);
+            } else {
+                $logger->warning('Could not delete old backup: ' . $deleted);
+            }
+        }
+
         $io->success('GeoLite2-City database updated successfully: ' . $destPath);
         return Command::SUCCESS;
     }
@@ -182,6 +194,52 @@ class UpdateGeoIpCommand extends Command
     public function buildBackupPath(string $destPath, string $suffix): string
     {
         return $destPath . '.' . $suffix;
+    }
+
+    /**
+     * Deletes every dated backup of the database except one.
+     *
+     * Backups are named "<database>.YYYYmmdd" or "<database>.YYYYmmdd_HHiiss";
+     * any other file in the directory is left untouched.
+     *
+     * The backup kept is $keepPath when given (the one made by the current run),
+     * otherwise the one whose name sorts last. Suffixes use local time, so after
+     * a DST fall-back or a clock correction an older backup can sort last.
+     *
+     * @param string      $destPath Full path to the current database file
+     * @param string|null $keepPath Backup made by the current run, always kept
+     * @return array<string, bool> Deleted backup paths => true on success, false on failure
+     */
+    public function pruneOldBackups(string $destPath, ?string $keepPath = null): array
+    {
+        $pattern = '/^' . preg_quote(basename($destPath), '/') . '\.\d{8}(?:_\d{6})?$/';
+        $dir     = dirname($destPath);
+        $backups = glob($destPath . '.*');
+        if ($backups === false) {
+            return [];
+        }
+
+        // The directory check guards against glob metacharacters (*, ?, [) in the
+        // configured path, which could otherwise match files in other directories.
+        $backups = array_values(array_filter(
+            $backups,
+            static fn(string $path): bool => dirname($path) === $dir
+                && is_file($path)
+                && preg_match($pattern, basename($path)) === 1
+        ));
+        if ($keepPath !== null && in_array($keepPath, $backups, true)) {
+            $backups = array_values(array_diff($backups, [$keepPath]));
+        } else {
+            // Date suffixes sort chronologically as strings
+            sort($backups, SORT_STRING);
+            array_pop($backups);
+        }
+
+        $result = [];
+        foreach ($backups as $backup) {
+            $result[$backup] = unlink($backup);
+        }
+        return $result;
     }
 
     /**

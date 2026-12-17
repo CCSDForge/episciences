@@ -8,16 +8,20 @@ use Episciences\Paper\Export;
 use Episciences\Paper\Funding\FundingReference;
 use Episciences\Paper\Funding\FundingReferenceFactory;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
+use Episciences\Paper\PaperConflictChecker;
 use Episciences\Paper\RelationshipMapper;
 use Episciences\Paper\Spdx\LicenseCode;
 use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
+use Episciences\Paper\Spdx\NewVersionLicense;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 use Psr\Log\LogLevel;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
+use Symfony\Component\Cache\CacheItem;
 use Symfony\Component\Intl\Exception\MissingResourceException;
 use Symfony\Component\Intl\Languages;
 use Symfony\Component\Serializer\Encoder\JsonEncode;
@@ -1184,30 +1188,26 @@ class Episciences_Paper
             return false;
         }
 
+        // One entry per version (the title, the authors or the version number differ from one version to
+        // the other), dropped for every version of the paper at once (see deleteMetadataCache())
         $cache = self::createMetadataCache();
-        $metadataCache = $cache->getItem(self::metadataCacheKey((int)$this->getPaperid(), $method));
+        $metadataCache = $this->metadataCacheItem($cache, $method);
 
-        if ($this->isPublished()) {
-            $expireAfterSec = self::CACHE_EXPIRE_METADATA_PUBLISHED;
-        } else {
-            $expireAfterSec = self::CACHE_EXPIRE_METADATA_UNPUBLISHED;
+        if ($metadataCache->isHit()) {
+            return $metadataCache->get();
         }
 
-        $metadataCache->expiresAfter($expireAfterSec);
-
-        if (!$metadataCache->isHit()) {
-            if (method_exists($this, $method)) {
-                $getOutput = $this->$method();
-            } else {
-                $getOutput = Export::$method($this);
-            }
-            // Do not cache a failed export (e.g. toJson() returning null): it would be served until expiry
-            if ($getOutput !== null) {
-                $metadataCache->set($getOutput);
-                $cache->save($metadataCache);
-            }
+        if (method_exists($this, $method)) {
+            $getOutput = $this->$method();
         } else {
-            $getOutput = $metadataCache->get();
+            $getOutput = Export::$method($this);
+        }
+
+        // Do not cache a failed export (e.g. toJson() returning null): it would be served until expiry
+        if ($getOutput !== null) {
+            $metadataCache->set($getOutput);
+            $metadataCache->expiresAfter($this->isPublished() ? self::CACHE_EXPIRE_METADATA_PUBLISHED : self::CACHE_EXPIRE_METADATA_UNPUBLISHED);
+            $cache->save($metadataCache);
         }
 
         return $getOutput;
@@ -1216,26 +1216,46 @@ class Episciences_Paper
     }
 
     /**
-     * Drop cached metadata of a paper (see get()), so that the next call builds them again
+     * Drop cached metadata of every version of a paper (see get()), so that the next call builds them again
      *
      * @param string ...$methods methods whose output is cached, e.g. "getCrossref", "getJsonV2"
      */
     public static function deleteMetadataCache(int $paperId, string ...$methods): void
     {
-        self::createMetadataCache()->deleteItems(array_map(
-            static fn(string $method): string => self::metadataCacheKey($paperId, $method),
+        self::createMetadataCache()->invalidateTags(array_map(
+            static fn(string $method): string => self::metadataCacheTag($paperId, $method),
             $methods
         ));
     }
 
-    private static function createMetadataCache(): FilesystemAdapter
+    /**
+     * Drop every cached metadata of every version of a paper, e.g. after its authors changed
+     */
+    public static function deleteAllMetadataCache(int $paperId): void
     {
-        return new FilesystemAdapter(self::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA);
+        self::createMetadataCache()->invalidateTags([self::metadataCacheTag($paperId)]);
     }
 
-    private static function metadataCacheKey(int $paperId, string $method): string
+    private static function createMetadataCache(): TagAwareAdapter
     {
-        return $paperId . '-' . $method;
+        return new TagAwareAdapter(new FilesystemAdapter(self::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA));
+    }
+
+    /**
+     * Cache item of this version for a method, tagged with its paper and with its paper and method
+     */
+    private function metadataCacheItem(TagAwareAdapter $cache, string $method): CacheItem
+    {
+        $paperId = $this->getPaperid();
+        $item = $cache->getItem($paperId . '-' . (int)$this->getDocid() . '-' . $method);
+        $item->tag([self::metadataCacheTag($paperId), self::metadataCacheTag($paperId, $method)]);
+
+        return $item;
+    }
+
+    private static function metadataCacheTag(int $paperId, string $method = ''): string
+    {
+        return 'paper-' . $paperId . ($method === '' ? '' : '-' . $method);
     }
 
     /**
@@ -1324,18 +1344,22 @@ class Episciences_Paper
                     $this->setPaperid($this->getDocid());
                     $this->save();
 
-                    //insert licence when save paper
-                    try {
-                        $callArrayResp = Episciences_Paper_LicenceManager::getApiResponseByRepoId($this->getRepoid(), $this->getIdentifier(), $this->getVersion());
-                        Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId($this->getRepoid(), $callArrayResp, $this->getDocid(), $this->getIdentifier());
+                    // insert licence when save paper; the license of the other repositories comes from the enrichment
+                    if (Episciences_Paper_LicenceManager::hasLicenceApi($this->getRepoid())) {
+                        try {
+                            $callArrayResp = Episciences_Paper_LicenceManager::getApiResponseByRepoId($this->getRepoid(), $this->getIdentifier(), $this->getVersion());
+                            Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId($this->getRepoid(), $callArrayResp, $this->getDocid(), $this->getIdentifier());
 
-                    } catch (\GuzzleHttp\Exception\GuzzleException|JsonException $e) {
-                        trigger_error($e->getMessage());
+                        } catch (\GuzzleHttp\Exception\GuzzleException|JsonException $e) {
+                            trigger_error($e->getMessage());
+                        }
                     }
                 } else {
                     // keep linkeddata and insert line with the new doc id
                     Episciences_Paper_DatasetsManager::updateAllByDocId($this);
                     $this->setPosition($this->applyPositioningStrategy());
+                    // the license is stored per docid: fetched from the repository like for a first version (tmp version: copied)
+                    (new NewVersionLicense())->import($this);
                 }
 
                 return true;
@@ -2716,7 +2740,8 @@ class Episciences_Paper
     public function getEditor($uid)
     {
         if (empty($this->_editors)) {
-            $this->_editors = Episciences_PapersManager::getEditors($this->getDocid(), true, true);
+            $editors = Episciences_PapersManager::getEditors($this->getDocid(), true, true);
+            $this->_editors = is_array($editors) ? $editors : [];
         }
 
         return array_key_exists($uid, $this->_editors) ? $this->_editors[$uid] : false;
@@ -2734,7 +2759,7 @@ class Episciences_Paper
     {
         if (empty($this->_editors) || $getCASdata) {
             $editors = Episciences_PapersManager::getEditors($this->getDocid(), $active, $getCASdata);
-            $this->_editors = $editors;
+            $this->_editors = is_array($editors) ? $editors : [];
         }
 
         return $this->_editors;
@@ -3451,7 +3476,7 @@ class Episciences_Paper
 
     /**
      * fetch reviewers
-     * @param null $status
+     * @param string|array<int, string>|null $status assignment status(es)
      * @param bool $getCASdata
      * @param bool $vid
      * @return array
@@ -3563,10 +3588,15 @@ class Episciences_Paper
             $licence = Episciences_Paper_LicenceManager::getLicenceByDocId($this->getDocid());
             if ($licence !== "") {
                 $node->appendChild($dom->createElement('paperLicence', $licence));
+            } elseif ($this->isAllRightsReserved()) {
+                // no license, protected by copyright ("No license" of the journal or HAL copyright notice): the
+                // stylesheets show it as such and must not fall back to the repository rights
+                $node->appendChild($dom->createElement('paperLicenceNone', '1'));
             }
         }
         //author with orcid
-        $authorEnrich = Episciences_Paper_AuthorsManager::formatAuthorEnrichmentForViewByPaper($this->_paperId);
+        // authors of this version: those of the latest one, unless they were kept apart for it
+        $authorEnrich = Episciences_Paper_Authors_ViewFormatter::formatAuthorEnrichmentForViewByPaper($this->_paperId, $this->getAuthorsDocId());
         if (!empty($authorEnrich['template'])) {
             $node->appendChild($dom->createElement('authorEnriched', $authorEnrich['template']));
             $node->appendChild($dom->createElement('authorsOrcid', $authorEnrich['orcid']));
@@ -3588,7 +3618,7 @@ class Episciences_Paper
             $node->appendChild($dom->createElement('funding', ""));
         }
 
-        ($this->isAllowedToManageOrcidAuthor(true)) ? $node->appendChild($dom->createElement('rightOrcid', '1'))
+        ($this->isAllowedToEditAuthorsOfLatestVersion()) ? $node->appendChild($dom->createElement('rightOrcid', '1'))
             : $node->appendChild($dom->createElement('rightOrcid', "0"));
 
         $node->appendChild($dom->createElement('isOwner', $this->isOwner()));
@@ -3727,7 +3757,7 @@ class Episciences_Paper
     public function getOaiHeader(): string
     {
         $cache = self::createMetadataCache();
-        $oaiHeaderItem = $cache->getItem(self::metadataCacheKey((int)$this->getPaperid(), __FUNCTION__));
+        $oaiHeaderItem = $this->metadataCacheItem($cache, __FUNCTION__);
         $oaiHeaderItem->expiresAfter(self::CACHE_EXPIRE_OAI_HEADER);
 
         if (!$oaiHeaderItem->isHit()) {
@@ -5318,26 +5348,12 @@ class Episciences_Paper
     }
 
     /**
-     * has
-     * @return bool
-     */
-    public function isFromZenodo(): bool
-    {
-        return (($this->getRepoid() === (int)Episciences_Repositories::ZENODO_REPO_ID) || ($this->isTmp() && $this->getConcept_identifier()));
-    }
-
-    public function isFormattingCompleted(): bool
-    {
-        return in_array($this->getStatus(), [self::STATUS_CE_REVIEW_FORMATTING_DEPOSED, self::STATUS_CE_AUTHOR_FORMATTING_DEPOSED, self::STATUS_ACCEPTED_WAITING_FOR_AUTHOR_VALIDATION], true);
-    }
-
-    /**
      * @return array [Episciences_Paper_Authors]
      * @throws JsonException
      */
     public function getAuthors(): array
     {
-        $this->_authors = Episciences_Paper_AuthorsManager::getArrayAuthorsAffi($this->getPaperid());
+        $this->_authors = Episciences_Paper_Authors_Repository::getDecodedAuthors($this->getPaperid(), $this->getAuthorsDocId());
 
         if (!is_array($this->_authors)) {
             throw new InvalidArgumentException(sprintf("Paper docid: %d getAuthors() expects an array", $this->getDocid()));
@@ -5348,9 +5364,20 @@ class Episciences_Paper
 
     public function getAuthorsWithAffiNumeric(): array
     {
-        $this->_authors = Episciences_Paper_AuthorsManager::filterAuthorsAndAffiNumeric($this->getPaperid());
+        $this->_authors = Episciences_Paper_Authors_ViewFormatter::filterAuthorsAndAffiNumeric($this->getPaperid(), $this->getAuthorsDocId());
 
         return $this->_authors;
+    }
+
+    /**
+     * Version whose stored authors are read: the authors of a former version are kept apart
+     * when they differ from those of the latest version (Episciences_Paper_Authors_Repository)
+     */
+    private function getAuthorsDocId(): ?int
+    {
+        $docId = (int)$this->getDocid();
+
+        return $docId > 0 ? $docId : null;
     }
 
     /**
@@ -5604,26 +5631,45 @@ class Episciences_Paper
     }
 
     /**
-     * @param bool $strict : [true] only if the document has already been assigned (excepted for secretary and owner)
-     * @return bool
+     * Whether the logged user may change the authors' ORCID and affiliations and the linked data of
+     * this paper: a secretary, an editor assigned to the paper or, as long as the paper is not
+     * published, its owner or a co-author.
+     *
      * @throws Zend_Db_Statement_Exception
      */
-
-    public function isAllowedToManageOrcidAuthor(bool $strict = false): bool
+    public function isAllowedToEditAuthorsAndLinkedData(): bool
     {
-
-        if ($this->isOwner() || Episciences_Auth::isSecretary()) {
+        if (!$this->isPublished() && $this->isOwnerOrCoAuthor()) {
             return true;
         }
 
-        if ($strict) {
-            $paper = Episciences_PapersManager::get($this->getLatestVersionId(), false, RVID);
-            return $paper->isEditor(Episciences_Auth::getUid()) || $paper->getCopyEditor(Episciences_Auth::getUid());
+        // Same rule as PaperEditAccessPolicy::checkAuthorMetadataEdit(): no change with a conflict of interest
+        return (Episciences_Auth::isSecretary() || $this->isEditor((int)Episciences_Auth::getUid()))
+            && !$this->isConflictDetectedForLoggedUser();
+    }
 
+    /**
+     * isAllowedToEditAuthorsAndLinkedData() evaluated on the latest version of the paper: the version
+     * whose authors the ORCID and affiliation actions change. An obsolete version displays the
+     * author controls only if the latest version accepts the change, and if it shows the same authors
+     * (the authors of a former version are kept apart when the author list changed).
+     *
+     * @throws Zend_Db_Statement_Exception
+     */
+    public function isAllowedToEditAuthorsOfLatestVersion(): bool
+    {
+        // A new version makes the previous ones obsolete: only those need the latest version
+        if ($this->getStatus() !== self::STATUS_OBSOLETE || !$this->getPaperid()) {
+            return $this->isAllowedToEditAuthorsAndLinkedData();
         }
 
-        return Episciences_Auth::isCopyEditor() || Episciences_Auth::isEditor();
+        if (Episciences_Paper_Authors_Repository::hasOwnRowForVersion($this->getPaperid(), (int)$this->getDocid())) {
+            return false;
+        }
 
+        $latestVersion = Episciences_PapersManager::getLastPaper($this->getPaperid(), true);
+
+        return $latestVersion !== null && $latestVersion->isAllowedToEditAuthorsAndLinkedData();
     }
 
     public function isLatestVersion(): bool
@@ -6165,30 +6211,115 @@ class Episciences_Paper
         $queue->send();
     }
 
+    /**
+     * Add the SPDX license label ("name") to every license_ref entry of the AccessIndicators program.
+     *
+     * @param array<string, mixed> $target
+     */
     private function completeInfoLicense(array &$target): void
     {
+        $licenseRefs = &$this->findAccessIndicatorsLicenseRefs($target);
 
-        if (!isset($target[Episciences_Paper_XmlExportManager::BODY_KEY][Episciences_Paper_XmlExportManager::JOURNAL_KEY][Episciences_Paper_XmlExportManager::JOURNAL_ARTICLE_KEY]['program'][0]['license_ref'])) {
+        if ($licenseRefs === null) {
             return;
         }
 
-        $licenseRefs = &$target[Episciences_Paper_XmlExportManager::BODY_KEY][Episciences_Paper_XmlExportManager::JOURNAL_KEY][Episciences_Paper_XmlExportManager::JOURNAL_ARTICLE_KEY]['program'][0]['license_ref'];
+        $resolver = null;
+        $resolvedNames = [];
 
-        if (!is_array($licenseRefs)) {
+        // Single <license_ref> is decoded as an associative array; multiple as a list
+        if (isset($licenseRefs['#'])) {
+            $this->addLicenseName($licenseRefs, $resolver, $resolvedNames);
             return;
         }
 
         foreach ($licenseRefs as &$license) {
-            if ((($license['@applies_to'] ?? null) === 'vor') && isset($license['#'])) {
-                $license['name'] = '';
-                $string = $license['#'];
-                $code = LicenseSpdxResolver::urlToSpdxCode($string);
-                if ($code !== '') {
-                    $license['name'] = (new LicenseCode(['code' => $code, 'name' => null]))->getName();
-                }
-                return;
+            if (is_array($license)) {
+                $this->addLicenseName($license, $resolver, $resolvedNames);
             }
         }
+        unset($license);
+    }
+
+    /**
+     * Return a reference to the AccessIndicators program's license_ref node in a decoded Crossref array,
+     * regardless of its position among other programs (e.g. fundref, relations).
+     *
+     * @param array<string, mixed> $target
+     * @return array<mixed>|null
+     */
+    private function &findAccessIndicatorsLicenseRefs(array &$target): ?array
+    {
+        $null = null;
+        $body = Episciences_Paper_XmlExportManager::BODY_KEY;
+        $journal = Episciences_Paper_XmlExportManager::JOURNAL_KEY;
+        $article = Episciences_Paper_XmlExportManager::JOURNAL_ARTICLE_KEY;
+
+        if (!isset($target[$body][$journal][$article]['program']) || !is_array($target[$body][$journal][$article]['program'])) {
+            return $null;
+        }
+
+        $programs = &$target[$body][$journal][$article]['program'];
+
+        // Single <program> is decoded as an associative array; multiple as a list
+        if ($this->isAccessIndicatorsProgram($programs)) {
+            return $programs['license_ref'];
+        }
+
+        foreach ($programs as &$program) {
+            if (is_array($program) && $this->isAccessIndicatorsProgram($program)) {
+                return $program['license_ref'];
+            }
+        }
+        unset($program);
+
+        return $null;
+    }
+
+    /**
+     * @param array<mixed> $program
+     */
+    private function isAccessIndicatorsProgram(array $program): bool
+    {
+        return ($program['@name'] ?? null) === 'AccessIndicators'
+            && isset($program['license_ref'])
+            && is_array($program['license_ref']);
+    }
+
+    /**
+     * @param array<string, mixed> $license
+     * @param array<string, string> $resolvedNames
+     */
+    private function addLicenseName(array &$license, ?LicenseSpdxResolver &$resolver, array &$resolvedNames): void
+    {
+        if (!isset($license['#']) || !is_string($license['#'])) {
+            return;
+        }
+
+        $url = $license['#'];
+
+        if (!array_key_exists($url, $resolvedNames)) {
+            $resolvedNames[$url] = $this->resolveLicenseName($url, $resolver);
+        }
+
+        $license['name'] = $resolvedNames[$url];
+    }
+
+    private function resolveLicenseName(string $url, ?LicenseSpdxResolver &$resolver): string
+    {
+        $code = LicenseSpdxResolver::urlToSpdxCode($url);
+
+        if ($code === '') {
+            $resolver ??= new LicenseSpdxResolver();
+            $resolved = $resolver->resolve($url);
+            $code = $resolved !== LicenseSpdxResolver::NO_ASSERTION ? $resolved : '';
+        }
+
+        if ($code === '') {
+            return '';
+        }
+
+        return (new LicenseCode(['code' => $code, 'name' => null]))->getName() ?? '';
     }
 
     /**
@@ -6211,7 +6342,8 @@ class Episciences_Paper
         $code = $this->getSpdxLicenseCode();
 
         if (!$this->getLicence() && $code === null) {
-            return self::LICENSE_CHECK_MISSING;
+            // no license, chosen by the journal: nothing to ask for
+            return $this->isNoLicenseChosen() ? null : self::LICENSE_CHECK_MISSING;
         }
 
         $review ??= $this->findReview();
@@ -6224,6 +6356,23 @@ class Episciences_Paper
         }
 
         return $code === null ? self::LICENSE_CHECK_UNRECOGNIZED : null;
+    }
+
+    /**
+     * True if the journal has chosen to leave the paper without license (see Episciences_Paper_LicenceManager::NO_LICENSE)
+     */
+    public function isNoLicenseChosen(): bool
+    {
+        return Episciences_Paper_LicenceManager::isNoLicenseChosen((int)$this->getDocid());
+    }
+
+    /**
+     * True if the paper is without license but protected by copyright: "No license" of the journal, or HAL copyright
+     * notice (see Episciences_Paper_LicenceManager::isAllRightsReserved())
+     */
+    public function isAllRightsReserved(): bool
+    {
+        return Episciences_Paper_LicenceManager::isAllRightsReserved((int)$this->getDocid());
     }
 
     /**
@@ -6261,12 +6410,23 @@ class Episciences_Paper
 
     public function isAllowedToEditMasterFile(): bool
     {
-        return
-                Episciences_Auth::isSecretary() ||
-                $this->isOwner() ||
-                $this->isEditor(Episciences_Auth::getUid());
+        if ($this->isOwner()) {
+            return true;
+        }
+
+        // Same rule as PaperEditAccessPolicy::checkMasterFileEdit(): no change with a conflict of interest
+        return (Episciences_Auth::isSecretary() || $this->isEditor(Episciences_Auth::getUid()))
+            && !$this->isConflictDetectedForLoggedUser();
     }
 
+
+    /**
+     * Whether the logged user has a conflict of interest on this paper (journal COI setting applied)
+     */
+    public function isConflictDetectedForLoggedUser(): bool
+    {
+        return PaperConflictChecker::isDetected($this);
+    }
 
     public function isEligibleForMasterFileChoice(): bool
     {

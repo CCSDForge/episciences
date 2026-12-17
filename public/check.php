@@ -10,12 +10,12 @@ if (isset($_SERVER['HTTP_ACCEPT_LANGUAGE'])) {
 
     if (isset($matches[1])) {
         $languagePriorities = [];
-        foreach ($matches[1] as $key => $lang) {
+        foreach ($matches[1] as $key => $candidate) {
             $priority = $matches[2][$key] ?? 1.0;
             if ($priority === '') {
                 $priority = 1.0;
             }
-            $languagePriorities[$lang] = (float)$priority;
+            $languagePriorities[strtolower($candidate)] = (float)$priority;
         }
 
         $isFrenchAccepted = isset($languagePriorities['fr']);
@@ -32,11 +32,21 @@ if (isset($_SERVER['HTTP_ACCEPT_LANGUAGE'])) {
             }
         } elseif ($isFrenchAccepted) {
             $lang = "fr";
+        } elseif ($isEnglishAccepted) {
+            $lang = "en";
         }
     }
 }
 
-setcookie("lang", $lang, time() + 3600, "/");
+$isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+setcookie('lang', $lang, [
+    'expires' => time() + 3600,
+    'path' => '/',
+    'secure' => $isSecure,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
 
 function translate($key): string
 {
@@ -61,7 +71,7 @@ function translate($key): string
 
 ?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="<?= $lang ?>">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="<?= htmlspecialchars($lang, ENT_QUOTES, 'UTF-8') ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
