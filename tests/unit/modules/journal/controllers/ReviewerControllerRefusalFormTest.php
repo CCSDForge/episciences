@@ -145,7 +145,11 @@ final class ReviewerControllerRefusalFormTest extends TestCase
 
     public function testLinkedInvitationLogWithAnIncompleteDetailRendersWithoutNotice(): void
     {
-        set_error_handler(static function (int $errno, string $errstr): never {
+        set_error_handler(static function (int $errno, string $errstr): bool {
+            // Errors silenced with @ (e.g. Zend_Cache's @fopen) are not the notices this test is about
+            if (!(error_reporting() & $errno)) {
+                return false;
+            }
             throw new \ErrorException($errstr, 0, $errno);
         });
         try {
