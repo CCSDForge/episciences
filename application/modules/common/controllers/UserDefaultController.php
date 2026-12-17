@@ -2783,7 +2783,7 @@ class UserDefaultController extends Zend_Controller_Action
         }
 
         $targetRoles = (new Episciences_User())->fetchJournalRoles($uid, RVID);
-        if (!AccountManagementPolicy::canManage($targetRoles, Episciences_Auth::isAdministrator(), Episciences_Auth::isRoot())) {
+        if (!AccountManagementPolicy::canManage($targetRoles, Episciences_Auth::isSecretary(), Episciences_Auth::isRoot())) {
             AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'account_management_role_required', ['target_uid' => $uid]);
             $this->getResponse()->setHttpResponseCode(403);
             return false;
@@ -2800,7 +2800,7 @@ class UserDefaultController extends Zend_Controller_Action
     private static function grantableRoles(): array
     {
         $editableRoles = (new Episciences_Acl())->getEditableRoles();
-        $grantable = AccountManagementPolicy::grantableRoles(array_keys($editableRoles), Episciences_Auth::isAdministrator());
+        $grantable = AccountManagementPolicy::grantableRoles(array_keys($editableRoles), Episciences_Auth::isSecretary());
 
         return array_intersect_key($editableRoles, array_flip($grantable));
     }

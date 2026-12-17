@@ -130,7 +130,7 @@ final class UserRolesAndDeletionTest extends ControllerTestCase
         self::assertFalse($layoutEnabled);
     }
 
-    public function testRolesFormOfAJournalAccountOffersTheRolesASecretaryMayGrant(): void
+    public function testRolesFormOffersTheManagementRolesToASecretary(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_REVIEWER]);
@@ -141,8 +141,8 @@ final class UserRolesAndDeletionTest extends ControllerTestCase
         self::assertSame(200, $result->statusCode());
         self::assertStringContainsString('value="' . Episciences_Acl::ROLE_REVIEWER . '"', $result->body());
         self::assertStringContainsString('value="' . Episciences_Acl::ROLE_SECRETARY . '"', $result->body());
-        self::assertStringNotContainsString('value="' . Episciences_Acl::ROLE_ADMIN . '"', $result->body());
-        self::assertStringNotContainsString('value="' . Episciences_Acl::ROLE_CHIEF_EDITOR . '"', $result->body());
+        self::assertStringContainsString('value="' . Episciences_Acl::ROLE_ADMIN . '"', $result->body());
+        self::assertStringContainsString('value="' . Episciences_Acl::ROLE_CHIEF_EDITOR . '"', $result->body());
     }
 
     public function testRolesFormOffersTheAdministrationRolesToAnAdministrator(): void
@@ -157,10 +157,22 @@ final class UserRolesAndDeletionTest extends ControllerTestCase
         self::assertStringContainsString('value="' . Episciences_Acl::ROLE_CHIEF_EDITOR . '"', $result->body());
     }
 
-    public function testRolesFormOfAChiefEditorIsForASecretaryForbidden(): void
+    public function testRolesFormOfAChiefEditorIsOfferedToASecretary(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_CHIEF_EDITOR]);
+        $this->givenProfile(self::TARGET_UID);
+
+        $result = $this->dispatch(UserDefaultController::class, 'rolesform', $this->xhrPostRequest(['uid' => (string)self::TARGET_UID]));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('value="' . Episciences_Acl::ROLE_CHIEF_EDITOR . '"', $result->body());
+    }
+
+    public function testRolesFormOfASecretaryIsForAnEditorForbidden(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_SECRETARY]);
 
         $result = $this->dispatch(UserDefaultController::class, 'rolesform', $this->xhrPostRequest(['uid' => (string)self::TARGET_UID]));
 
@@ -234,10 +246,29 @@ final class UserRolesAndDeletionTest extends ControllerTestCase
         self::assertFalse($this->hasWrittenRoles());
     }
 
-    public function testRolesOfAChiefEditorAreNotChangedByASecretary(): void
+    public function testRolesOfAChiefEditorAreChangedByASecretary(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_CHIEF_EDITOR]);
+
+        $result = $this->saveRoles([
+            'uid' => (string)self::TARGET_UID,
+            'roles_' . self::TARGET_UID => [Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_EDITORIAL_BOARD],
+        ] + $this->formToken('user_saveroles_' . self::TARGET_UID));
+
+        self::assertSame('1', $result->body());
+        self::assertSame(
+            ['INSERT IGNORE INTO USER_ROLES (UID, RVID, ROLEID) VALUES ('
+                . self::TARGET_UID . ',' . RVID . ",'" . Episciences_Acl::ROLE_CHIEF_EDITOR . "'),("
+                . self::TARGET_UID . ',' . RVID . ",'" . Episciences_Acl::ROLE_EDITORIAL_BOARD . "')"],
+            $this->roleInserts()
+        );
+    }
+
+    public function testRolesOfAnAdministratorAreNotChangedByAnEditor(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_ADMIN]);
 
         $result = $this->saveRoles([
             'uid' => (string)self::TARGET_UID,
@@ -264,19 +295,21 @@ final class UserRolesAndDeletionTest extends ControllerTestCase
         self::assertFalse($this->hasWrittenRoles());
     }
 
-    public function testSecretaryDoesNotGrantAnAdministrationRole(): void
+    public function testSecretaryGrantsTheManagementRoles(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_REVIEWER]);
 
         $result = $this->saveRoles([
             'uid' => (string)self::TARGET_UID,
-            'roles_' . self::TARGET_UID => [Episciences_Acl::ROLE_REVIEWER, Episciences_Acl::ROLE_ADMIN, Episciences_Acl::ROLE_CHIEF_EDITOR],
+            'roles_' . self::TARGET_UID => [Episciences_Acl::ROLE_ADMIN, Episciences_Acl::ROLE_CHIEF_EDITOR],
         ] + $this->formToken('user_saveroles_' . self::TARGET_UID));
 
         self::assertSame('1', $result->body());
         self::assertSame(
-            ['INSERT IGNORE INTO USER_ROLES (UID, RVID, ROLEID) VALUES (' . self::TARGET_UID . ',' . RVID . ",'reviewer')"],
+            ['INSERT IGNORE INTO USER_ROLES (UID, RVID, ROLEID) VALUES ('
+                . self::TARGET_UID . ',' . RVID . ",'" . Episciences_Acl::ROLE_ADMIN . "'),("
+                . self::TARGET_UID . ',' . RVID . ",'" . Episciences_Acl::ROLE_CHIEF_EDITOR . "')"],
             $this->roleInserts()
         );
     }
@@ -378,20 +411,44 @@ final class UserRolesAndDeletionTest extends ControllerTestCase
     /**
      * @return array<string, array{string}>
      */
-    public static function administrationRoleProvider(): array
+    public static function managementRoleProvider(): array
     {
         return [
             'chief editor' => [Episciences_Acl::ROLE_CHIEF_EDITOR],
             'administrator' => [Episciences_Acl::ROLE_ADMIN],
-            'root' => [Episciences_Acl::ROLE_ROOT],
+            'secretary' => [Episciences_Acl::ROLE_SECRETARY],
         ];
     }
 
-    #[DataProvider('administrationRoleProvider')]
-    public function testSecretaryDoesNotRemoveAnAdministrationAccount(string $role): void
+    #[DataProvider('managementRoleProvider')]
+    public function testSecretaryRemovesAManagementAccount(string $role): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_EDITOR, $role]);
+
+        $result = $this->removeAccount(self::TARGET_UID);
+
+        self::assertSame('1', $result->body());
+        self::assertCount(1, $this->db->deletes());
+    }
+
+    #[DataProvider('managementRoleProvider')]
+    public function testEditorDoesNotRemoveAManagementAccount(string $role): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_EDITOR, $role]);
+
+        $result = $this->removeAccount(self::TARGET_UID);
+
+        self::assertSame(403, $result->statusCode());
+        self::assertSame('0', $result->body());
+        self::assertSame([], $this->db->deletes());
+    }
+
+    public function testSecretaryDoesNotRemoveARootAccount(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenAccount(self::TARGET_UID, [Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_ROOT]);
 
         $result = $this->removeAccount(self::TARGET_UID);
 

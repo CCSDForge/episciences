@@ -14,11 +14,12 @@ final class AccountManagementPolicyTest extends TestCase
     /**
      * @return array<string, array{list<string>}>
      */
-    public static function administrationRolesProvider(): array
+    public static function managementRolesProvider(): array
     {
         return [
             'chief editor' => [[Episciences_Acl::ROLE_CHIEF_EDITOR]],
             'administrator' => [[Episciences_Acl::ROLE_ADMIN]],
+            'secretary' => [[Episciences_Acl::ROLE_SECRETARY]],
             'administrator among other roles' => [[Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_ADMIN]],
         ];
     }
@@ -31,7 +32,6 @@ final class AccountManagementPolicyTest extends TestCase
         return [
             'member' => [[Episciences_Acl::ROLE_MEMBER]],
             'editor and reviewer' => [[Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_REVIEWER]],
-            'secretary' => [[Episciences_Acl::ROLE_SECRETARY]],
             'no role' => [[]],
         ];
     }
@@ -39,8 +39,8 @@ final class AccountManagementPolicyTest extends TestCase
     /**
      * @param list<string> $targetRoles
      */
-    #[DataProvider('administrationRolesProvider')]
-    public function testAdministrationAccountIsManagedByAnAdministratorOnly(array $targetRoles): void
+    #[DataProvider('managementRolesProvider')]
+    public function testManagementAccountIsManagedByAJournalManagerOnly(array $targetRoles): void
     {
         self::assertFalse(AccountManagementPolicy::canManage($targetRoles, false, false));
         self::assertTrue(AccountManagementPolicy::canManage($targetRoles, true, false));
@@ -60,13 +60,13 @@ final class AccountManagementPolicyTest extends TestCase
      * @param list<string> $targetRoles
      */
     #[DataProvider('otherRolesProvider')]
-    public function testOtherAccountIsManagedBySecretaryOrAdministrator(array $targetRoles): void
+    public function testOtherAccountIsManagedByAnyoneAllowedOnThePage(array $targetRoles): void
     {
         self::assertTrue(AccountManagementPolicy::canManage($targetRoles, false, false));
         self::assertTrue(AccountManagementPolicy::canManage($targetRoles, true, false));
     }
 
-    public function testAdministrationRolesAreGrantedByAnAdministratorOnly(): void
+    public function testManagementRolesAreGrantedByAJournalManagerOnly(): void
     {
         $roles = [
             Episciences_Acl::ROLE_REVIEWER,
@@ -76,7 +76,7 @@ final class AccountManagementPolicyTest extends TestCase
         ];
 
         self::assertSame(
-            [Episciences_Acl::ROLE_REVIEWER, Episciences_Acl::ROLE_SECRETARY],
+            [Episciences_Acl::ROLE_REVIEWER],
             AccountManagementPolicy::grantableRoles($roles, false)
         );
         self::assertSame($roles, AccountManagementPolicy::grantableRoles($roles, true));
