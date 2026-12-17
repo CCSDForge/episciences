@@ -716,6 +716,24 @@ class Episciences_Paper_LicenceManager
         return in_array(rtrim($normalized, '/'), self::NON_LICENSES, true);
     }
 
+    /**
+     * Removes the raw license and the SPDX code of a paper together (see writeTogether())
+     *
+     * @return int number of removed rows
+     */
+    public static function deleteWithCode(int $docId): int
+    {
+        if ($docId < 1) {
+            return 0;
+        }
+
+        return self::writeTogether(static function () use ($docId): int {
+            $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+            return $db->delete(T_PAPER_LICENCES, ['docid = ?' => $docId]) + LicenseCodeManager::delete($docId);
+        });
+    }
+
     public static function deleteLicenceByDocId(int $docId): bool
     {
         if ($docId < 1) {

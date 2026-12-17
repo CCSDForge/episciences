@@ -15,6 +15,7 @@ use Zend_Db_Exception;
  * for the other ones, the license fetched from the repository prevails.
  * Stored like a license fetched from a repository: raw license and SPDX code; never replaces
  * a license chosen by the journal (Episciences_Paper_LicenceManager::isJournalChoice()).
+ * Several licenses, none of them chosen (RepositoryLicenseSelector): the license stored from the repository is removed.
  */
 final class EnrichmentLicense
 {
@@ -30,7 +31,7 @@ final class EnrichmentLicense
 
     /**
      * @param mixed $value license of the enrichment
-     * @return int number of stored rows
+     * @return int number of stored (or removed) rows
      * @throws Zend_Db_Exception
      */
     public function store(Episciences_Paper $paper, mixed $value): int
@@ -42,10 +43,18 @@ final class EnrichmentLicense
             return 0;
         }
 
-        $licence = $this->normalize($value, $paper->isSoftware());
+        $candidates = $this->candidates($value);
 
-        if ($licence === null || !self::shouldStore(Episciences_Paper_LicenceManager::getLicenceObjectByDocId($docId), LicenseCodeManager::getCode($docId))) {
+        if ($candidates === [] || !self::shouldStore(Episciences_Paper_LicenceManager::getLicenceObjectByDocId($docId), LicenseCodeManager::getCode($docId))) {
             return 0;
+        }
+
+        $licence = $this->select($candidates, $paper->isSoftware());
+
+        if ($licence === null) {
+            // Several licenses, none of them chosen: a license stored from earlier metadata no longer applies,
+            // the journal chooses the license (the "Missing license" alert asks for it)
+            return Episciences_Paper_LicenceManager::deleteWithCode($docId);
         }
 
         $code = $this->resolver()->resolve($licence);
@@ -64,13 +73,25 @@ final class EnrichmentLicense
      */
     public function normalize(mixed $value, bool $isSoftware = false): ?string
     {
-        if (!is_array($value)) {
-            return $this->normalizeOne($value);
-        }
+        return $this->select($this->candidates($value), $isSoftware);
+    }
 
+    /**
+     * @param list<string> $candidates
+     */
+    private function select(array $candidates, bool $isSoftware): ?string
+    {
+        return $candidates === [] ? null : (new RepositoryLicenseSelector($this->resolver()))->select($candidates, $isSoftware);
+    }
+
+    /**
+     * @return list<string> the accepted values, normalized
+     */
+    private function candidates(mixed $value): array
+    {
         $candidates = [];
 
-        foreach ($value as $one) {
+        foreach (is_array($value) ? $value : [$value] as $one) {
             $licence = $this->normalizeOne($one);
 
             if ($licence !== null) {
@@ -78,7 +99,7 @@ final class EnrichmentLicense
             }
         }
 
-        return (new RepositoryLicenseSelector($this->resolver()))->select($candidates, $isSoftware);
+        return $candidates;
     }
 
     private function normalizeOne(mixed $value): ?string
