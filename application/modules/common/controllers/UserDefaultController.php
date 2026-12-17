@@ -2795,6 +2795,9 @@ class UserDefaultController extends Zend_Controller_Action
     /**
      * Roles the current user may grant or withdraw, keyed by role code
      *
+     * Redundant with Episciences_Acl::getEditableRoles() today (an editor only gets the reviewer role,
+     * secretaries and above get every editable role); kept in case the ACL opens the page to other roles.
+     *
      * @return array<string, string>
      */
     private static function grantableRoles(): array
