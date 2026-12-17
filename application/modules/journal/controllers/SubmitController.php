@@ -14,6 +14,12 @@ require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.p
 class SubmitController extends DefaultController
 {
     /**
+     * Answer to a new version whose previous version is unknown, of another journal or not open to the user:
+     * the same message for all, so as not to tell them apart.
+     */
+    private const string NEW_VERSION_REFUSED_MESSAGE = "Ce document ne peut pas être enregistré comme nouvelle version de cet article.";
+
+    /**
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Exception
@@ -111,11 +117,22 @@ class SubmitController extends DefaultController
 
         // Never trust the record (nor the concept identifier) posted by the form: use those of the searched document
         $searchDoc = (array)($formValues['search_doc'] ?? []);
+        $requestedPreviousVersion = $searchDoc['newVersionOf'] ?? null;
+        $latestObsoleteDocId = $this->latestObsoleteDocId($requestedPreviousVersion);
+
+        // A refused previous version never turns the new version into an ordinary submission
+        if ($latestObsoleteDocId === null && self::isPreviousVersionRequested($requestedPreviousVersion)) {
+            $this->_helper->FlashMessenger
+                ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
+                ->addMessage($this->view->translate(self::NEW_VERSION_REFUSED_MESSAGE));
+            return;
+        }
+
         $document = SubmittedRecord::resolveDocument(
             (string)($searchDoc['repoId'] ?? ''),
             (string)($searchDoc['docId'] ?? ''),
             (float)($searchDoc['version'] ?? 1),
-            $this->latestObsoleteDocId($searchDoc['newVersionOf'] ?? null)
+            $latestObsoleteDocId
         );
 
         if ($document === null) {
@@ -431,19 +448,36 @@ class SubmitController extends DefaultController
         $translator = Zend_Registry::get('Zend_Translate');
 
         if ($repoId === null) {
-            return $translator->translate("Une erreur s'est produite pendant la récupération des informations. Parfois l'archive ouverte ne répond pas assez vite. Nous vous suggérons de ré-essayer dans quelques instants. Si le problème persiste vous devriez contacter le support de la revue.");
+            return $translator->translate('Veuillez sélectionner une archive.');
         }
 
         if (!is_string($docId) || trim($docId) === '') {
             return $translator->translate("Veuillez indiquer l'identifiant du document.");
         }
 
+        $requestedPreviousVersion = $post['latestObsoleteDocId'] ?? null;
+        $latestObsoleteDocId = $this->latestObsoleteDocId($requestedPreviousVersion);
+
+        // A refused previous version is answered with an error: searching the document as an ordinary
+        // submission would skip the checks against the previous version
+        if ($latestObsoleteDocId === null && self::isPreviousVersionRequested($requestedPreviousVersion)) {
+            return $translator->translate(self::NEW_VERSION_REFUSED_MESSAGE);
+        }
+
         return [
             'repoId' => $repoId,
             'docId' => $docId,
             'version' => $post['version'] ?? null,
-            'latestObsoleteDocId' => $this->latestObsoleteDocId($post['latestObsoleteDocId'] ?? null),
+            'latestObsoleteDocId' => $latestObsoleteDocId,
         ];
+    }
+
+    /**
+     * Whether a previous version was posted (the form posts an empty value for a new submission).
+     */
+    private static function isPreviousVersionRequested(mixed $raw): bool
+    {
+        return $raw !== null && $raw !== '';
     }
 
     /**
@@ -451,7 +485,7 @@ class SubmitController extends DefaultController
      */
     private function latestObsoleteDocId(mixed $raw): ?int
     {
-        if ($raw === null || $raw === '') {
+        if (!self::isPreviousVersionRequested($raw)) {
             return null;
         }
 
@@ -485,7 +519,11 @@ class SubmitController extends DefaultController
 
         try {
             $isEditorialStaff = self::isEditorialStaff($paper, $settings);
-        } catch (Zend_Db_Statement_Exception) {
+        } catch (Zend_Db_Statement_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('New version context: editorial staff check failed', [
+                'docid' => $paper->getDocid(),
+                'exception' => $e->getMessage(),
+            ]);
             $isEditorialStaff = false;
         }
 

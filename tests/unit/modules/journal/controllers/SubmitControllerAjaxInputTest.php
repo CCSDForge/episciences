@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\AppRegistry;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
 use Episciences_Paper_Conflict;
 use Episciences_Review;
 use Episciences_User_AssignmentsManager;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use SubmitController;
@@ -17,6 +20,7 @@ use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
+use Zend_Db_Statement_Exception;
 
 /**
  * Document search and volume access code of the submission form: AJAX POST requests, answered in JSON.
@@ -27,6 +31,7 @@ final class SubmitControllerAjaxInputTest extends ControllerTestCase
 
     private const int DOCID = 1234;
     private const int OWNER_UID = 1111;
+    private const string NEW_VERSION_REFUSED = 'Ce document ne peut pas être enregistré comme nouvelle version de cet article.';
 
     public static function setUpBeforeClass(): void
     {
@@ -89,6 +94,81 @@ final class SubmitControllerAjaxInputTest extends ControllerTestCase
         self::assertSame(0, $json['status'] ?? null);
         self::assertIsString($json['error'] ?? null);
         self::assertNotSame('', $json['error']);
+    }
+
+    public function testSearchWithoutRepositoryAsksToSelectOne(): void
+    {
+        $result = $this->dispatch(SubmitController::class, 'getdoc', $this->xhrPostRequest(['docId' => '2101.00001']));
+
+        self::assertSame(0, $result->json()['status'] ?? null);
+        self::assertSame('Veuillez sélectionner une archive.', $result->json()['error'] ?? null);
+    }
+
+    public function testSearchOfAnUnknownPreviousVersionIsAnsweredWithAnError(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER], self::OWNER_UID);
+
+        $this->assertNewVersionSearchIsRefused();
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+    }
+
+    public function testSearchOfAPreviousVersionOfAnotherJournalIsAnsweredWithTheSameError(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER], self::OWNER_UID);
+        $this->givenPaper(RVID + 1);
+
+        $this->assertNewVersionSearchIsRefused();
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+    }
+
+    public function testSearchOfAPreviousVersionClosedToTheUserIsAnsweredWithTheSameError(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->givenConflictAnswer(null);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $this->givenPaper(RVID);
+
+        $this->assertNewVersionSearchIsRefused();
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'new_version_role_required']], $this->loggedEvents());
+    }
+
+    #[DataProvider('noPreviousVersion')]
+    public function testSearchWithoutPreviousVersionIsNotRefused(mixed $raw): void
+    {
+        $params = $this->searchParams(['repoId' => '1', 'docId' => '2101.00001', 'latestObsoleteDocId' => $raw]);
+
+        self::assertIsArray($params);
+        self::assertNull($params['latestObsoleteDocId']);
+        self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testFailedEditorialStaffCheckIsLoggedAndClosesThePreviousVersion(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->givenConflictAnswer(null);
+        $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`/', static function (): array {
+            throw new Zend_Db_Statement_Exception('Lost connection');
+        });
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $this->givenPaper(RVID);
+        $handler = new TestHandler();
+        $hadLogger = AppRegistry::isRegistered('appLogger');
+        $previousLogger = $hadLogger ? AppRegistry::get('appLogger') : null;
+        AppRegistry::set('appLogger', new Logger('test', [$handler]));
+
+        try {
+            $docId = $this->latestObsoleteDocId((string)self::DOCID);
+        } finally {
+            if ($hadLogger) {
+                AppRegistry::set('appLogger', $previousLogger);
+            } else {
+                AppRegistry::getInstance()->offsetUnset('appLogger');
+            }
+        }
+
+        self::assertNull($docId);
+        self::assertTrue($handler->hasWarningThatContains('New version context: editorial staff check failed'));
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'new_version_role_required']], $this->loggedEvents());
     }
 
     /**
@@ -251,6 +331,32 @@ final class SubmitControllerAjaxInputTest extends ControllerTestCase
         self::assertSame(0, $json['status'] ?? null);
         self::assertArrayNotHasKey('error', $json);
         self::assertArrayNotHasKey('vid', $json);
+    }
+
+    /**
+     * The search of a new version is answered with an error, before the repository is called.
+     */
+    private function assertNewVersionSearchIsRefused(): void
+    {
+        $result = $this->dispatch(SubmitController::class, 'getdoc', $this->xhrPostRequest([
+            'repoId' => '1',
+            'docId' => '2101.00001',
+            'latestObsoleteDocId' => (string)self::DOCID,
+        ]));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['status' => 0, 'error' => self::NEW_VERSION_REFUSED], $result->json());
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @return array<string, mixed>|string
+     */
+    private function searchParams(array $post): array|string
+    {
+        $controller = new SubmitController(new Zend_Controller_Request_HttpTestCase(), new Zend_Controller_Response_HttpTestCase());
+
+        return (new ReflectionMethod(SubmitController::class, 'searchParams'))->invoke($controller, $post);
     }
 
     private function latestObsoleteDocId(mixed $raw): ?int
