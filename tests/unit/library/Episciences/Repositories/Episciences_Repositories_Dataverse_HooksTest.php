@@ -2,15 +2,18 @@
 
 namespace unit\library\Episciences\Repositories;
 
+use Episciences\Paper\Spdx\LicenseManager;
 use Episciences_Repositories_Common;
 use Episciences_Repositories_Dataverse_Hooks;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use Zend_Db_Adapter_Abstract;
+use Zend_Db_Table_Abstract;
 
 /**
  * Unit tests for Episciences_Repositories_Dataverse_Hooks.
  *
- * All tests are DB-free: only pure static methods and source-inspection tests are included.
+ * No test reads the database: the SPDX codes used to recognize the licenses come from a stub adapter.
  *
  * Bugs documented/fixed:
  *   D1 — dataProcess(): date_create()->format() crashes when date_create() returns false.
@@ -27,6 +30,37 @@ use ReflectionMethod;
  */
 final class Episciences_Repositories_Dataverse_HooksTest extends TestCase
 {
+    /** SPDX codes of the license table (LicenseManager::loadSpdxCode()) */
+    private const array SPDX_CODES = [
+        'CC-BY-4.0', 'CC-BY-SA-4.0', 'MIT', 'BSD-3-Clause',
+        'GPL-3.0', 'GPL-3.0-only', 'GPL-3.0-or-later', 'LGPL-3.0', 'LGPL-3.0-only',
+    ];
+
+    private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($this->previousAdapter, 'a database adapter is configured');
+
+        $adapter = $this->getMockBuilder($this->previousAdapter::class)
+            ->setConstructorArgs([$this->previousAdapter->getConfig()])
+            ->onlyMethods(['fetchCol'])
+            ->getMock();
+        $adapter->method('fetchCol')->willReturn(self::SPDX_CODES);
+        Zend_Db_Table_Abstract::setDefaultAdapter($adapter);
+        // The SPDX codes are cached for the process
+        LicenseManager::clearCache();
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
+        LicenseManager::clearCache();
+    }
+
     // =========================================================================
     // hookIsRequiredVersion()
     // =========================================================================
@@ -623,6 +657,71 @@ final class Episciences_Repositories_Dataverse_HooksTest extends TestCase
         $data = self::processTermsOfUse('<a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/"><img alt="Licence Creative Commons" src="https://i.creativecommons.org/l/by-sa/4.0/88x31.png" /></a><br />Ce(tte) œuvre est mise à disposition selon les termes de la <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/">Licence Creative Commons Attribution - Partage dans les Mêmes Conditions 4.0 International</a>.');
 
         self::assertSame('https://creativecommons.org/licenses/by-sa/4.0', $data[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+    }
+
+    /**
+     * kindOfData "Other" then "Software": the paper is a software (same rule as Episciences_Submit::processAndPrepareType())
+     */
+    public function testTermsOfUseOfASoftwareWhoseFirstKindOfDataIsOther(): void
+    {
+        $termsOfUse = 'Code: MIT License. Documentation: CC-BY 4.0 License.';
+
+        $software = self::processTermsOfUse($termsOfUse, [
+            ['typeName' => 'kindOfData', 'multiple' => true, 'typeClass' => 'primitive', 'value' => ['Other', 'Software']],
+        ]);
+        $dataset = self::processTermsOfUse($termsOfUse);
+
+        self::assertSame('https://spdx.org/licenses/MIT.html', $software[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+        self::assertSame('https://spdx.org/licenses/CC-BY-4.0.html', $dataset[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+    }
+
+    /**
+     * GNU license names with "-only", "-or-later" or "+" keep it
+     */
+    public function testTermsOfUseWithGnuLicenseNameAndItsVersionSuffix(): void
+    {
+        $orLater = self::processTermsOfUse('The code is licensed under GPL-3.0-or-later.');
+        $plus = self::processTermsOfUse('The code is licensed under GPL-3.0+ (see COPYING).');
+        $versionOnly = self::processTermsOfUse('The code is licensed under GPL-3.0.');
+
+        self::assertSame('https://spdx.org/licenses/GPL-3.0-or-later.html', $orLater[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+        self::assertSame('https://spdx.org/licenses/GPL-3.0-or-later.html', $plus[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+        self::assertSame('https://spdx.org/licenses/GPL-3.0-only.html', $versionOnly[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+    }
+
+    /**
+     * The same license as a link and as a name written as text counts once
+     */
+    public function testTermsOfUseWithTheSameGnuLicenseAsLinkAndName(): void
+    {
+        $data = self::processTermsOfUse('Licensed under <a href="https://www.gnu.org/licenses/lgpl-3.0">LGPL-3.0-only</a>.');
+
+        self::assertSame('https://www.gnu.org/licenses/lgpl-3.0', $data[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+    }
+
+    /**
+     * A license address written as text, without link
+     */
+    public function testTermsOfUseWithALicenseAddressWrittenAsText(): void
+    {
+        $data = self::processTermsOfUse('These data are licensed under https://creativecommons.org/licenses/by/4.0/.');
+
+        self::assertSame('https://creativecommons.org/licenses/by/4.0', $data[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+        self::assertSame(
+            ['https://creativecommons.org/licenses/by/4.0/'],
+            $data[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT]
+        );
+    }
+
+    /**
+     * An address written as text that is not a license (e.g. a paper to cite) is not a license candidate
+     */
+    public function testTermsOfUseWithAnotherAddressWrittenAsText(): void
+    {
+        $data = self::processTermsOfUse('Please cite https://doi.org/10.1234/abcd when using these data.');
+
+        self::assertSame('', $data[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+        self::assertArrayNotHasKey(Episciences_Repositories_Common::LICENSE_ENRICHMENT, $data[Episciences_Repositories_Common::ENRICHMENT]);
     }
 
     public function testTermsOfUseWithoutLicense(): void

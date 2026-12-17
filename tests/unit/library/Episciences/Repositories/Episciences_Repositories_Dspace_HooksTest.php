@@ -3,6 +3,7 @@
 namespace unit\library\Episciences\Repositories;
 
 use Ccsd_Error;
+use Episciences\Paper\Spdx\LicenseManager;
 use Episciences_Repositories_Common;
 use Episciences_Repositories_Dspace_Hooks;
 use GuzzleHttp\Client;
@@ -394,6 +395,53 @@ XML;
             'https://creativecommons.org/licenses/by/4.0/',
             $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] ?? null
         );
+    }
+
+    /**
+     * Resource type with the info:eu-repo prefix: the record shows the license chosen for the type of the paper
+     * (Episciences_Submit::processAndPrepareType() strips the prefix), here the software license
+     */
+    public function testExtractMetadataChoosesTheLicenseOfASoftwareWithPrefixedType(): void
+    {
+        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractMetadata');
+
+        $xmlString = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<record xmlns="http://www.openarchives.org/OAI/2.0/"
+        xmlns:oaire="http://namespace.openaire.eu/schema/oaire/"
+        xmlns:datacite="http://datacite.org/schema/kernel-4"
+        xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <header>
+    <identifier>oai:repo:1822/99997</identifier>
+    <datestamp>2024-01-15</datestamp>
+  </header>
+  <metadata>
+    <dc:language>en</dc:language>
+    <oaire:resourceType uri="http://purl.org/coar/resource_type/c_5ce6">info:eu-repo/semantics/software</oaire:resourceType>
+    <oaire:licenseCondition uri="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</oaire:licenseCondition>
+    <oaire:licenseCondition uri="https://opensource.org/license/mit">MIT</oaire:licenseCondition>
+  </metadata>
+</record>
+XML;
+
+        $previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($previousAdapter, 'a database adapter is configured');
+        $adapter = $this->getMockBuilder($previousAdapter::class)
+            ->setConstructorArgs([$previousAdapter->getConfig()])
+            ->onlyMethods(['fetchCol'])
+            ->getMock();
+        $adapter->method('fetchCol')->willReturn(['CC-BY-4.0', 'MIT']);
+        Zend_Db_Table_Abstract::setDefaultAdapter($adapter);
+        LicenseManager::clearCache();
+
+        try {
+            $result = $method->invoke(null, $xmlString);
+        } finally {
+            Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+            LicenseManager::clearCache();
+        }
+
+        self::assertSame('https://opensource.org/license/mit', $result[Episciences_Repositories_Common::TO_COMPILE_OAI_DC]['body']['rights']);
     }
 
     /**

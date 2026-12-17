@@ -229,10 +229,11 @@ class Episciences_Repositories_Dspace_Hooks implements CommonHooksInterface, Fil
         $relatedIdentifiers = Episciences_Repositories_Common::extractRelatedIdentifiersFromMetadata($xml);
 
         // Extract license information: every license cited, the record shows the one chosen for the type of the item
+        // (same rule as the type of the paper, Episciences_Submit::processAndPrepareType(), used when the license is stored)
         $licenses = self::extractLicenses($xml);
         $license = $licenses === []
             ? ''
-            : (new EnrichmentLicense())->normalize($licenses, strtolower(trim($dcType)) === Episciences_Paper::SOFTWARE_TYPE_TITLE) ?? '';
+            : (new EnrichmentLicense())->normalize($licenses, Episciences_Submit::isSoftwareType($dcType)) ?? '';
 
         // Extract persons (creators and contributors)
         $authors = Episciences_Repositories_Common::extractPersons($xml, $creatorsDc, 'datacite:creatorName'); // for enrichment

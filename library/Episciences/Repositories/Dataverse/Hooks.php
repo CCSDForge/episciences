@@ -2,6 +2,7 @@
 
 
 use Episciences\Paper\Spdx\EnrichmentLicense;
+use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Episciences\Repositories\CommonHooksInterface;
 use Episciences\Repositories\FilesEnrichmentInterface;
 use Episciences\Repositories\InputSanitizerInterface;
@@ -17,9 +18,13 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
     public const VERSION_MINOR_NUMBER = 0;
 
     /**
-     * License names written as text in the terms of use, e.g. "MIT License", "CC-BY 4.0", "LGPL-3.0", "BSD 3-Clause"
+     * License names written as text in the terms of use, e.g. "MIT License", "CC-BY 4.0", "LGPL-3.0",
+     * "GPL-3.0-or-later", "GPL-2.0+", "BSD 3-Clause"
      */
-    private const string LICENSE_NAME_PATTERN = '/\b(?:CC[- ]?BY(?:[- ](?:NC|ND|SA)){0,2}[- ]\d(?:\.\d)?|CC0[- ]1\.0|MIT|Apache[- ]\d\.\d|(?:A|L)?GPL[- ]\d\.\d|BSD[- ]\d[- ]Clause)\b/i';
+    private const string LICENSE_NAME_PATTERN = '/\b(?:(?:A|L)?GPL[- ]\d\.\d\+|(?:CC[- ]?BY(?:[- ](?:NC|ND|SA)){0,2}[- ]\d(?:\.\d)?|CC0[- ]1\.0|MIT|Apache[- ]\d\.\d|(?:A|L)?GPL[- ]\d\.\d(?:-only|-or-later)?|BSD[- ]\d[- ]Clause)\b)/i';
+
+    /** HTTP(S) addresses written as text in the terms of use (the final punctuation of a sentence is not part of them) */
+    private const string TEXT_URL_PATTERN = '~https?://[^\s<>"\']+(?<![.,;:!?)\]])~i';
 
     public static function hookFilesProcessing(array $hookParams): array
     {
@@ -426,7 +431,8 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
 
         if ($termsOfUseLicenses !== []) {
             // The record shows the chosen license only; the enrichment keeps every license, chosen from when stored
-            $isSoftware = self::isSoftwareKind($result[self::TO_COMPILE_OAI_DC]['kindOfDatas'] ?? []);
+            // Same rule as the type of the paper (Episciences_Submit::processAndPrepareType()), used when the license is stored
+            $isSoftware = Episciences_Submit::isSoftwareType($result[self::TO_COMPILE_OAI_DC]['kindOfDatas'] ?? []);
             $license = (new EnrichmentLicense())->normalize($termsOfUseLicenses, $isSoftware) ?? '';
             $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $termsOfUseLicenses;
         } elseif ($license !== '') {
@@ -443,24 +449,9 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
     }
 
     /**
-     * The first kind of data (kindOfData), which gives the type of the paper, is "Software"
-     *
-     * @param array<mixed> $kindsOfData values of the kindOfData field (strings, or lists of strings when multiple)
-     */
-    private static function isSoftwareKind(array $kindsOfData): bool
-    {
-        $first = $kindsOfData[0] ?? '';
-
-        if (is_array($first)) {
-            $first = reset($first);
-        }
-
-        return is_string($first) && strtolower(trim($first)) === Episciences_Paper::SOFTWARE_TYPE_TITLE;
-    }
-
-    /**
-     * Licenses cited by the terms of use of a dataset: the addresses of the links, then the license names written as
-     * text, in their order
+     * Licenses cited by the terms of use of a dataset: the addresses of the links, then the license addresses and
+     * names written as text, in their order. An address written as text is kept only if it is a license address
+     * (unlike a link, it is often another address, e.g. the DOI of a paper to cite).
      *
      * @return list<string>
      */
@@ -482,9 +473,20 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
             }
         }
 
-        preg_match_all(self::LICENSE_NAME_PATTERN, (string)$document->textContent, $matches);
+        $text = (string)$document->textContent;
+        preg_match_all(self::TEXT_URL_PATTERN, $text, $urls);
 
-        return [...$licenses, ...$matches[0]];
+        if ($urls[0] !== []) {
+            $resolver = new LicenseSpdxResolver();
+            $licenses = [...$licenses, ...array_filter(
+                $urls[0],
+                static fn(string $url): bool => $resolver->resolve($url) !== LicenseSpdxResolver::NO_ASSERTION
+            )];
+        }
+
+        preg_match_all(self::LICENSE_NAME_PATTERN, $text, $names);
+
+        return [...$licenses, ...$names[0]];
     }
 
     private static function processFiles(array $files = [], $hookParams = []): array
