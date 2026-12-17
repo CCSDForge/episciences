@@ -31,16 +31,23 @@ l'article reste alors sans licence et l'alerte « Licence manquante » invite la
 Quand les métadonnées de l'archive citent plusieurs licences (par exemple les conditions d'utilisation d'un jeu
 de données, avec une licence pour le logiciel et une autre pour les données) :
 
-- une même licence citée plusieurs fois compte une seule fois, et un lien vers un fichier de licence est ignoré ;
+- une même licence citée plusieurs fois compte une seule fois ; un lien vers un fichier de licence est ignoré
+  quand une licence reconnue est aussi citée (un fichier de licence cité seul est retenu) ;
 - si plusieurs licences différentes restent, seules celles qui correspondent au type de document sont gardées :
   licences logicielles (MIT, GPL, BSD…) pour un logiciel, licences de contenus et de données (Creative Commons,
   Etalab…) pour les autres documents ;
-- s'il en reste une seule, elle est retenue ; sinon l'article reste sans licence et la revue la choisit.
+- s'il en reste une seule, elle est retenue ; sinon l'article reste sans licence et la revue la choisit (une
+  licence enregistrée depuis des métadonnées antérieures de l'archive est retirée, une licence choisie par la revue
+  est gardée).
 
 Pour HAL, qui donne une licence par fichier, la licence retenue est celle du fichier principal.
 
-Pour DSpace, le droit d'accès (« open access », « restricted access ») n'est pas une licence : seule la condition
-de licence de la notice est lue.
+Pour DSpace, le droit d'accès (« open access », « restricted access ») n'est pas une licence : la condition de
+licence de la notice et les mentions de droits qui ne sont pas un droit d'accès sont lues.
+
+Une licence GNU (GPL, LGPL, AGPL) donnée avec sa seule version, par exemple « GPL-3.0 » ou l'adresse de son texte,
+est enregistrée pour cette version seulement (`GPL-3.0-only`) ; « ou ultérieure » (`GPL-3.0-or-later`, `GPL-3.0+`)
+est gardé quand l'archive l'indique.
 
 La licence est aussi mise à jour quand on met à jour les métadonnées de l'article depuis sa page de gestion.
 
