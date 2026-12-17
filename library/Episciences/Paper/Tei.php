@@ -320,7 +320,7 @@ class Episciences_Paper_Tei
      * @return DOMElement
      * @throws DOMException
      */
-    private function generateXmlTextEditionStmt(DOMDocument $xml)
+    protected function generateXmlTextEditionStmt(DOMDocument $xml)
     {
         $submitter = $this->getSubmitter();
 
@@ -349,7 +349,6 @@ class Episciences_Paper_Tei
         $persName->appendChild($xml->createElement('forename', $submitter->getFirstname()));
         $persName->appendChild($xml->createElement('surname', $submitter->getLastname()));
         $name->appendChild($persName);
-        $name->appendChild($xml->createElement('email', $submitter->getEmail()));
         $respStmt->appendChild($name);
         $es->appendChild($respStmt);
 

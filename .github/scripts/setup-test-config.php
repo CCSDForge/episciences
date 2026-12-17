@@ -102,11 +102,9 @@ try {
 }
 
 // EPI is the main database and CAS the authentication one; they hold distinct schemas and must
-// not be pointed at the same place. SOLR reuses the main one: the suite never queries Solr, but
-// the constants have to exist for the Zend bootstrap to succeed.
+// not be pointed at the same place.
 $databases = [
     'EPI' => $dbName,
-    'SOLR' => $dbName,
     'CAS' => $dbAuthName,
 ];
 

@@ -59,6 +59,8 @@ final class Episciences_PapersManager_DeleteTest extends TestCase
     private const KEPT_TABLES = [
         // Failed Solr enqueues, retried later: the deletion of the paper from the index may be one of them
         'solr_enqueue_failures',
+        // Failed Crossref update enqueues: the worker sends nothing for a paper that no longer exists
+        'crossref_deposit_enqueue_failures',
     ];
 
     private const SHARED_TABLES = [

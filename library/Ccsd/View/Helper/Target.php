@@ -7,9 +7,10 @@ class Ccsd_View_Helper_Target extends Zend_View_Helper_Abstract
     const TOP_TARGET     = '_top';
 
     public function target($target) {
-        if (!isset($target) || ($target=='')) {
+        $safe = \Episciences\Website\NavigationUrl::sanitizeHelperTarget($target);
+        if ($safe === '') {
             return "";
         }
-        return "onclick=\"this.target='$target'\"";
+        return "onclick=\"this.target='{$safe}'\"";
     }
 }

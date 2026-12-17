@@ -60,7 +60,8 @@ $intraWorkRelationship = Relationship::getFlattenedRelationshipsIntraWorkRelatio
 
 $issn = Ccsd_View_Helper_FormatIssn::FormatIssn($journal->getSetting(Episciences_Review::SETTING_ISSN));
 
-$dateTime = new DateTime('now');
+/** @var DateTimeInterface $dateTime */
+$dateTime = $this->depositDate ?? new DateTime('now');
 $timestamp = $dateTime->format('YmdHisv');
 $paperLanguage = $this->paperLanguage;
 $paperLanguageRaw = $this->paperLanguage;

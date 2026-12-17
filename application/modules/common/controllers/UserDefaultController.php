@@ -3,6 +3,7 @@
 use Ccsd\Auth\AdapterFactory;
 use Episciences\Altcha\ChallengeHelper;
 use Episciences\AppRegistry;
+use Episciences\Http\PositiveId;
 use Episciences\Maintenance\ReadOnlyMode;
 use Episciences\Security\AccessLog;
 use Episciences\Trait\LocaleByCookieTrait;
@@ -911,6 +912,7 @@ class UserDefaultController extends Zend_Controller_Action
         $hiddenId = new Zend_Form_Element_Hidden('selectedUserId', ['decorators' => ['decorators' => 'ViewHelper']]);
         $hiddenId->setValue(0);
         $form->addElement($hiddenId);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         $form->addElement('submit', 'select_user', [
             'label' => "Ajouter",
@@ -969,40 +971,11 @@ class UserDefaultController extends Zend_Controller_Action
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $selectedUserId = (int)$request->getPost('selectedUserId');
+        $selectedUserId = $request->getPost('selectedUserId');
 
-        // create an episciences account from a CAS account
-        if ($selectedUserId) {
-
-            $user = new Episciences_User();
-
-            if ($user->hasLocalData($selectedUserId) && $user->hasRoles($selectedUserId)) {
-                $error = Zend_Registry::get('Zend_Translate')->translate("Cet utilisateur possède déjà un compte Episciences");
-                $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($error);
-            } else {
-
-                // Récupération des données CAS
-                $casUserMapper = new Ccsd_User_Models_UserMapper();
-                $casUserMapper->find($selectedUserId, $user);
-                $user->setScreenName();
-                $user->setIs_valid();
-                $user->setRegistrationDate();
-                $user->setModificationDate();
-                $screenName = $user->getScreenName();
-
-                if ($user->save()) {
-                    $success = Zend_Registry::get('Zend_Translate')->translate("L'utilisateur <strong>%%RECIPIENT_SCREEN_NAME%%</strong> a bien été ajouté à Episciences");
-                    $success = str_replace('%%RECIPIENT_SCREEN_NAME%%', $screenName, $success);
-
-                    $this->_helper->FlashMessenger->setNamespace('success')->addMessage($success);
-                } else {
-                    $error = "L'utilisateur <strong>$screenName</strong> n'a pu être ajouté à Episciences";
-                    $error = str_replace('%%RECIPIENT_SCREEN_NAME%%', $screenName, $error);
-                    $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($error);
-                }
-            }
-
-            $this->redirectToUser('list');
+        // create an episciences account from a CAS account; no selection ('0' or empty) opens the full form
+        if ($request->isPost() && $selectedUserId !== null && $selectedUserId !== '' && $selectedUserId !== '0') {
+            $this->addDirectoryAccount($request, $isAllowedToAddUserAccounts);
             return;
         }
 
@@ -1458,6 +1431,62 @@ class UserDefaultController extends Zend_Controller_Action
         $this->redirect($query === [] ? $url : $url . '?' . http_build_query($query));
     }
 
+    /**
+     * Adds an account of the CAS directory to the journal: user managers only, with the request token
+     * of the user list page.
+     */
+    private function addDirectoryAccount(Zend_Controller_Request_Http $request, bool $isAllowedToAddUserAccounts): void
+    {
+        if (!$isAllowedToAddUserAccounts) {
+            AccessLog::denied(AccessLog::ACL_DENIED, 'user_management_role_required');
+            $this->_helper->redirector->gotoUrl('/error/deny');
+            return;
+        }
+
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->addErrorFlash($this->view->translate(Episciences_Csrf_Helper::EXPIRED_REQUEST_TOKEN_MESSAGE));
+            $this->redirectToUser('list');
+            return;
+        }
+
+        $uid = PositiveId::from($request->getPost('selectedUserId'));
+        $user = new Episciences_User();
+        /** @var Zend_Db_Table_Row_Abstract|object|null $directoryAccount null for an unknown account */
+        $directoryAccount = $uid === null ? null : (new Ccsd_User_Models_UserMapper())->find($uid, $user);
+
+        if ($uid === null || $directoryAccount === null) {
+            $this->addErrorFlash($this->view->translate("Ce compte n'existe pas."));
+            $this->redirectToUser('list');
+            return;
+        }
+
+        if ($user->hasLocalData($uid) && $user->hasRoles($uid)) {
+            $this->addErrorFlash($this->view->translate("Cet utilisateur possède déjà un compte Episciences"));
+            $this->redirectToUser('list');
+            return;
+        }
+
+        $user->setScreenName();
+        $user->setIs_valid();
+        $user->setRegistrationDate();
+        $user->setModificationDate();
+        $screenName = $this->view->escape($user->getScreenName());
+
+        if ($user->save()) {
+            $success = $this->view->translate("L'utilisateur <strong>%%RECIPIENT_SCREEN_NAME%%</strong> a bien été ajouté à Episciences");
+            $this->_helper->FlashMessenger->setNamespace('success')->addMessage(str_replace('%%RECIPIENT_SCREEN_NAME%%', $screenName, $success));
+        } else {
+            $this->addErrorFlash("L'utilisateur <strong>$screenName</strong> n'a pu être ajouté à Episciences");
+        }
+
+        $this->redirectToUser('list');
+    }
+
+    private function addErrorFlash(string $message): void
+    {
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+    }
+
     private function addAltchaWidgetToForm(Zend_Form $form): void
     {
         $form->addElement('hidden', AccountFormAssets::ALTCHA_ELEMENT, [
@@ -1591,6 +1620,7 @@ class UserDefaultController extends Zend_Controller_Action
 
         if (!Episciences_Auth::isLogged()) {
             $this->redirectToUser('login', [], ['forward-controller' => 'user', 'forward-action' => $this->getRequest()->getActionName()]);
+            return;
         }
 
         /** @var Zend_Controller_Request_Http $request */

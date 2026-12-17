@@ -41,13 +41,6 @@
     "USER": "root",
     "PWD": "root"
   },
-   "SOLR": {
-    "HOST": "db-indexing",
-    "PORT": 3306,
-    "NAME": "solr_index",
-    "USER": "root",
-    "PWD": "root"
-  },
   "EPI": {
     "HOST": "db-episciences",
     "PORT": 3306,
@@ -57,14 +50,6 @@
   },
   "CAPTCHA": {
     "BRAND": ""
-  },
-  "RECAPTCHA": {
-    "PUBKEY": "",
-    "PRIVKEY": ""
-  },
-  "HCAPTCHA": {
-    "SITEKEY": "",
-    "SECRETKEY": ""
   },
   "ENDPOINTS": {
     "INDEXING_HOST": "solr",

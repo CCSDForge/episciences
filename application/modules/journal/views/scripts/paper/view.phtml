@@ -214,7 +214,7 @@ $this->jQuery()->addJavascriptFile('/js/paper/edit_master_file.js');
 
 
     <?php // author's comments and cover letter ************************************************************************* ?>
-    <?php if (!$paper->isPublished() || $paper->isOwner()) : ?>
+    <?php if ($paper->isOwner() || (!$paper->isPublished() && !$this->isConflictDetected)) : ?>
         <?php // Author comments  *****************************************?>
         <?= $this->render('partials/paper_author_comments_bloc.phtml') ?>
     <?php endif; ?>

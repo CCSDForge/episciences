@@ -6,6 +6,7 @@ use Ccsd_DOMDocument;
 use Ccsd_Tools;
 use Ccsd_View_Helper_FormatIssn;
 use DateTime;
+use DateTimeInterface;
 use DOMDocument;
 use DOMException;
 use Episciences_BibliographicalsReferencesTools;
@@ -39,7 +40,36 @@ class Export
 {
     const MODULES_JOURNAL_VIEWS_SCRIPTS_EXPORT = '/modules/journal/views/scripts/export/';
 
-    public static function getCrossref(Episciences_Paper $paper, bool $forOai = false): string
+    /** Zend_Registry key prefixes of the journal, volume and section objects cached by the exports. */
+    private const array REGISTRY_CACHE_PREFIXES = ['reviewSettings-', 'volume-', 'section-'];
+
+    /**
+     * Drops the journal, volume and section objects the exports keep in Zend_Registry, so a
+     * long-running process (queue worker) reads them again from the database.
+     */
+    public static function clearRegistryCache(): void
+    {
+        $registry = Zend_Registry::getInstance();
+
+        foreach (array_keys($registry->getArrayCopy()) as $key) {
+            if (!is_string($key)) {
+                continue;
+            }
+
+            foreach (self::REGISTRY_CACHE_PREFIXES as $prefix) {
+                if (str_starts_with($key, $prefix)) {
+                    $registry->offsetUnset($key);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * @param DateTimeInterface|null $at date written in <timestamp> and <doi_batch_id> (default: now);
+     *                                   a fixed date gives a reproducible XML (tests, deposit hash)
+     */
+    public static function getCrossref(Episciences_Paper $paper, bool $forOai = false, ?DateTimeInterface $at = null): string
     {
 
         $previousVersionsUrl = self::getPreviousVersionsUrls($paper);
@@ -76,6 +106,7 @@ class Export
             'previousVersionsUrl' => $previousVersionsUrl,
             'emailAddress' => $emailAddress,
             'volumeEditors' => $volumeEditors,
+            'depositDate' => $at ?? new DateTime('now'),
         ]));
 
     }

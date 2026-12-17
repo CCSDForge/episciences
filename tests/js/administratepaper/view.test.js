@@ -333,6 +333,29 @@ describe('removeCoAuthor', () => {
 
         await expect(removeCoAuthor(12, 34, 5)).resolves.toBeUndefined();
     });
+
+    test('tells the user when the removal is refused', async () => {
+        global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403 });
+        const alertSpy = jest
+            .spyOn(window, 'alert')
+            .mockImplementation(() => {});
+
+        await removeCoAuthor(12, 34, 5);
+
+        expect(alertSpy).toHaveBeenCalledWith('Une erreur est survenue.');
+        alertSpy.mockRestore();
+    });
+
+    test('does not alert when the removal succeeds', async () => {
+        const alertSpy = jest
+            .spyOn(window, 'alert')
+            .mockImplementation(() => {});
+
+        await removeCoAuthor(12, 34, 5);
+
+        expect(alertSpy).not.toHaveBeenCalled();
+        alertSpy.mockRestore();
+    });
 });
 
 // ---------------------------------------------------------------------------

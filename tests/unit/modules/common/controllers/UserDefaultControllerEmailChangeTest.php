@@ -246,6 +246,22 @@ final class UserDefaultControllerEmailChangeTest extends ControllerTestCase
         self::assertTrue($this->lastView()->formExpired);
         self::assertSame(self::CURRENT, $this->emailOfOwner());
     }
+
+    public function testGuestVisitingChangeAccountEmailRedirectsWithoutLoadingUser(): void
+    {
+        $router = \Zend_Controller_Front::getInstance()->getRouter();
+        if ($router instanceof \Zend_Controller_Router_Rewrite) {
+            $router->addDefaultRoutes();
+        }
+        \Episciences_Auth::getInstance()->clearIdentity();
+
+        $result = $this->dispatch(EmailChangeTestController::class, 'changeaccountemail', $this->getRequest());
+
+        self::assertNotNull($result->redirectUrl());
+        self::assertStringContainsString('/user/login', $result->redirectUrl());
+        self::assertNull($this->lastView()->form);
+        self::assertSame([], $this->db->selects());
+    }
 }
 
 /**

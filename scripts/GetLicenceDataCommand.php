@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Episciences\Console\ProgressAwareStreamHandler;
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -65,7 +66,7 @@ class GetLicenceDataCommand extends Command
 
         $db     = Zend_Db_Table_Abstract::getDefaultAdapter();
         $select = $db->select()
-            ->from(T_PAPERS, ['IDENTIFIER', 'DOCID', 'REPOID', 'VERSION'])
+            ->from(T_PAPERS, ['IDENTIFIER', 'DOCID', 'PAPERID', 'REPOID', 'VERSION'])
             ->where('REPOID != ?', 0)
             ->where('STATUS = ?', Episciences_Paper::STATUS_PUBLISHED)
             ->order('REPOID DESC');
@@ -99,8 +100,13 @@ class GetLicenceDataCommand extends Command
                 $logger->info("Fetching licence data for {$identifier}");
                 $callArrayResp = Episciences_Paper_LicenceManager::getApiResponseByRepoId($repoId, $identifier, $version);
 
-                if (!$dryRun) {
-                    Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId((string) $repoId, $callArrayResp, $docId, $identifier);
+                if (
+                    !$dryRun
+                    && Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId((string) $repoId, $callArrayResp, $docId, $identifier) > 0
+                ) {
+                    // The license is part of the Crossref metadata (every row is a published paper). A no-op
+                    // unless automatic updates are on and the DOI of the paper is registered at Crossref.
+                    CrossrefDeposit::enqueueUpdate((int) $value['PAPERID']);
                 }
 
                 $item->set(json_encode($callArrayResp, JSON_THROW_ON_ERROR));

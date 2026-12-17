@@ -13,6 +13,7 @@ use Episciences_Paper;
 use Episciences_Paper_Logger;
 use Episciences_Review;
 use PaperController;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReviewController;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
@@ -372,7 +373,25 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
         self::assertSame([], $this->db->updates());
     }
 
-    public function testUpdateRevisionDeadlineRejectsCommentFromAnotherDocument(): void
+    /**
+     * @return iterable<string, array{mixed, list<array<string, mixed>>, int|null}>
+     */
+    public static function commentsOtherThanARevisionRequestOfThePaper(): iterable
+    {
+        $revisionRequest = ['PCID' => self::COMMENT_ID, 'DOCID' => self::DOCID, 'TYPE' => Episciences_CommentsManager::TYPE_REVISION_REQUEST];
+
+        yield 'revision request of another paper' => [(string)self::COMMENT_ID, [['DOCID' => self::DOCID + 1] + $revisionRequest], self::COMMENT_ID];
+        yield 'other comment of the paper' => [(string)self::COMMENT_ID, [['TYPE' => Episciences_CommentsManager::TYPE_EDITOR_COMMENT] + $revisionRequest], self::COMMENT_ID];
+        yield 'unknown comment' => [(string)self::COMMENT_ID, [], self::COMMENT_ID];
+        yield 'list of ids' => [[(string)self::COMMENT_ID], [$revisionRequest], null];
+        yield 'zero' => ['0', [$revisionRequest], null];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $comments
+     */
+    #[DataProvider('commentsOtherThanARevisionRequestOfThePaper')]
+    public function testUpdateRevisionDeadlineOnlyChangesARevisionRequestOfThePaper(mixed $pcid, array $comments, ?int $loggedPcid): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->givenJournal();
@@ -383,30 +402,89 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
         $this->db->respondTo('/FROM `PAPERS`/', [
             $this->paperRow(Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION),
         ]);
-        $this->db->respondTo('/FROM `' . T_PAPER_COMMENTS . '`/', [[
-            'PCID' => self::COMMENT_ID,
-            'DOCID' => self::DOCID + 1,
-            'TYPE' => Episciences_CommentsManager::TYPE_REVISION_REQUEST,
-            'DEADLINE' => $currentDeadline,
-            'OPTIONS' => json_encode(['deadline' => $currentDeadline]),
-        ]]);
+        $this->db->respondTo('/FROM `' . T_PAPER_COMMENTS . '`/', array_map(
+            static fn(array $comment): array => $comment + [
+                'DEADLINE' => $currentDeadline,
+                'OPTIONS' => json_encode(['deadline' => $currentDeadline]),
+            ],
+            $comments
+        ));
 
         $result = $this->dispatch(
             \AdministratepaperController::class,
             'updaterevisiondeadline',
             $this->xhrPostRequest([
                 'docid' => (string)self::DOCID,
-                'pcid' => (string)self::COMMENT_ID,
+                'pcid' => $pcid,
                 'revision-deadline-value-' . self::DOCID => $newDeadline,
             ], true)
         );
 
-        $this->assertRefusedWith($result, 403, 'Invalid request');
+        $this->assertRefusedWith($result, 404, 'Le document demandé n’existe pas.');
         self::assertSame(
-            [['http_forbidden', 'comment_of_another_paper', self::DOCID, self::COMMENT_ID]],
+            [['not_found_masked', 'revision_request_not_of_paper', self::DOCID, $loggedPcid]],
             $this->loggedEvents('reason', 'docid', 'pcid')
         );
         self::assertSame([], $this->db->updates());
+    }
+
+    public function testUpdateRevisionDeadlineValueIsAText(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenJournal();
+        $this->givenRevisionRequest();
+
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+            return true;
+        }, E_WARNING | E_NOTICE | E_USER_WARNING | E_USER_NOTICE | E_DEPRECATED);
+        try {
+            $result = $this->postRevisionDeadline(['revision-deadline-value-' . self::DOCID => [(new DateTimeImmutable('+5 days'))->format('Y-m-d')]]);
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([], $warnings);
+
+        $this->assertRefusedWith($result, 400, 'Invalid request');
+        self::assertSame([], $this->db->updates());
+    }
+
+    public function testUpdateRevisionDeadlineOfAnOwnSubmissionIsKept(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY], 999);
+        $this->givenJournal();
+        $this->givenRevisionRequest();
+
+        $result = $this->postRevisionDeadline();
+
+        $this->assertRefusedWith($result, 403, 'Vous ne pouvez pas modifier un article que vous avez vous-même déposé.');
+        self::assertSame([['http_forbidden', 'own_submission', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+        self::assertSame([], $this->db->updates());
+    }
+
+    /**
+     * A paper awaiting a minor revision, with its revision request
+     */
+    private function givenRevisionRequest(): void
+    {
+        $currentDeadline = (new DateTimeImmutable('+2 days'))->format('Y-m-d');
+        $this->db->respondTo('/FROM `PAPERS`/', [
+            $this->paperRow(Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION),
+        ]);
+        $this->db->respondTo('/FROM `' . T_PAPER_COMMENTS . '`/', [[
+            'PCID' => self::COMMENT_ID,
+            'PARENTID' => null,
+            'TYPE' => Episciences_CommentsManager::TYPE_REVISION_REQUEST,
+            'DOCID' => self::DOCID,
+            'UID' => self::UID,
+            'COMMENT' => 'Please revise',
+            'FILE' => null,
+            'WHEN' => '2026-01-01 00:00:00',
+            'DEADLINE' => $currentDeadline,
+            'OPTIONS' => json_encode(['deadline' => $currentDeadline]),
+        ]]);
     }
 
     public function testUpdateRevisionDeadlineAcceptsValidXhrPostWithMatchingComment(): void
@@ -455,7 +533,7 @@ final class JournalXhrRequestGuardTest extends ControllerTestCase
     }
 
     /**
-     * @param array<string, string> $post
+     * @param array<string, mixed> $post
      */
     private function postRevisionDeadline(array $post = []): DispatchResult
     {

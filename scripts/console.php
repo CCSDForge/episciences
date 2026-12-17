@@ -44,6 +44,7 @@ require_once __DIR__ . '/Command/E2EExpireInvitationCommand.php';
 require_once __DIR__ . '/Command/BackfillVersionLicensesCommand.php';
 // Extends Command/AbstractCommand.php: must be loaded after it
 require_once __DIR__ . '/NormalizeRecordTitlesCommand.php';
+require_once __DIR__ . '/RemoveCitationOrcidsCommand.php';
 require_once __DIR__ . '/UpdateLicensesCommand.php';
 require_once __DIR__ . '/ImportSpdxLicenseListCommand.php';
 require_once __DIR__ . '/NormalizeUserAffiliationsCommand.php';
@@ -88,6 +89,7 @@ $application->addCommand(new ImportLegacyUserTokensCommand());
 // Enrichment commands
 $application->addCommand(new ExtractBiblioRefsCommand());
 $application->addCommand(new GetCitationsDataCommand());
+$application->addCommand(new RemoveCitationOrcidsCommand());
 $application->addCommand(new GetCreatorDataCommand());
 $application->addCommand(new GetLicenceDataCommand());
 $application->addCommand(new GetLinkDataCommand());

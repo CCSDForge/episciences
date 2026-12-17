@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Http\PositiveId;
 use Episciences\Security\AccessLog;
 
 /**
@@ -22,8 +23,10 @@ class ApiController extends Zend_Controller_Action
 
         if ($request->isPost()) {
             // Requête de la confirmation de la fusion
-            $token = (string)$request->getPost('token'); // Le token : renvoyé lors de la confirmation
-            $authToken = (string)$request->getpost('authToken'); // Le token d'authentification
+            $rawToken = $request->getPost('token'); // Le token : renvoyé lors de la confirmation
+            $rawAuthToken = $request->getPost('authToken'); // Le token d'authentification
+            $token = is_string($rawToken) ? $rawToken : '';
+            $authToken = is_string($rawAuthToken) ? $rawAuthToken : '';
 
             // Dans mon code j'avais prévu ces deux params ci-dessous dans la requête POST.
             // finalement(point fait avec Sarah) l'appli. de fusion renvoie uniquement le tocken.
@@ -33,18 +36,24 @@ class ApiController extends Zend_Controller_Action
             $doMerge = true;
 
         } else {
-            $keeper = (int)$request->getParam('keeper'); // CASID du compte à conserver
-            $merger = (int)$request->getParam('merger'); // CASID du compte à fusionner
-            $authToken = (string)$request->getParam('authToken'); // Le token d'authentification
+            $keeper = self::parsePositiveUid($request->getParam('keeper')); // CASID du compte à conserver
+            $merger = self::parsePositiveUid($request->getParam('merger')); // CASID du compte à fusionner
+            $rawAuthToken = $request->getParam('authToken'); // Le token d'authentification
+            $authToken = is_string($rawAuthToken) ? $rawAuthToken : '';
             $token = '';
             $doMerge = false;
         }
 
-        if (!self::isValidMergeAuthToken(defined('FUSION_TOKEN_AUTH') ? (string)FUSION_TOKEN_AUTH : '', $authToken)) { // sécuriser le fait que seule notre application peut faire de la fusion de comptes
+        if (!self::isValidMergeAuthToken(static::configuredMergeAuthToken(), $authToken)) { // sécuriser le fait que seule notre application peut faire de la fusion de comptes
             AccessLog::denied(AccessLog::TOKEN_INVALID, 'merge_auth_token');
             $httpCode = Episciences_Merge_MergingManager::HTTP_UNAUTHORIZED;
             $message = 'Authentication is required to access the resource';
             $response = ['httpStatusCode' => $httpCode, 'message' => $message];
+            $this->getResponse()->setHttpResponseCode($httpCode);
+
+        } elseif ($doMerge && $token === '') {
+            $httpCode = 400;
+            $response = ['httpStatusCode' => $httpCode, 'message' => 'Parameter missing or incorrect : token'];
             $this->getResponse()->setHttpResponseCode($httpCode);
 
         } else {
@@ -54,6 +63,16 @@ class ApiController extends Zend_Controller_Action
         $this->getResponse()
             ->setHeader('Content-type', 'application/json')
             ->setBody(Zend_Json_Encoder::encode($response));
+    }
+
+    protected static function configuredMergeAuthToken(): string
+    {
+        return defined('FUSION_TOKEN_AUTH') ? (string)FUSION_TOKEN_AUTH : '';
+    }
+
+    private static function parsePositiveUid(mixed $value): int
+    {
+        return PositiveId::from($value) ?? 0;
     }
 
     /**

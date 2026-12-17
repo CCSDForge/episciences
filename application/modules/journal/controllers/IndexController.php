@@ -15,8 +15,10 @@ class IndexController extends Zend_Controller_Action
         if ($this->getFrontController()->getRequest()->getHeader('Accept') === Episciences_Settings::MIME_LD_JSON) {
             $this->_helper->layout()->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
-            echo Headers::addInboxAutodiscoveryLDN();
-            exit;
+            $this->getResponse()
+                ->setHeader('Content-Type', Episciences_Settings::MIME_LD_JSON, true)
+                ->setBody($this->addInboxAutodiscoveryLDN());
+            return;
         }
         $this->view->controller = 'index';
         $this->forward('index', 'page');

@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Hal\HalTeiSource;
 use Episciences\Mail\RecipientFieldDecorator;
 use Episciences\Paper\Record\TitleNormalizer;
@@ -3339,6 +3340,12 @@ class Episciences_PapersManager
             self::refreshJsonDocumentAfterRecordUpdate((int)$context['docId'], $failedSteps);
         }
 
+        if ($affectedRows > 0) {
+            // After the record and its satellite tables are saved: the worker reads them at sending time.
+            // A no-op unless automatic updates are on and the DOI of the paper is registered at Crossref.
+            CrossrefDeposit::enqueueUpdate((int)$context['paperId']);
+        }
+
         return $affectedRows;
     }
 
@@ -3635,17 +3642,27 @@ class Episciences_PapersManager
 
     /**
      * Return latest article version
+     * Same journal scope as get(): the current journal outside the command line, else $rvId when given.
      * @param $paperId
      * @param bool $withTmpVersions
+     * @param int|null $rvId journal of the paper (command line only)
      * @return Episciences_Paper | null
      * @throws Zend_Db_Statement_Exception
      */
-    public static function getLastPaper($paperId, bool $withTmpVersions = false): ?Episciences_Paper
+    public static function getLastPaper($paperId, bool $withTmpVersions = false, ?int $rvId = null): ?Episciences_Paper
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $select = $db->select()
             ->from(T_PAPERS)
             ->where('PAPERID = ?', $paperId);
+
+        if (defined('RVID') && !Ccsd_Tools::isFromCli()) {
+            $rvId = RVID;
+        }
+
+        if ($rvId) {
+            $select->where('RVID = ?', $rvId);
+        }
 
         if (!$withTmpVersions) {
             $select
@@ -4129,39 +4146,6 @@ class Episciences_PapersManager
         return $db->fetchCol($statusQuery);
 
     }
-
-    /**
-     *
-     * @param $docId
-     * @return Ccsd_Form
-     * @throws Zend_Form_Exception
-     */
-    public static function getApprovedForm($docId): \Ccsd_Form
-    {
-        $action = 'approvedwaitingforfinalpublication';
-        $id = 'approved';
-        $form = new Ccsd_Form();
-        $form->setAttrib('class', 'form-horizontal');
-        $form->setName($id);
-        $form->setAction('/administratepaper/' . $action . '?id=' . $docId);
-
-        Episciences_Csrf_Helper::addSessionTokenElement($form);
-
-        $form->addElement('submit', 'submit', [
-            'label' => 'Envoyer',
-            'class' => 'btn btn-primary',
-            'decorators' => [['HtmlTag', ['tag' => 'div', 'openOnly' => true, 'class' => 'form-actions text-center']], 'ViewHelper']]);
-
-        $form->addElement('button', 'cancel', [
-            'label' => 'Annuler',
-            'class' => 'btn btn-default',
-            'data-dismiss' => 'modal',
-            'onclick' => "cancel()",
-            'decorators' => ['ViewHelper', ['HtmlTag', ['tag' => 'div', 'closeOnly' => true]]]]);
-
-        return $form;
-    }
-
 
     /**
      * @param array $option

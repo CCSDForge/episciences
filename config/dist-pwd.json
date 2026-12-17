@@ -60,13 +60,6 @@
     "SSLCACERT": "",
     "LOG_PATH": "/sites/logs/php/lemonLDAP/lemonLDAP.log"
   },
-  "SOLR": {
-    "HOST": "a_db_host",
-    "PORT": 3306,
-    "NAME": "a_db_name",
-    "USER": "a_db_user_name",
-    "PWD": "a_db_password"
-  },
   "EPI": {
     "HOST": "a_db_host",
     "NAME": "a_db_name",
@@ -129,7 +122,11 @@
     "PASSWORD": "password",
     "TESTAPI": "https://test.crossref.org/servlet/deposit",
     "API": "https://doi.crossref.org/servlet/deposit",
-    "EMAIL_CONTACT": "feedback@example.org"
+    "EMAIL_CONTACT": "feedback@example.org",
+    "AUTO_UPDATE_ENABLED": false,
+    "LEGACY_PREFIXES": {
+      "rvcode": ["10.00001"]
+    }
   },
   "NOTIFY_TARGET_HAL": {
     "INBOX": "https://inbox.example.org/",

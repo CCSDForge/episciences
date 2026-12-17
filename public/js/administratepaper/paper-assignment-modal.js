@@ -325,6 +325,16 @@ function _refreshEditorsBlock(docid, isPartial) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Keeps the form open for another try and tells the user that the change was not saved
+ * (refused request, unexpected answer or network error).
+ * @param {HTMLFormElement} form
+ */
+function _saveFailed(form) {
+    delete form.dataset.submitting;
+    alert(translate('Une erreur est survenue.'));
+}
+
+/**
  * Fetch and open the master volume assignment modal.
  * @param {HTMLElement} btn  Must carry data-docid, data-vid, data-partial
  */
@@ -362,7 +372,7 @@ function openVolumeModal(btn) {
 
                 _post('/administratepaper/savemastervolume', new URLSearchParams({ docid: docid, vid: newVid }))
                     .then(function (result) {
-                        if (parseInt(result, 10) !== 1) { delete form.dataset.submitting; return; }
+                        if (parseInt(result, 10) !== 1) { _saveFailed(form); return; }
                         _closeDialog();
                         if (isPartial) {
                             // Keep data-vid in sync so the next modal open has the correct oldVid
@@ -372,7 +382,7 @@ function openVolumeModal(btn) {
                             _refreshMasterVolumeView(docid, newVid);
                         }
                     })
-                    .catch(function () { delete form.dataset.submitting; });
+                    .catch(function () { _saveFailed(form); });
             });
         })
         .catch(_closeDialog);
@@ -414,12 +424,12 @@ function openOtherVolumesModal(btn) {
 
                 _post('/administratepaper/saveothervolumes', data)
                     .then(function (result) {
-                        if (result.trim() !== '1') { delete form.dataset.submitting; return; }
+                        if (result.trim() !== '1') { _saveFailed(form); return; }
                         _closeDialog();
                         _refreshOtherVolumes(docid);
                         _refreshPaperHistory(docid);
                     })
-                    .catch(function () { delete form.dataset.submitting; });
+                    .catch(function () { _saveFailed(form); });
             });
         })
         .catch(_closeDialog);
@@ -468,12 +478,12 @@ function openSectionModal(btn) {
                 _post('/administratepaper/savesection', data)
                     .then(function (result) {
                         var ok = result && result.trim() !== '' && result.trim() !== 'false' && result.trim() !== '0';
-                        if (!ok) { delete form.dataset.submitting; return; }
+                        if (!ok) { _saveFailed(form); return; }
                         _closeDialog();
                         _refreshSectionBlock(docid, isPartial);
                         if (shouldRefreshEditors) _refreshEditorsBlock(docid, isPartial);
                     })
-                    .catch(function () { delete form.dataset.submitting; });
+                    .catch(function () { _saveFailed(form); });
             });
         })
         .catch(_closeDialog);

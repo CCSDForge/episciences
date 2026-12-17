@@ -56,6 +56,10 @@ When a new version adds, removes or reorders authors:
 - the paper page of the new version shows the new list;
 - each former version keeps showing its own list of authors, with its ORCID and affiliations.
 
+When a new version keeps the same authors in the same order, only their names or details are updated (for
+example "J. Doe" becomes "Jane Doe"): the former versions then show the updated names too, as they share
+the list of the latest version.
+
 For a paper that already had several versions before this update of Episciences, the former versions keep
 the list stored at the time of the first change, which may differ from the list they were submitted with.
 

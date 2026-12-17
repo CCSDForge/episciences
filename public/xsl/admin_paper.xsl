@@ -314,9 +314,10 @@
                     <xsl:when test="episciences/paperLicenceNone = '1'">
                         <div class="small">
                             <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
-                            <a rel="noopener" target="_blank" id='paper-license-link'>
-                                <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Aucune licence (tous droits réservés)')"/>
-                            </a>
+                            <!-- not a license: plain text, not a link -->
+                            <span id="paper-license-link">
+                                <xsl:value-of select='php:function("Ccsd_Tools::translate", "Aucune licence (protégé par le droit d&apos;auteur/autrice)")'/>
+                            </span>
 
                             <xsl:call-template name="license-edit-button"/>
                         </div>

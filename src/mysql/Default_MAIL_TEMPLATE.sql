@@ -107,6 +107,12 @@ INSERT INTO `MAIL_TEMPLATE` (`ID`, `PARENTID`, `RVID`, `RVCODE`, `KEY`, `TYPE`, 
 (NULL, NULL, NULL, NULL, 'user_email_changed_by_administrator', 'user', 7),
 (NULL, NULL, NULL, NULL, 'user_email_changed_new_address', 'user', 8),
 (NULL, NULL, NULL, NULL, 'user_password_changed', 'user', 9),
+(NULL, NULL, NULL, NULL, 'paper_coi_unassign_chief_editor_copy', 'paper_editor_assign', 4),
+(NULL, NULL, NULL, NULL, 'paper_coi_unassign_other_editors_copy', 'paper_editor_assign', 5),
+(NULL, NULL, NULL, NULL, 'paper_former_contributor_notification', 'paper_submission', NULL),
+(NULL, NULL, NULL, NULL, 'paper_new_contributor_notification', 'paper_submission', NULL),
+(NULL, NULL, NULL, NULL, 'inbox_anticipated_version_author_copy', 'paper_submission', 9),
+(NULL, NULL, NULL, NULL, 'inbox_anticipated_version_editor_copy', 'paper_submission', 10);
 (NULL, NULL, NULL, NULL, 'reminder_expired_reviewer_invitation_editor_version', 'paper_review_reminder', 7);
 
 
