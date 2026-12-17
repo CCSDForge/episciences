@@ -596,6 +596,7 @@ XML;
     {
         $view = new Zend_View();
         \ZendX_JQuery::enableView($view);
+        $view->addHelperPath('Episciences/View/Helper', 'Episciences_View_Helper');
         $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts/');
 
         return $view;
