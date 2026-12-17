@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Editor\OfferedEditors;
 use Episciences\Http\PositiveId;
 use Episciences\Section\SectionHasPapersException;
 use Episciences\Security\AccessLog;
@@ -10,6 +11,9 @@ class SectionController extends Zend_Controller_Action
 
     /** Papers listed at most when a section cannot be deleted */
     public const MAX_LISTED_ATTACHED_PAPERS = 10;
+
+    /** Roles of the users offered by the editors form (editors of the journal) */
+    private const array OFFERED_EDITOR_ROLES = [Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_EDITOR];
 
     public function indexAction()
     {
@@ -268,7 +272,7 @@ class SectionController extends Zend_Controller_Action
 
             $sid = PositiveId::from($request->getPost('sid') ?: $request->getParam('sid'));
             // Rédacteurs nouvellement assignés
-            $editors = self::submittedEditors($request->getPost('editors'));
+            $editors = OfferedEditors::submitted($request->getPost('editors'));
 
             if ($sid === null || $editors === null) {
                 $this->getResponse()->setHttpResponseCode(403);
@@ -281,7 +285,7 @@ class SectionController extends Zend_Controller_Action
                 return;
             }
 
-            if (!self::areOfferedEditors($editors)) {
+            if (!OfferedEditors::areOffered($editors, self::OFFERED_EDITOR_ROLES, (int)RVID)) {
                 $this->getResponse()->setHttpResponseCode(403);
                 return;
             }
@@ -310,57 +314,6 @@ class SectionController extends Zend_Controller_Action
         }
 
         $this->getResponse()->setHttpResponseCode(403);
-    }
-
-    /**
-     * Editors posted for a section: a list of user ids, none when nothing is checked.
-     *
-     * @return list<int>|null null when a value is not a user id
-     */
-    private static function submittedEditors(mixed $submitted): ?array
-    {
-        if ($submitted === null || $submitted === '' || $submitted === []) {
-            return [];
-        }
-
-        if (!is_array($submitted)) {
-            return null;
-        }
-
-        $uids = [];
-        foreach ($submitted as $value) {
-            $uid = PositiveId::from($value);
-            if ($uid === null) {
-                return null;
-            }
-            $uids[$uid] = $uid;
-        }
-
-        return array_values($uids);
-    }
-
-    /**
-     * Whether the users are among those offered by the editors form (editors of the journal).
-     *
-     * @param list<int> $uids
-     */
-    private static function areOfferedEditors(array $uids): bool
-    {
-        if ($uids === []) {
-            return true;
-        }
-
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $select = $db->select()
-            ->distinct()
-            ->from(['u' => T_USERS], ['UID'])
-            ->joinUsing(T_USER_ROLES, 'UID', [])
-            ->where('IS_VALID = ?', Episciences_UsersManager::VALID_USER)
-            ->where('RVID = ?', RVID)
-            ->where('ROLEID IN (?)', [Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_EDITOR])
-            ->where('u.UID IN (?)', $uids);
-
-        return count($db->fetchCol($select)) === count($uids);
     }
 
     /**
@@ -466,4 +419,4 @@ class SectionController extends Zend_Controller_Action
         $this->view->section = $section;
     }
 
-}
+}
