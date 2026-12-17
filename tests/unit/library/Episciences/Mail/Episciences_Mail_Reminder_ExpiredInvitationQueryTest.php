@@ -428,6 +428,19 @@ final class Episciences_Mail_Reminder_ExpiredInvitationQueryTest extends TestCas
     }
 
     /**
+     * The last day of the reminder window is included: a delay of 90 days sends its single reminder on that day, a
+     * longer delay never sends one (as the delay help and the reminder name say)
+     */
+    public function testADelayOf90DaysSendsItsReminderOnTheLastDayOfTheWindow(): void
+    {
+        $this->insertPendingInvitation();
+
+        // invitation expired on 2024-02-01: 90 days later is 2024-05-01, 91 days later 2024-05-02
+        $this->assertSame([self::DOCID], $this->fetchDocids('2024-05-01', 90));
+        $this->assertSame([], $this->fetchDocids('2024-05-02', 91));
+    }
+
+    /**
      * A journal that turns the reminder on is not sent a reminder for every invitation that expired long ago
      */
     public function testAnInvitationThatExpiredLongAgoIsNotRemindedOnARepetitionDay(): void

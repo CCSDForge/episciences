@@ -1199,7 +1199,7 @@ return array(
     "Toutes les deux semaines" => "Every two weeks",
     "Mensuelle" => "Monthly",
     // expired reviewer invitation reminder: end of its name in the reminders list
-    'aucune relance envoyée : délai de %d jours ou plus' => 'no reminder sent: delay of %d days or more',
+    'aucune relance envoyée : délai de plus de %d jours' => 'no reminder sent: delay of more than %d days',
     '%d jours au plus après l’expiration' => 'at most %d days after the expiration',
     "Saisir un nombre de jours (un rappel automatique pour une absence de réponse à une invitation de relecture peut être envoyé x jours après l’invitation)." => "Enter a number of days (an automatic reminder for an unanswered review invitation can be send x days after the invitation).",
 

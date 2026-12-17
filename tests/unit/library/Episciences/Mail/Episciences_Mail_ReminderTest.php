@@ -1602,9 +1602,10 @@ final class Episciences_Mail_ReminderTest extends TestCase
         return [
             'single reminder: always within the 90 days' => [5, 0, '', ''],
             'repeated reminders: stop after 90 days' => [5, 7, ', 90 jours au plus après l’expiration', ', at most 90 days after the expiration'],
-            'last delay that sends a reminder' => [89, 7, ', 90 jours au plus après l’expiration', ', at most 90 days after the expiration'],
-            'delay of 90 days: never sent' => [90, 0, ' | aucune relance envoyée : délai de 90 jours ou plus', ' | no reminder sent: delay of 90 days or more'],
-            'longer delay with a repetition: never sent' => [120, 7, ' | aucune relance envoyée : délai de 90 jours ou plus', ' | no reminder sent: delay of 90 days or more'],
+            'last delay that sends a reminder, on the 90th day' => [90, 0, '', ''],
+            'last delay that sends a reminder, with a repetition' => [90, 7, ', 90 jours au plus après l’expiration', ', at most 90 days after the expiration'],
+            'delay of 91 days: never sent' => [91, 0, ' | aucune relance envoyée : délai de plus de 90 jours', ' | no reminder sent: delay of more than 90 days'],
+            'longer delay with a repetition: never sent' => [120, 7, ' | aucune relance envoyée : délai de plus de 90 jours', ' | no reminder sent: delay of more than 90 days'],
         ];
     }
 

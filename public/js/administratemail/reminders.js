@@ -254,7 +254,7 @@ function buildReminderMessage(reminderType) {
         );
     } else if (type === TYPE_EXPIRED_INVITATION) {
         message += translate(
-            'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour et moins de 90 jours : la relance s’arrête 90 jours après l’expiration)'
+            'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour et au plus 90 jours : la relance s’arrête 90 jours après l’expiration)'
         );
     } else if (type === TYPE_BEFORE_REVIEWING_DEADLINE) {
         message += translate(

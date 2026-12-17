@@ -1390,8 +1390,8 @@ class Episciences_Mail_Reminder
 
     /**
      * End of the name of an expired invitation reminder, in the reminders list (@see loadTranslations()):
-     * - a delay of EXPIRED_INVITATION_REMINDER_MAX_DAYS days or more never sends a reminder, the first one would fall
-     *   after the end of the reminder window (@see getExpiredInvitationQuery());
+     * - a delay of more than EXPIRED_INVITATION_REMINDER_MAX_DAYS days never sends a reminder, the first one would fall
+     *   after the end of the reminder window, whose last day is included (@see getExpiredInvitationQuery());
      * - with a repetition, the reminders stop EXPIRED_INVITATION_REMINDER_MAX_DAYS days after the expiration.
      *
      * @param int $delay days after the expiration date
@@ -1402,9 +1402,9 @@ class Episciences_Mail_Reminder
      */
     public static function expiredInvitationNameNote(int $delay, int $repetition, Zend_Translate $translator, string $lang): string
     {
-        if ($delay >= self::EXPIRED_INVITATION_REMINDER_MAX_DAYS) {
+        if ($delay > self::EXPIRED_INVITATION_REMINDER_MAX_DAYS) {
             return ' | ' . sprintf(
-                $translator->translate('aucune relance envoyée : délai de %d jours ou plus', $lang),
+                $translator->translate('aucune relance envoyée : délai de plus de %d jours', $lang),
                 self::EXPIRED_INVITATION_REMINDER_MAX_DAYS
             );
         }
