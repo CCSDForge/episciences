@@ -76,7 +76,7 @@ final class RepositoryLicenseSelectorTest extends TestCase
             self::assertTrue(RepositoryLicenseSelector::isContentLicense($code), $code);
         }
 
-        foreach (['MIT', 'GPL-3.0', 'LGPL-3.0', 'BSD-3-Clause', 'Apache-2.0'] as $code) {
+        foreach (['MIT', 'GPL-3.0', 'GPL-3.0-only', 'LGPL-3.0-or-later', 'BSD-3-Clause', 'Apache-2.0'] as $code) {
             self::assertFalse(RepositoryLicenseSelector::isContentLicense($code), $code);
         }
     }

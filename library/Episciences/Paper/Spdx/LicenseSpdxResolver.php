@@ -93,14 +93,30 @@ final class LicenseSpdxResolver
 
         if ($spdxCode !== '') {
             // Validate the code extracted from the URL against the SPDX index and return its canonical form
-            return $this->matchSpdx($spdxCode) ?? self::NO_ASSERTION;
+            return $this->matchGnuVersion($spdxCode) ?? $this->matchSpdx($spdxCode) ?? self::NO_ASSERTION;
         }
 
         $norm = $this->normalize($input);
 
-        $spdxCode = $this->matchSpdx($norm);
+        $spdxCode = $this->matchGnuVersion($norm) ?? $this->matchSpdx($norm);
 
         return $spdxCode ?: self::NO_ASSERTION;
+    }
+
+    /**
+     * GNU licenses (GPL, LGPL, AGPL) without "-only" or "-or-later", whose SPDX codes are deprecated: "GPL-3.0"
+     * meant this version only, "GPL-3.0+" this version or any later one. A URL or a name that gives only the version
+     * does not grant the later ones.
+     *
+     * @return string|null the current SPDX code, null if $code is not such a license or the current code is not listed
+     */
+    private function matchGnuVersion(string $code): ?string
+    {
+        if (preg_match('/^((?:a|l)?gpl-\d\.\d)(\+?)$/i', $code, $matches) !== 1) {
+            return null;
+        }
+
+        return $this->matchSpdx($matches[1] . ($matches[2] === '+' ? '-or-later' : '-only'));
     }
 
     /**
