@@ -434,8 +434,9 @@ final class VolumeAndSectionEditorsTest extends ControllerTestCase
     {
         $result = $this->dispatch(\VolumeController::class, 'addfile', $this->xhrPostRequest());
 
+        // The upload script shows the message: the page must be reloaded to get a new token
         self::assertSame(403, $result->statusCode());
-        self::assertSame('', $result->output);
+        self::assertSame(['error' => 1, 'message' => 'Jeton de sécurité invalide, veuillez recharger la page.'], json_decode($result->output, true));
     }
 
     public function testVolumeFileWithTheRequestTokenIsChecked(): void

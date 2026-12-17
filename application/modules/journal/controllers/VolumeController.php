@@ -309,8 +309,15 @@ class VolumeController extends Zend_Controller_Action
         // Volume management is reserved to editorial staff (secretary / admin).
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        if (!Episciences_Auth::isSecretary() || !$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+        if (!Episciences_Auth::isSecretary() || !$request->isPost()) {
             $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        // An expired session or a page kept open too long: the page must be reloaded to get a new token
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            echo Zend_Json::encode(['error' => 1, 'message' => $this->view->translate('Jeton de sécurité invalide, veuillez recharger la page.')]);
             return;
         }
 
