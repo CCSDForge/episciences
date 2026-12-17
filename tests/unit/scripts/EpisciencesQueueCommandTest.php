@@ -91,7 +91,7 @@ class EpisciencesQueueCommandTest extends TestCase
         // asserting on the terminal's wrapped output verbatim.
         self::assertStringContainsString(
             'Exactly one of --stats, --list-failed, --retry, --retry-all, --setup, --list-dispatch-failures or --retry-dispatch-failure',
-            preg_replace('/\s+/', ' ', $this->commandTester->getDisplay())
+            preg_replace('/\s+/', ' ', $this->commandTester->getDisplay()) ?? ''
         );
     }
 
@@ -102,7 +102,7 @@ class EpisciencesQueueCommandTest extends TestCase
         self::assertSame(1, $this->commandTester->getStatusCode());
         self::assertStringContainsString(
             'Exactly one of --stats, --list-failed, --retry, --retry-all, --setup, --list-dispatch-failures or --retry-dispatch-failure',
-            preg_replace('/\s+/', ' ', $this->commandTester->getDisplay())
+            preg_replace('/\s+/', ' ', $this->commandTester->getDisplay()) ?? ''
         );
     }
 
@@ -148,14 +148,14 @@ class EpisciencesQueueCommandTest extends TestCase
     public function testRunRetryAllHandlesEmptyFailureQueue(): void
     {
         $receiver = $this->createMock(ListableReceiverInterface::class);
-        $receiver->expects(self::once())->method('all')->with(null)->willReturn([]);
+        $receiver->expects(self::once())->method('all')->with(500)->willReturn([]);
         $receiver->expects(self::never())->method('ack');
 
         $handleBus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([]))]);
         $output = new BufferedOutput();
         $io = new SymfonyStyle(new ArrayInput([]), $output);
 
-        $status = $this->invokeRunRetryAll($receiver, $handleBus, new EventDispatcher(), 'solr_index', null, $io, new NullLogger());
+        $status = $this->invokeRunRetryAll($receiver, $handleBus, new EventDispatcher(), 'solr_index', 500, $io, new NullLogger());
 
         self::assertSame(Command::SUCCESS, $status);
         self::assertStringContainsString('No failed messages to retry.', $output->fetch());
@@ -236,7 +236,9 @@ class EpisciencesQueueCommandTest extends TestCase
             ['transport' => 'solr_index', 'id' => 11],
             ['transport' => 'solr_index', 'id' => 12],
         ], $receivedEvents);
-        self::assertStringContainsString('Retried 2 message(s) successfully.', $output->fetch());
+        $display = $output->fetch();
+        self::assertStringContainsString('Retried 2 message(s) successfully.', $display);
+        self::assertStringNotContainsString('The limit of', $display);
     }
 
     public function testRunRetryAllContinuesOnFailureAndLeavesFailedMessageUnacked(): void
@@ -254,7 +256,7 @@ class EpisciencesQueueCommandTest extends TestCase
         );
 
         $receiver = $this->createMock(ListableReceiverInterface::class);
-        $receiver->expects(self::once())->method('all')->with(null)->willReturn([$envOk, $envFail]);
+        $receiver->expects(self::once())->method('all')->with(2)->willReturn([$envOk, $envFail]);
 
         $acked = [];
         $receiver->expects(self::once())
@@ -278,13 +280,14 @@ class EpisciencesQueueCommandTest extends TestCase
         $output = new BufferedOutput();
         $io = new SymfonyStyle(new ArrayInput([]), $output);
 
-        $status = $this->invokeRunRetryAll($receiver, $handleBus, new EventDispatcher(), 'solr_index', null, $io, $logger);
+        $status = $this->invokeRunRetryAll($receiver, $handleBus, new EventDispatcher(), 'solr_index', 2, $io, $logger);
 
         self::assertSame(Command::FAILURE, $status);
         self::assertSame([21], $acked);
-        $display = preg_replace('/\s+/', ' ', $output->fetch());
+        $display = preg_replace('/\s+/', ' ', $output->fetch()) ?? '';
         self::assertStringContainsString('Message #22 failed: Bad <xml> value', $display);
         self::assertStringContainsString('Retried 2 message(s): 1 succeeded, 1 failed (left in the failure queue).', $display);
+        self::assertStringContainsString('The limit of 2 message(s) was reached', $display);
     }
 
     private function invokeRunRetryAll(
@@ -292,7 +295,7 @@ class EpisciencesQueueCommandTest extends TestCase
         MessageBus $handleBus,
         EventDispatcher $dispatcher,
         string $transportName,
-        ?int $limit,
+        int $limit,
         SymfonyStyle $io,
         LoggerInterface $logger
     ): int {

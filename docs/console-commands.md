@@ -1532,11 +1532,11 @@ php scripts/console.php episciences:queue --transport=<solr_index|next_revalidat
 | `--stats` | Show pending and failed message counts |
 | `--list-failed` | List failed messages (id, message class, exception, error) |
 | `--retry <id>` | Retry the failed message with this id, synchronously, in this process |
-| `--retry-all` | Retry all failed messages synchronously, in this process (can be capped with `--limit`) |
+| `--retry-all` | Retry the failed messages synchronously, in this process (at most `--limit`, default: 500) |
 | `--setup` | Create the `messenger_messages`/`messenger_failed` tables and this transport's own dispatch-failure table if they don't exist yet (one-time, per environment *and per transport* — see above) |
 | `--list-dispatch-failures` | List enqueue calls that failed even after their bounded producer-side retry — these never made it into `messenger_messages` at all, so they don't show up in `--list-failed` |
 | `--retry-dispatch-failure <id>` | Re-attempt a recorded dispatch failure; removes it from the dispatch-failure table on success |
-| `--limit <n>` | Limit for `--list-failed` / `--list-dispatch-failures` (default: 50) or `--retry-all` (default: unlimited) |
+| `--limit <n>` | Limit for `--list-failed` / `--list-dispatch-failures` (default: 50) or `--retry-all` (default: 500) |
 
 Exactly one of `--stats`, `--list-failed`, `--retry`, `--retry-all`, `--setup`,
 `--list-dispatch-failures` or `--retry-dispatch-failure` is required, and

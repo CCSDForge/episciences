@@ -202,7 +202,7 @@ php scripts/console.php episciences:queue --transport=solr_index --list-failed
 # Retry a specific failed message by ID
 php scripts/console.php episciences:queue --transport=solr_index --retry=<message-id>
 
-# Retry all failed messages in a single PHP process (optionally capped with --limit)
+# Retry the failed messages in a single PHP process (at most --limit, default: 500)
 php scripts/console.php episciences:queue --transport=solr_index --retry-all
 php scripts/console.php episciences:queue --transport=solr_index --retry-all --limit=100
 ```

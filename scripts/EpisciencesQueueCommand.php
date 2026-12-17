@@ -41,6 +41,8 @@ use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 class EpisciencesQueueCommand extends Command
 {
     private const int DEFAULT_LIST_LIMIT = 50;
+    /** DoctrineReceiver::all() loads every row at once: keep --retry-all bounded. */
+    private const int DEFAULT_RETRY_ALL_LIMIT = 500;
 
     protected function configure(): void
     {
@@ -49,8 +51,8 @@ class EpisciencesQueueCommand extends Command
             ->addOption('stats', null, InputOption::VALUE_NONE, 'Show pending and failed message counts.')
             ->addOption('list-failed', null, InputOption::VALUE_NONE, 'List failed messages.')
             ->addOption('retry', null, InputOption::VALUE_REQUIRED, 'Retry the failed message with this id, synchronously, in this process.')
-            ->addOption('retry-all', null, InputOption::VALUE_NONE, 'Retry all failed messages synchronously, in this process (can be capped with --limit).')
-            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Limit for --list-failed / --list-dispatch-failures (default: 50) or --retry-all (default: unlimited).')
+            ->addOption('retry-all', null, InputOption::VALUE_NONE, 'Retry the failed messages synchronously, in this process (at most --limit, default: 500).')
+            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Limit for --list-failed / --list-dispatch-failures (default: 50) or --retry-all (default: 500).')
             ->addOption('setup', null, InputOption::VALUE_NONE, "Create the messenger_messages/messenger_failed tables and this transport's own dispatch-failure table if they don't exist yet (one-time, per environment and per transport).")
             ->addOption('list-dispatch-failures', null, InputOption::VALUE_NONE, 'List enqueue calls that failed even after their bounded retry (no message row was ever created for these).')
             ->addOption('retry-dispatch-failure', null, InputOption::VALUE_REQUIRED, 'Re-attempt the recorded dispatch failure with this id; removes it on success.');
@@ -123,7 +125,7 @@ class EpisciencesQueueCommand extends Command
             'stats' => $this->showStats($transportConfig->name, $transport, $failureTransport, $io),
             'list-failed' => $this->listFailed($failureTransport, $limit ?? self::DEFAULT_LIST_LIMIT, $io),
             'retry' => $this->retry($profile, $failureTransport, (string)$input->getOption('retry'), $io, $logger),
-            'retry-all' => $this->retryAll($profile, $failureTransport, $limit, $io, $logger),
+            'retry-all' => $this->retryAll($profile, $failureTransport, $limit ?? self::DEFAULT_RETRY_ALL_LIMIT, $io, $logger),
             'setup' => $this->setup($transport, $failureTransport, $dispatchFailureStore, $connection, $transportConfig, $io),
             'list-dispatch-failures' => $this->listDispatchFailures($profile, $dispatchFailureStore, $limit ?? self::DEFAULT_LIST_LIMIT, $io),
             'retry-dispatch-failure' => $this->retryDispatchFailure(
@@ -276,7 +278,7 @@ class EpisciencesQueueCommand extends Command
         }
     }
 
-    private function retryAll(TransportProfileInterface $profile, DoctrineTransport $failureTransport, ?int $limit, SymfonyStyle $io, Logger $logger): int
+    private function retryAll(TransportProfileInterface $profile, DoctrineTransport $failureTransport, int $limit, SymfonyStyle $io, Logger $logger): int
     {
         $handleBus = BusFactory::createHandleBus($profile->handlers());
         $dispatcher = new EventDispatcher();
@@ -290,7 +292,7 @@ class EpisciencesQueueCommand extends Command
         MessageBusInterface $handleBus,
         EventDispatcherInterface $dispatcher,
         string $transportName,
-        ?int $limit,
+        int $limit,
         SymfonyStyle $io,
         LoggerInterface $logger
     ): int {
@@ -313,6 +315,10 @@ class EpisciencesQueueCommand extends Command
                 $logger->error(sprintf('episciences:queue --retry-all failed for message #%s: %s', $id, $realError->getMessage()));
                 $io->writeln(sprintf('<error>Message #%s failed: %s</error>', $id, OutputFormatter::escape($realError->getMessage())));
             }
+        }
+
+        if ($succeeded + $failed === $limit) {
+            $io->note(sprintf('The limit of %d message(s) was reached: more failed messages may remain. Run the command again or raise --limit.', $limit));
         }
 
         if ($succeeded === 0 && $failed === 0) {
