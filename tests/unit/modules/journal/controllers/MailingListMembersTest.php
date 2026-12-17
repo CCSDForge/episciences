@@ -42,6 +42,10 @@ final class MailingListMembersTest extends ControllerTestCase
                     'users_json' => null, 'roles_json' => null,
                 ]]
                 : [])
+            // role counts of the management page (grouped query)
+            ->respondTo('/SELECT `USER_ROLES`\.`ROLEID`.*FROM `USER_ROLES`.*GROUP BY/s', static fn(): array => $journalUids === []
+                ? []
+                : [['ROLEID' => Episciences_Acl::ROLE_EDITOR, 'user_count' => count($journalUids)]])
             ->respondTo('/FROM `USER_ROLES`/', static fn(string $sql, array $bind): array => preg_match('/\bRVID = ' . RVID . '\b/', $sql . ' ' . implode(' ', $bind)) === 1
                 ? array_map(static fn(int $uid): array => ['UID' => $uid], $journalUids)
                 : []);
