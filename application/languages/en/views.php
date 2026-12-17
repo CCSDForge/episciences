@@ -751,6 +751,8 @@ return array(
     "Aucun critère de notation" => 'No rating criteria',
     "Grille par défaut" => 'Default grid',
     "Grille pour le volume : " => 'Grid for: ',
+    "Grille indisponible (volume n° %d supprimé)" => 'Unavailable grid (deleted volume no. %d)',
+    "Le volume de cette grille n'existe plus : elle ne peut être ni modifiée ni supprimée. Contactez le support pour la retirer." => "The volume of this grid no longer exists: the grid can be neither edited nor deleted. Contact support to remove it.",
     "Ajouter un critère" => 'Add criterion',
     "Visualiser la grille" => 'View this grid',
     "Le nouveau critère a bien été ajouté." => "The new criterion has been added",

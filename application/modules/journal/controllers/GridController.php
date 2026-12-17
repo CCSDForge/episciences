@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\AppRegistry;
 use Episciences\Http\PositiveId;
 use Episciences\Security\AccessLog;
 
@@ -27,6 +28,7 @@ class GridController extends Zend_Controller_Action
 
         // Formulaire d'ajout de grille
         $this->view->grids = $grids;
+        $this->view->unavailableGrids = self::gridsWithoutVolume($grids);
 
         $this->view->form = Episciences_GridsManager::getGridForm($grids);
 
@@ -369,6 +371,42 @@ class GridController extends Zend_Controller_Action
     private static function isOptionalString(mixed $value): bool
     {
         return $value === null || is_string($value);
+    }
+
+    /**
+     * Grids whose volume is no longer a volume of the journal (a grid file left by a deleted volume):
+     * they cannot be opened nor deleted, the list shows them as unavailable.
+     *
+     * @param array<string, Episciences_Rating_Grid> $grids grid list, keyed by file name
+     * @return array<string, int> volume id, keyed like the grid list
+     */
+    private static function gridsWithoutVolume(array $grids): array
+    {
+        $vids = [];
+        foreach ($grids as $key => $grid) {
+            $vid = (int)$grid->getId();
+            if ($vid !== self::DEFAULT_GRID_ID) {
+                $vids[$key] = $vid;
+            }
+        }
+
+        if ($vids === []) {
+            return [];
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_VOLUMES, ['VID'])
+            ->where('RVID = ?', RVID)
+            ->where('VID IN (?)', array_values($vids));
+        $journalVids = array_map('intval', $db->fetchCol($select));
+
+        $unavailable = array_diff($vids, $journalVids);
+        foreach ($unavailable as $key => $vid) {
+            AppRegistry::getMonoLogger()?->warning('Rating grid without a volume of the journal', ['grid' => $key, 'vid' => $vid, 'rvid' => RVID]);
+        }
+
+        return $unavailable;
     }
 
     /**

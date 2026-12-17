@@ -9,6 +9,8 @@ use Episciences_Acl;
 use Episciences_Rating_Criterion;
 use Episciences_Rating_Grid;
 use GridController;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
@@ -140,17 +142,23 @@ final class GridVolumeOfJournalTest extends ControllerTestCase
 
         $this->db->respondTo('/FROM `VOLUME` WHERE/', static function (string $sql) use ($volumes): array {
             if (
-                preg_match("/\\(VID = '?(\\d+)'?\\)/", $sql, $vidMatch) !== 1
+                preg_match("/\\(VID (?:= '?(\\d+)'?|IN \\(([\\d', ]+)\\))\\)/", $sql, $vidMatch) !== 1
                 || preg_match("/\\(RVID = '?(\\d+)'?\\)/", $sql, $rvidMatch) !== 1
             ) {
                 return [];
             }
-            $vid = (int)$vidMatch[1];
             $rvid = (int)$rvidMatch[1];
+            // one volume (VID = ...) or several (VID IN (...))
+            $vids = array_map('intval', explode(',', str_replace(["'", ' '], '', $vidMatch[1] !== '' ? $vidMatch[1] : $vidMatch[2])));
 
-            return ($volumes[$vid] ?? null) === $rvid
-                ? [['VID' => $vid, 'RVID' => $rvid, 'POSITION' => 1, 'titles' => '{"en":"Volume"}']]
-                : [];
+            $rows = [];
+            foreach ($vids as $vid) {
+                if (($volumes[$vid] ?? null) === $rvid) {
+                    $rows[] = ['VID' => $vid, 'RVID' => $rvid, 'POSITION' => 1, 'titles' => '{"en":"Volume"}'];
+                }
+            }
+
+            return $rows;
         });
     }
 
@@ -451,5 +459,51 @@ final class GridVolumeOfJournalTest extends ControllerTestCase
         $this->dispatch(GridController::class, 'addseparator', $this->postRequest($post, true, ['rgid' => (string)$this->vid]));
 
         self::assertSame($gridBefore, (string)hash_file('sha256', $this->gridFile));
+    }
+
+    // ------------------------------------------------------------------
+    // Grid list
+    // ------------------------------------------------------------------
+
+    public function testGridOfADeletedVolumeIsListedAsUnavailableAndLogged(): void
+    {
+        $orphan = new Episciences_Rating_Grid(['filename' => basename(self::gridPath($this->unknownVid))]);
+        $orphan->setCriteria([]);
+        self::assertTrue($orphan->save(REVIEW_GRIDS_PATH));
+        $logHandler = new TestHandler();
+        $previousLogger = Zend_Registry::isRegistered('appLogger') ? Zend_Registry::get('appLogger') : null;
+        Zend_Registry::set('appLogger', new Logger('test', [$logHandler]));
+
+        try {
+            $result = $this->dispatch(GridController::class, 'list', $this->getRequest());
+        } finally {
+            Zend_Registry::set('appLogger', $previousLogger);
+        }
+
+        self::assertSame(200, $result->statusCode());
+        self::assertNotNull($result->view);
+        $result->view->addScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts/');
+        // Script URLs of the data tables, defined by public/const.php outside of the tests
+        foreach (['VENDOR_JQUERY_DATATABLES', 'VENDOR_DATATABLES_BOOTSTRAP', 'VENDOR_DATATABLES_CSS'] as $constant) {
+            if (!defined($constant)) {
+                define($constant, '');
+            }
+        }
+        $page = $result->view->render('grid/list.phtml');
+        self::assertStringContainsString('Grille indisponible (volume n° ' . $this->unknownVid . ' supprimé)', $page);
+        self::assertStringContainsString('Contactez le support pour la retirer.', $page);
+        // no action on the unavailable grid: each of them would answer "not found"
+        self::assertStringNotContainsString('rgid=' . $this->unknownVid, $page);
+        self::assertStringNotContainsString('/volume/edit?id=' . $this->unknownVid, $page);
+        // the grid of a volume of the journal is still listed with its actions
+        self::assertStringContainsString('/volume/edit?id=' . $this->vid, $page);
+        self::assertTrue($logHandler->hasWarning([
+            'message' => 'Rating grid without a volume of the journal',
+            'context' => ['grid' => 'grid_' . $this->unknownVid, 'vid' => $this->unknownVid, 'rvid' => RVID],
+        ]));
+        self::assertFalse($logHandler->hasWarning([
+            'message' => 'Rating grid without a volume of the journal',
+            'context' => ['grid' => 'grid_' . $this->vid, 'vid' => $this->vid, 'rvid' => RVID],
+        ]));
     }
 }
