@@ -1,4 +1,4 @@
-a<?php
+<?php
 
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
