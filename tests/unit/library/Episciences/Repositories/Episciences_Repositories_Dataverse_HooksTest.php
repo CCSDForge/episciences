@@ -5,6 +5,7 @@ namespace unit\library\Episciences\Repositories;
 use Episciences\Paper\Spdx\LicenseManager;
 use Episciences_Repositories_Common;
 use Episciences_Repositories_Dataverse_Hooks;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use Zend_Db_Adapter_Abstract;
@@ -707,6 +708,30 @@ final class Episciences_Repositories_Dataverse_HooksTest extends TestCase
         $data = self::processTermsOfUse('Licensed under <a href="https://spdx.org/licenses/MIT-0.html">MIT-0</a>.');
 
         self::assertSame('https://spdx.org/licenses/MIT-0.html', $data[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function blockElementsProvider(): array
+    {
+        return [
+            'paragraphs' => ['<p>MIT</p><p>CC-BY 4.0</p>', 'https://spdx.org/licenses/CC-BY-4.0.html'],
+            'line break' => ['MIT<br>CC-BY 4.0', 'https://spdx.org/licenses/CC-BY-4.0.html'],
+            'list items' => ['<ul><li>MIT</li><li>CC-BY 4.0</li></ul>', 'https://spdx.org/licenses/CC-BY-4.0.html'],
+            'address before a paragraph' => ['<p>https://creativecommons.org/licenses/by/4.0/</p><p>Thanks</p>', 'https://creativecommons.org/licenses/by/4.0'],
+        ];
+    }
+
+    /**
+     * License names and addresses written as text in adjacent block elements are not joined with the next block
+     */
+    #[DataProvider('blockElementsProvider')]
+    public function testTermsOfUseWithLicensesInAdjacentBlocks(string $termsOfUse, string $expected): void
+    {
+        $data = self::processTermsOfUse($termsOfUse);
+
+        self::assertSame($expected, $data[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
     }
 
     /**

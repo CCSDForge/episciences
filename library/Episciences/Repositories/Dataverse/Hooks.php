@@ -474,7 +474,7 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
             }
         }
 
-        $text = (string)$document->textContent;
+        $text = self::textWithBlockBreaks($document);
         preg_match_all(self::TEXT_URL_PATTERN, $text, $urls);
 
         if ($urls[0] !== []) {
@@ -488,6 +488,24 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         preg_match_all(self::LICENSE_NAME_PATTERN, $text, $names);
 
         return [...$licenses, ...$names[0]];
+    }
+
+    /**
+     * Text of the document with a line break after each block element and each <br>: without it, the text of two
+     * paragraphs is joined ("<p>MIT</p><p>CC-BY 4.0</p>" gives "MITCC-BY 4.0") and no license name is found.
+     * Inline elements (links, emphasis) keep their text unchanged.
+     */
+    private static function textWithBlockBreaks(DOMDocument $document): string
+    {
+        $blocks = (new DOMXPath($document))->query(
+            '//br|//p|//div|//li|//dt|//dd|//tr|//td|//th|//h1|//h2|//h3|//h4|//h5|//h6|//blockquote|//pre|//table|//ul|//ol|//dl'
+        );
+
+        foreach ($blocks === false ? [] : $blocks as $block) {
+            $block->parentNode?->insertBefore($document->createTextNode("\n"), $block->nextSibling);
+        }
+
+        return (string)$document->textContent;
     }
 
     private static function processFiles(array $files = [], $hookParams = []): array
