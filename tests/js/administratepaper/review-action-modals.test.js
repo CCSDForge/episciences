@@ -54,6 +54,7 @@ global.getCsrfToken = jest.fn().mockReturnValue('token');
 global.getLoader = jest.fn().mockReturnValue('');
 global.tinyMCE = { triggerSave: jest.fn() };
 global.getLoadingErrorAlert = loadGetLoadingErrorAlert();
+global.parseUrl = jest.fn(() => ({ param: () => '55' }));
 
 const removal = require('../../../public/js/administratepaper/reviewer-removal-modal');
 const reassignment = require('../../../public/js/administratepaper/reassign-editor');
@@ -61,6 +62,9 @@ const reassignment = require('../../../public/js/administratepaper/reassign-edit
 beforeEach(() => {
     ajaxCalls = [];
     elements = {};
+    document.body.innerHTML =
+        '<div id="modal-box"><form action="/administratepaper/save?docid=55"></form></div>' +
+        '<form id="reviewer-removal-form" action="/administratepaper/save?docid=55"></form>';
 });
 
 describe.each([

@@ -39,6 +39,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade `@fortawesome/fontawesome-free` to 7.3.0 and `tinymce` to 8.7.0.
+- Self-host all third-party vendor assets (jQuery, jQuery UI, DOMPurify, Tom Select, SortableJS, TinyMCE, MathJax, Bootstrap, Font Awesome, Cookie Consent, Bootbox, Chart.js, DataTables) via Webpack bundles instead of loading them from external CDNs (like `cdnjs`).
+- Upgrade MathJax from v2.7.7 to v4.1.3 (self-hosted).
+- Replace archived jQuery File Upload with FilePond.
+- Replace `jquery.fastLiveFilter` with vanilla JS implementation.
+- Remove `jquery-url-parser` (`purl`) dependency in favor of vanilla `parseUrl()`.
+- Upgrade `@symfony/webpack-encore` from 5 to 7 and Babel from 7 to 8, required by webpack 5.112 (Encore 5's `copyFiles()` no longer loaded): the Webpack configuration is now an ES module (`webpack.config.mjs`), the core-js polyfills come from `babel-plugin-polyfill-corejs3` and the production CSS is minified with cssnano. The bundles target the browserslist `defaults` query (current browsers, no longer ES5 for Internet Explorer). The self-hosted Chart.js bundle follows the statistics page on Chart.js 4 and `chartjs-plugin-datalabels` 2.
 - [#1637](https://github.com/CCSDForge/episciences/pull/1637): Paper license form: the current license of the paper, offered even when it is neither recommended nor allowed by the journal so that it is not lost, is now labelled "current license, outside the offered licenses".
 - [#1630](https://github.com/CCSDForge/episciences/pull/1630): Paper management, website, export and public feeds: editorial decisions, reviewer invitations, conflict-of-interest declarations, volumes, sections, co-authors, linked data and graphical abstracts follow the editorial rules and journal scope of the paper; website translations, custom page files, background style uploads, navigation links and types, menu resets and news validate submitted values and escape menu output; the TEI export omits the contributor e-mail address; OAI-PMH filters list published records only with strict calendar dates, search restricts sort fields and page numbers, public sitemap and arXiv feeds are cached, and unused guest access entries are removed.
 - [#1628](https://github.com/CCSDForge/episciences/pull/1628): Adding an account from the directory is reserved to user managers; mail templates accept the journal languages and template fields only; journal headers keep image logos only; new custom page permalinks use lowercase letters, digits and hyphens; reviewers write their rating report from their own invitation; authors edit their cover letter from the paper page; document attachments of a paper are handled by its author and its editorial staff.
@@ -75,6 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restore jQuery UI datepicker/autocomplete theme lost during the self-host migration.
+- Bundle jQuery UI's `disable-selection` module to prevent JavaScript errors.
+- Stop double-execution of `bootstrap.min.js` via raw script echo in volumes/sections partial.
+- Correlate the clear-file button by input ID instead of list position.
 - [#1473](https://github.com/CCSDForge/episciences/pull/1473): Proceedings volumes: saving the form no longer erases a DOI already sent to Crossref, nor sets its status back to "assigned"; unchecking "proceedings" no longer leaves hidden required date fields blocking the submit; the DOI queue status is stored without quotes.
 - [#1616](https://github.com/CCSDForge/episciences/pull/1616): Paper management page: tighter request checks on its endpoints; a block, dialog or popover that cannot be loaded shows an error instead of loading forever, and closing a form popover with a second click no longer raises a script error.
 - [#1618](https://github.com/CCSDForge/episciences/pull/1618): Paper management page: tighter request checks on the DOI, reviewer, reassignment, volume and section endpoints; after a reviewer invitation, the user only goes back to a page of the journal site.
@@ -110,6 +121,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Remove unused `jquery.ui.autocomplete.html.js` vendor dependency.
+- Remove unused `bootstrap-colorpicker` widget (and its `colorpicker` CSS class hooks in `website/style` and `website/header` admin forms) — not self-hosted as part of the vendor asset migration since it had no actual usage.
+- Remove obsolete `cdnjs.cloudflare.com` preconnect and dns-prefetch link tags.
 - [#1425](https://github.com/CCSDForge/episciences/pull/1425): Remove the abandoned Z-Submit integration: the "Submit in Zenodo" link on the submission form, the submissions and new versions handed over by the Z-Submit application (`episciences_form` POST, `z-identifier` parameter) and the `EPISCIENCES.Z_SUBMIT` key of `pwd.json`, which can be deleted from deployed configurations. The now unused `Episciences_Paper::isFormattingCompleted()` and `Episciences_PapersManager::findByIdentifier()` are removed too.
 - Configuration: the unused `EPISCIENCES.SECRET_KEY` and `EPISCIENCES.API_SECRET_KEY` settings are dropped from the `pwd.json` templates; they can be removed from existing `pwd.json` files.
 - [#1540](https://github.com/CCSDForge/episciences/pull/1540): Remove unused legacy `Ccsd_*` classes (`Ccsd_Cache`, `Episciences_Cache`, `Ccsd_Log`, `Ccsd_File`, `Ccsd_Db`, `Ccsd_Locale`, `Ccsd_Detectlanguage`, `Ccsd_Lang`, `Ccsd_Daemon`, `Ccsd_Queue`, `Ccsd_Script`, `Ccsd_Runable`, `Episciences_OpenAireResearchGraphTools`, unused form filters, validators and view helpers); replace `Ccsd_Locale` with `Episciences\Locale` (Symfony Intl) and remaining `Ccsd_Log::message()` calls with Monolog.
@@ -128,6 +142,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `league/commonmark` from 2.10.8 to 2.10.12 (security release, [GHSA-jj45-w5cj-2hc8](https://github.com/thephpleague/commonmark/security/advisories/GHSA-jj45-w5cj-2hc8)).
 - Upgrade `symfony/browser-kit`, `symfony/cache`, `symfony/dom-crawler`, `symfony/mime` and `symfony/serializer` to 7.4.27, with `symfony/var-exporter` 7.4.27 and `masterminds/html5` 2.13.0 (security releases).
 - Upgrade `guzzlehttp/guzzle` from 7.17.5 to 7.19.1 and `guzzlehttp/psr7` from 2.13.7 to 2.13.8 (security release, [GHSA-jxpx-53gf-mvvw](https://github.com/guzzle/guzzle/security/advisories/GHSA-jxpx-53gf-mvvw)).
+
+### Performances
+
+- Skip loading editor-only JavaScript assets (TinyMCE, FilePond, etc.) on the paper view page for anonymous visitors to reduce page load size by ~1MB.
 
 ## v1.0.59 - 2026-11-25
 

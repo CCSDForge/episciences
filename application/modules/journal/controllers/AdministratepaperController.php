@@ -5190,7 +5190,7 @@ class AdministratepaperController extends PaperDefaultController
         $comment->setCopyEditingComment($isCopyEditingComment);
 
         if (!empty($post[Episciences_Mail_Send::ATTACHMENTS])) {
-            // Errors : si une erreur s'est produite lors de la validation d'un fichier attaché par exemple(voir es.fileupload.js)
+            // Errors : si une erreur s'est produite lors de la validation d'un fichier attaché par exemple(voir es.filepond.js)
             $attachments = Episciences_Tools::filterAttachmentNames(
                 Episciences_Tools::getAttachmentsPath(),
                 (array)$post[Episciences_Mail_Send::ATTACHMENTS]
