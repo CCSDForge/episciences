@@ -32,7 +32,7 @@ final class Episciences_Repositories_Dataverse_HooksTest extends TestCase
 {
     /** SPDX codes of the license table (LicenseManager::loadSpdxCode()) */
     private const array SPDX_CODES = [
-        'CC-BY-4.0', 'CC-BY-SA-4.0', 'MIT', 'BSD-3-Clause',
+        'CC-BY-4.0', 'CC-BY-SA-4.0', 'MIT', 'MIT-0', 'BSD-3-Clause',
         'GPL-3.0', 'GPL-3.0-only', 'GPL-3.0-or-later', 'LGPL-3.0', 'LGPL-3.0-only',
     ];
 
@@ -697,6 +697,16 @@ final class Episciences_Repositories_Dataverse_HooksTest extends TestCase
         $data = self::processTermsOfUse('Licensed under <a href="https://www.gnu.org/licenses/lgpl-3.0">LGPL-3.0-only</a>.');
 
         self::assertSame('https://www.gnu.org/licenses/lgpl-3.0', $data[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
+    }
+
+    /**
+     * A license name that is the prefix of another identifier (MIT in MIT-0) is not read as a second license
+     */
+    public function testTermsOfUseWithALicenseNamePrefixOfAnotherIdentifier(): void
+    {
+        $data = self::processTermsOfUse('Licensed under <a href="https://spdx.org/licenses/MIT-0.html">MIT-0</a>.');
+
+        self::assertSame('https://spdx.org/licenses/MIT-0.html', $data[Episciences_Repositories_Dataverse_Hooks::TO_COMPILE_OAI_DC]['license']);
     }
 
     /**

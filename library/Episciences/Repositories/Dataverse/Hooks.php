@@ -19,9 +19,10 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
 
     /**
      * License names written as text in the terms of use, e.g. "MIT License", "CC-BY 4.0", "LGPL-3.0",
-     * "GPL-3.0-or-later", "GPL-2.0+", "BSD 3-Clause"
+     * "GPL-3.0-or-later", "GPL-2.0+", "BSD 3-Clause"; a name followed by a hyphen is the prefix of another identifier
+     * (e.g. "MIT" in "MIT-0") and is not read
      */
-    private const string LICENSE_NAME_PATTERN = '/\b(?:(?:A|L)?GPL[- ]\d\.\d\+|(?:CC[- ]?BY(?:[- ](?:NC|ND|SA)){0,2}[- ]\d(?:\.\d)?|CC0[- ]1\.0|MIT|Apache[- ]\d\.\d|(?:A|L)?GPL[- ]\d\.\d(?:-only|-or-later)?|BSD[- ]\d[- ]Clause)\b)/i';
+    private const string LICENSE_NAME_PATTERN = '/\b(?:(?:A|L)?GPL[- ]\d\.\d\+|(?:CC[- ]?BY(?:[- ](?:NC|ND|SA)){0,2}[- ]\d(?:\.\d)?|CC0[- ]1\.0|MIT|Apache[- ]\d\.\d|(?:A|L)?GPL[- ]\d\.\d(?:-only|-or-later)?|BSD[- ]\d[- ]Clause)(?![-\w]))/i';
 
     /** HTTP(S) addresses written as text in the terms of use (the final punctuation of a sentence is not part of them) */
     private const string TEXT_URL_PATTERN = '~https?://[^\s<>"\']+(?<![.,;:!?)\]])~i';
