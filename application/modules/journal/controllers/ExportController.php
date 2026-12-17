@@ -46,7 +46,7 @@ class ExportController extends DefaultController
             $this->notFound();
         }
 
-        if ($paper->getRepoid() == 0 || $paper->isDeleted() || $paper->isRemoved()) {
+        if ($paper->getRepoid() === 0 || $paper->isDeleted() || $paper->isRemoved()) {
             $this->notFound();
         }
 
