@@ -121,6 +121,10 @@ Encore
         includeSubdirectories: false
     })
     .copyFiles({
+        from: './node_modules/mathjax/input/tex/extensions',
+        to: 'mathjax/input/tex/extensions/[name].[ext]'
+    })
+    .copyFiles({
         from: './node_modules/@mathjax/mathjax-newcm-font/chtml/woff2',
         to: 'mathjax-fonts/mathjax-newcm-font/chtml/woff2/[name].[ext]'
     })

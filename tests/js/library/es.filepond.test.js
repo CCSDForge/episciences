@@ -1,6 +1,7 @@
 'use strict';
 
 const {
+    createUploadWidget,
     setSubmitButtonsDisabled,
     getFileExtension,
     getUploadErrorMessages,
@@ -193,5 +194,104 @@ describe('attached file tracking', () => {
                 input => input.value
             )
         ).toEqual(['b.pdf', 'token-b']);
+    });
+});
+
+describe('createUploadWidget revert behaviour', () => {
+    function flushPromises() {
+        return new Promise(resolve => setTimeout(resolve, 0));
+    }
+
+    function setupWidget() {
+        const form = document.createElement('form');
+        const widget = document.createElement('div');
+        widget.className = 'upload_widget';
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.className = 'upload_input';
+        const submit = document.createElement('button');
+        submit.id = 'submit';
+        widget.appendChild(input);
+        form.appendChild(widget);
+        form.appendChild(submit);
+        document.body.appendChild(form);
+
+        let capturedOptions;
+        const mockPond = { on: jest.fn() };
+        window.FilePond = {
+            create: jest.fn((_el, opts) => {
+                capturedOptions = opts;
+                return mockPond;
+            }),
+        };
+
+        createUploadWidget(input, 'csrf-test');
+        return { widget, submit, capturedOptions, mockPond };
+    }
+
+    afterEach(() => {
+        delete window.FilePond;
+    });
+
+    test('sets forceRevert to true and attaches the pond instance to the widget', () => {
+        const { widget, capturedOptions, mockPond } = setupWidget();
+
+        expect(capturedOptions.allowRevert).toBe(true);
+        expect(capturedOptions.forceRevert).toBe(true);
+        expect(widget._filepond).toBe(mockPond);
+    });
+
+    test('disables submit buttons while revert is pending and re-enables on success', async () => {
+        const { widget, submit, capturedOptions } = setupWidget();
+        trackAttachedFile(widget, 'paper.pdf', 'tok-1');
+
+        let resolveFetch;
+        global.fetch.mockImplementation(
+            () =>
+                new Promise(resolve => {
+                    resolveFetch = resolve;
+                })
+        );
+
+        const load = jest.fn();
+        const error = jest.fn();
+        capturedOptions.server.revert('paper.pdf', load, error);
+
+        expect(submit.disabled).toBe(true);
+
+        resolveFetch({ ok: true, status: 200 });
+        await flushPromises();
+
+        expect(submit.disabled).toBe(false);
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(error).not.toHaveBeenCalled();
+        expect(getAttachedFileToken(widget, 'paper.pdf')).toBe('');
+    });
+
+    test('re-enables submit buttons and keeps tracking inputs when revert fails', async () => {
+        const { widget, submit, capturedOptions } = setupWidget();
+        trackAttachedFile(widget, 'paper.pdf', 'tok-1');
+
+        let resolveFetch;
+        global.fetch.mockImplementation(
+            () =>
+                new Promise(resolve => {
+                    resolveFetch = resolve;
+                })
+        );
+
+        const load = jest.fn();
+        const error = jest.fn();
+        capturedOptions.server.revert('paper.pdf', load, error);
+
+        expect(submit.disabled).toBe(true);
+
+        resolveFetch({ ok: false, status: 500 });
+        await flushPromises();
+
+        expect(submit.disabled).toBe(false);
+        expect(load).not.toHaveBeenCalled();
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(getAttachedFileToken(widget, 'paper.pdf')).toBe('tok-1');
     });
 });

@@ -95,9 +95,24 @@ function createUploadWidget(input, csrfToken) {
         ? widget.dataset.allowedExtensions.split(',')
         : undefined;
 
+    // Track each file's pending/error state (and in-flight deletions) so submit buttons stay
+    // disabled while anything is uploading, deleting, or in error.
+    const fileStates = new Map();
+    let pendingReverts = 0;
+
+    const refreshSubmitButtonsState = () => {
+        const busyOrError =
+            pendingReverts > 0 ||
+            Array.from(fileStates.values()).some(
+                state => state === 'pending' || state === 'error'
+            );
+        setSubmitButtonsDisabled(widget, busyOrError);
+    };
+
     const options = {
         allowMultiple: true,
         allowRevert: true,
+        forceRevert: true,
         credits: false,
         maxFileSize: maxFileSize ? Number(maxFileSize) : undefined,
         acceptedFileTypes,
@@ -183,6 +198,9 @@ function createUploadWidget(input, csrfToken) {
                     token,
                 });
 
+                pendingReverts++;
+                refreshSubmitButtonsState();
+
                 fetch('/file/delete', {
                     method: 'POST',
                     headers: { 'X-CSRF-Token': csrfToken },
@@ -206,7 +224,11 @@ function createUploadWidget(input, csrfToken) {
                                 'Erreur lors de la suppression du fichier.'
                             )
                         )
-                    );
+                    )
+                    .finally(() => {
+                        pendingReverts = Math.max(0, pendingReverts - 1);
+                        refreshSubmitButtonsState();
+                    });
             },
         },
     };
@@ -220,17 +242,7 @@ function createUploadWidget(input, csrfToken) {
     }
 
     const pond = window.FilePond.create(input, options);
-
-    // Track each file's pending/error state so submit buttons stay disabled while anything is
-    // uploading, or while any file is in error — mirrors the previous widget's behaviour.
-    const fileStates = new Map();
-
-    const refreshSubmitButtonsState = () => {
-        const busyOrError = Array.from(fileStates.values()).some(
-            state => state === 'pending' || state === 'error'
-        );
-        setSubmitButtonsDisabled(widget, busyOrError);
-    };
+    widget._filepond = pond;
 
     pond.on('addfilestart', file => {
         fileStates.set(file.id, 'pending');
@@ -325,6 +337,7 @@ function untrackAttachedFile(widget, filename) {
 
 if (typeof module !== 'undefined') {
     module.exports = {
+        createUploadWidget,
         setSubmitButtonsDisabled,
         getFileExtension,
         getUploadErrorMessages,

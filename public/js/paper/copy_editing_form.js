@@ -42,6 +42,36 @@ $(function () {
         });
     });
 
+    function removeWidgetFileItem(widget, filename, hasToken) {
+        if (!widget) {
+            return;
+        }
+        const root = widget.querySelector('.filepond--root');
+        const pond =
+            widget._filepond ||
+            (window.FilePond &&
+                root &&
+                typeof window.FilePond.find === 'function' &&
+                window.FilePond.find(root));
+        if (
+            !pond ||
+            typeof pond.getFiles !== 'function' ||
+            typeof pond.removeFile !== 'function'
+        ) {
+            return;
+        }
+        const matchingItem = pond
+            .getFiles()
+            .find(
+                item =>
+                    item.serverId === filename ||
+                    (!hasToken && item.filename === filename)
+            );
+        if (matchingItem) {
+            pond.removeFile(matchingItem.id, { revert: false });
+        }
+    }
+
     function deleteAllAttachedFiles() {
         const replyForm = document.getElementById(
             'replyForm_' + paperCommentId
@@ -64,6 +94,8 @@ $(function () {
         const csrfToken = csrfMeta ? csrfMeta.content : '';
 
         replyForm.querySelectorAll('.upload_filename').forEach(hiddenInput => {
+            const widget = hiddenInput.closest('.upload_widget');
+            const filename = hiddenInput.value;
             const tokenInput = hiddenInput.nextElementSibling;
             const token =
                 tokenInput && tokenInput.classList.contains('upload_token')
@@ -76,12 +108,13 @@ $(function () {
                 if (tokenInput) {
                     tokenInput.remove();
                 }
+                removeWidgetFileItem(widget, filename, false);
                 return;
             }
 
             const body = new URLSearchParams({
                 ...context,
-                file: hiddenInput.value,
+                file: filename,
                 token,
             });
 
@@ -100,6 +133,7 @@ $(function () {
                     if (response.ok) {
                         hiddenInput.remove();
                         tokenInput.remove();
+                        removeWidgetFileItem(widget, filename, true);
                     } else {
                         console.log(
                             'file delete failed: ' +
