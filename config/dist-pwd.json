@@ -60,13 +60,6 @@
     "SSLCACERT": "",
     "LOG_PATH": "/sites/logs/php/lemonLDAP/lemonLDAP.log"
   },
-  "SOLR": {
-    "HOST": "a_db_host",
-    "PORT": 3306,
-    "NAME": "a_db_name",
-    "USER": "a_db_user_name",
-    "PWD": "a_db_password"
-  },
   "EPI": {
     "HOST": "a_db_host",
     "NAME": "a_db_name",
