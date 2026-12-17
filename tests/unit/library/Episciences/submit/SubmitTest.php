@@ -816,6 +816,19 @@ class SubmitTest extends TestCase
         self::assertSame(Episciences_Repositories_ArXiv_DataciteFallback::SOURCE, $result[Episciences_Submit::RECORD_SOURCE]);
     }
 
+    public function testLoadRecordReadsDataciteWhenArxivLimitsTheRequests(): void
+    {
+        $tooMany = ['body' => '<html><body><h1>Too Many Requests</h1></body>', 'http_code' => 429];
+        $oai = $this->useArxivAnswering([$tooMany, $tooMany]);
+        $this->dataciteResponds(new Response(200, [], $this->dataciteBody()));
+
+        [$record, $result] = $this->loadArxivRecord();
+
+        self::assertSame(2, $oai->calls);
+        self::assertStringContainsString('oai_dc:dc', $record);
+        self::assertSame(Episciences_Repositories_ArXiv_DataciteFallback::SOURCE, $result[Episciences_Submit::RECORD_SOURCE]);
+    }
+
     public function testLoadRecordDoesNotReadDataciteWhenArxivAnswersTheSecondTime(): void
     {
         $oai = $this->useArxivAnswering([$this->oaiTimeout(), ['body' => self::OAI_RECORD, 'http_code' => 200]]);

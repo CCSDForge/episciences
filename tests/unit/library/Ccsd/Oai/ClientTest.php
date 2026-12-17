@@ -407,6 +407,96 @@ class ClientTest extends TestCase
         self::assertSame(1, $oai->calls);
     }
 
+    public function testGetRecordTriesAgainAfterARateLimitAndFollowsItsRetryAfter(): void
+    {
+        $oai = $this->getScriptedClient([
+            ['body' => '<html><body><h1>Too Many Requests</h1></body>', 'http_code' => 429, 'retry_after' => 2],
+            self::VALID_RESPONSE,
+        ]);
+        $oai->setMaxAttempts(2);
+
+        self::assertIsString($oai->getRecord('oai:arXiv.org:1706.03762'));
+        self::assertSame(2, $oai->calls);
+        self::assertSame([2], $oai->pauses);
+    }
+
+    public function testGetRecordReportsARateLimitAsUnavailable(): void
+    {
+        $oai = $this->getScriptedClient([['body' => '<html><body><h1>Too Many Requests</h1></body>', 'http_code' => 429]]);
+
+        try {
+            $oai->getRecord('oai:arXiv.org:1706.03762');
+            self::fail('An HTTP 429 answer must raise a Ccsd_Oai_ServerErrorException');
+        } catch (Ccsd_Oai_ServerErrorException $e) {
+            self::assertSame(429, $e->getHttpStatus());
+            self::assertSame(Ccsd_Error::REPOSITORY_UNAVAILABLE_CODE, $e->getMessage());
+            self::assertTrue(Ccsd_Oai_Client::isTransientFailure($e));
+        }
+    }
+
+    public function testGetRecordTriesAgainAfterAnHttpRequestTimeout(): void
+    {
+        $oai = $this->getScriptedClient([['body' => '', 'http_code' => 408], self::VALID_RESPONSE]);
+        $oai->setMaxAttempts(2);
+
+        self::assertIsString($oai->getRecord('oai:arXiv.org:1706.03762'));
+        self::assertSame(2, $oai->calls);
+    }
+
+    public function testGetRecordDoesNotTryAgainAfterARefusal(): void
+    {
+        $oai = $this->getScriptedClient([['body' => '<html><body><h1>Forbidden</h1></body>', 'http_code' => 403], self::VALID_RESPONSE]);
+        $oai->setMaxAttempts(2);
+
+        try {
+            $oai->getRecord('oai:arXiv.org:1706.03762');
+            self::fail('An HTTP 403 answer must raise a Ccsd_Error');
+        } catch (Ccsd_Error $e) {
+            self::assertNotInstanceOf(Ccsd_Oai_ServerErrorException::class, $e);
+            self::assertFalse(Ccsd_Oai_Client::isTransientFailure($e));
+        }
+
+        self::assertSame(1, $oai->calls);
+    }
+
+    public function testGetRecordLogsAnInvalidResponseWithItsHttpStatusAndContentType(): void
+    {
+        $body = '<html><body><h1>Forbidden</h1></body>';
+        $oai = $this->getScriptedClient([['body' => $body, 'http_code' => 403, 'content_type' => 'text/html']]);
+        $handler = new TestHandler();
+        $oai->setLogger(new Logger('test', [$handler]));
+
+        try {
+            $oai->getRecord('oai:arXiv.org:1706.03762');
+            self::fail('An HTML page must raise a Ccsd_Error');
+        } catch (Ccsd_Error) {
+        }
+
+        self::assertTrue($handler->hasWarningThatContains('OAI-PMH invalid response'));
+        $context = $handler->getRecords()[0]['context'];
+        self::assertSame(403, $context['http_code']);
+        self::assertSame('text/html', $context['content_type']);
+        self::assertSame(strlen($body), $context['body_length']);
+        self::assertStringNotContainsString('Forbidden', json_encode($context, JSON_THROW_ON_ERROR));
+    }
+
+    public function testGetRecordRejectsAWellFormedDocumentThatIsNotAnOaiPmhAnswer(): void
+    {
+        $oai = $this->getScriptedClient([['body' => '<html><body>Forbidden</body></html>', 'http_code' => 403, 'content_type' => 'text/html']]);
+        $handler = new TestHandler();
+        $oai->setLogger(new Logger('test', [$handler]));
+
+        try {
+            $oai->getRecord('oai:arXiv.org:1706.03762');
+            self::fail('A document that is not an OAI-PMH answer must raise a Ccsd_Error');
+        } catch (Ccsd_Error $e) {
+            self::assertSame('Invalid OAI-PMH response', $e->getMessage());
+        }
+
+        self::assertTrue($handler->hasWarningThatContains('OAI-PMH invalid response'));
+        self::assertSame(403, $handler->getRecords()[0]['context']['http_code']);
+    }
+
     public function testGetRecordDoesNotTryAgainAfterAnOaiError(): void
     {
         $oai = $this->getScriptedClient([
@@ -460,6 +550,7 @@ class ClientTest extends TestCase
     {
         self::assertTrue(Ccsd_Oai_Client::isTransientFailure(new Ccsd_Error(Ccsd_Error::REPOSITORY_UNAVAILABLE_CODE, CURLE_COULDNT_CONNECT)));
         self::assertTrue(Ccsd_Oai_Client::isTransientFailure(new Ccsd_Oai_ServerErrorException(500, 'https://oai.example.org/oai')));
+        self::assertTrue(Ccsd_Oai_Client::isTransientFailure(new Ccsd_Oai_ServerErrorException(429, 'https://oai.example.org/oai')));
         self::assertTrue(Ccsd_Oai_Client::isTransientFailure(new Ccsd_Error(Ccsd_Error::REPOSITORY_TIMEOUT_CODE, CURLE_OPERATION_TIMEDOUT)));
         self::assertTrue(Ccsd_Oai_Client::isTransientFailure(new Ccsd_Error("Couldn't connect to server", CURLE_COULDNT_CONNECT, Ccsd_Error::CURL_ERROR_TYPE)));
         // Same number, but not a cURL error
@@ -490,7 +581,7 @@ class ClientTest extends TestCase
 
     /**
      * OAI client answering each request with the next item of $script (no network, no pause):
-     * a Ccsd_Error to throw, or ['body' => string, 'http_code' => int, 'retry_after' => ?int]
+     * a Ccsd_Error to throw, or ['body' => string, 'http_code' => int, 'retry_after' => ?int, 'content_type' => ?string]
      * @param array<Ccsd_Error|array> $script
      */
     private function getScriptedClient(array $script): Ccsd_Oai_Client
@@ -517,7 +608,10 @@ class ClientTest extends TestCase
                     $this->lastRetryAfter = null;
                     throw $step;
                 }
-                $this->lastTransferInfo = ['http_code' => $step['http_code'] ?? 200];
+                $this->lastTransferInfo = [
+                    'http_code' => $step['http_code'] ?? 200,
+                    'content_type' => $step['content_type'] ?? null,
+                ];
                 $this->lastRetryAfter = $step['retry_after'] ?? null;
                 return $step['body'];
             }

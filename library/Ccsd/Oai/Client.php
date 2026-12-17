@@ -20,6 +20,11 @@ class Ccsd_Oai_Client {
 		CURLE_GOT_NOTHING,
 		CURLE_RECV_ERROR,
 	];
+	/**
+	 * HTTP statuses other than 5xx meaning that the repository cannot answer now: request timeout and
+	 * rate limiting. Another attempt may succeed; other 4xx statuses (403, 404...) are final refusals.
+	 */
+	public const TRANSIENT_HTTP_STATUSES = [408, 429];
 	/** Pause in seconds before another attempt */
 	public const RETRY_DELAY = 1;
 	/** Upper limit of the pause requested by a Retry-After header: an author is waiting for the answer */
@@ -56,7 +61,8 @@ class Ccsd_Oai_Client {
 	}
 
 	/**
-	 * Number of attempts of a request when the repository does not answer or answers with an HTTP 5xx status
+	 * Number of attempts of a request when the repository does not answer or answers with a transient
+	 * HTTP status (5xx, 408, 429)
 	 */
 	public function setMaxAttempts(int $maxAttempts): void
 	{
@@ -75,7 +81,7 @@ class Ccsd_Oai_Client {
 
 	/**
 	 * Whether the failure may not happen again: the repository did not answer, could not be reached
-	 * or answered with an HTTP 5xx status
+	 * or answered with a transient HTTP status (5xx, 408, 429)
 	 */
 	public static function isTransientFailure(Ccsd_Error $e): bool
 	{
@@ -169,8 +175,13 @@ class Ccsd_Oai_Client {
                 throw new Ccsd_Error("No body returned");
             }
 
-			// Non-XML body (e.g. HTML error page): fail as a Ccsd_Error instead of a TypeError below
-			if (!@$dom->loadXML($curlResponse) || $dom->documentElement === null) {
+			// Body that is not an OAI-PMH document (e.g. HTML error page): fail as a Ccsd_Error instead of a TypeError below
+			if (
+				!@$dom->loadXML($curlResponse)
+				|| $dom->documentElement === null
+				|| $dom->documentElement->localName !== 'OAI-PMH'
+			) {
+				$this->logInvalidResponse($url, strlen($curlResponse));
 				throw new Ccsd_Error("Invalid OAI-PMH response");
 			}
 			$xpath = new DOMXPath($dom);
@@ -235,7 +246,7 @@ class Ccsd_Oai_Client {
     }
 
     /**
-     * One request; an HTTP 5xx answer is an error, not a body to parse
+     * One request; a transient HTTP status (5xx, 408, 429) is an error, not a body to parse
      * @throws Ccsd_Error
      */
     protected function requestOnce(string $url, array $options): string
@@ -243,7 +254,7 @@ class Ccsd_Oai_Client {
         $body = $this->fetchResponse($url, $options);
         $httpStatus = (int)($this->lastTransferInfo['http_code'] ?? 0);
 
-        if ($httpStatus >= 500 && $httpStatus <= 599) {
+        if (($httpStatus >= 500 && $httpStatus <= 599) || in_array($httpStatus, self::TRANSIENT_HTTP_STATUSES, true)) {
             throw new Ccsd_Oai_ServerErrorException($httpStatus, $url, $this->lastRetryAfter);
         }
 
@@ -251,7 +262,7 @@ class Ccsd_Oai_Client {
     }
 
     /**
-     * Seconds to wait before the next attempt: the Retry-After of an HTTP 5xx answer, capped
+     * Seconds to wait before the next attempt: the Retry-After of a transient HTTP answer, capped
      */
     protected function retryDelay(Ccsd_Error $e): int
     {
@@ -324,6 +335,21 @@ class Ccsd_Oai_Client {
             'total_time' => $info['total_time'] ?? null,
             'attempt' => $attempt,
             'max_attempts' => $this->maxAttempts,
+        ]);
+    }
+
+    /**
+     * Logs an answer that is not an OAI-PMH document (e.g. an HTML page), with what is needed to tell
+     * a refusal (403) from another answer of the repository; the body itself is not logged
+     */
+    protected function logInvalidResponse(string $url, int $bodyLength): void
+    {
+        $this->logger?->warning('OAI-PMH invalid response', [
+            'url' => $url,
+            'http_code' => $this->lastTransferInfo['http_code'] ?? null,
+            'content_type' => $this->lastTransferInfo['content_type'] ?? null,
+            'body_length' => $bodyLength,
+            'primary_ip' => $this->lastTransferInfo['primary_ip'] ?? null,
         ]);
     }
 
