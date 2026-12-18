@@ -12,6 +12,7 @@ use Episciences\Tca\Dto\PdfStatus;
 use Episciences\Tca\Dto\SimilarityStatus;
 use Episciences\Tca\Dto\SubmissionStatus;
 use Episciences\Tca\Dto\WebhookEventType;
+use Episciences\Tca\Exception\NotFoundException;
 use Episciences\Tca\Exception\TcaApiException;
 use Episciences\Tca\Messenger\Message\PdfStatusMessage;
 use Episciences\Tca\Messenger\Message\SimilarityCompletedMessage;
@@ -169,7 +170,12 @@ final readonly class PendingChecksPoller
             return [$finished ? new SimilarityCompletedMessage($submissionId) : null, $report->status->value];
         }
 
-        $status = $this->client->getPdfStatus($submissionId, (string)$check->pdfId);
+        try {
+            $status = $this->client->getPdfStatus($submissionId, (string)$check->pdfId);
+        } catch (NotFoundException) {
+            // Expired at Turnitin (kept 14 days): handled as a failed rendering, so that a new PDF is requested
+            $status = PdfStatus::FAILED;
+        }
         $finished = in_array($status, [PdfStatus::SUCCESS, PdfStatus::FAILED], true);
 
         return [$finished ? new PdfStatusMessage($submissionId, $check->pdfId, $status->value) : null, $status->value];

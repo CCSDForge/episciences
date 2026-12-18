@@ -83,7 +83,7 @@ final class TcaHealthCommandTest extends TestCase
         $tester = new CommandTester($command);
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
-        self::assertStringContainsString('Configuration error: The Turnitin API key is empty', $tester->getDisplay());
+        self::assertStringContainsString('The Turnitin API key is empty', $tester->getDisplay());
     }
 
     private function tester(TcaServices $services): CommandTester

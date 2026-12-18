@@ -11,6 +11,7 @@ use Episciences\Tca\Messenger\Message\TcaMessage;
 use Episciences\Tca\Report\ReportStorageException;
 use Episciences\Tca\Repository\SubmissionRecord;
 use Episciences\Tca\Repository\SubmissionRepository;
+use Episciences\Tca\Repository\SubmissionState;
 use InvalidArgumentException;
 use Throwable;
 
@@ -96,13 +97,21 @@ abstract class AbstractTcaHandler
 
     /**
      * The check of a webhook or polling message; null (and the event marked ignored) when no check has this
-     * Turnitin submission: a submission of another integration scope, or a check purged meanwhile.
+     * Turnitin submission, a submission of another integration scope. A purged check is null too, and the events of
+     * its submission received since the purge are deleted: their payloads must not outlive the erasure.
      */
     protected function checkOf(string $submissionId, ?int $webhookEventId): ?SubmissionRecord
     {
         $check = $this->context->checks->findBySubmissionId($submissionId);
 
-        if ($check === null) {
+        if ($check?->state === SubmissionState::PURGED) {
+            $this->context->events->deleteForSubmission($submissionId);
+            $this->context->logger->info('Turnitin event for a purged check: deleted', $check->logContext());
+
+            return null;
+        }
+
+        if (!$check instanceof SubmissionRecord) {
             $this->context->logger->warning('Turnitin event for an unknown submission, ignored', ['submission_id' => $submissionId]);
 
             if ($webhookEventId !== null) {

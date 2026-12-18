@@ -17,7 +17,7 @@ use Zend_Db_Exception;
 
 /**
  * Base of the tca:* commands: application bootstrap, access to the Turnitin services, and the console report of the
- * two failures every command shares (configuration error, Turnitin call failed). A command implements handle().
+ * two failures every command shares (refused value, Turnitin call failed). A command implements handle().
  *
  * Not built on AbstractCommand: its execute() is final and it creates a second, unredacted logger, while the
  * Turnitin commands log to the redacted TCA log.
@@ -122,7 +122,8 @@ abstract class AbstractTcaCommand extends Command
     }
 
     /**
-     * Prints a configuration error or a failed Turnitin call and returns the failure exit code.
+     * Prints a failed Turnitin call, or a refused value (configuration, stored id, argument), and returns the failure
+     * exit code. The messages about the configuration name the pwd.json key to fix.
      * Anything else is a bug and is rethrown.
      *
      * @throws Throwable
@@ -135,7 +136,7 @@ abstract class AbstractTcaCommand extends Command
         }
 
         if ($e instanceof InvalidArgumentException) {
-            $io->error('Configuration error: ' . $e->getMessage());
+            $io->error($e->getMessage());
             return Command::FAILURE;
         }
 

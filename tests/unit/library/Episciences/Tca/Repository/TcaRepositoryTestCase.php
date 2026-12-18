@@ -455,6 +455,15 @@ abstract class TcaRepositoryTestCase extends TestCase
         self::assertSame(50, $this->repo()->get((int)$byEditor)->ownerUid);
     }
 
+    public function testAnErasureByTheDocidOfAVersionNeverCheckedFindsThePaper(): void
+    {
+        $this->insertPaper(self::id(20), self::id(20), 0, null);
+        $this->insertPaper(self::id(21), self::id(20), 0, null);
+        $checked = $this->repo()->create(self::id(20), self::id(20), 1, 42, 7)?->id;
+
+        self::assertSame([$checked], $this->ids($this->repo()->forErasure(docId: self::id(21))));
+    }
+
     public function testErasureNeedsExactlyOneCriterion(): void
     {
         $this->expectException(InvalidArgumentException::class);

@@ -175,6 +175,18 @@ final class PdfStatusHandlerTest extends HandlerTestCase
         self::assertTrue($this->logs()->hasWarningThatContains('rendering failed'));
     }
 
+    public function testAPdfExpiredAtTurnitinIsRequestedAgain(): void
+    {
+        $checkId = $this->checkInState(SubmissionState::PDF_REQUESTED);
+        $this->turnitinAnswers(new Response(404));
+
+        $this->handle('pdf-1', 'SUCCESS');
+
+        $check = $this->checks()->get($checkId);
+        self::assertSame([SubmissionState::FAILED, SubmissionState::REPORT_REQUESTED, null], [$check->state, $check->failedStep, $check->pdfId]);
+        self::assertSame([], $this->filesOf('5678/tca'));
+    }
+
     public function testAnEventAboutAnOlderPdfRequestIsIgnored(): void
     {
         $checkId = $this->checkInState(SubmissionState::PDF_REQUESTED);

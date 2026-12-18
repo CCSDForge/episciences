@@ -183,6 +183,6 @@
   "TCA": {
     "BASE_URL": "https://episciences.turnitin.com",
     "API_KEY": "YOUR-TURNITIN-API-KEY",
-    "WEBHOOK_SECRET": "base64-encoded-secret-generated-by-tca-webhook-register"
+    "WEBHOOK_SECRET": ""
   }
 }

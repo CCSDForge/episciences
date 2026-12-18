@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Episciences\Tca\Messenger\Handler;
 
 use Episciences\Tca\Dto\PdfStatus;
+use Episciences\Tca\Exception\NotFoundException;
 use Episciences\Tca\Messenger\Message\PdfStatusMessage;
 use Episciences\Tca\Report\JournalFilesReportStorage;
 use Episciences\Tca\Report\ReportStorageException;
@@ -85,7 +86,14 @@ final class PdfStatusHandler extends AbstractTcaHandler
 
         // Already archived under its final name by an attempt stopped before recording it
         if (!$this->isPdf($path['absolute'])) {
-            $this->download($check, $pdfId, $path['absolute']);
+            try {
+                $this->download($check, $pdfId, $path['absolute']);
+            } catch (NotFoundException) {
+                // Turnitin keeps a PDF 14 days: a new one is requested, as after a failed rendering
+                $this->renderingFailed($check, $pdfId);
+                return;
+            }
+
             $downloaded = true;
         }
 

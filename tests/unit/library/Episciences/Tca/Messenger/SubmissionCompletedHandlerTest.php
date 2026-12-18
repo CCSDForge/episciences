@@ -41,6 +41,32 @@ final class SubmissionCompletedHandlerTest extends HandlerTestCase
         self::assertSame('PROCESSED', $this->eventStatus($eventId));
     }
 
+    public function testASubmissionDeletedForWantOfManuscriptIsNotExcluded(): void
+    {
+        $withoutManuscript = $this->checkInState(SubmissionState::CREATED, 5000, 'deleted-submission');
+        $this->checks()->markError($withoutManuscript, 'MANUSCRIPT_UNAVAILABLE');
+        $this->checkInState(SubmissionState::UPLOADED);
+        $this->turnitinAnswers(new Response(200, [], self::licenseJson()), new Response(202));
+
+        $this->handle($this->completed());
+
+        $body = json_decode($this->sentBodies[1], true, 512, JSON_THROW_ON_ERROR);
+        self::assertArrayNotHasKey('submission_auto_excludes', $body['generation_settings']);
+    }
+
+    public function testAnEventOfAPurgedCheckIsDeleted(): void
+    {
+        $checkId = $this->checkInState(SubmissionState::UPLOADED);
+        $this->checks()->markPurged($checkId, self::SUBMISSION_ID);
+        $eventId = $this->events()->record('SUBMISSION_COMPLETE', self::SUBMISSION_ID, '{"id":4}')->id;
+
+        $this->handle(new SubmissionCompletedMessage(self::SUBMISSION_ID, 'COMPLETE', null, ['SIMILARITY'], $eventId));
+
+        self::assertSame([], $this->calls());
+        self::assertSame(SubmissionState::PURGED, $this->stateOf($checkId));
+        self::assertSame('0', (string)$this->db()->fetchOne('SELECT COUNT(*) FROM tca_webhook_events WHERE id = ?', [$eventId]));
+    }
+
     public function testKeepsOnlyTheLicensedRepositories(): void
     {
         $this->checkInState(SubmissionState::UPLOADED);

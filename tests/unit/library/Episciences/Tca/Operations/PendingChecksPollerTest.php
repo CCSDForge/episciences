@@ -80,6 +80,17 @@ final class PendingChecksPollerTest extends OperationsTestCase
         self::assertSame('GET /api/v1/submissions/' . self::SUBMISSION_ID . '/similarity/pdf/pdf-1/status', $this->calls()[0]);
     }
 
+    public function testAPdfExpiredAtTurnitinIsHandedOverAsFailed(): void
+    {
+        $this->checkInState(SubmissionState::PDF_REQUESTED);
+        $this->later('PT1H');
+        $this->turnitinAnswers(new Response(404));
+
+        $this->runBackstop();
+
+        self::assertEquals([new PdfStatusMessage(self::SUBMISSION_ID, 'pdf-1', 'FAILED')], $this->handedOver);
+    }
+
     public function testNoProgressAtTurnitinWithin48HoursStallsTheCheck(): void
     {
         $checkId = $this->checkInState(SubmissionState::REPORT_REQUESTED);

@@ -214,8 +214,7 @@ final readonly class Client
 
     /**
      * DELETE /submissions/{id}?hard=true: irreversible purge of the file, extracted text and reports
-     * (GDPR article 17, spec §4.4.4). A NotFoundException means there is nothing left to delete;
-     * a ConflictException that the submission is in ERROR state.
+     * (GDPR article 17, spec §4.4.4). A NotFoundException means there is nothing left to delete.
      *
      * @throws InvalidArgumentException the id is not a Turnitin id
      * @throws TcaApiException

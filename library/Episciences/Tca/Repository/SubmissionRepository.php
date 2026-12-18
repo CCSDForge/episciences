@@ -38,6 +38,8 @@ class SubmissionRepository
     public const string TABLE = 'tca_submissions';
     public const int ERROR_CODE_MAX_LENGTH = 40;
     private const string PAPERS_TABLE = 'PAPERS';
+    /** Errors of a check without manuscript: its submission, if any, was deleted (CheckSimilarityHandler). */
+    private const array NO_MANUSCRIPT_ERRORS = ['MANUSCRIPT_UNAVAILABLE', 'MANUSCRIPT_TOO_LARGE'];
     private const int LAST_ERROR_MAX_LENGTH = 255;
 
     /** Paper statuses whose retention starts at the date of the check (spec §4.10). */
@@ -149,7 +151,7 @@ class SubmissionRepository
     /**
      * Turnitin ids of the earlier checks of the paper: previous versions (same PAPERID, lower DOCID) and earlier
      * checks of the same version, to exclude them from the matches (submission_auto_excludes, spec §4.5.1).
-     * Purged submissions no longer exist at Turnitin.
+     * Purged submissions no longer exist at Turnitin, nor those deleted because no manuscript could be uploaded to them.
      *
      * @return list<string>
      */
@@ -161,6 +163,7 @@ class SubmissionRepository
             ->where('id < ?', $current->id)
             ->where('submission_id IS NOT NULL')
             ->where('status <> ?', SubmissionState::PURGED->value)
+            ->where('error_code IS NULL OR error_code NOT IN (?)', self::NO_MANUSCRIPT_ERRORS)
             ->order('id ASC');
 
         return array_values(array_map(strval(...), $this->db()->fetchCol($select)));
@@ -471,7 +474,8 @@ class SubmissionRepository
 
     /**
      * Checks to delete for a GDPR erasure request (spec §4.10, article 17): those of a paper, every version included,
-     * given by the DOCID of one of its versions; or those whose author (owner) is the user. Purged checks are left out.
+     * given by the DOCID of one of its versions, checked or not (its PAPERID is read from PAPERS, and from the checks
+     * when the paper is gone); or those whose author (owner) is the user. Purged checks are left out.
      * An editorial user who started checks is erased with anonymizeSubmitter() instead: the checks belong to the
      * authors' papers.
      *
@@ -489,9 +493,12 @@ class SubmissionRepository
             return $this->fetchAll($select->where('owner_uid = ?', $ownerUid));
         }
 
-        $paperOfVersion = $this->db()->select()->from(self::TABLE, ['paperid'])->where('docid = ?', $docId);
+        $db = $this->db();
+        $paperOfVersion = $db->select()->from(self::PAPERS_TABLE, ['PAPERID'])->where('DOCID = ?', $docId);
+        $paperOfCheckedVersion = $db->select()->from(self::TABLE, ['paperid'])->where('docid = ?', $docId);
+        $paper = sprintf('paperid IN (%s) OR paperid IN (%s)', $paperOfVersion->assemble(), $paperOfCheckedVersion->assemble());
 
-        return $this->fetchAll($select->where('paperid IN (?)', new Zend_Db_Expr($paperOfVersion->assemble())));
+        return $this->fetchAll($select->where($paper));
     }
 
     /**
