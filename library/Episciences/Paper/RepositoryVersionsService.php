@@ -2,9 +2,11 @@
 
 namespace Episciences\Paper;
 
+use Ccsd_Error;
+use Ccsd_Oai_Client;
 use DOMDocument;
 use DOMXPath;
-use Episciences_Oai_Client;
+use Episciences\Repositories\OaiAccess;
 use Episciences_Paper;
 use Episciences_Repositories;
 use Episciences_Repositories_BioMedRxiv;
@@ -26,6 +28,9 @@ use Exception;
  */
 class RepositoryVersionsService
 {
+    /** Shown by the version editing form when no version could be read because the repository is unavailable */
+    public const string REPOSITORY_UNAVAILABLE_MESSAGE = "L'archive ouverte ne répond pas pour le moment : ses versions n'ont pas pu être lues. Veuillez réessayer plus tard.";
+
     /** @var callable(string, array): mixed */
     private $apiCaller;
 
@@ -38,6 +43,12 @@ class RepositoryVersionsService
     /** @var callable(string): string */
     private $dateTimePattern;
 
+    /** @var callable(Ccsd_Error, string): (array{versions: int[]}|null) */
+    private $fallbackLoader;
+
+    /** The last getAvailableVersions() found no version because the repository and its fallback source were unavailable */
+    private bool $repositoryUnavailable = false;
+
     /**
      * The collaborators are injectable for testability, but default to the real
      * static implementations so the controller can keep instantiating the service
@@ -48,18 +59,24 @@ class RepositoryVersionsService
         ?callable $oaiFetcher = null,
         ?callable $hookCaller = null,
         ?callable $dateTimePattern = null,
+        ?callable $fallbackLoader = null,
     ) {
         $this->apiCaller = $apiCaller ?? [Episciences_Tools::class, 'callApi'];
         $this->oaiFetcher = $oaiFetcher ?? static function (string $baseUrl, string $identifier): array {
-            $oai = new Episciences_Oai_Client($baseUrl, 'xml');
+            $oai = OaiAccess::createClient($baseUrl, (int)Episciences_Repositories::ARXIV_REPO_ID);
+            // The fallback source answers when this request fails: no second attempt, as for the submission
+            $oai->setMaxAttempts(1);
             return Episciences_Submit::extractVersionsFromArXivRaw($oai->getArXivRawRecord($identifier));
         };
+        $this->fallbackLoader = $fallbackLoader ?? static fn(Ccsd_Error $oaiError, string $arxivId): ?array =>
+            OaiAccess::loadFallback($oaiError, (int)Episciences_Repositories::ARXIV_REPO_ID, $arxivId);
         $this->hookCaller = $hookCaller ?? [Episciences_Repositories::class, 'callHook'];
         $this->dateTimePattern = $dateTimePattern ?? [Episciences_Repositories_Common::class, 'getDateTimePattern'];
     }
 
     public function getAvailableVersions(Episciences_Paper $paper): array
     {
+        $this->repositoryUnavailable = false;
         $repoId = $paper->getRepoid();
         $api = Episciences_Repositories::getApiUrl($repoId);
 
@@ -75,6 +92,15 @@ class RepositoryVersionsService
         }
 
         return $this->sortVersions($this->getVersionsFromOaiOrHook($paper, $repoId));
+    }
+
+    /**
+     * True when the last getAvailableVersions() returned no version because the repository did not answer
+     * (transient failure) and no fallback source did: an empty list then does not mean "no newer version".
+     */
+    public function isRepositoryUnavailable(): bool
+    {
+        return $this->repositoryUnavailable;
     }
 
     /**
@@ -269,16 +295,32 @@ class RepositoryVersionsService
         $baseUrl = Episciences_Repositories::getBaseUrl($repoId);
 
         if ((int)Episciences_Repositories::ARXIV_REPO_ID === $repoId) {
-            return $this->fetchArXivVersions($baseUrl, $identifier);
+            return $this->fetchArXivVersions(
+                $baseUrl, $identifier, Episciences_Paper::stripRefusedSuffix((string)$paper->getIdentifier())
+            );
         }
 
         return $this->getVersionsFromHook($paper, $repoId);
     }
 
-    private function fetchArXivVersions(string $baseUrl, string $identifier): array
+    /**
+     * Versions from the arXiv OAI-PMH server, or from its fallback source (DataCite) when it is unavailable.
+     * DataCite is updated a few hours after the arXiv announcement: a version just online may be missing.
+     *
+     * @param string $arxivId arXiv identifier without version, asked to the fallback source
+     */
+    private function fetchArXivVersions(string $baseUrl, string $identifier, string $arxivId): array
     {
         try {
             return ($this->oaiFetcher)($baseUrl, $identifier);
+        } catch (Ccsd_Error $oaiError) {
+            $fallback = ($this->fallbackLoader)($oaiError, $arxivId);
+            if ($fallback !== null) {
+                return array_map('strval', $fallback['versions']);
+            }
+            $this->repositoryUnavailable = Ccsd_Oai_Client::isTransientFailure($oaiError);
+            trigger_error($oaiError->getMessage());
+            return [];
         } catch (Exception $e) {
             trigger_error($e->getMessage());
             return [];
