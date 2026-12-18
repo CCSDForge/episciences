@@ -6353,9 +6353,12 @@ class AdministratepaperController extends PaperDefaultController
                 }
                 $result['version'] = $latestPostedVersion;
                 $failedSteps = [];
+                $recordSource = null;
 
                 try {
-                    $result['isDataRecordUpdated'] = Episciences_PapersManager::updateRecordData($paper, $failedSteps) > 0;
+                    $result['isDataRecordUpdated'] = Episciences_PapersManager::updateRecordData(
+                        $paper, $failedSteps, recordSource: $recordSource
+                    ) > 0;
                 } catch (Throwable $e) {
                     // The new version is saved: its record could not be loaded or saved, which is told, not an error page
                     trigger_error(
@@ -6367,6 +6370,9 @@ class AdministratepaperController extends PaperDefaultController
 
                 if ($failedSteps !== []) {
                     $result['warning'] = $this->view->translate(Episciences_Submit::POST_SAVE_FAILURE_MESSAGE_STAFF);
+                } elseif ($recordSource !== null) {
+                    // The repository is unavailable: the record of the new version comes from its fallback source
+                    $result['warning'] = $this->view->translate(Episciences_PapersManager::RECORD_FROM_FALLBACK_MESSAGE);
                 }
             }
 

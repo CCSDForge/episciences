@@ -258,6 +258,25 @@ final class DataciteFallbackTest extends TestCase
         Episciences_Repositories_ArXiv_DataciteFallback::setHttpClient(new Client(['handler' => $stack]));
     }
 
+    public function testRecordKeepsTheMscClassesAfterTheArxivCategories(): void
+    {
+        $attributes = self::attributes();
+        $attributes['subjects'] = [
+            ['subject' => 'Representation Theory (math.RT)', 'subjectScheme' => 'arXiv', 'lang' => 'en'],
+            ['subject' => 'FOS: Mathematics', 'subjectScheme' => 'Fields of Science and Technology (FOS)'],
+            ['subject' => '20C15, 17B08, 20D15', 'subjectScheme' => 'MSC', 'lang' => 'en'],
+        ];
+        $this->dataciteResponds(new Response(200, [], json_encode(['data' => ['attributes' => $attributes]])));
+
+        $fetched = Episciences_Repositories_ArXiv_DataciteFallback::fetch(self::ARXIV_ID);
+
+        $xml = new DOMDocument();
+        self::assertTrue($xml->loadXML($fetched['record']));
+        $xpath = new DOMXPath($xml);
+        $xpath->registerNamespace('dc', 'http://purl.org/dc/elements/1.1/');
+        self::assertSame(['Representation Theory', '20C15, 17B08, 20D15'], $this->values($xpath, '//dc:subject'));
+    }
+
     /**
      * @return string[]
      */

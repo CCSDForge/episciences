@@ -139,6 +139,24 @@ hook's DataCite fetch switched from REST content negotiation to
 as done for BAOBAB. BAOBAB's hook keeps the REST content negotiation as a
 fallback when `base_url` is not set or OAI-PMH fails.
 
+### Unavailable OAI-PMH server: request options and fallback source
+
+`Episciences\Repositories\OaiAccess` is the single place for the OAI-PMH access of a repository outside of
+its own hooks. It is used by the submission (`Episciences_Submit`), the update of the metadata of a paper
+(`Episciences_PapersManager::updateRecordData()`) and the editing of its version
+(`Episciences\Paper\RepositoryVersionsService`):
+
+- `createClient()` / `configureClient()` apply the request options of the repository (attempts, timeouts);
+- `loadFallback()` reads the document from the fallback source of the repository after a transient failure
+  of its OAI-PMH server (timeout, HTTP 408 / 429 / 5xx, see `Ccsd_Oai_Client::isTransientFailure()`).
+  A final error (unknown document, HTTP 403 / 404) never reaches the fallback source.
+
+Only arXiv has options and a fallback source today (`Episciences_Repositories_ArXiv_SubmissionHooks`:
+2 attempts of 15 s, then DataCite, whose record is converted to the arXiv `oai_dc` shape by
+`Episciences_Repositories_ArXiv_DataciteFallback`). When the metadata of a paper are read from the fallback
+source, the user is told so; the next update reads the repository again once it answers. When the fallback
+source fails too, nothing is changed and the user is asked to try again later.
+
 ## Checklist
 
 - [ ] Insert the repository into `metadata_sources` (new date-prefixed SQL file

@@ -274,10 +274,10 @@ class Ccsd_Oai_Client {
 
     /**
      * Seconds to wait before the next attempt: the Retry-After of a transient HTTP answer, capped;
-     * without Retry-After, a rate limiting answer (429) waits the longest pause, as repositories
-     * ask for several seconds between requests: the arXiv terms of use of its APIs, OAI-PMH included,
-     * allow one request every three seconds, one connection at a time
-     * (https://info.arxiv.org/help/api/tou.html), and its "Rate exceeded." answers carry no Retry-After
+     * without Retry-After, a rate limiting answer (429) waits the longest pause: arXiv answers 429
+     * "Rate exceeded." from its Cloud Run front end when no instance is free, even to a first request,
+     * and without Retry-After; the pause gives it a few seconds and keeps to its terms of use
+     * (one request every three seconds, OAI-PMH included, https://info.arxiv.org/help/api/tou.html)
      */
     protected function retryDelay(Ccsd_Error $e): int
     {
