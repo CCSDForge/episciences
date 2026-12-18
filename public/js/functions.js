@@ -863,7 +863,6 @@ function openModal(url, title, params, source) {
 
     // init modal
     $modal_box.find('.modal-title').text(title);
-    $modal_box.draggable({ handle: '.modal-header' });
     if (url) {
         // if ajax, destroy TinyMCE editors before refreshing content
         $modal_box.find('textarea').each(function () {
@@ -1169,14 +1168,6 @@ function isValidHttpUrl(string) {
 
     return hostnamePattern.test(url.hostname);
 }
-
-// jQuery sortable table bug fix
-let fixHelperSortable = function (e, ui) {
-    ui.children().each(function () {
-        $(this).width($(this).width());
-    });
-    return ui;
-};
 
 function disableModalSubmitButton($selector = null) {
     if ($selector) {

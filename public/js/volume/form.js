@@ -1,13 +1,76 @@
-$(document).ready(function () {
-    $('#metadatas div').each(function () {
-        $(this).find('input').uniqueId();
-        $(this)
-            .find('input')
-            .attr('name', 'md_' + $(this).find('input').attr('id'));
-    });
+// Prefix expected by the server for the metadata fields (md_ui-id-N, Episciences_Volume::saveVolumeMetadata)
+var METADATA_ID_PREFIX = 'ui-id-';
+var metadataIdCounter = 0;
+var metadataList = null;
 
-    $('#metadatas').sortable();
-    $('#metadatas').disableSelection();
+/**
+ * Gives the input a unique id if it has none (replaces jQuery UI .uniqueId()), and names it after it
+ * @param {HTMLInputElement} input
+ */
+function setMetadataInputName(input) {
+    if (!input.id) {
+        do {
+            metadataIdCounter++;
+        } while (
+            document.getElementById(METADATA_ID_PREFIX + metadataIdCounter)
+        );
+        input.id = METADATA_ID_PREFIX + metadataIdCounter;
+    }
+    input.name = 'md_' + input.id;
+}
+
+/**
+ * @param {HTMLElement} item div.metadata
+ * @returns {string}
+ */
+function getMetadataName(item) {
+    var title = item.querySelector('.volume-metadata__title');
+    return title ? title.textContent.trim() : '';
+}
+
+/**
+ * @param {HTMLElement} item li.paper
+ * @returns {string}
+ */
+function getVolumePaperName(item) {
+    var title = item.querySelector('.paper-title');
+    return (title || item).textContent.replace(/\s+/g, ' ').trim();
+}
+
+function refreshMetadataList() {
+    if (metadataList) {
+        metadataList.refresh();
+    }
+}
+
+$(document).ready(function () {
+    document
+        .querySelectorAll('#metadatas div.metadata input[type="hidden"]')
+        .forEach(setMetadataInputName);
+
+    var metadatas = document.getElementById('metadatas');
+    if (metadatas) {
+        metadataList = initReorderableList(metadatas, {
+            itemSelector: '.metadata',
+            getItemName: getMetadataName,
+        });
+
+        // Edit / add: the metadata form is in the modal of the page (partials/modal.phtml)
+        $(document).on('click', '#metadatas .metadata-edit', function (e) {
+            openModal(undefined, translate('Modifier une métadonnée'), $(this).data(), e);
+        });
+        $(document).on('click', '#addmetadata', function (e) {
+            openModal(
+                undefined,
+                translate('Ajouter un fichier (Édito, Erratum, Addendum, ...)'),
+                $(this).data(),
+                e
+            );
+        });
+        $(document).on('click', '#metadatas .metadata-remove', function () {
+            removeMetadata(this);
+        });
+    }
 
     // Cache cover selectors — each is referenced in both the change and click handlers
     var $coverFile = $('#cover-file');
@@ -103,14 +166,29 @@ $(document).ready(function () {
     });
 
     // Gestion des positions des articles au sein d'un volume
-    if ($('#papers').length) {
-        $('#papers').sortable({
-            placeholder: 'volume-paper-placeholder',
-            update: function (event, ui) {
-                $('#paper_positions').val($('#papers').sortable('toArray'));
+    var papers = document.getElementById('papers');
+    if (papers) {
+        initReorderableList(papers, {
+            itemSelector: '.paper',
+            ghostClass: 'volume-paper-placeholder',
+            getItemName: getVolumePaperName,
+            onReorder: function (items, movedItem) {
+                // "paper-126,paper-38", read by Episciences_Volume::savePaperPositionsInVolume()
+                document.getElementById('paper_positions').value = items
+                    .map(function (item) {
+                        return item.id;
+                    })
+                    .join(',');
+                items.forEach(function (item, index) {
+                    var position = item.querySelector('.volume-paper__position');
+                    if (position) {
+                        position.textContent = String(index + 1);
+                    }
+                });
+                // Not saved yet: the order is saved with the volume
+                movedItem.classList.add('volume-paper--moved');
             },
         });
-        $('#papers').disableSelection();
     }
 });
 
@@ -364,86 +442,126 @@ function getMetadata() {
         ? value.content[lang]
         : getFirstOf(value.content);
 
-    // Create DOM elements securely instead of HTML string concatenation
-    var $div = $('<div>')
-        .addClass('metadata input-group')
-        .css('margin-bottom', '2px');
-
-    var $span = $('<span>').addClass('label label-primary').css({
-        'font-size': 'inherit',
-        display: 'block',
-        'text-align': 'justify',
-        'white-space': 'normal',
-        padding: '1px 0px 1px 10px',
-    });
-
-    // Safely add title text
-    $span.append(document.createTextNode(title));
-
-    // Create edit button
-    var $editLink = $('<a>')
-        .addClass('modal-opener')
-        .attr({
-            'data-width': '50%',
-            'data-init': 'init',
-            'data-callback': 'submit',
-            title: translate('Modifier une métadonnée'),
-        });
-
-    var $editButton = $('<button>')
-        .addClass('btn btn-xs btn-primary edit-metadata')
-        .attr('type', 'button')
-        .append($('<span>').addClass('glyphicon glyphicon-pencil'));
-
-    $editLink.append($editButton);
-    $span.append(' ').append($editLink);
-
-    // Create delete button
-    var $deleteButton = $('<button>')
-        .addClass('btn btn-xs btn-primary')
-        .attr({
-            type: 'button',
-            onclick: 'removeMetadata($(this))',
-            'data-placement': 'right',
-        })
-        .css({
-            'border-radius': '0',
-            height: '20px',
-            'padding-top': '0',
-            'padding-bottom': '0',
-        })
-        .append($('<span>').addClass('glyphicon glyphicon-trash'));
-
-    $span.append($deleteButton);
-    $div.append($span);
+    var item = createMetadataItem(title || '');
 
     // Add hidden input
-    var $hiddenInput = $('<input>').attr('type', 'hidden').attr('value', '');
+    var hiddenInput = document.createElement('input');
+    hiddenInput.type = 'hidden';
+    hiddenInput.value = JSON.stringify(value);
+    item.appendChild(hiddenInput);
+    setMetadataInputName(hiddenInput);
 
-    $div.append($hiddenInput);
+    return $(item);
+}
 
-    // Set the input value and attributes
-    $hiddenInput.val(JSON.stringify(value));
-    $hiddenInput.uniqueId();
-    $hiddenInput.attr('name', 'md_' + $hiddenInput.attr('id'));
+/**
+ * @param {string} className
+ * @param {string} icon glyphicon name
+ * @param {string} label accessible name
+ * @returns {HTMLButtonElement}
+ */
+function createMetadataButton(className, icon, label) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-default btn-sm ' + className;
+    button.setAttribute('aria-label', label);
+    var glyph = document.createElement('span');
+    glyph.className = 'glyphicon glyphicon-' + icon;
+    glyph.setAttribute('aria-hidden', 'true');
+    button.appendChild(glyph);
+    return button;
+}
 
-    return $div;
+/**
+ * Item of the metadata list, as rendered by volume/form.phtml (without its hidden input)
+ * @param {string} title plain text
+ * @returns {HTMLDivElement}
+ */
+function createMetadataItem(title) {
+    var item = document.createElement('div');
+    item.className = 'metadata volume-paper volume-metadata';
+    item.setAttribute('role', 'listitem');
+
+    var titleElement = document.createElement('span');
+    titleElement.className = 'volume-metadata__title';
+    titleElement.textContent = title;
+
+    var edit = createMetadataButton(
+        'metadata-edit',
+        'pencil',
+        translate('Modifier') + ' : ' + title
+    );
+    edit.dataset.width = '50%';
+    edit.dataset.init = 'init';
+    edit.dataset.callback = 'submit';
+    edit.dataset.onclose = 'onclose';
+
+    var actions = document.createElement('span');
+    actions.className = 'volume-metadata__actions';
+    actions.append(
+        edit,
+        createMetadataButton(
+            'metadata-remove',
+            'trash',
+            translate('Supprimer') + ' : ' + title
+        )
+    );
+
+    item.append(titleElement, actions);
+    return item;
 }
 
 function addMetadata() {
     var tag = getMetadata();
     $('#metadatas').append(tag);
+    refreshMetadataList();
+    announceMetadata(tag[0], 'Fichier ajouté :');
     return;
 }
 
 function editMetadata(source) {
     var tag = getMetadata();
     $(source).replaceWith(tag);
+    refreshMetadataList();
+    announceMetadata(tag[0], 'Fichier modifié :');
     return;
 }
 
-function removeMetadata(btn) {
-    $(btn).closest('div.metadata').remove();
+/**
+ * @param {HTMLElement} item
+ * @param {string} message translation key, followed by the title
+ */
+function announceMetadata(item, message) {
+    if (window.toast && typeof window.toast.announce === 'function') {
+        window.toast.announce(translate(message) + ' ' + getMetadataName(item));
+    }
+}
+
+/**
+ * Removes a metadata (saved with the volume), and moves the focus to the next one, else to the
+ * previous one, else to the add button (WCAG 2.4.3)
+ * @param {HTMLElement} button
+ */
+function removeMetadata(button) {
+    var item = $(button).closest('div.metadata')[0];
+    if (!item) {
+        return;
+    }
+    var next = item.nextElementSibling || item.previousElementSibling;
+    var name = getMetadataName(item);
+
+    item.remove();
+    refreshMetadataList();
+
+    var target = next
+        ? next.querySelector('.metadata-remove')
+        : document.getElementById('addmetadata');
+    if (target) {
+        target.focus();
+    }
+    if (window.toast && typeof window.toast.announce === 'function') {
+        window.toast.announce(translate('Fichier supprimé :') + ' ' + name);
+    }
 }
 
 function validate() {

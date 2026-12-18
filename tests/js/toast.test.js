@@ -40,6 +40,16 @@ describe('Episciences Modern Toast Component', () => {
         expect(announcer.textContent).toBe('Hello world');
     });
 
+    test('announce() speaks to screen readers without showing a toast', () => {
+        toast.announce('Clarity moved to position 2 of 3');
+        jest.advanceTimersByTime(100);
+
+        expect(
+            document.getElementById('toast-announcer-polite').textContent
+        ).toBe('Clarity moved to position 2 of 3');
+        expect(document.querySelector('.toast-visible')).toBeNull();
+    });
+
     test('announces error toasts assertively', () => {
         toast.error('Erreur de validation');
         jest.advanceTimersByTime(100);
@@ -196,7 +206,11 @@ describe('Episciences Modern Toast Component', () => {
         jest.advanceTimersByTime(60000);
 
         expect(container.querySelectorAll('.toast-item').length).toBe(1);
-        expect(container.querySelector('.toast-item').classList.contains('toast-persistent')).toBe(true);
+        expect(
+            container
+                .querySelector('.toast-item')
+                .classList.contains('toast-persistent')
+        ).toBe(true);
     });
 
     test('closes an error toast automatically when a duration is given', () => {

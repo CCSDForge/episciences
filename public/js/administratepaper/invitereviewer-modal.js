@@ -190,8 +190,8 @@ $(document).ready(function () {
             isValidDate(deadline) &&
             dateIsBetween(
                 deadline,
-                $(this).attr('attr-mindate'),
-                $(this).attr('attr-maxdate')
+                $(this).attr('min'),
+                $(this).attr('max')
             )
         ) {
             let msg = tinymce.get('body').getContent();
@@ -368,7 +368,7 @@ function validate_step2() {
     if (!isISOdate($deadline_id.val())) {
         errors.push({
             message: translate(
-                'Veuillez saisir une date limite de relecture au format : AAAA-mm-jj'
+                'Veuillez saisir une date limite de relecture.'
             ),
             field: $deadline_id[0],
         });
@@ -384,19 +384,19 @@ function validate_step2() {
     if (
         !dateIsBetween(
             $deadline_id.val(),
-            $deadline_id.attr('attr-mindate'),
-            $deadline_id.attr('attr-maxdate')
+            $deadline_id.attr('min'),
+            $deadline_id.attr('max')
         )
     ) {
         let betweenMsg = translate(
             'La date limite de relecture doit être comprise entre'
         );
         betweenMsg += ' ';
-        betweenMsg += $deadline_id.attr('attr-mindate');
+        betweenMsg += $deadline_id.attr('min');
         betweenMsg += ' ';
         betweenMsg += translate('et');
         betweenMsg += ' ';
-        betweenMsg += $deadline_id.attr('attr-maxdate');
+        betweenMsg += $deadline_id.attr('max');
 
         errors.push({ message: betweenMsg, field: $deadline_id[0] });
     }

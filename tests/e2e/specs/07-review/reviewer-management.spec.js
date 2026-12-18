@@ -89,8 +89,8 @@ test.describe('Reviewer management by the editorial team', () => {
             // Wait for TinyMCE inside the deadline modal to initialize before submitting
             await adminPage.waitForFunction(() => Boolean(window.tinymce?.get('body')?.initialized));
 
-            // Pick a date safely inside the journal's [attr-mindate, attr-maxdate] bounds
-            const maxDateAttr = await deadlineInput.getAttribute('attr-maxdate');
+            // Pick a date safely inside the journal's [min, max] bounds of the date field
+            const maxDateAttr = await deadlineInput.getAttribute('max');
             const newDeadlineIso = maxDateAttr || toIsoDate(new Date(Date.now() + 14 * 86400 * 1000));
             const newDeadlineYear = newDeadlineIso.slice(0, 4);
             await deadlineInput.fill(newDeadlineIso);

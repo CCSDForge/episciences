@@ -332,7 +332,7 @@ function prepareDOM() {
         <input id="existing-reviewer" value="1" />
         <input id="autocomplete" />
         <form id="tmp-user-form"></form>
-        <input id="deadline-id" attr-mindate="2026-06-01" attr-maxdate="2026-12-31" value="2026-07-22" />
+        <input type="date" id="deadline-id" min="2026-06-01" max="2026-12-31" value="2026-07-22" />
         <input id="email" name="email" value="test@example.com" />
         <input id="firstname" name="firstname" value="John" />
         <input id="lastname" name="lastname" value="Doe" />
@@ -540,13 +540,13 @@ describe('invitereviewer-modal.js Test Suite', () => {
             expect($('.form-errors .errors').text()).toContain('Veuillez choisir un relecteur');
         });
 
-        test('should fail if deadline is not in ISO format', () => {
+        test('should fail if no deadline is chosen', () => {
             document.getElementById('invitation-form').style.display = 'block';
-            $('#deadline-id').val('22/07/2026');
+            $('#deadline-id').val('');
             global.isISOdate.mockReturnValue(false);
 
             expect(moduleUnderTest.validate_step2()).toBe(false);
-            expect($('.form-errors .errors').text()).toContain('AAAA-mm-jj');
+            expect($('.form-errors .errors').text()).toContain('Veuillez saisir une date limite de relecture.');
         });
 
         test('should fail if deadline is invalid date', () => {

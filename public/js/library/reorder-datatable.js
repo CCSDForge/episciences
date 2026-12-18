@@ -9,12 +9,18 @@
  *   $table  – jQuery object wrapping the <table> element
  *   dt      – DataTables API instance ($table.DataTable())
  *   sortUrl – POST endpoint, e.g. '/volume/sort'
+ *   params  – other POST parameters sent with sorted[], e.g. { rgid: 3 }
+ *
+ * Several tables of a page share the save bar (partials/reorder-bar.phtml): one table at a time
+ * is in reorder mode, the position inputs and the drag and drop of the others are disabled
+ * until its order is saved or cancelled.
  *
  * @param {jQuery}           config.$table
  * @param {DataTables.Api}   config.dt
  * @param {string}           config.sortUrl
+ * @param {Object<string, string|number>} [config.params]
  */
-function initReorderableDataTable({ $table, dt, sortUrl }) {
+function initReorderableDataTable({ $table, dt, sortUrl, params = {} }) {
 
     // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -26,6 +32,7 @@ function initReorderableDataTable({ $table, dt, sortUrl }) {
     let reorderMode  = false;
     let savedPageLen = null;
     let savedSearch  = null;
+    let sortable     = null;
 
     // One active landing timer per row id — prevents stacking when the same
     // row is moved again before the previous pulse finishes.
@@ -103,9 +110,26 @@ function initReorderableDataTable({ $table, dt, sortUrl }) {
 
     // ── Reorder mode ──────────────────────────────────────────────────────────
 
+    // ── Other tables of the page ──────────────────────────────────────────────
+
+    function setLocked(locked) {
+        $table.find('.reorder-position-input').prop('disabled', locked);
+        if (sortable) {
+            sortable.option('disabled', locked);
+        }
+    }
+
+    $(document).on('reorder:start', (e, table) => {
+        if (table !== $table[0]) setLocked(true);
+    });
+    $(document).on('reorder:end', (e, table) => {
+        if (table !== $table[0]) setLocked(false);
+    });
+
     function enterReorderMode() {
         if (reorderMode) return;
         reorderMode = true;
+        $(document).trigger('reorder:start', [$table[0]]);
 
         savedPageLen = dt.page.len();
         savedSearch  = dt.search();
@@ -134,9 +158,11 @@ function initReorderableDataTable({ $table, dt, sortUrl }) {
 
         $saveBar.hide();
         $('body').removeClass('has-reorder-bar');
+        $(document).trigger('reorder:end', [$table[0]]);
     }
 
     function saveReorder() {
+        if (!reorderMode) return;
         const $idle = $saveBtn.find('.reorder-save__idle');
         const $busy = $saveBtn.find('.reorder-save__busy');
 
@@ -144,9 +170,9 @@ function initReorderableDataTable({ $table, dt, sortUrl }) {
         $idle.hide();
         $busy.show();
 
-        const body = $table.find('tbody tr').toArray()
-            .map(tr => 'sorted[]=' + encodeURIComponent(tr.id))
-            .join('&');
+        const body = new URLSearchParams();
+        $table.find('tbody tr').each((i, tr) => body.append('sorted[]', tr.id));
+        Object.keys(params).forEach(name => body.append(name, params[name]));
 
         fetch(sortUrl, {
             method: 'POST',
@@ -229,7 +255,9 @@ function initReorderableDataTable({ $table, dt, sortUrl }) {
     });
 
     $saveBtn.on('click', saveReorder);
-    $cancelBtn.on('click', cancelReorder);
+    $cancelBtn.on('click', () => {
+        if (reorderMode) cancelReorder();
+    });
 
     $wrapper.on('input', "input[type='search']", function () {
         if (!reorderMode) {
@@ -241,7 +269,7 @@ function initReorderableDataTable({ $table, dt, sortUrl }) {
 
     const tbody = $table.find('tbody.sortable')[0];
     if (tbody && window.Sortable) {
-        Sortable.create(tbody, {
+        sortable = Sortable.create(tbody, {
             handle: '.sortable-handle',
             animation: 150,
             ghostClass: 'sortable-placeholder',

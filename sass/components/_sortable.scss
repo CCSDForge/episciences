@@ -25,3 +25,55 @@
 .sortable-handle, .sortable-handle .glyphicon {
   cursor: move;
 }
+
+// Keyboard alternative to drag and drop (public/js/components/reorderable-list.js)
+.reorder-controls {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 5px;
+  vertical-align: middle;
+  white-space: nowrap;
+
+  .btn {
+    min-width: 24px;
+    min-height: 24px;
+  }
+}
+
+// Rating values list: the arrows at the top right, next to the remove button
+.sortable > li {
+  position: relative;
+}
+
+.sortable li > span.reorder-controls {
+  position: absolute;
+  top: 6px;
+  right: 36px;
+  margin: 0;
+}
+
+// Drag handle added by public/js/components/reorderable-list.js
+.reorder-handle {
+  flex: none;
+  padding: 4px;
+  color: $dark-grey;
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+// Rating values list: the handle at the top left
+.sortable li > span.reorder-handle {
+  position: static;
+  display: inline-block;
+  margin: 2px 0 0 2px;
+}
+
+// On the coloured label of a volume metadata
+.label .reorder-handle {
+  padding: 0 6px 0 0;
+  color: inherit;
+}

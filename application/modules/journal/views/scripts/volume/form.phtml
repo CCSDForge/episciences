@@ -1,4 +1,8 @@
-<?php $this->jQuery()->addJavascriptFile("/js/volume/form.js"); ?>
+<?php
+$this->getHelper('webpackAssets')->queueScript('sortablejs');
+$this->jQuery()->addJavascriptFile('/js/components/reorderable-list.js');
+$this->jQuery()->addJavascriptFile('/js/volume/form.js');
+?>
 
 <style>
 
@@ -9,7 +13,8 @@
 <div class="row">
     <span class="col-md-3 col-md-offset-9 ccsd_form_required"><?= $this->translate('Champ requis') ?></span>
 </div>
-<div class="row">
+<?php // No .row here: the form holds its own rows, a nested .row would cancel the gutters ?>
+<div>
 
 
     <form class="<?= $this->element->getAttrib('class') ?>" action="<?= $this->element->getAction() ?>"
@@ -86,25 +91,34 @@
                         echo '</div>';
                     }
                     ?>
+                    <?php $papersCount = count($this->element->getView()->paperList); ?>
                     <div id="papers-element" class="form-group row">
-                        <label class="col-md-3 control-label optional"><?= count($this->element->getView()->paperList) . ' ' . $this->translate('articles') ?></label>
-                        <div class="col-md-9" style="padding-top: 7px">
-                            <div id="papers">
+                        <h2 id="papers-heading" class="col-md-3 control-label optional volume-papers__heading">
+                            <?= $this->escape($papersCount . ' ' . $this->translate('articles')) ?>
+                        </h2>
+                        <div class="col-md-9">
+                            <p id="papers-help" class="help-block volume-papers__help">
+                                <?= $this->escape($this->translate("Faites glisser un article par sa poignée, ou utilisez ses flèches. Le nouvel ordre est enregistré avec le volume.")) ?>
+                            </p>
+                            <ol id="papers" class="volume-papers" aria-labelledby="papers-heading" aria-describedby="papers-help">
                                 <?php foreach ($this->element->getView()->paperList as $paperOrder => $paper) : ?>
                                     <?php
-                                    $title = $paper['title'];
-                                    $paperDocid = $paper['docid'];
-                                    $titleStr = $this->escape(Ccsd_Tools::truncate($title, 50));
+                                    $paperDocid = (int)$paper['docid'];
+                                    $statusLabel = ucfirst($this->translate(Episciences_PapersManager::getStatusLabel($paper['status'])));
                                     ?>
-                                    <div id="paper-<?= $paper['paperid'] ?>" class="paper input-group">
-                                    <span class="label label-status-<?= $paper['status'] ?>" data-toggle="tooltip"
-                                          title="<?= ucfirst($this->translate(Episciences_PapersManager::getStatusLabel($paper['status']))) ?>">
-                                   <?= (int)$paperOrder + 1 ?></span>
-                                        [<a href="/administratepaper/view?id=<?= $paperDocid ?>"># <?= $paperDocid ?></a>]&nbsp;
-                                        <?= $titleStr ?>
-                                    </div>
+                                    <li id="paper-<?= (int)$paper['paperid'] ?>" class="paper volume-paper">
+                                        <span class="label volume-paper__position" aria-hidden="true"><?= (int)$paperOrder + 1 ?></span>
+                                        <span class="volume-paper__text">
+                                            <a href="/administratepaper/view?id=<?= $paperDocid ?>">#<?= $paperDocid ?></a>
+                                            <span class="paper-title volume-paper__title"><?= $this->escape($paper['title']) ?></span>
+                                            <span class="volume-paper__status">
+                                                <span class="label-status-<?= $this->escape($paper['status']) ?> volume-paper__status-dot" aria-hidden="true"></span>
+                                                <?= $this->escape($statusLabel) ?>
+                                            </span>
+                                        </span>
+                                    </li>
                                 <?php endforeach; ?>
-                            </div>
+                            </ol>
                             <input id="paper_positions" name="paper_positions" type="hidden" value=""/>
                         </div>
                     </div>
@@ -115,7 +129,7 @@
 
                 <?php $cover = $this->element->getView()->volume ? $this->element->getView()->volume->getCover() : null; ?>
                 <div id="cover-element" style="margin-bottom: 20px">
-                    <label style="font-weight: bold; display: block; margin-bottom: 8px"><?= $this->translate('Couverture') ?></label>
+                    <h2 class="volume-side__heading"><?= $this->escape($this->translate('Couverture')) ?></h2>
 
                     <div id="cover-preview-container" <?= ($cover && $cover->hasFile()) ? '' : 'style="display:none"' ?>>
                         <img id="cover-preview"
@@ -144,33 +158,35 @@
                     <input type="hidden" name="cover_data" id="cover_data" value="" />
                 </div>
 
-                <div id="metadata-element" style="margin-bottom: 20px">
-                    <label style="font-weight: bold; display: block; margin-bottom: 8px"><?= $this->translate('Métadonnées') ?></label>
+                <div id="metadata-element" class="volume-metadatas">
+                    <h2 id="metadata-heading" class="volume-side__heading"><?= $this->escape($this->translate('Métadonnées')) ?></h2>
+                    <p id="metadata-help" class="help-block volume-papers__help">
+                        <?= $this->escape($this->translate("Faites glisser un fichier par sa poignée, ou utilisez ses flèches. Les modifications sont enregistrées avec le volume.")) ?>
+                    </p>
 
-                    <div id="metadatas">
+                    <div id="metadatas" role="list" aria-labelledby="metadata-heading" aria-describedby="metadata-help">
                         <?php if ($this->element->getView()->volume) : ?>
                             <?php $metadatas = $this->element->getView()->volume->getMetadatas(); ?>
 
                             <?php foreach ($metadatas as $metadata) : ?>
                                 <?php if ($metadata->isCover()) : continue; endif; ?>
-                                <div class="metadata input-group" style="margin-bottom: 2px">
-                            <span style="font-size: inherit; display: block; text-align: justify; white-space: normal; padding: 1px  0px 1px 10px;"
-                              class="label label-primary">
-                                <?= $metadata->getTitle(); ?>
-                                <a class="modal-opener"
-                                   data-width="50%"
-                                   data-init="init"
-                                   data-callback="submit"
-                                   data-onclose="onclose"
-                                   title="<?= $this->translate('Modifier une métadonnée') ?>"><button
-                                            class="btn btn-xs btn-primary edit-metadata"
-                                            type="button"><span
-                                                class="glyphicon glyphicon-pencil"></span></button></a><button
-                                        onclick="removeMetadata($(this))" data-placement="right"
-                                        style="border-radius:0; height: 20px; padding-top:0; padding-bottom: 0;"
-                                        class="btn btn-xs btn-primary" type="button"><span
-                                            class="glyphicon glyphicon-trash"></span></button>
-                            </span>
+                                <?php
+                                // Titles are stored HTML-escaped (Episciences_Volume::sanitizeMetadataValues())
+                                $metadataTitle = html_entity_decode((string)$metadata->getTitle(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                                ?>
+                                <div class="metadata volume-paper volume-metadata" role="listitem">
+                                    <span class="volume-metadata__title"><?= $this->escape($metadataTitle) ?></span>
+                                    <span class="volume-metadata__actions">
+                                        <button type="button" class="btn btn-default btn-sm metadata-edit"
+                                                data-width="50%" data-init="init" data-callback="submit" data-onclose="onclose"
+                                                aria-label="<?= $this->escape($this->translate('Modifier') . ' : ' . $metadataTitle) ?>">
+                                            <span class="glyphicon glyphicon-pencil" aria-hidden="true"></span>
+                                        </button>
+                                        <button type="button" class="btn btn-default btn-sm metadata-remove"
+                                                aria-label="<?= $this->escape($this->translate('Supprimer') . ' : ' . $metadataTitle) ?>">
+                                            <span class="glyphicon glyphicon-trash" aria-hidden="true"></span>
+                                        </button>
+                                    </span>
                                     <input type="hidden"
                                            value="<?= htmlspecialchars(Zend_Json::encode(['id' => $metadata->getId(), 'title' => $metadata->getTitles(), 'content' => $metadata->getContents(), 'file' => $metadata->getFile()]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
                                 </div>
@@ -180,15 +196,11 @@
                     </div>
 
                     <div>
-                        <a class="modal-opener"
-                           title="<?= $this->translate('Ajouter un fichier (Édito, Erratum, Addendum, ...)') ?>"
-                           data-init="init"
-                           data-callback="submit"
-                           data-width="50%">
-                            <button class="btn btn-default btn-sm" type="button" id="addmetadata" name="addmetadata">
-                                <?= $this->translate('Ajouter un fichier (Édito, Erratum, Addendum, ...)') ?>
-                            </button>
-                        </a>
+                        <button class="btn btn-default btn-sm" type="button" id="addmetadata" name="addmetadata"
+                                data-width="50%" data-init="init" data-callback="submit">
+                            <span class="glyphicon glyphicon-plus" aria-hidden="true"></span>
+                            <?= $this->escape($this->translate('Ajouter un fichier (Édito, Erratum, Addendum, ...)')) ?>
+                        </button>
                     </div>
                 </div>
 

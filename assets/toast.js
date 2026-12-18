@@ -395,6 +395,18 @@ require('./toast.css');
             return show(message, 'info', options);
         },
         getContainer: getOrCreateContainer,
+        /**
+         * Announces a message to screen readers only (no visible toast), e.g. the new position
+         * of a reordered item.
+         * @param {string} message plain text
+         * @param {'polite'|'assertive'} [politeness='polite']
+         */
+        announce: function (message, politeness) {
+            announce(
+                String(message),
+                politeness === 'assertive' ? 'assertive' : 'polite'
+            );
+        },
     };
 
     // Export globally

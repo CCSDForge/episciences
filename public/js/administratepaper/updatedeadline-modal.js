@@ -77,11 +77,7 @@ $(document).ready(function () {
         if (
             isISOdate(deadline) &&
             isValidDate(deadline) &&
-            dateIsBetween(
-                deadline,
-                $(this).attr('attr-mindate'),
-                $(this).attr('attr-maxdate')
-            )
+            dateIsBetween(deadline, $(this).attr('min'), $(this).attr('max'))
         ) {
             var msg = tinymce.get('body').getContent();
             msg = msg.replace(

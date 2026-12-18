@@ -452,4 +452,22 @@ return [
     "Veuillez sélectionner un rédacteur." => "Please select an editor.",
     "Veuillez cocher toutes les cases de la liste de vérification." => "Please tick every box of the checklist.",
     "Veuillez joindre le fichier :" => "Please attach the file:",
+
+    // Reorderable lists (public/js/components/reorderable-list.js)
+    "Monter : %name%" => "Move up: %name%",
+    "Descendre : %name%" => "Move down: %name%",
+    "%name% déplacé en position %position% sur %total%" => "%name% moved to position %position% of %total%",
+    "Supprimer" => "Remove",
+
+    // Date ranges (public/js/datepicker/datepicker.js)
+    "Veuillez saisir une date limite de relecture." => "Please choose a reviewing deadline.",
+    "La date doit être postérieure ou égale au" => "The date must be on or after",
+    "La date doit être antérieure ou égale au" => "The date must be on or before",
+
+    // Volume metadata (public/js/volume/form.js)
+    "Modifier" => "Edit",
+    "Ajouter un fichier (Édito, Erratum, Addendum, ...)" => "Add a file (Foreword, Erratum, Addendum, ...)",
+    "Fichier ajouté :" => "File added:",
+    "Fichier modifié :" => "File edited:",
+    "Fichier supprimé :" => "File removed:",
 ];

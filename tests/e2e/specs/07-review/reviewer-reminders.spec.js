@@ -122,7 +122,7 @@ test.describe('Automatic reviewer reminders', () => {
                 await adminPage.waitForFunction(() => Boolean(window.tinymce?.get('body')?.initialized));
 
                 // The new deadline has to stay within the bounds the journal allows around the current one
-                const minDate = await deadlineInput.getAttribute('attr-mindate');
+                const minDate = await deadlineInput.getAttribute('min');
                 expect(minDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
                 deadline = new Date(`${minDate}T12:00:00`);
                 await deadlineInput.fill(minDate);

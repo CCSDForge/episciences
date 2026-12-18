@@ -173,10 +173,6 @@ ul.errors li:first-child:nth-last-child(2) {
   }
 }
 
-.ui-datepicker-calendar .ui-state-hover {
-  font-weight: normal !important;
-}
-
 
 .textarea-group:not(.advanced) + .textarea-group:not(.advanced) {
   margin-top: 45px;
@@ -192,11 +188,6 @@ ul.errors li:first-child:nth-last-child(2) {
 
 .margin-top-5 + .margin-top-5 {
   margin-top: 5px;
-}
-
-.ui-sortable-placeholder {
-  display: inline-block !important;
-
 }
 
 .glyphicon-refresh.active {

@@ -5579,15 +5579,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jquery-ui@npm:1.13.2":
-  version: 1.13.2
-  resolution: "jquery-ui@npm:1.13.2"
-  dependencies:
-    jquery: "npm:>=1.8.0 <4.0.0"
-  checksum: 10/0a870411c6dbed95b7cd3461f71f95c8b9d8f15af2975b54dd25e7ead79bbbe6fbf1f6aab0bca35773bb37e1c84cb933cd59171fa8ab62ec79bf7ad0701f9922
-  languageName: node
-  linkType: hard
-
 "jquery@npm:1.12.4":
   version: 1.12.4
   resolution: "jquery@npm:1.12.4"
@@ -5599,13 +5590,6 @@ __metadata:
   version: 4.1.0
   resolution: "jquery@npm:4.1.0"
   checksum: 10/e0d2655d01fdb876dd6120cc2809e9b41a9d0442ee6226419f71f0355c4491934134abbcb1e9a42dea0357d9738d7d0b878d1a0ec937a311fecbaa03608b2754
-  languageName: node
-  linkType: hard
-
-"jquery@npm:>=1.8.0 <4.0.0":
-  version: 3.8.0
-  resolution: "jquery@npm:3.8.0"
-  checksum: 10/aac102bc818a542662c950d5d03ca981e070d25b67ad94b8056e964438947e63e804800f3ece4d28084c59ba4ad8c8062721ae2a297842107a9344d049aa754e
   languageName: node
   linkType: hard
 
@@ -6720,7 +6704,6 @@ __metadata:
     jest-axe: "npm:^11.0.0"
     jest-environment-jsdom: "npm:^30.5.2"
     jquery: "npm:1.12.4"
-    jquery-ui: "npm:1.13.2"
     jsdom: "npm:^29.1.1"
     mathjax: "npm:4.1.3"
     postcss: "npm:^8.5.23"
