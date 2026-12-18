@@ -197,6 +197,8 @@ class Ccsd_Oai_Client {
 			foreach (Ccsd_Tools::getNamespaces($dom->documentElement) as $id => $ns) {
 				$xpath->registerNamespace($id, $ns);
 			}
+			// The queries below use the "xmlns" prefix: bind it also when the answer declares a named prefix only
+			$xpath->registerNamespace('xmlns', self::OAI_PMH_NAMESPACE);
 
 
             if ($xpath->query('/xmlns:OAI-PMH/xmlns:error') !== false) {

@@ -139,6 +139,32 @@ class ClientTest extends TestCase
         );
     }
 
+    public function testGetRecordReturnsRecordFromAnAnswerWithANamedPrefix(): void
+    {
+        $oai = $this->getClientReturning(
+            '<?xml version="1.0"?><oai:OAI-PMH xmlns:oai="http://www.openarchives.org/OAI/2.0/"><oai:GetRecord>'
+            . '<oai:record><oai:header><oai:identifier>oai:zenodo.org:6078767</oai:identifier></oai:header></oai:record>'
+            . '</oai:GetRecord></oai:OAI-PMH>'
+        );
+
+        $record = $oai->getRecord('oai:zenodo.org:6078767');
+
+        self::assertIsString($record);
+        self::assertStringContainsString('oai:zenodo.org:6078767</oai:identifier>', $record);
+    }
+
+    public function testGetRecordReadsTheOaiErrorOfAnAnswerWithANamedPrefix(): void
+    {
+        $oai = $this->getClientReturning(
+            '<?xml version="1.0"?><oai:OAI-PMH xmlns:oai="http://www.openarchives.org/OAI/2.0/">'
+            . '<oai:error code="idDoesNotExist">No matching identifier</oai:error></oai:OAI-PMH>'
+        );
+
+        $this->expectException(Ccsd_Error::class);
+        $this->expectExceptionMessage('idDoesNotExist: No matching identifier');
+        $oai->getRecord('oai:zenodo.org:0');
+    }
+
     public function testGetRecordSendsAShortTimeout(): void
     {
         $oai = $this->getClientReturning(
