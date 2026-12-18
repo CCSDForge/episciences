@@ -8,8 +8,8 @@ use Episciences\Tca\Repository\SubmissionState;
 use Zend_Db_Adapter_Pdo_Sqlite;
 
 /**
- * In-memory SQLite copy of the Turnitin tables (src/mysql/2026-11-24-tca-submissions.sql) and of the PAPERS columns
- * the retention purge reads, for the repository tests.
+ * In-memory SQLite copy of the Turnitin tables (src/mysql/2026-11-24-tca-submissions.sql), of the PAPERS columns
+ * the retention purge reads, and of REVIEW_SETTING (similarity check settings of the journals), for the repository tests.
  *
  * The constraints the code relies on are kept: the unique submission id, the unique body hash, and one open check per
  * version (a partial unique index here, the unique generated column open_docid in MySQL).
@@ -75,6 +75,15 @@ final class TcaTestDatabase
                 PAPERID INTEGER,
                 STATUS INTEGER NOT NULL,
                 PUBLICATION_DATE TEXT
+            )'
+        );
+
+        $db->query(
+            'CREATE TABLE REVIEW_SETTING (
+                RVID INTEGER NOT NULL,
+                SETTING TEXT NOT NULL,
+                VALUE TEXT,
+                PRIMARY KEY (RVID, SETTING)
             )'
         );
 

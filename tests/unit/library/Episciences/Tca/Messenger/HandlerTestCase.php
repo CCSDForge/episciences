@@ -106,6 +106,12 @@ abstract class HandlerTestCase extends TestCase
         return $record->id;
     }
 
+    /** Stores a journal setting, as the journal settings page does. */
+    protected function journalSetting(int $rvId, string $name, string $value): void
+    {
+        $this->db()->insert('REVIEW_SETTING', ['RVID' => $rvId, 'SETTING' => $name, 'VALUE' => $value]);
+    }
+
     protected function stateOf(int $checkId): SubmissionState
     {
         return $this->checks()->get($checkId)->state;

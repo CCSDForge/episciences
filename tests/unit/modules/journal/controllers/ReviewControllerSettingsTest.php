@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Ccsd_Form;
 use Episciences\Form\FieldDescriptions;
+use Episciences\Tca\Dto\FeaturesEnabled;
+use Episciences\Tca\Dto\Payload;
 use Episciences\Form\SavedValues;
 use Episciences_Acl;
 use Episciences_Repositories;
@@ -126,6 +129,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
             Episciences_Review::SETTING_RATING_DEADLINE_MIN_UNIT => 'month',
             Episciences_Review::SETTING_RATING_DEADLINE_MAX => '6',
             Episciences_Review::SETTING_RATING_DEADLINE_MAX_UNIT => 'month',
+            Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES => '8',
         ], $values);
     }
 
@@ -697,5 +701,135 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
             [],
             (new Zend_Controller_Action_Helper_FlashMessenger())->setNamespace('danger')->getCurrentMessages()
         );
+    }
+
+    public function testTheSimilarityCheckIsOffByDefaultWithTheRecommendedExclusions(): void
+    {
+        $form = $this->settingsForm();
+
+        self::assertSame(
+            ['0', '1', '1', '1', '8', '0'],
+            array_map(static fn(string $name): string => (string)$form->getElement($name)?->getValue(), [
+                Episciences_Review::SETTING_TCA_ENABLED,
+                Episciences_Review::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY,
+                Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES,
+                Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS,
+                Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES,
+                Episciences_Review::SETTING_TCA_ADD_TO_INDEX,
+            ])
+        );
+    }
+
+    public function testTheSimilarityCheckSettingsAreSaved(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_TCA_ADD_TO_INDEX => '1']);
+
+        $written = $this->save([
+            Episciences_Review::SETTING_TCA_ENABLED => '1',
+            Episciences_Review::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY => '1',
+            Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS => '0',
+            Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES => '12',
+        ]);
+
+        self::assertSame('1', $written[Episciences_Review::SETTING_TCA_ENABLED] ?? null);
+        self::assertSame('1', $written[Episciences_Review::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY] ?? null);
+        self::assertSame('0', $written[Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS] ?? null);
+        self::assertSame('12', $written[Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES] ?? null);
+        self::assertSame('0', $written[Episciences_Review::SETTING_TCA_ADD_TO_INDEX] ?? null, 'unchecked: switched off');
+        self::assertSame('0', $written[Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES] ?? null, 'unchecked: switched off');
+    }
+
+    public function testSavingAnotherPageNeverStoresEmptySimilarityCheckSettings(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES => '0']);
+        $journal = $this->journal();
+
+        $journal->save();
+
+        $written = $this->written();
+        self::assertSame('0', $written[Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES] ?? null, 'a saved value is written again');
+        self::assertArrayNotHasKey(Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS, $written, 'never saved: nothing written');
+    }
+
+    public function testThePageShowsTheDefaultsOfSettingsSavedEmptyByAnotherPage(): void
+    {
+        $this->givenJournal([
+            Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS => '',
+            Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES => '',
+            Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES => '0',
+        ]);
+
+        $form = $this->dispatch(ReviewController::class, 'settings', $this->getRequest())->view?->form;
+
+        self::assertInstanceOf(Zend_Form::class, $form);
+        self::assertSame('1', (string)$form->getElement(Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS)?->getValue());
+        self::assertSame('8', (string)$form->getElement(Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES)?->getValue());
+        self::assertSame('0', (string)$form->getElement(Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES)?->getValue(), 'switched off: kept');
+    }
+
+    /**
+     * @dataProvider smallMatchesProvider
+     */
+    public function testTheSmallMatchesThresholdIsANumberOfWords(string $value, bool $valid): void
+    {
+        $element = $this->settingsForm()->getElement(Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES);
+
+        self::assertNotNull($element);
+        self::assertSame($valid, $element->isValid($value));
+    }
+
+    /** @return array<string, array{string, bool}> */
+    public static function smallMatchesProvider(): array
+    {
+        return [
+            'none' => ['0', true],
+            'default' => ['8', true],
+            'upper bound' => ['1000', true],
+            'too large' => ['1001', false],
+            'negative' => ['-1', false],
+            'not a number' => ['eight', false],
+            'empty' => ['', false],
+        ];
+    }
+
+    public function testTheExclusionsTheLicenseDoesNotCoverAreDisabled(): void
+    {
+        $this->givenJournal();
+        $features = FeaturesEnabled::fromPayload(new Payload([
+            'similarity' => ['view_settings' => ['exclude_bibliography' => true, 'exclude_quotes' => false, 'exclude_preprints' => true]],
+        ]));
+
+        $form = $this->journal()->addSimilarityCheckForm(new Ccsd_Form(), $features);
+
+        foreach ([Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES, Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES] as $unlicensed) {
+            $element = $form->getElement($unlicensed);
+            self::assertNotNull($element, $unlicensed);
+            self::assertTrue((bool)$element->getAttrib('disabled'), $unlicensed);
+            self::assertSame('Option non couverte par la licence Turnitin de la plateforme.', $element->getDescription());
+        }
+        self::assertNull($form->getElement(Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS)?->getAttrib('disabled'));
+        self::assertStringNotContainsString('licence Turnitin', (string)$form->getElement(Episciences_Review::SETTING_TCA_ENABLED)?->getDescription());
+    }
+
+    public function testAnUnknownLicenseLeavesEveryOptionSelectableAndSaysSo(): void
+    {
+        $this->givenJournal();
+
+        $form = $this->journal()->addSimilarityCheckForm(new Ccsd_Form(), null);
+
+        self::assertNull($form->getElement(Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES)?->getAttrib('disabled'));
+        self::assertStringContainsString("La licence Turnitin n'a pas pu être vérifiée", (string)$form->getElement(Episciences_Review::SETTING_TCA_ENABLED)?->getDescription());
+    }
+
+    public function testTheSimilarityCheckSectionIsTranslated(): void
+    {
+        $html = $this->renderPage([], false, 'en');
+
+        self::assertStringContainsString('Turnitin similarity check', $html);
+        self::assertStringContainsString('Enable the Turnitin similarity check for this journal', $html);
+        self::assertStringContainsString('Plagiarism check of the manuscripts by Turnitin', $html);
+        self::assertStringContainsString('Each check is billed', $html);
+        self::assertStringContainsString('Recommended for an overlay journal', $html);
+        self::assertStringContainsString('data-depends-on="' . Episciences_Review::SETTING_TCA_ENABLED . '"', $html);
     }
 }

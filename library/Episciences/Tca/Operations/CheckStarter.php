@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Episciences\Tca\Operations;
 
 use Closure;
+use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Enqueue\TcaQueue;
 use Episciences\Tca\Maintenance\MaintenanceSwitch;
 use Episciences\Tca\Messenger\Message\CheckSimilarityMessage;
@@ -16,7 +17,8 @@ use Episciences_PapersManager;
 /**
  * Starts a similarity check of a paper version: tca:submit, and the button of the editorial interface (Lot 2).
  *
- * Records the check (refused while another check of the version is open: unique index) and queues its
+ * Refused unless the journal of the paper switched the check on, so that nothing is billed for a journal that did not
+ * choose it. Records the check (refused while another check of the version is open: unique index) and queues its
  * CheckSimilarityMessage; the worker does the billable Turnitin calls. The paper author is the Turnitin owner, the
  * editorial user starting the check the submitter (spec §4.4.1).
  */
@@ -33,6 +35,7 @@ final readonly class CheckStarter
         private SubmissionRepository $checks,
         private TcaQueue $queue,
         private MaintenanceSwitch $maintenance,
+        private JournalSettingsRepository $journals,
         ?Closure $papers = null
     ) {
         $this->papers = $papers ?? static function (int $docId): ?array {
@@ -51,8 +54,14 @@ final readonly class CheckStarter
             return StartRefusal::MAINTENANCE;
         }
 
-        if (($this->papers)($docId) === null) {
+        $paper = ($this->papers)($docId);
+
+        if ($paper === null) {
             return StartRefusal::UNKNOWN_PAPER;
+        }
+
+        if (!$this->journals->forJournal($paper['rvId'])->enabled) {
+            return StartRefusal::JOURNAL_DISABLED;
         }
 
         return $this->checks->hasOpenCheck($docId) ? StartRefusal::ALREADY_OPEN : null;

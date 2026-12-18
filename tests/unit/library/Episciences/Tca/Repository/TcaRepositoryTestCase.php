@@ -7,6 +7,8 @@ namespace unit\library\Episciences\Tca\Repository;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
+use Episciences\Tca\Config\JournalSettings;
+use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Dto\Payload;
 use Episciences\Tca\Dto\SimilarityReport;
 use Episciences\Tca\Exception\TransientApiException;
@@ -599,6 +601,24 @@ abstract class TcaRepositoryTestCase extends TestCase
         self::assertFalse($this->events()->record('SUBMISSION_COMPLETE', 's1', $this->body('recent'))->isNew);
         self::assertSame($kept->id, $this->events()->record('SUBMISSION_COMPLETE', 's1', $this->body('recent'))->id);
         self::assertTrue($this->events()->record('SUBMISSION_COMPLETE', 's1', $this->body('old'))->isNew);
+    }
+
+    public function testTheJournalSettingsAreThoseOfOneJournal(): void
+    {
+        $journal = self::id(3);
+        $other = self::id(4);
+        $this->db()->insert('REVIEW_SETTING', ['RVID' => $journal, 'SETTING' => JournalSettings::ENABLED, 'VALUE' => '1']);
+        $this->db()->insert('REVIEW_SETTING', ['RVID' => $journal, 'SETTING' => JournalSettings::EXCLUDE_SMALL_MATCHES, 'VALUE' => '15']);
+        $this->db()->insert('REVIEW_SETTING', ['RVID' => $journal, 'SETTING' => 'requiredReviewers', 'VALUE' => '1']);
+        $this->db()->insert('REVIEW_SETTING', ['RVID' => $other, 'SETTING' => JournalSettings::ADD_TO_INDEX, 'VALUE' => '1']);
+        $repository = new JournalSettingsRepository($this->db());
+
+        $settings = $repository->forJournal($journal);
+
+        self::assertTrue($settings->enabled);
+        self::assertSame(15, $settings->viewSettings->excludeSmallMatches);
+        self::assertFalse($settings->addToIndex, 'the settings of another journal are not read');
+        self::assertFalse($repository->forJournal(self::id(5))->enabled, 'never saved: off');
     }
 
     // Helpers ----------------------------------------------------------------------------------------------------

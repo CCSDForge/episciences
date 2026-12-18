@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Tca\Messenger;
 
+use Episciences\Tca\Config\JournalSettings;
+use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Exception\SubmissionNotReadyException;
 use Episciences\Tca\FeatureDiscovery;
 use Episciences\Tca\Messenger\Handler\SubmissionCompletedHandler;
@@ -37,8 +39,28 @@ final class SubmissionCompletedHandlerTest extends HandlerTestCase
         $body = json_decode($this->sentBodies[1], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(['previous-version'], $body['generation_settings']['submission_auto_excludes']);
         self::assertTrue($body['view_settings']['exclude_preprints']);
+        self::assertFalse($body['indexing_settings']['add_to_index'], 'a journal that never saved its settings keeps the defaults');
         self::assertSame(SubmissionState::REPORT_REQUESTED, $this->stateOf($checkId));
         self::assertSame('PROCESSED', $this->eventStatus($eventId));
+    }
+
+    public function testTheReportFollowsTheSettingsOfTheJournalOfTheCheck(): void
+    {
+        $this->journalSetting(3, JournalSettings::EXCLUDE_PREPRINTS, '0');
+        $this->journalSetting(3, JournalSettings::EXCLUDE_SMALL_MATCHES, '12');
+        $this->journalSetting(3, JournalSettings::ADD_TO_INDEX, '1');
+        $this->journalSetting(4, JournalSettings::EXCLUDE_QUOTES, '0');
+        $this->checkInState(SubmissionState::UPLOADED);
+        $this->turnitinAnswers(new Response(200, [], self::licenseJson()), new Response(202));
+
+        $this->handle($this->completed());
+
+        $body = json_decode($this->sentBodies[1], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(
+            ['exclude_preprints' => false, 'exclude_bibliography' => true, 'exclude_quotes' => true, 'exclude_small_matches' => 12],
+            $body['view_settings']
+        );
+        self::assertTrue($body['indexing_settings']['add_to_index']);
     }
 
     public function testASubmissionDeletedForWantOfManuscriptIsNotExcluded(): void
@@ -210,6 +232,6 @@ final class SubmissionCompletedHandlerTest extends HandlerTestCase
     {
         $context = $this->context();
         $features = new FeatureDiscovery($context->client, new ArrayAdapter(0, false), new Logger('tca', [$this->logs()]));
-        (new SubmissionCompletedHandler($context, $features))($message);
+        (new SubmissionCompletedHandler($context, $features, new JournalSettingsRepository($this->db())))($message);
     }
 }

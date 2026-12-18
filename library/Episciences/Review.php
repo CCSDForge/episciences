@@ -1,5 +1,8 @@
 <?php
 
+use Episciences\Tca\Config\JournalSettings;
+use Episciences\Tca\Dto\FeaturesEnabled;
+
 /**
  * Class Episciences_Review
  * Journal Settings
@@ -82,6 +85,13 @@ class Episciences_Review
     public const SETTING_DISPLAY_EMPTY_VOLUMES = 'displayEmptyVolumes';
     public const SETTING_ALLOW_EDIT_VOLUME_TITLE_WITH_PUBLISHED_ARTICLES = 'allowEditVolumeTitleWithPublishedArticles';
     public const SETTING_DISPLAY_SECONDARY_VOLUMES_ON_PUBLIC_PAGE = 'displaySecondaryVolumesOnPublicPage';
+    // Turnitin similarity check (Episciences\Tca\Config\JournalSettings)
+    public const SETTING_TCA_ENABLED = JournalSettings::ENABLED;
+    public const SETTING_TCA_EXCLUDE_BIBLIOGRAPHY = JournalSettings::EXCLUDE_BIBLIOGRAPHY;
+    public const SETTING_TCA_EXCLUDE_QUOTES = JournalSettings::EXCLUDE_QUOTES;
+    public const SETTING_TCA_EXCLUDE_PREPRINTS = JournalSettings::EXCLUDE_PREPRINTS;
+    public const SETTING_TCA_EXCLUDE_SMALL_MATCHES = JournalSettings::EXCLUDE_SMALL_MATCHES;
+    public const SETTING_TCA_ADD_TO_INDEX = JournalSettings::ADD_TO_INDEX;
     public const SETTING_ENCAPSULATE_REVIEWERS = 'encapsulateReviewers';
     public const SETTING_EDITORS_CAN_REASSIGN_ARTICLES = 'editorsCanReassignArticle';
     public const SETTING_AUTHOR_EDITOR_COMMUNICATION = 'authorEditorCommunication';
@@ -268,6 +278,7 @@ class Episciences_Review
             self::SETTING_MAIL_DISPLAY_CODE,
             self::SETTING_LICENSE_DEFAULT,
             self::SETTING_LICENSES_ALLOWED,
+            ...JournalSettings::NAMES,
         ];
 
 
@@ -1153,6 +1164,11 @@ class Episciences_Review
                 self::SETTING_ENCAPSULATE_COPY_EDITORS,
             ],
         ],
+        'similarityCheck' => [
+            'legend' => 'Contrôle de similarité Turnitin',
+            'description' => "Analyse anti-plagiat des manuscrits par Turnitin (Crossref Similarity Check), lancée à la main depuis la page de gestion de l'article.",
+            'elements' => JournalSettings::NAMES,
+        ],
         'statistics' => [
             'legend' => 'Statistiques',
             'description' => 'Visibilité de la page des statistiques de la revue et période prise en compte.',
@@ -1212,11 +1228,12 @@ class Episciences_Review
     /**
      * Journal settings form (review/settings).
      * The DOI settings (doi/settings) and the licenses (review/licenses) have their own page.
+     * @param FeaturesEnabled|null $tcaFeatures cached Turnitin license, null when unknown (see addSimilarityCheckForm())
      * @return Ccsd_Form
      * @throws Zend_Exception
      * @throws Zend_Form_Exception
      */
-    public function settingsForm(): Ccsd_Form
+    public function settingsForm(?FeaturesEnabled $tcaFeatures = null): Ccsd_Form
     {
         $form = new Ccsd_Form();
         $form->setAttrib('class', 'form-horizontal journal-settings-form');
@@ -1237,6 +1254,7 @@ class Episciences_Review
         $form = $this->addCoiForm($form);
         $form = $this->addFinalDecisionForm($form);
         $form = $this->toRequireRevisionDeadlineForm($form);
+        $form = $this->addSimilarityCheckForm($form, $tcaFeatures);
         $form = $this->addStatisticsForm($form);
         $form = $this->addRedirectionMailError($form);
 
@@ -1947,6 +1965,77 @@ class Episciences_Review
         );
     }
 
+    /**
+     * Turnitin similarity check (spec §6.6): off by default, the recommended exclusions on. The exclusions the
+     * license does not cover are shown disabled (ReviewController keeps their saved value); the license is the one
+     * cached by the worker, never fetched here.
+     */
+    public function addSimilarityCheckForm(Ccsd_Form $form, ?FeaturesEnabled $features): Ccsd_Form
+    {
+        $defaults = JournalSettings::formDefaults();
+        $unlicensed = JournalSettings::unlicensedSettings($features);
+        $checkbox = static fn(string $label, string $description, int $value, array $attributes = []): array => array_merge([
+            'label' => $label,
+            'description' => $description,
+            'value' => $value,
+            'options' => ['uncheckedValue' => 0, 'checkedValue' => 1],
+            'decorators' => self::settingsCheckboxDecorators(),
+        ], $attributes);
+        $exclusion = static fn(string $name): array => in_array($name, $unlicensed, true)
+            ? ['data-depends-on' => self::SETTING_TCA_ENABLED, 'disabled' => true]
+            : ['data-depends-on' => self::SETTING_TCA_ENABLED];
+        // A whole sentence each (Zend_Form translates the description as one string)
+        $describe = static fn(string $name, string $description): string => in_array($name, $unlicensed, true)
+            ? "Option non couverte par la licence Turnitin de la plateforme."
+            : $description;
+
+        $form->addElement('checkbox', self::SETTING_TCA_ENABLED, $checkbox(
+            'Activer le contrôle de similarité Turnitin pour cette revue',
+            $features instanceof FeaturesEnabled
+                ? "Chaque analyse est facturée. Aucune analyse n'est lancée automatiquement."
+                : "Chaque analyse est facturée. Aucune analyse n'est lancée automatiquement. La licence Turnitin n'a pas pu être vérifiée : toutes les options sont proposées, celles qu'elle ne couvre pas seront ignorées par Turnitin.",
+            $defaults[self::SETTING_TCA_ENABLED]
+        ));
+        $form->addElement('checkbox', self::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY, $checkbox(
+            'Exclure la bibliographie',
+            $describe(self::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY, 'Les références bibliographiques ne comptent pas dans le score.'),
+            $defaults[self::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY],
+            $exclusion(self::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY)
+        ));
+        $form->addElement('checkbox', self::SETTING_TCA_EXCLUDE_QUOTES, $checkbox(
+            'Exclure les citations entre guillemets',
+            $describe(self::SETTING_TCA_EXCLUDE_QUOTES, 'Les passages cités entre guillemets ne comptent pas dans le score.'),
+            $defaults[self::SETTING_TCA_EXCLUDE_QUOTES],
+            $exclusion(self::SETTING_TCA_EXCLUDE_QUOTES)
+        ));
+        $form->addElement('checkbox', self::SETTING_TCA_EXCLUDE_PREPRINTS, $checkbox(
+            'Exclure les prépublications',
+            $describe(self::SETTING_TCA_EXCLUDE_PREPRINTS, "Recommandé pour une revue épi : le manuscrit est déjà en ligne dans une archive ouverte et obtiendrait sinon un score proche de 100 %."),
+            $defaults[self::SETTING_TCA_EXCLUDE_PREPRINTS],
+            $exclusion(self::SETTING_TCA_EXCLUDE_PREPRINTS)
+        ));
+        $form->addElement('text', self::SETTING_TCA_EXCLUDE_SMALL_MATCHES, array_merge([
+            'label' => 'Seuil des petites correspondances (mots)',
+            'description' => $describe(self::SETTING_TCA_EXCLUDE_SMALL_MATCHES, 'Les correspondances plus courtes que ce nombre de mots ne comptent pas dans le score. 0 : aucune exclusion.'),
+            'value' => $defaults[self::SETTING_TCA_EXCLUDE_SMALL_MATCHES],
+            'class' => 'journal-settings-number',
+            'inputmode' => 'numeric',
+            'filters' => ['StringTrim'],
+            'validators' => [['Digits', true], ['Between', true, ['min' => 0, 'max' => JournalSettings::MAX_SMALL_MATCHES]]],
+            'decorators' => self::settingsFieldDecorators(),
+            // Empty would be read as the default (8 words) while the page shows nothing; a disabled field is not posted
+            'required' => !in_array(self::SETTING_TCA_EXCLUDE_SMALL_MATCHES, $unlicensed, true),
+        ], $exclusion(self::SETTING_TCA_EXCLUDE_SMALL_MATCHES)));
+        $form->addElement('checkbox', self::SETTING_TCA_ADD_TO_INDEX, $checkbox(
+            "Ajouter les manuscrits analysés à l'index Turnitin",
+            "Les manuscrits indexés servent de sources aux analyses suivantes, y compris pour d'autres revues et d'autres clients de Turnitin. Désactivé par défaut pendant l'évaluation.",
+            $defaults[self::SETTING_TCA_ADD_TO_INDEX],
+            ['data-depends-on' => self::SETTING_TCA_ENABLED]
+        ));
+
+        return $form;
+    }
+
     private function addStatisticsForm(Ccsd_Form $form): \Ccsd_Form
     {
         $form->addElement('select', self::SETTING_DISPLAY_STATISTICS, [
@@ -2144,6 +2233,14 @@ class Episciences_Review
 
         foreach ($settings as $setting) {
             $allSettings[$setting] = $this->getSetting($setting);
+        }
+
+        // Similarity check: only the values set, so that saving another page never stores an empty value, which the
+        // settings page would show as an unchecked exclusion
+        foreach (JournalSettings::NAMES as $setting) {
+            if ($this->getSetting($setting) !== false) {
+                $allSettings[$setting] = $this->getSetting($setting);
+            }
         }
 
         $allSettings[self::SETTING_MAIL_DISPLAY_CODE] = trim(strip_tags((string)$this->getSetting(self::SETTING_MAIL_DISPLAY_CODE)));

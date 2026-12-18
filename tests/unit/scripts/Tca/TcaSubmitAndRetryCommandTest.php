@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\scripts\Tca;
 
+use Episciences\Tca\Config\JournalSettings;
 use Episciences\Tca\Exception\OutcomeUnknownException;
 use Episciences\Tca\Messenger\Message\CheckSimilarityMessage;
 use Episciences\Tca\Messenger\Message\SubmissionCompletedMessage;
@@ -15,6 +16,12 @@ use TcaSubmitCommand;
 
 final class TcaSubmitAndRetryCommandTest extends TcaCommandTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->journalSetting(3, JournalSettings::ENABLED, '1');
+    }
+
     public function testSubmitQueuesACheckWithTheAuthorAsOwnerAndTheEditorAsSubmitter(): void
     {
         $tester = $this->execute($this->submitCommand(), ['docid' => '5678', '--uid' => '9', '--force' => true]);
@@ -60,6 +67,22 @@ final class TcaSubmitAndRetryCommandTest extends TcaCommandTestCase
         $maintenance = $this->execute($this->submitCommand(), ['docid' => '1', '--uid' => '9', '--force' => true]);
         self::assertStringContainsString('maintenance mode is on', self::printed($maintenance));
 
+        self::assertSame([], $this->bus()->dispatched);
+    }
+
+    public function testSubmitRefusesAJournalThatHasNotSwitchedTheCheckOn(): void
+    {
+        $this->db()->update('REVIEW_SETTING', ['VALUE' => '0'], ['RVID = ?' => 3]);
+        $switchedOff = $this->execute($this->submitCommand(), ['docid' => '5678', '--uid' => '9', '--force' => true]);
+
+        $this->db()->delete('REVIEW_SETTING', ['RVID = ?' => 3]);
+        $neverSaved = $this->execute($this->submitCommand(), ['docid' => '5678', '--uid' => '9', '--force' => true]);
+
+        foreach ([$switchedOff, $neverSaved] as $tester) {
+            self::assertSame(Command::FAILURE, $tester->getStatusCode());
+            self::assertStringContainsString('has not switched the Turnitin similarity check on', self::printed($tester));
+        }
+        self::assertNull($this->checks()->latestForDocId(5678));
         self::assertSame([], $this->bus()->dispatched);
     }
 

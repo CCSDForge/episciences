@@ -36,17 +36,24 @@ final readonly class FeatureDiscovery
      */
     public function get(): FeaturesEnabled
     {
+        return self::fromCache($this->cache, $this->logger) ?? $this->refresh();
+    }
+
+    /**
+     * Cached features only, null when the cache is empty, expired or unreadable: for a web page, which must not wait
+     * for Turnitin, and without building a Turnitin client. The cache is filled by the worker and by tca:health.
+     */
+    public static function fromCache(CacheItemPoolInterface $cache, LoggerInterface $logger): ?FeaturesEnabled
+    {
         try {
-            $item = $this->cache->getItem(self::CACHE_KEY);
+            $item = $cache->getItem(self::CACHE_KEY);
 
-            if ($item->isHit() && is_array($item->get())) {
-                return FeaturesEnabled::fromPayload(new Payload($item->get()));
-            }
+            return $item->isHit() && is_array($item->get()) ? FeaturesEnabled::fromPayload(new Payload($item->get())) : null;
         } catch (CacheException $e) {
-            $this->logger->warning('Turnitin features cache unreadable', ['error' => $e->getMessage()]);
-        }
+            $logger->warning('Turnitin features cache unreadable', ['error' => $e->getMessage()]);
 
-        return $this->refresh();
+            return null;
+        }
     }
 
     /**

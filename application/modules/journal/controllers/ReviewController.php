@@ -1,6 +1,10 @@
 <?php
 
+use Episciences\AppRegistry;
 use Episciences\Controller\RequestTokenTrait;
+use Episciences\Tca\Config\JournalSettings;
+use Episciences\Tca\Dto\FeaturesEnabled;
+use Episciences\Tca\TcaServices;
 
 class ReviewController extends Zend_Controller_Action
 {
@@ -36,7 +40,8 @@ class ReviewController extends Zend_Controller_Action
         $request = $this->getRequest();
         $review = Episciences_ReviewsManager::find(RVID);
         $review->loadSettings();
-        $reviewDefaults = $review->getSettings();
+        $reviewDefaults = JournalSettings::withFormDefaults($review->getSettings());
+        $tcaFeatures = self::cachedTcaFeatures();
 
         $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
 
@@ -46,7 +51,7 @@ class ReviewController extends Zend_Controller_Action
 
         $defaults = $isSubmitted ? $request->getPost() : $reviewDefaults;
 
-        $form = $review->settingsForm();
+        $form = $review->settingsForm($tcaFeatures);
 
         if ($isSubmitted) {
 
@@ -57,6 +62,7 @@ class ReviewController extends Zend_Controller_Action
                     'rating_deadline_min_unit' => $request->getPost('rating_deadline_min_unit'),
                     'rating_deadline_max_unit' => $request->getPost('rating_deadline_max_unit'),
                     'invitation_deadline_unit' => $request->getPost('invitation_deadline_unit')]);
+                $reviewSettingsToSave = JournalSettings::keepUnlicensed($reviewSettingsToSave, $reviewDefaults, $tcaFeatures);
 
 
                 // DOI Settings are managed in another controller with different ACL, do not forget to merge them with new settings
@@ -97,6 +103,11 @@ class ReviewController extends Zend_Controller_Action
                     Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION,
                     Episciences_Review::SETTING_DISPLAY_EMPTY_VOLUMES,
                     Episciences_Review::SETTING_ALLOW_EDIT_VOLUME_TITLE_WITH_PUBLISHED_ARTICLES,
+                    Episciences_Review::SETTING_TCA_ENABLED,
+                    Episciences_Review::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY,
+                    Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES,
+                    Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS,
+                    Episciences_Review::SETTING_TCA_ADD_TO_INDEX,
                 ];
 
                 foreach ($checkboxSettings as $checkboxSetting) {
@@ -157,7 +168,7 @@ class ReviewController extends Zend_Controller_Action
             // refused: the form shows the posted values, the unsaved changes are those from the saved ones
             \Episciences\Form\SavedValues::set(
                 $form,
-                self::settingsFormValues($review->settingsForm(), $reviewDefaults),
+                self::settingsFormValues($review->settingsForm($tcaFeatures), $reviewDefaults),
                 array_values(Episciences_Review::DEADLINE_SETTINGS)
             );
         }
@@ -166,6 +177,22 @@ class ReviewController extends Zend_Controller_Action
         $this->view->sections = Episciences_Review::SETTINGS_FORM_SECTIONS;
         // tabs of the journal settings: the DOI tab is only shown to those who can edit the DOI settings
         $this->view->canEditDoiSettings = Episciences_Auth::isRoot();
+    }
+
+    /**
+     * Turnitin license as last cached, for the similarity check settings: never fetched from Turnitin (the page must
+     * not wait for it). Null when unknown: no Turnitin configuration on the platform, or the cache unreadable.
+     */
+    private static function cachedTcaFeatures(): ?FeaturesEnabled
+    {
+        try {
+            return TcaServices::fromConstants()->cachedFeatures();
+        } catch (InvalidArgumentException) {
+            return null;
+        } catch (Throwable $e) {
+            AppRegistry::getMonoLogger()?->warning('Turnitin license unreadable on the journal settings page: ' . $e->getMessage());
+            return null;
+        }
     }
 
     /**

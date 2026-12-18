@@ -4,24 +4,29 @@ declare(strict_types=1);
 
 namespace Episciences\Tca\Messenger\Handler;
 
+use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Dto\SubmissionErrorCode;
 use Episciences\Tca\Dto\SubmissionStatus;
 use Episciences\Tca\FeatureDiscovery;
 use Episciences\Tca\Messenger\Message\SubmissionCompletedMessage;
 use Episciences\Tca\Repository\SubmissionRecord;
 use Episciences\Tca\Repository\SubmissionState;
-use Episciences\Tca\Request\SimilarityRequest;
 
 /**
  * Turnitin processed the file (spec §4.1, steps 19 to 22): record the error code, or request the similarity report
- * with the previous versions of the paper excluded and the options adapted to the license.
+ * with the exclusions and the indexing chosen by the journal (§6.6), the previous versions of the paper excluded, and
+ * the options adapted to the license. The journal settings are read now: a change applies to the next reports.
  *
  * Accepted in CREATED as in UPLOADED: the webhook may arrive before the worker records the upload. Any later state
  * means the event was already handled (re-sent webhook, polling).
  */
 final class SubmissionCompletedHandler extends AbstractTcaHandler
 {
-    public function __construct(HandlerContext $context, private readonly FeatureDiscovery $features)
+    public function __construct(
+        HandlerContext $context,
+        private readonly FeatureDiscovery $features,
+        private readonly JournalSettingsRepository $journals
+    )
     {
         parent::__construct($context);
     }
@@ -68,7 +73,7 @@ final class SubmissionCompletedHandler extends AbstractTcaHandler
 
         $request = $this->features->adapt(
             $this->features->get(),
-            new SimilarityRequest(submissionAutoExcludes: $this->context->checks->previousSubmissionIds($check))
+            $this->journals->forJournal($check->rvId)->similarityRequest($this->context->checks->previousSubmissionIds($check))
         );
 
         $this->context->client->requestSimilarityReport($submission->id, $request);

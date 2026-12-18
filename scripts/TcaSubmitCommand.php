@@ -18,7 +18,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Starts a similarity check of a paper version (spec §4.11), as the Lot 2 button will: see CheckStarter.
  *
  * Billable: confirmed interactively, or --force. The paper author is the Turnitin owner, --uid (the editorial user)
- * the submitter (§4.4.1). Refused while a check of the version is running or blocked, and in maintenance mode.
+ * the submitter (§4.4.1). Refused while a check of the version is running or blocked, in maintenance mode, and when
+ * the journal has not switched the check on.
  *
  * Usage: php scripts/console.php tca:submit <docid> --uid=<uid> [--force]
  */
@@ -79,6 +80,7 @@ class TcaSubmitCommand extends AbstractTcaCommand
         return match ($refusal) {
             StartRefusal::MAINTENANCE => 'The Turnitin maintenance mode is on (tca:maintenance --off to turn it off): nothing is sent to Turnitin.',
             StartRefusal::UNKNOWN_PAPER => sprintf('No paper version with DOCID %d.', $docId),
+            StartRefusal::JOURNAL_DISABLED => sprintf('The journal of DOCID %d has not switched the Turnitin similarity check on (journal settings): nothing is sent to Turnitin.', $docId),
             StartRefusal::ALREADY_OPEN => sprintf('A check of DOCID %d is already running or blocked (tca:status %d, tca:retry %d).', $docId, $docId, $docId),
         };
     }

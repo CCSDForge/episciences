@@ -35,6 +35,20 @@ final class FeatureDiscoveryTest extends TestCase
         self::assertEquals($first, $second);
     }
 
+    public function testTheCachedLicenseNeverCallsTurnitin(): void
+    {
+        // A single answer queued: cachedFeatures() must not consume it, get() does, and shares its cache
+        $services = self::tcaServices([new Response(200, [], self::licenseJson())]);
+
+        self::assertNull($services->cachedFeatures());
+
+        $fetched = $services->featureDiscovery()->get();
+        $cached = $services->cachedFeatures();
+
+        self::assertInstanceOf(FeaturesEnabled::class, $cached);
+        self::assertSame($fetched->productName, $cached->productName);
+    }
+
     public function testRefreshCallsTurnitinAgain(): void
     {
         $discovery = $this->discovery([

@@ -10,7 +10,9 @@ use Episciences\Messenger\Dbal\DbalConnectionFactory;
 use Episciences\Messenger\Bus\BusFactory;
 use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
 use Episciences\Messenger\Transport\TransportFactory;
+use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Config\TcaConfig;
+use Episciences\Tca\Dto\FeaturesEnabled;
 use Episciences\Tca\Enqueue\DbalTcaEnqueueFailureStore;
 use Episciences\Tca\Enqueue\TcaQueue;
 use Episciences\Tca\Http\RetryPolicy;
@@ -67,6 +69,7 @@ final class TcaServices
     private ?SubmissionRepository $submissions = null;
     private ?WebhookEventRepository $webhookEvents = null;
     private ?HandlerContext $handlerContext = null;
+    private ?CacheItemPoolInterface $featuresCache = null;
 
     /**
      * @param LoggerInterface|null $logger defaults to the rotating TCA log, with the configured secrets masked
@@ -127,11 +130,19 @@ final class TcaServices
 
     public function featureDiscovery(): FeatureDiscovery
     {
-        return $this->featureDiscovery ??= new FeatureDiscovery(
-            $this->client(),
-            $this->cache ?? new FilesystemAdapter(self::CACHE_NAMESPACE, FeatureDiscovery::CACHE_TTL, self::cacheDirectory()),
-            $this->logger()
-        );
+        return $this->featureDiscovery ??= new FeatureDiscovery($this->client(), $this->featuresCache(), $this->logger());
+    }
+
+    /** License as last cached, never fetched from Turnitin: for the web pages (journal settings). */
+    public function cachedFeatures(): ?FeaturesEnabled
+    {
+        return FeatureDiscovery::fromCache($this->featuresCache(), $this->logger());
+    }
+
+    private function featuresCache(): CacheItemPoolInterface
+    {
+        return $this->featuresCache ??= $this->cache
+            ?? new FilesystemAdapter(self::CACHE_NAMESPACE, FeatureDiscovery::CACHE_TTL, self::cacheDirectory());
     }
 
     public function submissions(): SubmissionRepository
@@ -179,10 +190,16 @@ final class TcaServices
                 RepositoryManuscriptSource::create($this->logger()),
                 new PaperSubmissionRequestBuilder(new ChiefEditorDirectory($this->db))
             )],
-            SubmissionCompletedMessage::class => [new SubmissionCompletedHandler($context, $this->featureDiscovery())],
+            SubmissionCompletedMessage::class => [new SubmissionCompletedHandler($context, $this->featureDiscovery(), $this->journalSettings())],
             SimilarityCompletedMessage::class => [new SimilarityCompletedHandler($context)],
             PdfStatusMessage::class => [new PdfStatusHandler($context, $this->reportStorage())],
         ];
+    }
+
+    /** Similarity check settings of the journals (journal settings page). */
+    public function journalSettings(): JournalSettingsRepository
+    {
+        return new JournalSettingsRepository($this->db);
     }
 
     public function reportStorage(): JournalFilesReportStorage
@@ -203,7 +220,7 @@ final class TcaServices
      */
     public function checkStarter(?Closure $papers = null): CheckStarter
     {
-        return new CheckStarter($this->submissions(), $this->queue(), $this->maintenance(), $papers);
+        return new CheckStarter($this->submissions(), $this->queue(), $this->maintenance(), $this->journalSettings(), $papers);
     }
 
     /** tca:retry */
