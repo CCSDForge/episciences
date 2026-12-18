@@ -3,6 +3,10 @@
 namespace unit\scripts;
 
 use Episciences\Api\CrossrefSubmissionApiClient;
+use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
+use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
+use Episciences\Solr\Indexing\Enqueue\SolrIndexQueuePort;
+use Episciences\Solr\Indexing\Messenger\Message\IndexPaperMessage;
 use Episciences_Paper;
 use Episciences_Review;
 use Episciences_Review_DoiSettings;
@@ -20,6 +24,9 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use unit\library\Episciences\Messenger\Enqueue\RestoresStaticQueuePort;
+use unit\library\Episciences\Messenger\Enqueue\SpyEnqueueFailureStore;
+use unit\library\Episciences\Messenger\Enqueue\SpyMessageBus;
 
 require_once __DIR__ . '/../../../scripts/GetDoiCommand.php';
 
@@ -36,8 +43,27 @@ require_once __DIR__ . '/../../../scripts/GetDoiCommand.php';
  */
 class GetDoiCommandTest extends TestCase
 {
+    use RestoresStaticQueuePort;
+
     private const UNKNOWN_RVID = 999999999;
     private const UNKNOWN_CODE = 'unknown-test-journal';
+    private const ARTICLE_DOI = '10.46298/test.1234';
+    private const PLACEHOLDER_DOI = '10.46298/.1234';
+    private const DOCID = 5678;
+
+    private ?SpyMessageBus $solrBus = null;
+
+    protected function setUp(): void
+    {
+        $this->captureStaticQueuePort(SolrIndexing::class);
+        $this->solrBus = new SpyMessageBus();
+        SolrIndexing::setPort(new SolrIndexQueuePort(new BoundedRetryDispatcher($this->solrBus, new SpyEnqueueFailureStore())));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->restoreStaticQueuePort(SolrIndexing::class);
+    }
 
     // -------------------------------------------------------------------------
     // Helpers
@@ -259,5 +285,119 @@ class GetDoiCommandTest extends TestCase
         $this->invokePrivate(new GetDoiCommand(), 'setJournalConstants', ['some-other-code', $io]);
 
         $this->assertStringNotContainsString('Could not create cache directory', $output->fetch());
+    }
+
+    // -------------------------------------------------------------------------
+    // extractArticleDoi() — DOI of the article in a Crossref deposit
+    // -------------------------------------------------------------------------
+
+    private static function crossrefXml(string $articleDoi, string $container = 'journal_article'): string
+    {
+        return <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<doi_batch xmlns="http://www.crossref.org/schema/5.3.1" version="5.3.1">
+  <body>
+    <journal>
+      <journal_metadata>
+        <doi_data><doi>10.46298/journal-doi</doi><resource>https://example.org</resource></doi_data>
+      </journal_metadata>
+      <{$container}>
+        <doi_data><doi>{$articleDoi}</doi><resource>https://example.org/1234</resource></doi_data>
+        <citation_list><citation key="ref1"><doi>10.1000/cited</doi></citation></citation_list>
+      </{$container}>
+    </journal>
+  </body>
+</doi_batch>
+XML;
+    }
+
+    public function testExtractArticleDoi_ReturnsArticleDoiNotJournalOrCitedDoi(): void
+    {
+        $this->assertSame(self::ARTICLE_DOI, GetDoiCommand::extractArticleDoi(self::crossrefXml(self::ARTICLE_DOI)));
+    }
+
+    public function testExtractArticleDoi_ConferencePaper(): void
+    {
+        $this->assertSame(self::ARTICLE_DOI, GetDoiCommand::extractArticleDoi(self::crossrefXml(self::ARTICLE_DOI, 'conference_paper')));
+    }
+
+    public function testExtractArticleDoi_InvalidOrEmptyXml_ReturnsNull(): void
+    {
+        $this->assertNull(GetDoiCommand::extractArticleDoi(''));
+        $this->assertNull(GetDoiCommand::extractArticleDoi('<doi_batch><body>'));
+        $this->assertNull(GetDoiCommand::extractArticleDoi(self::crossrefXml('')));
+    }
+
+    // -------------------------------------------------------------------------
+    // fetchCrossrefXml() — the XML sent to Crossref must carry the paper's DOI
+    // -------------------------------------------------------------------------
+
+    private function makePaper(string $doi): Episciences_Paper
+    {
+        $paper = new Episciences_Paper();
+        $paper->setPaperid(1234);
+        $paper->setDocid(self::DOCID);
+        $paper->setDoi($doi);
+        return $paper;
+    }
+
+    private function fetchXml(string $servedXml, string $paperDoi, bool $dryRun): ?string
+    {
+        if (!defined('EPISCIENCES_API_URL')) {
+            define('EPISCIENCES_API_URL', 'https://api.example/');
+        }
+
+        $http = new Client(['handler' => HandlerStack::create(new MockHandler([new Response(200, [], $servedXml)]))]);
+
+        return $this->invokePrivate(new GetDoiCommand(), 'fetchCrossrefXml', [
+            $http, new Logger('test'), $this->makePaper($paperDoi), self::DOCID, self::UNKNOWN_CODE, $dryRun,
+        ]);
+    }
+
+    public function testFetchCrossrefXml_XmlCarriesPaperDoi_ReturnsXml(): void
+    {
+        $xml = self::crossrefXml(self::ARTICLE_DOI);
+
+        $this->assertSame($xml, $this->fetchXml($xml, strtoupper(self::ARTICLE_DOI), false));
+        $this->assertSame([], $this->solrBus->dispatched);
+    }
+
+    public function testFetchCrossrefXml_StaleXmlWithPlaceholderDoi_IsNotSentAndPaperIsReindexed(): void
+    {
+        $this->assertNull($this->fetchXml(self::crossrefXml(self::PLACEHOLDER_DOI), self::ARTICLE_DOI, false));
+
+        $this->assertCount(1, $this->solrBus->dispatched);
+        $message = $this->solrBus->dispatched[0];
+        $this->assertInstanceOf(IndexPaperMessage::class, $message);
+        $this->assertSame(self::DOCID, $message->docId);
+    }
+
+    public function testFetchCrossrefXml_StaleXmlInDryRun_IsNotSentAndNothingIsQueued(): void
+    {
+        $this->assertNull($this->fetchXml(self::crossrefXml(self::PLACEHOLDER_DOI), self::ARTICLE_DOI, true));
+        $this->assertSame([], $this->solrBus->dispatched);
+    }
+
+    public function testFetchCrossrefXml_PaperWithoutDoi_IsNotSent(): void
+    {
+        $this->assertNull($this->fetchXml(self::crossrefXml(self::PLACEHOLDER_DOI), '', true));
+    }
+
+    public function testFetchCrossrefXml_HttpFailure_ReturnsNull(): void
+    {
+        if (!defined('EPISCIENCES_API_URL')) {
+            define('EPISCIENCES_API_URL', 'https://api.example/');
+        }
+
+        $http = new Client(['handler' => HandlerStack::create(new MockHandler([
+            new ConnectException('down', new Request('GET', 'https://api.example/')),
+        ]))]);
+
+        $result = $this->invokePrivate(new GetDoiCommand(), 'fetchCrossrefXml', [
+            $http, new Logger('test'), $this->makePaper(self::ARTICLE_DOI), self::DOCID, self::UNKNOWN_CODE, false,
+        ]);
+
+        $this->assertNull($result);
+        $this->assertSame([], $this->solrBus->dispatched);
     }
 }

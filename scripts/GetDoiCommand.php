@@ -4,6 +4,7 @@ declare(strict_types=1);
 use Episciences\Api\CrossrefDiagnosticParser;
 use Episciences\Api\CrossrefSubmissionApiClient;
 use Episciences\Console\ProgressAwareStreamHandler;
+use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Monolog\Handler\StreamHandler;
@@ -223,6 +224,10 @@ class GetDoiCommand extends Command
             $paper->setDoi($doi);
             $paper->save();
 
+            // The Crossref XML that --request sends is read from the Solr index:
+            // re-index the paper so that export carries the DOI just assigned.
+            SolrIndexing::enqueueIndex((int) $paper->getDocid());
+
             $doiQueue = new Episciences_Paper_DoiQueue([
                 'paperid'    => $paper->getPaperId(),
                 'doi_status' => Episciences_Paper_DoiQueue::STATUS_ASSIGNED,
@@ -299,14 +304,9 @@ class GetDoiCommand extends Command
             }
 
             $xmlFileName = sprintf('%s-%d.xml', $rvcode, $paperId);
-            $paperUrl    = sprintf('%spapers/export/%d/crossref?code=%s', EPISCIENCES_API_URL, $docId, $rvcode);
+            $body        = $this->fetchCrossrefXml($http, $logger, $paper, $docId, $rvcode, $dryRun);
 
-            $logger->info("Requesting metadata: {$paperUrl}");
-
-            try {
-                $body = $http->request('GET', $paperUrl)->getBody()->getContents();
-            } catch (GuzzleException $e) {
-                $logger->error("Metadata fetch failed for paper #{$paperId}: " . $e->getMessage());
+            if ($body === null) {
                 $progressBar->advance();
                 continue;
             }
@@ -485,14 +485,9 @@ class GetDoiCommand extends Command
             }
 
             $xmlFileName = sprintf('%s-%d.xml', $rvcode, $currentPaperId);
-            $paperUrl    = sprintf('%spapers/export/%d/crossref?code=%s', EPISCIENCES_API_URL, $docId, $rvcode);
+            $body        = $this->fetchCrossrefXml($http, $logger, $paper, $docId, $rvcode, $dryRun);
 
-            $logger->info("Fetching metadata: {$paperUrl}");
-
-            try {
-                $body = $http->request('GET', $paperUrl)->getBody()->getContents();
-            } catch (GuzzleException $e) {
-                $logger->error("Metadata fetch failed for paper #{$currentPaperId}: " . $e->getMessage());
+            if ($body === null) {
                 $progressBar->advance();
                 continue;
             }
@@ -518,6 +513,93 @@ class GetDoiCommand extends Command
         $io->newLine();
         $io->success(sprintf('DOI metadata update submitted for journal %s. Use --check to confirm.', $rvcode));
         return Command::SUCCESS;
+    }
+
+    /**
+     * Fetches the Crossref XML of a published paper from the API, or null if it cannot be sent.
+     *
+     * The API serves the export stored in the Solr index when the paper was last indexed.
+     * A paper published before its DOI was assigned was indexed with a placeholder DOI
+     * built by the export, so the stored XML may not carry the DOI now recorded for the
+     * paper. Sending it would register that placeholder DOI at Crossref: such XML is
+     * rejected and the paper is queued for re-indexing, to be sent on a later run.
+     */
+    private function fetchCrossrefXml(
+        Client             $http,
+        Logger             $logger,
+        Episciences_Paper  $paper,
+        int                $docId,
+        string             $rvcode,
+        bool               $dryRun
+    ): ?string {
+        $paperId  = $paper->getPaperId();
+        $paperUrl = sprintf('%spapers/export/%d/crossref?code=%s', EPISCIENCES_API_URL, $docId, $rvcode);
+
+        $logger->info("Requesting metadata: {$paperUrl}");
+
+        try {
+            $body = $http->request('GET', $paperUrl)->getBody()->getContents();
+        } catch (GuzzleException $e) {
+            $logger->error("Metadata fetch failed for paper #{$paperId}: " . $e->getMessage());
+            return null;
+        }
+
+        $expectedDoi = (string) $paper->getDoi();
+        $exportedDoi = self::extractArticleDoi($body);
+
+        if ($expectedDoi !== '' && $exportedDoi !== null && strcasecmp($exportedDoi, $expectedDoi) === 0) {
+            return $body;
+        }
+
+        $logger->error(sprintf(
+            'Paper #%d: the exported Crossref XML carries DOI "%s" instead of "%s"; not sent.%s',
+            $paperId,
+            $exportedDoi ?? '',
+            $expectedDoi,
+            $dryRun ? '' : ' Re-indexing queued: run this command again once the paper is re-indexed.'
+        ));
+
+        if (!$dryRun) {
+            SolrIndexing::enqueueIndex($docId);
+        }
+
+        return null;
+    }
+
+    /**
+     * DOI of the article (journal article or conference paper) in a Crossref deposit XML,
+     * or null if the XML is not well-formed or has no article DOI.
+     *
+     * The journal's own DOI (journal_metadata/doi_data) and the cited DOIs are ignored.
+     */
+    public static function extractArticleDoi(string $xml): ?string
+    {
+        if (trim($xml) === '') {
+            return null;
+        }
+
+        $dom             = new DOMDocument();
+        $useInternalErrs = libxml_use_internal_errors(true);
+        $loaded          = $dom->loadXML($xml, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($useInternalErrs);
+
+        if (!$loaded) {
+            return null;
+        }
+
+        $nodes = (new DOMXPath($dom))->query(
+            "//*[local-name()='journal_article' or local-name()='conference_paper']"
+            . "/*[local-name()='doi_data']/*[local-name()='doi']"
+        );
+
+        if ($nodes === false || $nodes->length === 0) {
+            return null;
+        }
+
+        $doi = trim((string) $nodes->item(0)?->textContent);
+
+        return $doi !== '' ? $doi : null;
     }
 
     private function bootstrap(): void
