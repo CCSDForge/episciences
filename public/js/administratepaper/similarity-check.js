@@ -129,13 +129,13 @@
 
     /**
      * Puts a new panel body in place, unless unchanged. The keyboard focus stays on the same button, or goes to the
-     * body when that button is gone, instead of falling back to the top of the page.
+     * body when that button is gone, instead of falling back to the top of the page. Returns whether it changed.
      */
     function replaceBody(panel, html) {
         const body = panel.querySelector('.similarity-check-body');
         const clean = safeHtml(html);
         if (!body || body.innerHTML === clean) {
-            return;
+            return false;
         }
 
         const focused = body.contains(document.activeElement)
@@ -149,20 +149,52 @@
             );
             (button || body).focus();
         }
+        return true;
     }
 
-    /** Puts an answer in place: the panel body, then the message. */
+    /** The action of the panel button that has the keyboard focus, if any. */
+    function focusedAction(panel) {
+        const active = document.activeElement;
+        return active && panel.contains(active)
+            ? active.dataset.similarityAction || null
+            : null;
+    }
+
+    /**
+     * Gives the focus back after a button: browsers drop the focus of a disabled button (setBusy), so it falls back
+     * to the top of the page. It goes to the same button, or to the panel body when that button is gone. A focus
+     * the user moved elsewhere meanwhile is left alone.
+     */
+    function keepFocus(panel, action) {
+        const active = document.activeElement;
+        if (!action || (active && active !== document.body)) {
+            return;
+        }
+        const body = panel.querySelector('.similarity-check-body');
+        const button = body
+            ? body.querySelector(`[data-similarity-action="${action}"]`)
+            : null;
+        const target = button || body;
+        if (target) {
+            target.focus();
+        }
+    }
+
+    /**
+     * Puts an answer in place: the panel body, then the message. A new state without a message clears the previous
+     * one ("The check has started" under a score).
+     */
     function show(panel, result) {
         const data = result.data || {};
-
-        if (typeof data.panel === 'string') {
-            replaceBody(panel, data.panel);
-        }
+        const changed =
+            typeof data.panel === 'string' && replaceBody(panel, data.panel);
 
         if (!result.ok) {
             say(panel, data.message || panel.dataset.networkError);
         } else if (typeof data.message === 'string') {
             say(panel, data.message);
+        } else if (changed) {
+            say(panel, '');
         }
 
         // A refused request (rights removed, logged out) is not asked again
@@ -236,6 +268,7 @@
             return;
         }
 
+        const focused = focusedAction(panel);
         stopPolling();
         setBusy(panel, true);
         try {
@@ -247,6 +280,7 @@
             }
         } finally {
             setBusy(panel, false);
+            keepFocus(panel, focused);
         }
     }
 

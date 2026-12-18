@@ -176,6 +176,35 @@ describe('similarity-check.js', () => {
         expect(global.fetch).toHaveBeenCalledTimes(2);
     });
 
+    test('clears the message of the button once the polled state changes, and keeps it while it does not', async () => {
+        const panel = setUpPage(false, ['start']);
+        const message = panel.querySelector('.similarity-check-message');
+        global.fetch
+            .mockReturnValueOnce(
+                answer(200, {
+                    done: true,
+                    message: 'The check has started.',
+                    panel: body(true, []),
+                })
+            )
+            .mockReturnValueOnce(answer(200, { panel: body(true, []) }))
+            .mockReturnValueOnce(
+                answer(200, { panel: body(false, ['viewer']) })
+            );
+
+        click('start');
+        await settle();
+        expect(message.textContent).toBe('The check has started.');
+
+        jest.advanceTimersByTime(POLL_DELAY_MS);
+        await settle();
+        expect(message.textContent).toBe('The check has started.');
+
+        jest.advanceTimersByTime(POLL_DELAY_MS);
+        await settle();
+        expect(message.textContent).toBe('');
+    });
+
     test('does not ask for the status while the page is hidden', async () => {
         Object.defineProperty(document, 'hidden', {
             configurable: true,
@@ -288,6 +317,72 @@ describe('similarity-check.js', () => {
         expect(document.activeElement).toBe(
             panel.querySelector('.similarity-check-body')
         );
+    });
+
+    // Browsers drop the focus of a disabled button while the request runs. jsdom keeps it, and ignores blur() on a
+    // disabled element: the button is enabled for a moment to drop its focus as a browser would.
+    function answerAfterBlur(status, data) {
+        return () => {
+            const button = document.activeElement;
+            button.disabled = false;
+            button.blur();
+            button.disabled = true;
+            return answer(status, data);
+        };
+    }
+
+    test('gives the focus back to the panel body when the button used was disabled then removed', async () => {
+        const panel = setUpPage(false, ['start']);
+        global.fetch.mockImplementationOnce(
+            answerAfterBlur(200, { done: true, panel: body(true, []) })
+        );
+        const button = panel.querySelector('[data-similarity-action="start"]');
+        button.focus();
+
+        button.click();
+        await settle();
+
+        expect(document.activeElement).toBe(
+            panel.querySelector('.similarity-check-body')
+        );
+    });
+
+    test('gives the focus back to the button used when it was disabled and is still there', async () => {
+        const panel = setUpPage(true, ['refresh']);
+        global.fetch.mockImplementationOnce(
+            answerAfterBlur(200, {
+                done: true,
+                panel: body(true, ['refresh']),
+            })
+        );
+        const button = panel.querySelector(
+            '[data-similarity-action="refresh"]'
+        );
+        button.focus();
+
+        button.click();
+        await settle();
+
+        expect(document.activeElement).toBe(
+            panel.querySelector('[data-similarity-action="refresh"]')
+        );
+    });
+
+    test('leaves the focus the user moved elsewhere during the request', async () => {
+        const panel = setUpPage(false, ['start']);
+        const elsewhere = document.createElement('input');
+        document.body.appendChild(elsewhere);
+        global.fetch.mockImplementationOnce(() => {
+            elsewhere.focus();
+            return answer(200, { done: true, panel: body(true, []) });
+        });
+        const button = panel.querySelector('[data-similarity-action="start"]');
+        button.focus();
+
+        button.click();
+        await settle();
+
+        expect(document.activeElement).toBe(elsewhere);
     });
 
     test('stops asking for the status once it is refused', async () => {
