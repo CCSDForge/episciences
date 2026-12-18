@@ -40,11 +40,14 @@ final readonly class SimilarityPanel
      */
     public static function of(?SubmissionRecord $check, PanelContext $context): self
     {
-        if (!$check instanceof SubmissionRecord || $check->state === SubmissionState::PURGED) {
+        if (!$check instanceof SubmissionRecord) {
             return new self(PanelStatus::NOT_CHECKED, actions: $context->mayStart() ? [PanelAction::START] : []);
         }
 
         return match ($check->state) {
+            // Erased at the end of the retention period or on request (GDPR): a new check would send the manuscript
+            // again, a decision left to support (tca:submit)
+            SubmissionState::PURGED => new self(PanelStatus::PURGED, "Les données de l'analyse de cette version ont été supprimées (fin de conservation ou demande d'effacement)."),
             SubmissionState::COMPLETE => self::complete($check, $context),
             SubmissionState::ERROR => self::error($check, $context),
             SubmissionState::FAILED, SubmissionState::STALLED => self::blocked($check, $context),
@@ -93,6 +96,7 @@ final readonly class SimilarityPanel
         return match ($code) {
             SubmissionErrorCode::MANUSCRIPT_UNAVAILABLE => "Aucun fichier analysable n'a pu être obtenu pour cette version.",
             SubmissionErrorCode::MANUSCRIPT_TOO_LARGE => 'Le fichier dépasse la taille maximale acceptée par Turnitin (100 Mo).',
+            SubmissionErrorCode::JOURNAL_DISABLED => "Le contrôle de similarité a été désactivé pour cette revue avant l'envoi à Turnitin : rien n'a été facturé.",
             default => match (SubmissionErrorCode::fromApi($code)) {
                 SubmissionErrorCode::UNSUPPORTED_FILETYPE => 'Format de fichier non pris en charge par Turnitin.',
                 SubmissionErrorCode::PROCESSING_ERROR => 'Échec du traitement du fichier par Turnitin.',

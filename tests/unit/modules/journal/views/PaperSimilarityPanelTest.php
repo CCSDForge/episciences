@@ -108,10 +108,10 @@ final class PaperSimilarityPanelTest extends TestCase
     public function testEveryMessageOfThePanelIsTranslated(): void
     {
         $catalog = require APPLICATION_PATH . '/languages/en/views.php';
-        $codes = [...array_map(static fn(SubmissionErrorCode $code): string => $code->value, SubmissionErrorCode::cases()), SubmissionErrorCode::MANUSCRIPT_UNAVAILABLE, SubmissionErrorCode::MANUSCRIPT_TOO_LARGE];
+        $codes = [...array_map(static fn(SubmissionErrorCode $code): string => $code->value, SubmissionErrorCode::cases()), SubmissionErrorCode::MANUSCRIPT_UNAVAILABLE, SubmissionErrorCode::MANUSCRIPT_TOO_LARGE, SubmissionErrorCode::JOURNAL_DISABLED];
         $messages = array_map(SimilarityPanel::errorMessage(...), $codes);
         $context = new PanelContext(true, now: new DateTimeImmutable('2026-12-18 23:00:00'));
-        foreach (['QUEUED' => [], 'UPLOADED' => [], 'PDF_REQUESTED' => ['overall_match_percentage' => 3], 'COMPLETE' => [], 'FAILED' => ['failed_step' => 'UPLOADED'], 'STALLED' => ['failed_step' => 'CREATING'], 'CREATED' => ['status_changed_at' => '2026-12-18 01:00:00']] as $status => $row) {
+        foreach (['PURGED' => [], 'QUEUED' => [], 'UPLOADED' => [], 'PDF_REQUESTED' => ['overall_match_percentage' => 3], 'COMPLETE' => [], 'FAILED' => ['failed_step' => 'UPLOADED'], 'STALLED' => ['failed_step' => 'CREATING'], 'CREATED' => ['status_changed_at' => '2026-12-18 01:00:00']] as $status => $row) {
             $messages[] = SimilarityPanel::of(self::check($status, $row), $context)->message;
         }
         $reflection = new \ReflectionClass(PaperSimilarity::class);
@@ -119,7 +119,7 @@ final class PaperSimilarityPanelTest extends TestCase
         $constants = array_filter($reflection->getConstants(), static fn(mixed $value): bool => is_string($value) && str_contains($value, ' '));
         $messages = [...$messages, ...array_values($constants)];
         // Labels of the list badge
-        $messages = [...$messages, 'Similarité', 'Non analysé', 'Non disponible', "En cours d'analyse", 'Erreur', 'Interrompue', 'Terminée', 'faible', 'modéré', 'élevé'];
+        $messages = [...$messages, 'Similarité', 'Non analysé', 'Non disponible', 'Supprimée', "En cours d'analyse", 'Erreur', 'Interrompue', 'Terminée', 'faible', 'modéré', 'élevé'];
 
         foreach (array_filter($messages) as $message) {
             self::assertArrayHasKey($message, $catalog, $message);
@@ -138,6 +138,7 @@ final class PaperSimilarityPanelTest extends TestCase
             'error' => [new SimilarityPanel(PanelStatus::ERROR, SimilarityPanel::errorMessage('CORRUPT_FILE')), ['Error', '<span class="sr-only">: The uploaded file seems corrupted.</span>']],
             'blocked' => [new SimilarityPanel(PanelStatus::BLOCKED, SimilarityPanel::MANUAL_CHECK), ['Interrupted']],
             'complete without score' => [new SimilarityPanel(PanelStatus::COMPLETE), ['Complete']],
+            'purged' => [new SimilarityPanel(PanelStatus::PURGED), ['Erased']],
             'not allowed' => [null, ['<span class="sr-only">Not available</span>']],
         ];
     }

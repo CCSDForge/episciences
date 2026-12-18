@@ -24,6 +24,8 @@ enum SubmissionErrorCode: string
     /** Local codes (spec §4.7): the manuscript service gave no file, nothing was sent to Turnitin. */
     public const string MANUSCRIPT_UNAVAILABLE = 'MANUSCRIPT_UNAVAILABLE';
     public const string MANUSCRIPT_TOO_LARGE = 'MANUSCRIPT_TOO_LARGE';
+    /** Local code: the journal switched the check off before the submission was created, nothing was billed. */
+    public const string JOURNAL_DISABLED = 'JOURNAL_DISABLED';
 
     /** Unknown codes fall back to PROCESSING_ERROR, as the Turnitin documentation recommends. */
     public static function fromApi(?string $value): self
@@ -40,7 +42,7 @@ enum SubmissionErrorCode: string
     {
         return match ($code) {
             self::MANUSCRIPT_TOO_LARGE => true,
-            self::MANUSCRIPT_UNAVAILABLE => false,
+            self::MANUSCRIPT_UNAVAILABLE, self::JOURNAL_DISABLED => false,
             default => self::fromApi($code) !== self::PROCESSING_ERROR,
         };
     }

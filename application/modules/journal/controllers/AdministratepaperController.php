@@ -257,7 +257,7 @@ class AdministratepaperController extends PaperDefaultController
                     'volumes' => $volumes,
                     'sections' => $sections,
                     'isCoiEnabled' => $review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED),
-                    'similarityBadges' => $this->similarityBadges($papers),
+                    'similarityBadges' => $this->similarityBadges($papers, $review),
                 ]) :
                 '';
 
@@ -523,7 +523,7 @@ class AdministratepaperController extends PaperDefaultController
                     'volumes' => $volumes,
                     'sections' => $sections,
                     'isCoiEnabled' => $review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED),
-                    'similarityBadges' => $this->similarityBadges($papers),
+                    'similarityBadges' => $this->similarityBadges($papers, $review),
                 ]) :
                 '';
 
@@ -7493,17 +7493,22 @@ class AdministratepaperController extends PaperDefaultController
      * Similarity badges of a page of the paper list, keyed by DOCID; null when the column is not shown. A failure
      * leaves the cells empty, so that the rows keep the columns of the header.
      *
+     * The score of the user's own submission, or of a paper with a conflict of interest, is hidden, as the page
+     * refuses them (Episciences_Paper_AccessControlControllerTrait::findEditorialRefusal()).
+     *
      * @param array<Episciences_Paper> $papers
      * @return array<int, SimilarityPanel|null>|null
      */
-    private function similarityBadges(array $papers): ?array
+    private function similarityBadges(array $papers, Episciences_Review $review): ?array
     {
         if (!$this->similarityColumnShown()) {
             return null;
         }
 
+        $hidden = static fn(Episciences_Paper $paper): bool => $paper->isOwner() || self::isConflictDetected($paper, $review);
+
         try {
-            return $this->paperSimilarity()?->listBadges(array_values($papers)) ?? [];
+            return $this->paperSimilarity()?->listBadges(array_values($papers), $hidden) ?? [];
         } catch (Throwable $e) {
             AppRegistry::getMonoLogger()?->warning('Turnitin similarity badges not available: ' . $e->getMessage());
             return [];

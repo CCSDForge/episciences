@@ -117,25 +117,32 @@ class TcaStatusCommand extends AbstractTcaCommand
         }
 
         if ($check->state === SubmissionState::ERROR && $this->services()->submissions()->latestForDocId($check->docId)?->id === $check->id) {
-            $io->warning(self::errorAdvice($check));
+            $io->warning(self::errorAdvice($check, $this->services()->journalSettings()->forJournal($check->rvId)->enabled));
         }
     }
 
     /**
      * What to do about a check ended in ERROR, which tca:retry does not resume. Only given for the latest check of the
-     * version: an older one was replaced, and a new submission is billed.
+     * version: an older one was replaced, and a new submission is billed. A new check needs the journal to have
+     * switched the check on (tca:submit refuses otherwise).
      */
-    private static function errorAdvice(SubmissionRecord $check): string
+    private static function errorAdvice(SubmissionRecord $check, bool $journalEnabled): string
     {
+        if (SubmissionErrorCode::refusesTheFile($check->errorCode)) {
+            return 'The file itself cannot be checked: a new check of the same file would end the same way.';
+        }
+
+        if (!$journalEnabled) {
+            return 'The journal has switched the similarity check off (journal settings): no new check can be started until it switches it on again.';
+        }
+
         $newCheck = sprintf('tca:submit %d', $check->docId);
 
         if ($check->errorCode === SubmissionErrorCode::MANUSCRIPT_UNAVAILABLE) {
             return sprintf('No manuscript could be obtained for this version. Once it is available, start a new check with %s (billable).', $newCheck);
         }
 
-        return SubmissionErrorCode::refusesTheFile($check->errorCode)
-            ? 'The file itself cannot be checked: a new check of the same file would end the same way.'
-            : sprintf('Turnitin failed to process the file. This error is final: start a new check with %s (new submission, billable).', $newCheck);
+        return sprintf('Turnitin failed to process the file. This error is final: start a new check with %s (new submission, billable).', $newCheck);
     }
 
     private function scores(SubmissionRecord $check): string

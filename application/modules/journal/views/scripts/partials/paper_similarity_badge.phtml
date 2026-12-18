@@ -12,6 +12,7 @@ $panel = $this->panel;
 
 $states = [
     PanelStatus::NOT_CHECKED->value => ['Non analysé', 'text-muted'],
+    PanelStatus::PURGED->value => ['Supprimée', 'text-muted'],
     PanelStatus::RUNNING->value => ["En cours d'analyse", 'text-info'],
     PanelStatus::ERROR->value => ['Erreur', 'text-danger'],
     PanelStatus::BLOCKED->value => ['Interrompue', 'text-danger'],

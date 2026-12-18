@@ -169,7 +169,8 @@ class Episciences_PapersManager
 
     /**
      * Sort by the overall score of the current (latest) Turnitin check of each version; versions never checked, and
-     * checks without a score, have none (first in ascending order, last in descending order).
+     * checks without a score, have none (first in ascending order, last in descending order). The user's own
+     * submissions have none either: their score is hidden to them, and so is its rank.
      */
     private static function applySimilaritySortJoin(Zend_Db_Select $select, string $dir): Zend_Db_Select
     {
@@ -182,7 +183,8 @@ class Episciences_PapersManager
             ->group('tca_latest.docid');
         $scores = $db->select()
             ->from(['tca_check' => $table], ['docid', 'sort_score' => 'overall_match_percentage'])
-            ->join(['tca_latest' => $latest], 'tca_latest.id = tca_check.id', []);
+            ->join(['tca_latest' => $latest], 'tca_latest.id = tca_check.id', [])
+            ->where('tca_check.owner_uid IS NULL OR tca_check.owner_uid <> ?', (int)Episciences_Auth::getUid());
 
         $fromParts = $select->getPart(Zend_Db_Select::FROM);
         if (!isset($fromParts['sort_similarity'])) {

@@ -9,8 +9,10 @@ namespace Episciences\Tca\Ui;
  */
 enum PanelStatus: string
 {
-    /** No check of the version, or its data purged. */
+    /** No check of the version. */
     case NOT_CHECKED = 'not_checked';
+    /** Checked, then its data erased (retention, GDPR): not offered again from the page. */
+    case PURGED = 'purged';
     /** Queued, or Turnitin is working. */
     case RUNNING = 'running';
     case COMPLETE = 'complete';

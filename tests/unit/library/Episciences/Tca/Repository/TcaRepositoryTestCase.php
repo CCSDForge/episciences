@@ -342,6 +342,12 @@ abstract class TcaRepositoryTestCase extends TestCase
         $this->checkWithSubmission(20, 2, 'other-paper');
         $purged = $this->checkWithSubmission(9, 1, 'v0');
         $this->repo()->markPurged($purged, 'v0');
+        // Never processed by Turnitin: nothing can match it
+        $failed = $this->repo()->create(self::id(8), self::id(1), 1, 42, 7);
+        self::assertNotNull($failed);
+        $this->repo()->markCreating($failed->id);
+        $this->repo()->markCreated($failed->id, 'v-failed');
+        $this->repo()->markError($failed->id, 'PROCESSING_ERROR');
         $current = $this->repo()->create(self::id(11), self::id(1), 1, 1, 1);
         self::assertNotNull($current);
 
@@ -715,8 +721,11 @@ abstract class TcaRepositoryTestCase extends TestCase
         self::assertNotNull($record);
         $this->repo()->markCreating($record->id);
         $this->repo()->markCreated($record->id, $submissionId);
-        // Closed, so that the next check of the same version can be created
-        $this->repo()->markError($record->id, 'CORRUPT_FILE');
+        // Closed (complete), so that the next check of the same version can be created
+        $this->repo()->markUploaded($record->id);
+        $this->repo()->markReportRequested($record->id);
+        $this->repo()->markPdfRequested($record->id, 'pdf-' . $docN);
+        self::assertTrue($this->repo()->markComplete($record->id, 'pdf-' . $docN, 'tca/report.pdf'));
 
         return $record->id;
     }

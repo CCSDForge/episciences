@@ -3197,6 +3197,9 @@ return array(
     // Turnitin similarity check: paper list
     "Similarité" => "Similarity",
     "Non analysé" => "Not checked",
+    "Supprimée" => "Erased",
+    "Les données de l'analyse de cette version ont été supprimées (fin de conservation ou demande d'effacement)." => "The data of the check of this version were erased (end of retention or erasure request).",
+    "Le contrôle de similarité a été désactivé pour cette revue avant l'envoi à Turnitin : rien n'a été facturé." => "The similarity check was switched off for this journal before the file was sent to Turnitin: nothing was billed.",
     "Non disponible" => "Not available",
     "En cours d'analyse" => "Being checked",
     "Interrompue" => "Interrupted",

@@ -230,6 +230,10 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
 
         $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
         self::assertSame([self::DOCID => null], $this->paperSimilarity()->listBadges([$paper]), 'editor not assigned: no score');
+
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $hidden = static fn(Episciences_Paper $listed): bool => (int)$listed->getDocid() === self::DOCID;
+        self::assertSame([self::DOCID => null], $this->paperSimilarity()->listBadges([$paper], $hidden), 'own submission or conflict: no score');
     }
 
     public function testTheListIsSortedByScoreOnlyByThoseWhoSeeEveryScore(): void
@@ -253,6 +257,7 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
         self::assertStringContainsString('(tca_latest.rvid = ' . RVID . ')', $sql);
         self::assertStringContainsString('GROUP BY `tca_latest`.`docid`', $sql);
         self::assertStringContainsString('ORDER BY `sort_similarity`.`sort_score` DESC', $sql);
+        self::assertStringContainsString('tca_check.owner_uid <> ', $sql, 'the rank of the own submissions is hidden too');
     }
 
     public function testADeletedPaperShowsItsReportsButCannotBeChecked(): void

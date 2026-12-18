@@ -26,9 +26,10 @@ final class SubmissionCompletedHandlerTest extends HandlerTestCase
 {
     public function testRequestsTheReportExcludingThePreviousVersions(): void
     {
-        $previous = $this->checkInState(SubmissionState::CREATED, 5000);
-        $this->db()->update('tca_submissions', ['submission_id' => 'previous-version'], ['id = ?' => $previous]);
-        $this->checks()->markError($previous, 'CORRUPT_FILE');
+        $previous = $this->checkInState(SubmissionState::PDF_REQUESTED, 5000, 'previous-version');
+        self::assertTrue($this->checks()->markComplete($previous, 'pdf-1', 'tca/report.pdf'));
+        $failed = $this->checkInState(SubmissionState::CREATED, 5001, 'failed-version');
+        $this->checks()->markError($failed, 'PROCESSING_ERROR');
         $checkId = $this->checkInState(SubmissionState::UPLOADED);
         $eventId = $this->events()->record('SUBMISSION_COMPLETE', self::SUBMISSION_ID, '{"id":1}')->id;
         $this->turnitinAnswers(new Response(200, [], self::licenseJson()), new Response(202));

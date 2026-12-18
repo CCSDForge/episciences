@@ -39,7 +39,6 @@ class SubmissionRepository
     public const int ERROR_CODE_MAX_LENGTH = 40;
     private const string PAPERS_TABLE = 'PAPERS';
     /** Errors of a check without manuscript: its submission, if any, was deleted (CheckSimilarityHandler). */
-    private const array NO_MANUSCRIPT_ERRORS = ['MANUSCRIPT_UNAVAILABLE', 'MANUSCRIPT_TOO_LARGE'];
     private const int LAST_ERROR_MAX_LENGTH = 255;
 
     /** Paper statuses whose retention starts at the date of the check (spec §4.10). */
@@ -178,7 +177,8 @@ class SubmissionRepository
     /**
      * Turnitin ids of the earlier checks of the paper: previous versions (same PAPERID, lower DOCID) and earlier
      * checks of the same version, to exclude them from the matches (submission_auto_excludes, spec §4.5.1).
-     * Purged submissions no longer exist at Turnitin, nor those deleted because no manuscript could be uploaded to them.
+     * Purged submissions no longer exist at Turnitin; those in ERROR were never processed (or were deleted because no
+     * manuscript could be uploaded to them), so they cannot match.
      *
      * @return list<string>
      */
@@ -189,8 +189,8 @@ class SubmissionRepository
             ->where('docid <= ?', $current->docId)
             ->where('id < ?', $current->id)
             ->where('submission_id IS NOT NULL')
-            ->where('status <> ?', SubmissionState::PURGED->value)
-            ->where('error_code IS NULL OR error_code NOT IN (?)', self::NO_MANUSCRIPT_ERRORS)
+            // Purged submissions no longer exist at Turnitin; those in ERROR were never processed, so nothing matches them
+            ->where('status NOT IN (?)', SubmissionState::values([SubmissionState::PURGED, SubmissionState::ERROR]))
             ->order('id ASC');
 
         return array_values(array_map(strval(...), $this->db()->fetchCol($select)));

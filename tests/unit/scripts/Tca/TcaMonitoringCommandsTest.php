@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\scripts\Tca;
 
+use Episciences\Tca\Config\JournalSettings;
 use Episciences\Tca\Messenger\Message\SimilarityCompletedMessage;
 use Episciences\Tca\Repository\SubmissionState;
 use GuzzleHttp\Psr7\Response;
@@ -47,6 +48,7 @@ final class TcaMonitoringCommandsTest extends TcaCommandTestCase
      */
     public function testStatusTellsWhatToDoAboutACheckInError(string $errorCode, string $advice, bool $suggestsANewCheck): void
     {
+        $this->journalSetting(3, JournalSettings::ENABLED, '1');
         $this->checks()->markError($this->checkInState(SubmissionState::UPLOADED), $errorCode);
 
         $display = self::printed($this->execute(new TcaStatusCommand($this->services()), ['id' => '5678']));
@@ -65,6 +67,16 @@ final class TcaMonitoringCommandsTest extends TcaCommandTestCase
             'file too large' => ['MANUSCRIPT_TOO_LARGE', 'would end the same way', false],
             'no manuscript' => ['MANUSCRIPT_UNAVAILABLE', 'No manuscript could be obtained', true],
         ];
+    }
+
+    public function testStatusSuggestsNoNewCheckForAJournalThatSwitchedTheCheckOff(): void
+    {
+        $this->checks()->markError($this->checkInState(SubmissionState::UPLOADED), 'PROCESSING_ERROR');
+
+        $display = self::printed($this->execute(new TcaStatusCommand($this->services()), ['id' => '5678']));
+
+        self::assertStringContainsString('switched the similarity check off', $display);
+        self::assertStringNotContainsString('tca:submit', $display);
     }
 
     public function testStatusSuggestsNoNewCheckForAnErrorAlreadyReplaced(): void

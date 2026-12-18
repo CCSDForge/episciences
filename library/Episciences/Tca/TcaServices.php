@@ -188,7 +188,8 @@ final class TcaServices
                 $context,
                 // The manuscript service logs to the same, redacted, Turnitin log
                 RepositoryManuscriptSource::create($this->logger()),
-                new PaperSubmissionRequestBuilder(new ChiefEditorDirectory($this->db))
+                new PaperSubmissionRequestBuilder(new ChiefEditorDirectory($this->db)),
+                $this->journalSettings()
             )],
             SubmissionCompletedMessage::class => [new SubmissionCompletedHandler($context, $this->featureDiscovery(), $this->journalSettings())],
             SimilarityCompletedMessage::class => [new SimilarityCompletedHandler($context)],

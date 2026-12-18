@@ -88,9 +88,11 @@ final readonly class PaperSimilarity
      * paper whose check the user may not see (SimilarityAccess). One query for the page.
      *
      * @param list<Episciences_Paper> $papers
+     * @param (Closure(Episciences_Paper): bool)|null $hidden papers whose check is hidden whatever the role, as the
+     *                                                       page refuses them: own submission, conflict of interest
      * @return array<int, SimilarityPanel|null> keyed by DOCID
      */
-    public function listBadges(array $papers): array
+    public function listBadges(array $papers, ?Closure $hidden = null): array
     {
         $checks = $this->services->submissions()->latestForDocIds(array_map(static fn(Episciences_Paper $paper): int => (int)$paper->getDocid(), $papers));
         $badges = [];
@@ -98,7 +100,8 @@ final readonly class PaperSimilarity
         foreach ($papers as $paper) {
             $docId = (int)$paper->getDocid();
             // Only the state and the score are shown: the buttons are on the paper page
-            $badges[$docId] = SimilarityAccess::allowsInList($paper) ? SimilarityPanel::of($checks[$docId] ?? null, new PanelContext(true)) : null;
+            $visible = SimilarityAccess::allowsInList($paper) && (!$hidden instanceof Closure || !$hidden($paper));
+            $badges[$docId] = $visible ? SimilarityPanel::of($checks[$docId] ?? null, new PanelContext(true)) : null;
         }
 
         return $badges;

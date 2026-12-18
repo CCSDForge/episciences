@@ -28,7 +28,8 @@ final class SimilarityPanelTest extends TestCase
         self::assertSame(PanelStatus::NOT_CHECKED, $enabled->status);
         self::assertSame([PanelAction::START], $enabled->actions);
         self::assertSame([], $disabled->actions);
-        self::assertSame(PanelStatus::NOT_CHECKED, $purged->status, 'purged data: as never checked');
+        self::assertSame(PanelStatus::PURGED, $purged->status);
+        self::assertSame([], $purged->actions, 'erased (retention, GDPR): never sent again from the page');
     }
 
     public function testARunningCheckWaitsAndOffersTheRefreshOnlyWhenTurnitinWorks(): void
@@ -108,6 +109,7 @@ final class SimilarityPanelTest extends TestCase
         $messages = array_map(SimilarityPanel::errorMessage(...), $codes);
 
         self::assertCount(10, array_unique($messages));
+        self::assertStringContainsString('rien n\'a été facturé', SimilarityPanel::errorMessage(SubmissionErrorCode::JOURNAL_DISABLED));
     }
 
     public function testABlockedCheckCanBeResumedUnlessSupportMustCheckItFirst(): void

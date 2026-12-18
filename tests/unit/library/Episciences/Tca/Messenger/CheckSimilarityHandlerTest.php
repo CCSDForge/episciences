@@ -6,12 +6,15 @@ namespace unit\library\Episciences\Tca\Messenger;
 
 use Closure;
 use DateTimeImmutable;
+use Episciences\Tca\Config\JournalSettings;
+use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Contract\ManuscriptFile;
 use Episciences\Tca\Contract\ManuscriptSourceInterface;
 use Episciences\Tca\Contract\ManuscriptTemporarilyUnavailableException;
 use Episciences\Tca\Contract\ManuscriptTooLargeException;
 use Episciences\Tca\Exception\TransientApiException;
 use Episciences\Tca\Messenger\Handler\CheckSimilarityHandler;
+use Episciences\Tca\Dto\SubmissionErrorCode;
 use Episciences\Tca\Messenger\Message\CheckSimilarityMessage;
 use Episciences\Tca\Repository\SubmissionRecord;
 use Episciences\Tca\Repository\SubmissionState;
@@ -38,6 +41,24 @@ final class CheckSimilarityHandlerTest extends HandlerTestCase
 
     private ?StreamInterface $manuscript = null;
     private bool $paperExists = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->journalSetting(3, JournalSettings::ENABLED, '1');
+    }
+
+    public function testAJournalThatSwitchedTheCheckOffMeanwhileBillsNothing(): void
+    {
+        $checkId = $this->checkInState(SubmissionState::QUEUED);
+        $this->db()->update('REVIEW_SETTING', ['VALUE' => '0'], ['RVID = ?' => 3]);
+
+        $this->handle($checkId);
+
+        self::assertSame([], $this->calls(), 'no Turnitin call: nothing billed');
+        self::assertSame(SubmissionState::ERROR, $this->stateOf($checkId));
+        self::assertSame(SubmissionErrorCode::JOURNAL_DISABLED, $this->checks()->get($checkId)->errorCode);
+    }
 
     public function testCreatesTheSubmissionAndUploadsTheManuscript(): void
     {
@@ -365,7 +386,7 @@ final class CheckSimilarityHandlerTest extends HandlerTestCase
             }
         };
 
-        $handler = new CheckSimilarityHandler($this->context(), $source, $builder ?? $this->builder());
+        $handler = new CheckSimilarityHandler($this->context(), $source, $builder ?? $this->builder(), new JournalSettingsRepository($this->db()));
         $handler(new CheckSimilarityMessage($checkId, 5678));
     }
 

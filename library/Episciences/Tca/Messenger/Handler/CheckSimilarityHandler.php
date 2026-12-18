@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Tca\Messenger\Handler;
 
+use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Contract\ManuscriptFile;
 use Episciences\Tca\Contract\ManuscriptSourceInterface;
 use Episciences\Tca\Contract\ManuscriptTooLargeException;
@@ -36,7 +37,8 @@ final class CheckSimilarityHandler extends AbstractTcaHandler
     public function __construct(
         HandlerContext $context,
         private readonly ManuscriptSourceInterface $manuscripts,
-        private readonly SubmissionRequestBuilder $requests
+        private readonly SubmissionRequestBuilder $requests,
+        private readonly JournalSettingsRepository $journals
     ) {
         parent::__construct($context);
     }
@@ -67,6 +69,12 @@ final class CheckSimilarityHandler extends AbstractTcaHandler
 
     private function createAndUpload(SubmissionRecord $check): void
     {
+        if (!$this->journals->forJournal($check->rvId)->enabled) {
+            // Switched off by the journal while the check waited: nothing is sent, nothing billed
+            $this->endInError($check, SubmissionErrorCode::JOURNAL_DISABLED);
+            return;
+        }
+
         $request = $this->requests->build($check);
 
         if (!$request instanceof SubmissionRequest) {
