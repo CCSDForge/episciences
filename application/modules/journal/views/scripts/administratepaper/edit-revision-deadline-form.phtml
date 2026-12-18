@@ -12,27 +12,18 @@ $id = 'revision-deadline-value-' . $paper->getDocid();
 
         <div class="pull-right btn-xs" style="padding-left : 10px;">
             <button type="submit" class="btn btn-primary btn-xs"><?= $this->translate("Enregistrer") ?></button>
-            <a class="btn btn-default" role="button" aria-hidden="true" onclick="$('.popover').hide();">&times;</a>
+            <button type="button" class="btn btn-default" onclick="$('.popover').hide();"
+                    aria-label="<?= $this->escape($this->translate('Fermer')) ?>"><span aria-hidden="true">&times;</span></button>
         </div>
 
         <div class="input-group">
             <label for="<?= $id ?>" class="input-group-addon">
                 <?= ucfirst($this->translate('date limite de révision')) ?>
             </label>
-            <input id="<?= $id ?>" class="form-control btn-xs datepicker-revision-deadline" name="<?= $id ?>" value="<?= $paper->_revisionDeadline ?>"/>
+            <input type="date" id="<?= $id ?>" class="form-control btn-xs" name="<?= $id ?>"
+                   min="<?= $this->escape($minDate) ?>" max="<?= $this->escape($maxDate) ?>"
+                   value="<?= $this->escape((string)$paper->_revisionDeadline) ?>"/>
         </div>
 
     </form>
 </div>
-
-<script>
-
-    $(".datepicker-revision-deadline").datepicker({
-        dateFormat: "yy-mm-dd",
-        minDate: '<?= $minDate?>',
-        maxDate: '<?= $maxDate?>',
-    });
-
-</script>
-
-

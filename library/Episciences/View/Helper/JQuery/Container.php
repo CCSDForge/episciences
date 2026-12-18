@@ -73,7 +73,7 @@ class Episciences_View_Helper_JQuery_Container extends ZendX_JQuery_View_Helper_
     /**
      * Renders all javascript file related stuff of the jQuery enviroment.
      *
-     * jQuery / jQuery UI are self-hosted via webpack (see assets/jquery.js, assets/jquery-ui.js) rather
+     * jQuery is self-hosted via webpack (see assets/jquery.js) rather
      * than a single CDN/local URL, so unlike the base ZendX behaviour this can emit several <script>
      * tags (webpack's runtime.js chunk plus the entry itself) for what used to be one "library" tag.
      * This still renders as part of RENDER_LIBRARY so it's guaranteed to appear before any page's own
@@ -102,12 +102,6 @@ class Episciences_View_Helper_JQuery_Container extends ZendX_JQuery_View_Helper_
                 $emitScript($url);
             }
 
-            if ($this->uiIsEnabled()) {
-                foreach ($webpackAssets->getEntryUrls('jquery-ui') as $url) {
-                    $emitScript($url);
-                }
-            }
-
             if (ZendX_JQuery_View_Helper_JQuery::getNoConflictMode() == true) {
                 $scriptTags .= '<script>var $j = jQuery.noConflict();</script>' . PHP_EOL;
             }
@@ -115,7 +109,7 @@ class Episciences_View_Helper_JQuery_Container extends ZendX_JQuery_View_Helper_
 
         if (($this->getRenderMode() & ZendX_JQuery::RENDER_SOURCES) > 0) {
             // De-duplicated against the library block above: webpack entries queued here (e.g. 'app')
-            // can share files with jquery/jquery-ui (namely runtime.js), which would otherwise load —
+            // can share files with jquery (namely runtime.js), which would otherwise load —
             // and re-execute — twice.
             foreach ($this->getJavascriptFiles() as $javascriptFile) {
                 $emitScript($javascriptFile);

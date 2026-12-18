@@ -42,7 +42,7 @@ $this->layout()->description = $this->translate("Personnalisez le bandeau en-tê
             } ?>
             <li class="logo" id="logo-<?php echo $this->escape($i); ?>">
                 <div class="menu-item">
-                    <button type="button" class="menu-drag-handle" aria-label="<?php echo $this->escape($this->translate('Déplacer')) ?>"><span aria-hidden="true">⠿</span></button>
+                    <button type="button" class="menu-drag-handle" aria-label="<?php echo $this->escape($this->translate('Déplacer')) ?>"><span class="glyphicon glyphicon-move" aria-hidden="true"></span></button>
                     <div class="menu-item-label">
                         <span class="menu-item-name"><?php echo $icon; ?>&nbsp;-&nbsp;<span class="menu-item-name-text"><?php echo $this->escape($text); ?></span></span>
                         <div class="menu-edit-form" id="form-logo-<?php echo $this->escape($i); ?>" <?php echo(isset($this->errors[$i]) ? '' : 'hidden'); ?>>
@@ -74,7 +74,7 @@ $this->layout()->description = $this->translate("Personnalisez le bandeau en-tê
         <li class="logo">
             <div class="menu-item">
                 <button type="button" class="menu-drag-handle" aria-label="<?php echo $this->escape($this->translate('Déplacer')) ?>">
-                    <span aria-hidden="true">⠿</span>
+                    <span class="glyphicon glyphicon-move" aria-hidden="true"></span>
                 </button>
                 <div class="menu-item-label">
                     <span class="menu-item-name"><span class="glyphicon glyphicon-picture menu-icon-page" aria-hidden="true"></span>&nbsp;-&nbsp;<span class="menu-item-name-text"></span></span>

@@ -1,9 +1,17 @@
 <?php
 $this->getHelper('webpackAssets')->queueScript('datatables-bootstrap');
 $this->jQuery()->addJavascriptFile('/js/library/es.dataTables.delete-buttons.js');
+$this->getHelper('webpackAssets')->queueScript('sortablejs');
+$this->jQuery()->addJavascriptFile('/js/library/reorder-datatable.js');
 $this->jQuery()->addJavascriptFile('/js/grid/list.js');
 $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
 ?>
+
+<?php if (Episciences_Auth::isSecretary()) : ?>
+    <?php // Shared by the criteria tables of every grid (public/js/library/reorder-datatable.js) ?>
+    <?= $this->partial('partials/datatable-sort-with-search-filter-alert.phtml') ?>
+    <?= $this->partial('partials/reorder-bar.phtml') ?>
+<?php endif; ?>
 
 
 <div class="panel panel-default collapsable">

@@ -55,7 +55,7 @@ class DynamicPropertiesRenderTest extends TestCase
     }
 
     /**
-     * @return array<string, array{callable(): Zend_Form_Element, string}>
+     * @return array<string, array{callable(): Zend_Form_Element, string, bool}>
      */
     public static function elementProvider(): array
     {
@@ -63,6 +63,7 @@ class DynamicPropertiesRenderTest extends TestCase
             'multi text' => [
                 static fn () => new Ccsd_Form_Element_MultiTextSimple('keywords', ['value' => ['first', 'second']]),
                 'first',
+                true,
             ],
             'multi text with languages' => [
                 static fn () => new Ccsd_Form_Element_MultiTextSimpleLang('title', [
@@ -70,10 +71,12 @@ class DynamicPropertiesRenderTest extends TestCase
                     'value' => ['en' => 'A title', 'fr' => 'Un titre'],
                 ]),
                 'Un titre',
+                true,
             ],
             'multi text area' => [
                 static fn () => new Ccsd_Form_Element_MultiTextArea('abstracts', ['value' => ['An abstract']]),
                 'An abstract',
+                true,
             ],
             'date' => [
                 static fn () => new Ccsd_Form_Element_Date('date', [
@@ -81,6 +84,8 @@ class DynamicPropertiesRenderTest extends TestCase
                     'value' => '2026-10-22',
                 ]),
                 '2026-10-22',
+                // Native date field: no inline handler
+                false,
             ],
         ];
     }
@@ -89,7 +94,7 @@ class DynamicPropertiesRenderTest extends TestCase
      * @dataProvider elementProvider
      * @param callable(): Zend_Form_Element $factory
      */
-    public function testRenderingRaisesNoDeprecation(callable $factory, string $expectedValue): void
+    public function testRenderingRaisesNoDeprecation(callable $factory, string $expectedValue, bool $hasHandlers): void
     {
         $element = $factory();
         $element->setView(new Zend_View());
@@ -98,7 +103,11 @@ class DynamicPropertiesRenderTest extends TestCase
 
         self::assertStringContainsString($expectedValue, $html);
         self::assertSame([], array_values(array_unique($this->deprecations)));
-        $this->assertEveryHandlerCallsANamedFunction($html);
+        if ($hasHandlers) {
+            $this->assertEveryHandlerCallsANamedFunction($html);
+        } else {
+            self::assertStringNotContainsString('onclick', $html);
+        }
     }
 
     /**

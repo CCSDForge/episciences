@@ -214,7 +214,7 @@ class GridController extends Zend_Controller_Action
     public function addcriterionAction(): void
     {
         $this->view->headMeta()->appendHttpEquiv('robots', 'noindex, nofollow');
-        $this->view->jQuery()->addJavascriptFile('/js/grid/form.js');
+        $this->loadCriterionFormScripts();
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
@@ -569,7 +569,7 @@ class GridController extends Zend_Controller_Action
     public function editcriterionAction(): void
     {
         $this->view->headMeta()->appendHttpEquiv('robots', 'noindex, nofollow');
-        $this->view->jQuery()->addJavascriptFile('/js/grid/form.js');
+        $this->loadCriterionFormScripts();
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
@@ -700,4 +700,13 @@ class GridController extends Zend_Controller_Action
         echo $respond;
     }
 
+    /**
+     * Scripts of the criterion form: rating values reordered by drag and drop or by buttons
+     */
+    private function loadCriterionFormScripts(): void
+    {
+        $this->view->getHelper('webpackAssets')->queueScript('sortablejs');
+        $this->view->jQuery()->addJavascriptFile('/js/components/reorderable-list.js');
+        $this->view->jQuery()->addJavascriptFile('/js/grid/form.js');
+    }
 }

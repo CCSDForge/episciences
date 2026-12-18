@@ -62,7 +62,8 @@ class ImplementFunctionJSAttribsTest extends TestCase
                     'value' => '2026-10-22',
                 ]),
                 '2026-10-22',
-                ['date/init'],
+                // Native date field (Ccsd_Form_Decorator_Date): no JavaScript function
+                [],
             ],
         ];
     }

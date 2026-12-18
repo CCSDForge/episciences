@@ -2,15 +2,6 @@ table.dataTable td {
   padding: 8px;
 }
 
-table.dataTable .handle {
-  cursor: move;
-}
-
-table.dataTable .handle.disabled {
-  cursor: default;
-  color: $lighter-grey;
-}
-
 div.dataTables_length label,
 div.dataTables_length select,
 div.dataTables_filter label,

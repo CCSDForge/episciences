@@ -77,4 +77,21 @@ return [
     "Veuillez sélectionner un rédacteur." => "Veuillez sélectionner un rédacteur.",
     "Veuillez cocher toutes les cases de la liste de vérification." => "Veuillez cocher toutes les cases de la liste de vérification.",
     "Veuillez joindre le fichier :" => "Veuillez joindre le fichier :",
+
+    // Reorderable lists (public/js/components/reorderable-list.js)
+    "Monter : %name%" => "Monter : %name%",
+    "Descendre : %name%" => "Descendre : %name%",
+    "%name% déplacé en position %position% sur %total%" => "%name% déplacé en position %position% sur %total%",
+
+    // Date ranges (public/js/datepicker/datepicker.js)
+    "Veuillez saisir une date limite de relecture." => "Veuillez saisir une date limite de relecture.",
+    "La date doit être postérieure ou égale au" => "La date doit être postérieure ou égale au",
+    "La date doit être antérieure ou égale au" => "La date doit être antérieure ou égale au",
+
+    // Volume metadata (public/js/volume/form.js)
+    "Modifier" => "Modifier",
+    "Ajouter un fichier (Édito, Erratum, Addendum, ...)" => "Ajouter un fichier (Édito, Erratum, Addendum, ...)",
+    "Fichier ajouté :" => "Fichier ajouté :",
+    "Fichier modifié :" => "Fichier modifié :",
+    "Fichier supprimé :" => "Fichier supprimé :",
 ];

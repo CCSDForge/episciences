@@ -167,16 +167,9 @@ $(document).ready(function () {
             },
         })
         .on('shown.bs.popover', function () {
-            // datepickers init
-            let history_filter_start = $('#history-filter-start');
-            let history_filter_end = $('#history-filter-end');
-            history_filter_start.datepicker();
-            history_filter_end.datepicker();
-            $('.history-filters .datepicker-button').click(function () {
-                // .next() would hit the sr-only <label> sitting between the
-                // icon and the input; target the input itself instead.
-                $(this).siblings('input').datepicker('show');
-            });
+            // Native date inputs: the inputs of the popover (a copy of #history-popover-content)
+            let history_filter_start = $('.popover #history-filter-start');
+            let history_filter_end = $('.popover #history-filter-end');
 
             // default values
 

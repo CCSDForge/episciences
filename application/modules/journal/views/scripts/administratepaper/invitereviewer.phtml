@@ -2,14 +2,12 @@
 
 $this->jQuery()->addJavascriptFile('/js/autocomplete-utils.js');
 $this->render('partials/mail_recipients_scripts.phtml');
-$this->jQuery()->addJavascriptFile("/js/datepicker/datepicker-" . Zend_Registry::get('lang') . ".js");
 $this->jQuery()->addJavascriptFile("/js/datepicker/datepicker.js");
 $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE);
 $this->jQuery()->addJavascriptFile(TINYMCE_DIR . "tinymce_patch.js");
 //datatable
 $this->getHelper('webpackAssets')->queueScript('datatables-bootstrap');
 $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
-$this->getHelper('webpackAssets')->queueStylesheet('jquery-ui-theme');
 ?>
 
 <?php $this->layout()->pageTitle = $this->translate('Inviter un relecteur'); ?>

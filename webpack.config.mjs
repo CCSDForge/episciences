@@ -32,19 +32,17 @@ Encore
     .addEntry('filepond', './assets/filepond.js')
     .addEntry('toast', './assets/toast.js')
     .addEntry('password-strength', './assets/password-strength.js')
-    // jQuery / jQuery UI: self-hosted via webpack and emitted ahead of every page script by
+    // jQuery: self-hosted via webpack and emitted ahead of every page script by
     // Episciences_View_Helper_JQuery_Container::_renderScriptTags() (from entrypoints.json), not
-    // queued via webpackAssets()->queueScript(). Each sets/uses window.jQuery so non-bundled inline
-    // scripts and ZendX_JQuery_Form_Element widgets keep working against one shared instance — see
-    // addExternals() below and assets/jquery.js / assets/jquery-ui.js.
+    // queued via webpackAssets()->queueScript(). It sets window.jQuery so non-bundled inline
+    // scripts and ZendX_JQuery_Form_Element widgets keep working against one shared instance - see
+    // addExternals() below and assets/jquery.js.
     .addEntry('jquery', './assets/jquery.js')
-    .addEntry('jquery-ui', './assets/jquery-ui.js')
     // CSS-only entries for vendor libraries only needed on specific pages (not the whole site),
     // loaded on demand via webpackAssets()->queueStylesheet() where used.
     .addEntry('datatables-bootstrap', './assets/datatables-bootstrap.js')
     .addEntry('chartjs', './assets/chartjs.js')
     .addEntry('sortablejs', './assets/sortablejs.js')
-    .addEntry('jquery-ui-theme', './assets/jquery-ui-theme.js')
     .addEntry('dompurify', './assets/dompurify.js')
     .addEntry('tom-select', './assets/tom-select.js')
     //.addEntry('page1', './assets/page1.js')
@@ -153,10 +151,10 @@ Encore
                 test: /[\\/]node_modules[\\/].*\.js$/,
                 priority: -10,
                 reuseExistingChunk: true,
-                // jquery/jquery-ui stay self-contained single files (apart from runtime.js) rather than
-                // being split into a vendors chunk shared with page entries: they are emitted first, on
+                // jquery stays a self-contained single file (apart from runtime.js) rather than
+                // being split into a vendors chunk shared with page entries: it is emitted first, on
                 // every page, by Episciences_View_Helper_JQuery_Container, before any queued entry.
-                chunks: (chunk) => chunk.name !== 'jquery' && chunk.name !== 'jquery-ui'
+                chunks: (chunk) => chunk.name !== 'jquery'
             }
         };
     })

@@ -1,8 +1,20 @@
 <?php if ($this->grid->getCriteria()) : ?>
-    <table class="table table-striped table-bordered dataTable" id="grid_<?php echo $this->grid->getId() ?>">
+    <?php
+    // The criteria are reordered by drag and drop or by position input (public/js/grid/list.js)
+    $canReorder = Episciences_Auth::isSecretary();
+    $criteriaCount = count($this->grid->getCriteria());
+    ?>
+    <table class="table table-striped table-bordered dataTable" id="grid_<?php echo $this->grid->getId() ?>"
+        <?php if ($canReorder) : ?>
+            data-reorder-url="/grid/sortcriterion" data-rgid="<?= (int)$this->grid->getId() ?>"
+        <?php endif; ?>>
 
         <thead>
         <tr role="row">
+            <?php if ($canReorder) : ?>
+                <th scope="col" class="reorder-col-position"><?php echo $this->translate('Position') ?></th>
+                <th scope="col"><span class="sr-only"><?php echo $this->translate('Ordre'); ?></span></th>
+            <?php endif; ?>
             <th><?php echo $this->translate('Critère'); ?></th>
             <th width="30"><?php echo $this->translate('Coeff.'); ?></th>
             <th><?php echo $this->translate('Commentaires'); ?></th>
@@ -15,13 +27,29 @@
         </tr>
         </thead>
 
-        <tbody>
+        <tbody<?= $canReorder ? ' class="sortable"' : '' ?>>
+        <?php $position = 0; ?>
         <?php foreach ($this->grid->getCriteria() as $criterion) : ?>
+        <?php $position++; ?>
         <?php /* @var Episciences_Rating_Criterion $criterion  */?>
 
             <tr id="grid_<?php echo $this->grid->getId() ?>_criterion_<?php echo $criterion->getId(); ?>">
-                <td>
-                    <span class="handle glyphicon glyphicon-move" style="margin-right: 10px"></span><?php
+                <?php if ($canReorder) : ?>
+                    <td class="reorder-col-position">
+                        <input type="number"
+                               class="reorder-position-input"
+                               value="<?= $position ?>"
+                               min="1"
+                               max="<?= $criteriaCount ?>"
+                               aria-label="<?= $this->escape($this->translate('Position') . ' - ' . strip_tags((string)$criterion->getLabel())) ?>"
+                               title="<?= $this->escape($this->translate('Saisissez une position et appuyez sur Entrée')) ?>">
+                    </td>
+                    <td class="sortable-handle">
+                        <span class="glyphicon glyphicon-move" aria-hidden="true"></span>
+                        <span class="sr-only"><?= $this->escape($this->translate('Déplacer le critère')) ?></span>
+                    </td>
+                <?php endif; ?>
+                <td><?php
                     if ($criterion->getType() == 'separator') echo '<b>';
                     echo $criterion->getLabel();
                     if ($criterion->getType() == 'separator') echo '</b>';
@@ -76,40 +104,6 @@
     </table>
 
 
-    <script>
-
-        $(document).ready(function () {
-            $('#grid_<?php echo $this->grid->getId(); ?> tbody').sortable({
-                handle: $('.handle'),
-                helper: function (e, ui) {
-                    ui.children().each(function () {
-                        $(this).width($(this).width());
-                    });
-                    return ui;
-                },
-                start: function (e, ui) {
-                    ui.placeholder.height(ui.item.height());
-                },
-                update: function (event, ui) {
-                    $(this).find('span.handle').addClass('disabled');
-                    $.ajax({
-                        url: "/grid/sortcriterion",
-                        type: 'POST',
-                        headers: {'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || ''},
-                        data: {sorted: $(this).sortable("toArray"), rgid: <?php echo $this->grid->getId(); ?>},
-                        dataType: "json",
-                        success: function (result) {
-                            location.reload();
-                        },
-                        error: function () {
-                            $(this).find('span.handle').removeClass('disabled');
-                        }
-                    });
-                },
-                placeholder: "placeholder"
-            });
-        });
-    </script>
 
 
 <?php else : ?>

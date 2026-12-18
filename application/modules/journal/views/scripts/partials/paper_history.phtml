@@ -30,34 +30,24 @@
 
         <div id="history-popover-content" style="display: none" aria-hidden="true">
 
-            <div class="input-group history-filter-input-group">
-                <span class="input-group-addon datepicker-button">
-                    <span class="glyphicon glyphicon-calendar" aria-hidden="true"></span>
-                </span>
-                <label for="history-filter-start" class="sr-only">
-                    <?= $this->translate("Date de début") ?>
+            <div class="history-filter-input-group">
+                <label for="history-filter-start">
+                    <?= $this->translate("Depuis") ?>
                 </label>
-                <input type="text"
+                <input type="date"
                        class="form-control input-sm datepicker-input"
                        name="history-filter-start"
-                       id="history-filter-start"
-                       placeholder="<?= $this->translate("Depuis") ?>"
-                       aria-label="<?= $this->translate("Date de début du filtre") ?>">
+                       id="history-filter-start">
             </div>
 
-            <div class="input-group history-filter-input-group">
-                <span class="input-group-addon datepicker-button">
-                    <span class="glyphicon glyphicon-calendar" aria-hidden="true"></span>
-                </span>
-                <label for="history-filter-end" class="sr-only">
-                    <?= $this->translate("Date de fin") ?>
+            <div class="history-filter-input-group">
+                <label for="history-filter-end">
+                    <?= $this->translate("Jusqu'à") ?>
                 </label>
-                <input type="text"
+                <input type="date"
                        class="form-control input-sm datepicker-input"
                        id="history-filter-end"
-                       name="history-filter-end"
-                       placeholder="<?= $this->translate("Jusqu'à") ?>"
-                       aria-label="<?= $this->translate("Date de fin du filtre") ?>">
+                       name="history-filter-end">
             </div>
 
             <div class="history-popover-buttons">

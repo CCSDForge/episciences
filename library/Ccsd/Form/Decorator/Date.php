@@ -1,23 +1,15 @@
 <?php
 
+use Episciences\View\Helper\FormDate;
+
+/**
+ * Date field rendered as a native <input type="date"> (Episciences\View\Helper\FormDate): the
+ * browser provides the calendar, its keyboard access and its localisation. The value is in
+ * ISO format (YYYY-MM-DD); the bounds attr-mindate / attr-maxdate become min / max.
+ * The _start / _end ranges are kept consistent by public/js/datepicker/datepicker.js.
+ */
 class Ccsd_Form_Decorator_Date extends Zend_Form_Decorator_HtmlTag
 {
-
-	use Ccsd_Form_Trait_GenerateFunctionJS;
-	
-    public $values = array ();
-    
-    public $init;
-    
-    public function setElement ($element)
-    {
-    	parent::setElement($element);
-    	
-        return $this->buildJS ('date/', array (
-                'function' => array ('init')
-        ));
-    }
-
     public function render($content)
     {
         /* @var Zend_Form_Element_Text $element */
@@ -30,25 +22,18 @@ class Ccsd_Form_Decorator_Date extends Zend_Form_Decorator_HtmlTag
         if ($element->getAttrib('id') == '') {
             $element->setAttrib('id', $element->getName() . '-id');
         }
-        $element->setAttrib('onclick', '$(this).datepicker("hide")');
-        $element->setAttrib('attr-trigger', '1');
-        $element->setAttrib('attr-changemonth', '1');
-        $element->setAttrib('attr-changeyear', '1');
-
-        $output = '<div class="input-group">';
-        $output .= "<span data-toggle='tooltip' data-placement='bottom' data-original-title='" 
-        		. Ccsd_Form::getDefaultTranslator()->translate("Cliquer ici pour ouvrir le calendrier") . "' class=\"input-group-addon calendar-trigger\" onclick=\"" . $this->init . "('" . $element->getAttrib('id') . "');\"><i class=\"glyphicon glyphicon-calendar\"></i></span>";
 
         $class = 'form-control input-sm datepicker';
         if (strpos((string) $element->getAttrib('class'), 'meta-complete') !== false) {
             $class .= ' meta-complete';
         }
         $element->setAttrib('class', $class);
-        $output .= $view->{$element->helper}($element->getName(),
-            $element->getValue(),
-            $element->getAttribs());
 
-        $output .= '</div>';
-        return $output;
+        // Instantiated here: the view of a form built outside the application bootstrap does not
+        // know the Episciences\View\Helper path
+        $helper = new FormDate();
+        $helper->setView($view);
+
+        return $helper->formDate($element->getName(), $element->getValue(), $element->getAttribs());
     }
 }

@@ -3,13 +3,14 @@ function setEvaluationType(type) {
         $('#quantitative_rating_type-element').show();
         $('#qualitative_rating_type-element').hide();
         $('#coef-element').show();
-        $('#fieldset-options li label').show();
+        $('#fieldset-options li label').removeClass('sr-only').show();
         setRatingType($('#quantitative_rating_type').val());
     } else if (type == 'qualitative') {
         $('#qualitative_rating_type-element').show();
         $('#quantitative_rating_type-element').hide();
         $('#coef-element').hide();
-        $('#fieldset-options li label').hide();
+        // Kept for screen readers: the label names the value input
+        $('#fieldset-options li label').addClass('sr-only');
         setRatingType($('#qualitative_rating_type').val());
     } else if (type == 'free') {
         $('#quantitative_rating_type-element').hide();
@@ -94,6 +95,7 @@ function addValue(btn) {
         });
 
     $(clone).insertAfter(prev);
+    refreshRatingValuesList();
 }
 
 function removeValue(btn) {
@@ -122,36 +124,54 @@ function removeValue(btn) {
             $(this).find('input[id^="position_"]').val(thisPos);
         });
 
-    // Update des positions
+    refreshRatingValuesList();
+}
 
-    // Input id et name
-    // Label for et label
+var ratingValuesList = null;
 
-    // alert ($(prev).length);
-    // $(prev).css('border', '1px solid red');
+/**
+ * @param {HTMLElement} item li of a rating value
+ * @returns {string} the value typed, else its "position/max" label
+ */
+function getRatingValueName(item) {
+    var input = item.querySelector('input[type="text"]');
+    if (input && input.value.trim() !== '') {
+        return input.value.trim();
+    }
+    var label = item.querySelector('label');
+    return label ? label.textContent.trim() : '';
+}
+
+/**
+ * Renumbers the rating values after a move: hidden position field and "position/max" label
+ * @param {HTMLElement[]} items
+ */
+function updateRatingValuePositions(items) {
+    var max = items.length - 1;
+    items.forEach(function (item, pos) {
+        var id = item.id.substring(3); // li_N
+        $('#position_' + id).val(pos);
+        $('label[for="option_' + id + '"]').text(pos + '/' + max);
+    });
+}
+
+function refreshRatingValuesList() {
+    if (ratingValuesList) {
+        ratingValuesList.refresh();
+    }
 }
 
 $(document).ready(function () {
     setEvaluationType($('#evaluation_type').val());
 
-    $('.sortable').sortable({
-        update: function (event, ui) {
-            var sorted = $('.sortable').sortable('toArray');
-
-            for (var pos in sorted) {
-                // Mise à jour de la position (champ hidden)
-                var id = sorted[pos].substr(3);
-                $('#position_' + id).val(pos);
-
-                // Mise à jour des labels
-                var max = $('label[for^="option_' + id + '"]')
-                    .text()
-                    .split('/')[1];
-                $('label[for="option_' + id + '"]').text(pos + '/' + max);
-            }
-        },
-        placeholder: 'sortable-placeholder',
-        forcePlaceholderSize: true,
-    });
-    // $( ".sortable" ).disableSelection();
+    var list = document.querySelector('ul.sortable');
+    if (list) {
+        ratingValuesList = initReorderableList(list, {
+            itemSelector: 'li',
+            getItemName: getRatingValueName,
+            onReorder: updateRatingValuePositions,
+        });
+        // The buttons are named after the values typed
+        list.addEventListener('input', refreshRatingValuesList);
+    }
 });
