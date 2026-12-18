@@ -19,7 +19,7 @@ use Exception;
  * Reads the paper, journal, volume and chief editors from the application database.
  *
  * The worker serves every journal: nothing here relies on the "current journal" of a web request (see
- * ChiefEditorDirectory). Thin glue over the legacy managers, exercised by the end-to-end run on the test tenant.
+ * ChiefEditorDirectory).
  */
 final readonly class PaperSubmissionRequestBuilder implements SubmissionRequestBuilder
 {

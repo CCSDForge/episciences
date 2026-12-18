@@ -175,7 +175,7 @@ final class TcaServices
         return [
             CheckSimilarityMessage::class => [new CheckSimilarityHandler(
                 $context,
-                // The manuscript service of the CCSD logs to the same, redacted, Turnitin log
+                // The manuscript service logs to the same, redacted, Turnitin log
                 RepositoryManuscriptSource::create($this->logger()),
                 new PaperSubmissionRequestBuilder(new ChiefEditorDirectory($this->db))
             )],

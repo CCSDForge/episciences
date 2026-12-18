@@ -22,7 +22,7 @@ final readonly class SubmissionRequest
     public const int TITLE_MAX_LENGTH = 500;
     public const string PERMISSION_SET = 'EDITOR';
     public const string GROUP_TYPE = 'FOLDER';
-    /** Group of the papers outside any volume: "<rvcode>-no-volume" (to confirm with the CCSD). */
+    /** Group of the papers outside any volume: "<rvcode>-no-volume". */
     public const string NO_VOLUME_GROUP_SUFFIX = '-no-volume';
 
     /**
