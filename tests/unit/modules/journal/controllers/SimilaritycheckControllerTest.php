@@ -422,6 +422,7 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
         $this->dispatch(ServicesStubSimilaritycheckController::class, 'pdf', $this->getRequest(['docid' => self::DOCID]));
 
         self::assertSame($path, ServicesStubSimilaritycheckController::$sentReport);
+        self::assertSame('similarity-report-' . self::DOCID . '.pdf', ServicesStubSimilaritycheckController::$sentFilename);
     }
 
     // Fixtures --------------------------------------------------------------------------------------------------

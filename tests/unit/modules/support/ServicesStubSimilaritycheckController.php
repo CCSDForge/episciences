@@ -15,6 +15,7 @@ final class ServicesStubSimilaritycheckController extends SimilaritycheckControl
 {
     public static ?TcaServices $services = null;
     public static ?string $sentReport = null;
+    public static ?string $sentFilename = null;
 
     #[\Override]
     protected function services(): TcaServices
@@ -23,8 +24,9 @@ final class ServicesStubSimilaritycheckController extends SimilaritycheckControl
     }
 
     #[\Override]
-    protected function sendReport(string $path): void
+    protected function sendReport(string $path, string $filename): void
     {
         self::$sentReport = $path;
+        self::$sentFilename = $filename;
     }
 }

@@ -106,7 +106,7 @@ class SimilaritycheckController extends PaperDefaultController
             return;
         }
 
-        $this->sendReport($path);
+        $this->sendReport($path, sprintf('similarity-report-%d.pdf', (int)$paper->getDocid()));
     }
 
     /**
@@ -119,11 +119,15 @@ class SimilaritycheckController extends PaperDefaultController
         return TcaServices::fromConstants(new RetryPolicy(maxAttempts: 1));
     }
 
-    /** Sends the report file, kept out of shared caches (a confidential report); replaced in tests. */
-    protected function sendReport(string $path): void
+    /**
+     * Sends the report file, kept out of shared caches (a confidential report); replaced in tests.
+     *
+     * @param string $filename name offered to the browser
+     */
+    protected function sendReport(string $path, string $filename): void
     {
         $headers = array_filter(
-            self::buildFileHeaders(sprintf('similarity-report-%s.pdf', basename($path, '.pdf')), 'application/pdf', (int)filesize($path), true),
+            self::buildFileHeaders($filename, 'application/pdf', (int)filesize($path), true),
             static fn(string $header): bool => !preg_match('/^(Pragma|Cache-Control|Expires):/i', $header)
         );
 
