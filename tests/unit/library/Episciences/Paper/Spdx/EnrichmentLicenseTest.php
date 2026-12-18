@@ -9,6 +9,9 @@ use Episciences_Paper;
 use Episciences_Paper_Licence;
 use Episciences_Repositories;
 use PHPUnit\Framework\TestCase;
+use unit\modules\support\RecordingDbAdapter;
+use Zend_Db_Adapter_Abstract;
+use Zend_Db_Table_Abstract;
 
 /**
  * @coversDefaultClass \Episciences\Paper\Spdx\EnrichmentLicense
@@ -18,6 +21,8 @@ class EnrichmentLicenseTest extends TestCase
     private const CC_BY = 'https://creativecommons.org/licenses/by/4.0/';
 
     private ?EnrichmentLicense $enrichmentLicense = null;
+
+    private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
 
     protected function setUp(): void
     {
@@ -113,6 +118,91 @@ class EnrichmentLicenseTest extends TestCase
 
         // Returns before any database access
         self::assertSame(0, $this->enrichmentLicense->store($paper, self::CC_BY));
+    }
+
+    /**
+     * Several licenses, none chosen (two content licenses for a dataset): the license stored from the repository
+     * for earlier metadata is removed with its SPDX code, so that the journal is asked to choose one
+     *
+     * @covers ::store
+     */
+    public function testAmbiguousLicensesRemoveTheLicenseFromTheRepository(): void
+    {
+        $db = $this->useRecordingAdapter(['licence' => self::CC_BY, 'docid' => 1, 'source_id' => 99], 'CC-BY-4.0');
+
+        try {
+            self::assertSame(2, $this->enrichmentLicense->store(self::dataset(), [self::CC_BY, 'https://creativecommons.org/licenses/by-nc/4.0/']));
+        } finally {
+            $this->restoreAdapter();
+        }
+
+        self::assertSame([T_PAPER_LICENCES, T_PAPER_LICENSE_CODE], array_column($db->deletes(), 'table'));
+        self::assertSame(['begin', 'commit'], $db->transactions());
+        self::assertSame([], $db->inserts());
+    }
+
+    /**
+     * @covers ::store
+     */
+    public function testAmbiguousLicensesKeepTheJournalChoice(): void
+    {
+        $db = $this->useRecordingAdapter(['licence' => self::CC_BY, 'docid' => 1, 'source_id' => 99, 'uid' => 42], 'CC-BY-4.0');
+
+        try {
+            self::assertSame(0, $this->enrichmentLicense->store(self::dataset(), [self::CC_BY, 'https://creativecommons.org/licenses/by-nc/4.0/']));
+        } finally {
+            $this->restoreAdapter();
+        }
+
+        self::assertSame([], $db->deletes());
+        self::assertSame([], $db->inserts());
+    }
+
+    /**
+     * No accepted value (e.g. an access right only): nothing is read nor changed
+     *
+     * @covers ::store
+     */
+    public function testNoAcceptedValueChangesNothing(): void
+    {
+        $db = $this->useRecordingAdapter(['licence' => self::CC_BY, 'docid' => 1, 'source_id' => 99], 'CC-BY-4.0');
+
+        try {
+            self::assertSame(0, $this->enrichmentLicense->store(self::dataset(), ['info:eu-repo/semantics/openAccess']));
+        } finally {
+            $this->restoreAdapter();
+        }
+
+        self::assertSame([], $db->queries());
+        self::assertSame([], $db->deletes());
+    }
+
+    /**
+     * @param array<string, mixed> $storedLicence row of the raw license of the paper
+     */
+    private function useRecordingAdapter(array $storedLicence, string $storedCode): RecordingDbAdapter
+    {
+        $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = (new RecordingDbAdapter())
+            ->respondTo('/FROM `' . T_PAPER_LICENCES . '`/', [$storedLicence])
+            ->respondTo('/FROM `' . T_PAPER_LICENSE_CODE . '`/', [['code' => $storedCode]])
+            ->setAffectedRows(1);
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
+
+        return $db;
+    }
+
+    private function restoreAdapter(): void
+    {
+        Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
+    }
+
+    /**
+     * A dataset of a repository whose license comes from the enrichment
+     */
+    private static function dataset(): Episciences_Paper
+    {
+        return new Episciences_Paper(['docid' => 1, 'repoid' => 99, 'type' => json_encode([Episciences_Paper::TITLE_TYPE => Episciences_Paper::DATASET_TYPE_TITLE], JSON_THROW_ON_ERROR)]);
     }
 
     private static function licence(string $licence, ?int $uid = null): Episciences_Paper_Licence

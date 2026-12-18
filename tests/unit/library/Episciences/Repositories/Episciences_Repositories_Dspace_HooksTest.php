@@ -3,6 +3,7 @@
 namespace unit\library\Episciences\Repositories;
 
 use Ccsd_Error;
+use Episciences\Paper\Spdx\LicenseManager;
 use Episciences_Repositories_Common;
 use Episciences_Repositories_Dspace_Hooks;
 use GuzzleHttp\Client;
@@ -221,49 +222,66 @@ final class Episciences_Repositories_Dspace_HooksTest extends TestCase
     }
 
     // =========================================================================
-    // extractLicense() — private static, tested via ReflectionMethod
+    // extractLicenses() — private static, tested via ReflectionMethod
     // =========================================================================
 
     /**
-     * extractLicense() returns the rightsURI attribute value when present.
+     * @return list<string>
      */
-    public function testExtractLicenseWithUri(): void
+    private static function extractLicenses(string $rightsXml): array
     {
-        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractLicense');
-        $method->setAccessible(true);
-
-        $xmlString = '<?xml version="1.0"?>'
-            . '<root xmlns:datacite="http://datacite.org/schema/kernel-4">'
-            . '<datacite:rightsList>'
-            . '<datacite:rights rightsURI="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</datacite:rights>'
-            . '</datacite:rightsList>'
-            . '</root>';
-
-        $xml = simplexml_load_string($xmlString);
-        $xml->registerXPathNamespace('datacite', 'http://datacite.org/schema/kernel-4');
-
-        $result = $method->invoke(null, $xml);
-
-        self::assertSame('https://creativecommons.org/licenses/by/4.0/', $result);
-    }
-
-    /**
-     * extractLicense() returns an empty string when there is no datacite:rights node.
-     */
-    public function testExtractLicenseEmpty(): void
-    {
-        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractLicense');
-        $method->setAccessible(true);
+        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractLicenses');
 
         $xml = simplexml_load_string(
             '<?xml version="1.0"?>'
-            . '<root xmlns:datacite="http://datacite.org/schema/kernel-4"></root>'
+            . '<root xmlns:datacite="http://datacite.org/schema/kernel-4" xmlns:oaire="http://namespace.openaire.eu/schema/oaire/">'
+            . $rightsXml
+            . '</root>'
         );
-        $xml->registerXPathNamespace('datacite', 'http://datacite.org/schema/kernel-4');
+        self::assertInstanceOf(\SimpleXMLElement::class, $xml);
 
-        $result = $method->invoke(null, $xml);
+        return $method->invoke(null, $xml);
+    }
 
-        self::assertSame('', $result);
+    /**
+     * extractLicenses() returns the rightsURI attribute value when present.
+     */
+    public function testExtractLicensesWithUri(): void
+    {
+        self::assertSame(
+            ['https://creativecommons.org/licenses/by/4.0/'],
+            self::extractLicenses('<datacite:rightsList><datacite:rights rightsURI="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</datacite:rights></datacite:rightsList>')
+        );
+    }
+
+    /**
+     * extractLicenses() returns no license when there is no license nor rights node.
+     */
+    public function testExtractLicensesEmpty(): void
+    {
+        self::assertSame([], self::extractLicenses(''));
+    }
+
+    /**
+     * RepositóriUM (OpenAIRE Guidelines 4): datacite:rights is the access right, the license is oaire:licenseCondition
+     */
+    public function testExtractLicensesReadsTheLicenseConditionAndSkipsTheAccessRight(): void
+    {
+        self::assertSame(
+            ['http://creativecommons.org/licenses/by/4.0/'],
+            self::extractLicenses(
+                '<datacite:rights rightsURI="http://purl.org/coar/access_right/c_abf2">open access</datacite:rights>'
+                . '<oaire:licenseCondition startDate="2020-12-01" uri="http://creativecommons.org/licenses/by/4.0/">openAccess</oaire:licenseCondition>'
+            )
+        );
+    }
+
+    /**
+     * An access right alone is not a license (it was stored as the license of the paper before)
+     */
+    public function testExtractLicensesAccessRightOnly(): void
+    {
+        self::assertSame([], self::extractLicenses('<datacite:rights rightsURI="http://purl.org/coar/access_right/c_16ec">restricted access</datacite:rights>'));
     }
 
     // =========================================================================
@@ -377,6 +395,53 @@ XML;
             'https://creativecommons.org/licenses/by/4.0/',
             $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] ?? null
         );
+    }
+
+    /**
+     * Resource type with the info:eu-repo prefix: the record shows the license chosen for the type of the paper
+     * (Episciences_Submit::processAndPrepareType() strips the prefix), here the software license
+     */
+    public function testExtractMetadataChoosesTheLicenseOfASoftwareWithPrefixedType(): void
+    {
+        $method = new ReflectionMethod(Episciences_Repositories_Dspace_Hooks::class, 'extractMetadata');
+
+        $xmlString = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<record xmlns="http://www.openarchives.org/OAI/2.0/"
+        xmlns:oaire="http://namespace.openaire.eu/schema/oaire/"
+        xmlns:datacite="http://datacite.org/schema/kernel-4"
+        xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <header>
+    <identifier>oai:repo:1822/99997</identifier>
+    <datestamp>2024-01-15</datestamp>
+  </header>
+  <metadata>
+    <dc:language>en</dc:language>
+    <oaire:resourceType uri="http://purl.org/coar/resource_type/c_5ce6">info:eu-repo/semantics/software</oaire:resourceType>
+    <oaire:licenseCondition uri="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</oaire:licenseCondition>
+    <oaire:licenseCondition uri="https://opensource.org/license/mit">MIT</oaire:licenseCondition>
+  </metadata>
+</record>
+XML;
+
+        $previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($previousAdapter, 'a database adapter is configured');
+        $adapter = $this->getMockBuilder($previousAdapter::class)
+            ->setConstructorArgs([$previousAdapter->getConfig()])
+            ->onlyMethods(['fetchCol'])
+            ->getMock();
+        $adapter->method('fetchCol')->willReturn(['CC-BY-4.0', 'MIT']);
+        Zend_Db_Table_Abstract::setDefaultAdapter($adapter);
+        LicenseManager::clearCache();
+
+        try {
+            $result = $method->invoke(null, $xmlString);
+        } finally {
+            Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+            LicenseManager::clearCache();
+        }
+
+        self::assertSame('https://opensource.org/license/mit', $result[Episciences_Repositories_Common::TO_COMPILE_OAI_DC]['body']['rights']);
     }
 
     /**
