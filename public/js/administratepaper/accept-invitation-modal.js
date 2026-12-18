@@ -1,15 +1,12 @@
 /**
- * Modal handler for "accept a review invitation on behalf of the reviewer".
+ * Modal handler for "accept a review invitation on behalf of the reviewer"
+ * (administratepaper/acceptreviewerinvitation.phtml, data-js-init="accept-invitation").
  *
- * Defines the global submit() function invoked by the modal "OK" button
- * (data-callback="submit"). Posts the confirmation form, then refreshes the
- * reviewers block and the paper history on success.
- *
- * NOTE: must be a regular function (not async) because jQuery 1.x's
- * jQuery.isFunction() returns false for async functions ([object AsyncFunction]
- * is not in its class2type map).
+ * Run each time the modal content is loaded: sets the handler of the modal "Valider" button,
+ * which posts the confirmation form, then refreshes the reviewers block and the paper history
+ * on success. No top-level let, const or class: the script is run again for each content.
  */
-function submit() {
+function submitInvitationAcceptance() {
     var form = document.querySelector('#accept-invitation-form');
     var action = form.getAttribute('action');
     // Extract docid from the form action URL query string.
@@ -37,8 +34,7 @@ function submit() {
                 return;
             }
 
-            // Bootstrap 3 requires jQuery for its modal API.
-            $('#modal-box').modal('hide');
+            closeModal();
 
             var reviewers = document.getElementById('reviewers');
             reviewers.innerHTML = getLoader(); // eslint-disable-line no-unsanitized/property -- static markup
@@ -94,6 +90,15 @@ function failedLoading() {
     return 0;
 }
 
+// "Valider" button of the modal (#submit-modal)
+if (typeof setModalSubmitHandler === 'function') {
+    setModalSubmitHandler(submitInvitationAcceptance);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { submit, readLoadedContent, failedLoading };
+    module.exports = {
+        submitInvitationAcceptance,
+        readLoadedContent,
+        failedLoading,
+    };
 }

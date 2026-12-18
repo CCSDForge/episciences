@@ -163,10 +163,11 @@ window.addEventListener('scroll', scheduleRolesPopoverRefresh, {
  * Tells the user that the roles of this account cannot be shown or changed.
  */
 function alertRolesUnavailable() {
-    bootbox.alert(
+    message(
         translate(
             "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
-        )
+        ),
+        'error'
     );
 }
 

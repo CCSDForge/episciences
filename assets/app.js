@@ -31,11 +31,5 @@ import 'cookieconsent/build/cookieconsent.min.js';
 // webpack.config.mjs), so it behaves exactly like the previous <script> tag.
 import 'bootstrap-legacy-js/dist/js/bootstrap.min.js';
 
-// Bootbox 5.5.3 JS, previously loaded from cdnjs (VENDOR_BOOTBOX), now self-hosted via webpack.
-// Exposes window.bootbox, used as a bare global throughout public/js.
-import bootbox from 'bootbox';
-
-window.bootbox = bootbox;
-
 // Need jQuery? Install it with "yarn add jquery", then uncomment to import it.
 // import $ from 'jquery';

@@ -55,11 +55,11 @@ test.describe('Journal configuration', () => {
         await test.step('the criterion, then the grid are removed', async () => {
             await adminPage.goto('grid/list');
             await adminPage.locator(`a.delete[href*="/grid/deletecriterion?rgid=${vid}&"]`).first().click();
-            await adminPage.locator('.bootbox-confirm .bootbox-accept').click();
+            await adminPage.locator('dialog.app-dialog-confirm button[value="confirm"]').click();
             await expect(adminPage.getByText(`${criterionTitle} (renamed)`)).toHaveCount(0);
 
             await gridActions.locator(`a.delete[href$="/grid/delete?rgid=${vid}"]`).click();
-            await adminPage.locator('.bootbox-confirm .bootbox-accept').click();
+            await adminPage.locator('dialog.app-dialog-confirm button[value="confirm"]').click();
             await expect(adminPage.locator(`a[href*="rgid=${vid}"]`)).toHaveCount(0);
         });
     });

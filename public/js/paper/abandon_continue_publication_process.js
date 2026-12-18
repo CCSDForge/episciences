@@ -1,25 +1,33 @@
-let $controller = typeof controller !== 'undefined' ? controller : '';
-let $action = typeof action !== 'undefined' ? action : '';
-let $docId = typeof docId !== 'undefined' ? docId : 0;
-$(function () {
-    let $url = '/' + $controller + '/' + $action;
-    //Supprimer un événement de click précédemment associé.
-    $('#submit-modal').unbind('click');
-    $('#submit-modal').on('click', function () {
-        let $request = doAction($url, $docId);
-        $request.done(function (response) {
+/**
+ * Confirmation of the abandon / the restart of the publication process of a paper
+ * (paper/abandonpublicationprocess.phtml, data-js-init="publication-process", see app-modal.js):
+ * initPublicationProcessModal() is called with the data of the view each time the modal content
+ * is loaded, and sets the handler of the modal "Valider" button.
+ */
+
+/**
+ * @param {{controller?: string, action?: string, docId?: number|string}} data
+ */
+function initPublicationProcessModal(data) {
+    const url = '/' + (data.controller || '') + '/' + (data.action || '');
+    const docId = data.docId || 0;
+
+    setModalSubmitHandler(function () {
+        const request = doAction(url, docId);
+        request.done(function (response) {
             if (response && !response['error']) {
-                $('#modal-box').modal('hide');
+                closeModal();
                 // reload the current page
                 window.location.href = location.href.toString();
             } else {
+                // server-built message (error code and translated text)
                 $('#message')
                     .addClass('alert alert-danger')
                     .html(response['error']);
             }
         });
 
-        $request.fail(function (jqXHR, textStatus) {
+        request.fail(function (jqXHR, textStatus) {
             if (jqXHR && jqXHR.responseJSON && jqXHR.responseJSON.error) {
                 $('#message')
                     .addClass('alert alert-danger')
@@ -32,7 +40,7 @@ $(function () {
             );
         });
     });
-});
+}
 
 /**
  *
@@ -55,5 +63,5 @@ function doAction(url, docId) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { doAction };
+    module.exports = { initPublicationProcessModal, doAction };
 }

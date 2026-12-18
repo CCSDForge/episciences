@@ -1,97 +1,28 @@
 /**
- * Mail form of the modal of the paper page (public/js/administratemail/send.js): closing the modal.
+ * Mail form (public/js/administratemail/send.js), in the shared modal (#modal-box,
+ * public/js/components/app-modal.js) or on its own page.
  */
 
-/**
- * Minimal jQuery: selectors on the real DOM, namespaced events, Bootstrap modal('hide')
- * (hide.bs.modal, cancelled by a handler returning false, then hidden.bs.modal)
- */
-function installJQuery() {
-    const handlers = [];
-
-    function trigger(element, type) {
-        let cancelled = false;
-        handlers
-            .filter(h => h.element === element && h.type === type)
-            .forEach(h => {
-                if (h.handler.call(element, { type }) === false) {
-                    cancelled = true;
-                }
-            });
-        return !cancelled;
-    }
-
-    function wrap(elements) {
-        const api = {
-            ready: callback => callback(),
-            val: () => (elements[0] ? elements[0].value : undefined),
-            prop(name, value) {
-                if (value === undefined) {
-                    return elements[0] ? elements[0][name] : undefined;
-                }
-                elements.forEach(element => {
-                    element[name] = value;
-                });
-                return api;
-            },
-            trigger(type) {
-                elements.forEach(element => trigger(element, type));
-                return api;
-            },
-            on(events, handler) {
-                events.split(' ').forEach(event => {
-                    const [type, ...ns] = event.split('.');
-                    const fullType = ns.length
-                        ? [type, ...ns].slice(0, 3).join('.')
-                        : type;
-                    elements.forEach(element =>
-                        handlers.push({
-                            element,
-                            type: fullType,
-                            ns: ns.slice(2).join('.'),
-                            handler,
-                        })
-                    );
-                });
-                return api;
-            },
-            off(event) {
-                const parts = event.split('.');
-                const type = parts.slice(0, 3).join('.');
-                const ns = parts.slice(3).join('.');
-                for (let i = handlers.length - 1; i >= 0; i--) {
-                    const h = handlers[i];
-                    if (
-                        elements.includes(h.element) &&
-                        h.type === type &&
-                        h.ns === ns
-                    ) {
-                        handlers.splice(i, 1);
-                    }
-                }
-                return api;
-            },
-            modal(action) {
-                if (action === 'hide') {
-                    elements.forEach(element => {
-                        if (trigger(element, 'hide.bs.modal')) {
-                            trigger(element, 'hidden.bs.modal');
-                        }
-                    });
-                }
-                return api;
-            },
-        };
-        return api;
-    }
-
-    global.$ = selector => {
-        if (selector === document) {
-            return wrap([document]);
+/** jsdom has no modal dialog: the open state and the close event are enough here */
+function polyfillDialog() {
+    const proto = window.HTMLDialogElement.prototype;
+    proto.showModal = function () {
+        this.setAttribute('open', '');
+    };
+    proto.close = function () {
+        if (this.hasAttribute('open')) {
+            this.removeAttribute('open');
+            this.dispatchEvent(new Event('close'));
         }
-        return wrap(Array.from(document.querySelectorAll(selector)));
     };
 }
+
+let modalApi;
+
+beforeAll(() => {
+    polyfillDialog();
+    modalApi = require('../../../public/js/components/app-modal.js');
+});
 
 function loadScript() {
     jest.isolateModules(() => {
@@ -99,23 +30,38 @@ function loadScript() {
     });
 }
 
-describe('administratemail/send.js in the modal of the paper page', () => {
-    let editor;
+const FORM_HTML = `
+    <form id="send_form">
+        <input type="hidden" id="docid" name="docid" value="12">
+        <ul class="recipient-tags" data-recipient-target="cc"></ul>
+        <ul class="recipient-tags" data-recipient-target="bcc"></ul>
+        <input type="checkbox" id="copy">
+        <textarea id="content" class="tinymce"></textarea>
+    </form>`;
+
+/** The mail form shown in the open shared modal */
+function openMailModal() {
+    const dialog = modalApi.getModal();
+    dialog.querySelector('.modal-body').innerHTML = FORM_HTML;
+    if (!dialog.open) {
+        dialog.showModal();
+    }
+    return dialog;
+}
+
+const sendForm = () => document.getElementById('send_form');
+
+describe('administratemail/send.js in the shared modal', () => {
+    let dialog;
 
     beforeEach(() => {
-        document.body.innerHTML = `
-            <div id="modal-box">
-                <form id="send_form">
-                    <input type="hidden" id="docid" name="docid" value="12">
-                    <ul class="recipient-tags" data-recipient-target="cc"></ul>
-                    <textarea id="content" class="tinymce"></textarea>
-                </form>
-            </div>`;
-        installJQuery();
-        editor = { remove: jest.fn() };
-        global.in_modal = true;
+        document.body.innerHTML = '';
+        localStorage.clear();
+        dialog = openMailModal();
+        window.in_modal = true;
+        window.sender = null;
+        window.recipient = null;
         global.tinyMCE = {
-            get: jest.fn(id => (id === 'content' ? editor : null)),
             activeEditor: {
                 on: jest.fn(),
                 getContent: () => '<p>Typed text</p>',
@@ -123,43 +69,66 @@ describe('administratemail/send.js in the modal of the paper page', () => {
         };
         global.updateModalButton = jest.fn();
         global.epInitRecipientFields = jest.fn();
-        global.addRecipient = jest.fn();
+        global.addRecipient = jest.fn(() => 'tag');
         global.removeRecipient = jest.fn();
         global.refreshPaperHistory = jest.fn();
         global.message = jest.fn();
-        global.translate = key => key;
-        global.modalStructureExists = () => true;
-        global.createModalStructure = jest.fn();
         global.confirm = jest.fn(() => false);
     });
 
     afterEach(() => {
+        // Listeners of the former test: as at a new opening
+        if (window.epMailSendListeners) {
+            window.epMailSendListeners.abort();
+            window.epMailSendListeners = null;
+        }
         [
-            '$',
             'in_modal',
+            'sender',
+            'recipient',
             'tinyMCE',
             'updateModalButton',
             'epInitRecipientFields',
             'addRecipient',
             'removeRecipient',
             'refreshPaperHistory',
-            'message',
-            'translate',
-            'modalStructureExists',
-            'createModalStructure',
             'confirm',
         ].forEach(name => delete global[name]);
+        global.message = function (text) {
+            window.alert(text);
+        };
+    });
+
+    test('the button of the modal sends the mail, the recipient fields are bound', () => {
+        loadScript();
+
+        expect(global.updateModalButton).toHaveBeenCalledWith('send_mail');
+        expect(global.epInitRecipientFields).toHaveBeenCalledWith(sendForm());
+    });
+
+    test('the default recipient is added in To', () => {
+        window.recipient = { uid: 3, fullname: 'Ada Lovelace' };
+
+        loadScript();
+
+        expect(global.addRecipient).toHaveBeenCalledWith(
+            'to',
+            window.recipient,
+            'known',
+            { silent: true, form: sendForm() }
+        );
     });
 
     test('a sent mail closes the modal without asking, shows a toast and refreshes the history of the paper', () => {
         loadScript();
 
-        document.getElementById('send_form').dispatchEvent(
+        sendForm().dispatchEvent(
             new CustomEvent('ep:mail-sent', {
                 detail: { message: 'Votre e-mail a bien été envoyé.' },
             })
         );
 
+        expect(dialog.open).toBe(false);
         expect(global.confirm).not.toHaveBeenCalled();
         expect(global.message).toHaveBeenCalledWith(
             'Votre e-mail a bien été envoyé.',
@@ -171,11 +140,9 @@ describe('administratemail/send.js in the modal of the paper page', () => {
     test('a sent mail without a readable message of the server still shows a toast', () => {
         loadScript();
 
-        document
-            .getElementById('send_form')
-            .dispatchEvent(
-                new CustomEvent('ep:mail-sent', { detail: { message: '' } })
-            );
+        sendForm().dispatchEvent(
+            new CustomEvent('ep:mail-sent', { detail: { message: '' } })
+        );
 
         expect(global.message).toHaveBeenCalledWith(
             'Votre e-mail a bien été envoyé.',
@@ -184,57 +151,70 @@ describe('administratemail/send.js in the modal of the paper page', () => {
     });
 
     test('"send me a copy" is unchecked when the copy cannot be added', () => {
-        document
-            .getElementById('send_form')
-            .insertAdjacentHTML(
-                'beforeend',
-                '<input type="checkbox" id="copy">'
-            );
         window.sender = { uid: 5, fullname: 'Me', mail: 'me@example.org' };
         // Refused: limit of recipients reached
         global.addRecipient = jest.fn(() => '');
         loadScript();
         const copy = document.getElementById('copy');
 
-        copy.checked = true;
-        $('#copy').trigger('click');
+        copy.click();
 
         expect(global.addRecipient).toHaveBeenCalledWith(
             'bcc',
             window.sender,
             'known',
-            { form: document.getElementById('send_form') }
+            { form: sendForm() }
         );
         expect(copy.checked).toBe(false);
-        delete window.sender;
     });
 
-    test('the editor of the closed modal is removed, so that the next opening creates a new one', () => {
-        global.confirm = jest.fn(() => true);
+    test('closing with a typed text asks first, and keeps the modal open when cancelled', () => {
         loadScript();
 
-        $('#modal-box').modal('hide');
-
-        expect(editor.remove).toHaveBeenCalledTimes(1);
-        expect(global.refreshPaperHistory).not.toHaveBeenCalled();
-    });
-
-    test('closing with a typed text asks first, and keeps the modal when cancelled', () => {
-        loadScript();
-
-        $('#modal-box').modal('hide');
+        expect(modalApi.closeModal()).toBe(false);
 
         expect(global.confirm).toHaveBeenCalledWith(
             'Fermer sans envoyer ce message ?'
         );
-        expect(editor.remove).not.toHaveBeenCalled();
+        expect(dialog.open).toBe(true);
+    });
+
+    test('closing confirmed: the modal closes, the history is not refreshed', () => {
+        global.confirm = jest.fn(() => true);
+        loadScript();
+
+        dialog.querySelector('[data-modal-close]').click();
+
+        expect(global.confirm).toHaveBeenCalledTimes(1);
+        expect(dialog.open).toBe(false);
+        expect(global.refreshPaperHistory).not.toHaveBeenCalled();
+    });
+
+    test('closing an empty form does not ask', () => {
+        global.tinyMCE.activeEditor.getContent = () => '';
+        loadScript();
+
+        modalApi.closeModal();
+
+        expect(global.confirm).not.toHaveBeenCalled();
+        expect(dialog.open).toBe(false);
+    });
+
+    test('a field changed by the user asks before closing', () => {
+        global.tinyMCE.activeEditor = null;
+        loadScript();
+        sendForm().dispatchEvent(new Event('input', { bubbles: true }));
+
+        modalApi.closeModal();
+
+        expect(global.confirm).toHaveBeenCalledTimes(1);
     });
 
     test('the script loaded at each opening replaces its former handlers', () => {
         loadScript();
         loadScript();
 
-        $('#modal-box').modal('hide');
+        modalApi.closeModal();
 
         expect(global.confirm).toHaveBeenCalledTimes(1);
     });
@@ -242,26 +222,73 @@ describe('administratemail/send.js in the modal of the paper page', () => {
     test('once closed, the mail handlers do not run for another content of the shared modal', () => {
         global.confirm = jest.fn(() => true);
         loadScript();
-        $('#modal-box').modal('hide');
+        modalApi.closeModal();
         expect(global.confirm).toHaveBeenCalledTimes(1);
 
-        // Another modal of the page, without any editor
-        document.getElementById('modal-box').innerHTML =
+        // Another content of the page, without any editor
+        dialog.querySelector('.modal-body').innerHTML =
             '<form id="other"></form>';
         global.tinyMCE.activeEditor = null;
-        editor.remove.mockClear();
+        dialog.showModal();
 
-        expect(() => $('#modal-box').modal('hide')).not.toThrow();
+        expect(modalApi.closeModal()).toBe(true);
         expect(global.confirm).toHaveBeenCalledTimes(1);
-        expect(editor.remove).not.toHaveBeenCalled();
+        expect(global.refreshPaperHistory).not.toHaveBeenCalled();
     });
 
-    test('a mail form removed from the page does not ask for a confirmation', () => {
+    test('a mail form removed from the modal does not ask for a confirmation', () => {
         loadScript();
-        document.getElementById('send_form').remove();
-        global.tinyMCE.activeEditor = null;
+        sendForm().remove();
 
-        expect(() => $('#modal-box').modal('hide')).not.toThrow();
+        expect(modalApi.closeModal()).toBe(true);
         expect(global.confirm).not.toHaveBeenCalled();
+    });
+
+    test('the typed text is kept and given back at the next opening', () => {
+        const handlers = {};
+        global.tinyMCE.activeEditor = {
+            on: jest.fn((name, handler) => {
+                handlers[name] = handler;
+            }),
+            getContent: () => '<p>Draft</p>',
+            setContent: jest.fn(),
+        };
+        loadScript();
+
+        handlers.keyup.call(global.tinyMCE.activeEditor);
+        handlers.init();
+
+        expect(global.tinyMCE.activeEditor.setContent).toHaveBeenCalledWith(
+            '<p>Draft</p>'
+        );
+    });
+});
+
+describe('administratemail/send.js on its own page', () => {
+    beforeEach(() => {
+        document.body.innerHTML = FORM_HTML;
+        window.in_modal = false;
+        global.tinyMCE = { activeEditor: null };
+        global.updateModalButton = jest.fn();
+        global.epInitRecipientFields = jest.fn();
+        global.addRecipient = jest.fn();
+    });
+
+    afterEach(() => {
+        [
+            'in_modal',
+            'tinyMCE',
+            'updateModalButton',
+            'epInitRecipientFields',
+            'addRecipient',
+        ].forEach(name => delete global[name]);
+    });
+
+    test('the form is bound, without the button nor the closing of the modal', () => {
+        loadScript();
+
+        expect(global.epInitRecipientFields).toHaveBeenCalledWith(sendForm());
+        expect(global.updateModalButton).not.toHaveBeenCalled();
+        expect(window.epMailSendListeners).toBeFalsy();
     });
 });

@@ -188,7 +188,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Validate that a new contributor has been selected
         if (!newUid || newUid === '0') {
-            alert(translate('Veuillez sélectionner un nouveau contributeur'));
+            message(translate('Veuillez sélectionner un nouveau contributeur'), 'error');
             return;
         }
 
@@ -224,8 +224,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         window.location.pathname + window.location.search;
                 } else {
                     // Show error message and re-enable button
-                    alert(
-                        data.error || translate('Une erreur est survenue.')
+                    message(
+                        data.error || translate('Une erreur est survenue.'),
+                        'error'
                     );
                     btnConfirm.disabled = false;
                 }
@@ -233,7 +234,7 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(error => {
                 // Handle network or parsing errors
                 console.error('Error:', error);
-                alert(translate('Une erreur est survenue.'));
+                message(translate('Une erreur est survenue.'), 'error');
                 btnConfirm.disabled = false;
             });
     }

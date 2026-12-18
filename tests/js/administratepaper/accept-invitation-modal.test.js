@@ -13,14 +13,19 @@ const {
 
 const getLoadingErrorAlert = loadGetLoadingErrorAlert();
 
-const modalBox = { modal: jest.fn() };
-global.$ = jest.fn(() => modalBox);
+global.closeModal = jest.fn();
+global.setModalSubmitHandler = jest.fn();
 global.getLoader = jest.fn(() => '<div class="loader"></div>');
 
 const {
-    submit,
+    submitInvitationAcceptance: submit,
     readLoadedContent,
 } = require('../../../public/js/administratepaper/accept-invitation-modal');
+
+// handlers set when the script ran (the mocks are cleared before each test)
+const submitHandlers = global.setModalSubmitHandler.mock.calls.map(
+    call => call[0]
+);
 
 function flushPromises() {
     return new Promise(resolve => setTimeout(resolve, 0));
@@ -51,6 +56,7 @@ async function acceptWithRefresh(reviewers, logs) {
 }
 
 beforeEach(() => {
+    global.closeModal.mockClear();
     global.getLoadingErrorAlert = getLoadingErrorAlert;
     document.body.innerHTML = `
         <div id="modal-box">
@@ -77,7 +83,7 @@ describe('accepting a review invitation', () => {
         expect(document.querySelector('#history .panel-body').innerHTML).toBe(
             '<p>History</p>'
         );
-        expect(modalBox.modal).toHaveBeenCalledWith('hide');
+        expect(global.closeModal).toHaveBeenCalled();
     });
 
     test('shows an error alert when the reviewers block cannot be refreshed', async () => {
@@ -142,6 +148,11 @@ describe('accepting a review invitation', () => {
             document.querySelector('.accept-invitation-errors').style.display
         ).toBe('block');
         expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(global.closeModal).not.toHaveBeenCalled();
+    });
+
+    test('is the handler of the "Valider" button of the modal', () => {
+        expect(submitHandlers).toEqual([submit]);
     });
 });
 

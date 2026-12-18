@@ -331,7 +331,7 @@ function _refreshEditorsBlock(docid, isPartial) {
  */
 function _saveFailed(form) {
     delete form.dataset.submitting;
-    alert(translate('Une erreur est survenue.'));
+    message(translate('Une erreur est survenue.'), 'error');
 }
 
 /**

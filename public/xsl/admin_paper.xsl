@@ -394,7 +394,7 @@
                  </xsl:if>
 
                     <xsl:if test="episciences/reassign_button">
-                        <a class="modal-opener" data-callback="submit" data-width="50%">
+                        <a class="modal-opener" data-width="50%">
 
                             <xsl:variable name="string">
                                 <xsl:text>Réassigner l'article</xsl:text>

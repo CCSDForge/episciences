@@ -89,8 +89,8 @@ try {
 
     bootTomSelectFilters(['status', 'vid', 'sid', 'editors', 'reviewers', 'doi', 'repositories','suggestion']);
 
-    $.getScript("/js/paper/submitted.js?_=v<?= APPLICATION_VERSION ?>;");
-    $.getScript("/js/administratepaper/paper-assignment-modal.js?_=v<?= APPLICATION_VERSION ?>");
+    loadScript("/js/paper/submitted.js?_=v<?= APPLICATION_VERSION ?>").catch(console.error);
+    loadScript("/js/administratepaper/paper-assignment-modal.js?_=v<?= APPLICATION_VERSION ?>").catch(console.error);
 
 </script>
 

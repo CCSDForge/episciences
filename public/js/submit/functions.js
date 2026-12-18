@@ -174,7 +174,10 @@ $(function () {
         }
 
         if (!id) {
-            alert(translate("Veuillez indiquer l'identifiant du document."));
+            message(
+                translate("Veuillez indiquer l'identifiant du document."),
+                'error'
+            );
             return;
         }
 
@@ -699,10 +702,11 @@ $(function () {
             isRequiredVersion &&
             ('' === version || isNaN(version))
         ) {
-            alert(
+            message(
                 translate(
                     'Veuillez indiquer la version du document (nombre uniquement).'
-                )
+                ),
+                'error'
             );
             return;
         }
@@ -713,10 +717,11 @@ $(function () {
             $searchRequiredPwd.val() === '1' &&
             $searchPaperPassword.val() === ''
         ) {
-            alert(
+            message(
                 translate(
                     'Veuillez indiquer le mot de passe arXiv du document.'
-                )
+                ),
+                'error'
             );
             return;
         }

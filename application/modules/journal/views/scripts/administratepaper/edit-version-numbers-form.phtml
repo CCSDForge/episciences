@@ -68,8 +68,8 @@ $max = $this->max ?? '';
 
                 <div class="col-sm-12 text-center" style="margin-bottom: 5px;">
                     <button type="submit" class="btn btn-primary"><?= $this->translate("Enregistrer") ?></button>
-                    <a class="btn btn-default" role="button" aria-hidden="true"
-                       onclick="$('.popover').hide();">&times;</a>
+                    <button type="button" class="btn btn-default js-popover-close"
+                            aria-label="<?= $this->escape($this->translate('Fermer')) ?>"><span aria-hidden="true">&times;</span></button>
                 </div>
 
 
@@ -79,10 +79,8 @@ $max = $this->max ?? '';
     <?php else : ?>
 
         <p class="text-warning"><?= $this->translate('La version actuelle est la version la plus récente.') ?>
-            <a class="btn btn-default btn-xs pull-right close" role="button" aria-hidden="true"
-               onclick="$('.popover').hide();">
-                &times;
-            </a>
+            <button type="button" class="btn btn-default btn-xs pull-right close js-popover-close"
+                    aria-label="<?= $this->escape($this->translate('Fermer')) ?>"><span aria-hidden="true">&times;</span></button>
         </p>
 
     <?php endif; ?>

@@ -16,17 +16,21 @@
 
 </style>
 
-<?php echo $this->form; ?>
-<div class="row errors">
-    <span class="col-md-3 errors-label"><?php echo $this->translate('Erreurs') ?></span>
-    <span class="col-md-9 errors-message"></span>
+<?php
+// Data of public/js/administratepaper/updatedeadline-modal.js (data-js-init="update-deadline", see app-modal.js)
+$decodeJson = static fn($json) => is_string($json) && $json !== '' ? json_decode($json, true, 512, JSON_THROW_ON_ERROR) : null;
+$jsInitData = [
+    'available_languages' => $decodeJson($this->available_languages),
+    'reviewer' => $decodeJson($this->js_reviewer),
+    'review' => $decodeJson($this->js_review),
+    'paper' => $decodeJson($this->js_paper),
+    'editor' => $decodeJson($this->js_editor),
+];
+?>
+<div data-js-init="update-deadline" data-js-init-data="<?= $this->escape(json_encode($jsInitData, JSON_THROW_ON_ERROR)) ?>">
+    <?= $this->form ?>
+    <div class="row errors">
+        <span class="col-md-3 errors-label"><?= $this->escape($this->translate('Erreurs')) ?></span>
+        <span class="col-md-9 errors-message"></span>
+    </div>
 </div>
-
-<script>
-    var available_languages = <?php echo $this->available_languages?>;
-    var reviewer = <?php echo $this->js_reviewer; ?>;
-    var review = <?php echo $this->js_review; ?>;
-    var paper = <?php echo $this->js_paper; ?>;
-    var editor = <?php echo $this->js_editor; ?>;
-</script>
-<script src="/js/administratepaper/updatedeadline-modal.js?_=v<?= APPLICATION_VERSION ?>"></script>

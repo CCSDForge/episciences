@@ -45,10 +45,10 @@ test.describe('Rating grid deletion', () => {
             await adminPage
                 .locator('a.delete[data-e2e="default-grid-delete"]')
                 .click();
-            await adminPage.locator('.bootbox-confirm .bootbox-accept').click();
+            await adminPage.locator('dialog.app-dialog-confirm button[value="confirm"]').click();
             expect((await refused).status()).toBe(403);
 
-            await expect(adminPage.locator('.bootbox-alert')).toContainText(
+            await expect(adminPage.locator('#toast-container .toast-danger')).toContainText(
                 'Deletion failed.'
             );
             await expect(adminPage).toHaveURL(/grid\/list/);
@@ -58,7 +58,7 @@ test.describe('Rating grid deletion', () => {
             await adminPage.goto('grid/list');
             await expect(deleteLink).toBeVisible();
             await deleteLink.click();
-            await adminPage.locator('.bootbox-confirm .bootbox-accept').click();
+            await adminPage.locator('dialog.app-dialog-confirm button[value="confirm"]').click();
             await expect(
                 adminPage.locator(`a[href*="rgid=${vid}"]`)
             ).toHaveCount(0);

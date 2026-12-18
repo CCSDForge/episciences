@@ -28,7 +28,7 @@ $action = '/administratepaper/saveacceptreviewerinvitation?aid=' . $aid . '&doci
     }
 </style>
 
-<form id="accept-invitation-form" class="form-horizontal" action="<?= $this->escape($action) ?>" method="post">
+<form id="accept-invitation-form" class="form-horizontal" data-js-init="accept-invitation" action="<?= $this->escape($action) ?>" method="post">
     <?= $this->csrfInput /* trusted HTML built server-side by Episciences_Csrf_Helper */ ?>
     <input type="hidden" name="preferred_login" value="<?= $this->escape($login) ?>">
 
@@ -60,5 +60,3 @@ $action = '/administratepaper/saveacceptreviewerinvitation?aid=' . $aid . '&doci
         <span class="col-md-9 errors-message" style="padding-left: 20px;"></span>
     </div>
 </form>
-
-<script src="/js/administratepaper/accept-invitation-modal.js?_=v<?= APPLICATION_VERSION ?>"></script>

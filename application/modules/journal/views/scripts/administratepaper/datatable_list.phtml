@@ -254,7 +254,7 @@ foreach ($this->list as $paper) : ?>
                                     ?>
                                 </span>
                                 <?php if ($alias = $reviewer->getAlias($paper->getDocid())) : ?>
-                                    <a data-toggle="tooltip" title="<?= $this->translate('Relecteur <code>n</code>') ?>">
+                                    <a data-toggle="tooltip" title="<?= $this->escape(strip_tags($this->translate('Relecteur <code>n</code>'))) ?>">
                                         <span class="label label-status-<?= $paper->getStatus() ?>"><?= $alias ?></span>
                                     </a>
                                 <?php endif; ?>

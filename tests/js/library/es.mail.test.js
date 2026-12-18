@@ -415,7 +415,6 @@ describe('es.mail recipients list', () => {
             request = {};
             global.tinyMCE = { triggerSave: jest.fn() };
             global.getLoader = () => '<div class="loader">…</div>';
-            global.$modal_button = { prop: jest.fn() };
             global.ajaxRequest = jest.fn(() => ({
                 done(callback) {
                     request.done = callback;
@@ -431,12 +430,21 @@ describe('es.mail recipients list', () => {
         afterEach(() => {
             delete global.tinyMCE;
             delete global.getLoader;
-            delete global.$modal_button;
+            delete window.setModalSubmitHandler;
             delete global.ajaxRequest;
         });
 
+        /** "Valider" of the shared modal */
+        const modalButton = () => document.getElementById('submit-modal');
+
         function sendForm() {
             const form = setUp();
+            if (!modalButton()) {
+                document.body.insertAdjacentHTML(
+                    'beforeend',
+                    '<button id="submit-modal" type="button"></button>'
+                );
+            }
             form.id = 'send_form';
             form.insertAdjacentHTML(
                 'beforeend',
@@ -461,10 +469,7 @@ describe('es.mail recipients list', () => {
             expect(JSON.parse(posted.get('hidden_cc'))[0].uid).toBe('1');
             expect(form.hidden).toBe(true);
             expect(document.querySelector('.loader')).not.toBeNull();
-            expect(global.$modal_button.prop).toHaveBeenCalledWith(
-                'disabled',
-                true
-            );
+            expect(modalButton().disabled).toBe(true);
         });
 
         test('a refused mail shows the form again, as typed, with the reasons as text', () => {
@@ -494,10 +499,7 @@ describe('es.mail recipients list', () => {
                 )
             ).toEqual(['Trop de destinataires (100 au maximum).']);
             expect(alert.querySelector('img')).toBeNull();
-            expect(global.$modal_button.prop).toHaveBeenLastCalledWith(
-                'disabled',
-                false
-            );
+            expect(modalButton().disabled).toBe(false);
         });
 
         test('a page not built by the application is never shown whole', () => {
@@ -568,21 +570,17 @@ describe('es.mail recipients list', () => {
             request = {};
             const second = sendForm();
             mail.epSendModalMail(second);
-            global.$modal_button.prop.mockClear();
 
             firstRequest.fail({ responseText: 'Service unavailable' });
             firstRequest.done(
                 '<strong>Votre e-mail a bien été envoyé.</strong>'
             );
 
-            expect(global.$modal_button.prop).not.toHaveBeenCalled();
+            expect(modalButton().disabled).toBe(true);
             expect(second.hidden).toBe(true);
 
             request.done('<strong>Votre e-mail a bien été envoyé.</strong>');
-            expect(global.$modal_button.prop).toHaveBeenCalledWith(
-                'disabled',
-                false
-            );
+            expect(modalButton().disabled).toBe(false);
             delete global.message;
         });
 
@@ -598,11 +596,84 @@ describe('es.mail recipients list', () => {
             expect(listener.mock.calls[0][0].detail.message).toBe(
                 'Votre e-mail a bien été envoyé.'
             );
-            expect(global.$modal_button.prop).toHaveBeenLastCalledWith(
-                'disabled',
-                false
-            );
+            expect(modalButton().disabled).toBe(false);
             expect(document.querySelector('.loader')).toBeNull();
+        });
+
+        test('the button of the modal sends the mail form shown in it', () => {
+            const form = sendForm();
+            modalButton().disabled = true;
+            window.setModalSubmitHandler = jest.fn();
+
+            mail.updateModalButton('send_mail');
+
+            expect(modalButton().disabled).toBe(false);
+            const handler = window.setModalSubmitHandler.mock.calls[0][0];
+            handler();
+            expect(global.ajaxRequest).toHaveBeenCalledTimes(1);
+            expect(form.hidden).toBe(true);
+        });
+
+        test('another step gives the button of the modal no handler', () => {
+            window.setModalSubmitHandler = jest.fn();
+
+            mail.updateModalButton('other');
+
+            expect(window.setModalSubmitHandler).toHaveBeenCalledWith(null);
+        });
+    });
+
+    describe('co-authors of the contributor link', () => {
+        let dialog;
+
+        beforeEach(() => {
+            document.body.innerHTML =
+                '<a id="modal-contributor" class="modal-opener" href="/administratemail/send/recipient/3/paper/12">Contact</a>' +
+                '<dialog id="modal-box"><div class="modal-body"></div></dialog>';
+            dialog = document.getElementById('modal-box');
+            window.getModal = () => dialog;
+        });
+
+        afterEach(() => {
+            delete window.getModal;
+        });
+
+        function loadMailForm() {
+            dialog.querySelector('.modal-body').innerHTML = `
+                <form id="f">
+                    ${field('f', 'to')}
+                    ${field('f', 'cc')}
+                    ${field('f', 'bcc')}
+                    <input type="hidden" id="coAuthorsInfo" value='${JSON.stringify(ADA)}'>
+                    <input type="hidden" id="coAuthorsInfo" value='${JSON.stringify(ALAN)}'>
+                </form>`;
+            dialog.dispatchEvent(new CustomEvent('modal:loaded'));
+        }
+
+        test('the co-authors of the paper are added in Cc once the mail form is loaded', () => {
+            document.getElementById('modal-contributor').click();
+            loadMailForm();
+
+            expect(tags('cc').map(tag => tag.dataset.uid)).toEqual(['1', '2']);
+        });
+
+        test('only for the content opened by the link', () => {
+            document.getElementById('modal-contributor').click();
+            loadMailForm();
+            tags('cc').forEach(tag => tag.remove());
+
+            loadMailForm();
+
+            expect(tags('cc')).toHaveLength(0);
+        });
+
+        test('nothing is added when the modal is closed before the form is loaded', () => {
+            document.getElementById('modal-contributor').click();
+            dialog.dispatchEvent(new Event('close'));
+
+            loadMailForm();
+
+            expect(tags('cc')).toHaveLength(0);
         });
     });
 
@@ -684,11 +755,25 @@ describe('es.mail recipients list', () => {
             expect(onSubmit).toHaveBeenCalledTimes(1);
         });
 
+        test('the button of the shared modal (dialog) is stopped too', () => {
+            document.body.innerHTML =
+                '<dialog id="modal-box"><div class="modal-content"><div class="modal-body"><form id="m">' +
+                '<div class="ep-anonymity-warning" tabindex="-1"></div></form></div>' +
+                '<div class="modal-footer"><button id="submit-modal" type="button"></button></div></div></dialog>';
+            const button = document.getElementById('submit-modal');
+            const onClick = jest.fn();
+            button.addEventListener('click', onClick);
+
+            button.click();
+
+            expect(onClick).not.toHaveBeenCalled();
+            expect(document.activeElement).toBe(
+                document.querySelector('.ep-anonymity-warning')
+            );
+        });
+
         test.each([
-            [
-                'the shared modal',
-                '<button id="submit-modal" type="button"></button>',
-            ],
+            ['a modal', '<button id="submit-modal" type="button"></button>'],
             [
                 'a paper status modal',
                 '<button id="submit-modal-refuse" class="submit-modal" type="button"></button>',

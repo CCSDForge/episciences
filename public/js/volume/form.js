@@ -44,6 +44,10 @@ function refreshMetadataList() {
 }
 
 $(document).ready(function () {
+    // Openers of the metadata form: data-init and data-callback (see app-modal.js)
+    registerModalCallback('volume-metadata-init', initVolumeMetadataForm);
+    registerModalCallback('volume-metadata-submit', submitVolumeMetadataForm);
+
     document
         .querySelectorAll('#metadatas div.metadata input[type="hidden"]')
         .forEach(setMetadataInputName);
@@ -305,10 +309,10 @@ function decodeHtmlEntities(text) {
 
 
 /**
- * init form in modal
- * @param source
+ * init form in modal (data-init="volume-metadata-init" of the openers)
+ * @param source clicked opener (edit button of a metadata, or add button)
  */
-function init(source) {
+function initVolumeMetadataForm(source) {
     reset();
     source = $(source).closest('div.metadata');
     if (source.length) {
@@ -369,7 +373,12 @@ function init(source) {
     }
 }
 
-function submit(source) {
+/**
+ * "Valider" button of the modal (data-callback="volume-metadata-submit" of the openers)
+ * @param source clicked opener (edit button of a metadata, or add button)
+ * @returns {boolean}
+ */
+function submitVolumeMetadataForm(source) {
     source = $(source).closest('div.metadata');
     if (validate()) {
         if (source.length) {
@@ -377,7 +386,7 @@ function submit(source) {
         } else {
             addMetadata();
         }
-        $('#modal-box').modal('hide');
+        closeModal();
         return false;
     } else {
         return false;
@@ -492,9 +501,8 @@ function createMetadataItem(title) {
         translate('Modifier') + ' : ' + title
     );
     edit.dataset.width = '50%';
-    edit.dataset.init = 'init';
-    edit.dataset.callback = 'submit';
-    edit.dataset.onclose = 'onclose';
+    edit.dataset.init = 'volume-metadata-init';
+    edit.dataset.callback = 'volume-metadata-submit';
 
     var actions = document.createElement('span');
     actions.className = 'volume-metadata__actions';
@@ -739,3 +747,7 @@ $(document).ready(function () {
         }
     }
 });
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { initVolumeMetadataForm, submitVolumeMetadataForm };
+}

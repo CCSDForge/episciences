@@ -68,6 +68,13 @@ function __initEditor(selectorName, context, options) {
     // Add language + license
     finalOptions = $.extend({}, finalOptions, languageOptions, licenceKey);
 
+    // In a modal <dialog>, the rest of the page is inert: the menus and popups of the editor are
+    // rendered next to it, inside the dialog (its own dialogs are moved there by
+    // public/js/components/app-modal.js)
+    if (isEditorInDialog(selectorName, context)) {
+        finalOptions.ui_mode = 'split';
+    }
+
     // Init TinyMCE
     if (context) {
         $(selectorName, $(context)).tinymce(finalOptions);
@@ -80,6 +87,21 @@ function __initEditor(selectorName, context, options) {
     tinyMCE.DOM.setStyle(tinyMCE.DOM.get('content'), 'height', '500px');
 
     return $(selectorName).closest('.form-group');
+}
+
+/**
+ * @param {string} selectorName
+ * @param {*} [context]
+ * @returns {boolean} true when an element of the selector is in a <dialog>
+ */
+function isEditorInDialog(selectorName, context) {
+    try {
+        return $(selectorName, context ? $(context) : undefined)
+            .toArray()
+            .some(element => element.closest('dialog') !== null);
+    } catch (e) {
+        return false;
+    }
 }
 
 function __pasteContentMCE() {

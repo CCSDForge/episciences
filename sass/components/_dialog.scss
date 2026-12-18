@@ -1,0 +1,56 @@
+// Native <dialog> of public/js/components/dialog.js (confirmations, alerts, modal loaded from a URL):
+// the <dialog> is only the frame, the look comes from the Bootstrap modal classes it holds
+// (.modal-content, .modal-header, .modal-body, .modal-footer)
+.app-dialog {
+  width: min(600px, calc(100vw - 20px));
+  max-width: none;
+  max-height: calc(100vh - 20px);
+  margin: 30px auto auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 60px);
+  }
+
+  .modal-title {
+    font-size: 18px;
+  }
+
+  // A long content scrolls inside the dialog, without scrolling the page
+  .modal-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+.app-dialog-confirm,
+.app-dialog-alert {
+  width: min(480px, calc(100vw - 20px));
+}
+
+// The page behind a modal dialog does not scroll, and does not move when its scroll bar disappears
+html:has(dialog:modal) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+// Shared modal (public/js/components/app-modal.js, partials/modal.phtml)
+.app-modal {
+  // hidden wins over the display of the Bootstrap classes (.btn: inline-block)
+  [hidden] {
+    display: none !important;
+  }
+
+  form#send_form {
+    width: 95%;
+  }
+}

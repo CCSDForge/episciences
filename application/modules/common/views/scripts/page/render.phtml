@@ -33,9 +33,7 @@ if ($this->mode === 'edit') {
 
         <?php if ($locale === 'fr') : ?>
 
-        $.getScript('/js/tinymce/langs/<?= $locale ?>_<?= mb_strtoupper($locale)?>.js?_=v<?= APPLICATION_VERSION ?>').fail(function (xhr, status, error) {
-            console.log('loading failed:' + error);
-        });
+        loadScript('/js/tinymce/langs/<?= $locale ?>_<?= mb_strtoupper($locale)?>.js?_=v<?= APPLICATION_VERSION ?>').catch(console.error);
 
         <?php endif; ?>
     </script>

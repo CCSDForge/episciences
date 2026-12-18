@@ -15,8 +15,6 @@
 
 <br>
 
-<style>#search-form .popover {width: 400px;}</style>
-
 <form id="search-simple-form" action="<?php echo $formAction; ?>" name="search-simple" method="get" class="col-md-9 col-md-offset-1 form">
 
 	<div class="input-group">
@@ -40,15 +38,6 @@
 				<span class="glyphicon glyphicon-search"></span>&nbsp;<?php echo $this->translate('Rechercher'); ?>
 			</button>
 
-			<?php // if (array_key_exists('q', $this->parsedSearchParams)) : ?>
-			<?php if (false) : ?>
-			<button
-				id="search-options"
-				type="button"
-				class="btn btn-default">
-				<span class="glyphicon glyphicon-cog"></span>
-			</button>
-			<?php endif;?>
 		</div>
 	</div>
 
@@ -82,90 +71,3 @@
 </form>
 	
 <!-- //Simple Search -->
-
-
-
-
-<?php if (false) : ?>
-<!-- Options de la recherche ============================== -->
-<div id="search-options-content" style="display: none;">
-
-	<!-- Nombre de résultats par page ============================== -->
-	<p><?php echo $this->translate('Nombre de résultats par page :'); ?></p>
-	<div class="btn-group" data-toggle="buttons-radio">
-	<?php
-		$urlParams = $this->parsedSearchParams;
-		
-		foreach (Episciences_Search_Settings::$_numberSearchResultsArray as $paginatorNumberOfResults) {
-		    $isActive = '';
-		
-		    if (isset($this->parsedSearchParams['rpp']) and ($this->parsedSearchParams['rpp'] == $paginatorNumberOfResults)) {
-		        // valeur en cours
-		        $isActive = ' btn-primary active disabled';
-		    }
-		
-		    if (! isset($this->parsedSearchParams['rpp']) and $paginatorNumberOfResults == Episciences_Search_Settings::DEFAULT_NUMBER_SEARCH_RESULTS) {
-		        // valeur par défaut
-		        $isActive = ' btn-primary active disabled';
-		    }
-		
-		    $urlParams['rpp'] = $paginatorNumberOfResults;
-		
-		    echo '<a href="' . $this->escape($this->url($urlParams, null, TRUE)) . '" class="btn btn-sm' . $isActive . '">';
-		    echo $this->escape($paginatorNumberOfResults);
-		    echo '</a>';
-		}
-	?>
-	</div> <!-- Nombre de résultats par page ============================== -->
-	
-	<hr />
-	
-	<!-- Tri des résultats -->
-	<p><?php echo $this->translate('Tri des résultats :'); ?></p>
-	
-	<?php
-		$sortDataForView['score desc'] = '<span class="glyphicon glyphicon-sort-by-attributes-alt pull-left"></span>&nbsp;' . $this->translate('Pertinence');
-		
-		$sortDataForView['aut asc'] = '<span class="glyphicon glyphicon-user pull-left"></span>&nbsp;' . $this->translate('Auteur A&rarr;Z');
-		$sortDataForView['aut desc'] = '<span class="glyphicon glyphicon-user pull-left"></span>&nbsp;' . $this->translate('Auteur Z&rarr;A');
-		
-		$sortDataForView['tit asc'] = '<span class="glyphicon glyphicon-sort-by-alphabet pull-left"></span>&nbsp;' . $this->translate('Titre A&rarr;Z');
-		$sortDataForView['tit desc'] = '<span class="glyphicon glyphicon-sort-by-alphabet-alt pull-left" ></span>&nbsp;' . $this->translate('Titre Z&rarr;A');
-		
-		$sortDataForView['date asc'] = '<span class="glyphicon glyphicon-sort-by-order pull-left"></span>&nbsp;' . $this->translate('Date croissante');
-		$sortDataForView['date desc'] = '<span class="glyphicon glyphicon-sort-by-order-alt pull-left"></span>&nbsp;' . $this->translate('Date décroissante');
-	?>
-	
-	<div class="btn-group btn-group-vertical">
-    <?php
-		$urlParams = $this->parsedSearchParams;
-
-		foreach ($sortDataForView as $sortType => $sortLabel) {
-			$isActive = '';
-			if (isset($this->parsedSearchParams['sort']) and ($this->parsedSearchParams['sort'] == $sortType)) {
-				$isActive = ' btn-primary active disabled';
-			} elseif (! isset($this->parsedSearchParams['sort']) and ($sortType == 'score desc')) {
-				$isActive = ' btn-primary active disabled';
-			} else {
-				$urlParams['sort'] = $sortType;
-			}
-	
-			echo '<a  href="';
-			echo $this->escape($this->url($urlParams, null, TRUE));
-			echo '" class="btn btn-sm' . $isActive . '">';
-			echo $this->translate($sortLabel);
-			echo '</a>';
-		}
-	?>
-	</div>
-	<!-- // Tri des résultats -->
-	
-	
-	<br />
-	<hr />
-	<button class="close-search-options" type="button" class="btn btn-default" onclick="$('#search-options').popover('hide')">
-		<?php echo $this->translate('Annuler');?>
-	</button>
-
-</div> <!-- // Options de la recherche ============================== -->
-<?php endif;?>

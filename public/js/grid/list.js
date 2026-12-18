@@ -34,8 +34,6 @@ function initGridDataTable(table) {
 }
 
 $(document).ready(function () {
-    createModalStructure({ hideSubmit: true });
-
     document.querySelectorAll('table.dataTable').forEach(initGridDataTable);
 });
 

@@ -1,5 +1,5 @@
 /**
- * public/js/paper/submitted.js is loaded with $.getScript() once the page is ready: jQuery then
+ * public/js/paper/submitted.js is loaded with loadScript() once the page is ready: jQuery then
  * runs its document-ready handler at once, while the script itself is still being evaluated.
  * The handler must build the papers table and bind the filter button and the search box.
  */

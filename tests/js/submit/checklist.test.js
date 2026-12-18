@@ -90,7 +90,7 @@ describe('submission checklist', () => {
     });
 });
 
-describe('submission checklist loaded with $.getScript()', () => {
+describe('submission checklist loaded by loadScript()', () => {
     const fs = require('fs');
     const path = require('path');
     const script = fs.readFileSync(
@@ -98,10 +98,23 @@ describe('submission checklist loaded with $.getScript()', () => {
         'utf8'
     );
 
-    // jQuery 1.12 globalEval(), used by $.getScript() for same-origin scripts (new version modal)
-    const globalEval = code => window['eval'].call(window, code);
+    // loadScript() adds a classic <script> element (new version modal):
+    // run the same code as a classic script and collect its errors
+    let errors;
+    const onError = event => errors.push(event.error || event.message);
+    const runClassicScript = code => {
+        const element = document.createElement('script');
+        element.textContent = code;
+        document.head.appendChild(element);
+    };
+
+    beforeEach(() => {
+        errors = [];
+        window.addEventListener('error', onError);
+    });
 
     afterEach(() => {
+        window.removeEventListener('error', onError);
         delete window.SUBMISSION_CHECKLIST_SELECTOR;
         delete window.areChecklistBoxesChecked;
         delete window.getChecklistBoxes;
@@ -109,19 +122,17 @@ describe('submission checklist loaded with $.getScript()', () => {
     });
 
     test('its selector and functions are globals for functions.js', () => {
-        globalEval(script);
+        runClassicScript(script);
 
-        // functions.js, run by a later globalEval, uses them at load time
-        expect(
-            globalEval(
-                'typeof SUBMISSION_CHECKLIST_SELECTOR + " " + typeof areChecklistBoxesChecked'
-            )
-        ).toBe('string function');
+        expect(errors).toEqual([]);
+        expect(typeof window.SUBMISSION_CHECKLIST_SELECTOR).toBe('string');
+        expect(typeof window.areChecklistBoxesChecked).toBe('function');
     });
 
     test('it can be loaded again when the modal is opened twice', () => {
-        globalEval(script);
+        runClassicScript(script);
+        runClassicScript(script);
 
-        expect(() => globalEval(script)).not.toThrow();
+        expect(errors).toEqual([]);
     });
 });

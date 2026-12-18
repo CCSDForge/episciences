@@ -9,7 +9,6 @@ jQuery.fx.off = true;
 global.getLoader = jest.fn(() => '<span class="loader"></span>');
 global.activateTooltips = jest.fn();
 global.filterList = jest.fn();
-global.bootbox = { alert: jest.fn() };
 
 const { getEditors } = require('../../../public/js/editors/editors-assignment');
 

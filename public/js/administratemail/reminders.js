@@ -8,9 +8,146 @@ const TYPE_ARTICLE_BLOCKED_IN_ACCEPTED_STATE = 6;
 const TYPE_ARTICLES_BLOCKED_IN_SUBMITTED_STATE = 7;
 const TYPE_ARTICLES_BLOCKED_IN_REVIEWED_STATE = 8;
 
+/*
+ * Automatic reminders page (administratemail/reminders.phtml): page globals langs, locale and
+ * templates. The reminder form (administratemail/editreminder.phtml) is shown in the shared modal:
+ * its code is the "reminder-edit" initializer, its "Valider" button the "reminder-submit" callback
+ * (see public/js/components/app-modal.js).
+ */
+
+/** Reminder of the form shown in the modal (null: a new reminder) */
+const reminderEdit = {
+    edit: false,
+    reminder: null,
+    recipientOptions: {},
+};
+
+function onRemindersPageReady() {
+    registerJsInitializer('reminder-edit', initReminderEdit);
+    registerModalCallback('reminder-submit', submitReminderForm);
+}
+
+// Loaded before public/js/components/app-modal.js (scripts of the view first)
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', onRemindersPageReady);
+} else {
+    onRemindersPageReady();
+}
+
+// Delete links of the list, also when the list is refreshed
+document.addEventListener('click', event => {
+    const link =
+        event.target instanceof Element
+            ? event.target.closest('#reminders a.delete')
+            : null;
+    if (link) {
+        event.preventDefault();
+        deleteReminder(link);
+    }
+});
+
+/**
+ * Reminder form of the modal (data-js-init="reminder-edit").
+ * @param {HTMLElement} root
+ * @param {{recipient_options?: Object, reminder?: Object|null}} data
+ */
+function initReminderEdit(root, data) {
+    const reminder =
+        data.reminder && typeof data.reminder === 'object'
+            ? data.reminder
+            : null;
+    reminderEdit.reminder = reminder;
+    reminderEdit.edit = reminder !== null;
+    reminderEdit.recipientOptions = data.recipient_options || {};
+
+    const typeSelect = root.querySelector('#type');
+    const recipientSelect = root.querySelector('#recipient');
+    if (!typeSelect || !recipientSelect) {
+        return;
+    }
+
+    showReminderDelayHelp(root, typeSelect.value);
+
+    typeSelect.addEventListener('change', () =>
+        onReminderTypeChange(root, typeSelect, recipientSelect)
+    );
+    recipientSelect.addEventListener('change', () => {
+        clearErrors();
+        setRecipient(recipientSelect.value);
+    });
+
+    // Custom or default template, by language
+    Object.keys(langs).forEach(lang => {
+        const select = root.querySelector('#' + lang + '_custom_template');
+        if (!select) {
+            return;
+        }
+        select.addEventListener('change', () => {
+            if (select.value === '1') {
+                custom_template(lang);
+            } else {
+                default_template(lang);
+            }
+        });
+    });
+
+    setReminderType(typeSelect.value, reminder ? reminder.recipient : null);
+
+    __initMCE("textarea[id$='_custom_body']", null, {
+        theme: 'silver',
+        plugins: 'lists link image code fullscreen table',
+        toolbar1:
+            'bold italic underline | forecolor backcolor | styleselect | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link image  | fullscreen | code',
+        menubar: false,
+    });
+}
+
+/**
+ * @param {HTMLElement} root
+ * @param {string} type
+ */
+function showReminderDelayHelp(root, type) {
+    const description = buildReminderMessage(type);
+    const delayInfo = root.querySelector('#delay-info');
+    if (delayInfo) {
+        delayInfo.setAttribute('title', description);
+    }
+    const help = root.querySelector('#delay-element .help-block');
+    if (help) {
+        help.textContent = description;
+    }
+}
+
+/**
+ * Another type: its help, and the recipients this type may have.
+ * @param {HTMLElement} root
+ * @param {HTMLSelectElement} typeSelect
+ * @param {HTMLSelectElement} recipientSelect
+ */
+function onReminderTypeChange(root, typeSelect, recipientSelect) {
+    const selectedType = typeSelect.value;
+    clearErrors();
+    setReminderType(selectedType, null);
+    showReminderDelayHelp(root, selectedType);
+
+    recipientSelect.replaceChildren();
+    Object.entries(reminderEdit.recipientOptions[selectedType] || {}).forEach(
+        ([label, value]) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = translate(label);
+            recipientSelect.appendChild(option);
+            setRecipient(recipientSelect.value);
+        }
+    );
+}
+
 function deleteReminder(btn) {
-    bootbox.setDefaults({ locale: locale });
-    bootbox.confirm(translate('Êtes-vous sûr ?'), function (result) {
+    confirmDialog({
+        title: translate('Supprimer la relance'),
+        message: translate('Êtes-vous sûr ?'),
+        confirmLabel: translate('Supprimer la relance'),
+    }).then(function (result) {
         if (result) {
             let container = $(btn).parent('.reminder');
             const previousContent = $(container).html();
@@ -42,8 +179,9 @@ function deleteReminder(btn) {
                 error: function (jqXHR) {
                     // Restore the reminder replaced by the loader
                     $(container).html(previousContent);
-                    bootbox.alert(
-                        translate('La suppression a échoué : ') + jqXHR.status
+                    message(
+                        translate('La suppression a échoué : ') + jqXHR.status,
+                        'error'
                     );
                 },
             });
@@ -51,7 +189,8 @@ function deleteReminder(btn) {
     });
 }
 
-function submit() {
+/** "Valider" of the reminder form (data-callback="reminder-submit") */
+function submitReminderForm() {
     if (validate()) {
         tinyMCE.triggerSave();
         $.ajax({
@@ -60,12 +199,13 @@ function submit() {
             headers: { 'X-CSRF-Token': getCsrfToken() },
             data: $('#reminder_form').serialize(),
             error: function () {
-                bootbox.alert(
-                    translate('Une erreur est survenue, veuillez réessayer.')
+                message(
+                    translate('Une erreur est survenue, veuillez réessayer.'),
+                    'error'
                 );
             },
             success: function (response) {
-                $('#modal-box').modal('hide');
+                closeModal();
                 let container = $('#reminders');
                 $(container).hide();
                 $(container).html(getLoader());
@@ -130,7 +270,7 @@ function validate() {
         });
     }
 
-    const container = document.querySelector('.modal-body');
+    const container = document.querySelector('#modal-box .modal-body');
 
     if (errors.length) {
         renderFormErrors(container, errors);
@@ -179,7 +319,8 @@ function setTemplateValues(lang) {
     $('#' + lang + '_default_subject').val(subject_value);
 
     // Modification d'un reminder existant
-    if (edit && reminder.custom[lang] == 1) {
+    const reminder = reminderEdit.reminder;
+    if (isCustomReminderTemplate(lang)) {
         if (reminder.subject[lang]) {
             subject_value = reminder.subject[lang];
         }
@@ -212,7 +353,7 @@ function setReminderType(type, recipient) {
 function setReminder(type, recipient) {
     if (type in templates && recipient in templates[type]) {
         for (let lang in langs) {
-            if (edit && reminder.custom[lang] == 1) {
+            if (isCustomReminderTemplate(lang)) {
                 custom_template(lang);
             } else {
                 setTemplateValues(lang);
@@ -223,6 +364,19 @@ function setReminder(type, recipient) {
     if ($('#recipient').val() != recipient) {
         $('#recipient').val(recipient);
     }
+}
+
+/**
+ * @param {string} lang
+ * @returns {boolean} true when the edited reminder has its own template in this language
+ */
+function isCustomReminderTemplate(lang) {
+    const reminder = reminderEdit.reminder;
+    return (
+        reminderEdit.edit &&
+        Boolean(reminder.custom) &&
+        Number(reminder.custom[lang]) === 1
+    );
 }
 
 function buildReminderMessage(reminderType) {

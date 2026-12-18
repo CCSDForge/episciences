@@ -42,7 +42,6 @@ final class AclGuestActionsTest extends TestCase
         'paper-csl',
         'paper-pdf',
         'paper-view',
-        'partial-modal',
         'reviewer-invitation',
         'reviewer-invitationfile',
         'robots-index',

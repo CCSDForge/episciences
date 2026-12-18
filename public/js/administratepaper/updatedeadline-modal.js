@@ -1,3 +1,9 @@
+/**
+ * Reviewer deadline modal (administratepaper/updatedeadline.phtml, data-js-init="update-deadline"):
+ * run each time the modal content is loaded, after app-modal.js copied the data of the view to
+ * the globals available_languages, reviewer, review, paper and editor.
+ * No top-level let, const or class: the script is run again for each content.
+ */
 $(document).ready(function () {
     var locale = reviewer.locale;
     if (!(locale in available_languages)) {
@@ -94,7 +100,7 @@ $(document).ready(function () {
     });
 });
 
-function submit() {
+function submitDeadlineUpdate() {
     //valider formulaire (date de relecture correcte, supérieure à l'ancienne, sujet et corps du message présents)
 
     tinyMCE.triggerSave();
@@ -106,7 +112,7 @@ function submit() {
         success: function (response) {
             if (response.status === 1) {
                 refreshPaperHistory(response.docId);
-                $('#modal-box').modal('hide');
+                closeModal();
                 $('#invitation-' + response.id)
                     .find('.rating_deadline')
                     .html(response.deadline)
@@ -148,6 +154,11 @@ function showDeadlineError(container, message) {
     errors.style.display = 'block';
 }
 
+// "Valider" button of the modal (#submit-modal)
+if (typeof setModalSubmitHandler === 'function') {
+    setModalSubmitHandler(submitDeadlineUpdate);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { showDeadlineError };
+    module.exports = { submitDeadlineUpdate, showDeadlineError };
 }

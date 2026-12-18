@@ -2,7 +2,7 @@
 
 /**
  * Error alert of public/js/functions.js shown in place of a content that
- * could not be loaded, and its use by the modal loaded from a URL.
+ * could not be loaded (the shared modal is tested in components/app-modal.test.js).
  */
 
 const { createJQueryStub } = require('./helpers/jquery-dom-stub');
@@ -76,39 +76,5 @@ describe('getLoadingErrorAlert', () => {
         } finally {
             global.translate = previousTranslate;
         }
-    });
-});
-
-describe('openModal with a URL', () => {
-    function openFromUrl() {
-        functions.openModal(
-            '/administratepaper/form?docid=12',
-            'Title',
-            {},
-            {
-                target: null,
-            }
-        );
-        return $.ajax.mock.results[0].value;
-    }
-
-    test('displays the loaded content', () => {
-        openFromUrl().resolve('<form id="loaded"></form>');
-
-        expect(
-            document.querySelector('#modal-box .modal-body #loaded')
-        ).not.toBeNull();
-        expect(document.getElementById('submit-modal').style.display).toBe('');
-    });
-
-    test('shows an error alert and hides the submit button when the content cannot be loaded', () => {
-        openFromUrl().reject({ status: 404 }, 'error');
-
-        const body = document.querySelector('#modal-box .modal-body');
-        expect(findLoadingErrorAlert(body)).not.toBeNull();
-        expect(body.querySelector('.loader')).toBeNull();
-        expect(document.getElementById('submit-modal').style.display).toBe(
-            'none'
-        );
     });
 });

@@ -1,3 +1,9 @@
+/**
+ * Editor reassignment modal (administratepaper/reassign.phtml, data-js-init="reassign-editor"):
+ * run each time the modal content is loaded, after app-modal.js copied the data of the view to
+ * the globals available_languages, review, paper, template and editors.
+ * No top-level let, const or class: the script is run again for each content.
+ */
 $(document).ready(function () {
     set_editor($('#editor').val());
 
@@ -124,7 +130,7 @@ function replaceTags(string, reviewer, locale) {
     return string;
 }
 
-function submit() {
+function submitEditorReassignment() {
     var url = parseUrl(document.querySelector('#modal-box form').action);
     var docid = url.param('docid');
 
@@ -144,7 +150,7 @@ function submit() {
                 showModalError(response.message);
                 return;
             }
-            $('#modal-box').modal('hide');
+            closeModal();
             $('#reassign-button').remove();
 
             var container = $('#editors');
@@ -186,6 +192,11 @@ function showModalError(message) {
     $('#modal-box .errors').fadeIn();
 }
 
+// "Valider" button of the modal (#submit-modal)
+if (typeof setModalSubmitHandler === 'function') {
+    setModalSubmitHandler(submitEditorReassignment);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { submit, showModalError };
+    module.exports = { submitEditorReassignment, showModalError };
 }

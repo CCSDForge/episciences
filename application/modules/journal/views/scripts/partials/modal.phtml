@@ -1,45 +1,35 @@
-<style>
-    form#send_form {
-        width: 95%;
-    }
-    .modal-content {
-        padding-left: 2%;
-    }
-</style>
 <?php
+/**
+ * Frame of the shared modal (#modal-box), printed by a view that holds its content (e.g. the
+ * metadata form of a volume) or that sets its width; otherwise public/js/components/app-modal.js
+ * builds the same frame. Native <dialog>: no script here, see app-modal.js.
+ */
 // Only a width given as a CSS length is kept: the views set it, never the client
 $width = is_array($this->style) ? ($this->style['width'] ?? null) : null;
 $isCssLength = is_string($width) && preg_match('/^\d+(\.\d+)?(%|px|em|rem|vw)$/', $width);
 ?>
-<div class="modal fade" id="modal-box" tabindex="-1" data-backdrop="static" data-keyboard="false" role="dialog" aria-labelledby="journalModal" aria-hidden="true" >
-    <div class="modal-dialog modal-lg"<?php if ($isCssLength) : ?> style="width: <?= $this->escape($width) ?>;"<?php endif; ?>>
-        <div class="modal-content">
-            <div class="modal-header">
-                <button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
-                <h4 class="modal-title" id="modal-title"></h4>
-            </div>
-
-            <div class="modal-body">
-                <div class="row">
-                <?php if ($this->form instanceof Zend_Form) : ?>
-                    <?= $this->form ?>
-                <?php else : ?>
-                    <script>$(this).parent('.modal-body').html(getLoader());</script>
-                <?php endif; ?>
-                </div>
-            </div>
-
-
-            <div class="modal-footer">
-                <?php if ($this->buttons !== false) : ?>
-                    <button type="button" class="btn btn-default"
-                            data-dismiss="modal"><?php echo $this->translate('Fermer'); ?></button>
-                    <?php if (!$this->hideSubmit) : ?>
-                        <button type="button" class="btn btn-primary"
-                                id="submit-modal"><?php echo $this->translate('Valider'); ?></button>
-                    <?php endif; ?>
-                <?php endif; ?>
-            </div>
+<dialog id="modal-box" class="app-dialog app-modal" aria-labelledby="modal-title"<?php if ($isCssLength) : ?> style="width: min(<?= $this->escape($width) ?>, calc(100vw - 20px));"<?php endif; ?>>
+    <div class="modal-content">
+        <div class="modal-header">
+            <button type="button" class="close" data-modal-close aria-label="<?= $this->escape($this->translate('Fermer')) ?>"><span aria-hidden="true">&times;</span></button>
+            <h2 class="modal-title" id="modal-title"></h2>
         </div>
+
+        <p class="sr-only app-modal-status" role="status"></p>
+
+        <div class="modal-body">
+            <?php if ($this->form instanceof Zend_Form) : ?>
+                <?= $this->form ?>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($this->buttons !== false) : ?>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-modal-close><?= $this->escape($this->translate('Fermer')) ?></button>
+                <?php if (!$this->hideSubmit) : ?>
+                    <button type="button" class="btn btn-primary" id="submit-modal"><?= $this->escape($this->translate('Valider')) ?></button>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
     </div>
-</div><!-- /.modal -->
+</dialog>

@@ -181,7 +181,7 @@ class OrcidAuthorsManager {
                 .filter(orcid => orcid !== '');
             const uniqueOrcids = new Set(nonEmptyOrcids);
             if (uniqueOrcids.size !== nonEmptyOrcids.length) {
-                alert(translate('orcid-duplicate'));
+                message(translate('orcid-duplicate'), 'error');
                 return;
             }
 
@@ -244,10 +244,10 @@ class OrcidAuthorsManager {
 
     /**
      * Tells the user that the ORCID were not saved
-     * @param {string} message
+     * @param {string} text
      */
-    alertRefusal(message) {
-        window.alert(message || translate('Une erreur est survenue.'));
+    alertRefusal(text) {
+        message(text || translate('Une erreur est survenue.'), 'error');
     }
 
     /**

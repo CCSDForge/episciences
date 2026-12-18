@@ -70,7 +70,7 @@ async function deleteReminder(page, id) {
     await page.goto('administratemail/reminders');
     const removed = page.waitForResponse(response => response.url().includes(`/administratemail/deletereminder?id=${id}`));
     await page.locator(`#reminders a.delete[href$="id=${id}"]`).click();
-    await page.locator('.bootbox .btn-primary').click();
+    await page.locator('dialog.app-dialog-confirm button[value="confirm"]').click();
     expect((await removed).ok()).toBeTruthy();
 }
 

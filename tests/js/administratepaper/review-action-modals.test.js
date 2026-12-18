@@ -55,11 +55,20 @@ global.getLoader = jest.fn().mockReturnValue('');
 global.tinyMCE = { triggerSave: jest.fn() };
 global.getLoadingErrorAlert = loadGetLoadingErrorAlert();
 global.parseUrl = jest.fn(() => ({ param: () => '55' }));
+global.closeModal = jest.fn();
+global.setModalSubmitHandler = jest.fn();
 
-const removal = require('../../../public/js/administratepaper/reviewer-removal-modal');
-const reassignment = require('../../../public/js/administratepaper/reassign-editor');
+const removalScript = require('../../../public/js/administratepaper/reviewer-removal-modal');
+const reassignmentScript = require('../../../public/js/administratepaper/reassign-editor');
+// handlers set when the scripts ran (the mocks are cleared before each test)
+const submitHandlers = global.setModalSubmitHandler.mock.calls.map(
+    call => call[0]
+);
+const removal = { submit: removalScript.submitReviewerRemoval };
+const reassignment = { submit: reassignmentScript.submitEditorReassignment };
 
 beforeEach(() => {
+    global.closeModal.mockClear();
     ajaxCalls = [];
     elements = {};
     document.body.innerHTML =
@@ -71,6 +80,10 @@ describe.each([
     ['reviewer removal', removal],
     ['editor reassignment', reassignment],
 ])('%s modal', (name, script) => {
+    test('is the handler of the "Valider" button of the modal', () => {
+        expect(submitHandlers).toContain(script.submit);
+    });
+
     test('posts as JSON with the CSRF token', () => {
         script.submit();
 
@@ -89,7 +102,7 @@ describe.each([
             '* Please reload the page'
         );
         expect(element('#modal-box .errors').fadeIn).toHaveBeenCalled();
-        expect(element('#modal-box').modal).not.toHaveBeenCalled();
+        expect(global.closeModal).not.toHaveBeenCalled();
     });
 
     test('shows a generic message when the server gives none', () => {
@@ -108,7 +121,7 @@ describe.each([
         expect(element('#modal-box .errors-message').text).toHaveBeenCalledWith(
             '* Not allowed'
         );
-        expect(element('#modal-box').modal).not.toHaveBeenCalled();
+        expect(global.closeModal).not.toHaveBeenCalled();
     });
 
     test('inserts the message as text, never as HTML', () => {
@@ -126,7 +139,7 @@ describe.each([
         script.submit();
         ajaxCalls[0].success({ status: 1 });
 
-        expect(element('#modal-box').modal).toHaveBeenCalledWith('hide');
+        expect(global.closeModal).toHaveBeenCalled();
         expect(ajaxCalls.length).toBeGreaterThan(1);
     });
 });

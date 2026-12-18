@@ -14,34 +14,9 @@ const DATATABLE_LANGUAGE = {
     paginate: { sPrevious: '', sNext: '' },
 };
 
-var $modal_box;
-var $modal_body;
-var $modal_footer;
-var $modal_button;
-var $modal_form;
-
 var openedPopover;
 
 $(document).ready(function ($) {
-    $modal_box = $('#modal-box');
-    $modal_body = $modal_box.find('.modal-body');
-    $modal_footer = $modal_box.find('.modal-footer');
-    $modal_button = $('#submit-modal');
-    $modal_form = $modal_box.find('form');
-
-    // ARIA: avoid "aria-hidden" warning by blurring focused elements on hide
-    if ($modal_box && $modal_box.length) {
-        $modal_box.on('hide.bs.modal', function () {
-            if (
-                document.activeElement &&
-                this.contains(document.activeElement) &&
-                typeof document.activeElement.blur === 'function'
-            ) {
-                document.activeElement.blur();
-            }
-        });
-    }
-
     // fix for making TinyMCE dialog boxes work with bootstrap modals
     $(document).on('focusin', function (e) {
         if ($(e.target).closest('.tox-dialog').length) {
@@ -97,24 +72,6 @@ $(document).ready(function ($) {
 
     // tooltips activation
     activateTooltips();
-
-    // create modal structure
-    if ($('.modal-opener').length && !modalStructureExists()) {
-        createModalStructure();
-    }
-
-    // modal activation
-    $(document).on('click', 'a.modal-opener', function (e) {
-        e.preventDefault();
-        $('.popover-link').popover('destroy');
-        openModal(
-            $(this).attr('href'),
-            $(this).attr('title'),
-            $(this).data(),
-            e
-        );
-        return false;
-    });
 
     // close popovers when clicking somewhere in the page
     $(document).on('click', function (e) {
@@ -637,33 +594,28 @@ function message(text, type) {
 }
 
 /**
- * activate tooltip on each element with data-toggle="tooltip"
- * @param params
+ * Activates the tooltip of each element with data-toggle="tooltip".
+ * The title is always shown as text, never as HTML (html: false also overrides a
+ * data-html attribute): Bootstrap 3.2 does not sanitize the title of a tooltip.
+ * @param {{container?: string, placement?: string, show?: number, hide?: number}} [params]
  */
 function activateTooltips(params = {}) {
-    //params = params || {};
-    params.container = params.container || 'body';
-    params.placement = params.placement || 'bottom';
-    params.html = params.html ?? true;
-    params.show = params.show ?? 200;
-    params.hide = params.hide ?? 100;
-
     $("[data-toggle~='tooltip']").tooltip({
-        container: params.container,
-        placement: params.placement,
-        html: params.html,
-        delay: { show: params.show, hide: params.hide },
+        container: params.container || 'body',
+        placement: params.placement || 'bottom',
+        html: false,
+        delay: { show: params.show ?? 200, hide: params.hide ?? 100 },
     });
 }
 
 /**
- * activate designated tooltip
- * @param $target target element jquery selector
+ * Activates the tooltip of the given elements, title shown as text.
+ * @param $target jQuery collection
  */
 function activateTooltip($target) {
     $target.tooltip({
         delay: { show: 500 },
-        html: true,
+        html: false,
         placement: 'bottom',
     });
 }
@@ -788,161 +740,6 @@ function applyCollapse(object) {
     });
 }
 
-function modalStructureExists() {
-    return $modal_box && $modal_box.length;
-}
-
-function createModalStructure(params) {
-    // create modal structure from a view script
-    $.ajax({
-        url: '/partial/modal',
-        type: 'POST',
-        data: params,
-        success: function (modalStructure) {
-            $('body').append(modalStructure);
-            $modal_box = $('#modal-box');
-            $modal_body = $modal_box.find('.modal-body');
-            $modal_footer = $modal_box.find('.modal-footer');
-            $modal_button = $('#submit-modal');
-
-            // ARIA: Bootstrap sets aria-hidden on hide; ensure focused descendants
-            $modal_box.on('hide.bs.modal', function () {
-                if (
-                    document.activeElement &&
-                    this.contains(document.activeElement) &&
-                    typeof document.activeElement.blur === 'function'
-                ) {
-                    document.activeElement.blur();
-                }
-            });
-        },
-    });
-}
-
-function openModal(url, title, params, source) {
-    // set css params
-    if (params) {
-        for (let key in params) {
-            if ($('body').css(key) !== 'undefined') {
-                $modal_box.find('.modal-dialog').css(key, params[key]);
-            }
-        }
-    }
-
-    // if modal does not exist, return false
-    if (!modalStructureExists()) {
-        return false;
-    }
-
-    params.hidesubmit ? $modal_button.hide() : $modal_button.show();
-
-    // run callback method (if there is one)
-    if (params['callback']) {
-        // Remove all existing click handlers (including the generic one from modal.phtml)
-        // so only the AJAX callback fires and the form is not submitted natively.
-        $modal_button.off('click').off('click.callback');
-        $modal_button.on(
-            'click.callback',
-            { callback: params['callback'] },
-            function (e) {
-                var callback = e.data.callback;
-                if (jQuery.isFunction(window[callback])) {
-                    window[callback](source.target);
-                }
-            }
-        );
-    } else {
-        $modal_button.off('click').on('click', function (e) {
-            // submit form if necessary
-            if ($modal_form.length && $modal_form.data('submission') != false) {
-                $modal_form.submit();
-            }
-            $modal_box.modal('hide');
-        });
-    }
-
-    // init modal
-    $modal_box.find('.modal-title').text(title);
-    if (url) {
-        // if ajax, destroy TinyMCE editors before refreshing content
-        $modal_box.find('textarea').each(function () {
-            if (typeof tinyMCE != 'undefined') {
-                tinyMCE.execCommand(
-                    'mceRemoveEditor',
-                    false,
-                    $(this).attr('id')
-                );
-            }
-        });
-        $modal_body.html(getLoader());
-    }
-    $modal_box.modal();
-
-    // load content from remote url (ajax)
-    if (url) {
-        let oUrl = parseUrl(url);
-        let urlParams = oUrl.param();
-        urlParams['ajax'] = true;
-
-        let displayContactsRequest = ajaxRequest(oUrl.attr('path'), urlParams);
-        displayContactsRequest.done(function (content) {
-            $modal_body.html(content);
-            $modal_form = $modal_box.find('form');
-        });
-        displayContactsRequest.fail(function (jqXHR) {
-            $modal_body.html(getLoadingErrorAlert(jqXHR.status));
-            $modal_button.hide();
-        });
-    } else if (params['content']) {
-        $modal_body.html(params['content']);
-    } else if (params['source']) {
-        if (
-            typeof params['source'] === 'string' &&
-            isValidCSSSelector(params['source'])
-        ) {
-            $(params['source']).appendTo('#modal-box .modal-body');
-        } else {
-            console.warn(
-                'Ignoring invalid modal source selector:',
-                params['source']
-            );
-        }
-    }
-
-    // run init method (if there is one)
-    if (params['init']) {
-        if (jQuery.isFunction(window[params['init']])) {
-            window[params['init']](source.target);
-        }
-    }
-
-    // run onclocse method (if there is one)
-    if (params['onclose'] && jQuery.isFunction(window[params['onclose']])) {
-        $modal_box.on('hidden.bs.modal', function () {
-            window[params['onclose']](source.target);
-        });
-    }
-
-    $('#myModal').on('hidden.bs.modal', function () {
-        // do something…
-    });
-}
-
-function resizeModal(width, height) {
-    if (!width) {
-        width = '560px';
-    }
-    if (!height) {
-        height = '400px';
-    }
-
-    $modal_box.find('.modal').css('width', width);
-    $modal_box.find('.modal').css('margin-left', function () {
-        return -($(this).width() / 2);
-    });
-    $modal_body.css({ 'max-height': height });
-}
-
 /**
  * Envoie une chaine de caractères correspondant à la date exprimée selon une locale.
  * Les arguments locales et options permettent de définir le langage utilisé pour
@@ -1040,26 +837,6 @@ function ajaxRequest(url, jData, type = 'POST', dataType = null) {
         params.dataType = dataType;
     }
     return $.ajax(params);
-}
-
-/**
- *get multi js scripts
- * @param sArr
- * @returns {*}
- */
-
-function getMultiScripts(sArr) {
-    let _sArr = $.map(sArr, function (scr) {
-        return $.getScript((scr.path || '') + scr.script);
-    });
-
-    _sArr.push(
-        $.Deferred(function (deferred) {
-            $(deferred.resolve);
-        })
-    );
-
-    return $.when.apply($, _sArr);
 }
 
 function in_array(needle, haystack, strict = false) {
@@ -1169,25 +946,34 @@ function isValidHttpUrl(string) {
     return hostnamePattern.test(url.hostname);
 }
 
+/**
+ * Disables the given button (jQuery), or the "Valider" button of the shared modal.
+ * @param {jQuery|null} [$selector]
+ */
 function disableModalSubmitButton($selector = null) {
-    if ($selector) {
-        $selector.prop('disabled', true);
-        return;
-    }
-
-    if (typeof $modal_button !== 'undefined' && $modal_button.length > 0) {
-        $modal_button.prop('disabled', true);
-    }
+    setModalSubmitButtonDisabled($selector, true);
 }
 
+/**
+ * Enables the given button (jQuery), or the "Valider" button of the shared modal.
+ * @param {jQuery|null} [$selector]
+ */
 function enableModalSubmitButton($selector = null) {
+    setModalSubmitButtonDisabled($selector, false);
+}
+
+/**
+ * @param {jQuery|null} $selector
+ * @param {boolean} disabled
+ */
+function setModalSubmitButtonDisabled($selector, disabled) {
     if ($selector) {
-        $selector.prop('disabled', false);
+        $selector.prop('disabled', disabled);
         return;
     }
-
-    if (typeof $modal_button !== 'undefined' && $modal_button.length > 0) {
-        $modal_button.prop('disabled', false);
+    const button = document.getElementById('submit-modal');
+    if (button) {
+        button.disabled = disabled;
     }
 }
 
@@ -1325,6 +1111,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         submitPostWithCsrf,
         getLoadingErrorAlert,
-        openModal,
+        activateTooltips,
+        activateTooltip,
     };
 }

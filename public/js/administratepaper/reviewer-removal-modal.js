@@ -1,5 +1,12 @@
+/**
+ * Reviewer removal modal (administratepaper/removereviewer.phtml, data-js-init="reviewer-removal"):
+ * run each time the modal content is loaded, after app-modal.js copied the data of the view to
+ * the globals isUninvited, available_languages, reviewer, review, paper and editor.
+ * No top-level let, const or class: the script is run again for each content.
+ */
 $(document).ready(function () {
-    if (isUninvited !== '1') {
+    // no message to the reviewer of an uninvited review
+    if (!isUninvited) {
         var locale = reviewer.locale;
         if (!(locale in available_languages)) {
             if (available_languages.length > 1 && 'en' in available_languages) {
@@ -76,7 +83,7 @@ $(document).ready(function () {
     }
 });
 
-function submit() {
+function submitReviewerRemoval() {
     let url = parseUrl(document.getElementById('reviewer-removal-form').action);
     let docid = url.param('docid');
 
@@ -92,7 +99,7 @@ function submit() {
         data: $('#modal-box form').serialize(),
         success: function (response) {
             if (response.status == 1) {
-                $('#modal-box').modal('hide');
+                closeModal();
 
                 let container = $('#reviewers');
                 container.hide();
@@ -153,6 +160,11 @@ function showModalError(message) {
     $('#modal-box .errors').fadeIn();
 }
 
+// "Valider" button of the modal (#submit-modal)
+if (typeof setModalSubmitHandler === 'function') {
+    setModalSubmitHandler(submitReviewerRemoval);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { submit, showModalError };
+    module.exports = { submitReviewerRemoval, showModalError };
 }

@@ -3,13 +3,12 @@
     $nbEditors = count($this->editors);
     if ($nbEditors > 2) :
         $allNames = array_map(
-            fn(Episciences_Editor $e) => '<span>' . $this->escape($e->getScreenName()) . '</span>',
+            static fn(Episciences_Editor $e): string => (string) $e->getScreenName(),
             array_values($this->editors)
         );
-        $tooltipHtml = implode('<br/>', $allNames);
         ?>
         <span data-toggle="tooltip"
-              title="<?php echo $this->escape($tooltipHtml); ?>"><?php echo $nbEditors . ' ' . mb_strtolower($this->translate(Episciences_Acl::ROLE_EDITOR_PLURAL), 'UTF-8'); ?></span>
+              title="<?php echo $this->escape(implode(', ', $allNames)); ?>"><?php echo $nbEditors . ' ' . mb_strtolower($this->translate(Episciences_Acl::ROLE_EDITOR_PLURAL), 'UTF-8'); ?></span>
     <?php else : ?>
         <ul style="list-style: disc; margin: 0; padding-left: 1em;">
             <?php /** @var Episciences_Editor $editor */ foreach (array_slice(array_values($this->editors), 0, 2) as $editor) : ?>

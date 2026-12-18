@@ -18,10 +18,10 @@ function getLinkedDataRefusalMessage(response) {
  * @param {{responseJSON?: {message?: string}}|undefined} jqXHR
  */
 function showLinkedDataRefusal(jqXHR) {
-    const message = getLinkedDataRefusalMessage(jqXHR && jqXHR.responseJSON);
+    const refusal = getLinkedDataRefusalMessage(jqXHR && jqXHR.responseJSON);
     const fields = document.getElementById('container-datasets');
     if (!fields) {
-        window.alert(message);
+        message(refusal, 'error');
         return;
     }
     let errorBox = document.getElementById('error-ld-request');
@@ -32,7 +32,7 @@ function showLinkedDataRefusal(jqXHR) {
         errorBox.setAttribute('role', 'alert');
         fields.after(errorBox);
     }
-    errorBox.textContent = message;
+    errorBox.textContent = refusal;
 }
 
 $(function () {
@@ -322,12 +322,12 @@ document.addEventListener('click', function (e) {
                         // Not removed for a reason given by a flash message
                         window.location.reload();
                     } else {
-                        window.alert(getLinkedDataRefusalMessage(data));
+                        message(getLinkedDataRefusalMessage(data), 'error');
                     }
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    window.alert(getLinkedDataRefusalMessage());
+                    message(getLinkedDataRefusalMessage(), 'error');
                 });
         }
     }

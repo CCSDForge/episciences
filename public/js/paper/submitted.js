@@ -1,4 +1,4 @@
-// Declared before the document-ready handler: loaded with $.getScript() once the page is ready,
+// Declared before the document-ready handler: loaded with loadScript() once the page is ready,
 // this script runs the handler at once, before the declarations below it would be evaluated.
 // Tables whose columns will be measured again at the next frame
 const tablesToAdjust = new Set();
@@ -177,15 +177,6 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
         },
         fnDrawCallback: function () {
             activateTooltips();
-            // create modal structure
-            if (
-                controller === 'administratemail' &&
-                action === 'history' &&
-                $('.modal-opener').length &&
-                !modalStructureExists()
-            ) {
-                createModalStructure();
-            }
         },
         //lengthMenu: [ [10, 25, 50, 100, -1], [10, 25, 50, 100, "All"] ],
         columnDefs: columnDefs,

@@ -131,7 +131,7 @@ Encore
         to: 'mathjax-fonts/mathjax-newcm-font/chtml/dynamic/[name].[ext]'
     })
 
-    // Any other bundled jQuery plugin (Bootstrap JS, DataTables, bootbox) must attach to the global
+    // Any other bundled jQuery plugin (Bootstrap JS, DataTables) must attach to the global
     // jQuery instance set up by assets/jquery.js rather than bundling its own private copy — otherwise
     // plugins wouldn't be visible to non-bundled inline scripts calling $(...).plugin(). FilePond is
     // standalone and has no such requirement (see assets/filepond.js).

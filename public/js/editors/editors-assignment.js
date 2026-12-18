@@ -21,10 +21,11 @@ const EDITORS_ASSIGNMENT_ENTITIES = Object.freeze({
  * Tells the user that the editors cannot be shown or changed.
  */
 function showEditorsUnavailable() {
-    bootbox.alert(
+    message(
         translate(
             "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
-        )
+        ),
+        'error'
     );
 }
 

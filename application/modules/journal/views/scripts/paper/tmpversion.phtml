@@ -19,7 +19,7 @@
 
 <hr />
 
-<?= $this->form ?>
-<script>
-    enableModalSubmitButton();
-</script>
+<?php // The "Valider" button of the modal is enabled (see app-modal.js) ?>
+<div data-js-init="modal-submit-enabled">
+    <?= $this->form ?>
+</div>

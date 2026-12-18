@@ -63,8 +63,8 @@ test.describe('Volume administration and reordering', () => {
         const deleteBtn = createdRow.locator('a.delete, a[href*="volume/delete"]').first();
         await deleteBtn.click();
 
-        // Confirm Bootbox dialog
-        const confirmBtn = secretaryPage.locator('.bootbox button[data-bb-handler="confirm"], .modal button.btn-primary').first();
+        // Confirm the deletion (components/dialog.js)
+        const confirmBtn = secretaryPage.locator('dialog.app-dialog-confirm button[value="confirm"]').first();
         await expect(confirmBtn).toBeVisible({ timeout: 5000 });
         await confirmBtn.click();
 

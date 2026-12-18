@@ -11,20 +11,24 @@
 // in the same modal, whose footer holds the button) is disabled while a file is uploading or in
 // error.
 
+// Loaded on demand (modal content, see "upload-widgets" in public/js/components/app-modal.js),
+// the script also initializes the widgets already in the page.
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initUploadWidgets);
+    document.addEventListener('DOMContentLoaded', () => initUploadWidgets());
 } else {
     initUploadWidgets();
 }
 
-function initUploadWidgets() {
+/**
+ * Turns the upload inputs of root still not initialized into FilePond widgets.
+ * @param {ParentNode} [root]
+ */
+function initUploadWidgets(root = document) {
     const csrfToken = getCsrfToken();
 
-    document
-        .querySelectorAll(
-            '.upload_widget .upload_input:not([data-filepond-initialized])'
-        )
-        .forEach(input => createUploadWidget(input, csrfToken));
+    root.querySelectorAll(
+        '.upload_widget .upload_input:not([data-filepond-initialized])'
+    ).forEach(input => createUploadWidget(input, csrfToken));
 }
 
 function getCsrfToken() {
@@ -337,6 +341,7 @@ function untrackAttachedFile(widget, filename) {
 
 if (typeof module !== 'undefined') {
     module.exports = {
+        initUploadWidgets,
         createUploadWidget,
         setSubmitButtonsDisabled,
         getFileExtension,

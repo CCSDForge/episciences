@@ -87,6 +87,7 @@ const {
     DOI_PATTERN,
     removeCoAuthor,
     profileMenuItem,
+    buildReviewerMenu,
     getDoiForm,
     removeDoi,
     alertPaperDateRefusal,
@@ -95,6 +96,8 @@ const {
     getRevisionDeadlineForm,
     getEditingPopover,
     refreshPaperHistory,
+    popoverFormContent,
+    closePopoverForm,
 } = require('../../../public/js/administratepaper/view');
 const { createJQueryStub, createDeferred } = require('../helpers/jquery-dom-stub');
 const {
@@ -369,19 +372,18 @@ describe('profileMenuItem', () => {
     }
 
     test('no item when the server gave no profile URL (profile not visible)', () => {
-        expect(profileMenuItem(button({ 'data-uid': '42' }))).toBe('');
+        expect(profileMenuItem(button({ 'data-uid': '42' }))).toBeNull();
     });
 
     test('the item opens the profile dialog with the URLs built by the server', () => {
-        const container = document.createElement('ul');
-        container.innerHTML = profileMenuItem(
+        const item = profileMenuItem(
             button({
                 'data-profile-url': '/rvcode/user/view/uuid/0f8fad5b-d9cb-469f-a165-70867728950e',
                 'data-profile-card': '/rvcode/user/card/uuid/0f8fad5b-d9cb-469f-a165-70867728950e',
             })
         );
 
-        const link = container.querySelector('a');
+        const link = item.querySelector('a');
         expect(link.getAttribute('href')).toBe('/rvcode/user/view/uuid/0f8fad5b-d9cb-469f-a165-70867728950e');
         expect(link.dataset.profileCard).toBe('/rvcode/user/card/uuid/0f8fad5b-d9cb-469f-a165-70867728950e');
         expect(link.hasAttribute('data-profile-dialog')).toBe(true);
@@ -389,11 +391,125 @@ describe('profileMenuItem', () => {
         expect(link.textContent.trim()).toBe('Voir le profil');
     });
 
-    test('the URLs are escaped', () => {
-        const html = profileMenuItem(button({ 'data-profile-url': '/x" onmouseover="alert(1)' }));
+    test('the URLs stay attribute values', () => {
+        const item = profileMenuItem(button({ 'data-profile-url': '/x" onmouseover="alert(1)' }));
+        const link = item.querySelector('a');
 
-        expect(html).not.toContain('" onmouseover');
-        expect(html).toContain('&quot;');
+        expect(link.getAttribute('href')).toBe('/x" onmouseover="alert(1)');
+        expect(link.hasAttribute('onmouseover')).toBe(false);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// buildReviewerMenu
+// ---------------------------------------------------------------------------
+
+describe('buildReviewerMenu', () => {
+    function reviewerButton(attributes = {}) {
+        const element = document.createElement('button');
+        const defaults = {
+            'data-docid': '12',
+            'data-uid': '7',
+            'data-by_uid': '3',
+            'data-aid': '99',
+            'data-tmp': '0',
+            'data-status': 'active',
+            'data-rating': '0',
+            'data-can_be_reviewed': 'true',
+        };
+        Object.entries({ ...defaults, ...attributes }).forEach(([name, value]) =>
+            element.setAttribute(name, value)
+        );
+        return element;
+    }
+
+    const hrefs = (menu) => Array.from(menu.querySelectorAll('a'), (a) => a.getAttribute('href'));
+
+    test('items of an active reviewer who has not started the rating', () => {
+        const menu = buildReviewerMenu(reviewerButton());
+
+        expect(menu.className).toBe('context-menu');
+        expect(hrefs(menu)).toEqual([
+            '/administratemail/send/recipient/7/paper/12',
+            '/administratepaper/updatedeadline/aid/99',
+            '/administratepaper/removereviewer/aid/99',
+            '/paper/rating?id=12&reviewer_uid=7&byUid=3',
+        ]);
+    });
+
+    test('the modal items keep their width, without opener callback, and their icon is hidden', () => {
+        const menu = buildReviewerMenu(reviewerButton());
+        const deadline = menu.querySelector('a[href$="/updatedeadline/aid/99"]');
+
+        expect(deadline.classList.contains('modal-opener')).toBe(true);
+        expect(deadline.dataset.width).toBe('50%');
+        // the content of the modal sets the handler of its "Valider" button
+        expect(deadline.hasAttribute('data-callback')).toBe(false);
+        expect(deadline.querySelector('.glyphicon').getAttribute('aria-hidden')).toBe('true');
+        expect(deadline.textContent.trim()).toBe('Modifier la date limite de rendu de la relecture');
+    });
+
+    test('a completed rating can be reopened, not removed', () => {
+        const menu = buildReviewerMenu(reviewerButton({ 'data-rating': '2' }));
+
+        expect(hrefs(menu)).toEqual([
+            '/administratemail/send/recipient/7/paper/12',
+            '/administratepaper/refreshrating/id/12/reviewer_uid/7',
+        ]);
+    });
+
+    test('an expired invitation can be sent again without inline handler', () => {
+        document.body.innerHTML = '<form id="invitereviewer_form_12" method="post"></form>';
+        const form = document.getElementById('invitereviewer_form_12');
+        form.submit = jest.fn();
+        const menu = buildReviewerMenu(reviewerButton({ 'data-status': 'expired' }));
+        const reinvite = Array.from(menu.querySelectorAll('a')).find(
+            (a) => a.textContent.trim() === 'Réinviter ce relecteur'
+        );
+
+        expect(reinvite.hasAttribute('onclick')).toBe(false);
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+        reinvite.dispatchEvent(click);
+
+        expect(click.defaultPrevented).toBe(true);
+        expect(form.submit).toHaveBeenCalledTimes(1);
+        expect(form.querySelector('input[type="hidden"][name="reinvite_uid"]').value).toBe('7');
+
+        // A second click does not add a second field
+        reinvite.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(form.querySelectorAll('input[name="reinvite_uid"]')).toHaveLength(1);
+    });
+
+    test('an unregistered reviewer: tmp contact URL, no profile, uninvited removal', () => {
+        const menu = buildReviewerMenu(
+            reviewerButton({
+                'data-tmp': '1',
+                'data-status': 'uninvited',
+                'data-profile-url': '/rvcode/user/view/uuid/x',
+            })
+        );
+
+        expect(menu.querySelector('[data-profile-dialog]')).toBeNull();
+        expect(hrefs(menu)).toContain('/administratemail/send/recipient/7/paper/12/tmp/1');
+        expect(hrefs(menu)).toContain('/administratepaper/removereviewer/aid/99/status/uninvited');
+    });
+
+    test('no contact item for oneself, no review item when the paper cannot be reviewed', () => {
+        const menu = buildReviewerMenu(
+            reviewerButton({ 'data-by_uid': '7', 'data-can_be_reviewed': '' })
+        );
+
+        expect(hrefs(menu)).toEqual(['/administratepaper/removereviewer/aid/99']);
+    });
+
+    test('the translated texts are inserted as text', () => {
+        const translateBefore = global.translate;
+        global.translate = () => '<img src=x onerror=alert(1)>';
+
+        const menu = buildReviewerMenu(reviewerButton());
+
+        expect(menu.querySelector('img')).toBeNull();
+        global.translate = translateBefore;
     });
 });
 
@@ -740,3 +856,63 @@ describe('refreshPaperHistory', () => {
         expect(history.querySelector('.loader')).toBeNull();
     });
 });
+
+// ---------------------------------------------------------------------------
+// Popover forms: content cleaned before insertion, closed without inline handler
+// ---------------------------------------------------------------------------
+
+describe('popoverFormContent', () => {
+    afterEach(() => {
+        delete global.DOMPurify;
+    });
+
+    test('keeps the form and its attributes, removes scripts and handlers', () => {
+        global.DOMPurify = require('dompurify');
+        const container = document.createElement('div');
+
+        container.innerHTML = popoverFormContent(
+            '<form action="/administratepaper/savepublicationdate" id="publication-date-form-12">' +
+                '<input type="date" name="d" min="2024-01-01" max="2026-12-18" required>' +
+                '<button type="button" class="js-popover-close" onclick="alert(1)">x</button>' +
+                '<a href="javascript:alert(1)">y</a>' +
+                '</form><script>window.popoverXss = true</script>'
+        );
+
+        const form = container.querySelector('form');
+        expect(form.getAttribute('action')).toBe('/administratepaper/savepublicationdate');
+        const input = form.querySelector('input');
+        expect([input.min, input.max, input.required]).toEqual(['2024-01-01', '2026-12-18', true]);
+        expect(container.querySelector('script')).toBeNull();
+        expect(container.querySelector('[onclick]')).toBeNull();
+        expect(container.querySelector('a').hasAttribute('href')).toBe(false);
+        expect(container.querySelector('.js-popover-close')).not.toBeNull();
+    });
+
+    test('shows an error, not the unchecked form, without DOMPurify', () => {
+        global.getLoadingErrorAlert = getLoadingErrorAlert;
+
+        const html = popoverFormContent('<form><img src=x onerror=alert(1)></form>');
+
+        expect(html).not.toContain('<form');
+        expect(html).toContain('alert-danger');
+        delete global.getLoadingErrorAlert;
+    });
+});
+
+describe('closePopoverForm', () => {
+    test('hides the popover of the close button and allows to open it again', () => {
+        document.body.innerHTML =
+            '<div class="popover" id="p1"><button type="button" class="js-popover-close"><span>x</span></button></div>' +
+            '<div class="popover" id="p2"></div>';
+        global.openedPopover = 12;
+        document.addEventListener('click', closePopoverForm);
+
+        document.querySelector('.js-popover-close span').click();
+
+        expect(document.getElementById('p1').style.display).toBe('none');
+        expect(document.getElementById('p2').style.display).toBe('');
+        expect(global.openedPopover).toBeNull();
+        document.removeEventListener('click', closePopoverForm);
+    });
+});
+
