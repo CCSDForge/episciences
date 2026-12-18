@@ -75,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Submission from a repository: a repository limiting the number of requests (HTTP 429) or answering with a request timeout (HTTP 408) is tried again, then the document is read from the fallback source (DataCite for arXiv), as for an unavailable repository; an answer that is not an OAI-PMH document is logged with its HTTP status and content type.
+- [#1651](https://github.com/CCSDForge/episciences/pull/1651): Submission from a repository: a repository limiting the number of requests (HTTP 429) or answering with a request timeout (HTTP 408) is tried again, then the document is read from the fallback source (DataCite for arXiv), as for an unavailable repository; an answer that is not an OAI-PMH document is logged with its HTTP status and content type.
 - [#1473](https://github.com/CCSDForge/episciences/pull/1473): Proceedings volumes: saving the form no longer erases a DOI already sent to Crossref, nor sets its status back to "assigned"; unchecking "proceedings" no longer leaves hidden required date fields blocking the submit; the DOI queue status is stored without quotes.
 - [#1616](https://github.com/CCSDForge/episciences/pull/1616): Paper management page: tighter request checks on its endpoints; a block, dialog or popover that cannot be loaded shows an error instead of loading forever, and closing a form popover with a second click no longer raises a script error.
 - [#1618](https://github.com/CCSDForge/episciences/pull/1618): Paper management page: tighter request checks on the DOI, reviewer, reassignment, volume and section endpoints; after a reviewer invitation, the user only goes back to a page of the journal site.
