@@ -420,6 +420,28 @@ class ClientTest extends TestCase
         self::assertSame([2], $oai->pauses);
     }
 
+    public function testGetRecordWaitsTheLongestPauseAfterARateLimitWithoutRetryAfter(): void
+    {
+        $oai = $this->getScriptedClient([
+            ['body' => 'Rate exceeded.', 'http_code' => 429, 'content_type' => 'text/html'],
+            self::VALID_RESPONSE,
+        ]);
+        $oai->setMaxAttempts(2);
+
+        self::assertIsString($oai->getRecord('oai:arXiv.org:1706.03762'));
+        self::assertSame([Ccsd_Oai_Client::MAX_RETRY_DELAY], $oai->pauses);
+    }
+
+    public function testGetRecordWaitsTheShortPauseAfterAnHttpRequestTimeout(): void
+    {
+        $oai = $this->getScriptedClient([['body' => '', 'http_code' => 408], self::VALID_RESPONSE]);
+        $oai->setMaxAttempts(2);
+
+        $oai->getRecord('oai:arXiv.org:1706.03762');
+
+        self::assertSame([Ccsd_Oai_Client::RETRY_DELAY], $oai->pauses);
+    }
+
     public function testGetRecordReportsARateLimitAsUnavailable(): void
     {
         $oai = $this->getScriptedClient([['body' => '<html><body><h1>Too Many Requests</h1></body>', 'http_code' => 429]]);

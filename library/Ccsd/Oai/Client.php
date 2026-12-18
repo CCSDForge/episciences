@@ -23,6 +23,12 @@ class Ccsd_Oai_Client {
 	/**
 	 * HTTP statuses other than 5xx meaning that the repository cannot answer now: request timeout and
 	 * rate limiting. Another attempt may succeed; other 4xx statuses (403, 404...) are final refusals.
+	 *
+	 * 429 is not always sent by the repository itself: the arXiv OAI-PMH server runs on a hosting platform
+	 * (Google Cloud Run, behind a CDN) that answers "HTTP 429, text/html, Rate exceeded." without Retry-After
+	 * when no server instance is available, i.e. when the service is saturated or the client sends requests
+	 * too fast. Such an answer is not an OAI-PMH document; before being treated as transient, it ended the
+	 * submission with "Invalid OAI-PMH response" instead of reaching the fallback source.
 	 */
 	public const TRANSIENT_HTTP_STATUSES = [408, 429];
 	/** Namespace of the root element of an OAI-PMH 2.0 answer */
@@ -265,12 +271,20 @@ class Ccsd_Oai_Client {
     }
 
     /**
-     * Seconds to wait before the next attempt: the Retry-After of a transient HTTP answer, capped
+     * Seconds to wait before the next attempt: the Retry-After of a transient HTTP answer, capped;
+     * without Retry-After, a rate limiting answer (429) waits the longest pause, as repositories
+     * ask for several seconds between requests: the arXiv terms of use of its APIs, OAI-PMH included,
+     * allow one request every three seconds, one connection at a time
+     * (https://info.arxiv.org/help/api/tou.html), and its "Rate exceeded." answers carry no Retry-After
      */
     protected function retryDelay(Ccsd_Error $e): int
     {
         if ($e instanceof Ccsd_Oai_ServerErrorException && $e->getRetryAfter() !== null) {
             return min(max(0, $e->getRetryAfter()), static::MAX_RETRY_DELAY);
+        }
+
+        if ($e instanceof Ccsd_Oai_ServerErrorException && $e->getHttpStatus() === 429) {
+            return static::MAX_RETRY_DELAY;
         }
 
         return static::RETRY_DELAY;
