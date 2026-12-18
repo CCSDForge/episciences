@@ -7,6 +7,7 @@ namespace Episciences\Tca\Messenger\Handler;
 use Episciences\Tca\Contract\ManuscriptFile;
 use Episciences\Tca\Contract\ManuscriptSourceInterface;
 use Episciences\Tca\Contract\ManuscriptTooLargeException;
+use Episciences\Tca\Dto\SubmissionErrorCode;
 use Episciences\Tca\Exception\FileAlreadyUploadedException;
 use Episciences\Tca\Exception\InvalidResponseException;
 use Episciences\Tca\Exception\OutcomeUnknownException;
@@ -32,9 +33,6 @@ use Episciences\Tca\Submission\SubmissionRequestBuilder;
  */
 final class CheckSimilarityHandler extends AbstractTcaHandler
 {
-    public const string ERROR_MANUSCRIPT_UNAVAILABLE = 'MANUSCRIPT_UNAVAILABLE';
-    public const string ERROR_MANUSCRIPT_TOO_LARGE = 'MANUSCRIPT_TOO_LARGE';
-
     public function __construct(
         HandlerContext $context,
         private readonly ManuscriptSourceInterface $manuscripts,
@@ -73,7 +71,7 @@ final class CheckSimilarityHandler extends AbstractTcaHandler
 
         if (!$request instanceof SubmissionRequest) {
             // The paper version no longer exists, or the check lost its author (purged)
-            $this->endInError($check, self::ERROR_MANUSCRIPT_UNAVAILABLE);
+            $this->endInError($check, SubmissionErrorCode::MANUSCRIPT_UNAVAILABLE);
             return;
         }
 
@@ -177,13 +175,13 @@ final class CheckSimilarityHandler extends AbstractTcaHandler
         try {
             $file = $this->manuscripts->fetch($check->docId);
         } catch (ManuscriptTooLargeException) {
-            $this->endWithoutManuscript($check, self::ERROR_MANUSCRIPT_TOO_LARGE);
+            $this->endWithoutManuscript($check, SubmissionErrorCode::MANUSCRIPT_TOO_LARGE);
 
             return null;
         }
 
         if (!$file instanceof ManuscriptFile) {
-            $this->endWithoutManuscript($check, self::ERROR_MANUSCRIPT_UNAVAILABLE);
+            $this->endWithoutManuscript($check, SubmissionErrorCode::MANUSCRIPT_UNAVAILABLE);
         }
 
         return $file;

@@ -6,7 +6,6 @@ require_once __DIR__ . '/Command/AbstractTcaCommand.php';
 
 use Episciences\Tca\Dto\SubmissionErrorCode;
 use Episciences\Tca\Exception\TcaApiException;
-use Episciences\Tca\Messenger\Handler\CheckSimilarityHandler;
 use Episciences\Tca\Repository\SubmissionRecord;
 use Episciences\Tca\Repository\SubmissionState;
 use scripts\Command\AbstractTcaCommand;
@@ -130,15 +129,11 @@ class TcaStatusCommand extends AbstractTcaCommand
     {
         $newCheck = sprintf('tca:submit %d', $check->docId);
 
-        if ($check->errorCode === CheckSimilarityHandler::ERROR_MANUSCRIPT_UNAVAILABLE) {
+        if ($check->errorCode === SubmissionErrorCode::MANUSCRIPT_UNAVAILABLE) {
             return sprintf('No manuscript could be obtained for this version. Once it is available, start a new check with %s (billable).', $newCheck);
         }
 
-        // An unknown code reads as PROCESSING_ERROR: a failure of Turnitin, not a refusal of the file
-        $refused = $check->errorCode === CheckSimilarityHandler::ERROR_MANUSCRIPT_TOO_LARGE
-            || SubmissionErrorCode::fromApi($check->errorCode) !== SubmissionErrorCode::PROCESSING_ERROR;
-
-        return $refused
+        return SubmissionErrorCode::refusesTheFile($check->errorCode)
             ? 'The file itself cannot be checked: a new check of the same file would end the same way.'
             : sprintf('Turnitin failed to process the file. This error is final: start a new check with %s (new submission, billable).', $newCheck);
     }

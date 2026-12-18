@@ -34,6 +34,9 @@ use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\User\EmailPolicy;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
+use Episciences\Tca\TcaServices;
+use Episciences\Tca\Ui\PaperSimilarity;
+use Episciences\Tca\Ui\SimilarityPanel;
 
 /**
  * Class AdministratepaperController
@@ -975,6 +978,7 @@ class AdministratepaperController extends PaperDefaultController
         $this->view->available_languages = Zend_Json::encode(Episciences_Tools::getLanguages());
 
         $this->view->paper = $paper;
+        $this->view->similarityPanel = $this->similarityPanel($paper);
         $this->view->paperUrl = $this->buildPublicPaperUrl($paper->getDocid());
         $this->view->metadata = $paper->getDatasetsFromEnrichment();
         $this->view->siteLocale = Episciences_Tools::getLocale();
@@ -7408,5 +7412,23 @@ class AdministratepaperController extends PaperDefaultController
     {
         $this->addErrorFlashMessage(self::STATUS_FORM_EXPIRED_TOKEN_MESSAGE);
         $this->_helper->redirector->gotoUrl($redirectUrl);
+    }
+
+    /**
+     * Turnitin similarity check panel of the page (spec §6.3), null when it is not shown: user not allowed
+     * (SimilarityAccess), platform without Turnitin, or journal that has not switched the check on and never checked
+     * this version. A failure here never prevents the page from being shown.
+     */
+    private function similarityPanel(Episciences_Paper $paper): ?SimilarityPanel
+    {
+        try {
+            return (new PaperSimilarity(TcaServices::fromConstants()))->forPaperPage($paper);
+        } catch (InvalidArgumentException) {
+            // No Turnitin configuration on this platform
+            return null;
+        } catch (Throwable $e) {
+            AppRegistry::getMonoLogger()?->warning('Turnitin similarity check panel not available: ' . $e->getMessage());
+            return null;
+        }
     }
 }

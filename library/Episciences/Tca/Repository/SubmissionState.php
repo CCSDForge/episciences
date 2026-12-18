@@ -59,13 +59,19 @@ enum SubmissionState: string
      */
     public static function openStates(): array
     {
-        return [...self::runningStates(), self::FAILED, self::STALLED];
+        return [...self::runningStates(), ...self::blockedStates()];
     }
 
     /** @return list<self> states in which the worker or Turnitin still has something to do */
     public static function runningStates(): array
     {
         return [self::QUEUED, self::CREATING, self::CREATED, self::UPLOADED, self::REPORT_REQUESTED, self::PDF_REQUESTED];
+    }
+
+    /** @return list<self> states of a check interrupted by an incident, resumed with tca:retry */
+    public static function blockedStates(): array
+    {
+        return [self::FAILED, self::STALLED];
     }
 
     /** @return list<self> states waiting for a Turnitin webhook, checked by the polling backstop */

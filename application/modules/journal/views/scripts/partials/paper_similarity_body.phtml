@@ -1,0 +1,79 @@
+<?php
+/**
+ * Body of the Turnitin similarity check panel: state, score and buttons (spec §6.3, §6.4).
+ * Rendered with the page, and by similaritycheck/* after each request of the panel script.
+ *
+ * @var Episciences\Tca\Ui\SimilarityPanel $panel
+ * @var int $docId
+ */
+
+use Episciences\Tca\Ui\PanelAction;
+use Episciences\Tca\Ui\PanelStatus;
+
+$panel = $this->panel;
+$docId = (int)$this->docId;
+$bandLabels = ['low' => 'faible', 'medium' => 'modéré', 'high' => 'élevé'];
+$band = $panel->band();
+?>
+<div class="similarity-check-state" data-status="<?= $this->escape($panel->status->value) ?>" data-waiting="<?= $panel->isWaiting() ? '1' : '0' ?>">
+    <?php if ($panel->status === PanelStatus::NOT_CHECKED) : ?>
+        <p><?= $this->escape($this->translate('Aucune analyse de similarité pour cette version.')) ?></p>
+    <?php endif; ?>
+
+    <?php if ($panel->score !== null && $band !== null) : ?>
+        <p>
+            <?= $this->escape($this->translate('Score de similarité :')) ?>
+            <span class="similarity-check-score similarity-check-score-<?= $this->escape($band) ?>">
+                <?= $this->escape(sprintf('%d %%', (int)round($panel->score))) ?>
+                (<?= $this->escape($this->translate($bandLabels[$band])) ?>)
+            </span>
+        </p>
+    <?php endif; ?>
+
+    <?php if ($panel->message !== null) : ?>
+        <p class="<?= $panel->status === PanelStatus::ERROR || $panel->status === PanelStatus::BLOCKED ? 'text-danger' : 'text-muted' ?>">
+            <?php if ($panel->isWaiting()) : ?>
+                <span class="fas fa-spinner fa-spin" aria-hidden="true"></span>
+            <?php endif; ?>
+            <?= $this->escape($this->translate($panel->message)) ?>
+        </p>
+    <?php endif; ?>
+
+    <?php if ($panel->actions !== []) : ?>
+        <div class="similarity-check-actions">
+            <?php if ($panel->offers(PanelAction::START)) : ?>
+                <button type="button" class="btn btn-primary btn-sm" data-similarity-action="<?= PanelAction::START->value ?>">
+                    <span class="fas fa-magnifying-glass" aria-hidden="true"></span>
+                    <?= $this->escape($this->translate($panel->status === PanelStatus::ERROR
+                        ? 'Lancer une nouvelle analyse (facturée)'
+                        : "Lancer l'analyse anti-plagiat Turnitin")) ?>
+                </button>
+            <?php endif; ?>
+            <?php if ($panel->offers(PanelAction::VIEW_REPORT)) : ?>
+                <button type="button" class="btn btn-default btn-sm" data-similarity-action="<?= PanelAction::VIEW_REPORT->value ?>">
+                    <span class="fas fa-up-right-from-square" aria-hidden="true"></span>
+                    <?= $this->escape($this->translate('Consulter le rapport interactif')) ?>
+                    <span class="sr-only">(<?= $this->escape($this->translate('nouvel onglet')) ?>)</span>
+                </button>
+            <?php endif; ?>
+            <?php if ($panel->offers(PanelAction::DOWNLOAD_PDF)) : ?>
+                <a class="btn btn-default btn-sm" href="/similaritycheck/pdf?docid=<?= $docId ?>">
+                    <span class="fas fa-file-pdf" aria-hidden="true"></span>
+                    <?= $this->escape($this->translate('Télécharger le rapport PDF')) ?>
+                </a>
+            <?php endif; ?>
+            <?php if ($panel->offers(PanelAction::REFRESH)) : ?>
+                <button type="button" class="btn btn-default btn-sm" data-similarity-action="<?= PanelAction::REFRESH->value ?>">
+                    <span class="fas fa-rotate" aria-hidden="true"></span>
+                    <?= $this->escape($this->translate('Rafraîchir le statut')) ?>
+                </button>
+            <?php endif; ?>
+            <?php if ($panel->offers(PanelAction::RETRY)) : ?>
+                <button type="button" class="btn btn-default btn-sm" data-similarity-action="<?= PanelAction::RETRY->value ?>">
+                    <span class="fas fa-redo" aria-hidden="true"></span>
+                    <?= $this->escape($this->translate("Relancer l'analyse")) ?>
+                </button>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+</div>
