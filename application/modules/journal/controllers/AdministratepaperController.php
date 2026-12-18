@@ -6218,7 +6218,8 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
-        $availableVersions = $this->availableRepositoryVersions($paper);
+        $versionsService = new RepositoryVersionsService();
+        $availableVersions = $versionsService->getAvailableVersions($paper);
 
         foreach ($availableVersions as $index => $value) {
 
@@ -6238,16 +6239,12 @@ class AdministratepaperController extends PaperDefaultController
         $this->view->action = '/' . PaperDefaultController::ADMINISTRATE_PAPER_CONTROLLER . '/savenewpostedversion';
         $this->view->prefix = 'latest-repository-version';
         $this->view->isPublished = $paper->isPublished();
+        // No version read: told apart from "no newer version", the repository may have one
+        $this->view->repositoryUnavailable = $versionsService->isRepositoryUnavailable();
 
         $this->_helper->layout->disableLayout();
         $this->renderScript(self::ADMINISTRATE_PAPER_CONTROLLER . '/edit-version-numbers-form.phtml');
         return true;
-    }
-
-    private function availableRepositoryVersions(Episciences_Paper $paper): array
-    {
-        $service = new RepositoryVersionsService();
-        return $service->getAvailableVersions($paper);
     }
 
     /**

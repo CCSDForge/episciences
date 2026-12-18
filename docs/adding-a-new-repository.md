@@ -156,8 +156,10 @@ Only arXiv has options and a fallback source today (`Episciences_Repositories_Ar
 `Episciences_Repositories_ArXiv_DataciteFallback`). When the metadata of a paper are read from the fallback
 source, the user is told so; the next update reads the repository again once it answers. When the fallback
 source fails too, the metadata are not changed: the metadata update changes nothing and asks the user to try
-again later; the version editing keeps the new version (and status) already saved and tells the user that its
-metadata could not be updated.
+again later; the version editing form offers no version and says that the versions could not be read
+(`RepositoryVersionsService::isRepositoryUnavailable()`), instead of "the current version is the most recent
+version"; a new version (and status) saved just before both sources stop answering is kept, and the user is told
+that its metadata could not be updated.
 
 ## Checklist
 

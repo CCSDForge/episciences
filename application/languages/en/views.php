@@ -478,6 +478,7 @@ return array(
     "La mise à jour des métadonnées de cet article est incomplète : une partie de ses données (fichiers, données liées, auteurs ou enrichissements) n'a pas pu être enregistrée. Veuillez réessayer plus tard." => "The update of the metadata for this article is incomplete: some of its data (files, linked data, authors or enrichments) could not be stored. Please try again later.",
     "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article ont été lues chez DataCite. La prochaine mise à jour les relira dans l'archive ouverte." => "The open archive is not responding at the moment: the metadata of this article were read from DataCite. The next update will read them from the open archive again.",
     "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article n'ont pas été modifiées. Veuillez réessayer plus tard." => "The open archive is not responding at the moment: the metadata of this article have not been changed. Please try again later.",
+    "L'archive ouverte ne répond pas pour le moment : ses versions n'ont pas pu être lues. Veuillez réessayer plus tard." => "The open archive is not responding at the moment: its versions could not be read. Please try again later.",
     "Identifiant permanent" => "Permanent identifier",
     "Identifiant du document" => "Document identifier",
     "Vous êtes sur le point d’abandonner le processus de publication de cet article." => "You are about to abandon the publication process of this article.",

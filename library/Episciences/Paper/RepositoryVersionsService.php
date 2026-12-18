@@ -3,6 +3,7 @@
 namespace Episciences\Paper;
 
 use Ccsd_Error;
+use Ccsd_Oai_Client;
 use DOMDocument;
 use DOMXPath;
 use Episciences\Repositories\OaiAccess;
@@ -27,6 +28,9 @@ use Exception;
  */
 class RepositoryVersionsService
 {
+    /** Shown by the version editing form when no version could be read because the repository is unavailable */
+    public const string REPOSITORY_UNAVAILABLE_MESSAGE = "L'archive ouverte ne répond pas pour le moment : ses versions n'ont pas pu être lues. Veuillez réessayer plus tard.";
+
     /** @var callable(string, array): mixed */
     private $apiCaller;
 
@@ -41,6 +45,9 @@ class RepositoryVersionsService
 
     /** @var callable(Ccsd_Error, string): (array{versions: int[]}|null) */
     private $fallbackLoader;
+
+    /** The last getAvailableVersions() found no version because the repository and its fallback source were unavailable */
+    private bool $repositoryUnavailable = false;
 
     /**
      * The collaborators are injectable for testability, but default to the real
@@ -69,6 +76,7 @@ class RepositoryVersionsService
 
     public function getAvailableVersions(Episciences_Paper $paper): array
     {
+        $this->repositoryUnavailable = false;
         $repoId = $paper->getRepoid();
         $api = Episciences_Repositories::getApiUrl($repoId);
 
@@ -84,6 +92,15 @@ class RepositoryVersionsService
         }
 
         return $this->sortVersions($this->getVersionsFromOaiOrHook($paper, $repoId));
+    }
+
+    /**
+     * True when the last getAvailableVersions() returned no version because the repository did not answer
+     * (transient failure) and no fallback source did: an empty list then does not mean "no newer version".
+     */
+    public function isRepositoryUnavailable(): bool
+    {
+        return $this->repositoryUnavailable;
     }
 
     /**
@@ -301,6 +318,7 @@ class RepositoryVersionsService
             if ($fallback !== null) {
                 return array_map('strval', $fallback['versions']);
             }
+            $this->repositoryUnavailable = Ccsd_Oai_Client::isTransientFailure($oaiError);
             trigger_error($oaiError->getMessage());
             return [];
         } catch (Exception $e) {
