@@ -3245,6 +3245,26 @@ class Episciences_Submit
 
     }
 
+    /**
+     * The type of a repository record (e.g. resource type, kinds of data) makes the paper a software,
+     * by the rule that sets the type of the paper (processAndPrepareType())
+     *
+     * @param string|array<mixed>|null $type values of the type; nested lists (multiple fields) are flattened
+     */
+    public static function isSoftwareType(string|array|null $type): bool
+    {
+        $values = [];
+        $types = (array)$type;
+
+        array_walk_recursive($types, static function (mixed $value) use (&$values): void {
+            if (is_string($value)) {
+                $values[] = $value;
+            }
+        });
+
+        return (self::processAndPrepareType($values)[Episciences_Paper::TITLE_TYPE] ?? '') === Episciences_Paper::SOFTWARE_TYPE_TITLE;
+    }
+
 
     /**
      * Whether $repoId's related identifiers arrive DataCite-shaped

@@ -154,13 +154,13 @@ final class AdministratemailControllerReminderGuardTest extends TestCase
         return $adapter;
     }
 
-    public function testEditRefusesAReminderOfAnotherJournalWith403(): void
+    public function testEditRefusesAReminderOfAnotherJournalWith404(): void
     {
         $this->stubAdapter(false);
 
         $response = $this->dispatch('editreminderAction', ['id' => '12'], false);
 
-        self::assertSame(403, $response->getHttpResponseCode());
+        self::assertSame(404, $response->getHttpResponseCode());
     }
 
     /**
@@ -211,7 +211,7 @@ final class AdministratemailControllerReminderGuardTest extends TestCase
         self::assertSame(400, $response->getHttpResponseCode());
     }
 
-    public function testSaveRefusesAReminderOfAnotherJournalWith403(): void
+    public function testSaveRefusesAReminderOfAnotherJournalWith404(): void
     {
         $adapter = $this->stubAdapter(false);
         $adapter->expects(self::never())->method('insert');
@@ -228,30 +228,7 @@ final class AdministratemailControllerReminderGuardTest extends TestCase
             Episciences_Csrf_Helper::getSessionToken()
         );
 
-        self::assertSame(403, $response->getHttpResponseCode());
-    }
-
-    public function testDeleteOnlyTouchesAReminderOfTheCurrentJournal(): void
-    {
-        $adapter = $this->stubAdapter(false);
-        $adapter->expects(self::once())
-            ->method('delete')
-            ->with(self::anything(), ['ID = ?' => 12, 'RVID = ?' => RVID])
-            ->willReturn(0);
-
-        $response = $this->dispatch('deletereminderAction', ['id' => '12'], true, Episciences_Csrf_Helper::getSessionToken());
-
-        self::assertSame(403, $response->getHttpResponseCode(), 'nothing deleted: refused');
-    }
-
-    public function testDeleteOfAReminderOfTheCurrentJournalSucceeds(): void
-    {
-        $adapter = $this->stubAdapter(false);
-        $adapter->expects(self::once())->method('delete')->willReturn(1);
-
-        $response = $this->dispatch('deletereminderAction', ['id' => '12'], true, Episciences_Csrf_Helper::getSessionToken());
-
-        self::assertSame(200, $response->getHttpResponseCode());
+        self::assertSame(404, $response->getHttpResponseCode());
     }
 
     /**

@@ -339,10 +339,21 @@ class ReviewController extends Zend_Controller_Action
 
         $review->loadSettings();
 
-        $editorsAssignmentMode = $request->getParam('editors_assignment_mode');
+        $post = $request->getPost();
+        $isModeSubmitted = array_key_exists('editors_assignment_mode', $post);
+        $editorsAssignmentMode = $post['editors_assignment_mode'] ?? null;
+
+        // Only the modes offered by the settings form are saved
+        if (
+            $isModeSubmitted &&
+            !in_array($editorsAssignmentMode, Episciences_Review::ASSIGNMENT_EDITORS_MODE, true)
+        ) {
+            $this->refuseAssignationMode("Les modifications n'ont pas pu être enregistrées.", 400);
+            return;
+        }
 
         if (
-            array_key_exists('editors_assignment_mode', $request->getPost()) &&
+            $isModeSubmitted &&
             $review->getSetting(Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT) !== $editorsAssignmentMode
         ) {
             $review->setSetting(Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT, $editorsAssignmentMode);

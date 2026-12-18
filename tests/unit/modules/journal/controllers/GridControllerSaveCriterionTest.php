@@ -69,6 +69,12 @@ final class GridControllerSaveCriterionTest extends ControllerTestCase
         $grid = new Episciences_Rating_Grid(['filename' => $filename]);
         $grid->setCriteria([]);
         self::assertTrue($grid->save(REVIEW_GRIDS_PATH));
+
+        // The grid is the grid of a volume of the journal
+        $gridId = $this->gridId;
+        $this->db->respondTo('/FROM `VOLUME` WHERE/', static fn(string $sql): array => str_contains($sql, '(VID = ' . $gridId . ')') && str_contains($sql, '(RVID = ' . RVID . ')')
+            ? [['VID' => $gridId, 'RVID' => RVID, 'POSITION' => 1, 'titles' => '{"en":"Volume"}']]
+            : []);
     }
 
     protected function tearDown(): void

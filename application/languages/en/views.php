@@ -751,6 +751,8 @@ return array(
     "Aucun critère de notation" => 'No rating criteria',
     "Grille par défaut" => 'Default grid',
     "Grille pour le volume : " => 'Grid for: ',
+    "Grille indisponible (volume n° %d supprimé)" => 'Unavailable grid (deleted volume no. %d)',
+    "Le volume de cette grille n'existe plus : elle ne peut être ni modifiée ni supprimée. Contactez le support pour la retirer." => "The volume of this grid no longer exists: the grid can be neither edited nor deleted. Contact support to remove it.",
     "Ajouter un critère" => 'Add criterion',
     "Visualiser la grille" => 'View this grid',
     "Le nouveau critère a bien été ajouté." => "The new criterion has been added",
@@ -1786,6 +1788,7 @@ return array(
     "Cette invitation a expiré." => "This invitation has expired.",
     "Cette invitation a expiré le " => "This invitation has expired on ",
     "Cette invitation ne vous est pas destinée" => "This invitation was not intended for you",
+    "Vous avez déclaré un conflit d'intérêts avec cette soumission : vous ne pouvez pas en être relecteur." => "You declared a conflict of interest with this submission: you cannot review it.",
     "Invitation non destinée à votre compte. Connectez-vous pour plus de détails." => "Invitation not intended for your account. Log in for more details.",
     "Il apparaît qu'une réponse a déjà été transmise." => "It appears that a reply has already been sent.",
     "Lien non valide; le jeton transmis dans la requête est erroné." => "Invalid link; the token sent in the request is corrupted.",
@@ -3115,4 +3118,6 @@ return array(
     "Cette personne ne peut pas être assignée à cet article." => "This person cannot be assigned to this article.",
     "Cette personne ne peut pas être invitée à relire cet article." => "This person cannot be invited to review this article.",
     "Cette personne ne peut pas être ajoutée aux co-auteurs de cet article." => "This person cannot be added to the co-authors of this article.",
+    "Ce document ne peut pas être enregistré comme nouvelle version de cet article." => "This document cannot be saved as a new version of this article.",
+    "Veuillez sélectionner une archive." => "Please select a repository.",
 );

@@ -25,6 +25,17 @@ class LicenseSpdxResolverTest extends TestCase
                 'apache-2.0' => 'Apache-2.0',
                 'apache-1.1' => 'Apache-1.1',
                 'gpl-3.0' => 'GPL-3.0',
+                'gpl-2.0' => 'GPL-2.0',
+                'lgpl-3.0' => 'LGPL-3.0',
+                'lgpl-2.1' => 'LGPL-2.1',
+                'agpl-3.0' => 'AGPL-3.0',
+                'gpl-3.0-only' => 'GPL-3.0-only',
+                'gpl-3.0-or-later' => 'GPL-3.0-or-later',
+                'gpl-2.0-only' => 'GPL-2.0-only',
+                'lgpl-3.0-only' => 'LGPL-3.0-only',
+                'lgpl-2.1-only' => 'LGPL-2.1-only',
+                'lgpl-2.1-or-later' => 'LGPL-2.1-or-later',
+                'agpl-3.0-only' => 'AGPL-3.0-only',
                 'cc0-1.0' => 'CC0-1.0',
                 'cc-by-4.0' => 'CC-BY-4.0',
                 'cc-by-nc-4.0' => 'CC-BY-NC-4.0',
@@ -84,7 +95,13 @@ class LicenseSpdxResolverTest extends TestCase
             // Direct case
                 ['MIT', 'MIT'],
                 ['Apache-2.0', 'Apache-2.0'],
-                ['GPL-3.0', 'GPL-3.0'],
+            // Deprecated GNU codes: this version only, or any later one ("+")
+                ['GPL-3.0', 'GPL-3.0-only'],
+                ['GPL-3.0-only', 'GPL-3.0-only'],
+                ['GPL-3.0-or-later', 'GPL-3.0-or-later'],
+                ['GPL-3.0+', 'GPL-3.0-or-later'],
+                ['LGPL-2.1+', 'LGPL-2.1-or-later'],
+                ['https://spdx.org/licenses/GPL-3.0.html', 'GPL-3.0-only'],
 
 
             // Official SPDX URL
@@ -120,11 +137,44 @@ class LicenseSpdxResolverTest extends TestCase
             //  Normalize /open source.org
                 ['https://opensource.org/licenses/mit', 'MIT'],
 
-            //  GNU GPL via normalize
-                ['https://www.gnu.org/licenses/gpl-3.0.en.html', 'GPL-3.0'],
+            //  opensource.org, current URLs (license/ instead of licenses/)
+                ['https://opensource.org/license/mit', 'MIT'],
+                ['https://opensource.org/license/BSD-3-Clause', 'BSD-3-Clause'],
+
+            //  GNU GPL via normalize: the URL gives the version only, so this version only
+                ['https://www.gnu.org/licenses/gpl-3.0.en.html', 'GPL-3.0-only'],
+                ['https://www.gnu.org/licenses/gpl-3.0-standalone.html', 'GPL-3.0-only'],
+                ['https://www.gnu.org/licenses/old-licenses/gpl-2.0.html', 'GPL-2.0-only'],
+            //  LGPL and AGPL are not read as GPL
+                ['https://www.gnu.org/licenses/lgpl-3.0', 'LGPL-3.0-only'],
+                ['https://www.gnu.org/licenses/lgpl-3.0-standalone.html', 'LGPL-3.0-only'],
+                ['https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html', 'LGPL-2.1-only'],
+                ['https://www.gnu.org/licenses/agpl-3.0.html', 'AGPL-3.0-only'],
+
+            //  License names written as text (Dataverse terms of use)
+                ['MIT License', 'MIT'],
+                ['LGPL-3.0 License', 'LGPL-3.0-only'],
+                ['GPL 3.0+', 'GPL-3.0-or-later'],
+                ['CC-BY 4.0 License', 'CC-BY-4.0'],
+                ['CC-BY 4.0', 'CC-BY-4.0'],
+                ['BSD 3-Clause License', 'BSD-3-Clause'],
+                ['All rights reserved', LicenseSpdxResolver::NO_ASSERTION],
 
         ];
 
+    }
+
+    /**
+     * @covers ::resolve
+     */
+    public function testDeprecatedGnuCodeKeptWhenTheCurrentCodeIsNotListed(): void
+    {
+        $provider = $this->createMock(LicenseProviderInterface::class);
+        $provider->method('loadSpdxCode')->willReturn(['GPL-3.0']);
+        $resolver = new LicenseSpdxResolver($provider);
+
+        self::assertSame('GPL-3.0', $resolver->resolve('https://www.gnu.org/licenses/gpl-3.0.html'));
+        self::assertSame(LicenseSpdxResolver::NO_ASSERTION, $resolver->resolve('GPL-3.0+'));
     }
 
     /**
