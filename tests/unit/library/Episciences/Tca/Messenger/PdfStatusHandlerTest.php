@@ -47,7 +47,7 @@ final class PdfStatusHandlerTest extends HandlerTestCase
         self::assertSame(SubmissionState::COMPLETE, $check->state);
         self::assertSame(sprintf('5678/tca/report-%d-pdf-1.pdf', $checkId), $check->pdfPath);
         self::assertSame('%PDF-1.7 report', file_get_contents($this->journalFiles . '/' . $check->pdfPath));
-        self::assertSame([basename((string)$check->pdfPath)], $this->filesOf('5678/tca'), 'No temporary file left');
+        self::assertSame([basename($check->pdfPath)], $this->filesOf('5678/tca'), 'No temporary file left');
         self::assertSame('PROCESSED', $this->eventStatus($eventId));
     }
 

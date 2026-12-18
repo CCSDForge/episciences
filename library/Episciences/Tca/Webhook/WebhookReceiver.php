@@ -110,7 +110,7 @@ final readonly class WebhookReceiver
             return WebhookResponse::accepted();
         }
 
-        if ($message === null) {
+        if (!$message instanceof \Episciences\Tca\Messenger\Message\TcaMessage) {
             // Unknown event (added by Turnitin since) or not subscribed: logged and acknowledged, never an error
             $this->events->markIgnored($event->id);
             $this->logger->notice('Turnitin webhook of a type the integration does not consume: ignored', $context);
