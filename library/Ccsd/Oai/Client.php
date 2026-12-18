@@ -25,6 +25,8 @@ class Ccsd_Oai_Client {
 	 * rate limiting. Another attempt may succeed; other 4xx statuses (403, 404...) are final refusals.
 	 */
 	public const TRANSIENT_HTTP_STATUSES = [408, 429];
+	/** Namespace of the root element of an OAI-PMH 2.0 answer */
+	public const OAI_PMH_NAMESPACE = 'http://www.openarchives.org/OAI/2.0/';
 	/** Pause in seconds before another attempt */
 	public const RETRY_DELAY = 1;
 	/** Upper limit of the pause requested by a Retry-After header: an author is waiting for the answer */
@@ -180,6 +182,7 @@ class Ccsd_Oai_Client {
 				!@$dom->loadXML($curlResponse)
 				|| $dom->documentElement === null
 				|| $dom->documentElement->localName !== 'OAI-PMH'
+				|| $dom->documentElement->namespaceURI !== self::OAI_PMH_NAMESPACE
 			) {
 				$this->logInvalidResponse($url, strlen($curlResponse));
 				throw new Ccsd_Error("Invalid OAI-PMH response");

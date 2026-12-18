@@ -497,6 +497,25 @@ class ClientTest extends TestCase
         self::assertSame(403, $handler->getRecords()[0]['context']['http_code']);
     }
 
+    public function testGetRecordRejectsAnOaiPmhRootWithoutItsNamespace(): void
+    {
+        $oai = $this->getScriptedClient([[
+            'body' => '<?xml version="1.0"?><OAI-PMH><GetRecord><record><header>'
+                . '<identifier>oai:arXiv.org:1706.03762</identifier></header></record></GetRecord></OAI-PMH>',
+        ]]);
+        $handler = new TestHandler();
+        $oai->setLogger(new Logger('test', [$handler]));
+
+        try {
+            $oai->getRecord('oai:arXiv.org:1706.03762');
+            self::fail('An OAI-PMH root outside the OAI-PMH namespace must raise a Ccsd_Error');
+        } catch (Ccsd_Error $e) {
+            self::assertSame('Invalid OAI-PMH response', $e->getMessage());
+        }
+
+        self::assertTrue($handler->hasWarningThatContains('OAI-PMH invalid response'));
+    }
+
     public function testGetRecordDoesNotTryAgainAfterAnOaiError(): void
     {
         $oai = $this->getScriptedClient([
