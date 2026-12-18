@@ -1,6 +1,9 @@
 <?php
 
+use Episciences\Editor\OfferedEditors;
+use Episciences\Http\PositiveId;
 use Episciences\Section\SectionHasPapersException;
+use Episciences\Security\AccessLog;
 
 class SectionController extends Episciences_Controller_Action
 {
@@ -8,6 +11,9 @@ class SectionController extends Episciences_Controller_Action
 
     /** Papers listed at most when a section cannot be deleted */
     public const MAX_LISTED_ATTACHED_PAPERS = 10;
+
+    /** Roles of the users offered by the editors form (editors of the journal) */
+    private const array OFFERED_EDITOR_ROLES = [Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_EDITOR];
 
     public function indexAction()
     {
@@ -233,44 +239,54 @@ class SectionController extends Episciences_Controller_Action
 
     // Affiche le formulaire d'assignation de rédacteurs à une rubrique
     // (utilisé dans un popover en ajax) 
-    public function editorsformAction()
+    public function editorsformAction(): void
     {
+        $this->_helper->layout->disableLayout();
         $request = $this->getRequest();
-        $sid = $request->getPost('sid');
-        if (!$sid) {
-            return false;
+        $sid = PositiveId::from($request->getPost('sid'));
+
+        if ($sid === null) {
+            $this->_helper->viewRenderer->setNoRender();
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
         }
 
-        $section = Episciences_SectionsManager::find($sid, RVID);
+        $section = $this->findSectionOfJournal($sid);
         if (!$section) {
-            $this->_helper->layout->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
-            return false;
+            return;
         }
         $currentEditors = $section->getEditors();
         $this->view->editorsForm = Episciences_SectionsManager::getEditorsForm($currentEditors);
-
-        $this->_helper->layout->disableLayout();
     }
 
     // Assignation de rédacteurs à une rubrique
-    public function saveeditorsAction()
+    public function saveeditorsAction(): void
     {
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
         $request = $this->getRequest();
-        $sid = ($request->getPost('sid')) ? $request->getPost('sid') : $request->getParam('sid');
 
         if ($request->isPost() && Episciences_Csrf_Helper::validateRequestToken($request)) {
 
+            $sid = PositiveId::from($request->getPost('sid') ?: $request->getParam('sid'));
             // Rédacteurs nouvellement assignés
-            $submittedEditors = $request->getPost('editors');
-            $editors = ($submittedEditors) ? array_map('intval', $submittedEditors) : [];
+            $editors = OfferedEditors::submitted($request->getPost('editors'));
+
+            if ($sid === null || $editors === null) {
+                $this->getResponse()->setHttpResponseCode(403);
+                return;
+            }
 
             // Rédacteurs déjà assignés
-            $section = Episciences_SectionsManager::find($sid, RVID);
+            $section = $this->findSectionOfJournal($sid);
             if (!$section) {
+                return;
+            }
+
+            if (!OfferedEditors::areOffered($editors, self::OFFERED_EDITOR_ROLES, (int)RVID)) {
+                $this->getResponse()->setHttpResponseCode(403);
                 return;
             }
             $currentEditors = ($section->getEditors()) ? array_keys($section->getEditors()) : [];
@@ -294,22 +310,44 @@ class SectionController extends Episciences_Controller_Action
             }
 
             echo true;
+            return;
         }
 
-        return;
+        $this->getResponse()->setHttpResponseCode(403);
+    }
+
+    /**
+     * Section of the current journal; otherwise answers "not found"
+     */
+    private function findSectionOfJournal(int $sid): Episciences_Section|false
+    {
+        $section = Episciences_SectionsManager::find($sid, RVID);
+        if (!$section) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'section_not_in_journal', ['sid' => $sid]);
+            $this->getResponse()->setHttpResponseCode(404);
+            return false;
+        }
+
+        return $section;
     }
 
     /**
      * Render section's editors
      * @return void
      */
-    public function displayeditorsAction()
+    public function displayeditorsAction(): void
     {
         $request = $this->getRequest();
-        $params = $request->getPost();
-        $sid = $params['sid'];
+        $sid = PositiveId::from($request->getPost('sid'));
 
-        $section = Episciences_SectionsManager::find($sid, RVID);
+        if ($sid === null) {
+            $this->_helper->layout->disableLayout();
+            $this->_helper->viewRenderer->setNoRender();
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        $section = $this->findSectionOfJournal($sid);
         if (!$section) {
             $this->_helper->layout->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
@@ -330,12 +368,12 @@ class SectionController extends Episciences_Controller_Action
     public function viewAction()
     {
         $request = $this->getRequest();
-        $sid = $request->getParam('id');
+        $sid = PositiveId::from($request->getParam('id'));
         $errorMessage = false;
         $section = false;
         $arrayOfVolumesOrSections = [];
 
-        if (!$sid || !is_numeric($sid)) {
+        if ($sid === null) {
             $errorMessage = "Identifiant de la rubrique absent ou incorrect.";
         }
 
@@ -381,4 +419,4 @@ class SectionController extends Episciences_Controller_Action
         $this->view->section = $section;
     }
 
-}
+}

@@ -9,6 +9,7 @@ use Episciences\Security\AccessLog;
 use Episciences\Trait\LocaleByCookieTrait;
 use Episciences\User\AccountActivationMailer;
 use Episciences\User\AccountMutationPolicy;
+use Episciences\User\AccountManagementPolicy;
 use Episciences\User\EmailChangeAccounts;
 use Episciences\User\EmailChangeMailer;
 use Episciences\User\EmailChangeService;
@@ -659,8 +660,8 @@ class UserDefaultController extends Episciences_Controller_Action
                 // pas de données dans la table de Episciences, formulaire pour
                 // compléter données utilisateur
                 if ($localUser->getHasAccountData() === false) {
-                    $action = $this->getRequest()->getParam('forward-action', 'edit');
-                    $controller = $this->getRequest()->getParam('forward-controller', 'user');
+                    $action = $this->sanitizeForwardRouteSegment($this->getRequest()->getParam('forward-action', 'edit'), 'edit');
+                    $controller = $this->sanitizeForwardRouteSegment($this->getRequest()->getParam('forward-controller', 'user'), 'user');
 
                     if ($this->getRequest()->getParam('forward-controller') === null) {
                         $this->redirect($this->url(['controller' => $controller, 'action' => $action]));
@@ -685,8 +686,8 @@ class UserDefaultController extends Episciences_Controller_Action
                         // parameters of the return page only
                         $params = $this->forwardedUrlParams();
 
-                        $params['controller'] = $this->_request->getParam('forward-controller');
-                        $params['action'] = $this->_request->getParam('forward-action');
+                        $params['controller'] = $this->sanitizeForwardRouteSegment($this->_request->getParam('forward-controller'), 'user');
+                        $params['action'] = $this->sanitizeForwardRouteSegment($this->_request->getParam('forward-action'), 'dashboard');
 
                         if ($params['action'] === 'lostpassword' || $params['action'] === 'resetpassword') {
                             $uri = $this->view->url(['controller' => 'user', 'action' => 'dashboard'], null, true);
@@ -696,7 +697,7 @@ class UserDefaultController extends Episciences_Controller_Action
                     } else {
                         // pas d'action
                         $uri = $this->view->url([
-                            'controller' => $this->_request->getParam('forward-controller')
+                            'controller' => $this->sanitizeForwardRouteSegment($this->_request->getParam('forward-controller'), 'user')
                         ], null, true);
                     }
                     $this->redirect($uri);
@@ -807,8 +808,10 @@ class UserDefaultController extends Episciences_Controller_Action
         $this->_helper->viewRenderer->setNoRender(true);
 
         // Input validation and sanitization
-        $keyword = isset($_GET['term']) ? trim($_GET['term']) : '';
-        $ignore_list = isset($_GET['ignore_list']) && is_array($_GET['ignore_list']) ? $_GET['ignore_list'] : [];
+        $keyword = isset($_GET['term']) && is_string($_GET['term']) ? trim($_GET['term']) : '';
+        $ignore_list = isset($_GET['ignore_list']) && is_array($_GET['ignore_list'])
+            ? array_filter(array_map(PositiveId::from(...), $_GET['ignore_list']))
+            : [];
 
         // Early exit for invalid input
         if (empty($keyword) || strlen($keyword) < 2) {
@@ -1395,12 +1398,22 @@ class UserDefaultController extends Episciences_Controller_Action
         }
 
         // Only the local account is deleted: the CAS account is shared by all journals
-        $respond = 0;
-        if ($request->getPost('table') === 'localUsers') {
-            $respond = Episciences_User::deleteLocalData($userId);
+        if ($request->getPost('table') !== 'localUsers') {
+            echo 0;
+            return;
         }
 
-        echo $respond;
+        if (!$this->isJournalAccount($userId)) {
+            echo 0;
+            return;
+        }
+
+        if (!$this->isManageableAccount($userId)) {
+            echo 0;
+            return;
+        }
+
+        echo Episciences_User::deleteLocalData($userId);
     }
 
     /**
@@ -2423,10 +2436,11 @@ class UserDefaultController extends Episciences_Controller_Action
         $this->_helper->viewRenderer->setNoRender();
         $request = $this->getRequest();
         $detailByLogin = [];
-        if ($request && $request->isXmlHttpRequest()) {
+        $email = $request->getPost('email');
+        if ($request && $request->isXmlHttpRequest() && is_string($email)) {
             $userMapper = new Ccsd_User_Models_UserMapper();
             /** @var Zend_Db_Table_Rowset_Abstract $rowSet */
-            $rowSet = $userMapper->findLoginByEmail($request->getPost('email'));
+            $rowSet = $userMapper->findLoginByEmail($email);
             if ($rowSet) {
                 $rowsetArray = $rowSet->toArray();
                 foreach ($rowsetArray as $array) {
@@ -2472,7 +2486,7 @@ class UserDefaultController extends Episciences_Controller_Action
             $lastname = $request->getPost('lastName');
 
 
-            if ($request->isXmlHttprequest()) {
+            if ($request->isXmlHttprequest() && is_string($lastname)) {
                 $userMapper = new Episciences_User_UserMapper();
                 /** @var Zend_Db_Table_Rowset_Abstract $rowSet */
                 $rowSet = $userMapper->findUserByFirstNameAndName($lastname);
@@ -2500,9 +2514,11 @@ class UserDefaultController extends Episciences_Controller_Action
         $request = $this->getRequest();
 
         if ($request) {
-            $uid = $request->getPost('uid');
+            $uid = PositiveId::from($request->getPost('uid'));
 
-            if ($request->isXmlHttprequest()) {
+            if ($uid === null) {
+                $this->getResponse()->setHttpResponseCode(404);
+            } elseif ($request->isXmlHttprequest()) {
                 $user = new Episciences_User();
                 $user->findWithCAS($uid);
 
@@ -2520,21 +2536,28 @@ class UserDefaultController extends Episciences_Controller_Action
      */
     public function rolesformAction(): void
     {
+        $this->_helper->layout->disableLayout();
         $this->view->jQuery()->addJavascriptFile('/js/reviewer/functions.js');
 
         $request = $this->getRequest();
 
         if ($request) {
 
-            $params = $request->getPost();
-            $uid = (int) ($params['uid'] ?? 0);
+            if (!$this->isAjaxPost()) {
+                return;
+            }
+
+            $uid = PositiveId::from($request->getPost('uid'));
+            if (!$this->isJournalAccount($uid) || !$this->isManageableAccount($uid)) {
+                $this->_helper->viewRenderer->setNoRender();
+                return;
+            }
 
             $user = new Episciences_User();
             $user->find($uid);
             $userRoles = $user->getRoles() ?? [];
 
-            $acl = new Episciences_Acl();
-            $roles = $acl->getEditableRoles();
+            $roles = self::grantableRoles();
             $translator = Zend_Registry::get('Zend_Translate');
 
             // Verify whether the user has the editor role
@@ -2629,12 +2652,22 @@ class UserDefaultController extends Episciences_Controller_Action
         }
 
         $params = $request->getPost();
-        $uid = $params['uid'];
+        $uid = PositiveId::from($params['uid'] ?? null);
+
+        if (!$this->isJournalAccount($uid)) {
+            echo 0;
+            return;
+        }
 
         // The form rendered by rolesformAction carries a per-user request token.
         $tokenName = 'user_saveroles_' . (int)$uid;
         if (!Episciences_Csrf_Helper::validateToken($tokenName, $params[$tokenName] ?? '')) {
             $this->getResponse()->setHttpResponseCode(403);
+            echo 0;
+            return;
+        }
+
+        if (!$this->isManageableAccount($uid)) {
             echo 0;
             return;
         }
@@ -2646,8 +2679,7 @@ class UserDefaultController extends Episciences_Controller_Action
         }
 
         // Restrict submitted roles to those the current user is allowed to assign.
-        $acl = new Episciences_Acl();
-        $editableRoles = $acl->getEditableRoles();
+        $editableRoles = self::grantableRoles();
         $roles = array_values(array_intersect((array)$roles, array_keys($editableRoles)));
 
         $user = new Episciences_User();
@@ -2688,8 +2720,17 @@ class UserDefaultController extends Episciences_Controller_Action
      */
     public function displaytagsAction()
     {
-        $request = $this->getRequest();
-        $uid = $request->getPost('uid');
+        $this->_helper->layout->disableLayout();
+
+        if (!$this->isAjaxPost()) {
+            return;
+        }
+
+        $uid = PositiveId::from($this->getRequest()->getPost('uid'));
+        if (!$this->isJournalAccount($uid)) {
+            $this->_helper->viewRenderer->setNoRender();
+            return;
+        }
 
         $user = new Episciences_User();
         $user->find($uid);
@@ -2702,6 +2743,76 @@ class UserDefaultController extends Episciences_Controller_Action
         $this->view->roles = $userRoles;
         $this->renderScript('partials/user_roles.phtml');
         $this->_helper->layout->disableLayout();
+    }
+
+    /**
+     * Whether the request is a POST sent by a script; answers 403 otherwise
+     */
+    private function isAjaxPost(): bool
+    {
+        $request = $this->getRequest();
+        if ($request instanceof Zend_Controller_Request_Http && $request->isPost() && $request->isXmlHttpRequest()) {
+            return true;
+        }
+
+        AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'ajax_post_required');
+        $this->_helper->viewRenderer->setNoRender();
+        $this->getResponse()->setHttpResponseCode(403);
+
+        return false;
+    }
+
+    /**
+     * Whether $uid is an account of the current journal; answers 404 otherwise, as for an unknown account
+     */
+    private function isJournalAccount(?int $uid): bool
+    {
+        if ($uid !== null && (new Episciences_User())->hasRoles($uid, RVID)) {
+            return true;
+        }
+
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'user_not_in_journal', ['target_uid' => $uid]);
+        $this->getResponse()->setHttpResponseCode(404);
+
+        return false;
+    }
+
+    /**
+     * Whether the current user may change the roles of the journal account $uid, or remove it; answers 403 otherwise.
+     * Nobody changes their own account from these pages.
+     */
+    private function isManageableAccount(int $uid): bool
+    {
+        if ($uid === (int)Episciences_Auth::getUid()) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'own_account_roles', ['target_uid' => $uid]);
+            $this->getResponse()->setHttpResponseCode(403);
+            return false;
+        }
+
+        $targetRoles = (new Episciences_User())->fetchJournalRoles($uid, RVID);
+        if (!AccountManagementPolicy::canManage($targetRoles, Episciences_Auth::isSecretary(), Episciences_Auth::isRoot())) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'account_management_role_required', ['target_uid' => $uid]);
+            $this->getResponse()->setHttpResponseCode(403);
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Roles the current user may grant or withdraw, keyed by role code
+     *
+     * Redundant with Episciences_Acl::getEditableRoles() today (an editor only gets the reviewer role,
+     * secretaries and above get every editable role); kept in case the ACL opens the page to other roles.
+     *
+     * @return array<string, string>
+     */
+    private static function grantableRoles(): array
+    {
+        $editableRoles = (new Episciences_Acl())->getEditableRoles();
+        $grantable = AccountManagementPolicy::grantableRoles(array_keys($editableRoles), Episciences_Auth::isSecretary());
+
+        return array_intersect_key($editableRoles, array_flip($grantable));
     }
 
     public function ajaxdeletephotoAction(): void
@@ -3152,8 +3263,7 @@ class UserDefaultController extends Episciences_Controller_Action
      */
     private function sanitizeForwardRouteSegment(mixed $value, string $default): string
     {
-        $value = (string)$value;
-        return preg_match('/^[a-zA-Z][a-zA-Z0-9_-]*$/', $value) ? $value : $default;
+        return is_string($value) && preg_match('/^[a-zA-Z][a-zA-Z0-9_-]*$/', $value) ? $value : $default;
     }
 
     /**

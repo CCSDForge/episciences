@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Http\PositiveId;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Reviewer\InvitedAccountState;
@@ -42,6 +43,8 @@ class ReviewerController extends PaperDefaultController
     private const CONFIRM_ACCEPTANCE_PARAM = 'confirm-acceptance';
 
     private const INVITATION_NOT_FOUND = "Cette invitation n'existe pas !";
+
+    private const CONFLICT_DECLARED = "Vous avez déclaré un conflit d'intérêts avec cette soumission : vous ne pouvez pas en être relecteur.";
 
     /**
      * @throws JsonException
@@ -92,7 +95,7 @@ class ReviewerController extends PaperDefaultController
         }
 
         // loaded only for an invitation still open: an answered, expired or cancelled one keeps its status message
-        $paper = Episciences_PapersManager::get($assignment->getItemid());
+        $paper = Episciences_PapersManager::get($assignment->getItemid(), true, RVID);
 
         if (!$paper) {
             $this->view->errors = [self::INVITATION_NOT_FOUND];
@@ -115,6 +118,12 @@ class ReviewerController extends PaperDefaultController
 
         if ($result['isAuthor'] ?? false) {
             $this->view->errors = "Cet article ne peut pas être relu par son auteur";
+            return;
+        }
+
+        if (isset($result['conflictMessage'])) {
+            $this->getResponse()->setHttpResponseCode(403);
+            $this->view->errors = $result['conflictMessage'];
             return;
         }
 
@@ -267,7 +276,8 @@ class ReviewerController extends PaperDefaultController
         }
 
         $pcid = $request->getParam('pcid');
-        $comment = is_string($pcid) && preg_match('/^\d+$/D', $pcid) ? $this->findComment((int)$pcid) : null;
+        $commentId = PositiveId::from($pcid);
+        $comment = $commentId !== null ? $this->findComment($commentId) : null;
         $name = $comment['FILE'] ?? null;
 
         if (
@@ -340,7 +350,7 @@ class ReviewerController extends PaperDefaultController
 
     protected function findInvitedPaper(int $docId): ?Episciences_Paper
     {
-        return Episciences_PapersManager::get($docId, false) ?: null;
+        return Episciences_PapersManager::get($docId, false, RVID) ?: null;
     }
 
     protected function findTmpUser(int $uid): ?Episciences_User_Tmp
@@ -373,7 +383,9 @@ class ReviewerController extends PaperDefaultController
      */
     protected function findInvitationOfJournal(mixed $invitationId): ?array
     {
-        if (!$invitationId || !is_numeric($invitationId)) {
+        $invitationId = PositiveId::from($invitationId);
+
+        if ($invitationId === null) {
             return null;
         }
 
@@ -1152,6 +1164,16 @@ class ReviewerController extends PaperDefaultController
             return ['isAuthor' => true];
         }
 
+        // same rule as the invitation of a reviewer by the editorial staff
+        if ($this->hasDeclaredConflict($paper, $loggedUid)) {
+            AccessLog::denied(AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible', [
+                'docid' => (int)$paper->getDocid(),
+                'uid' => $loggedUid,
+                'invitation_id' => (int)$invitation->getId(),
+            ]);
+            return ['conflictMessage' => self::CONFLICT_DECLARED];
+        }
+
         if ($assignment->getFrom_uid()) { // linked to
             return ['isAlreadyLinked' => true];
         }
@@ -1195,6 +1217,28 @@ class ReviewerController extends PaperDefaultController
             'decision' => $decision,
         ];
 
+    }
+
+    /**
+     * Whether the account declared a conflict of interest with the paper, in a journal handling conflicts of interest
+     */
+    private function hasDeclaredConflict(Episciences_Paper $paper, int $uid): bool
+    {
+        return $this->conflictsOfInterestEnabled()
+            && $paper->checkConflictResponse($uid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes'];
+    }
+
+    protected function conflictsOfInterestEnabled(): bool
+    {
+        $review = Episciences_ReviewsManager::find(RVID);
+
+        if (!$review) {
+            return false;
+        }
+
+        $review->loadSettings();
+
+        return (bool)$review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED);
     }
 
     /**

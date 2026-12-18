@@ -48,6 +48,8 @@ final class ReviewerControllerInvitationAccessTest extends TestCase
     private const INVALID_LINK = 'Lien non valide; le jeton transmis dans la requête est erroné.';
 
     private mixed $previousAuthStorage;
+    /** @var list<string> SQL of the paper queries run by runInvitationActionOn() */
+    private array $paperQueries = [];
     /** @var \ReviewerController&object{redirectedTo: string|null} */
     private \ReviewerController $controller;
 
@@ -515,7 +517,8 @@ final class ReviewerControllerInvitationAccessTest extends TestCase
         array|false $assignmentRow,
         array|false $paperRow = false,
         int         $paperQueries = 0,
-        string      $expirationDate = '+1 week'
+        string      $expirationDate = '+1 week',
+        string      $requestedId = '7'
     ): void
     {
         $invitationRow = [
@@ -547,11 +550,16 @@ final class ReviewerControllerInvitationAccessTest extends TestCase
         );
         $statement = $this->createMock(Zend_Db_Statement_Interface::class);
         $statement->method('fetch')->willReturn($paperRow);
-        $adapter->expects(self::exactly($paperQueries))->method('query')->willReturn($statement);
+        $adapter->expects(self::exactly($paperQueries))->method('query')->willReturnCallback(
+            function ($sql) use ($statement): Zend_Db_Statement_Interface {
+                $this->paperQueries[] = (string)$sql;
+                return $statement;
+            }
+        );
 
         Zend_Db_Table_Abstract::setDefaultAdapter($adapter);
         try {
-            $this->controller->getRequest()->setParam('id', (string)self::INVITATION_ID);
+            $this->controller->getRequest()->setParam('id', $requestedId);
             $this->controller->invitationAction();
         } finally {
             Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
@@ -596,6 +604,65 @@ final class ReviewerControllerInvitationAccessTest extends TestCase
         self::assertSame(["Cette invitation n'existe pas !"], $this->controller->view->errors);
         self::assertNull($this->controller->view->invitation);
         self::assertNull($this->controller->view->paper);
+    }
+
+    public function testPaperOfTheInvitationIsLoadedFromTheCurrentJournal(): void
+    {
+        $this->runInvitationActionOn(self::assignmentRow(987654325, RVID), false, 1);
+
+        self::assertCount(1, $this->paperQueries);
+        self::assertMatchesRegularExpression('/RVID = \'?' . RVID . '\b/', $this->paperQueries[0]);
+    }
+
+    public function testPaperOfTheCoverLetterIsLoadedFromTheCurrentJournal(): void
+    {
+        $previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $adapter = $this->getMockBuilder($previousAdapter::class)
+            ->setConstructorArgs([$previousAdapter->getConfig()])
+            ->onlyMethods(['query'])
+            ->getMock();
+        $statement = $this->createMock(Zend_Db_Statement_Interface::class);
+        $statement->method('fetch')->willReturn(false);
+        $adapter->expects(self::once())->method('query')->willReturnCallback(
+            function ($sql) use ($statement): Zend_Db_Statement_Interface {
+                $this->paperQueries[] = (string)$sql;
+                return $statement;
+            }
+        );
+
+        Zend_Db_Table_Abstract::setDefaultAdapter($adapter);
+        try {
+            $method = new ReflectionMethod(\ReviewerController::class, 'findInvitedPaper');
+            self::assertNull($method->invoke($this->controller, 4159));
+        } finally {
+            Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+        }
+
+        self::assertMatchesRegularExpression('/RVID = \'?' . RVID . '\b/', $this->paperQueries[0]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function malformedInvitationIdProvider(): array
+    {
+        return [
+            'decimal' => [self::INVITATION_ID . '.0'],
+            'exponent' => [self::INVITATION_ID . 'e0'],
+            'leading space' => [' ' . self::INVITATION_ID],
+            'zero' => ['0'],
+        ];
+    }
+
+    /**
+     * @dataProvider malformedInvitationIdProvider
+     */
+    public function testInvitationIdMustBeAPositiveInteger(string $requestedId): void
+    {
+        $this->runInvitationActionOn(self::assignmentRow(987654326, RVID), false, 0, '+1 week', $requestedId);
+
+        self::assertSame(["Cette invitation n'existe pas !"], $this->controller->view->errors);
+        self::assertNull($this->controller->view->invitation);
     }
 
     public function testExpiredInvitationKeepsItsMessageWithoutLoadingThePaper(): void

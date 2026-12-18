@@ -15,7 +15,9 @@ use RuntimeException;
 use Zend_Auth;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
+use Zend_Db_Table_Abstract;
 use Zend_Registry;
+use unit\modules\support\RecordingDbAdapter;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
@@ -226,10 +228,54 @@ final class ExportControllerAccessTest extends TestCase
     public function testUnknownPaperAnswers404(): void
     {
         $this->assertStopsWith('404', $this->controller(null));
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
     }
 
-    public function testNonNumericIdAnswers404(): void
+    public function testPaperOfAnotherJournalIsAnsweredAsAnUnknownPaper(): void
     {
-        $this->assertStopsWith('404', $this->controller($this->paper(['published' => true]), 0, 'abc'));
+        $this->assertStopsWith('404', $this->controller($this->paper(['published' => true, 'rvid' => RVID + 1])));
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+    }
+
+    /**
+     * @dataProvider idsOtherThanAPositiveInteger
+     */
+    public function testIdOtherThanAPositiveIntegerAnswers404(string $docId): void
+    {
+        $this->assertStopsWith('404', $this->controller($this->paper(['published' => true]), 0, $docId));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function idsOtherThanAPositiveInteger(): iterable
+    {
+        yield 'text' => ['abc'];
+        yield 'decimal' => [self::DOCID . '.5'];
+        yield 'negative' => ['-' . self::DOCID];
+        yield 'zero' => ['0'];
+        yield 'exponent' => ['1e3'];
+    }
+
+    public function testPaperIsLookedUpInTheCurrentJournal(): void
+    {
+        $db = new RecordingDbAdapter();
+        $previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
+
+        try {
+            $request = new Zend_Controller_Request_HttpTestCase();
+            $controller = new \ExportController($request, new Zend_Controller_Response_HttpTestCase());
+            $method = new ReflectionMethod($controller, 'findPaper');
+
+            self::assertNull($method->invoke($controller, self::DOCID));
+        } finally {
+            Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+        }
+
+        self::assertMatchesRegularExpression(
+            '/FROM `PAPERS`.*\(DOCID = ' . self::DOCID . '\).*\(RVID = ' . RVID . '\)/',
+            $db->selects()[0] ?? ''
+        );
     }
 }

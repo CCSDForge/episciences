@@ -117,9 +117,11 @@ $(document).ready(function () {
 function uploadFileToServer(file, callback, onError) {
     var data = new FormData();
     data.append('0', file);
+    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
     $.ajax({
         url: JS_PREFIX_URL + 'volume/addfile',
         type: 'POST',
+        headers: { 'X-CSRF-Token': csrfMeta ? csrfMeta.content : '' },
         data: data,
         cache: false,
         processData: false,

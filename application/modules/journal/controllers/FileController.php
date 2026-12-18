@@ -357,9 +357,16 @@ class FileController extends DefaultController
 
         $params = $this->getRequest()->getParams();
 
-        $subDirectories = $params['sub_directories'];
-        $filename = $params['filename'];
-        $extension = $params['extension'];
+        // No sub-directory when the route does not give one
+        $subDirectories = $params['sub_directories'] ?? '';
+        $filename = $params['filename'] ?? null;
+        $extension = $params['extension'] ?? null;
+
+        if (!is_string($subDirectories) || !self::isFileNamePart($filename) || !self::isFileNamePart($extension)) {
+            $this->getResponse()->setHttpResponseCode(404);
+            return;
+        }
+
         $file = $filename . '.' . $extension;
 
         // Trusted base: the attachments directory. sub_directories and file are
@@ -413,25 +420,28 @@ class FileController extends DefaultController
     {
         $params = $this->getRequest()->getParams();
 
-        $id = (int)$params['id'];
-        $filename = $params['filename'];
-        $extension = $params['extension'];
+        $id = PositiveId::from($params['id'] ?? null);
+        $filename = $params['filename'] ?? null;
+        $extension = $params['extension'] ?? null;
+
+        if (!self::isFileNamePart($filename) || !self::isFileNamePart($extension)) {
+            $this->renderNotFound();
+            return;
+        }
+
         $file = $filename . '.' . $extension;
 
-        // check if report exists
-        $report = Episciences_Rating_Report::findById($id);
-        if (!$report) {
-            $this->renderNotFound();
+        // Only the reports on a paper of the journal: an unknown report and a report of another journal are answered alike
+        $report = $id === null ? false : Episciences_Rating_Report::findById($id);
+        $paper = $report ? Episciences_PapersManager::get($report->getDocid(), true, RVID) : false;
+
+        if (!$report || !$paper || $paper->getRvid() !== RVID) {
+            $this->renderNotFound('report_not_in_journal');
             return;
         }
 
         // Rating reports are confidential: access control aligns with the report
         // display gate that filters by user role and criterion visibility.
-        $paper = Episciences_PapersManager::get($report->getDocid());
-        if (!$paper) {
-            $this->renderNotFound();
-            return;
-        }
 
         $review = Episciences_ReviewsManager::find(RVID);
         $review->loadSettings();
@@ -732,25 +742,27 @@ class FileController extends DefaultController
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
-        $request = $this->getRequest();
-        $params = $request->getParams();
+        $params = $this->getRequest()->getParams();
 
-        $docId = $params['docId'];
-        $filename = $params['filename'];
-        $extension = $params['first-extension'];
+        $docId = PositiveId::from($params['docId'] ?? null);
+        $file = self::repositoryFileName($params);
 
-        if (isset($params['latest-extension'])) {
-            $extension .= '.';
-            $extension .= $params['latest-extension'];
+        if ($docId === null || $file === null) {
+            $this->renderRepositoryFileNotFound();
+            return;
         }
 
-        $file = $filename . '.' . $extension;
-        $paper = Episciences_PapersManager::get($docId);
+        $paper = Episciences_PapersManager::get($docId, true, RVID);
 
-        // check if paper exists
-        if (!$paper || !$paper->hasFilesEnrichment() || ($paper->getRvid() !== RVID) || ($paper->getRepoid() === 0)) {
-            $this->getResponse()->setHttpResponseCode(404);
-            $this->renderScript('index/notfound.phtml');
+        // An unknown paper and a paper of another journal are answered alike
+        if (!$paper || $paper->getRvid() !== RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            $this->renderRepositoryFileNotFound();
+            return;
+        }
+
+        if (!$paper->hasFilesEnrichment() || $paper->getRepoid() === 0) {
+            $this->renderRepositoryFileNotFound();
             return;
         }
 
@@ -780,6 +792,42 @@ class FileController extends DefaultController
 
         echo $mainDocumentContent;
 
+    }
+
+    /**
+     * Name of a repository file of a paper: name, extension and optional second extension (e.g. "data.tar.gz")
+     *
+     * @param array<string, mixed> $params
+     */
+    private static function repositoryFileName(array $params): ?string
+    {
+        $filename = $params['filename'] ?? null;
+        $extension = $params['first-extension'] ?? null;
+        $latestExtension = $params['latest-extension'] ?? null;
+
+        if (!self::isFileNamePart($filename) || !self::isFileNamePart($extension)) {
+            return null;
+        }
+
+        if ($latestExtension === null) {
+            return $filename . '.' . $extension;
+        }
+
+        return is_string($latestExtension) ? $filename . '.' . $extension . '.' . $latestExtension : null;
+    }
+
+    /**
+     * A file name or an extension given by the request: a non-empty string
+     */
+    private static function isFileNamePart(mixed $value): bool
+    {
+        return is_string($value) && $value !== '';
+    }
+
+    private function renderRepositoryFileNotFound(): void
+    {
+        $this->getResponse()->setHttpResponseCode(404);
+        $this->renderScript('index/notfound.phtml');
     }
 
     /**

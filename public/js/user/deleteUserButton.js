@@ -25,6 +25,8 @@ $(document).ready(function () {
                             translate('La suppression a échoué : ') + respond
                         );
                     }
+                }).fail(function () {
+                    bootbox.alert(translate('La suppression a échoué.'));
                 });
             }
         });

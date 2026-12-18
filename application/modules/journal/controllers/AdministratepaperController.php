@@ -6203,7 +6203,8 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
-        $availableVersions = $this->availableRepositoryVersions($paper);
+        $versionsService = new RepositoryVersionsService();
+        $availableVersions = $versionsService->getAvailableVersions($paper);
 
         foreach ($availableVersions as $index => $value) {
 
@@ -6223,16 +6224,12 @@ class AdministratepaperController extends PaperDefaultController
         $this->view->action = $this->url(['controller' => PaperDefaultController::ADMINISTRATE_PAPER_CONTROLLER, 'action' => 'savenewpostedversion']);
         $this->view->prefix = 'latest-repository-version';
         $this->view->isPublished = $paper->isPublished();
+        // No version read: told apart from "no newer version", the repository may have one
+        $this->view->repositoryUnavailable = $versionsService->isRepositoryUnavailable();
 
         $this->_helper->layout->disableLayout();
         $this->renderScript(self::ADMINISTRATE_PAPER_CONTROLLER . '/edit-version-numbers-form.phtml');
         return true;
-    }
-
-    private function availableRepositoryVersions(Episciences_Paper $paper): array
-    {
-        $service = new RepositoryVersionsService();
-        return $service->getAvailableVersions($paper);
     }
 
     /**
@@ -6338,9 +6335,12 @@ class AdministratepaperController extends PaperDefaultController
                 }
                 $result['version'] = $latestPostedVersion;
                 $failedSteps = [];
+                $recordSource = null;
 
                 try {
-                    $result['isDataRecordUpdated'] = Episciences_PapersManager::updateRecordData($paper, $failedSteps) > 0;
+                    $result['isDataRecordUpdated'] = Episciences_PapersManager::updateRecordData(
+                        $paper, $failedSteps, recordSource: $recordSource
+                    ) > 0;
                 } catch (Throwable $e) {
                     // The new version is saved: its record could not be loaded or saved, which is told, not an error page
                     trigger_error(
@@ -6352,6 +6352,9 @@ class AdministratepaperController extends PaperDefaultController
 
                 if ($failedSteps !== []) {
                     $result['warning'] = $this->view->translate(Episciences_Submit::POST_SAVE_FAILURE_MESSAGE_STAFF);
+                } elseif ($recordSource !== null) {
+                    // The repository is unavailable: the record of the new version comes from its fallback source
+                    $result['warning'] = $this->view->translate(Episciences_PapersManager::RECORD_FROM_FALLBACK_MESSAGE);
                 }
             }
 

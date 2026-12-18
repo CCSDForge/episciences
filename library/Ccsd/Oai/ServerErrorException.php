@@ -1,8 +1,8 @@
 <?php
 
 /**
- * The remote OAI-PMH repository answered with an HTTP 5xx status: the repository is
- * unavailable or overloaded, so the same request may succeed later.
+ * The remote OAI-PMH repository answered with a transient HTTP status (5xx, 408 request timeout,
+ * 429 rate limiting): the repository is unavailable or overloaded, so the same request may succeed later.
  *
  * Extends Ccsd_Error so that the callers catching Ccsd_Error keep handling it.
  */
@@ -13,7 +13,7 @@ class Ccsd_Oai_ServerErrorException extends Ccsd_Error
     private ?int $retryAfter;
 
     /**
-     * @param int $httpStatus HTTP status of the response (500 to 599)
+     * @param int $httpStatus HTTP status of the response (500 to 599, 408 or 429)
      * @param string $url requested URL
      * @param int|null $retryAfter seconds requested by the Retry-After header, null when absent
      */

@@ -159,6 +159,17 @@ window.addEventListener('scroll', scheduleRolesPopoverRefresh, {
     passive: true,
 });
 
+/**
+ * Tells the user that the roles of this account cannot be shown or changed.
+ */
+function alertRolesUnavailable() {
+    bootbox.alert(
+        translate(
+            "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+        )
+    );
+}
+
 function getRoles(button, uid) {
     var generation = ++rolesPopoverGeneration;
 
@@ -194,6 +205,17 @@ function getRoles(button, uid) {
     // Track the button from now on, so that the loader popover is closed too
     // if the table is redrawn while the form is loading
     openedRolesButton = button;
+
+    request.fail(function () {
+        // Close the loader, unless another popover has been opened meanwhile
+        if (
+            generation === rolesPopoverGeneration &&
+            openedRolesButton === button
+        ) {
+            closeRolesPopover();
+        }
+        alertRolesUnavailable();
+    });
 
     request.done(function (result) {
         var loaderPopover = $(button).data('bs.popover');
@@ -241,6 +263,17 @@ function getRoles(button, uid) {
             // would keep its top coordinate and leave a gap above the button
             refreshRolesPopover();
 
+            // Closes the loader shown while saving, then tells the user
+            function closeSavingRolesPopover() {
+                if (
+                    generation === rolesPopoverGeneration &&
+                    openedRolesButton === button
+                ) {
+                    closeRolesPopover();
+                }
+                alertRolesUnavailable();
+            }
+
             // Traitement AJAX du formulaire
             $.ajax({
                 url: saveRolesUrl,
@@ -259,6 +292,7 @@ function getRoles(button, uid) {
                         }
                         var td = $('#localUsers_' + uid + ' td:nth-child(5)');
                         var container = $(td).find('.tags');
+                        var previousTags = $(container).html();
                         $(container).html(getLoader());
 
                         // Refresh de l'affichage des rôles pour cet utilisateur
@@ -271,9 +305,16 @@ function getRoles(button, uid) {
                                 $(container).html(tags);
                                 $(container).fadeIn();
                             },
+                            error: function () {
+                                $(container).html(previousTags);
+                                alertRolesUnavailable();
+                            },
                         });
+                    } else {
+                        closeSavingRolesPopover();
                     }
                 },
+                error: closeSavingRolesPopover,
             });
 
             return false;

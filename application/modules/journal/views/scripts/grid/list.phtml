@@ -23,7 +23,7 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
             <?php $defaultGrid = null; ?>
             <p><?php echo $this->translate("Aucun critère de notation"); ?>.</p>
             <?php if (Episciences_Auth::isSecretary()) : ?>
-                <a href="<?= $this->url(['controller' => 'grid', 'action' => 'addcriterion'])?>">
+                <a href="<?= $this->url(['controller' => 'grid', 'action' => 'addcriterion', 'rgid' => 0]) ?>">
                     <button type="button" class="btn btn-default">
                         <?php echo $this->translate('Ajouter un critère'); ?>
                     </button>
@@ -38,7 +38,25 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
 <?php if ($this->grids) : ?>
 
     <?php foreach ($this->grids as $key => $grid) : ?>
-        <?php if ($key != 'grid_0') : ?>
+        <?php if (array_key_exists($key, $this->unavailableGrids ?? [])) : ?>
+
+            <div class="panel panel-default collapsable">
+
+                <div class="panel-heading">
+                    <h2 class="panel-title">
+                        <?= $this->escape(sprintf($this->translate('Grille indisponible (volume n° %d supprimé)'), $this->unavailableGrids[$key])) ?>
+                    </h2>
+                </div>
+
+                <div class="panel-body in">
+                    <div class="alert alert-warning" role="alert">
+                        <?= $this->escape($this->translate("Le volume de cette grille n'existe plus : elle ne peut être ni modifiée ni supprimée. Contactez le support pour la retirer.")) ?>
+                    </div>
+                </div>
+
+            </div>
+
+        <?php elseif ($key != 'grid_0') : ?>
 
             <div class="panel panel-default collapsable">
 

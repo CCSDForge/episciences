@@ -67,6 +67,8 @@ $(document).ready(function () {
                     } else {
                         bootbox.alert(translate('La suppression a échoué'));
                     }
+                }).fail(function () {
+                    bootbox.alert(translate('La suppression a échoué.'));
                 });
             }
         });

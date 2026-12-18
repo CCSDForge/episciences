@@ -88,7 +88,7 @@ class AdministratemailController extends Episciences_Controller_Action
 
         if (!$this->isAllowedToEdit()) {
             AccessLog::denied(AccessLog::ACL_DENIED, 'role_check');
-            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'error', 'action' => 'deny']));
+            $this->answerWithoutContent(403);
             return;
         }
 
@@ -97,18 +97,24 @@ class AdministratemailController extends Episciences_Controller_Action
 
         if (!$request->isXmlHttpRequest()) {
             AccessLog::denied(AccessLog::ACL_DENIED, 'not_xhr');
-            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'error', 'action' => 'deny']));
+            $this->answerWithoutContent(403);
             return;
         }
 
-        $id = (int)$request->getPost('id');
+        if (!$request->isPost()) {
+            AccessLog::denied(AccessLog::ACL_DENIED, 'not_post');
+            $this->answerWithoutContent(403);
+            return;
+        }
 
+        $rawId = $request->getPost('id');
+        $id = PositiveId::from($rawId);
         $oTemplate = new Episciences_Mail_Template();
 
         // only a default template or a custom template of the current journal can be edited
-        if (!$oTemplate->findForJournal($id, RVID)) {
-            AccessLog::denied(AccessLog::ACL_DENIED, 'foreign_template');
-            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'error', 'action' => 'deny']));
+        if ($id === null || !$oTemplate->findForJournal($id, (int)RVID)) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'template_not_in_journal', ['template_id' => self::loggableId($rawId)]);
+            $this->answerWithoutContent(404);
             return;
         }
 
@@ -322,8 +328,10 @@ class AdministratemailController extends Episciences_Controller_Action
 
         if ($request->isXmlHttpRequest()) {
             $this->_helper->layout->disableLayout();
-            $id = (int)$request->getParam('id');
+            $rawId = $request->getParam('id');
+            $id = PositiveId::from($rawId);
             $oMail = new Episciences_Mail('UTF-8');
+            $oMail->setRvid((int)RVID);
 
             // same scope as the history list (journal, allowed documents, conflicts of interest)
             $review = Episciences_ReviewsManager::find(RVID);
@@ -331,7 +339,8 @@ class AdministratemailController extends Episciences_Controller_Action
             $options = [];
             $docIds = $this->historyProcessing($review, $options);
 
-            if (!$oMail->isInHistory($id, $docIds, $options) || !$oMail->find($id)) {
+            if ($id === null || !$oMail->isInHistory($id, $docIds, $options) || !$oMail->find($id)) {
+                AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'mail_not_in_journal', ['mail_id' => self::loggableId($rawId)]);
                 $this->getResponse()->setHttpResponseCode(404);
                 $this->view->mail = [];
                 return;
@@ -852,19 +861,16 @@ class AdministratemailController extends Episciences_Controller_Action
     {
         $this->_helper->layout->disableLayout();
 
-        $request = $this->getRequest();
-        $id = $request->getParam('id');
+        $rawId = $this->getRequest()->getParam('id');
+        $reminder = null;
 
-        if ($id) {
-            // Only reminders of the current journal can be edited
-            $reminder = Episciences_Mail_RemindersManager::find((int)$id, RVID);
-            if (!$reminder) {
-                $this->_helper->viewRenderer->setNoRender();
-                $this->getResponse()->setHttpResponseCode(403);
+        // Without an id, the form creates a reminder
+        if (!self::isMissingId($rawId)) {
+            $reminder = $this->journalReminder($rawId);
+            if ($reminder === null) {
+                $this->answerWithoutContent(404);
                 return;
             }
-        } else {
-            $reminder = null;
         }
 
         if ($reminder) {
@@ -889,6 +895,19 @@ class AdministratemailController extends Episciences_Controller_Action
             return;
         }
 
+        $rawId = $request->getParam('id');
+        $id = null;
+
+        // Without an id, a new reminder is created
+        if (!self::isMissingId($rawId)) {
+            $reminder = $this->journalReminder($rawId);
+            if ($reminder === null) {
+                $this->getResponse()->setHttpResponseCode(404);
+                return;
+            }
+            $id = (int)$reminder->getId();
+        }
+
         $recipient = $request->getParam('recipient');
         $type = $request->getParam('type');
         $templates = Episciences_Mail_RemindersManager::getTemplates();
@@ -898,13 +917,6 @@ class AdministratemailController extends Episciences_Controller_Action
             || !array_key_exists($recipient, $templates[$type])
         ) {
             $this->getResponse()->setHttpResponseCode(400);
-            return;
-        }
-
-        // Only reminders of the current journal can be modified
-        $id = $request->getParam('id');
-        if ($id && !Episciences_Mail_RemindersManager::find((int)$id, RVID)) {
-            $this->getResponse()->setHttpResponseCode(403);
             return;
         }
 
@@ -922,7 +934,7 @@ class AdministratemailController extends Episciences_Controller_Action
         }
 
         $options = [
-            'id' => $id ? (int)$id : null,
+            'id' => $id,
             'rvid' => RVID,
             'type' => $request->getParam('type'),
             'recipient' => $request->getParam('recipient'),
@@ -964,15 +976,59 @@ class AdministratemailController extends Episciences_Controller_Action
             return false;
         }
 
-        $id = $request->getParam('id');
+        $reminder = $this->journalReminder($request->getParam('id'));
+        if ($reminder === null) {
+            $this->getResponse()->setHttpResponseCode(404);
+            return false;
+        }
 
-        // Only reminders of the current journal can be deleted
-        if ($id && Episciences_Mail_RemindersManager::delete((int)$id, RVID)) {
+        if (Episciences_Mail_RemindersManager::delete((int)$reminder->getId(), (int)RVID)) {
             return true;
         }
 
-        $this->getResponse()->setHttpResponseCode(403);
+        $this->getResponse()->setHttpResponseCode(404);
         return false;
+    }
+
+    /**
+     * The reminder of the current journal with this identifier, null when the identifier is invalid,
+     * unknown or belongs to another journal (all three are logged the same way).
+     */
+    private function journalReminder(mixed $rawId): ?Episciences_Mail_Reminder
+    {
+        $id = PositiveId::from($rawId);
+        $reminder = $id === null ? null : Episciences_Mail_RemindersManager::find($id, (int)RVID);
+
+        if ($reminder === null) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'reminder_not_in_journal', ['reminder_id' => self::loggableId($rawId)]);
+        }
+
+        return $reminder;
+    }
+
+    /**
+     * No identifier sent: the form works on a new item.
+     */
+    private static function isMissingId(mixed $rawId): bool
+    {
+        return $rawId === null || $rawId === '';
+    }
+
+    /**
+     * Requested identifier as written in the log: scalar values only, never an array.
+     */
+    private static function loggableId(mixed $rawId): string
+    {
+        return is_scalar($rawId) ? (string)$rawId : '';
+    }
+
+    /**
+     * Answer a script request with an HTTP status and an empty body.
+     */
+    private function answerWithoutContent(int $httpCode): void
+    {
+        $this->_helper->viewRenderer->setNoRender();
+        $this->getResponse()->setHttpResponseCode($httpCode);
     }
 
     /**

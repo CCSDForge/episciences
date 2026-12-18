@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
+use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
@@ -39,9 +40,18 @@ final class AdministratepaperLicenseTest extends ControllerTestCase
     protected function setUp(): void
     {
         $this->db->recordPreparedStatements();
+        // The SPDX codes cached by an earlier test would replace the license table of these tests
+        LicenseManager::clearCache();
         // Variables of the shared view are set by the form of an earlier test
         Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        // The license table of these tests is not left to the next ones
+        LicenseManager::clearCache();
     }
 
     /**

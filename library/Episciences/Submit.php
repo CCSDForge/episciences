@@ -12,6 +12,7 @@ use Episciences\Paper\Spdx\EnrichmentLicense;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Paper\RelationshipMapper;
 use Episciences\Repositories\HAL\TeiLinkedDataParser;
+use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Submit\Checklist\ChecklistFormBuilder;
 use Episciences\Submit\Checklist\ChecklistProvider;
@@ -1151,17 +1152,7 @@ class Episciences_Submit
             ? (self::$oaiClientFactory)($baseUrl)
             : new Episciences_Oai_Client($baseUrl, 'xml');
 
-        $options = self::callSubmissionHook('hookOaiRequestOptions', ['repoId' => $repoId]);
-
-        if (isset($options['maxAttempts'])) {
-            $oai->setMaxAttempts((int)$options['maxAttempts']);
-        }
-        if (isset($options['requestTimeout'])) {
-            $oai->setRequestTimeout((int)$options['requestTimeout']);
-        }
-        if (isset($options['connectTimeout'])) {
-            $oai->setConnectTimeout((int)$options['connectTimeout']);
-        }
+        OaiAccess::configureClient($oai, (int)$repoId);
 
         return $oai;
     }
@@ -3215,6 +3206,26 @@ class Episciences_Submit
 
         return [Episciences_Paper::TITLE_TYPE => $currentType];
 
+    }
+
+    /**
+     * The type of a repository record (e.g. resource type, kinds of data) makes the paper a software,
+     * by the rule that sets the type of the paper (processAndPrepareType())
+     *
+     * @param string|array<mixed>|null $type values of the type; nested lists (multiple fields) are flattened
+     */
+    public static function isSoftwareType(string|array|null $type): bool
+    {
+        $values = [];
+        $types = (array)$type;
+
+        array_walk_recursive($types, static function (mixed $value) use (&$values): void {
+            if (is_string($value)) {
+                $values[] = $value;
+            }
+        });
+
+        return (self::processAndPrepareType($values)[Episciences_Paper::TITLE_TYPE] ?? '') === Episciences_Paper::SOFTWARE_TYPE_TITLE;
     }
 
 

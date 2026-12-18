@@ -4,6 +4,7 @@ use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Hal\HalTeiSource;
 use Episciences\Mail\RecipientFieldDecorator;
 use Episciences\Paper\Record\TitleNormalizer;
+use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Mail\HtmlBody;
 use GuzzleHttp\Exception\GuzzleException;
@@ -62,6 +63,10 @@ class Episciences_PapersManager
     public const ACCEPTED_ASK_AUTHORS_FINAL_VERSION_ACTION_TYPE = 'acceptedAskAuthorsFinalVersion';
     // updateRecordData() updated the record, but one of its steps failed
     public const RECORD_UPDATE_FAILURE_MESSAGE = "La mise à jour des métadonnées de cet article est incomplète : une partie de ses données (fichiers, données liées, auteurs ou enrichissements) n'a pas pu être enregistrée. Veuillez réessayer plus tard.";
+    // updateRecordData() read the record from the fallback source: the OAI-PMH server of the repository is unavailable
+    public const RECORD_FROM_FALLBACK_MESSAGE = "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article ont été lues chez DataCite. La prochaine mise à jour les relira dans l'archive ouverte.";
+    // updateRecordData() could read the record neither from the repository nor from its fallback source
+    public const REPOSITORY_UNAVAILABLE_MESSAGE = "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article n'ont pas été modifiées. Veuillez réessayer plus tard.";
 
     /**
      * @return array
@@ -3274,10 +3279,13 @@ class Episciences_PapersManager
      *                          otherwise from the new record (ORCID and affiliations kept, see
      *                          Episciences_Paper_Authors_Repository::syncFromPaper()); false for the batch scripts,
      *                          which only insert the authors of the record when the paper has none
+     * @param string|null $recordSource receives the fallback source the record was read from (DataCite for arXiv)
+     *                                  when the OAI-PMH server of the repository is unavailable, null otherwise
+     * @param-out string|null $recordSource
      * @return int number of affected rows
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
-     * @throws Exception the record could not be loaded from the repository, or not saved
+     * @throws Exception the record could not be loaded from the repository nor from its fallback source, or not saved
      */
 
     public static function updateRecordData(
@@ -3285,10 +3293,12 @@ class Episciences_PapersManager
         ?array &$failedSteps = null,
         bool $refreshHalTei = false,
         bool $refreshJsonDocument = true,
-        bool $syncAuthors = true
+        bool $syncAuthors = true,
+        ?string &$recordSource = null
     ): int
     {
         $failedSteps = [];
+        $recordSource = null;
         $docId = $paper->getDocId();
 
         if (!$docId) {
@@ -3304,6 +3314,7 @@ class Episciences_PapersManager
 
         $context = self::initializeContext($params);
         $recordData = self::fetchRecordData($context); // as well as updating the version from the original archive
+        $recordSource = $recordData['source'] ?? null;
 
         // before the linked data, licence, authors and funding steps, which all read the TEI of this version
         $halTeiRefreshFailed = $refreshHalTei
@@ -3423,8 +3434,22 @@ class Episciences_PapersManager
 
         $baseUrl = Episciences_Repositories::getBaseUrl($context['repoId']);
         if ($baseUrl) {
-            $oai = new Ccsd_Oai_Client($baseUrl, 'xml');
-            $record = $oai->getRecord($repoIdentifier);
+            $oai = OaiAccess::createClient($baseUrl, (int)$context['repoId']);
+            $source = null;
+
+            try {
+                $record = $oai->getRecord($repoIdentifier);
+            } catch (Ccsd_Error $oaiError) {
+                // Same fallback as the submission: the record of the fallback source (DataCite for arXiv) has the
+                // shape of the OAI-PMH one; the next update reads the repository again once it answers
+                $fallback = OaiAccess::loadFallback($oaiError, (int)$context['repoId'], (string)$context['identifier']);
+                if ($fallback === null) {
+                    throw $oaiError;
+                }
+                $record = $fallback['record'];
+                $source = $fallback['source'];
+            }
+
             $type = Episciences_Tools::xpath($record, '//dc:type');
 
             $enrichment = [];
@@ -3432,7 +3457,7 @@ class Episciences_PapersManager
                 $enrichment[Episciences_Repositories_Common::RESOURCE_TYPE_ENRICHMENT] = $type;
             }
 
-            return ['record' => $record, 'enrichment' => $enrichment];
+            return ['record' => $record, 'enrichment' => $enrichment, 'source' => $source];
         }
 
         return ['record' => '', 'enrichment' => []];

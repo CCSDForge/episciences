@@ -79,7 +79,9 @@ class Export
         // Create new DOI if none exist
         if ($paper->getDoi() == '') {
             $journalDoi = $journal->getDoiSettings();
-            $doi = $journalDoi->createDoiWithTemplate($paper);
+            // Pass the journal code: without it, the template drops the code when run
+            // from the CLI (Solr indexing), which yields a DOI the journal never assigns.
+            $doi = $journalDoi->createDoiWithTemplate($paper, $journal->getCode());
         } else {
             $doi = $paper->getDoi();
         }

@@ -44,6 +44,8 @@ $(document).ready(function () {
                                 translate(respond)
                         );
                     }
+                }).fail(function () {
+                    bootbox.alert(translate('La suppression a échoué.'));
                 });
             }
         });

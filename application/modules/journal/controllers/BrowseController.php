@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Http\PositiveId;
+
 class BrowseController extends Episciences_Controller_Action
 {
     use Episciences\Notify\Headers;
@@ -107,7 +109,7 @@ class BrowseController extends Episciences_Controller_Action
         $page = new Episciences_Website_Navigation_Page_BrowseByVolume();
         $page->load();
 
-        $pageNb = (is_numeric($this->getRequest()->getParam('page'))) ? $this->getRequest()->getParam('page') : 1;
+        $pageNb = $this->requestedPageNumber();
         $limit = $page->getNbResults();
         if (!is_numeric($limit)) {
             $limit = 10;
@@ -137,6 +139,14 @@ class BrowseController extends Episciences_Controller_Action
     }
 
     /**
+     * Page number of a paginated list: a strictly positive integer, the first page otherwise
+     */
+    private function requestedPageNumber(): int
+    {
+        return PositiveId::from($this->getRequest()->getParam('page')) ?? 1;
+    }
+
+    /**
      * @param array $volumesOrSections
      * @param string $objectType
      * @return void
@@ -157,7 +167,7 @@ class BrowseController extends Episciences_Controller_Action
         $page = new Episciences_Website_Navigation_Page_BrowseByVolume();
         $page->load();
 
-        $pageNb = (is_numeric($this->getRequest()->getParam('page'))) ? $this->getRequest()->getParam('page') : 1;
+        $pageNb = $this->requestedPageNumber();
         $limit = $page->getNbResults();
         if (!is_numeric($limit)) {
             $limit = 10;
@@ -201,7 +211,7 @@ class BrowseController extends Episciences_Controller_Action
         $page = new Episciences_Website_Navigation_Page_BrowseSpecialIssues();
         $page->load();
 
-        $pageNb = (is_numeric($this->getRequest()->getParam('page'))) ? $this->getRequest()->getParam('page') : 1;
+        $pageNb = $this->requestedPageNumber();
         $limit = $page->getNbResults();
         if (!is_numeric($limit)) {
             $limit = 10;
@@ -234,7 +244,7 @@ class BrowseController extends Episciences_Controller_Action
         $page = new Episciences_Website_Navigation_Page_BrowseRegularIssues();
         $page->load();
 
-        $pageNb = (is_numeric($this->getRequest()->getParam('page'))) ? $this->getRequest()->getParam('page') : 1;
+        $pageNb = $this->requestedPageNumber();
         $limit = $page->getNbResults();
         if (!is_numeric($limit)) {
             $limit = 10;
