@@ -155,7 +155,9 @@ Only arXiv has options and a fallback source today (`Episciences_Repositories_Ar
 2 attempts of 15 s, then DataCite, whose record is converted to the arXiv `oai_dc` shape by
 `Episciences_Repositories_ArXiv_DataciteFallback`). When the metadata of a paper are read from the fallback
 source, the user is told so; the next update reads the repository again once it answers. When the fallback
-source fails too, nothing is changed and the user is asked to try again later.
+source fails too, the metadata are not changed: the metadata update changes nothing and asks the user to try
+again later; the version editing keeps the new version (and status) already saved and tells the user that its
+metadata could not be updated.
 
 ## Checklist
 
