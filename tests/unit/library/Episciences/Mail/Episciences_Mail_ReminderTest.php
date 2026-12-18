@@ -1523,6 +1523,125 @@ final class Episciences_Mail_ReminderTest extends TestCase
     }
 
     /**
+     * Names and username typed by the recipient of a reminder
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function recipientValuesToEscape(): array
+    {
+        return [
+            // a screen name goes through strip_tags() and loses its slashes (Episciences_User::cleanScreenName()):
+            // markup survives as entities, and the entity of the slash keeps the link URL
+            'entity-encoded link, as kept in a screen name' => ['&lt;a href="https:&#47;&#47;example.org"&gt;Click here'],
+            // first name and last name are not filtered on input
+            'tag' => ['<a href="https://example.org">Name</a>'],
+            'apostrophe and ampersand' => ["O'Brien & Co"],
+            'accented name' => ['Élodie Durand'],
+        ];
+    }
+
+    /**
+     * Episciences_Mail_Sender::send() decodes the HTML body once: the recipient's names and username must be
+     * displayed as typed, never as live HTML
+     *
+     * @dataProvider recipientValuesToEscape
+     */
+    public function testRecipientNamesAndUsernameStayTextInTheSentReminder(string $value): void
+    {
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
+            'tags' => array_fill_keys(Episciences_Mail_Reminder::RECIPIENT_TEXT_TAGS, $value),
+        ]);
+
+        $mail = $this->reminderMail($recipient);
+        $mail->setRawBody(implode('', array_map(
+            static fn(string $tag): string => "<p>$tag</p>",
+            Episciences_Mail_Reminder::RECIPIENT_TEXT_TAGS
+        )));
+
+        // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
+        $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
+        $this->assertNotFalse($xml);
+        $sentHtml = htmlspecialchars_decode((string)$xml->bodyHtml);
+
+        $this->assertSame(
+            array_fill(0, count(Episciences_Mail_Reminder::RECIPIENT_TEXT_TAGS), $value),
+            $this->paragraphTexts($sentHtml)
+        );
+    }
+
+    /**
+     * The subject is plain text: it gets the raw values, not those escaped for the HTML body
+     *
+     * @dataProvider recipientValuesToEscape
+     */
+    public function testRecipientNamesAndUsernameAreRawInTheReminderSubject(string $value): void
+    {
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
+            'tags' => array_fill_keys(Episciences_Mail_Reminder::RECIPIENT_TEXT_TAGS, $value),
+        ]);
+
+        $mail = $this->reminderMail($recipient);
+        $mail->setSubject(implode(' | ', Episciences_Mail_Reminder::RECIPIENT_TEXT_TAGS));
+
+        $this->assertSame(
+            implode(' | ', array_fill(0, count(Episciences_Mail_Reminder::RECIPIENT_TEXT_TAGS), $value)),
+            $mail->getDecodedSubject()
+        );
+    }
+
+    public function testEscapeRecipientTagsLeavesTheOtherTagsAndKeepsTheSubjectTags(): void
+    {
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
+            'uid' => 1,
+            'fullname' => 'A & B',
+            'tags' => [
+                \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'A & B',
+                \Episciences_Mail_Tags::TAG_PAPER_URL => 'https://example.org/a?b=1&c=2',
+                \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
+            ],
+            'subject_tags' => [\Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'Title & co'],
+        ]);
+
+        $this->assertSame('A &amp;amp; B', $recipient['tags'][\Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME]);
+        // tags not typed by the recipient, and the fields used for the address, are not changed
+        $this->assertSame('https://example.org/a?b=1&c=2', $recipient['tags'][\Episciences_Mail_Tags::TAG_PAPER_URL]);
+        $this->assertSame(12, $recipient['tags'][\Episciences_Mail_Tags::TAG_ARTICLE_ID]);
+        $this->assertSame('A & B', $recipient['fullname']);
+        // a recipient tag the reminder does not fill is not added
+        $this->assertArrayNotHasKey(\Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME, $recipient['tags']);
+        $this->assertSame([
+            \Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'Title & co',
+            \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'A & B',
+        ], $recipient['subject_tags']);
+    }
+
+    public function testEscapeRecipientTagsAcceptsARecipientWithoutTags(): void
+    {
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags(['uid' => 1]);
+
+        $this->assertSame([], $recipient['tags']);
+        $this->assertSame([], $recipient['subject_tags']);
+    }
+
+    /**
+     * Mail filled as scripts/reminders.php does: body tags, then subject tags
+     *
+     * @param array<string, mixed> $recipient
+     */
+    private function reminderMail(array $recipient): \Episciences_Mail
+    {
+        $mail = new \Episciences_Mail('UTF-8');
+        foreach ($recipient['tags'] as $name => $tagValue) {
+            $mail->addTag($name, $tagValue);
+        }
+        foreach ($recipient['subject_tags'] as $name => $tagValue) {
+            $mail->addSubjectTag($name, $tagValue);
+        }
+
+        return $mail;
+    }
+
+    /**
      * The text of each paragraph of $html, which must hold only paragraphs of text (no injected element)
      *
      * @return string[]
