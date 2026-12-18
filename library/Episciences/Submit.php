@@ -12,6 +12,7 @@ use Episciences\Paper\Spdx\EnrichmentLicense;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Paper\RelationshipMapper;
 use Episciences\Repositories\HAL\TeiLinkedDataParser;
+use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Submit\Checklist\ChecklistFormBuilder;
 use Episciences\Submit\Checklist\ChecklistProvider;
@@ -1146,17 +1147,7 @@ class Episciences_Submit
             ? (self::$oaiClientFactory)($baseUrl)
             : new Episciences_Oai_Client($baseUrl, 'xml');
 
-        $options = self::callSubmissionHook('hookOaiRequestOptions', ['repoId' => $repoId]);
-
-        if (isset($options['maxAttempts'])) {
-            $oai->setMaxAttempts((int)$options['maxAttempts']);
-        }
-        if (isset($options['requestTimeout'])) {
-            $oai->setRequestTimeout((int)$options['requestTimeout']);
-        }
-        if (isset($options['connectTimeout'])) {
-            $oai->setConnectTimeout((int)$options['connectTimeout']);
-        }
+        OaiAccess::configureClient($oai, (int)$repoId);
 
         return $oai;
     }

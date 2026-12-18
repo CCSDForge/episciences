@@ -139,6 +139,28 @@ hook's DataCite fetch switched from REST content negotiation to
 as done for BAOBAB. BAOBAB's hook keeps the REST content negotiation as a
 fallback when `base_url` is not set or OAI-PMH fails.
 
+### Unavailable OAI-PMH server: request options and fallback source
+
+`Episciences\Repositories\OaiAccess` is the single place for the OAI-PMH access of a repository outside of
+its own hooks. It is used by the submission (`Episciences_Submit`), the update of the metadata of a paper
+(`Episciences_PapersManager::updateRecordData()`) and the editing of its version
+(`Episciences\Paper\RepositoryVersionsService`):
+
+- `createClient()` / `configureClient()` apply the request options of the repository (attempts, timeouts);
+- `loadFallback()` reads the document from the fallback source of the repository after a transient failure
+  of its OAI-PMH server (timeout, HTTP 408 / 429 / 5xx, see `Ccsd_Oai_Client::isTransientFailure()`).
+  A final error (unknown document, HTTP 403 / 404) never reaches the fallback source.
+
+Only arXiv has options and a fallback source today (`Episciences_Repositories_ArXiv_SubmissionHooks`:
+2 attempts of 15 s, then DataCite, whose record is converted to the arXiv `oai_dc` shape by
+`Episciences_Repositories_ArXiv_DataciteFallback`). When the metadata of a paper are read from the fallback
+source, the user is told so; the next update reads the repository again once it answers. When the fallback
+source fails too, the metadata are not changed: the metadata update changes nothing and asks the user to try
+again later; the version editing form offers no version and says that the versions could not be read
+(`RepositoryVersionsService::isRepositoryUnavailable()`), instead of "the current version is the most recent
+version"; a new version (and status) saved just before both sources stop answering is kept, and the user is told
+that its metadata could not be updated.
+
 ## Checklist
 
 - [ ] Insert the repository into `metadata_sources` (new date-prefixed SQL file

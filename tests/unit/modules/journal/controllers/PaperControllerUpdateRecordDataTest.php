@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use Ccsd_Error;
+use Episciences\Repositories\OaiAccess;
+use Episciences_Oai_Client;
+use Episciences_Repositories_ArXiv_DataciteFallback;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use Episciences\Messenger\Enqueue\BoundedRetryDispatcher;
 use Episciences\Security\AccessLog;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
@@ -47,6 +54,10 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
     private array $previousRepositories;
 
     private CacheItemPoolInterface $previousAuthorsCache;
+
+    /** Repository and identifier of the paper row */
+    private int $paperRepoId = self::SPY_REPO_ID;
+    private string $paperIdentifier = '42';
 
     public static function setUpBeforeClass(): void
     {
@@ -92,6 +103,9 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
 
         Episciences_Repositories_NewVersionSpy_Hooks::reset();
         Episciences_Paper_Authors_Repository::setCachePool($this->previousAuthorsCache);
+        OaiAccess::setClientFactory(null);
+        Episciences_Repositories_ArXiv_DataciteFallback::setHttpClient(null);
+        Episciences_Repositories_ArXiv_DataciteFallback::setEnabled(null);
         $this->restoreStaticQueuePort(SolrIndexing::class);
     }
 
@@ -123,6 +137,21 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
         self::assertTrue($json['warning'] ?? false);
         self::assertSame(Episciences_PapersManager::RECORD_UPDATE_FAILURE_MESSAGE, $json['message']);
         self::assertNotEmpty($this->recordUpdates(), 'the record is still updated');
+    }
+
+    /**
+     * arXiv and its fallback source (DataCite) do not answer: nothing is changed, and the user is told to try again
+     */
+    public function testUnavailableRepositoryIsToldAndNothingChanges(): void
+    {
+        $this->givenArxivPaperWhileArxivAndDataciteAreUnavailable();
+
+        [$result, $json] = $this->updateRecordData();
+
+        self::assertTrue($json['error'] ?? false);
+        self::assertSame(Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE, $json['message']);
+        self::assertSame([], $this->recordUpdates(), 'the record is not changed');
+        self::assertSame(200, $result->statusCode());
     }
 
     public function testNoWarningWhenEveryStepSucceeds(): void
@@ -265,6 +294,44 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
     /**
      * @return array{0: DispatchResult, 1: array<string, mixed>}
      */
+    private function givenArxivPaperWhileArxivAndDataciteAreUnavailable(): void
+    {
+        $repositories = new ReflectionProperty(Episciences_Repositories::class, '_repositories');
+        $repositories->setValue(null, [
+            (int)Episciences_Repositories::ARXIV_REPO_ID => [
+                Episciences_Repositories::REPO_LABEL => 'arXiv',
+                Episciences_Repositories::REPO_TYPE => Episciences_Repositories::TYPE_PAPERS_REPOSITORY,
+                Episciences_Repositories::REPO_IDENTIFIER => 'oai:arXiv.org:%%ID',
+                Episciences_Repositories::REPO_BASEURL => 'https://oai.example.org/oai',
+            ],
+        ]);
+        $this->paperRepoId = (int)Episciences_Repositories::ARXIV_REPO_ID;
+        $this->paperIdentifier = '2602.07473';
+
+        // arXiv limits the requests, twice
+        OaiAccess::setClientFactory(static fn(string $baseUrl): Episciences_Oai_Client => new class($baseUrl) extends Episciences_Oai_Client {
+            public function __construct(string $url)
+            {
+                parent::__construct($url, 'xml', 'episciences-test');
+                $this->setLogger(null);
+            }
+
+            protected function fetchResponse(string $url, array $options): string
+            {
+                $this->lastTransferInfo = ['http_code' => 429];
+                return 'Rate exceeded.';
+            }
+
+            protected function pause(int $seconds): void
+            {
+            }
+        });
+        Episciences_Repositories_ArXiv_DataciteFallback::setHttpClient(new Client([
+            'handler' => HandlerStack::create(new MockHandler([new Response(503, [], 'Service Unavailable')])),
+        ]));
+        Episciences_Repositories_ArXiv_DataciteFallback::setEnabled(true);
+    }
+
     private function updateRecordData(): array
     {
         $errors = [];
@@ -330,7 +397,7 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
     private function givenPaper(): void
     {
         $db = $this->db;
-        $this->db->respondTo('/FROM `PAPERS`/', static fn(): array => [[
+        $this->db->respondTo('/FROM `PAPERS`/', fn(): array => [[
             'DOCID' => self::DOCID,
             'PAPERID' => self::DOCID,
             'RVID' => RVID,
@@ -339,8 +406,8 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
             'UID' => self::UID,
             'STATUS' => Episciences_Paper::STATUS_BEING_REVIEWED,
             'VERSION' => 1,
-            'IDENTIFIER' => '42',
-            'REPOID' => self::SPY_REPO_ID,
+            'IDENTIFIER' => $this->paperIdentifier,
+            'REPOID' => $this->paperRepoId,
             'DOI' => '',
             'FLAG' => 'submitted',
             'WHEN' => '2026-01-01 00:00:00',

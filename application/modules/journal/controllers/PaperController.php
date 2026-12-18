@@ -5260,11 +5260,15 @@ class PaperController extends PaperDefaultController
                 }
 
                 // asked for by the user: the HAL TEI is read again, not taken from the cache
-                $result = Episciences_PapersManager::updateRecordData($paper, $failedSteps, true);
+                $result = Episciences_PapersManager::updateRecordData($paper, $failedSteps, true, recordSource: $recordSource);
 
                 if ($failedSteps !== []) {
                     // The record is updated, but not all of its data: told, to try again
                     $message = Episciences_PapersManager::RECORD_UPDATE_FAILURE_MESSAGE;
+                    $jsonResult['warning'] = true;
+                } elseif ($recordSource !== null) {
+                    // The repository is unavailable: told that the record comes from its fallback source
+                    $message = Episciences_PapersManager::RECORD_FROM_FALLBACK_MESSAGE;
                     $jsonResult['warning'] = true;
                 } elseif ($result !== 0) {
                     $message = "Les métadonnées de cet article ont bien été mises à jour.";
@@ -5276,7 +5280,10 @@ class PaperController extends PaperDefaultController
                 $this->indexAndCOARNotify($paper);
 
             } catch (Exception $e) {
-                $message = "Une erreur interne s'est produite, veuillez recommencer.";
+                // The repository and its fallback source do not answer: nothing changed, to try again later
+                $message = $e instanceof Ccsd_Error && Ccsd_Oai_Client::isTransientFailure($e)
+                    ? Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE
+                    : "Une erreur interne s'est produite, veuillez recommencer.";
                 $jsonResult['error'] = true;
                 AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE]);
             }
