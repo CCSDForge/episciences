@@ -400,4 +400,47 @@ XML;
         $this->assertNull($result);
         $this->assertSame([], $this->solrBus->dispatched);
     }
+
+    // -------------------------------------------------------------------------
+    // reportUpdateOutcome() — --update must not report papers it did not send
+    // -------------------------------------------------------------------------
+
+    private function reportUpdateOutcome(int $submitted, int $notSent): string
+    {
+        [$io, $output] = $this->makeIo();
+        $this->invokePrivate(new GetDoiCommand(), 'reportUpdateOutcome', [$io, self::UNKNOWN_CODE, $submitted, $notSent]);
+        return preg_replace('/\s+/', ' ', $output->fetch()) ?? '';
+    }
+
+    public function testReportUpdateOutcome_AllSent_ReportsSubmissionOnly(): void
+    {
+        $text = $this->reportUpdateOutcome(2, 0);
+
+        $this->assertStringContainsString('submitted for 2 paper(s)', $text);
+        $this->assertStringContainsString('--check', $text);
+        $this->assertStringNotContainsString('not sent', $text);
+    }
+
+    public function testReportUpdateOutcome_NothingSent_DoesNotClaimSubmission(): void
+    {
+        $text = $this->reportUpdateOutcome(0, 1);
+
+        $this->assertStringContainsString('1 paper(s) of journal ' . self::UNKNOWN_CODE . ' not sent', $text);
+        $this->assertStringContainsString('Run --update again', $text);
+        $this->assertStringNotContainsString('submitted', $text);
+        $this->assertStringNotContainsString('--check', $text);
+    }
+
+    public function testReportUpdateOutcome_PartlySent_ReportsBoth(): void
+    {
+        $text = $this->reportUpdateOutcome(3, 1);
+
+        $this->assertStringContainsString('1 paper(s) of journal ' . self::UNKNOWN_CODE . ' not sent', $text);
+        $this->assertStringContainsString('submitted for 3 paper(s)', $text);
+    }
+
+    public function testReportUpdateOutcome_NothingToSend_SaysSo(): void
+    {
+        $this->assertStringContainsString('No DOI metadata update submitted', $this->reportUpdateOutcome(0, 0));
+    }
 }

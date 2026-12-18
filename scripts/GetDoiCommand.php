@@ -469,6 +469,8 @@ class GetDoiCommand extends Command
         $progressBar = $io->createProgressBar($total);
         $stdoutHandler?->setProgressBar($progressBar);
         $progressBar->start();
+        $submitted = 0;
+        $notSent   = 0;
 
         foreach ($res as $doiToProcess) {
             /** @var Episciences_Paper $paper */
@@ -488,12 +490,14 @@ class GetDoiCommand extends Command
             $body        = $this->fetchCrossrefXml($http, $logger, $paper, $docId, $rvcode, $dryRun);
 
             if ($body === null) {
+                $notSent++;
                 $progressBar->advance();
                 continue;
             }
 
             try {
                 $response = $crossrefClient->postMetadata($body, $xmlFileName, $dryRun);
+                $submitted++;
                 if (!$dryRun) {
                     /** @var Episciences_Paper_DoiQueue $doiQueue */
                     $doiQueue = $doiToProcess['doiq'];
@@ -503,6 +507,7 @@ class GetDoiCommand extends Command
                 $logger->info(sprintf('%s%s: Crossref answered: %s', $dryRun ? '[dry-run] ' : '', $rvcode, $response->getBody()));
             } catch (GuzzleException $e) {
                 $logger->error("Crossref update failed for paper #{$currentPaperId}: " . $e->getMessage());
+                $notSent++;
             }
 
             $progressBar->advance();
@@ -511,8 +516,30 @@ class GetDoiCommand extends Command
         $progressBar->finish();
         $stdoutHandler?->setProgressBar(null);
         $io->newLine();
-        $io->success(sprintf('DOI metadata update submitted for journal %s. Use --check to confirm.', $rvcode));
+        $this->reportUpdateOutcome($io, $rvcode, $submitted, $notSent);
         return Command::SUCCESS;
+    }
+
+    /**
+     * Tells the operator what --update actually sent: a paper whose metadata was not sent
+     * stays PUBLIC, so --check cannot confirm it and --update must be run again for it.
+     */
+    private function reportUpdateOutcome(SymfonyStyle $io, string $rvcode, int $submitted, int $notSent): void
+    {
+        if ($notSent > 0) {
+            $io->warning(sprintf(
+                '%d paper(s) of journal %s not sent to Crossref: see the log. Run --update again for them'
+                . ' (once re-indexed if their exported DOI was stale).',
+                $notSent,
+                $rvcode
+            ));
+        }
+
+        if ($submitted > 0) {
+            $io->success(sprintf('DOI metadata update submitted for %d paper(s) of journal %s. Use --check to confirm.', $submitted, $rvcode));
+        } elseif ($notSent === 0) {
+            $io->note(sprintf('No DOI metadata update submitted for journal %s.', $rvcode));
+        }
     }
 
     /**
@@ -522,7 +549,7 @@ class GetDoiCommand extends Command
      * A paper published before its DOI was assigned was indexed with a placeholder DOI
      * built by the export, so the stored XML may not carry the DOI now recorded for the
      * paper. Sending it would register that placeholder DOI at Crossref: such XML is
-     * rejected and the paper is queued for re-indexing, to be sent on a later run.
+     * rejected and re-indexing of the paper is requested, to send it on a later run.
      */
     private function fetchCrossrefXml(
         Client             $http,
@@ -556,7 +583,7 @@ class GetDoiCommand extends Command
             $paperId,
             $exportedDoi ?? '',
             $expectedDoi,
-            $dryRun ? '' : ' Re-indexing queued: run this command again once the paper is re-indexed.'
+            $dryRun ? '' : ' Re-indexing requested: run this command again once the paper is re-indexed.'
         ));
 
         if (!$dryRun) {
