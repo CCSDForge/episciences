@@ -294,7 +294,7 @@ final class GridVolumeOfJournalTest extends ControllerTestCase
     {
         $result = $this->runAction('addseparator', (string)$this->vid);
 
-        self::assertStringEndsWith('/grid/list', (string)$result->redirectUrl());
+        self::assertSame('/grid/list/rv-code/dev', $result->redirectUrl());
         $grid = new Episciences_Rating_Grid();
         self::assertTrue($grid->loadXML($this->gridFile));
         self::assertCount(1, $grid->getCriteria() ?? []);
@@ -319,7 +319,7 @@ final class GridVolumeOfJournalTest extends ControllerTestCase
     {
         $result = $this->runAction('add', (string)$this->vid);
 
-        self::assertStringEndsWith('/grid/list', (string)$result->redirectUrl());
+        self::assertSame('/grid/list/rv-code/dev', $result->redirectUrl());
         self::assertSame([], $this->loggedEvents());
     }
 
