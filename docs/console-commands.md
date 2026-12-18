@@ -1649,7 +1649,8 @@ Starts a similarity check of a paper version: the same message as the button of 
 editorial interface. **Each submission is billed**: the command asks for confirmation,
 or takes `--force`. The paper author is the Turnitin owner; `--uid` is the editorial
 user starting the check (Turnitin submitter). Refused while a check of the version is
-running or blocked, and in maintenance mode.
+running or blocked, in maintenance mode, and when the journal of the paper has not
+switched the check on in its settings.
 
 ```bash
 php scripts/console.php tca:submit <docid> --uid=<uid> [--force]

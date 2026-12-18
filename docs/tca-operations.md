@@ -1,6 +1,6 @@
 # Turnitin Similarity Check: Operations Guide
 
-How to install, run and repair the Turnitin similarity check (Turnitin Core API, "TCA", under the Crossref Similarity Check agreement). For administrators and support staff.
+How to install, run and repair the Turnitin similarity check (Turnitin Core API, "TCA", under the Crossref Similarity Check agreement). For administrators and support staff. What editors see is described in [The editorial interface](#the-editorial-interface).
 
 The options and exit codes of each command are in the [console command reference](./console-commands.md#tcahealth). This guide says which one to use, and when.
 
@@ -9,13 +9,14 @@ The options and exit codes of each command are in the [console command reference
 ## The essentials
 
 - **One integration for the whole platform**: one Turnitin tenant, one API key and one webhook URL, shared by every journal.
-- **Nothing starts on its own.** Every check is started by a person, and **every new submission is billed**. Resuming a blocked check with `tca:retry` never bills a second submission, except with `--force`.
+- **Nothing starts on its own.** Every check is started by a person, from the paper management page or with `tca:submit`, and **every new submission is billed**. Resuming a blocked check never bills a second submission, except with `tca:retry --force`.
+- **Each journal chooses.** The check is off until a journal switches it on in its settings, which also hold its exclusions and indexing choice.
 - **The worker does the work.** Without the `tca` worker, checks stay `QUEUED`. Nothing is lost: they start when the worker does.
 - **Webhooks drive the steps, polling covers for them.** If a webhook is lost, `tca:check-pending` asks Turnitin 30 minutes later.
 
 ```mermaid
 flowchart LR
-    Start["tca:submit"] --> Q[("queue: tca")]
+    Start["Paper page, or tca:submit"] --> Q[("queue: tca")]
     Q --> W["tca worker"]
     W -->|"file, report, PDF"| T["Turnitin"]
     T -->|"POST /tca/webhook"| E["Webhook endpoint (portal)"]
@@ -51,7 +52,15 @@ Follow this order: each step relies on the previous ones.
 
 ### 1. Create the tables
 
-Run `src/mysql/2026-11-24-tca-submissions.sql` on the main database. Then create the queue tables:
+Run `src/mysql/2026-11-24-tca-submissions.sql` on the main database. A database that got an earlier version of this file lacks the index of the paper list sort; add it:
+
+```sql
+ALTER TABLE tca_submissions ADD KEY idx_rvid_docid (rvid, docid, id);
+```
+
+Check with `SHOW INDEX FROM tca_submissions WHERE Key_name = 'idx_rvid_docid';`: the file creates the tables only if they do not exist, so running it again does not add the index.
+
+Then create the queue tables:
 
 ```bash
 php scripts/console.php episciences:queue --transport=tca --setup
@@ -85,6 +94,8 @@ php scripts/console.php tca:health
 
 The command must end with `[OK]`. Turnitin **silently ignores** options the license does not cover, so do not go further if it reports one.
 
+Run it as `www-data` (`sudo -u www-data php scripts/console.php tca:health`): it stores the license in `cache/`, and files written there as root cannot be replaced by the worker nor read by the web server.
+
 In the Turnitin administration console (*Web & Api* tab, *Preprint sources*), select **"Label and exclude preprint sources"**. With another value, Turnitin ignores our request to exclude preprints, and a manuscript already on arXiv or HAL matches itself. `tca:health` cannot see this setting.
 
 ### 4. Start the worker
@@ -93,7 +104,7 @@ In the Turnitin administration console (*Web & Api* tab, *Preprint sources*), se
 sudo systemctl enable --now episciences-worker@tca
 ```
 
-The worker needs to write in `data/` (report PDFs), `cache/` (maintenance switch) and the log directory. See [Messenger & Async Queues](./messenger-and-queues.md) for the service itself.
+The worker needs to write in `data/` (report PDFs), `cache/` (maintenance switch, license) and the log directory. The web server must be able to read what the worker writes: the license in `cache/` (journal settings page) and the report PDFs in `data/` (*Download the PDF report*). See [Messenger & Async Queues](./messenger-and-queues.md) for the service itself.
 
 ### 5. Register the webhook
 
@@ -121,9 +132,13 @@ Run them as `www-data`:
 30 3 * * *    cd /var/www/htdocs && php scripts/console.php tca:retention:purge
 ```
 
-### 7. Run a first check
+### 7. Switch the check on for a journal
 
-In production this submission is billed.
+In *Journal management > Journal > Settings*, section *Turnitin similarity check*, a chief editor, an administrator or a secretary of the journal ticks *Enable the Turnitin similarity check for this journal*. Until then, the journal cannot start a check, not even with `tca:submit`. See [Journal settings](#journal-settings).
+
+### 8. Run a first check
+
+From the paper management page (*Start the Turnitin plagiarism check*), or from the command line. In production this submission is billed.
 
 ```bash
 php scripts/console.php episciences:manuscript:probe <docid>
@@ -132,6 +147,48 @@ php scripts/console.php tca:status <docid>
 ```
 
 `COMPLETE` proves that the credentials, worker and storage work. To prove that the **webhooks** work too, look for `Turnitin webhook received` in the TCA log. Without them the check still ends, but each step waits for the polling.
+
+---
+
+## The editorial interface
+
+### Journal settings
+
+*Journal management > Journal > Settings*, section *Turnitin similarity check*: chief editors, administrators and secretaries of the journal.
+
+| Setting | Default | Sent to Turnitin as |
+|---|---|---|
+| Enable the Turnitin similarity check for this journal | Off | Nothing: without it, no check can be started |
+| Exclude the bibliography | On | `exclude_bibliography` |
+| Exclude quoted text | On | `exclude_quotes` |
+| Exclude preprints | On | `exclude_preprints` (needs the console setting of [step 3](#3-check-the-connection-and-the-license)) |
+| Small matches threshold (words), 0 to 1,000 | 8 | `exclude_small_matches` |
+| Add the checked manuscripts to the Turnitin index | Off | `add_to_index` |
+
+The settings apply when the report of a check is requested. The page never calls Turnitin: it reads the license cached by the worker and `tca:health`. An exclusion the license does not cover is shown disabled and keeps its value. When the license is not cached, or the cache is older than 24 hours (run `tca:health` daily as `www-data` to keep it), every option is offered and the page says so; Turnitin ignores the options it does not cover, and the TCA log lists them.
+
+Switching the check off blocks new checks. A check still waiting for the worker then ends in `JOURNAL_DISABLED` without anything sent to Turnitin; a check whose submission already exists at Turnitin (already billed) goes on. The panel and the list keep showing the existing checks.
+
+### The paper management page
+
+A *Turnitin similarity check* panel, below the DOI panel, for chief editors, administrators, secretaries, and the editors and guest editors **assigned to the paper**. Copy editors, reviewers and authors never see it. Every endpoint checks these rules on the server, and refusals are written to the security log.
+
+| Button | Shown when | Same as |
+|---|---|---|
+| Start the Turnitin plagiarism check | Version never checked, journal switched on, latest version, paper neither deleted nor removed | `tca:submit` (billed, confirmed) |
+| Start a new check (billed) | `ERROR` that a new check may solve (see [the table](#a-check-ended-in-error)) | `tca:submit` (billed, confirmed) |
+| Refresh the status | Turnitin is working on the check (`UPLOADED`, `REPORT_REQUESTED`, `PDF_REQUESTED`), paper neither deleted nor removed | `tca:status --refresh` |
+| Start the check again | `FAILED` or `STALLED`, or a check the worker has not taken up for 12 hours, paper neither deleted nor removed | `tca:retry` (never `--force`, never billed) |
+| View the interactive report | Scores received | Opens the Turnitin viewer in a new tab |
+| Download the PDF report | Report archived | Serves the PDF stored on the platform |
+
+The server only accepts a button the panel offers: a forged request cannot bill a check. A check that needs a manual check (see [A check may already be billed](#a-check-may-already-be-billed)) offers only *View the interactive report*, when scores exist, and tells the editor to contact support. In maintenance mode, every button except *Download the PDF report* answers *The similarity check is under maintenance. Try again later.*
+
+The viewer URL is valid for less than a minute and carries a token: it is sent to the browser once, and never logged nor cached. In the viewer, editors see neither the details nor the full text of matching submissions from other journals or Turnitin customers, and changes made in the viewer are not saved.
+
+### The paper lists
+
+*Article management* and *Assigned articles* get a last column, *Similarity*, for secretaries and above, editors and guest editors (not copy editors), when the journal switched the check on or has checks. It shows the score of the current check of each version with its level (low below 15 %, moderate from 15 to 30 %, high above 30 %), or its state. Editors only see the scores of the papers they are assigned to, a dash elsewhere, and only users who see every score (secretaries and above) can sort by it.
 
 ---
 
@@ -148,7 +205,7 @@ php scripts/console.php tca:status <docid>
 
 | File | Content |
 |---|---|
-| `tca-<date>.log` | Calls to Turnitin, webhooks, errors, state changes that need attention |
+| `tca-<date>.log` | Calls to Turnitin, webhooks, errors, state changes that need attention; also the calls made from the paper page |
 | `tca_manuscript-<date>.log` | Manuscript downloads run by `episciences:manuscript:probe` |
 | `tca-worker.log` | Output of the worker service |
 
@@ -168,6 +225,7 @@ The API key, signing secret, tokens, names, e-mail addresses and manuscript file
 | `Turnitin check blocked until tca:retry` | `WARNING` | [A check is `FAILED` or `STALLED`](#a-check-is-failed-or-stalled) |
 | `Turnitin checks waiting for the worker for more than 12 hours` | `WARNING` | Start the worker, then `tca:retry <docid>` for those that do not move |
 | `Turnitin webhook refused: missing or invalid signature` | `WARNING` | Isolated: ignore. Repeated: the secret differs from the one registered at Turnitin |
+| `Turnitin license does not cover some configured options` | `WARNING` | Run `tca:health`; the journal settings page greys out the options not covered |
 
 ---
 
@@ -187,7 +245,7 @@ Add `--refresh` to ask Turnitin immediately instead of waiting for the next poll
 
 | Code | Cause | New check useful? |
 |---|---|---|
-| `PROCESSING_ERROR`, or a code missing from this table | Turnitin failed, for example after an outage during the upload | **Yes**: `tca:submit` (billed) |
+| `PROCESSING_ERROR`, or a code missing from this table | Turnitin failed, for example after an outage during the upload | **Yes**: *Start a new check* on the paper page, or `tca:submit` (billed) |
 | `MANUSCRIPT_UNAVAILABLE` | No usable file in the repository | Yes, once `episciences:manuscript:probe <docid> -v` finds one |
 | `CANNOT_EXTRACT_TEXT` | Scanned or image-only PDF | No, the same file fails again |
 | `TOO_LITTLE_TEXT` | Fewer than 20 words | No |
@@ -197,8 +255,9 @@ Add `--refresh` to ask Turnitin immediately instead of waiting for the next poll
 | `CORRUPT_FILE` | Damaged file | No |
 | `UNSUPPORTED_FILETYPE` | Format not accepted by Turnitin | No |
 | `MANUSCRIPT_TOO_LARGE` | File over 100 MB | No |
+| `JOURNAL_DISABLED` | The journal switched the check off before the submission was created; nothing was billed | Only once the journal switches it on again |
 
-When the answer is "No", the author must provide a corrected file, usually as a new version of the paper.
+When the answer is "No", the author must provide a corrected file, usually as a new version of the paper. The paper page offers a new check only when the answer is "Yes".
 
 Turnitin sometimes returns codes it does not document. `InternalServerError` was seen on the test tenant: the upload got an HTTP 500, then the submission failed. A new `tca:submit` worked.
 
@@ -206,7 +265,7 @@ Turnitin sometimes returns codes it does not document. `InternalServerError` was
 
 1. Read the reason in `tca:status`.
 2. Fix the cause: worker stopped, repository unreachable, disk full, Turnitin outage.
-3. Resume the check where it stopped. This never bills a second submission:
+3. Resume the check where it stopped, with *Start the check again* on the paper page or the command below. This never bills a second submission:
 
 ```bash
 php scripts/console.php tca:retry <docid>
@@ -254,7 +313,9 @@ php scripts/console.php tca:maintenance --off
 While it is on, nothing is sent to Turnitin and the messages wait in the queue. The switch is a file in `cache/`, which has two consequences:
 
 - web servers and workers must share this directory;
-- **do not clear the cache while the switch is on**, as this silently turns it off.
+- **do not clear the cache while the switch is on**, as this silently turns it off (clearing `cache/` also drops the cached license, until the next `tca:health`).
+
+Editors see *The similarity check is under maintenance. Try again later.* on the buttons of the paper page.
 
 This is not the [read-only mode](./read-only-mode.md) of the platform, during which the worker must be stopped.
 
@@ -281,11 +342,11 @@ Events sent in between are refused, and polling catches up.
 |---|---|
 | Manuscript file, its name and the paper title | Yes |
 | Author | UID only, never the name or e-mail address |
-| Editor who started the check | UID only |
+| Editor who started the check, or who opens the interactive report | UID only (and the interface language, fr or en, for the viewer) |
 | Chief editors of the journal | Name and e-mail address (already public on the journal site) |
 | Journal, volume, PAPERID, DOCID, submission date | Yes |
 
-The manuscript is **not** added to a Turnitin index (`add_to_index` is `false`).
+The manuscript is **not** added to a Turnitin index, unless its journal ticked *Add the checked manuscripts to the Turnitin index* in its settings. Indexed manuscripts become sources for later checks, including for other journals of the platform and other Turnitin customers. The choice applies when the report is requested; unticking it later does not remove manuscripts already indexed (only `tca:gdpr:purge` deletes them at Turnitin).
 
 ### Erasure request (GDPR, article 17)
 
@@ -303,7 +364,7 @@ php scripts/console.php tca:gdpr:purge --uid=<uid>
 2. Read the exit code. With `1`, at least one submission was not erased or must be looked for in the Turnitin console: follow the message, then run the command again.
 3. Check with `tca:status <docid>`: the checks are `PURGED`.
 
-A purged check keeps its ids and dates as an audit trail, without UID, score or report. Existing TCA log files are not rewritten: they keep UIDs until they are rotated.
+A purged check keeps its ids and dates as an audit trail, without UID, score or report. The paper page then says the data were erased and offers no new check: sending the manuscript again is a decision for support (`tca:submit`). Existing TCA log files are not rewritten: they keep UIDs until they are rotated.
 
 ### Retention
 
