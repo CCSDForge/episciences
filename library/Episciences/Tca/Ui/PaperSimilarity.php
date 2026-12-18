@@ -32,6 +32,8 @@ final readonly class PaperSimilarity
     public const string REPORT_UNAVAILABLE = "Le rapport interactif n'est pas disponible pour le moment.";
     public const string NOTHING_TO_REFRESH = "Aucune étape n'attend Turnitin pour cette version.";
     public const string NOTHING_TO_RETRY = 'Aucune analyse interrompue à relancer pour cette version.';
+    /** Sort key of the similarity column of the paper list (AdministratepaperController::DATATABLE_COLUMNS). */
+    public const string LIST_SORT = 'similarity_sort';
 
     /**
      * @param (Closure(int): ?array{paperId: int, rvId: int, authorUid: int})|null $papers paper version of a DOCID,
@@ -48,6 +50,58 @@ final readonly class PaperSimilarity
     public function forPaperPage(Episciences_Paper $paper): ?SimilarityPanel
     {
         return SimilarityAccess::allows($paper) ? $this->pagePanel((int)$paper->getDocid(), $this->contextOf($paper)) : null;
+    }
+
+    /**
+     * Whether the paper list of the journal shows the similarity column to the logged user (spec §6.5): a journal
+     * that switched the check on, or that has checks.
+     */
+    public function listColumnShown(int $rvId): bool
+    {
+        if (!SimilarityAccess::mayUseSomePapers()) {
+            return false;
+        }
+
+        // Read first: without the Turnitin table (migration not applied), this fails and the column stays hidden
+        $hasChecks = $this->services->submissions()->journalHasChecks($rvId);
+
+        return $hasChecks || $this->services->journalSettings()->forJournal($rvId)->enabled;
+    }
+
+    /**
+     * Order of the paper list (DataTables keys and directions, e.g. "similarity_sort DESC") without the similarity
+     * sort when the user may not see every score, as it would reveal the order of the hidden ones, or when the column
+     * is not shown.
+     *
+     * @param list<string> $order
+     * @return list<string>
+     */
+    public static function allowedListOrder(array $order, bool $columnShown): array
+    {
+        $sortable = $columnShown && SimilarityAccess::mayUseEveryPaper();
+
+        return array_values(array_filter($order, static fn(string $value): bool => $sortable || !str_starts_with($value, self::LIST_SORT)));
+    }
+
+    /**
+     * Badges of a page of the paper list: the state and score of the current check of each version, null for a
+     * paper whose check the user may not see (SimilarityAccess). One query for the page.
+     *
+     * @param list<Episciences_Paper> $papers
+     * @return array<int, SimilarityPanel|null> keyed by DOCID
+     */
+    public function listBadges(array $papers): array
+    {
+        $checks = $this->services->submissions()->latestForDocIds(array_map(static fn(Episciences_Paper $paper): int => (int)$paper->getDocid(), $papers));
+        $badges = [];
+
+        foreach ($papers as $paper) {
+            $docId = (int)$paper->getDocid();
+            // Only the state and the score are shown: the buttons are on the paper page
+            $badges[$docId] = SimilarityAccess::allowsInList($paper) ? SimilarityPanel::of($checks[$docId] ?? null, new PanelContext(true)) : null;
+        }
+
+        return $badges;
     }
 
     /** What the panel of this paper version may offer: journal switched on (read as the check starter reads it), paper state. */

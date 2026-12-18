@@ -65,6 +65,17 @@ final readonly class SimilarityPanel
         };
     }
 
+    /** Level written next to the score (French source string): the colour is not the only signal. */
+    public function bandLabel(): ?string
+    {
+        return match ($this->band()) {
+            'low' => 'faible',
+            'medium' => 'modéré',
+            'high' => 'élevé',
+            default => null,
+        };
+    }
+
     /** True while the panel waits for Turnitin or the worker: the page asks for the status again. */
     public function isWaiting(): bool
     {

@@ -314,5 +314,12 @@ foreach ($this->list as $paper) : ?>
             <span style="display: none"><?= $paper->getPublication_date() ?></span>
             <?= ($paper->getPublication_date()) ?: '' ?>
         </td>
+
+        <?php // Turnitin similarity check: null when the list does not show the column ****************** ?>
+        <?php if ($this->similarityBadges !== null) : ?>
+            <td>
+                <?= $this->partial('partials/paper_similarity_badge.phtml', ['panel' => $this->similarityBadges[(int)$paper->getDocid()] ?? null]) ?>
+            </td>
+        <?php endif; ?>
     </tr>
 <?php endforeach; ?>

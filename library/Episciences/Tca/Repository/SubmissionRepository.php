@@ -128,6 +128,33 @@ class SubmissionRepository
     }
 
     /**
+     * Current check of each version of a list (paper list of the journal): one query for a page.
+     *
+     * @param list<int> $docIds
+     * @return array<int, SubmissionRecord> keyed by DOCID; a version never checked is missing
+     */
+    public function latestForDocIds(array $docIds): array
+    {
+        if ($docIds === []) {
+            return [];
+        }
+
+        $latest = [];
+
+        foreach ($this->fetchAll($this->select()->where('docid IN (?)', $docIds)->order('id DESC')) as $check) {
+            $latest[$check->docId] ??= $check;
+        }
+
+        return $latest;
+    }
+
+    /** Whether the journal has had a check (its paper list shows the similarity column). */
+    public function journalHasChecks(int $rvId): bool
+    {
+        return $this->db()->fetchOne($this->select(['id'])->where('rvid = ?', $rvId)->limit(1)) !== false;
+    }
+
+    /**
      * Every check of a version, latest first (tca:status).
      *
      * @return list<SubmissionRecord>

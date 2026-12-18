@@ -3194,4 +3194,11 @@ return array(
     "Cet article ne peut plus être modifié." => "This article can no longer be changed.",
     "Cette version a déjà été analysée." => "This version has already been checked.",
     "Le contrôle de similarité n'est pas disponible sur cette plateforme." => "The similarity check is not available on this platform.",
+    // Turnitin similarity check: paper list
+    "Similarité" => "Similarity",
+    "Non analysé" => "Not checked",
+    "Non disponible" => "Not available",
+    "En cours d'analyse" => "Being checked",
+    "Interrompue" => "Interrupted",
+    "Terminée" => "Complete",
 );

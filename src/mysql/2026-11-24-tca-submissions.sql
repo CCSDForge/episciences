@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS `tca_submissions` (
   UNIQUE KEY `uniq_submission_id` (`submission_id`),
   UNIQUE KEY `uniq_open_docid` (`open_docid`),
   KEY `idx_docid` (`docid`),
+  KEY `idx_rvid_docid` (`rvid`, `docid`, `id`),
   KEY `idx_paperid` (`paperid`),
   KEY `idx_owner_uid` (`owner_uid`),
   KEY `idx_submitter_uid` (`submitter_uid`),

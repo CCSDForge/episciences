@@ -28,6 +28,9 @@ $this->jQuery()->addJavascriptFile(TINYMCE_DIR . "tinymce_patch.js");
 $this->jQuery()->addStylesheet(VENDOR_TOM_SELECT_CSS);
 $this->jQuery()->addJavascriptFile(VENDOR_TOM_SELECT);
 $this->jQuery()->addJavascriptFile('/js/common/tomselect-filters.js');
+if ($this->similarityColumn) {
+    $this->jQuery()->addStylesheet('/css/administratepaper/similarity-check.css');
+}
 ?>
 
 <table class="table table-bordered dataTable table-responsive-lg" id="papers" style="width: 100%;">
@@ -45,6 +48,9 @@ $this->jQuery()->addJavascriptFile('/js/common/tomselect-filters.js');
         <th class="text-center"><?= $this->translate('Contributeur'); ?></th>
         <th class="text-center"><?= $this->translate('Proposé le'); ?></th>
         <th class="text-center"><?= $this->translate('Date de publication'); ?></th>
+        <?php if ($this->similarityColumn) : // Turnitin similarity check, sorted by score only for those who see every score ?>
+            <th class="text-center similarity-column" data-orderable="<?= $this->similaritySortable ? 'true' : 'false' ?>"><?= $this->escape($this->translate('Similarité')) ?></th>
+        <?php endif; ?>
     </tr>
     </thead>
     <tbody></tbody>

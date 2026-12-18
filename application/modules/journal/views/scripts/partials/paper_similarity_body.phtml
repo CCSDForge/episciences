@@ -12,7 +12,6 @@ use Episciences\Tca\Ui\PanelStatus;
 
 $panel = $this->panel;
 $docId = (int)$this->docId;
-$bandLabels = ['low' => 'faible', 'medium' => 'modéré', 'high' => 'élevé'];
 $band = $panel->band();
 ?>
 <div class="similarity-check-state" data-status="<?= $this->escape($panel->status->value) ?>" data-waiting="<?= $panel->isWaiting() ? '1' : '0' ?>">
@@ -25,7 +24,7 @@ $band = $panel->band();
             <?= $this->escape($this->translate('Score de similarité :')) ?>
             <span class="similarity-check-score similarity-check-score-<?= $this->escape($band) ?>">
                 <?= $this->escape(sprintf('%d %%', (int)round($panel->score))) ?>
-                (<?= $this->escape($this->translate($bandLabels[$band])) ?>)
+                (<?= $this->escape($this->translate((string)$panel->bandLabel())) ?>)
             </span>
         </p>
     <?php endif; ?>

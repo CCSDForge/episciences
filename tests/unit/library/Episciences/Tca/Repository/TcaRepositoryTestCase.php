@@ -603,6 +603,25 @@ abstract class TcaRepositoryTestCase extends TestCase
         self::assertTrue($this->events()->record('SUBMISSION_COMPLETE', 's1', $this->body('old'))->isNew);
     }
 
+    public function testTheCurrentCheckOfEachVersionOfAPageIsReadAtOnce(): void
+    {
+        $first = $this->repo()->create(self::id(1), self::id(1), self::id(3), 42, 7);
+        self::assertNotNull($first);
+        $this->repo()->markError($first->id, 'CORRUPT_FILE');
+        $second = $this->repo()->create(self::id(1), self::id(1), self::id(3), 42, 7);
+        $other = $this->repo()->create(self::id(2), self::id(2), self::id(3), 42, 7);
+        self::assertNotNull($second);
+        self::assertNotNull($other);
+
+        $latest = $this->repo()->latestForDocIds([self::id(1), self::id(2), self::id(9)]);
+        ksort($latest);
+
+        self::assertSame([self::id(1) => $second->id, self::id(2) => $other->id], array_map(static fn(SubmissionRecord $check): int => $check->id, $latest));
+        self::assertSame([], $this->repo()->latestForDocIds([]));
+        self::assertTrue($this->repo()->journalHasChecks(self::id(3)));
+        self::assertFalse($this->repo()->journalHasChecks(self::id(4)));
+    }
+
     public function testTheJournalSettingsAreThoseOfOneJournal(): void
     {
         $journal = self::id(3);

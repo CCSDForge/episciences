@@ -115,11 +115,56 @@ final class PaperSimilarityPanelTest extends TestCase
             $messages[] = SimilarityPanel::of(self::check($status, $row), $context)->message;
         }
         $reflection = new \ReflectionClass(PaperSimilarity::class);
-        $messages = [...$messages, ...array_values($reflection->getConstants())];
+        // The messages of the buttons (the other constants are keys, without spaces)
+        $constants = array_filter($reflection->getConstants(), static fn(mixed $value): bool => is_string($value) && str_contains($value, ' '));
+        $messages = [...$messages, ...array_values($constants)];
+        // Labels of the list badge
+        $messages = [...$messages, 'Similarité', 'Non analysé', 'Non disponible', "En cours d'analyse", 'Erreur', 'Interrompue', 'Terminée', 'faible', 'modéré', 'élevé'];
 
         foreach (array_filter($messages) as $message) {
             self::assertArrayHasKey($message, $catalog, $message);
         }
+    }
+
+    /** @return array<string, array{SimilarityPanel|null, list<string>}> */
+    public static function badgeProvider(): array
+    {
+        return [
+            'low score' => [new SimilarityPanel(PanelStatus::COMPLETE, null, 8.0), ['similarity-check-score-low', '8 %', '(low)']],
+            'medium score' => [new SimilarityPanel(PanelStatus::COMPLETE, null, 22.0), ['similarity-check-score-medium', '22 %', '(moderate)']],
+            'high score' => [new SimilarityPanel(PanelStatus::RUNNING, 'Rapport prêt, PDF en préparation…', 64.0), ['similarity-check-score-high', '64 %', '(high)']],
+            'never checked' => [new SimilarityPanel(PanelStatus::NOT_CHECKED), ['Not checked']],
+            'running' => [new SimilarityPanel(PanelStatus::RUNNING, 'Analyse en cours…'), ['Being checked']],
+            'error' => [new SimilarityPanel(PanelStatus::ERROR, SimilarityPanel::errorMessage('CORRUPT_FILE')), ['Error', '<span class="sr-only">: The uploaded file seems corrupted.</span>']],
+            'blocked' => [new SimilarityPanel(PanelStatus::BLOCKED, SimilarityPanel::MANUAL_CHECK), ['Interrupted']],
+            'complete without score' => [new SimilarityPanel(PanelStatus::COMPLETE), ['Complete']],
+            'not allowed' => [null, ['<span class="sr-only">Not available</span>']],
+        ];
+    }
+
+    /** @param list<string> $expected */
+    #[\PHPUnit\Framework\Attributes\DataProvider('badgeProvider')]
+    public function testTheListBadgeWritesTheScoreLevelOrTheState(?SimilarityPanel $panel, array $expected): void
+    {
+        $html = $this->renderBadge($panel, 'en');
+
+        foreach ($expected as $text) {
+            self::assertStringContainsString($text, $html);
+        }
+        if (!$panel instanceof SimilarityPanel) {
+            self::assertStringNotContainsString('%', $html, 'no score for a paper the user may not see');
+        }
+    }
+
+    private function renderBadge(?SimilarityPanel $panel, string $language = 'fr'): string
+    {
+        $content = $language === 'en' ? require APPLICATION_PATH . '/languages/en/views.php' : ['x' => 'x'];
+        Zend_Registry::set('Zend_Translate', new Zend_Translate(['adapter' => 'array', 'content' => $content, 'locale' => $language]));
+        $view = new Zend_View();
+        $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts/');
+        $view->panel = $panel;
+
+        return $view->render('partials/paper_similarity_badge.phtml');
     }
 
     /** @param array<string, mixed> $row */

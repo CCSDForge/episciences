@@ -162,8 +162,34 @@ class Episciences_PapersManager
             'REVIEWER_SORT'   => self::applyAssignmentSortJoin($select, 'reviewer', $dir),
             'EDITOR_SORT'     => self::applyAssignmentSortJoin($select, 'editor', $dir),
             'COPYEDITOR_SORT' => self::applyAssignmentSortJoin($select, 'copyeditor', $dir),
+            'SIMILARITY_SORT' => self::applySimilaritySortJoin($select, $dir),
             default           => $select->order("$col $dir"),
         };
+    }
+
+    /**
+     * Sort by the overall score of the current (latest) Turnitin check of each version; versions never checked, and
+     * checks without a score, have none (first in ascending order, last in descending order).
+     */
+    private static function applySimilaritySortJoin(Zend_Db_Select $select, string $dir): Zend_Db_Select
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $table = \Episciences\Tca\Repository\SubmissionRepository::TABLE;
+
+        $latest = $db->select()
+            ->from(['tca_latest' => $table], ['docid', 'id' => new Zend_Db_Expr('MAX(tca_latest.id)')])
+            ->where('tca_latest.rvid = ?', RVID)
+            ->group('tca_latest.docid');
+        $scores = $db->select()
+            ->from(['tca_check' => $table], ['docid', 'sort_score' => 'overall_match_percentage'])
+            ->join(['tca_latest' => $latest], 'tca_latest.id = tca_check.id', []);
+
+        $fromParts = $select->getPart(Zend_Db_Select::FROM);
+        if (!isset($fromParts['sort_similarity'])) {
+            $select->joinLeft(['sort_similarity' => $scores], 'papers.DOCID = sort_similarity.docid', []);
+        }
+
+        return $select->order("sort_similarity.sort_score $dir");
     }
 
     private static function applyAssignmentSortJoin(Zend_Db_Select $select, string $role, string $dir): Zend_Db_Select

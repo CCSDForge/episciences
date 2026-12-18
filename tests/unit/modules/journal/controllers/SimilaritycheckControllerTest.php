@@ -198,6 +198,63 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
         self::assertNotNull($similarity->forPaperPage($paper));
     }
 
+    // Paper list (spec §6.5) -------------------------------------------------------------------------------------
+
+    public function testTheListColumnIsShownWhenTheJournalUsesTheCheck(): void
+    {
+        $similarity = $this->paperSimilarity();
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+        self::assertTrue($similarity->listColumnShown(RVID), 'switched on');
+
+        $this->tcaDb?->update('REVIEW_SETTING', ['VALUE' => '0'], ['RVID = ?' => RVID]);
+        self::assertFalse($similarity->listColumnShown(RVID), 'switched off, never used');
+
+        $this->completeCheck();
+        self::assertTrue($similarity->listColumnShown(RVID), 'switched off, but checks were made');
+
+        $this->logInAs([Episciences_Acl::ROLE_REVIEWER]);
+        self::assertFalse($similarity->listColumnShown(RVID));
+    }
+
+    public function testTheListBadgesFollowTheAccessToEachPaper(): void
+    {
+        $this->givenPaper();
+        $this->completeCheck();
+        $paper = Episciences_PapersManager::get(self::DOCID, false);
+        self::assertInstanceOf(Episciences_Paper::class, $paper);
+
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $badges = $this->paperSimilarity()->listBadges([$paper]);
+        self::assertSame(12.0, $badges[self::DOCID]?->score);
+
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        self::assertSame([self::DOCID => null], $this->paperSimilarity()->listBadges([$paper]), 'editor not assigned: no score');
+    }
+
+    public function testTheListIsSortedByScoreOnlyByThoseWhoSeeEveryScore(): void
+    {
+        $order = ['similarity_sort DESC', 'when ASC'];
+
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        self::assertSame($order, PaperSimilarity::allowedListOrder($order, true));
+        self::assertSame(['when ASC'], PaperSimilarity::allowedListOrder($order, false), 'column not shown');
+
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        self::assertSame(['when ASC'], PaperSimilarity::allowedListOrder($order, true));
+    }
+
+    public function testTheSortByScoreJoinsTheLatestCheckOfEachVersionOfTheJournal(): void
+    {
+        $sql = (string)Episciences_PapersManager::getListQuery(['order' => ['similarity_sort DESC']]);
+
+        self::assertStringContainsString('LEFT JOIN (SELECT `tca_check`.`docid`', $sql);
+        self::assertStringContainsString('MAX(tca_latest.id)', $sql);
+        self::assertStringContainsString('(tca_latest.rvid = ' . RVID . ')', $sql);
+        self::assertStringContainsString('GROUP BY `tca_latest`.`docid`', $sql);
+        self::assertStringContainsString('ORDER BY `sort_similarity`.`sort_score` DESC', $sql);
+    }
+
     public function testADeletedPaperShowsItsReportsButCannotBeChecked(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
@@ -420,6 +477,11 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
         $this->tcaDb?->update('tca_submissions', ['overall_match_percentage' => 12], ['id = ?' => $check->id]);
 
         return $paths['absolute'];
+    }
+
+    private function paperSimilarity(): PaperSimilarity
+    {
+        return new PaperSimilarity(ServicesStubSimilaritycheckController::$services ?? throw new \LogicException('No services.'));
     }
 
     private function checks(): SubmissionRepository

@@ -146,6 +146,11 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
     ) {
         columnDefs.push({ targets: [3], orderable: false });
         columnDefs.push({ className: 'text-center', targets: [0, 1, 2] });
+        // Turnitin similarity column, last when shown (its header says whether it may be sorted)
+        columnDefs.push({
+            className: 'text-center',
+            targets: 'similarity-column',
+        });
     } else if (controller === 'paper') {
         if (action === 'submitted') {
             columnDefs.push({ targets: [3], orderable: false });
