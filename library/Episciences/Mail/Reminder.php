@@ -31,6 +31,15 @@ class Episciences_Mail_Reminder
      * on is not sent a reminder for every invitation that expired long ago
      */
     public const int EXPIRED_INVITATION_REMINDER_MAX_DAYS = 90;
+
+    /** Tags holding a name or username typed by the recipient, @see escapeRecipientTags() */
+    public const array RECIPIENT_TEXT_TAGS = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FIRST_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_LAST_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+    ];
     public const DEFAULT_WAITING_TIME = 0; // days
 
     // reminder types labels
@@ -1435,6 +1444,37 @@ class Episciences_Mail_Reminder
         }
 
         return $isFirstReminder || $paperStatus !== Episciences_Paper::STATUS_REVIEWED;
+    }
+
+    /**
+     * Escapes the recipient's names and username for the HTML body of a reminder (@see RECIPIENT_TEXT_TAGS) and keeps
+     * their raw values in the subject (@see Episciences_Mail::addSubjectTag()).
+     * These values are typed by the user, and Episciences_Mail_Sender::send() decodes the HTML body once: markup
+     * stored as entities in a screen name (&lt;a href=…&gt;) would otherwise become live HTML in the sent mail.
+     * To be called once per recipient: a second call would escape the values again.
+     *
+     * @param array<string, mixed> $recipient recipient built by loadRecipients()
+     * @return array<string, mixed> the recipient, with its escaped tags and the raw values in subject_tags
+     */
+    public static function escapeRecipientTags(array $recipient): array
+    {
+        $tags = $recipient['tags'] ?? [];
+        $subjectTags = $recipient['subject_tags'] ?? [];
+
+        foreach (self::RECIPIENT_TEXT_TAGS as $name) {
+            if (!isset($tags[$name])) {
+                continue;
+            }
+
+            $rawValue = (string)$tags[$name];
+            $tags[$name] = HtmlBody::escapeForDecodedHtmlBody($rawValue);
+            $subjectTags[$name] = $rawValue;
+        }
+
+        $recipient['tags'] = $tags;
+        $recipient['subject_tags'] = $subjectTags;
+
+        return $recipient;
     }
 
     /**

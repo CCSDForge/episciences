@@ -188,6 +188,9 @@ try {
                     continue;
                 }
 
+                // names and username typed by the recipient: escaped for the HTML body, raw in the subject
+                $recipient = Episciences_Mail_Reminder::escapeRecipientTags($recipient);
+
                 $tags = (array_key_exists('tags', $recipient)) ? $recipient['tags'] : [];
                 $paper = null;
 
