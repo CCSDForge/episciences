@@ -31,13 +31,10 @@ $(function () {
 
     const ns = '.epiSubmitForm';
 
-    $sectionsElement.off(ns).on('change' + ns, function () {
-        activateDeactivateSubmitButton();
-    });
-
-    $suggestEditorsElement.off(ns).on('change' + ns, function () {
-        activateDeactivateSubmitButton();
-    });
+    // The "Submit" button stays enabled: the errors are displayed at submission, linked to
+    // their field (WCAG 3.3.1), then kept up to date while the author fixes them.
+    $sectionsElement.off(ns).on('change' + ns, refreshSubmitFormErrors);
+    $suggestEditorsElement.off(ns).on('change' + ns, refreshSubmitFormErrors);
 
     // Checklist checkboxes (any number, any ID): see public/js/submit/checklist.js
     // The new version modal loads this file again at each opening: .off() first, so that
@@ -47,18 +44,28 @@ $(function () {
         .on(
             'change.submitChecklist',
             SUBMISSION_CHECKLIST_SELECTOR,
-            function () {
-                activateDeactivateSubmitButton();
-            }
+            refreshSubmitFormErrors
         );
 
-    $fileDescriptor.off(ns).on('change' + ns, function () {
-        activateDeactivateSubmitButton();
+    $fileDescriptor.off(ns).on('change' + ns, refreshSubmitFormErrors);
+    $coverLetterFile.off(ns).on('change' + ns, refreshSubmitFormErrors);
+
+    // Back to the page from the browser cache after a submission: the button can be used again
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            $submit_button.removeAttr('aria-disabled');
+        }
     });
 
-    $coverLetterFile.off(ns).on('change' + ns, function () {
-        activateDeactivateSubmitButton();
-    });
+    $submit_button
+        .closest('form')
+        .off(ns)
+        .on('submit' + ns, function (event) {
+            if (!checkSubmitForm()) {
+                event.preventDefault();
+                return false;
+            }
+        });
 
     $search_button.off(ns).on('click' + ns, function () {
         doSearching();
@@ -111,11 +118,10 @@ $(function () {
 
     function valid_code(data) {
         // create volume selection menu
-        let volumes_options =
-            '<option value="' + data.vid + '">' + data.volume + '</option>';
+        let volumes_options = createVolumeOptions({ [data.vid]: data.volume });
         let isSelected = data.allEditorsSelected;
         if ($volumes.length) {
-            $('#volumes').html(volumes_options);
+            $volumes[0].replaceChildren(volumes_options);
         } else {
             $specialIssuesAccessCodeElement.after(
                 createVolumesElement(volumes_options)
@@ -143,7 +149,7 @@ $(function () {
             }
 
             if ($suggest_editors.length) {
-                $suggest_editors.html(suggest_editors_options);
+                $suggest_editors[0].replaceChildren(suggest_editors_options);
             } else {
                 $('#disclaimers-disclaimer1-element').before(
                     createSuggestEditorsElement(label, suggest_editors_options)
@@ -389,7 +395,10 @@ $(function () {
         // typesetPromise() (not the synchronous typeset()) because font glyphs are loaded dynamically
         // per character range (see webpack.config.mjs) — typeset() throws a "MathJax retry" error
         // whenever a range used by this record isn't loaded yet.
-        if (typeof MathJax !== 'undefined' && typeof MathJax.typesetPromise === 'function') {
+        if (
+            typeof MathJax !== 'undefined' &&
+            typeof MathJax.typesetPromise === 'function'
+        ) {
             MathJax.typesetPromise();
         }
 
@@ -467,7 +476,8 @@ $(function () {
         $result_container.hide();
         $submit_form.hide();
         $search_button.prop('disabled', false);
-        $submit_button.prop('disabled', true);
+        $submit_button.prop('disabled', false).removeAttr('aria-disabled');
+        clearFormErrors(getSubmitFormErrorsContainer());
 
         // if it is a modal, disable submission button
         disableModalSubmitButton();
@@ -493,11 +503,10 @@ $(function () {
     function resetSuggestEditorsElement(data) {
         let canPickEditor = data.canPickEditor;
         if (canPickEditor > 0 && $suggest_editors.length) {
-            $suggest_editors.empty();
             $("label[for*='suggestEditors']").text(
                 translate('Je souhaite que mon article soit supervisé par :')
             );
-            $suggest_editors.html(
+            $suggest_editors[0].replaceChildren(
                 createSuggestEditorOptions(
                     data.editors,
                     data.allEditorsSelected
@@ -516,66 +525,161 @@ $(function () {
     }
 
     /**
-     * Check if all required fields are completed
-     * returns false if an error occurs, true if the check ok
-     * @returns {boolean}
+     * @param {jQuery} $element form row of a field
+     * @returns {boolean} true if the row is displayed and its field required
      */
-    function isFormValid() {
-        // Sections check
-        if (
-            $sectionsElement.is(':visible') &&
-            $sectionsElement.find('label').hasClass('required') &&
-            $sections.val() === '0'
-        ) {
-            return false;
-        }
-
-        // Editors check
-        if (
-            $suggestEditorsElement.is(':visible') &&
-            $suggestEditorsElement.find('label').hasClass('required')
-        ) {
-            const suggestedEditors = $suggest_editors.val();
-            if (suggestedEditors === '0' || null === suggestedEditors) {
-                return false;
-            }
-        }
-
-        // Checklist check: every checkbox must be checked
-        if (!areChecklistBoxesChecked()) {
-            return false;
-        }
-
-        // Cover letter file check (required = 2 means file must be provided)
-        if (
-            $coverLetterRequirement.length > 0 &&
-            $coverLetterRequirement.val() === '2'
-        ) {
-            const hasFile =
-                $coverLetterFile.length > 0 && $coverLetterFile.val() !== '';
-            if (!hasFile) {
-                return false;
-            }
-        }
-
-        // data/software descriptor check
-        return !(
-            $isRequiredDescriptor.length > 0 &&
-            $isRequiredDescriptor.val() === 'true' &&
-            $fileDescriptor.val() === ''
+    function isRequiredAndVisible($element) {
+        return (
+            $element.is(':visible') &&
+            $element.find('label').hasClass('required')
         );
     }
 
     /**
-     * Deactivate / ACTIVATE  the "Submit" button.
+     * @param {jQuery} $field
+     * @returns {string} text of the label of the field
      */
-    function activateDeactivateSubmitButton() {
-        if (isFormValid()) {
-            $submit_button.attr('disabled', false);
-            $submit_button.attr('aria-disabled', false);
+    function getFieldLabel($field) {
+        return $('label[for="' + $field.attr('id') + '"]')
+            .text()
+            .trim()
+            .replace(/\s*:$/, '');
+    }
+
+    /**
+     * Required fields not completed, as errors for renderFormErrors()
+     * (public/js/common/form-errors.js).
+     * @returns {Array<{message: string, field: Element}>}
+     */
+    function getSubmitFormErrors() {
+        const errors = [];
+
+        if (isRequiredAndVisible($sectionsElement) && $sections.val() === '0') {
+            errors.push({
+                message: translate('Veuillez sélectionner une rubrique.'),
+                field: $sections[0],
+            });
+        }
+
+        if (isRequiredAndVisible($suggestEditorsElement)) {
+            const suggestedEditors = $suggest_editors.val();
+            if (
+                suggestedEditors === '0' ||
+                suggestedEditors === null ||
+                (Array.isArray(suggestedEditors) && !suggestedEditors.length)
+            ) {
+                errors.push({
+                    message: translate('Veuillez sélectionner un rédacteur.'),
+                    field: $suggest_editors[0],
+                });
+            }
+        }
+
+        // Checklist: every checkbox must be checked
+        const uncheckedBox = getChecklistBoxes().find(box => !box.checked);
+        if (uncheckedBox) {
+            errors.push({
+                message: translate(
+                    'Veuillez cocher toutes les cases de la liste de vérification.'
+                ),
+                field: uncheckedBox,
+            });
+        }
+
+        // Cover letter file (required = 2 means a file must be provided)
+        if (
+            $coverLetterRequirement.val() === '2' &&
+            $coverLetterFile.length > 0 &&
+            $coverLetterFile.val() === ''
+        ) {
+            errors.push({
+                message:
+                    translate('Veuillez joindre le fichier :') +
+                    ' ' +
+                    getFieldLabel($coverLetterFile),
+                field: $coverLetterFile[0],
+            });
+        }
+
+        // data/software descriptor
+        if (
+            $isRequiredDescriptor.val() === 'true' &&
+            $fileDescriptor.length > 0 &&
+            $fileDescriptor.val() === ''
+        ) {
+            errors.push({
+                message:
+                    translate('Veuillez joindre le fichier :') +
+                    ' ' +
+                    getFieldLabel($fileDescriptor),
+                field: $fileDescriptor[0],
+            });
+        }
+
+        return errors;
+    }
+
+    /**
+     * Container of the errors of the submission form, just before the "Submit" button.
+     * @returns {HTMLElement|null}
+     */
+    function getSubmitFormErrorsContainer() {
+        if (!$submit_button.length) {
+            return null;
+        }
+
+        let container = document.getElementById('submit-form-errors');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'submit-form-errors';
+            container.className = 'col-md-12';
+            $submit_button.parent().before(container);
+        }
+        return container;
+    }
+
+    /**
+     * Checks the form at submission: displays the errors and moves the focus to the first
+     * invalid field, or disables the button to prevent a second submission.
+     * @returns {boolean} true if the form can be submitted
+     */
+    function checkSubmitForm() {
+        // Enter in the search fields: the document has not been found yet (the button, enabled,
+        // no longer blocks this implicit submission), or the form has already been submitted
+        if (
+            !$submit_form.is(':visible') ||
+            $submit_button.attr('aria-disabled') === 'true'
+        ) {
+            return false;
+        }
+
+        const errors = getSubmitFormErrors();
+        if (errors.length) {
+            renderFormErrors(getSubmitFormErrorsContainer(), errors);
+            return false;
+        }
+
+        clearFormErrors(getSubmitFormErrorsContainer());
+        // aria-disabled only: a disabled button would not be sent with the form (submitPaper),
+        // and the browser builds the form data after this handler
+        $submit_button.attr('aria-disabled', 'true');
+        return true;
+    }
+
+    /**
+     * Keeps the displayed errors up to date while the author fixes them (focus not moved).
+     */
+    function refreshSubmitFormErrors() {
+        const container = document.getElementById('submit-form-errors');
+        if (!container || !container.querySelector('.errors li')) {
+            return;
+        }
+
+        const errors = getSubmitFormErrors();
+        if (errors.length) {
+            renderFormErrors(container, errors, { focus: false });
         } else {
-            $submit_button.attr('disabled', true);
-            $submit_button.attr('aria-disabled', true);
+            clearFormErrors(container);
         }
     }
 
@@ -642,79 +746,119 @@ function hideResultMessage() {
 }
 
 /**
- *
- * @param volumeNames
- * @returns {string}
+ * Builds the <option> elements of the volume menu.
+ * @param {Object<string, string>} volumeNames volume names indexed by volume id
+ * @returns {DocumentFragment}
  */
-function createVolumeMenu(volumeNames) {
-    let oVolumesNames = '';
+function createVolumeOptions(volumeNames) {
+    const fragment = document.createDocumentFragment();
 
-    $.each(volumeNames, function (vid, name) {
-        oVolumesNames += '<option value="' + vid + '">' + name + '</option>';
+    Object.entries(volumeNames || {}).forEach(([vid, name]) => {
+        fragment.append(new Option(String(name), String(vid)));
     });
 
-    return createVolumesElement(oVolumesNames);
+    return fragment;
 }
 
 /**
- *
- * @returns {string}
+ * @param {Object<string, string>} volumeNames volume names indexed by volume id
+ * @returns {HTMLDivElement}
+ */
+function createVolumeMenu(volumeNames) {
+    return createVolumesElement(createVolumeOptions(volumeNames));
+}
+
+/**
+ * Builds a form row: <div id="{name}-element"><label/><div><select/></div></div>
+ * @param {{name: string, label: string, labelClass: string, selectClass: string, multiple: boolean}} config
+ * @param {Node} options the <option> elements of the select
+ * @returns {HTMLDivElement}
+ */
+function createSelectRow(config, options) {
+    const row = document.createElement('div');
+    row.id = config.name + '-element';
+    row.className = 'form-group row';
+
+    const label = document.createElement('label');
+    label.className = 'col-md-3 control-label ' + config.labelClass;
+    label.htmlFor = config.name;
+    label.textContent = translate(config.label);
+
+    const select = document.createElement('select');
+    select.className = config.selectClass;
+    select.id = config.name;
+    select.name = config.multiple ? config.name + '[]' : config.name;
+    select.multiple = config.multiple;
+    select.append(options);
+
+    const column = document.createElement('div');
+    column.className = 'col-md-9';
+    column.append(select);
+    row.append(label, column);
+
+    return row;
+}
+
+/**
+ * @param {Node} options the <option> elements of the volume menu
+ * @returns {HTMLDivElement}
  */
 function createVolumesElement(options) {
-    return (
-        '<div id="volumes-element" class="form-group row">' +
-        '<label class="col-md-3 control-label optional" for="volumes">' +
-        translate('Proposer dans le volume :') +
-        '</label>' +
-        '<div class="col-md-9">' +
-        '<select class="form-control input-sm" style="width:33%" id="volumes" name="volumes">' +
-        options +
-        '</select>' +
-        '</div>' +
-        '</div>'
+    const row = createSelectRow(
+        {
+            name: 'volumes',
+            label: 'Proposer dans le volume :',
+            labelClass: 'optional',
+            selectClass: 'form-control input-sm',
+            multiple: false,
+        },
+        options
     );
+    row.querySelector('select').style.width = '33%';
+
+    return row;
 }
 
 /**
- *
- * @param editors
- * @param isSelected
- * @returns {string}
+ * Builds the <option> elements of the editor menu (editors without uid or name are skipped).
+ * @param {Object|Array<{uid: number|string, fullname: string}>} editors
+ * @param {boolean} isSelected
+ * @returns {DocumentFragment}
  */
 function createSuggestEditorOptions(editors, isSelected) {
-    let suggestEditorsOptions = '';
+    const fragment = document.createDocumentFragment();
 
-    $.each(editors, function (key, value) {
-        if (value.uid && value.fullname) {
-            suggestEditorsOptions += '<option value="' + value.uid + '" ';
-            if (isSelected) {
-                suggestEditorsOptions += 'selected="selected" ';
-            }
-            suggestEditorsOptions += '>' + value.fullname + '</option>';
+    Object.values(editors || {}).forEach(editor => {
+        if (editor && editor.uid && editor.fullname) {
+            fragment.append(
+                new Option(
+                    String(editor.fullname),
+                    String(editor.uid),
+                    Boolean(isSelected),
+                    Boolean(isSelected)
+                )
+            );
         }
     });
 
-    return suggestEditorsOptions;
+    return fragment;
 }
 
 /**
- *
- * @param label
- * @param suggestEditorsOptions
- * @returns {string}
+ * @param {string} label untranslated label
+ * @param {Node} suggestEditorsOptions the <option> elements of the editor menu
+ * @returns {HTMLDivElement}
  */
 function createSuggestEditorsElement(label, suggestEditorsOptions) {
-    return (
-        '<div id="suggestEditors-element" class="form-group row">' +
-        '<label class="col-md-3 control-label required" for="suggestEditors">' +
-        translate(label) +
-        '</label>' +
-        '<div class="col-md-9">' +
-        '<select class="form-control" multiple="multiple" id="suggestEditors" name="suggestEditors[]">' +
-        suggestEditorsOptions +
-        '</select>' +
-        '</div>' +
-        '</div>'
+    return createSelectRow(
+        {
+            name: 'suggestEditors',
+            label: label,
+            labelClass: 'required',
+            selectClass: 'form-control',
+            multiple: true,
+        },
+        suggestEditorsOptions
     );
 }
 
@@ -761,4 +905,14 @@ function toggleDD(ddIdentifier, ddOptions) {
 
         $ddSelectorElement.show();
     }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        createVolumeOptions,
+        createVolumeMenu,
+        createVolumesElement,
+        createSuggestEditorOptions,
+        createSuggestEditorsElement,
+    };
 }

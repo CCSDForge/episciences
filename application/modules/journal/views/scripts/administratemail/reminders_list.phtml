@@ -16,7 +16,8 @@
         } ?>
 	<?php if ($i > 0 && $this->reminders[($i-1)]->getType() !== $reminder->getType()) : ?><hr/><?php endif;?>
 	<div class="reminder">
-		<a class="delete" href="/administratemail/deletereminder?id=<?=  $reminder->getId() ?>" title="<?=  $this->translate('Supprimer')?>"><span class="darkgrey glyphicon glyphicon-remove-sign"></span></a>
+		<a class="delete" href="/administratemail/deletereminder?id=<?= (int)$reminder->getId() ?>" title="<?= $this->escape($this->translate('Supprimer')) ?>"
+		   aria-label="<?= $this->escape($this->translate('Supprimer') . ' ' . $reminderName) ?>"><span class="darkgrey glyphicon glyphicon-remove-sign" aria-hidden="true"></span></a>
 		<a 	class="modal-opener"
 			title="<?=  $this->translate('Modifier une relance automatique'); ?>"
 			href="/administratemail/editreminder?id=<?=  $reminder->getId() ?>"

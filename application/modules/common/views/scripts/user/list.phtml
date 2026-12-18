@@ -2,11 +2,10 @@
 
 $this->getHelper('webpackAssets')->queueScript('datatables-bootstrap');
 $this->jQuery()->addJavascriptFile('/js/library/es.dataTables.delete-buttons.js');
+$this->jQuery()->addJavascriptFile('/js/library/datatable-row-delete.js');
 $this->jQuery()->addJavascriptFile('/js/user/dataTableInit.js');
 
 $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
-// jQuery UI autocomplete of the "add a user" field (see UserDefaultController::autocomplete())
-$this->getHelper('webpackAssets')->queueStylesheet('jquery-ui-theme');
 
 ?>
 
@@ -89,10 +88,11 @@ $this->getHelper('webpackAssets')->queueStylesheet('jquery-ui-theme');
                 <?php endif; ?>
                 <td>
                     <?php if (Episciences_Auth::isSecretary() || Episciences_Auth::isEditor()) : ?>
-                        <button onclick="getRoles(this, <?php echo $user['uid'] ?>)"
+                        <button type="button" onclick="getRoles(this, <?php echo (int)$user['uid'] ?>)"
                                 class="btn btn-sm btn-default popover-link"
+                                aria-label="<?php echo $this->escape($this->translate('Voir les rôles de %s', $user['SCREEN_NAME'])); ?>"
                                 style="float: right; font-size: 10px; margin-left: 10px;"><span
-                                    class="darkgrey caret"></span></button>
+                                    class="darkgrey caret" aria-hidden="true"></span></button>
                     <?php endif; ?>
 
                     <div class="tags"
@@ -122,14 +122,15 @@ $this->getHelper('webpackAssets')->queueStylesheet('jquery-ui-theme');
                         <?php endif; ?>
                     <?php endif; ?>
                     <?php if ($user['uid'] == Episciences_Auth::getUid() && !Episciences_Auth::isImpersonating()) : ?>
-                        <a href="/user/edit"> <span data-toggle="tooltip"
-                                                    title="<?php echo $this->translate("Modifier mon compte."); ?>"
-                                                    class="darkgrey glyphicon glyphicon-edit"></span>
+                        <a href="/user/edit" aria-label="<?php echo $this->escape($this->translate("Modifier mon compte.")); ?>"> <span data-toggle="tooltip"
+                                                    title="<?php echo $this->escape($this->translate("Modifier mon compte.")); ?>"
+                                                    class="darkgrey glyphicon glyphicon-edit" aria-hidden="true"></span>
                         </a>&nbsp;
                     <?php elseif (Episciences_Auth::isRoot() && !Episciences_Auth::isImpersonating()) : ?>
-                        <a href="/user/edit?userid=<?php echo $user['uid']; ?>"> <span data-toggle="tooltip"
-                                                                                        title="<?php echo $this->translate("Modifier ce compte."); ?>"
-                                                                                        class="darkgrey glyphicon glyphicon-edit"></span>
+                        <a href="/user/edit?userid=<?php echo (int)$user['uid']; ?>"
+                           aria-label="<?php echo $this->escape($this->translate("Modifier ce compte.") . ' ' . $user['SCREEN_NAME']); ?>"> <span data-toggle="tooltip"
+                                                                                        title="<?php echo $this->escape($this->translate("Modifier ce compte.")); ?>"
+                                                                                        class="darkgrey glyphicon glyphicon-edit" aria-hidden="true"></span>
                         </a>&nbsp;
                     <?php endif; ?>
                     <?php if (Episciences_Auth::isSecretary()) : ?>
@@ -142,11 +143,12 @@ $this->getHelper('webpackAssets')->queueStylesheet('jquery-ui-theme');
                         <?php else :
                             $deleteToken = Episciences_Csrf_Helper::generateToken('user_delete_' . (int)$user['uid']);
                             ?>
-                            <a id="delete_localUsers_<?php echo $user['uid']; ?>" href="#"
+                            <a id="delete_localUsers_<?php echo (int)$user['uid']; ?>" href="#"
+                               aria-label="<?php echo $this->escape($this->translate("Supprimer ce compte.") . ' ' . $user['SCREEN_NAME']); ?>"
                                data-csrf-name="<?php echo htmlspecialchars((string)$deleteToken['name'], ENT_QUOTES, 'UTF-8'); ?>"
                                data-csrf-value="<?php echo htmlspecialchars((string)$deleteToken['value'], ENT_QUOTES, 'UTF-8'); ?>"> <span data-toggle="tooltip"
-                                                                                                  title="<?php echo $this->translate("Supprimer ce compte."); ?>"
-                                                                                                  class="darkgrey glyphicon glyphicon-trash"></span>
+                                                                                                  title="<?php echo $this->escape($this->translate("Supprimer ce compte.")); ?>"
+                                                                                                  class="darkgrey glyphicon glyphicon-trash" aria-hidden="true"></span>
                             </a>
                         <?php endif; ?>
                     <?php else : ?>

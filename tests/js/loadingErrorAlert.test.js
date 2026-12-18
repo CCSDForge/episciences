@@ -30,6 +30,8 @@ beforeEach(() => {
     global.$ = $;
     global.jQuery = $;
     global.getLoader = jest.fn(() => '<div class="loader"></div>');
+    // Loaded before public/js/functions.js by the layout
+    global.getCsrfToken = require('../../public/js/common/http').getCsrfToken;
     jest.isolateModules(() => {
         functions = require('../../public/js/functions');
     });

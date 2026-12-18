@@ -3120,4 +3120,5 @@ return array(
     "Cette personne ne peut pas être ajoutée aux co-auteurs de cet article." => "This person cannot be added to the co-authors of this article.",
     "Ce document ne peut pas être enregistré comme nouvelle version de cet article." => "This document cannot be saved as a new version of this article.",
     "Veuillez sélectionner une archive." => "Please select a repository.",
+    "Voir les rôles de %s" => "Show the roles of %s",
 );

@@ -63,6 +63,8 @@ echo $this->doctype('HTML5');
     $this->jQuery()->enable()->UiEnable();
     $this->jQuery()->addJavascriptFile("/js/translation.php?lang=" . Zend_Registry::get('lang'));
     $this->getHelper('webpackAssets')->queueScript('toast');
+    $this->jQuery()->addJavascriptFile("/js/common/http.js");
+    $this->jQuery()->addJavascriptFile("/js/common/form-errors.js");
     $this->jQuery()->addJavascriptFile("/js/functions.js");
     $this->jQuery()->addJavascriptFile("/js/form.js");
     $this->jQuery()->addJavascriptFile("/js/user/profile-dialog.js");

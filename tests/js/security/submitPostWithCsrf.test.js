@@ -9,7 +9,10 @@ global.$ = jest.fn(() => ({
     popover: jest.fn(),
 }));
 
-const { getCsrfToken, submitPostWithCsrf } = require('../../../public/js/functions');
+// Loaded before public/js/functions.js by the layout
+const { getCsrfToken } = require('../../../public/js/common/http');
+global.getCsrfToken = getCsrfToken;
+const { submitPostWithCsrf } = require('../../../public/js/functions');
 
 describe('submitPostWithCsrf', () => {
     beforeEach(() => {

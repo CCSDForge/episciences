@@ -24,55 +24,51 @@ $(document).ready(function () {
             },
         ],
 
-        language: {
-            lengthMenu:
-                translate('Afficher') + ' _MENU_ ' + translate('lignes'),
-            search: translate('Rechercher') + ' :',
-            zeroRecords: translate('Aucun résultat'),
-            info:
-                translate('Lignes') +
-                ' _START_ ' +
-                translate('à') +
-                ' _END_, ' +
-                translate('sur') +
-                ' _TOTAL_ ',
-            infoEmpty: translate('Aucun résultat affiché'),
-            infoFiltered: '(' + translate('filtrés sur les') + ' _MAX_)',
-            paginate: { sPrevious: '', sNext: '' },
-        },
+        language: DATATABLE_LANGUAGE,
     });
 
     // Bouton de suppression d'un utilisateur
-    $('.dataTable').on('click', 'a[id^="delete_"]', function () {
-        var params = $(this).attr('id').substr(7).split('_');
-        var table = params[0];
-        var id = params[1];
-        var csrfName = $(this).data('csrf-name');
-        var csrfValue = $(this).data('csrf-value');
-
-        bootbox.setDefaults({ locale: locale });
-        bootbox.confirm(translate('Êtes-vous sûr ?'), function (result) {
-            if (result) {
-                var postData = { ajax: 1, userId: id, table: table };
-                if (csrfName) {
-                    postData[csrfName] = csrfValue;
-                }
-                $.post('/user/delete/', postData, function (respond) {
-                    if (respond == 1) {
-                        $('#' + table)
-                            .dataTable()
-                            .fnDeleteRow(
-                                document.getElementById(table + '_' + id)
-                            );
-                    } else {
-                        bootbox.alert(translate('La suppression a échoué'));
-                    }
-                }).fail(function () {
-                    bootbox.alert(translate('La suppression a échoué.'));
-                });
-            }
-        });
+    $('.dataTable').on('click', 'a[id^="delete_"]', function (event) {
+        event.preventDefault();
+        deleteUser(this);
     });
 
     addToggleButton('.dataTable', '.dt-header .right');
 });
+
+/**
+ * Asks for confirmation, then deletes the user of the link (id="delete_{table}_{uid}") and
+ * removes its row (see removeDataTableRow() in public/js/library/datatable-row-delete.js).
+ * @param {HTMLAnchorElement} link
+ */
+function deleteUser(link) {
+    const [table, id] = link.id.substring('delete_'.length).split('_');
+    const csrfName = link.dataset.csrfName;
+    const csrfValue = link.dataset.csrfValue;
+
+    bootbox.setDefaults({ locale: locale });
+    bootbox.confirm(translate('Êtes-vous sûr ?'), function (result) {
+        if (!result) {
+            return;
+        }
+
+        const postData = { ajax: 1, userId: id, table: table };
+        if (csrfName) {
+            postData[csrfName] = csrfValue;
+        }
+
+        $.post('/user/delete/', postData, function (respond) {
+            if (respond == 1) {
+                removeDataTableRow(document.getElementById(table + '_' + id));
+            } else {
+                bootbox.alert(translate('La suppression a échoué'));
+            }
+        }).fail(function () {
+            bootbox.alert(translate('La suppression a échoué.'));
+        });
+    });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { deleteUser };
+}

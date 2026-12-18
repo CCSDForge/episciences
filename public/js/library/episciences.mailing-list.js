@@ -117,7 +117,7 @@ const EpisciencesMailingList = (function () {
                         }
 
                         const members = data.members || [];
-                        audienceTableBody.innerHTML = '';
+                        audienceTableBody.replaceChildren();
                         if (members.length === 0) {
                             const emptyRow = document.createElement('tr');
                             const emptyTd = document.createElement('td');

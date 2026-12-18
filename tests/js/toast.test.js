@@ -189,6 +189,25 @@ describe('Episciences Modern Toast Component', () => {
         expect(toastEl.classList.contains('toast-hiding')).toBe(true);
     });
 
+    test('keeps error toasts until they are dismissed', () => {
+        toast.error('Persistent error');
+        const container = document.getElementById('toast-container');
+
+        jest.advanceTimersByTime(60000);
+
+        expect(container.querySelectorAll('.toast-item').length).toBe(1);
+        expect(container.querySelector('.toast-item').classList.contains('toast-persistent')).toBe(true);
+    });
+
+    test('closes an error toast automatically when a duration is given', () => {
+        toast.error('Transient error', { duration: 2000 });
+        const container = document.getElementById('toast-container');
+
+        jest.advanceTimersByTime(60000);
+
+        expect(container.querySelectorAll('.toast-item').length).toBe(0);
+    });
+
     test('marks non auto-dismissing toasts as persistent', () => {
         toast.error('Persistent error', { autoclose: false });
         toast.info('Transient info');

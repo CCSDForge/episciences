@@ -79,4 +79,4 @@
 - CSRF: AJAX POST requests and re-editable forms (settings pages) use `Episciences_Csrf_Helper`
   (session token: `X-CSRF-Token` header or `csrf_token` field via `addSessionTokenElement()`,
   checked with `validateRequestToken()`); one-shot destructive actions use `Zend_Form_Element_Hash`
-- Quality bar for all new code: escape every HTML output (`$this->escape()`), WCAG 2.1 AA (labels, `aria-describedby` on errors, `aria-label` on icon-only buttons), cognitive complexity <= 15 per PHP/JS function
+- Quality bar for all new code: escape every HTML output (`$this->escape()`), WCAG 2.2 AA (labels, `aria-describedby` on errors, `aria-label` on icon-only buttons), cognitive complexity <= 15 per PHP/JS function

@@ -8,15 +8,6 @@ const TYPE_ARTICLE_BLOCKED_IN_ACCEPTED_STATE = 6;
 const TYPE_ARTICLES_BLOCKED_IN_SUBMITTED_STATE = 7;
 const TYPE_ARTICLES_BLOCKED_IN_REVIEWED_STATE = 8;
 
-/**
- * Per-session request token (CSRF) exposed by the layout, required to save or delete a reminder.
- * @returns {string}
- */
-function getCsrfToken() {
-    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-    return csrfMeta ? csrfMeta.content : '';
-}
-
 function deleteReminder(btn) {
     bootbox.setDefaults({ locale: locale });
     bootbox.confirm(translate('Êtes-vous sûr ?'), function (result) {
@@ -100,15 +91,30 @@ function submit() {
     }
 }
 
+/**
+ * Checks the reminder form and displays its errors (see renderFormErrors() in
+ * public/js/common/form-errors.js).
+ * @returns {boolean}
+ */
 function validate() {
     let errors = [];
+    const delay = $('#delay').val();
 
-    if (!$('#delay').val()) {
-        errors.push(translate('Le champ Délai est obligatoire'));
-    } else if (!$.isNumeric($('#delay').val())) {
-        errors.push(translate('Le délai doit être une valeur numérique'));
-    } else if (!isPositiveInteger($('#delay').val())) {
-        errors.push(translate('Le délai doit être un entier positif'));
+    if (!delay) {
+        errors.push({
+            message: translate('Le champ Délai est obligatoire'),
+            field: 'delay',
+        });
+    } else if (!$.isNumeric(delay)) {
+        errors.push({
+            message: translate('Le délai doit être une valeur numérique'),
+            field: 'delay',
+        });
+    } else if (!isPositiveInteger(delay)) {
+        errors.push({
+            message: translate('Le délai doit être un entier positif'),
+            field: 'delay',
+        });
     }
 
     let type = $('#type').val();
@@ -116,45 +122,23 @@ function validate() {
 
     if (in_array(recipient, Object.keys(templates[type])) === -1) {
         // not found
-        errors.push(
-            translate(
+        errors.push({
+            message: translate(
                 "Le champ Destinataire n'est pas valable pour ce type de rappel"
-            )
-        );
+            ),
+            field: 'recipient',
+        });
     }
 
-    /*
-    for (i in langs) {
-        if (!$('#'+i+'_tpl_name').val()) {
-            errors.push(translate("Le champ Nom du template est obligatoire dans toutes les langues"));
-            break;
-        }
-    }
-    */
+    const container = document.querySelector('.modal-body');
 
     if (errors.length) {
-        let html = '<div class="col-md-offset-3" style="padding-left: 15px">';
-        html +=
-            '<div style="margin-bottom: 5px; color: red"><strong>' +
-            translate('Erreurs :') +
-            '</strong></div>';
-        for (let i in errors) {
-            html +=
-                '<div style="margin-left: 10px; color: red"> * ' +
-                errors[i] +
-                '</div>';
-        }
-        html += '</div>';
-
-        if (!$('.modal-body .errors').length) {
-            $('.modal-body').append('<div class="errors">' + html + '</div>');
-        } else {
-            $('.modal-body .errors').html(html);
-        }
+        renderFormErrors(container, errors);
         return false;
-    } else {
-        return true;
     }
+
+    clearFormErrors(container);
+    return true;
 }
 
 function default_template(lang) {

@@ -28,6 +28,8 @@ const {
 global.getLoadingErrorAlert = loadGetLoadingErrorAlert();
 global.createUserAutocomplete = jest.fn().mockReturnValue({ inputId: 'autocomplete' });
 global.clearErrors = jest.fn();
+// Loaded on every page by the layout
+global.renderFormErrors = require('../../../public/js/common/form-errors').renderFormErrors;
 global.parseUrl = jest.fn(() => ({ param: (name) => '42' }));
 
 // Mock TinyMCE
@@ -461,6 +463,56 @@ describe('invitereviewer-modal.js Test Suite', () => {
 
             expect(moduleUnderTest.validateTmpFormInvitation()).toBe(false);
             expect($('.form-errors .errors').text()).toContain('Veuillez entrer une adresse e-mail valide et un nom');
+        });
+
+        test('links the error to the invalid field', () => {
+            $('#email').val('invalid-email');
+            $('#lastname').val('Doe');
+            global.isEmail.mockReturnValue(false);
+
+            moduleUnderTest.validateTmpFormInvitation();
+
+            const email = document.getElementById('email');
+            const message = document.getElementById(email.getAttribute('aria-describedby'));
+            expect(email.getAttribute('aria-invalid')).toBe('true');
+            expect(message.textContent).toBe('Veuillez entrer une adresse e-mail valide');
+            expect(document.activeElement).toBe(email);
+        });
+    });
+
+    describe('show_errors', () => {
+        test('displays the messages as written', () => {
+            moduleUnderTest.show_errors(['Deadline < 2026-01-01 & "draft"']);
+
+            const errors = document.querySelector('.form-errors .errors');
+            expect(errors.querySelector('li').textContent).toBe('Deadline < 2026-01-01 & "draft"');
+            expect(errors.querySelector('[role="alert"]')).not.toBeNull();
+        });
+    });
+
+    describe('checkHomonyms', () => {
+        const findUsersCalls = () =>
+            jQueryMock.ajax.mock.calls.filter(([options]) => options.url === '/user/findusersbyfirstnameandname');
+
+        test('sends a single request to find the homonyms', () => {
+            ajaxSuccessPayload = [];
+
+            moduleUnderTest.checkHomonyms([]);
+
+            expect(findUsersCalls()).toHaveLength(1);
+        });
+
+        test('sends a single request when the search fails, and re-enables the invitation button', () => {
+            ajaxShouldSucceed = false;
+            jest.spyOn(window, 'alert').mockImplementation(() => {});
+            const button = document.getElementById('next');
+
+            moduleUnderTest.checkHomonyms([]);
+
+            expect(findUsersCalls()).toHaveLength(1);
+            expect(button.disabled).toBe(false);
+            expect(window.alert).toHaveBeenCalledTimes(1);
+            window.alert.mockRestore();
         });
     });
 

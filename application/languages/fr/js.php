@@ -68,4 +68,13 @@ return [
 
     // Roles
     "copyeditor" => "Préparateur de copie",
+
+    // DataTable row deletion (public/js/library/datatable-row-delete.js)
+    "Ligne supprimée" => "Ligne supprimée",
+
+    // Submission form errors (public/js/submit/functions.js)
+    "Veuillez sélectionner une rubrique." => "Veuillez sélectionner une rubrique.",
+    "Veuillez sélectionner un rédacteur." => "Veuillez sélectionner un rédacteur.",
+    "Veuillez cocher toutes les cases de la liste de vérification." => "Veuillez cocher toutes les cases de la liste de vérification.",
+    "Veuillez joindre le fichier :" => "Veuillez joindre le fichier :",
 ];

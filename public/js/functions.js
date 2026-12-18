@@ -1032,9 +1032,9 @@ function ajaxRequest(url, jData, type = 'POST', dataType = null) {
         data: jData,
     };
 
-    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-    if (csrfMeta) {
-        params.headers = { 'X-CSRF-Token': csrfMeta.content };
+    const csrfToken = getCsrfToken();
+    if (csrfToken) {
+        params.headers = { 'X-CSRF-Token': csrfToken };
     }
 
     if (dataType) {
@@ -1095,11 +1095,13 @@ function in_array(needle, haystack, strict = false) {
  * @param selector
  */
 function clearErrors(selector = '.errors') {
-    if ($(selector).length) {
-        if ($(selector)) {
-            $(selector).empty();
+    document.querySelectorAll(selector).forEach(block => {
+        // fields linked to the messages by renderFormErrors() (public/js/common/form-errors.js)
+        if (typeof unlinkFormErrors === 'function') {
+            unlinkFormErrors(block);
         }
-    }
+        block.replaceChildren();
+    });
 }
 
 /**
@@ -1308,15 +1310,6 @@ function isValidCSSSelector(selector) {
 }
 
 /**
- * Return the per-session CSRF token from the page meta tag, or empty string.
- * @returns {string}
- */
-function getCsrfToken() {
-    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-    return csrfMeta ? csrfMeta.content : '';
-}
-
-/**
  * Submit a state-changing navigation URL as a POST form carrying csrf_token.
  * Preserves server-side redirects and FlashMessenger feedback.
  * @param {string} url
@@ -1339,7 +1332,6 @@ function submitPostWithCsrf(url) {
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-        getCsrfToken,
         submitPostWithCsrf,
         getLoadingErrorAlert,
         openModal,

@@ -259,10 +259,14 @@ require('./toast.css');
     function show(message, type, options) {
         options = options || {};
         var normalizedType = normalizeType(type);
-        var defaultDuration =
-            normalizedType === 'error' || normalizedType === 'warning'
-                ? 8000
-                : 5000;
+        // Errors stay until dismissed (WCAG 2.2.1 Timing Adjustable): pass options.duration
+        // to close one automatically
+        var defaultDuration = 5000;
+        if (normalizedType === 'error') {
+            defaultDuration = 0;
+        } else if (normalizedType === 'warning') {
+            defaultDuration = 8000;
+        }
         var duration =
             typeof options.duration === 'number'
                 ? options.duration

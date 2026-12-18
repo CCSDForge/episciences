@@ -133,6 +133,10 @@ class Episciences_Submit
             'required' => true,
             'description' => $translator->translate("Saisir l'identifiant du document") . '.',
             'style' => 'width:auto; text-align:center;',
+            // identifier: typed as is, without spelling correction nor capitalization
+            'autocapitalize' => 'none',
+            'autocorrect' => 'off',
+            'spellcheck' => 'false',
         ];
 
         // Select: repositories
@@ -426,8 +430,6 @@ class Episciences_Submit
         $form->addElement('button', 'submitPaper', [
             'type' => 'submit',
             'label' => 'Proposer cet article',
-            'disabled' => true,
-            'aria-disabled' => true,
             'class' => 'btn btn-primary',
             'decorators' => [
                 ['ViewHelper', ['class' => 'form-control input']],
@@ -601,6 +603,10 @@ class Episciences_Submit
                 'value' => $defaults['docId'],
                 'placeholder' => $placeholder,
                 'style' => 'width:33%;',
+                // identifier: typed as is, without spelling correction nor capitalization
+                'autocapitalize' => 'none',
+                'autocorrect' => 'off',
+                'spellcheck' => 'false',
             ];
 
             if (!$isIdentifierCommonToAllVersions) {
@@ -767,8 +773,6 @@ class Episciences_Submit
             $form->addElement('button', 'submitPaper', [
                 'type' => 'submit',
                 'label' => 'Proposer cet article',
-                'disabled' => true,
-                'aria-disabled' => true,
                 'class' => 'btn btn-primary',
                 'decorators' => [
                     ['ViewHelper', ['class' => 'form-control input-sm']],

@@ -366,15 +366,19 @@ function validate_step2() {
     }
 
     if (!isISOdate($deadline_id.val())) {
-        errors.push(
-            translate(
+        errors.push({
+            message: translate(
                 'Veuillez saisir une date limite de relecture au format : AAAA-mm-jj'
-            )
-        );
+            ),
+            field: $deadline_id[0],
+        });
     }
 
     if (!isValidDate($deadline_id.val())) {
-        errors.push(translate("La date limite de relecture n'est pas valide"));
+        errors.push({
+            message: translate("La date limite de relecture n'est pas valide"),
+            field: $deadline_id[0],
+        });
     }
 
     if (
@@ -394,7 +398,7 @@ function validate_step2() {
         betweenMsg += ' ';
         betweenMsg += $deadline_id.attr('attr-maxdate');
 
-        errors.push(betweenMsg);
+        errors.push({ message: betweenMsg, field: $deadline_id[0] });
     }
 
     let body = tinymce.get('body').getContent();
@@ -640,25 +644,13 @@ function replaceTags(string, reviewer, locale, asHtml = false) {
     return string;
 }
 
+/**
+ * Displays the errors of the invitation form (see renderFormErrors() in
+ * public/js/common/form-errors.js).
+ * @param {Array<string|{message: string, field?: Element|string|null}>} errors
+ */
 function show_errors(errors) {
-    let html = '<div style="padding-left: 15px">';
-    html +=
-        '<div style="margin-bottom: 5px; color: red"><strong>' +
-        translate('Erreurs :') +
-        '</strong></div>';
-    for (let i in errors) {
-        html +=
-            '<div style="margin-left: 10px; color: red"> * ' +
-            errors[i] +
-            '</div>';
-    }
-    html += '</div>';
-
-    if (!$('.form-errors .errors').length) {
-        $('.form-errors').append('<div class="errors">' + html + '</div>');
-    } else {
-        $('.form-errors .errors').html(html);
-    }
+    renderFormErrors(document.querySelector('.form-errors'), errors);
 }
 
 function reviewers_init(self_users) {
@@ -777,7 +769,10 @@ function checkHomonyms(values) {
 
         // Détection d'homonymes(recherche par prénom et nom)
         $invite_this_reviewer_btn.prop('disabled', true);
-        findUsers($lastName.val().trim()).done(function (result) {
+        // a single request: .done() and .fail() are attached to the same jqXHR
+        const findRequest = findUsers($lastName.val().trim());
+
+        findRequest.done(function (result) {
             if (result.length === 0) {
                 // Nouvel utilisateur (compte temporaire)
                 validate_step1();
@@ -805,7 +800,9 @@ function checkHomonyms(values) {
             }
         });
 
-        findUsers($lastName.val().trim()).fail(function (jqXHR, textStatus) {
+        findRequest.fail(function (jqXHR, textStatus) {
+            $loading_container.hide();
+            $invite_this_reviewer_btn.prop('disabled', false);
             ajaxAlertFail();
             console.log('FIND_USERS_FAIL:' + textStatus);
         });
@@ -820,14 +817,20 @@ function checkHomonyms(values) {
 function validateTmpFormInvitation() {
     let errors = [];
     if (!$email.val() || !isEmail($email.val())) {
-        errors.push(translate('Veuillez entrer une adresse e-mail valide'));
+        errors.push({
+            message: translate('Veuillez entrer une adresse e-mail valide'),
+            field: $email[0],
+        });
     }
 
     if (!$lastName.val().trim()) {
         if (errors.length > 0) {
-            errors[0] = errors[0] + ' ' + translate('et un nom');
+            errors[0].message += ' ' + translate('et un nom');
         } else {
-            errors.push(translate('Veuillez entrer un nom'));
+            errors.push({
+                message: translate('Veuillez entrer un nom'),
+                field: $lastName[0],
+            });
         }
     }
 

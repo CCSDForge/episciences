@@ -220,7 +220,7 @@ function initializeAffiliationsAutocomplete() {
             return;
         }
 
-        resultsContainer.innerHTML = '';
+        resultsContainer.replaceChildren();
 
         results.forEach((result, index) => {
             const item = document.createElement('div');
