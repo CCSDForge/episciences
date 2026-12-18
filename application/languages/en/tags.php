@@ -17,6 +17,7 @@ return array(
     Episciences_Mail_TemplatesManager::EDITORS_RECEP_EXP => "all editors assigned to the article",
     Episciences_Mail_TemplatesManager::MANAGERS_COPY_EDITORS_EXCEPTED_EXP => "all editors assigned to the article and, depending on the journal's settings, editors, administrators and editorial secretaries",
     Episciences_Mail_TemplatesManager::REVIEWER_RECEP_EXP => "all reviewers assigned to the article whose review has not yet been completed",
+    Episciences_Mail_TemplatesManager::EDITORIAL_TEAM_REMINDER_RECEP_EXP => "depending on the recipient of the reminder: the editors assigned to the article, the editors-in-chief or the editorial secretaries",
 
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_ACCEPTANCE_DATE] => "date of acceptance of an article",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_ACCEPTANCE_DATE_ISO] => "date d'acceptation d'un article in ISO format",
@@ -218,6 +219,8 @@ return array(
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "reminder notification of reviewer not responding to invitation",
 
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing editors of the non-response of the reviewer to an invitation",
+
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the editorial team that a review invitation expired without an answer",
 
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "reminder notification of approaching reviewing deadline",
 
