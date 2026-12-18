@@ -16,15 +16,7 @@
 
 <hr/>-->
 
-<?= $this->form ?>
-
-<script>
-    $.getScript('/js/paper/answerrequest.js?_=v<?= APPLICATION_VERSION ?>').fail(function (xhr, status, error) {
-        console.log('loading failed:' + error);
-    });
-
-
-    $.getScript('/js/common/visualDeleteFile.js?_=v<?= APPLICATION_VERSION ?>').fail(function (xhr, status, error) {
-        console.log('loading failed:' + error);
-    });
-</script>
+<?php // Scripts of the form: public/js/paper/answerrequest.js and visualDeleteFile.js (see app-modal.js) ?>
+<div data-js-init="answer-request">
+    <?= $this->form ?>
+</div>

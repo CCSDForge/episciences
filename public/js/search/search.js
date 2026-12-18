@@ -34,23 +34,6 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // option de recherche
-    $('#search-options').popover({
-        html: true,
-        placement: 'bottom',
-        //trigger : 'manual',
-        title:
-            'Options' +
-            '<span style="float:right"><a class="close" href="javascript:void(0);" onclick="$(\'#search-options\').click(); return false;">&times;</a></span>',
-        content: function () {
-            return $('#search-options-content').html();
-        },
-        delay: {
-            show: 0,
-            hide: 0,
-        },
-    });
-
     $('.facet-label').click(function () {
         // facet-content
         $(this).next('.facet-content').fadeToggle({ duration: 100 });

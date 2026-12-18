@@ -458,7 +458,7 @@ class PaperController extends PaperDefaultController
             : $paper;
 
         // Read by submit/functions.js, which the new version form pulls in with
-        // $.getScript() from paper/new_version_show_result.phtml.
+        // loadScript() from paper/new_version_show_result.phtml.
         $this->view->isRequiredVersion = Episciences_Repositories::isVersionRequired($repositoryPaper->getRepoid());
 
         $this->view->isAllowedToBackToAdminPage = Episciences_Auth::isLogged() && $commonTest;

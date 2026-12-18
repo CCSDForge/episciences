@@ -42,7 +42,7 @@ test.describe('Revisions', () => {
             await openAnswerMenu(authorPage, docid);
             await authorPage.locator('#new-version').click();
 
-            const modal = authorPage.locator('.modal', { has: authorPage.locator('form#submit_doc') });
+            const modal = authorPage.locator('#modal-box', { has: authorPage.locator('form#submit_doc') });
             await modal.locator('#search_doc-version').fill('2');
             await modal.locator('#search_doc-getPaper').click();
             await expect(modal.locator('#submitForm')).toBeVisible({ timeout: REPOSITORY_TIMEOUT });
@@ -97,8 +97,8 @@ test.describe('Revisions', () => {
             const editorBody = authorPage.frameLocator('#comment_only_answerRequest_ifr').locator('body');
             await editorBody.click();
             await editorBody.pressSequentially('E2E: the paper is kept as it is.');
-            await authorPage.locator('.modal:visible .modal-footer').getByRole('button', { name: 'Submit' }).click();
-            await expect(authorPage.locator('.modal:visible')).toHaveCount(0);
+            await authorPage.locator('#modal-box .modal-footer').getByRole('button', { name: 'Submit' }).click();
+            await expect(authorPage.locator('#modal-box')).toBeHidden();
         });
 
         await test.step('the editorial team sees the answer and can decide again', async () => {

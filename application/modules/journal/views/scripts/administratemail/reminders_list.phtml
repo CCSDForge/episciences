@@ -1,9 +1,4 @@
-<script>
-	$(document).ready(function() {
-		$('a.delete').on('click', function() { deleteReminder($(this)); return false;});
-	});
-</script>
-
+<?php // Delete links: bound by public/js/administratemail/reminders.js ?>
 <div id="reminders">
 <?php if ($this->reminders) : ?>
 <?php
@@ -19,11 +14,11 @@
 		<a class="delete" href="/administratemail/deletereminder?id=<?= (int)$reminder->getId() ?>" title="<?= $this->escape($this->translate('Supprimer')) ?>"
 		   aria-label="<?= $this->escape($this->translate('Supprimer') . ' ' . $reminderName) ?>"><span class="darkgrey glyphicon glyphicon-remove-sign" aria-hidden="true"></span></a>
 		<a 	class="modal-opener"
-			title="<?=  $this->translate('Modifier une relance automatique'); ?>"
-			href="/administratemail/editreminder?id=<?=  $reminder->getId() ?>"
-			data-callback="submit"
+			title="<?= $this->escape($this->translate('Modifier une relance automatique')) ?>"
+			href="/administratemail/editreminder?id=<?= (int)$reminder->getId() ?>"
+			data-callback="reminder-submit"
 		    data-width="50%"
-			><?=  $reminderName ?></a>
+			><?= $this->escape($reminderName) ?></a>
 	</div>
 <?php endforeach; ?>
 <?php else : ?>

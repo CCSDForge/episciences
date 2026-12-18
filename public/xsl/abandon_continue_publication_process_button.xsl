@@ -53,7 +53,7 @@
 
                 <div id="abandonContinuePublicationProcess" class="pull-right" style="margin-top: 5px;">
 
-                        <a class="modal-opener" data-callback="submit" data-width="25%">
+                        <a class="modal-opener" data-width="25%">
                             <xsl:attribute name="title">
                                 <xsl:value-of select="php:function('Ccsd_Tools::translate', $buttonText)"/>
                             </xsl:attribute>

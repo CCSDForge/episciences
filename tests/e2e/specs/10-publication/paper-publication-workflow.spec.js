@@ -56,9 +56,9 @@ test.describe('Publication', () => {
         await test.step('the volume can no longer be deleted', async () => {
             await adminPage.goto('volume/list');
             await adminPage.locator(`tr#volume_${vid} a.delete`).click();
-            await adminPage.locator('.bootbox-confirm .bootbox-accept').click();
+            await adminPage.locator('dialog.app-dialog-confirm button[value="confirm"]').click();
 
-            const alert = adminPage.locator('.bootbox.bootbox-alert');
+            const alert = adminPage.locator('#toast-container .toast-danger');
             await expect(alert).toContainText('have already been published in this volume');
             await expect(alert).toContainText(`#${docid}`);
 

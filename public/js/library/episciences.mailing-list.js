@@ -171,7 +171,7 @@ const EpisciencesMailingList = (function () {
                     })
                     .catch(error => {
                         console.error('Error fetching preview:', error);
-                        alert(options.previewFailedMsg);
+                        message(options.previewFailedMsg, 'error');
                     })
                     .finally(() => {
                         refreshPreviewBtn.disabled = false;

@@ -69,7 +69,7 @@ test.describe('Section editors', () => {
             await button.click();
             expect((await refused).status()).toBe(404);
 
-            await expect(secretaryPage.locator('.bootbox.modal')).toContainText(
+            await expect(secretaryPage.locator('#toast-container .toast-danger')).toContainText(
                 'This content does not exist or you are not allowed to see it.'
             );
             await expect(

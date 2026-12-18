@@ -1,5 +1,4 @@
-/* global EpMailCombobox, ajaxRequest, getLoader, tinyMCE, $modal_button, message, refreshPaperHistory */
-var $modal_box;
+/* global EpMailCombobox, ajaxRequest, getLoader, tinyMCE, message, refreshPaperHistory */
 var in_modal;
 
 /*
@@ -1029,7 +1028,8 @@ function epOnSubmitAttempt(event) {
     if (!button) {
         return;
     }
-    const scope = button.form || button.closest('.modal');
+    // .modal: paper status modals; dialog: the shared modal (#modal-box)
+    const scope = button.form || button.closest('.modal, dialog');
     const warning = scope ? scope.querySelector('.ep-anonymity-warning') : null;
     if (!warning) {
         return;
@@ -1048,32 +1048,68 @@ if (typeof $ === 'function') {
     $(function () {
         initPaperModalRecipientTagsFromHidden();
         epInitRecipientFields(document);
-
-        $('a#modal-contributor').click(function () {
-            waitForElm('input#coAuthorsInfo').then(() => {
-                $('input#coAuthorsInfo').each(function () {
-                    // The form of these hidden inputs: other mail forms of the page have a Cc field too
-                    const coAuthor = JSON.parse(this.value);
-                    addRecipient('cc', coAuthor, 'known', {
-                        form: this.closest('form'),
-                    });
-                });
-            });
-        });
     });
 }
 
-// update modal submit button callback
-function updateModalButton(step) {
-    $modal_button.off('click');
-    if (step === 'send_mail') {
-        // A new mail form owns the shared button: a mail still being sent no longer changes it
-        epActiveSend = null;
-        $modal_button.prop('disabled', false);
-        $modal_button.on('click', () =>
-            epSendModalMail(document.getElementById('send_form'))
-        );
+document.addEventListener('click', event => {
+    if (
+        event.target instanceof Element &&
+        event.target.closest('a#modal-contributor')
+    ) {
+        epAddCoAuthorsOnNextLoad();
     }
+});
+
+/**
+ * The link "contact the contributor" opens the mail form in the shared modal: once loaded, the
+ * co-authors of the paper (hidden coAuthorsInfo inputs of the form) are added in Cc. Nothing is
+ * added when the modal is closed before.
+ */
+function epAddCoAuthorsOnNextLoad() {
+    if (typeof window.getModal !== 'function') {
+        return;
+    }
+    const dialog = window.getModal();
+    const stop = () => {
+        dialog.removeEventListener('modal:loaded', onLoaded);
+        dialog.removeEventListener('close', stop);
+    };
+    const onLoaded = () => {
+        stop();
+        dialog.querySelectorAll('input#coAuthorsInfo').forEach(input => {
+            // The form of these hidden inputs: other mail forms of the page have a Cc field too
+            addRecipient('cc', JSON.parse(input.value), 'known', {
+                form: input.closest('form'),
+            });
+        });
+    };
+    dialog.addEventListener('modal:loaded', onLoaded);
+    dialog.addEventListener('close', stop);
+}
+
+/** @param {boolean} disabled */
+function epSetModalButtonDisabled(disabled) {
+    const button = document.getElementById('submit-modal');
+    if (button) {
+        button.disabled = disabled;
+    }
+}
+
+/**
+ * The "Valider" button of the shared modal (#submit-modal) for the current content.
+ * @param {string} step 'send_mail': sends the mail form of the modal; otherwise no handler
+ */
+function updateModalButton(step) {
+    if (step !== 'send_mail') {
+        window.setModalSubmitHandler(null);
+        return;
+    }
+    // A new mail form owns the shared button: a mail still being sent no longer changes it
+    epActiveSend = null;
+    epSetModalButtonDisabled(false);
+    window.setModalSubmitHandler(() =>
+        epSendModalMail(document.getElementById('send_form'))
+    );
 }
 
 /** Longest server text shown as is, when it is not a message of the application */
@@ -1175,7 +1211,7 @@ function epReleaseSend(token) {
         return;
     }
     epActiveSend = null;
-    $modal_button.prop('disabled', false);
+    epSetModalButtonDisabled(false);
 }
 
 /**
@@ -1198,7 +1234,7 @@ function epSendModalMail(form) {
     form.insertAdjacentElement('afterend', loader);
     const token = { form };
     epActiveSend = token;
-    $modal_button.prop('disabled', true);
+    epSetModalButtonDisabled(true);
 
     const request = ajaxRequest('/administratemail/send', epFormQuery(form));
     request.done(function (result) {
@@ -1234,31 +1270,12 @@ function epSendModalMail(form) {
     });
 }
 
-function waitForElm(selector) {
-    return new Promise(resolve => {
-        if (document.querySelector(selector)) {
-            return resolve(document.querySelector(selector));
-        }
-
-        const observer = new MutationObserver(() => {
-            if (document.querySelector(selector)) {
-                resolve(document.querySelector(selector));
-                observer.disconnect();
-            }
-        });
-
-        observer.observe(document.body, {
-            childList: true,
-            subtree: true,
-        });
-    });
-}
-
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         addRecipient,
         removeRecipient,
         addUser,
+        epAddCoAuthorsOnNextLoad,
         epAnnounce,
         epCheckAnonymity,
         epContextDocId,
@@ -1269,5 +1286,6 @@ if (typeof module !== 'undefined' && module.exports) {
         epSendModalMail,
         epTagsContainer,
         initPaperModalRecipientTagsFromHidden,
+        updateModalButton,
     };
 }

@@ -70,9 +70,10 @@ form.ajaxSubmit = function () {
 };
 
 form.displayErrors = function () {
-    alert(
+    message(
         translate('Le formulaire est invalide') +
-            ' : \r\n\r\n - ' +
-            this.errors.join('\r\n - ')
+            ' : ' +
+            this.errors.join(' ; '),
+        'error'
     );
 };

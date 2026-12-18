@@ -934,8 +934,9 @@ function showElements() {
 function ajaxAlertFail() {
     $email.val('');
     let error = new Error();
-    alert(
-        translate("Une erreur interne s'est produite, veuillez recommencer.")
+    message(
+        translate("Une erreur interne s'est produite, veuillez recommencer."),
+        'error'
     );
     console.log(error.stack);
     $loading_container.hide();

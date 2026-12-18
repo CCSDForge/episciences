@@ -84,12 +84,9 @@ describe('review/editors_assignment.js', () => {
 
         global.locale = 'en';
         global.translate = text => text;
-        global.bootbox = {
-            setDefaults: jest.fn(),
-            confirm: jest.fn(options => {
-                options.callback(true);
-            }),
-        };
+        global.confirmDialog = jest.fn(() => Promise.resolve(true));
+        global.alertDialog = jest.fn(() => Promise.resolve());
+        global.message = jest.fn();
 
         ajaxDeferred = {
             done: jest.fn(cb => {
@@ -113,14 +110,43 @@ describe('review/editors_assignment.js', () => {
         document.body.innerHTML = '';
         jest.restoreAllMocks();
         delete global.$;
-        delete global.bootbox;
+        delete global.confirmDialog;
+        delete global.alertDialog;
+        delete global.message;
         delete global.translate;
         delete global.locale;
     });
 
-    test('sends X-CSRF-Token header when changing assignation mode', () => {
-        selectElement.value = 'advanced';
+    /** Changes the mode and lets the confirmation resolve */
+    async function changeMode(value) {
+        selectElement.value = value;
         selectElement.dispatchEvent(new Event('change'));
+        await Promise.resolve();
+    }
+
+    test('asks to confirm the new mode, not a deletion', async () => {
+        await changeMode('advanced');
+
+        expect(global.confirmDialog).toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: 'Advanced',
+                confirmLabel: 'Confirmer',
+                destructive: false,
+            })
+        );
+    });
+
+    test('keeps the previous mode when the change is cancelled', async () => {
+        global.confirmDialog.mockReturnValue(Promise.resolve(false));
+
+        await changeMode('advanced');
+
+        expect(ajaxMock).not.toHaveBeenCalled();
+        expect(selectElement.value).toBe('predefined');
+    });
+
+    test('sends X-CSRF-Token header when changing assignation mode', async () => {
+        await changeMode('advanced');
 
         expect(ajaxMock).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -139,63 +165,52 @@ describe('review/editors_assignment.js', () => {
         ).toBe('<form>details</form>');
     });
 
-    test('restores the previous mode when the request fails', () => {
-        jest.spyOn(window, 'alert').mockImplementation(() => {});
-        selectElement.value = 'advanced';
-        selectElement.dispatchEvent(new Event('change'));
+    test('restores the previous mode when the request fails', async () => {
+        await changeMode('advanced');
 
         ajaxDeferred._fail({}, 'error');
 
         expect(selectElement.value).toBe('predefined');
     });
 
-    test('alerts the message of the server when the change is refused', () => {
-        const alertMock = jest
-            .spyOn(window, 'alert')
-            .mockImplementation(() => {});
-        selectElement.value = 'advanced';
-        selectElement.dispatchEvent(new Event('change'));
+    test('shows the message of the server when the change is refused', async () => {
+        await changeMode('advanced');
 
         ajaxDeferred._fail(
             { responseJSON: { message: 'Page expired' } },
             'error'
         );
 
-        expect(alertMock).toHaveBeenCalledWith('Page expired');
+        expect(global.message).toHaveBeenCalledWith('Page expired', 'error');
     });
 
-    test('an expired page is explained by a bootbox alert, without the browser alert', () => {
-        const alertMock = jest
-            .spyOn(window, 'alert')
-            .mockImplementation(() => {});
-        global.bootbox.alert = jest.fn();
-        selectElement.value = 'advanced';
-        selectElement.dispatchEvent(new Event('change'));
+    test('an expired page is explained in a dialog, then the page is reloaded', async () => {
+        await changeMode('advanced');
 
         ajaxDeferred._fail(
             { status: 403, responseJSON: { message: 'Page expired' } },
             'error'
         );
 
-        expect(global.bootbox.alert).toHaveBeenCalledWith(
+        expect(global.alertDialog).toHaveBeenCalledWith(
             expect.objectContaining({
                 message: expect.stringContaining(
                     "le mode d'assignation n'a pas été modifié"
                 ),
+                closeLabel: 'Recharger la page',
             })
         );
-        expect(alertMock).not.toHaveBeenCalled();
+        expect(global.message).not.toHaveBeenCalled();
     });
 
-    test('alerts a generic message when the server gives none', () => {
-        const alertMock = jest
-            .spyOn(window, 'alert')
-            .mockImplementation(() => {});
-        selectElement.value = 'advanced';
-        selectElement.dispatchEvent(new Event('change'));
+    test('shows a generic message when the server gives none', async () => {
+        await changeMode('advanced');
 
         ajaxDeferred._fail({}, 'error');
 
-        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+        expect(global.message).toHaveBeenCalledWith(
+            'Une erreur est survenue.',
+            'error'
+        );
     });
 });

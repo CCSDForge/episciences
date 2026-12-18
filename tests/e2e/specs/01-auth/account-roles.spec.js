@@ -98,13 +98,13 @@ test.describe('Roles of the journal accounts', () => {
             expect(
                 (await openRoles(secretaryPage, uids.e2e_secretary)).status()
             ).toBe(403);
-            const dialog = secretaryPage.locator('.bootbox.modal');
-            await expect(dialog).toContainText(UNAVAILABLE);
+            const errorToast = secretaryPage.locator('#toast-container .toast-danger');
+            await expect(errorToast).toContainText(UNAVAILABLE);
             await expect(
                 secretaryPage.locator('form[action="/user/saveroles"]')
             ).toHaveCount(0);
-            await dialog.getByRole('button', { name: 'OK' }).click();
-            await expect(dialog).toBeHidden();
+            await errorToast.locator('.toast-close-btn').click();
+            await expect(errorToast).toBeHidden();
         });
 
         await test.step('a refused save closes the form, tells the user and keeps the roles shown', async () => {
@@ -126,7 +126,7 @@ test.describe('Roles of the journal accounts', () => {
             );
             await form.locator('[type="submit"]').first().click();
 
-            await expect(secretaryPage.locator('.bootbox.modal')).toContainText(
+            await expect(secretaryPage.locator('#toast-container .toast-danger')).toContainText(
                 UNAVAILABLE
             );
             await expect(form).toHaveCount(0);

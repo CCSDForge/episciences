@@ -72,8 +72,8 @@ test.describe('Volume editors and cover', () => {
             await row.locator(`#popover-link-${vid}`).click();
             expect((await refused).status()).toBe(404);
 
-            const dialog = secretaryPage.locator('.bootbox.modal');
-            await expect(dialog).toContainText(
+            const errorToast = secretaryPage.locator('#toast-container .toast-danger');
+            await expect(errorToast).toContainText(
                 'This content does not exist or you are not allowed to see it.'
             );
             await expect(

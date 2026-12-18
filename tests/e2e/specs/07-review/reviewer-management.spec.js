@@ -164,7 +164,7 @@ test.describe('Reviewer management by the editorial team', () => {
             await authorPage.locator('#answer-request').click();
             await authorPage.locator('#new-version').click();
 
-            const modal = authorPage.locator('.modal', { has: authorPage.locator('form#submit_doc') });
+            const modal = authorPage.locator('#modal-box', { has: authorPage.locator('form#submit_doc') });
             await modal.locator('#search_doc-version').fill('2');
             await modal.locator('#search_doc-getPaper').click();
             await expect(modal.locator('#submitForm')).toBeVisible({ timeout: REPOSITORY_TIMEOUT });

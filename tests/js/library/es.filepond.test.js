@@ -1,6 +1,7 @@
 'use strict';
 
 const {
+    initUploadWidgets,
     createUploadWidget,
     setSubmitButtonsDisabled,
     getFileExtension,
@@ -194,6 +195,50 @@ describe('attached file tracking', () => {
                 input => input.value
             )
         ).toEqual(['b.pdf', 'token-b']);
+    });
+});
+
+describe('initUploadWidgets', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+        delete window.FilePond;
+    });
+
+    const widgetHtml = id =>
+        `<form><div class="upload_widget"><input id="${id}" class="upload_input" type="file"></div></form>`;
+
+    test('initializes the widgets of the given root only, once', () => {
+        document.body.innerHTML =
+            '<div id="page">' +
+            widgetHtml('page-input') +
+            '</div><dialog id="modal-box" open>' +
+            widgetHtml('modal-input') +
+            '</dialog>';
+        window.FilePond = { create: jest.fn(() => ({ on: jest.fn() })) };
+
+        initUploadWidgets(document.getElementById('modal-box'));
+        initUploadWidgets(document.getElementById('modal-box'));
+
+        expect(window.FilePond.create).toHaveBeenCalledTimes(1);
+        expect(
+            document
+                .getElementById('modal-input')
+                .hasAttribute('data-filepond-initialized')
+        ).toBe(true);
+        expect(
+            document
+                .getElementById('page-input')
+                .hasAttribute('data-filepond-initialized')
+        ).toBe(false);
+    });
+
+    test('without root: the widgets of the whole page', () => {
+        document.body.innerHTML = widgetHtml('a') + widgetHtml('b');
+        window.FilePond = { create: jest.fn(() => ({ on: jest.fn() })) };
+
+        initUploadWidgets();
+
+        expect(window.FilePond.create).toHaveBeenCalledTimes(2);
     });
 });
 

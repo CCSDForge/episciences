@@ -1,17 +1,5 @@
-<div id="showResult" style="display:none"></div>
-<?= $this->form ?>
-<script>
-    // Scoped so that rendering this partial twice on a page (one form per final-version request,
-    // or the new version modal opened again) does not redeclare these variables.
-    (function () {
-        const checklistUrl = "/js/submit/checklist.js?_=v<?= APPLICATION_VERSION ?>";
-        const srcUrl = "/js/submit/functions.js?_=v<?= APPLICATION_VERSION ?>";
-        const visualDeleteUrl = "/js/common/visualDeleteFile.js?_=v<?= APPLICATION_VERSION ?>";
-
-        // checklist.js first: functions.js uses its functions
-        $.getScript(checklistUrl).always(function () {
-            $.getScript(srcUrl);
-        });
-        $.getScript(visualDeleteUrl);
-    })();
-</script>
+<?php // Scripts of the form: submit/checklist.js, submit/functions.js and visualDeleteFile.js (see app-modal.js) ?>
+<div data-js-init="new-version">
+    <div id="showResult" style="display:none"></div>
+    <?= $this->form ?>
+</div>

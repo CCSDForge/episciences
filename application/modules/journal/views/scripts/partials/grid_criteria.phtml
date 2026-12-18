@@ -143,7 +143,8 @@
         <?php if ($this->grid->getCriteria()) : ?>
             <a class="modal-opener"
                href="/grid/view?rgid=<?php echo $this->grid->getId(); ?>"
-               data-width="50%">
+               title="<?= $this->escape($this->translate('Visualiser la grille')) ?>"
+               data-width="50%" data-hidesubmit="true">
                 <button type="button" class="btn btn-default view-grid">
                     <span class="glyphicon glyphicon-eye-open" aria-hidden="true"></span>&nbsp;
                     <?php echo $this->translate('Visualiser la grille'); ?>

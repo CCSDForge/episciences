@@ -1,3 +1,5 @@
+<?php // No inline script: "template-edit" is registered by public/js/administratemail/templates.js ?>
+<div data-js-init="template-edit">
 <ul id="languages_tabs" class="nav nav-tabs">
     <?php
     try {
@@ -16,33 +18,11 @@
             title="<?= ucfirst(Zend_Locale::getTranslation($code, 'language', $locale)) ?>">
             <a href="<?= '#' . $code . '_form' ?>" data-toggle="tab">
                 <?= strtoupper($code )?>
-                <img class="<?= 'flag_' . $code ?> <?= $isChecked ? '_selected' : '' ?>" src='/img/spacer.gif' alt="language"/>
+                <img class="<?= $this->escape('flag_' . $code . ($isChecked ? ' flag_' . $code . '_selected' : '')) ?>" data-flag="<?= $this->escape('flag_' . $code) ?>" src='/img/spacer.gif' alt=""/>
             </a>
         </li>
     <?php endforeach; ?>
 </ul>
 
 <?= $this->form ?>
-
-<script>
-    var options = {
-        convert_urls: false,
-        menubar: false,
-        height: 400,
-        plugins: "lists link image code fullscreen table",
-        toolbar1: "bold italic underline | styleselect | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link image | code"
-    };
-    __initMCE("textarea", undefined, options);
-</script>
-<script>
-    $(document).ready(function () {
-        $('a[data-toggle="tab"]').on('shown', function (e) {
-            $('a[data-toggle="tab"] img').each(function () {
-                var currentClass = $(this).attr('class');
-                $(this).attr('class', currentClass.replace('_selected', ''));
-            });
-            var currentClass = $(this).find('img').attr('class');
-            $(this).find('img').attr('class', currentClass + '_selected');
-        });
-    });
-</script>
+</div>

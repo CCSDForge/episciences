@@ -470,4 +470,17 @@ return [
     "Fichier ajouté :" => "File added:",
     "Fichier modifié :" => "File edited:",
     "Fichier supprimé :" => "File removed:",
+
+    // Dialogs (public/js/components/dialog.js)
+    "Confirmation" => "Confirmation",
+    "Information" => "Information",
+    "OK" => "OK",
+    "Suppression" => "Deletion",
+    "Supprimer le compte" => "Delete the account",
+    "Supprimer la relance" => "Delete the reminder",
+    "Supprimer ce conflit" => "Delete this conflict",
+
+    // Shared modal (public/js/components/app-modal.js)
+    "Valider" => "Submit",
+    "Réessayer" => "Try again",
 ];

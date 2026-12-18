@@ -201,7 +201,6 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'index-index',
         'index-notfound',
         'news-index',
-        'partial-modal',
         'review-editorsassignation',
         'review-index',
         'review-licenses',

@@ -46,9 +46,12 @@ function deleteUser(link) {
     const csrfName = link.dataset.csrfName;
     const csrfValue = link.dataset.csrfValue;
 
-    bootbox.setDefaults({ locale: locale });
-    bootbox.confirm(translate('Êtes-vous sûr ?'), function (result) {
-        if (!result) {
+    confirmDialog({
+        title: translate('Supprimer le compte'),
+        message: translate('Êtes-vous sûr ?'),
+        confirmLabel: translate('Supprimer le compte'),
+    }).then(function (confirmed) {
+        if (!confirmed) {
             return;
         }
 
@@ -61,10 +64,10 @@ function deleteUser(link) {
             if (respond == 1) {
                 removeDataTableRow(document.getElementById(table + '_' + id));
             } else {
-                bootbox.alert(translate('La suppression a échoué'));
+                message(translate('La suppression a échoué'), 'error');
             }
         }).fail(function () {
-            bootbox.alert(translate('La suppression a échoué.'));
+            message(translate('La suppression a échoué.'), 'error');
         });
     });
 }

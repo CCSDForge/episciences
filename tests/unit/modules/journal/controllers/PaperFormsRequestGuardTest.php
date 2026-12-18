@@ -140,7 +140,9 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
 
         self::assertStringContainsString('name="csrf_token"', $html);
         self::assertStringContainsString('id="attachments-' . self::PCID . '"', $html);
-        self::assertStringContainsString('paperCommentId = ' . self::PCID . ';', $html);
+        // the upload widget is set up by public/js/components/app-modal.js (the modal runs no script)
+        self::assertStringContainsString('id="upload_widget_' . self::PCID . '" class="upload_widget" data-js-init="upload-widgets"', $html);
+        self::assertStringNotContainsString('<script', $html);
     }
 
     public function testCopyEditingReplyFormIncludesTokenWithoutBreakingAttachmentIds(): void

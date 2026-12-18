@@ -1,27 +1,27 @@
-<script>
-    // Logged user ("receive a copy of this message"), default recipient
-    var sender = <?= $this->js_sender ?: 'null' ?>;
-    var recipient = <?= $this->js_recipient ?: 'null' ?>;
-    var in_modal = <?= $this->ajax ? 'true' : 'false' ?>;
-</script>
-<?php echo $this->form; ?>
+<?php
+/**
+ * Mail form, in the shared modal (ajax) or on its own page. No inline script: the code is declared
+ * with data-js-init (see public/js/components/app-modal.js). Sender: the logged user ("receive a
+ * copy of this message"); recipient: the default recipient.
+ */
+$decodeJson = static function (?string $json): mixed {
+    return ($json === null || $json === '') ? null : json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+};
+$initData = [
+    'sender' => $decodeJson($this->js_sender),
+    'recipient' => $decodeJson($this->js_recipient),
+    'in_modal' => (bool)$this->ajax,
+];
 
-<?php if ($this->ajax) : // if in ajax, js are loaded in parent page ?>
-    <script>
-        $.getScript("/js/administratemail/send.js?_=v<?= APPLICATION_VERSION ?>")
-            .fail(function (jqxhr, settings, exception) {
-                console.log(exception);
-            });
-    </script>
-    <script>__initMCE(".tinymce");</script>
-<?php else : ?>
-    <?php
-    // if not in ajax, need to load js
+if (!$this->ajax) {
+    // Scripts of the page; in the modal, they are loaded by the parent page
     $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE);
     $this->jQuery()->addJavascriptFile(TINYMCE_DIR . "tinymce_patch.js");
     $this->render('partials/mail_recipients_scripts.phtml');
-    $this->jQuery()->addJavascriptFile("/js/administratemail/send.js");
-
-    $this->jQuery()->addJavascript('__initMCE(".tinymce");');
-    ?>
-<?php endif; ?>
+}
+// On its own page, the upload widgets are initialized by es.filepond.js (see administratemail/form.phtml)
+?>
+<div data-js-init="<?= $this->ajax ? 'mail-send upload-widgets' : 'mail-send' ?>"
+     data-js-init-data="<?= $this->escape(json_encode($initData, JSON_THROW_ON_ERROR)) ?>">
+    <?= $this->form ?>
+</div>

@@ -194,7 +194,7 @@ function initReorderableDataTable({ $table, dt, sortUrl, params = {} }) {
                 $saveBtn.prop('disabled', false);
                 $idle.show();
                 $busy.hide();
-                alert(translate('Une erreur est survenue.'));
+                message(translate('Une erreur est survenue.'), 'error');
             });
     }
 

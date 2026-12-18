@@ -1,134 +1,194 @@
-/* global addRecipient, removeRecipient, epInitRecipientFields, updateModalButton, refreshPaperHistory, tinyMCE, modalStructureExists, createModalStructure, in_modal, message, translate */
+/* global addRecipient, removeRecipient, epInitRecipientFields, updateModalButton, refreshPaperHistory, tinyMCE, message, translate */
 
-function initModal() {
-    if (!modalStructureExists()) {
-        createModalStructure();
-    }
-}
+/*
+ * Mail form (administratemail/send.phtml), in the shared modal (#modal-box) or on its own page.
+ * Loaded by the "mail-send" initializer (public/js/components/app-modal.js), which sets
+ * window.sender, window.recipient and window.in_modal. Run again at each opening of the modal:
+ * no top-level let, const or class, and the handlers of the former opening are removed.
+ */
 
-$(document).ready(function () {
-    let $jsDocId = $('#docid').val();
+function initMailSendForm() {
     const sendForm = document.getElementById('send_form');
+    const docIdInput = document.getElementById('docid');
+    const docId = docIdInput ? docIdInput.value : undefined;
 
-    // already in a modal, do not open another one
-    initModal();
+    mailSendBindCopy(sendForm);
 
-    // "send me a copy" checkbox
-    $('#copy').on('click', function () {
-        if (!window.sender || !window.sender.uid) {
-            return;
-        }
-        if ($('#copy').prop('checked')) {
-            // Refused (limit of recipients reached): the box must not claim a copy is sent
-            if (
-                !addRecipient('bcc', window.sender, 'known', { form: sendForm })
-            ) {
-                $('#copy').prop('checked', false);
-            }
-        } else {
-            const tag = sendForm
-                ? sendForm.querySelector(
-                      '.recipient-tags[data-recipient-target="bcc"] .recipient-tag[data-uid="' +
-                          String(window.sender.uid) +
-                          '"]'
-                  )
-                : null;
-            removeRecipient(tag);
-        }
-    });
-
-    // The script runs again each time the modal is opened: its handlers replace the former ones
-    let isSent = false;
-    if (in_modal) {
-        updateModalButton('send_mail');
-
-        $('#modal-box')
-            .off('hidden.bs.modal.epSendMail')
-            .on('hidden.bs.modal.epSendMail', function () {
-                // The next opening creates the editor again, on a new textarea with the same id: the former
-                // editor must be gone, or the new one loses its formatting
-                this.querySelectorAll('textarea').forEach(textarea => {
-                    const editor = textarea.id
-                        ? tinyMCE.get(textarea.id)
-                        : null;
-                    if (editor) {
-                        editor.remove();
-                    }
-                });
-                if (
-                    isSent &&
-                    $jsDocId &&
-                    typeof refreshPaperHistory === 'function'
-                ) {
-                    refreshPaperHistory($jsDocId);
-                }
-                // #modal-box is shared with the other modals of the page: they must not run these handlers
-                $('#modal-box')
-                    .off('hide.bs.modal.epSendMail')
-                    .off('hidden.bs.modal.epSendMail');
-            });
-
-        // Sent: the modal closes without asking, the confirmation is a toast
-        if (sendForm) {
-            sendForm.addEventListener('ep:mail-sent', event => {
-                isSent = true;
-                $('#modal-box').modal('hide');
-                message(
-                    event.detail.message ||
-                        translate('Votre e-mail a bien été envoyé.'),
-                    'alert-success'
-                );
-            });
-        }
+    if (window.in_modal === true && sendForm) {
+        mailSendBindModal(sendForm, docId);
     }
 
     setDefaultRecipient(sendForm);
     if (sendForm) {
         epInitRecipientFields(sendForm);
     }
+    mailSendKeepTypedContent(docId);
+}
 
-    if (tinyMCE.activeEditor !== null) {
-        tinyMCE.activeEditor.on('keyup', function () {
-            let msgContent = this.getContent();
-            setWithExpiry('mailContent' + $jsDocId, msgContent, 7200000);
-        });
-
-        tinyMCE.activeEditor.on('init', function () {
-            if (getWithExpiry('mailContent' + $jsDocId) !== null) {
-                tinyMCE.activeEditor.setContent(
-                    getWithExpiry('mailContent' + $jsDocId)
-                );
-            }
-        });
+/**
+ * "Send me a copy" checkbox: the logged user in Bcc.
+ * @param {HTMLFormElement|null} sendForm
+ */
+function mailSendBindCopy(sendForm) {
+    const copy = document.getElementById('copy');
+    if (!copy) {
+        return;
     }
-    let isdirty = 0;
-    $('#send_form').on('change input', function () {
-        isdirty = 1;
-    });
-    $('#modal-box')
-        .off('hide.bs.modal.epSendMail')
-        .on('hide.bs.modal.epSendMail', function () {
-            // Another content may be shown in the shared modal: only the mail form asks for a confirmation
-            if (isSent || sendForm === null || !sendForm.isConnected) {
-                return;
+    copy.addEventListener('click', () => {
+        if (!window.sender || !window.sender.uid) {
+            return;
+        }
+        if (copy.checked) {
+            // Refused (limit of recipients reached): the box must not claim a copy is sent
+            if (
+                !addRecipient('bcc', window.sender, 'known', { form: sendForm })
+            ) {
+                copy.checked = false;
             }
-            const editor = tinyMCE.activeEditor;
-            const editorContent = editor ? editor.getContent() : '';
-            const hasRecipients =
-                sendForm.querySelector(
-                    '.recipient-tags[data-recipient-target="cc"] .recipient-tag, .recipient-tags[data-recipient-target="bcc"] .recipient-tag'
-                ) !== null;
-            if (isdirty || hasRecipients || editorContent !== '') {
+            return;
+        }
+        const tag = sendForm
+            ? sendForm.querySelector(
+                  '.recipient-tags[data-recipient-target="bcc"] .recipient-tag[data-uid="' +
+                      String(window.sender.uid) +
+                      '"]'
+              )
+            : null;
+        removeRecipient(tag);
+    });
+}
+
+/**
+ * The form in the shared modal: its "Valider" button sends the mail, closing asks first when
+ * something was typed, a sent mail closes the modal.
+ * @param {HTMLFormElement} sendForm
+ * @param {string|undefined} docId
+ */
+function mailSendBindModal(sendForm, docId) {
+    const dialog = document.getElementById('modal-box');
+    if (!dialog) {
+        return;
+    }
+    // The script runs again at each opening: the handlers of the former form are removed
+    // (AbortController of the listeners kept on window, a top-level variable would be reset)
+    if (window.epMailSendListeners) {
+        window.epMailSendListeners.abort();
+    }
+    const listeners = new AbortController();
+    window.epMailSendListeners = listeners;
+    const { signal } = listeners;
+    const status = { isSent: false, isDirty: false };
+
+    updateModalButton('send_mail');
+
+    sendForm.addEventListener(
+        'change',
+        () => {
+            status.isDirty = true;
+        },
+        { signal }
+    );
+    sendForm.addEventListener(
+        'input',
+        () => {
+            status.isDirty = true;
+        },
+        { signal }
+    );
+
+    // Sent: the modal closes without asking, the confirmation is a toast
+    sendForm.addEventListener(
+        'ep:mail-sent',
+        event => {
+            status.isSent = true;
+            window.closeModal();
+            message(
+                (event.detail && event.detail.message) ||
+                    translate('Votre e-mail a bien été envoyé.'),
+                'alert-success'
+            );
+        },
+        { signal }
+    );
+
+    dialog.addEventListener(
+        'modal:beforeclose',
+        event => {
+            if (
+                !status.isSent &&
+                mailSendMustConfirmClosing(sendForm, status)
+            ) {
                 if (!confirm(translate('Fermer sans envoyer ce message ?'))) {
-                    return false;
+                    event.preventDefault();
                 }
             }
-        });
-});
+        },
+        { signal }
+    );
+
+    // #modal-box is shared with the other contents of the page: they must not run these handlers
+    dialog.addEventListener(
+        'close',
+        () => {
+            listeners.abort();
+            if (window.epMailSendListeners === listeners) {
+                window.epMailSendListeners = null;
+            }
+            if (
+                status.isSent &&
+                docId &&
+                typeof refreshPaperHistory === 'function'
+            ) {
+                refreshPaperHistory(docId);
+            }
+        },
+        { signal }
+    );
+}
+
+/**
+ * @param {HTMLFormElement} sendForm
+ * @param {{isDirty: boolean}} status
+ * @returns {boolean} true when closing would lose a typed text or chosen recipients
+ */
+function mailSendMustConfirmClosing(sendForm, status) {
+    // Another content may be shown in the shared modal: only the mail form asks for a confirmation
+    if (!sendForm.isConnected) {
+        return false;
+    }
+    const editor = typeof tinyMCE !== 'undefined' ? tinyMCE.activeEditor : null;
+    const editorContent = editor ? editor.getContent() : '';
+    const hasRecipients =
+        sendForm.querySelector(
+            '.recipient-tags[data-recipient-target="cc"] .recipient-tag, .recipient-tags[data-recipient-target="bcc"] .recipient-tag'
+        ) !== null;
+    return status.isDirty || hasRecipients || editorContent !== '';
+}
+
+/**
+ * The text typed in the editor is kept for 2 hours, and given back when the form is opened again.
+ * @param {string|undefined} docId
+ */
+function mailSendKeepTypedContent(docId) {
+    if (typeof tinyMCE === 'undefined' || tinyMCE.activeEditor === null) {
+        return;
+    }
+    const key = 'mailContent' + docId;
+    tinyMCE.activeEditor.on('keyup', function () {
+        setWithExpiry(key, this.getContent(), 7200000);
+    });
+
+    tinyMCE.activeEditor.on('init', function () {
+        const content = getWithExpiry(key);
+        if (content !== null) {
+            tinyMCE.activeEditor.setContent(content);
+        }
+    });
+}
 
 function setDefaultRecipient(sendForm) {
-    if (typeof recipient !== 'undefined' && recipient) {
-        addRecipient('to', recipient, 'known', {
+    if (window.recipient) {
+        addRecipient('to', window.recipient, 'known', {
             silent: true,
             form: sendForm,
         });
@@ -162,4 +222,10 @@ function getWithExpiry(key) {
         return null;
     }
     return item.value;
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMailSendForm);
+} else {
+    initMailSendForm();
 }

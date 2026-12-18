@@ -1,8 +1,12 @@
 <?php
 /** @var Zend_Controller_Request_Http $request */
 $request = Zend_Controller_Front::getInstance()->getRequest();
-$action = $request->getActionName();
-$controller = $request->getControllerName();
+// Also rendered by continuepublicationprocess: the confirmation is posted to the action of the request
+$jsInitData = [
+    'controller' => $request->getControllerName(),
+    'action' => $request->getActionName(),
+    'docId' => (int)$this->docid,
+];
 ?>
 <?php if ($this->errors) : ?>
     <div class="alert alert-danger" role="alert">
@@ -11,14 +15,8 @@ $controller = $request->getControllerName();
         <?php endforeach; ?>
     </div>
 <?php else : ?>
-    <div id="message">
-        <?php echo $this->message; ?>
+    <?php // Data of public/js/paper/abandon_continue_publication_process.js (see app-modal.js) ?>
+    <div id="message" data-js-init="publication-process" data-js-init-data="<?= $this->escape(json_encode($jsInitData, JSON_THROW_ON_ERROR)) ?>">
+        <?php echo $this->message; /* trusted HTML built by the controller (buildAlertMessage()) */ ?>
     </div>
-
-<script type="text/javascript">
-    var controller = <?php echo "'$controller'"; ?>;
-    var action = <?php echo "'$action'"; ?>;
-    var docId = <?php echo $this->docid; ?>;
-    $.getScript('/js/paper/abandon_continue_publication_process.js?_=v<?php echo APPLICATION_VERSION; ?>');
-</script>
 <?php endif; ?>

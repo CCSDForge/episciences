@@ -44,15 +44,19 @@ class DashboardPaperSearch {
         const idValue = this.identifier.value.trim();
 
         if (!idValue) {
-            alert(translate("Veuillez indiquer l'identifiant du document."));
+            message(
+                translate("Veuillez indiquer l'identifiant du document."),
+                'error'
+            );
             return;
         }
 
         if (isNaN(idValue) || idValue <= 0) {
-            alert(
+            message(
                 translate(
                     "La valeur saisie n'est pas correcte, l'identifiant doit être un nombre positif."
-                )
+                ),
+                'error'
             );
             return;
         }
@@ -88,10 +92,11 @@ class DashboardPaperSearch {
                             'Server exception:',
                             jsonParsed.exception
                         );
-                        alert(
+                        message(
                             translate(
                                 "Une erreur interne s'est produite, veuillez recommencer."
-                            )
+                            ),
+                            'error'
                         );
                         return;
                     }
@@ -103,15 +108,16 @@ class DashboardPaperSearch {
                             '/view?id=' +
                             lastDocid;
                     } else if (jsonParsed.error) {
-                        alert(jsonParsed.error);
+                        message(jsonParsed.error, 'error');
                     } else {
                         // No explicit error but docid is 0 - paper doesn't exist
-                        alert(
+                        message(
                             translate("L'article avec l'identifiant : ") +
                                 idValue +
                                 translate(
                                     " n'existe pas ou n'est pas accessible."
-                                )
+                                ),
+                            'error'
                         );
                     }
                 } catch (parseError) {
@@ -121,19 +127,21 @@ class DashboardPaperSearch {
                         'Response:',
                         response
                     );
-                    alert(
+                    message(
                         translate(
                             'Erreur lors du traitement de la réponse du serveur.'
-                        )
+                        ),
+                        'error'
                     );
                 }
             })
             .catch(error => {
                 console.error('Fetch error:', error);
-                alert(
+                message(
                     translate(
                         'Erreur de connexion. Veuillez vérifier votre connexion réseau et réessayer.'
-                    )
+                    ),
+                    'error'
                 );
             })
             .finally(() => {

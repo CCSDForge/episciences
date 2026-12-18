@@ -93,8 +93,11 @@ $displayConflictsSection = isset($this->paperConflicts) && Episciences_Auth::isA
         let docId = $(this).attr('data-docId');
 
 
-        bootbox.setDefaults({locale: locale});
-        bootbox.confirm(translate("Êtes-vous sûr ?"), function (isConfirmed) {
+        confirmDialog({
+            title: translate('Supprimer ce conflit'),
+            message: translate('Êtes-vous sûr ?'),
+            confirmLabel: translate('Supprimer ce conflit'),
+        }).then(function (isConfirmed) {
             if (isConfirmed) {
                 $.ajax({
                     type: 'POST',
@@ -135,12 +138,12 @@ $displayConflictsSection = isset($this->paperConflicts) && Episciences_Auth::isA
                             refreshPaperHistory(docId);
 
                         } else {
-                            bootbox.alert(translate("La suppression a échoué : ") + respond);
+                            message(translate("La suppression a échoué : ") + respond, 'error');
                         }
                     })
                     .fail(function (jqXHR) {
                         const response = jqXHR && jqXHR.responseJSON;
-                        bootbox.alert((response && response.message) || translate("La suppression a échoué."));
+                        message((response && response.message) || translate("La suppression a échoué."), 'error');
                     });
             }
         });

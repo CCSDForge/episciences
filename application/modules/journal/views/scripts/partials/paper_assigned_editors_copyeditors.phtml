@@ -8,14 +8,14 @@ $userRole = $this->userRole;
     <?php if (count($users) > 1) : ?>
         <span style="display: none;">
                             <?php
-                            $msg = "";
+                            $names = [];
                             foreach ($users as $user) {
                                 echo $this->escape($user->getScreenName()) . PHP_EOL;
-                                $msg .= $user->getScreenName() . '<br>';
+                                $names[] = (string) $user->getScreenName();
                             }
                             ?>
                             </span>
-        <a data-toggle="tooltip" title="<?= htmlentities($msg); ?>">
+        <a data-toggle="tooltip" title="<?= $this->escape(implode(', ', $names)); ?>">
             <span style="margin-left: 5px;"><?= count($users) . ' ' . $this->translate($userRole !== Episciences_User_Assignment::ROLE_COPY_EDITOR ? 'rédacteurs' : 'préparateurs de copie'); ?></span>
         </a>
     <?php else : ?>

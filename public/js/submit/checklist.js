@@ -7,10 +7,8 @@
  * Used by public/js/submit/functions.js, loaded before it.
  */
 
-// var, not const: the new version form loads this file with $.getScript(), which jQuery 1.12 runs
-// with an indirect eval. A top-level const stays inside that eval and functions.js (loaded after,
-// the same way) would get a ReferenceError; var and function declarations become globals. var also
-// allows the file to be loaded again when the modal is opened twice.
+// var, not const: the new version form runs this file again (loadScript() with reload) each time
+// the modal is opened, and a second top-level const declaration would throw a SyntaxError.
 var SUBMISSION_CHECKLIST_SELECTOR = '.js-submission-checklist';
 
 /**

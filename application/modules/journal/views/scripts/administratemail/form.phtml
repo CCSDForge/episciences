@@ -1,6 +1,7 @@
 <?php
 $this->getHelper('webpackAssets')->queueScript('filepond');
 $this->getHelper('webpackAssets')->queueStylesheet('filepond');
+// Page script; in the shared modal, the "upload-widgets" initializer loads it (see administratemail/send.phtml)
 $this->jQuery()->addJavascriptFile('/js/library/es.filepond.js');
 
 // Attached file description
@@ -46,20 +47,3 @@ $suffix = (isset($attribsForm['id'])) ? '_' . $attribsForm['id'] : '';
         </div>
     <?php endif; ?>
 </form>
-<?php // à l'ouverture d'une modal : Charger un fichier JavaScript à partir du serveur?>
-<script>
-
-    $(document).ready(function () {
-
-        if (modalStructureExists()) {
-            $.ajaxSetup({
-                cache: true
-            });
-
-            $.getScript('/js/library/es.filepond.js?_=v<?= APPLICATION_VERSION ?>').fail(function (xhr, status, error) {
-                console.log('loading failed:' + error);
-            });
-        }
-    });
-
-</script>

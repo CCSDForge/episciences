@@ -145,12 +145,10 @@
         close.addEventListener('click', function () {
             dialog.close();
         });
-        // A click on the backdrop reaches the dialog itself
-        dialog.addEventListener('click', function (event) {
-            if (event.target === dialog) {
-                dialog.close();
-            }
-        });
+        // Click outside of the dialog (public/js/components/dialog.js, loaded before)
+        if (typeof window.enableDialogLightDismiss === 'function') {
+            window.enableDialogLightDismiss(dialog);
+        }
         dialog.addEventListener('close', onClose);
 
         document.body.appendChild(dialog);

@@ -106,7 +106,7 @@ function removeValue(btn) {
     if ($('.sortable').children().length > 1) {
         $(prev).remove();
     } else {
-        alert(translate('Vous devez laisser au moins une valeur.'));
+        message(translate('Vous devez laisser au moins une valeur.'), 'error');
     }
 
     // Update des labels

@@ -110,10 +110,11 @@ $(document).ready(function () {
 
     $('#confirmNewVersion').on('click', function (e) {
         if (!$('#commentNewVersion').tinymce().getContent()) {
-            alert(
+            message(
                 translate(
                     'Veuillez renseigner le champ "Modifications à apporter"'
-                )
+                ),
+                'error'
             );
             e.preventDefault();
         }
@@ -129,6 +130,9 @@ $(document).ready(function () {
         }
         $modalContent.find('form').first().submit();
     });
+
+    // Close button of a popover form (class js-popover-close, no inline handler)
+    document.addEventListener('click', closePopoverForm);
 
     // Reviewer context menu — event delegation survives AJAX replacement of #reviewers
     $(document).on('click', '#reviewers .reviewer .popover-link', function () {
@@ -224,10 +228,11 @@ $(document).ready(function () {
 
         if (deadline !== '') {
             if (!isISOdate(deadline) || !isValidDate(deadline)) {
-                alert(
+                message(
                     translate(
                         "La date limite de révision n'est pas valide : Veuillez saisir une date limite de révision au format : AAAA-mm-jj."
-                    )
+                    ),
+                    'error'
                 );
                 disableModalSubmitButton($minorSubmit);
                 disableModalSubmitButton($majorSubmit);
@@ -341,203 +346,248 @@ function searchLogs() {
 }
 
 /**
+ * Item of a context menu, built with the DOM API: a link with a decorative icon and a text.
+ * @param {{href: string, icon: string, text: string, title?: string, className?: string,
+ *          attributes?: Object<string, string>, onClick?: function(MouseEvent): void}} item
+ * @returns {HTMLLIElement}
+ */
+function contextMenuItem(item) {
+    const link = document.createElement('a');
+    link.setAttribute('href', item.href);
+    if (item.className) {
+        link.className = item.className;
+    }
+    if (item.title) {
+        link.title = item.title;
+    }
+    Object.entries(item.attributes || {}).forEach(([name, value]) =>
+        link.setAttribute(name, value)
+    );
+    if (item.onClick) {
+        link.addEventListener('click', item.onClick);
+    }
+
+    const icon = document.createElement('span');
+    icon.className = 'glyphicon ' + item.icon;
+    icon.style.marginRight = '5px';
+    icon.setAttribute('aria-hidden', 'true');
+    link.append(icon, ' ' + item.text);
+
+    const li = document.createElement('li');
+    li.appendChild(link);
+    return li;
+}
+
+/**
  * "See profile" item of a context menu: the URLs come from the server (data-profile-url,
  * data-profile-card, built by the router and given only when the visitor may see the profile).
  * The link opens the profile dialog (public/js/user/profile-dialog.js).
  * @param {HTMLElement} button
- * @returns {string}
+ * @returns {HTMLLIElement|null}
  */
 function profileMenuItem(button) {
     const profileUrl = button.dataset.profileUrl;
     if (!profileUrl) {
-        return '';
+        return null;
     }
 
-    return (
-        '<li><a href="' +
-        htmlEntities(profileUrl) +
-        '" data-profile-dialog data-profile-card="' +
-        htmlEntities(button.dataset.profileCard || '') +
-        '" aria-haspopup="dialog">' +
-        '<span class="glyphicon glyphicon-user" style="margin-right: 5px" aria-hidden="true"></span> ' +
-        htmlEntities(translate('Voir le profil')) +
-        '</a></li>'
-    );
+    return contextMenuItem({
+        href: profileUrl,
+        icon: 'glyphicon-user',
+        text: translate('Voir le profil'),
+        attributes: {
+            'data-profile-dialog': '',
+            'data-profile-card': button.dataset.profileCard || '',
+            'aria-haspopup': 'dialog',
+        },
+    });
 }
 
+/**
+ * Data attributes of the button opening the context menu of a reviewer
+ * (partials/paper_reviewers.phtml).
+ * @param {HTMLElement} button
+ */
+function readReviewerMenuData(button) {
+    const attribute = (name) => button.getAttribute('data-' + name) || '';
+    const tmp = attribute('tmp');
+
+    return {
+        docid: attribute('docid'),
+        uid: attribute('uid'),
+        byUid: attribute('by_uid'),
+        aid: attribute('aid'),
+        tmp: tmp !== '' && tmp !== '0',
+        status: attribute('status'),
+        rating: Number(attribute('rating')) || 0,
+        canBeReviewed: attribute('can_be_reviewed') === 'true',
+    };
+}
+
+/** Item opening its URL in the modal: the content sets the handler of its "Valider" button */
+const MODAL_ATTRIBUTES = { 'data-width': '50%' };
+
+/**
+ * Items of the context menu of a reviewer: when each one is shown, and what it does.
+ * Rating: 0 not started, 1 in progress, 2 completed.
+ * @type {Array<{visible: function(Object): boolean, item: function(Object): Object}>}
+ */
+const REVIEWER_MENU_ITEMS = [
+    {
+        visible: (d) => d.uid !== d.byUid,
+        item: (d) => ({
+            href:
+                '/administratemail/send/recipient/' +
+                encodeURIComponent(d.uid) +
+                '/paper/' +
+                encodeURIComponent(d.docid) +
+                (d.tmp ? '/tmp/1' : ''),
+            className: 'modal-opener',
+            attributes: { 'data-width': '50%' },
+            icon: 'glyphicon-envelope',
+            title: translate('Contacter un relecteur'),
+            text: translate('Contacter ce relecteur'),
+        }),
+    },
+    {
+        visible: (d) => d.canBeReviewed && d.status === 'expired',
+        item: (d) => ({
+            href: '#',
+            icon: 'glyphicon-repeat',
+            title: translate('Réinviter ce relecteur'),
+            text: translate('Réinviter ce relecteur'),
+            onClick: (event) => {
+                event.preventDefault();
+                reinviteReviewer(d.docid, d.uid);
+            },
+        }),
+    },
+    {
+        visible: (d) =>
+            d.canBeReviewed &&
+            d.rating !== 2 &&
+            (d.status === 'active' || d.status === 'pending'),
+        item: (d) => ({
+            href: '/administratepaper/updatedeadline/aid/' + encodeURIComponent(d.aid),
+            className: 'modal-opener',
+            attributes: MODAL_ATTRIBUTES,
+            icon: 'glyphicon-calendar',
+            title: translate('Modification de la date limite de rendu de relecture'),
+            text: translate('Modifier la date limite de rendu de la relecture'),
+        }),
+    },
+    {
+        visible: (d) =>
+            d.canBeReviewed && (d.status === 'pending' || d.status === 'expired'),
+        item: (d) => ({
+            href:
+                '/administratepaper/acceptreviewerinvitation/aid/' +
+                encodeURIComponent(d.aid),
+            className: 'modal-opener',
+            attributes: MODAL_ATTRIBUTES,
+            icon: 'glyphicon-ok',
+            title: translate("Accepter l'invitation à la place du relecteur"),
+            text: translate("Accepter l'invitation à la place du relecteur"),
+        }),
+    },
+    {
+        visible: (d) =>
+            d.status === 'pending' ||
+            ((d.status === 'active' || d.status === 'uninvited') && d.rating === 0),
+        item: (d) => ({
+            href:
+                '/administratepaper/removereviewer/aid/' +
+                encodeURIComponent(d.aid) +
+                (d.status === 'uninvited' ? '/status/uninvited' : ''),
+            className: 'modal-opener',
+            attributes: MODAL_ATTRIBUTES,
+            icon: 'glyphicon-remove',
+            title: translate('Retirer un relecteur'),
+            text: translate('Retirer ce relecteur'),
+        }),
+    },
+    {
+        visible: (d) =>
+            d.canBeReviewed &&
+            (d.status === 'active' || d.status === 'uninvited') &&
+            (d.rating === 0 || d.rating === 1),
+        item: (d) => ({
+            href:
+                '/paper/rating?' +
+                new URLSearchParams({
+                    id: d.docid,
+                    reviewer_uid: d.uid,
+                    byUid: d.byUid,
+                }).toString(),
+            icon: 'glyphicon-edit',
+            title: translate("Remplir l'évaluation pour le compte de ce relecteur"),
+            text: translate('Télécharger le rapport du relecteur'),
+        }),
+    },
+    {
+        visible: (d) =>
+            d.canBeReviewed &&
+            (d.status === 'active' || d.status === 'uninvited') &&
+            d.rating === 2,
+        item: (d) => ({
+            href:
+                '/administratepaper/refreshrating/id/' +
+                encodeURIComponent(d.docid) +
+                '/reviewer_uid/' +
+                encodeURIComponent(d.uid),
+            className: 'js-refresh-rating',
+            icon: 'glyphicon-refresh',
+            title: translate('Permettre au relecteur de modifier son évaluation'),
+            text: translate('Autoriser la modification de la relecture'),
+        }),
+    },
+];
+
+/**
+ * Context menu of a reviewer, built with the DOM API.
+ * @param {HTMLElement} button
+ * @returns {HTMLUListElement}
+ */
+function buildReviewerMenu(button) {
+    const data = readReviewerMenuData(button);
+    const menu = document.createElement('ul');
+    menu.className = 'context-menu';
+
+    const profileItem = data.tmp ? null : profileMenuItem(button);
+    if (profileItem) {
+        menu.appendChild(profileItem);
+    }
+
+    REVIEWER_MENU_ITEMS.filter((entry) => entry.visible(data)).forEach(
+        (entry) => menu.appendChild(contextMenuItem(entry.item(data)))
+    );
+
+    return menu;
+}
+
+/**
+ * Opens the context menu of a reviewer in a popover, or closes it on a second click.
+ * @param {HTMLElement} button
+ * @returns {false|void}
+ */
 function getReviewerMenu(button) {
-    let docid = $(button).data('docid');
-    let uid = $(button).data('uid');
-    let byUid = $(button).data('by_uid');
-    let aid = $(button).data('aid');
-    let tmp = $(button).data('tmp');
-    let status = $(button).data('status');
-    let rating = $(button).data('rating');
-    let canBeReviewed = JSON.parse($(button).data('can_be_reviewed'));
+    const uid = button.getAttribute('data-uid');
 
     // Toggle : est-ce qu'on ouvre ou est-ce qu'on ferme le popup ?
     if (openedPopover && openedPopover === uid) {
         openedPopover = null;
         return false;
-    } else {
-        openedPopover = uid;
     }
+    openedPopover = uid;
 
     $('.popover-link').popover('destroy');
 
-    let content = '<ul class="context-menu">';
-
-    if (!tmp) {
-        content += profileMenuItem(button);
-    }
-
-    if (uid !== byUid) {
-        content += '<li>';
-        content +=
-            '<a class="modal-opener" href="/administratemail/send/recipient/' +
-            uid +
-            '/paper/' +
-            docid;
-        if (tmp) content += '/tmp/1';
-        content += '" ';
-        content += 'data-width="50%" ';
-        content += 'title="' + translate('Contacter un relecteur') + '">';
-        content +=
-            '<span class="glyphicon glyphicon-envelope" style="margin-right: 5px"></span> ' +
-            translate('Contacter ce relecteur');
-        content += '</a>';
-        content += '</li>';
-    }
-
-    if (canBeReviewed && status === 'expired') {
-        let href = '#';
-
-        content += '<li>';
-        content += '<a href="' + href + '" ';
-        content += 'onclick = "reinviteReviewer(' + docid + ',' + uid + ')" ';
-        content += 'title="' + translate('Réinviter ce relecteur') + '">';
-        content +=
-            '<span class="glyphicon glyphicon-repeat" style="margin-right: 5px"></span> ' +
-            translate('Réinviter ce relecteur') +
-            '</a></li>';
-    }
-
-    if (
-        canBeReviewed &&
-        rating !== 2 &&
-        (status === 'active' || status === 'pending')
-    ) {
-        content += '<li>';
-        content +=
-            '<a class="modal-opener" href="/administratepaper/updatedeadline/aid/' +
-            aid +
-            '" ';
-        content += 'data-width="50%" ';
-        content += 'data-callback="submit" ';
-        content +=
-            'title="' +
-            translate('Modification de la date limite de rendu de relecture') +
-            '">';
-        content +=
-            '<span class="glyphicon glyphicon-calendar" style="margin-right: 5px"></span> ' +
-            translate('Modifier la date limite de rendu de la relecture') +
-            '</a></li>';
-    }
-
-    if (canBeReviewed && (status === 'pending' || status === 'expired')) {
-        content += '<li>';
-        content +=
-            '<a class="modal-opener" href="/administratepaper/acceptreviewerinvitation/aid/' +
-            aid +
-            '" ';
-        content += 'data-width="50%" ';
-        content += 'data-callback="submit" ';
-        content +=
-            'title="' +
-            translate("Accepter l'invitation à la place du relecteur") +
-            '">';
-        content +=
-            '<span class="glyphicon glyphicon-ok" style="margin-right: 5px"></span> ' +
-            translate("Accepter l'invitation à la place du relecteur") +
-            '</a></li>';
-    }
-
-    if (
-        status === 'pending' ||
-        ((status === 'active' || status === 'uninvited') && rating === 0)
-    ) {
-        let href = '/administratepaper/removereviewer/aid/' + aid;
-
-        if (status === 'uninvited') {
-            href += '/status/' + status;
-        }
-
-        content += '<li>';
-        content += '<a class="modal-opener" href="' + href + '" ';
-        content += 'data-width="50%" ';
-        content += 'data-callback="submit" ';
-        content += 'title="' + translate('Retirer un relecteur') + '">';
-        content +=
-            '<span class="glyphicon glyphicon-remove" style="margin-right: 5px"></span> ' +
-            translate('Retirer ce relecteur') +
-            '</a></li>';
-    }
-
-    if (
-        canBeReviewed &&
-        (status === 'active' || status === 'uninvited') &&
-        (rating === 0 || rating === 1)
-    ) {
-        content += '<li>';
-        content +=
-            '<a href="/paper/rating?id=' +
-            docid +
-            '&reviewer_uid=' +
-            uid +
-            '&byUid=' +
-            byUid +
-            '"  ';
-        content += 'data-callback="submit"';
-        content +=
-            'title="' +
-            translate("Remplir l'évaluation pour le compte de ce relecteur") +
-            '">';
-        content +=
-            '<span class="glyphicon glyphicon-edit" style="margin-right: 5px"></span> ' +
-            translate('Télécharger le rapport du relecteur') +
-            '</a></li>';
-    }
-    if (
-        canBeReviewed &&
-        (status === 'active' || status === 'uninvited') &&
-        rating === 2
-    ) {
-        content += '<li>';
-        content +=
-            '<a href="/administratepaper/refreshrating/id/' +
-            docid +
-            '/reviewer_uid/' +
-            uid +
-            '" class="js-refresh-rating" ';
-        content += 'data-callback="submit"';
-        content +=
-            'title="' +
-            translate('Permettre au relecteur de modifier son évaluation') +
-            '">';
-        content +=
-            '<span class="glyphicon glyphicon-refresh" style="margin-right: 5px"></span> ' +
-            translate('Autoriser la modification de la relecture') +
-            '</a></li>';
-    }
-
-    //content += '<li><a href="#"><span class="glyphicon glyphicon-remove" style="margin-right: 5px"></span> ' + translate('Supprimer ce relecteur')+'</a></li>';
-    content += '</ul>';
-
+    // html: true with a DOM node: Bootstrap appends the node, built without HTML strings
     $(button)
         .popover({
             placement: 'bottom',
             html: true,
-            content: content,
+            content: buildReviewerMenu(button),
         })
         .popover('show');
 }
@@ -561,6 +611,41 @@ function hideForms() {
 function cancel() {
     hideForms();
     $('#change-status-group').fadeIn();
+}
+
+/**
+ * Hides the popover form holding the clicked close button; the next click on
+ * the button of the form opens it again.
+ * @param {MouseEvent} event
+ */
+function closePopoverForm(event) {
+    const closeButton =
+        event.target instanceof Element && event.target.closest('.js-popover-close');
+    if (!closeButton) {
+        return;
+    }
+    event.preventDefault();
+    const popover = closeButton.closest('.popover');
+    if (popover) {
+        popover.style.display = 'none';
+    }
+    openedPopover = null;
+}
+
+/**
+ * Form returned by the server for a popover, cleaned before Bootstrap inserts it
+ * (html: true): no script, no event handler attribute, no javascript: URL.
+ * The default DOMPurify allowlist keeps the form attributes (action, min, max, required...).
+ * The buttons closing the popover carry the class js-popover-close (see the click handler).
+ * @param {string} html
+ * @returns {string}
+ */
+function popoverFormContent(html) {
+    if (typeof DOMPurify === 'undefined') {
+        console.error('DOMPurify is not loaded: the form is not shown.');
+        return getLoadingErrorAlert(0);
+    }
+    return DOMPurify.sanitize(String(html));
 }
 
 /**
@@ -591,7 +676,7 @@ function getPublicationDateForm(button, docId) {
         $(button).popover('destroy');
         openedPopover = null;
         // Affichage du formulaire dans le popover
-        popoverParams.content = result;
+        popoverParams.content = popoverFormContent(result);
         $(button).popover(popoverParams).popover('show');
 
         $('form[action^="/administratepaper/savepublicationdate"]').on(
@@ -614,7 +699,7 @@ function getPublicationDateForm(button, docId) {
                         $publicationDate.html(response);
                         refreshPaperHistory(docId);
                     } else {
-                        alert(translate('Veuillez indiquer une date valide'));
+                        message(translate('Veuillez indiquer une date valide'), 'error');
                     }
                 });
                 return false;
@@ -629,8 +714,9 @@ function getPublicationDateForm(button, docId) {
  */
 function alertPaperDateRefusal(jqXHR) {
     const response = jqXHR && jqXHR.responseJSON;
-    alert(
-        (response && response.message) || translate('Une erreur est survenue.')
+    message(
+        (response && response.message) || translate('Une erreur est survenue.'),
+        'error'
     );
 }
 
@@ -886,18 +972,26 @@ function closeResult() {
 }
 
 /**
- * Redirige vers le formulaire de l’invitation d’un relecteur
- * @param docid : l'id de document  à relire
- * @param uid : l'id de relecteur à reinviter
+ * Posts the reviewer invitation form of the paper again for an expired invitation.
+ * @param {string|number} docid paper to review
+ * @param {string|number} uid reviewer to invite again
  */
 function reinviteReviewer(docid, uid) {
-    let $formId = $('#invitereviewer_form_' + docid);
-    $formId.append(
-        '<input id = "reinvite_uid" type="hidden" name="reinvite_uid" value="' +
-        uid +
-        '">'
-    );
-    $formId.submit();
+    const form = document.getElementById('invitereviewer_form_' + docid);
+    if (!form) {
+        return;
+    }
+
+    let input = form.querySelector('input[name="reinvite_uid"]');
+    if (!input) {
+        input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'reinvite_uid';
+        input.id = 'reinvite_uid';
+        form.appendChild(input);
+    }
+    input.value = String(uid);
+    form.submit();
 }
 
 /**
@@ -1000,7 +1094,7 @@ function getVersionEditingForm(button, docId) {
         $(button).popover('destroy');
         openedPopover = null;
         // Affichage du formulaire dans le popover
-        popoverParams.content = result;
+        popoverParams.content = popoverFormContent(result);
         $(button).popover(popoverParams).popover('show');
 
         let actionStr = '/administratepaper/savenewpostedversion';
@@ -1031,7 +1125,7 @@ function getVersionEditingForm(button, docId) {
                 if (result.version > 0) {
                     if (result.warning) {
                         // Saved, but some of its data could not be stored: told before the page changes
-                        alert(result.warning);
+                        message(result.warning, 'error');
                     }
                     if (result.isDataRecordUpdated) {
                         location.reload();
@@ -1045,10 +1139,11 @@ function getVersionEditingForm(button, docId) {
             sRequest.fail(function () {
                 $inProgress.html('');
                 $(button).popover('destroy');
-                alert(
+                message(
                     translate(
                         "Une erreur interne s'est produite, veuillez recommencer."
-                    )
+                    ),
+                    'error'
                 );
             });
 
@@ -1272,7 +1367,7 @@ function removeCoAuthor(docId, uid, rvid) {
         .then(function (response) {
             // a refused request has no flash message: tell the user instead of reloading
             if (!response.ok) {
-                alert(translate('Une erreur est survenue.'));
+                message(translate('Une erreur est survenue.'), 'error');
                 return;
             }
             // the outcome is reported by a flash message
@@ -1306,7 +1401,7 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
         $(button).popover('destroy');
         openedPopover = null;
         // Affichage du formulaire dans le popover
-        popoverParams.content = result;
+        popoverParams.content = popoverFormContent(result);
         $(button).popover(popoverParams).popover('show');
 
         $('form[action^="/administratepaper/updaterevisiondeadline"]').on(
@@ -1333,7 +1428,7 @@ function getRevisionDeadlineForm(button, docId, commentId = null) {
                         $revisionDeadline.html(response);
                         refreshPaperHistory(docId);
                     } else {
-                        alert(translate('Veuillez indiquer une date valide'));
+                        message(translate('Veuillez indiquer une date valide'), 'error');
                     }
                 });
                 return false;
@@ -1397,7 +1492,7 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
         $(button).popover('destroy');
         openedPopover = null;
         // Affichage du formulaire dans le popover
-        popoverParams.content = result;
+        popoverParams.content = popoverFormContent(result);
         $(button).popover(popoverParams).popover('show');
 
         $('form[action^="' + postAction + '"]').on(
@@ -1433,8 +1528,7 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
 
                             if (!parsed.error) {
                                 if (parsed.warning) {
-                                    bootbox.setDefaults({ locale: locale });
-                                    bootbox.alert(translate(parsed.warning));
+                                    message(translate(parsed.warning), 'error');
                                 } else {
                                     if ($target.length) {
                                         $target.text(parsed.name);
@@ -1467,8 +1561,7 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
                                     }
                                 }
                             } else {
-                                bootbox.setDefaults({ locale: locale });
-                                bootbox.alert(translate(parsed.error));
+                                message(translate(parsed.error), 'error');
                             }
 
                         } else if (typeof response === 'string') {
@@ -1482,7 +1575,7 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
                     } else {
 
                         if (targetToRefreshId === 'publication-date') {
-                            alert(translate('Veuillez indiquer une date valide'));
+                            message(translate('Veuillez indiquer une date valide'), 'error');
                         }
 
                     }
@@ -1493,8 +1586,7 @@ function getEditingPopover(button, docId, preAction, postAction, targetToRefresh
                     const error =
                         (xhr.responseJSON && xhr.responseJSON.error) ||
                         'Une erreur est survenue, veuillez réessayer.';
-                    bootbox.setDefaults({ locale: locale });
-                    bootbox.alert(translate(error));
+                    message(translate(error), 'error');
                 });
                 return false;
             }
@@ -1524,6 +1616,8 @@ if (typeof module !== 'undefined' && module.exports) {
         DOI_PATTERN,
         removeCoAuthor,
         profileMenuItem,
+        buildReviewerMenu,
+        getReviewerMenu,
         getDoiForm,
         removeDoi,
         alertPaperDateRefusal,
@@ -1532,6 +1626,8 @@ if (typeof module !== 'undefined' && module.exports) {
         getRevisionDeadlineForm,
         getEditingPopover,
         refreshPaperHistory,
+        popoverFormContent,
+        closePopoverForm,
     };
 }
 

@@ -1,7 +1,7 @@
 <?php if ($this->errors) : ?>
     <div class="alert alert-danger" role="alert">
         <?php foreach ($this->errors as $error) : ?>
-            <div class="red"><?php echo $this->translate($error) ?></div>
+            <div class="red"><?= $this->escape($this->translate($error)) ?></div>
         <?php endforeach; ?>
     </div>
 <?php else : ?>
@@ -23,20 +23,24 @@
 
     </style>
 
-    <?php echo $this->form; ?>
-    <div class="row errors">
-        <span class="col-md-3 errors-label"><?php echo $this->translate('Erreurs') ?></span> <span
-                class="col-md-9 errors-message"></span>
+    <?php
+    // Data of public/js/administratepaper/reassign-editor.js (data-js-init="reassign-editor", see app-modal.js)
+    $decodeJson = static fn($json) => is_string($json) && $json !== '' ? json_decode($json, true, 512, JSON_THROW_ON_ERROR) : null;
+    $jsInitData = [
+        'available_languages' => $decodeJson($this->available_languages),
+        'review' => $decodeJson($this->js_review),
+        'paper' => $decodeJson($this->js_paper),
+        'template' => $decodeJson($this->js_template),
+        'editors' => $decodeJson($this->js_editors),
+    ];
+    ?>
+    <div data-js-init="reassign-editor" data-js-init-data="<?= $this->escape(json_encode($jsInitData, JSON_THROW_ON_ERROR)) ?>">
+        <?= $this->form ?>
+        <div class="row errors">
+            <span class="col-md-3 errors-label"><?= $this->escape($this->translate('Erreurs')) ?></span>
+            <span class="col-md-9 errors-message"></span>
+        </div>
     </div>
-
-    <script>
-        var available_languages = <?php if ($this->available_languages) :?><?php echo $this->available_languages; ?><?php else: ?>null<?php endif;?>;
-        var review = <?php if ($this->js_review) :?><?php echo $this->js_review; ?><?php else: ?>null<?php endif;?>;
-        var paper = <?php if ($this->js_paper) :?><?php echo $this->js_paper; ?><?php else: ?>null<?php endif;?>;
-        var template = <?php if ($this->js_template) :?><?php echo $this->js_template; ?><?php else: ?>null<?php endif;?>;
-        var editors = <?php if ($this->js_editors) :?><?php echo $this->js_editors; ?><?php else: ?>null<?php endif;?>;
-    </script>
-    <?php $this->jQuery()->addJavascriptFile("/js/administratepaper/reassign-editor.js"); ?>
 <?php endif; ?>
 
 

@@ -55,7 +55,7 @@ test.describe('Section (Rubrique) Administration & Reordering', () => {
         await expect(deleteBtn).toBeVisible();
         await deleteBtn.click();
 
-        const confirmBtn = secretaryPage.locator('.bootbox button[data-bb-handler="confirm"], .modal button.btn-primary').first();
+        const confirmBtn = secretaryPage.locator('dialog.app-dialog-confirm button[value="confirm"]').first();
         await expect(confirmBtn).toBeVisible({ timeout: 5000 });
         await confirmBtn.click();
 

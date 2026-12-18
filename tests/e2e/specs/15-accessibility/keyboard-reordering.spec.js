@@ -28,8 +28,10 @@ test.describe('Keyboard reordering', () => {
         await expect(rows.first()).toContainText('E2E Originality');
 
         await test.step('a criterion is moved with the keyboard, then the order saved', async () => {
-            const position = adminPage.getByRole('spinbutton', {
+            // Scoped to this grid: other specs leave criteria with a similar name in other grids
+            const position = adminPage.locator(`#grid_${vid}`).getByRole('spinbutton', {
                 name: 'Position - E2E Originality',
+                exact: true,
             });
             await position.focus();
             await position.fill('2');
@@ -39,14 +41,16 @@ test.describe('Keyboard reordering', () => {
             const saved = adminPage.waitForResponse(response =>
                 response.url().includes('/grid/sortcriterion')
             );
+            // Once saved, the page reloads itself (reorder-datatable.js): reloading it from the
+            // test at the same time aborts one of the two navigations
+            const reloaded = adminPage.waitForEvent('load');
             await adminPage.locator('#reorder-save').focus();
             await adminPage.keyboard.press('Enter');
             expect((await saved).ok()).toBe(true);
-            await adminPage.waitForLoadState('domcontentloaded');
+            await reloaded;
         });
 
         await test.step('the new order is saved', async () => {
-            await adminPage.reload();
             await expect(rows.first()).toContainText('E2E Clarity');
             await expect(rows.nth(1)).toContainText('E2E Originality');
         });

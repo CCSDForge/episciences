@@ -17,8 +17,11 @@ $(document).ready(function () {
         data.params = params;
         data.csrf_token =
             document.querySelector('meta[name="csrf-token"]')?.content || '';
-        bootbox.setDefaults({ locale: locale });
-        bootbox.confirm(translate('Êtes-vous sûr ?'), function (result) {
+        confirmDialog({
+            title: translate('Suppression'),
+            message: translate('Êtes-vous sûr ?'),
+            confirmLabel: translate('Supprimer'),
+        }).then(function (result) {
             if (result) {
                 $.post(action, data, function (respond) {
                     if (respond == 1) {
@@ -38,13 +41,14 @@ $(document).ready(function () {
                             }
                         }
                     } else {
-                        bootbox.alert(
+                        message(
                             translate('La suppression a échoué : ') +
-                                translate(respond)
+                                translate(respond),
+                            'error'
                         );
                     }
                 }).fail(function () {
-                    bootbox.alert(translate('La suppression a échoué.'));
+                    message(translate('La suppression a échoué.'), 'error');
                 });
             }
         });

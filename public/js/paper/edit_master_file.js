@@ -103,7 +103,7 @@ function getMasterFileForm(button, docId) {
                     if (result.success && result.targetId) {
                         refreshMasterFileIcon(result.targetId);
                     } else if (result.message) {
-                        alert(result.message);
+                        message(result.message, 'error');
                     }
 
                     return result;
@@ -114,9 +114,10 @@ function getMasterFileForm(button, docId) {
                     $button.popover('destroy');
                     openedPopover = null;
                     // The popover is closed: say that nothing was saved
-                    alert(
+                    message(
                         (xhr.responseJSON && xhr.responseJSON.message) ||
-                            translate('Une erreur est survenue.')
+                            translate('Une erreur est survenue.'),
+                            'error'
                     );
 
                     return false;

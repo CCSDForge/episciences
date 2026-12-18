@@ -448,12 +448,10 @@ function initStatPapers() {
 
     dialog.querySelector('.stat-papers-close').addEventListener('click', close);
 
-    // click on the backdrop
-    dialog.addEventListener('click', event => {
-        if (event.target === dialog) {
-            close();
-        }
-    });
+    // click outside of the dialog (public/js/components/dialog.js)
+    if (typeof enableDialogLightDismiss === 'function') {
+        enableDialogLightDismiss(dialog);
+    }
 
     // export of the list (CSV): the rows filtered and sorted, all the pages
     const exportEl = dialog.querySelector('.stat-papers-export');

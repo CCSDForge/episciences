@@ -13,6 +13,7 @@ describe('linkeddatas/managelinkeddatas.js', () => {
     let ajaxMock;
     let reloadMock;
     let alertMock;
+    let messageMock;
     // Requests sent by the script, whose answer is given by each test
     let pendingRequests;
 
@@ -183,6 +184,8 @@ describe('linkeddatas/managelinkeddatas.js', () => {
         pendingRequests = [];
         reloadMock = jest.fn();
         alertMock = jest.fn();
+        // Errors are shown by message() (public/js/functions.js, a toast)
+        messageMock = jest.spyOn(global, 'message').mockImplementation(() => {});
         // jsdom cannot reload: the script gets a window whose location and alert are stubbed
         const fakeWindow = Object.create(window);
         fakeWindow.location = { hash: '', reload: reloadMock };
@@ -320,7 +323,7 @@ describe('linkeddatas/managelinkeddatas.js', () => {
             })
         );
 
-        expect(alertMock).toHaveBeenCalledWith('Page expired');
+        expect(messageMock).toHaveBeenCalledWith('Page expired', 'error');
         expect(reloadMock).not.toHaveBeenCalled();
     });
 
@@ -330,13 +333,16 @@ describe('linkeddatas/managelinkeddatas.js', () => {
         );
 
         expect(reloadMock).toHaveBeenCalled();
-        expect(alertMock).not.toHaveBeenCalled();
+        expect(messageMock).not.toHaveBeenCalled();
     });
 
     test('a removal whose answer cannot be read alerts a generic message', async () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         await clickRemove(() => Promise.reject(new Error('network')));
 
-        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+        expect(messageMock).toHaveBeenCalledWith(
+            'Une erreur est survenue.',
+            'error'
+        );
     });
 });

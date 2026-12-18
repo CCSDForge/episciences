@@ -2,13 +2,13 @@
 <?php /* @var $editor Episciences_Editor */ ?>
     <?php if (count($this->editors) > 1) : ?>
         <?php
-        $editors_string = '';
-        foreach ($this->editors as $editor) {
-            $editors_string .= '<span>' . $this->escape($editor->getScreenName()) . '</span><br/>';
-        }
+        $editorNames = array_map(
+            static fn($editor): string => (string) $editor->getScreenName(),
+            array_values($this->editors)
+        );
         ?>
         <span data-toggle="tooltip"
-              title="<?php echo $editors_string; ?>"><?php echo count($this->editors) . ' ' . mb_strtolower($this->translate(Episciences_Acl::ROLE_EDITOR_PLURAL), 'UTF-8'); ?></span>
+              title="<?php echo $this->escape(implode(', ', $editorNames)); ?>"><?php echo count($this->editors) . ' ' . mb_strtolower($this->translate(Episciences_Acl::ROLE_EDITOR_PLURAL), 'UTF-8'); ?></span>
     <?php else : ?>
         <span>
 	<?php echo $this->escape(array_shift($this->editors)->getScreenName()); ?>

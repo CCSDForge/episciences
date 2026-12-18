@@ -20,6 +20,12 @@ global.translate = function (text, locale) {
     return text; // Simple passthrough for tests
 };
 
+// message() of public/js/functions.js, loaded on every page: without window.toast (as in
+// these tests) it falls back to window.alert(), which the tests spy on
+global.message = function (text) {
+    window.alert(text);
+};
+
 // Mock requestAnimationFrame to execute synchronously in tests
 global.requestAnimationFrame = callback => {
     callback();
