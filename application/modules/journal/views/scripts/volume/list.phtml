@@ -8,9 +8,9 @@ $this->getHelper('webpackAssets')->queueScript('datatables-bootstrap');
 $this->jQuery()->addJavascriptFile('/js/library/es.dataTables.delete-buttons.js');
 $this->getHelper('webpackAssets')->queueScript('sortablejs');
 $this->jQuery()->addJavascriptFile('/js/library/reorder-datatable.js');
-$this->jQuery()->addJavascriptFile('/js/volume/datatable.js');
+$this->jQuery()->addJavascriptFile('/js/library/reorder-list-datatable.js');
 $this->jQuery()->addJavascriptFile('/js/administratepaper/editor-availability.js');
-$this->jQuery()->addJavascriptFile('/js/editors/volume-assignment.js');
+$this->jQuery()->addJavascriptFile('/js/editors/editors-assignment.js');
 $this->jQuery()->addJavascriptFile('/js/library/episciences.copy-to-clipboard.js');
 
 $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
@@ -29,7 +29,7 @@ $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
     <?= $this->partial('partials/reorder-bar.phtml') ?>
 
     <div class="table-responsive">
-        <table class="table table-striped table-bordered dataTable" id="volumes">
+        <table class="table table-striped table-bordered dataTable" id="volumes" data-reorder-url="/volume/sort">
             <thead>
             <tr>
                 <th scope="col" class="reorder-col-position"><?php echo $this->translate('Position') ?></th>
@@ -94,6 +94,7 @@ $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
                         <button id="popover-link-<?php echo $vIdEscaped; ?>"
                                 style="float: right; font-size: 10px"
                                 class="btn btn-xs btn-default popover-link"
+                                data-editors-entity="volume"
                                 aria-label="<?php echo $this->translate('Voir les rédacteurs pour le volume %s', $volumeTitle); ?>"
                                 onclick="getEditors(this, <?php echo $vIdEscaped; ?>)">
                             <span class="caret" aria-hidden="true"></span>

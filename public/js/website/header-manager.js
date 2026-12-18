@@ -250,7 +250,7 @@ class HeaderManager {
      * @param {string} html
      */
     _safeSetInnerHTML(container, html) {
-        container.innerHTML = '';
+        container.replaceChildren();
         const fragment = document.createRange().createContextualFragment(html);
         container.appendChild(fragment);
 

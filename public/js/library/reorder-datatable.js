@@ -219,7 +219,10 @@ function initReorderableDataTable({ $table, dt, sortUrl }) {
     });
 
     $table.on('keydown', '.reorder-position-input', function (e) {
-        if (e.key === 'Enter') {
+        // Enter validating an IME composition (CJK input) is not a validation of the position
+        const isComposing =
+            (e.originalEvent && e.originalEvent.isComposing) || e.keyCode === 229;
+        if (e.key === 'Enter' && !isComposing) {
             e.preventDefault();
             applyPositionChange($(this));
         }
@@ -255,4 +258,7 @@ function initReorderableDataTable({ $table, dt, sortUrl }) {
             },
         });
     }
+}
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { initReorderableDataTable };
 }

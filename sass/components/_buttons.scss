@@ -81,3 +81,37 @@
     --bs-btn-focus-shadow: #{map-get($values, "btn-focus-shadow")};
   }
 }
+
+// Target size of the row actions of the tables (WCAG 2.5.8 Target Size (Minimum), AA: 24x24px):
+// .btn-xs buttons and icon-only links. 44x44px on touch screens (WCAG 2.5.5, AAA).
+$table-icon-link: "a:has(> :is(.glyphicon, .fa, .fas, .far, .fab, .fa-solid, .fa-regular):only-child)";
+
+.table td {
+  .btn-xs {
+    min-width: 24px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  #{$table-icon-link} {
+    display: inline-block;
+    min-width: 24px;
+    min-height: 24px;
+    line-height: 24px;
+    text-align: center;
+  }
+
+  @media (pointer: coarse) {
+    .btn-xs {
+      min-width: 44px;
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    #{$table-icon-link} {
+      min-width: 44px;
+      min-height: 44px;
+      line-height: 44px;
+    }
+  }
+}

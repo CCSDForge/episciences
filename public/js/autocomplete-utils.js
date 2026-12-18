@@ -351,7 +351,7 @@ class ModernUserAutocomplete {
         const errorDiv = document.createElement('div');
         errorDiv.className = 'modern-autocomplete-error';
         errorDiv.textContent = 'Erreur: ' + message;
-        this.dropdown.innerHTML = '';
+        this.dropdown.replaceChildren();
         this.dropdown.appendChild(errorDiv);
         this.openDropdown();
     }
@@ -367,7 +367,7 @@ class ModernUserAutocomplete {
         }
 
         // Create DOM elements securely to prevent XSS
-        this.dropdown.innerHTML = '';
+        this.dropdown.replaceChildren();
 
         results.forEach(user => {
             const name =

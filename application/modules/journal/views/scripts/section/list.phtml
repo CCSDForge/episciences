@@ -6,8 +6,8 @@ $this->getHelper('webpackAssets')->queueScript('datatables-bootstrap');
 $this->jQuery()->addJavascriptFile('/js/library/es.dataTables.delete-buttons.js');
 $this->getHelper('webpackAssets')->queueScript('sortablejs');
 $this->jQuery()->addJavascriptFile('/js/library/reorder-datatable.js');
-$this->jQuery()->addJavascriptFile('/js/section/datatable.js');
-$this->jQuery()->addJavascriptFile('/js/editors/section-assignment.js');
+$this->jQuery()->addJavascriptFile('/js/library/reorder-list-datatable.js');
+$this->jQuery()->addJavascriptFile('/js/editors/editors-assignment.js');
 
 $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
 
@@ -24,7 +24,7 @@ $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
     <?= $this->partial('partials/reorder-bar.phtml') ?>
 
     <div class="table-responsive">
-        <table class="table table-striped table-bordered dataTable" id="sections">
+        <table class="table table-striped table-bordered dataTable" id="sections" data-reorder-url="/section/sort">
             <thead>
             <tr>
                 <th scope="col" class="reorder-col-position"><?php echo $this->translate('Position') ?></th>
@@ -59,6 +59,7 @@ $this->getHelper('webpackAssets')->queueStylesheet('datatables-bootstrap');
                         <button id="popover-link-<?php echo $sIdEscaped ?>"
                                 style="float: right; font-size: 10px"
                                 class="btn btn-xs btn-default popover-link"
+                                data-editors-entity="section"
                                 aria-label="<?php echo $this->translate('Voir les rédacteurs pour la rubrique %s', $sectionTitle); ?>"
                                 onclick="getEditors(this, <?php echo $sIdEscaped ?>)">
                             <span class="caret" aria-hidden="true"></span>

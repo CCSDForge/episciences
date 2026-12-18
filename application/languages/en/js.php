@@ -443,4 +443,13 @@ return [
     "affiliation(s) disponible(s)." => "affiliation(s) available.",
     "Erreur lors de la recherche des affiliations." => "Error while searching for affiliations.",
     "caractères restants" => "characters remaining",
+
+    // DataTable row deletion (public/js/library/datatable-row-delete.js)
+    "Ligne supprimée" => "Row deleted",
+
+    // Submission form errors (public/js/submit/functions.js)
+    "Veuillez sélectionner une rubrique." => "Please select a section.",
+    "Veuillez sélectionner un rédacteur." => "Please select an editor.",
+    "Veuillez cocher toutes les cases de la liste de vérification." => "Please tick every box of the checklist.",
+    "Veuillez joindre le fichier :" => "Please attach the file:",
 ];

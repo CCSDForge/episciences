@@ -123,7 +123,7 @@ class PaperAffiAuthorsManager {
 
         if (!authorId) {
             if (this.affiBody) {
-                this.affiBody.innerHTML = '';
+                this.affiBody.replaceChildren();
             }
             return;
         }
@@ -166,7 +166,7 @@ class PaperAffiAuthorsManager {
         const html = await response.text();
 
         if (this.affiBody) {
-            this.affiBody.innerHTML = '';
+            this.affiBody.replaceChildren();
             this.insertHtml(this.affiBody, html);
         }
 
