@@ -9,7 +9,7 @@ const {
 
 function render() {
     document.body.innerHTML = `
-        <div class="dataTables_wrapper">
+        <div class="dt-container">
             <table id="volumes"><tbody>
                 ${['a', 'b', 'c']
                     .map(
@@ -74,8 +74,8 @@ describe('several reorderable DataTables sharing the reorder bar', () => {
                 <button id="reorder-cancel">Cancel</button>
                 <button id="reorder-save"><span class="reorder-save__idle"></span><span class="reorder-save__busy"></span></button>
             </div>
-            <div class="dataTables_wrapper"><table id="grid_3"><tbody>${rows('a')}</tbody></table></div>
-            <div class="dataTables_wrapper"><table id="grid_4"><tbody>${rows('b')}</tbody></table></div>`;
+            <div class="dt-container"><table id="grid_3"><tbody>${rows('a')}</tbody></table></div>
+            <div class="dt-container"><table id="grid_4"><tbody>${rows('b')}</tbody></table></div>`;
 
         const dt = () => ({
             search: jest.fn(() => ''),

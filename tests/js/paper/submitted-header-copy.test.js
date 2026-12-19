@@ -56,12 +56,12 @@ describe('applyMultipleFilters with the header copy of scrollX', function () {
         toggled = [];
         // layout of a table already built by DataTables with scrollX
         document.body.innerHTML = `
-            <div class="dataTables_wrapper">
-                <div class="dataTables_scroll">
-                    <div class="dataTables_scrollHead"><div class="dataTables_scrollHeadInner">
+            <div class="dt-container">
+                <div class="dt-scroll">
+                    <div class="dt-scroll-head"><div class="dt-scroll-headInner">
                         <table class="table dataTable"><thead><tr><th>Id</th></tr></thead></table>
                     </div></div>
-                    <div class="dataTables_scrollBody">
+                    <div class="dt-scroll-body">
                         <table class="table dataTable" id="papers"><tbody></tbody></table>
                     </div>
                 </div>

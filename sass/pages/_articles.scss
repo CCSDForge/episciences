@@ -125,8 +125,8 @@ input#affiliations{
 }
 
 // Article list: keep the table header visible below the fixed navbar.
-// With DataTables scrollX, the header is rendered in a separate table inside .dataTables_scrollHead.
-#papers_wrapper .dataTables_scrollHead {
+// With DataTables scrollX, the header is rendered in a separate table inside .dt-scroll-head.
+#papers_wrapper .dt-scroll-head {
   position: sticky !important; // DataTables sets position: relative inline
   top: $navbar-fixed-height;
   z-index: 2;

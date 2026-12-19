@@ -82,7 +82,7 @@ $(document).ready(function () {
             }
         });
 
-        $('.dataTables_filter input')
+        $('.dt-search input')
             .unbind()
             .bind('keyup change', function (e) {
                 let isNotValidKeyCode =
@@ -164,18 +164,15 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
     // With scrollX, DataTables copies the header into a second table of the same class: only the
     // table of the rows is (re)built, otherwise each rebuild sends its request twice
     const $table = $('.dataTable').not(
-        '.dataTables_scrollHead .dataTable, .dataTables_scrollFoot .dataTable'
+        '.dt-scroll-head .dataTable, .dt-scroll-foot .dataTable'
     );
 
     let oTable = $table.DataTable({
-        fnPreDrawCallback: function () {
+        preDrawCallback: function () {
             $("div[id$='_processing']").removeAttr('class');
-            $(this)
-                .closest('.dataTables_wrapper')
-                .find("input[type='search']")
-                .prop('spellcheck', false);
+            disableDataTableSearchSpellcheck(this.api());
         },
-        fnDrawCallback: function () {
+        drawCallback: function () {
             activateTooltips();
         },
         //lengthMenu: [ [10, 25, 50, 100, -1], [10, 25, 50, 100, "All"] ],
@@ -194,8 +191,8 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
                 return response.data;
             },
             error: function (jqXHR, textStatus, errorThrown) {
-                let tableInfo = $('.dataTables_info');
-                let tableProcessing = $('.dataTables_processing');
+                let tableInfo = $('.dt-info');
+                let tableProcessing = $('.dt-processing');
                 tableInfo.empty();
                 tableInfo.html('<p style="color: red">' + badRequest + '</p>');
                 tableProcessing.css('display', 'none');
@@ -226,7 +223,7 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
                 ' _TOTAL_ ',
             infoEmpty: translate('Aucun résultat affiché'),
             infoFiltered: '(' + translate('filtrés sur les') + ' _MAX_)',
-            paginate: { sPrevious: '', sNext: '' },
+            paginate: { previous: '', next: '' },
         },
     });
 

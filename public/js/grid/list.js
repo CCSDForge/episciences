@@ -15,10 +15,10 @@ function initGridDataTable(table) {
 
     $table.dataTable({
         stateSave: true,
-        sDom: "<'row-fluid'<'span6'l><'span6'f>r>t<'row-fluid'<'span6'i><'span6'p>>",
-        sPaginationType: 'simple_numbers',
-        bAutoWidth: true,
-        bSort: false,
+        dom: "<'row-fluid'<'span6'l><'span6'f>r>t<'row-fluid'<'span6'i><'span6'p>>",
+        pagingType: 'simple_numbers',
+        autoWidth: true,
+        ordering: false,
         lengthMenu: [25, 50, 75, 100],
         language: DATATABLE_LANGUAGE,
     });

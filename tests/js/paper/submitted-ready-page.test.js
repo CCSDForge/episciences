@@ -75,7 +75,7 @@ describe('submitted.js loaded into a ready page', function () {
         expect(tables[0].ajax.url).toBe('/administratepaper/list');
         expect(bound).toEqual([
             '#submit click',
-            '.dataTables_filter input keyup change',
+            '.dt-search input keyup change',
         ]);
     });
 });

@@ -11,8 +11,21 @@ const DATATABLE_LANGUAGE = {
         ' _TOTAL_ ',
     infoEmpty: translate('Aucun résultat affiché'),
     infoFiltered: '(' + translate('filtrés sur les') + ' _MAX_)',
-    paginate: { sPrevious: '', sNext: '' },
+    paginate: { previous: '', next: '' },
 };
+
+/**
+ * No spell checking in the search box of a DataTable (names, identifiers)
+ * @param {{table: function(): {container: function(): Element}}} api DataTables API of the table
+ */
+function disableDataTableSearchSpellcheck(api) {
+    api.table()
+        .container()
+        .querySelectorAll('input[type="search"]')
+        .forEach(function (input) {
+            input.spellcheck = false;
+        });
+}
 
 var openedPopover;
 
@@ -669,11 +682,13 @@ function activateTooltip($target) {
 
 function addToggleButton(datatable, target) {
     var toggle_button = '';
+    const toggleLabel = htmlEntities(translate('Afficher / Masquer'));
     toggle_button +=
-        '<button class="dt-toggle-button btn btn-default btn-sm pull-right" ';
-    toggle_button += 'style="margin-left: 2px" ';
-    toggle_button += 'title="' + translate('Afficher / Masquer') + '">';
-    toggle_button += '<span class="glyphicon glyphicon-list-alt"></span>';
+        '<button type="button" class="dt-toggle-button btn btn-default btn-sm" ';
+    toggle_button +=
+        'title="' + toggleLabel + '" aria-label="' + toggleLabel + '">';
+    toggle_button +=
+        '<span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>';
     toggle_button += '</button>';
     $(target).prepend(toggle_button);
 

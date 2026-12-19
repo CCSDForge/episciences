@@ -27,8 +27,8 @@ $this->jQuery()->addJavascriptFile('/js/common/tomselect-filters.js');
 <table class="table table-bordered dataTable table-responsive-lg" id="papers" style="width: 100%;">
     <thead>
     <tr>
-        <th class="text-center"><?php echo $this->translate('Id permanent'); ?></th>
-        <th class="text-center"><?php echo $this->translate('Id document'); ?></th>
+        <th class="text-center" data-name="<?= $this->escape($this->translate('Id permanent')) ?>"><abbr title="<?= $this->escape($this->translate('Id permanent')) ?>"><?= $this->escape($this->translate('ID')) ?></abbr><span class="sr-only"> (<?= $this->escape($this->translate('Id permanent')) ?>)</span></th>
+        <th class="text-center" data-name="<?= $this->escape($this->translate('Id document')) ?>"><abbr title="<?= $this->escape($this->translate('Id document')) ?>"><?= $this->escape($this->translate('ID doc.')) ?></abbr><span class="sr-only"> (<?= $this->escape($this->translate('Id document')) ?>)</span></th>
         <th class="text-center"
             data-name="<?php echo $this->translate('Statut'); ?>"><?php echo $this->translate('Statut'); ?></th>
         <th><?php echo $this->translate('Titre'); ?></th>

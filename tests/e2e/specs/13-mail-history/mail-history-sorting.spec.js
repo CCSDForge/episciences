@@ -49,7 +49,7 @@ test.describe('Mail history sorting', () => {
 
             // One page holds every email of the paper, as the request sent in the last step
             const resized = waitForHistoryRows(secretaryPage, params => params.get('length') === '100');
-            await secretaryPage.locator('#history_length select').selectOption('100');
+            await secretaryPage.locator('#history_wrapper .dt-length select').selectOption('100');
             await resized;
 
             const answer = await searchTable(secretaryPage, {

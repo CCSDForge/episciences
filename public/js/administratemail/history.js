@@ -1,10 +1,7 @@
 $(document).ready(function () {
     $('.dataTable').dataTable({
-        fnPreDrawCallback: function () {
-            $(this)
-                .closest('.dataTables_wrapper')
-                .find("input[type='search']")
-                .prop('spellcheck', false);
+        preDrawCallback: function () {
+            disableDataTableSearchSpellcheck(this.api());
         },
         stateSave: true,
         dom: "<'dt-header row'<'left col-xs-6'l><'right col-xs-6'f>r>t<'dt-footer row'<'left col-xs-6'i><'right col-xs-6'p>>",
@@ -27,7 +24,7 @@ $(document).ready(function () {
                 ' _TOTAL_ ',
             infoEmpty: translate('Aucun résultat affiché'),
             infoFiltered: '(' + translate('filtrés sur les') + ' _MAX_)',
-            paginate: { sPrevious: '', sNext: '' },
+            paginate: { previous: '', next: '' },
         },
     });
 
