@@ -71,6 +71,8 @@ return array(
     'Taille' => 'Size',
     'Id permanent' => 'Permanent Id',
     'Id document' => 'Document Id',
+    // Short headers of the paper lists (full name in an abbr title)
+    'ID doc.' => 'Doc. ID',
     'Id : ' => 'Id: ',
     "Date de l'invitation" => "Date of Invitation",
     "Invité par" => "Invited by",

@@ -65,6 +65,11 @@ div.dt-scroll-footInner {
   > thead > tr > th {
     vertical-align: bottom;
 
+    // abbreviated headers (e.g. "Doc. ID") stay on one line
+    abbr {
+      white-space: nowrap;
+    }
+
     &.dt-type-numeric div.dt-column-header,
     &.dt-type-date div.dt-column-header,
     div.dt-column-header {

@@ -50,7 +50,7 @@ test.describe('Paper DataTables Sorting, Search & Length Pagination', () => {
         const sortPermanentId = expectedDirection =>
             sortByColumn(secretaryPage, {
                 tableId: 'papers',
-                header: /^Permanent Id/,
+                header: /Permanent Id/,
                 column: 0,
                 expectedDirection,
                 requestPath: 'administratepaper/list',
