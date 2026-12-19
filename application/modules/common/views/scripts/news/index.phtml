@@ -23,27 +23,28 @@
             </header>
 
             <div class="content">
-                <p class="truncate">
+                <p class="truncate" id="news-<?php echo (int)$news['NEWSID']; ?>-truncated">
                     <?php echo $contentTruncated; ?>
                     <?php if ($contentWastruncated) { ?>
-                    <a href="javascript:void(0);" class="btn btn-default btn-xs more"
-                       title="<?php echo $this->translate('Afficher tout le contenu'); ?>">
-                        <span class="glyphicon glyphicon-plus-sign"></span>&nbsp;<?php echo $this->translate('plus'); ?>
-                        <?php } ?>
-                    </a>
+                        <button type="button" class="btn btn-default btn-xs news-toggle"
+                                aria-controls="news-<?php echo (int)$news['NEWSID']; ?>-complete"
+                                title="<?php echo $this->escape($this->translate('Afficher tout le contenu')); ?>">
+                            <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>&nbsp;<?php echo $this->escape($this->translate('plus')); ?>
+                        </button>
+                    <?php } ?>
                 </p>
 
                 <?php if ($contentWastruncated) { ?>
-                <p class="complete"
-                   style="display:none;">
-                    <?php echo $content; ?>
-                    <a href="javascript:void(0);" class="btn btn-default btn-xs less"
-                       title="<?php echo $this->translate('Afficher moins de contenu'); ?>">
-                        <span class="glyphicon glyphicon-minus-sign"></span>&nbsp;<?php echo $this->translate('moins'); ?>
-                    </a>
-                </p>
+                    <p class="complete" id="news-<?php echo (int)$news['NEWSID']; ?>-complete" hidden>
+                        <?php echo $content; ?>
+                        <button type="button" class="btn btn-default btn-xs news-toggle"
+                                aria-controls="news-<?php echo (int)$news['NEWSID']; ?>-truncated"
+                                title="<?php echo $this->escape($this->translate('Afficher moins de contenu')); ?>">
+                            <span class="glyphicon glyphicon-minus-sign" aria-hidden="true"></span>&nbsp;<?php echo $this->escape($this->translate('moins')); ?>
+                        </button>
+                    </p>
+                <?php } ?>
             </div>
-            <?php } ?>
             <?php if (\Episciences\Website\NavigationUrl::isHttpUrl($news['LINK'] ?? null)) { ?>
 
                 <aside>
@@ -71,16 +72,16 @@
 
 
 <script>
-    $(document).ready(function () {
-        $('a.more').click(function () {
-            $(this).closest('div.content').find('.truncate').hide();
-            $(this).closest('div.content').find('.complete').toggle();
-        });
-
-        $('a.less').click(function () {
-            $(this).closest('div.content').find('.complete').hide();
-            $(this).closest('div.content').find('.truncate').toggle();
-        });
+    // "plus" / "moins": shows the other version of the news content (the one the button controls)
+    document.querySelector('section.blog').addEventListener('click', function (event) {
+        const button = event.target.closest('.news-toggle');
+        const shown = button ? document.getElementById(button.getAttribute('aria-controls')) : null;
+        if (!shown) {
+            return;
+        }
+        button.closest('p').hidden = true;
+        shown.hidden = false;
+        shown.querySelector('.news-toggle').focus();
     });
 </script>
 

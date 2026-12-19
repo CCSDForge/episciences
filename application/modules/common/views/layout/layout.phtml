@@ -54,28 +54,8 @@ echo $this->doctype('HTML5');
 
     $this->getHelper('webpackAssets')->queueStylesheet('toast');
 
-    // JS
-    // jQuery: self-hosted via webpack (see assets/jquery.js). Still
-    // rendered through enable() rather than webpackAssets()->queueScript(), because the
-    // RENDER_LIBRARY block is guaranteed to render before any page's own addJavascriptFile() sources
-    // (view scripts run, and can queue their own JS, before the layout does) — see
-    // Episciences_View_Helper_JQuery_Container::_renderScriptTags().
-    $this->jQuery()->enable();
-    $this->jQuery()->addJavascriptFile("/js/translation.php?lang=" . Zend_Registry::get('lang'));
-    $this->getHelper('webpackAssets')->queueScript('toast');
-    $this->jQuery()->addJavascriptFile("/js/common/http.js");
-    $this->jQuery()->addJavascriptFile("/js/common/script-loader.js");
-    $this->jQuery()->addJavascriptFile("/js/components/dialog.js");
-    $this->jQuery()->addJavascriptFile("/js/components/app-modal.js");
-    $this->jQuery()->addJavascriptFile("/js/common/form-errors.js");
-    $this->jQuery()->addJavascriptFile("/js/functions.js");
-    $this->jQuery()->addJavascriptFile("/js/form.js");
-    $this->jQuery()->addJavascriptFile("/js/user/profile-dialog.js");
-    // Episciences Main JS bundle (Bootstrap, Bootbox, Cookie Consent, bundled via webpack). Queued via
-    // the jQuery container so it inherits its APPLICATION_VERSION cache-busting (see
-    // Episciences_View_Helper_JQuery_Container).
-    $this->getHelper('webpackAssets')->queueScript('app');
-    echo $this->jQuery();
+    // JS, then the stylesheets and scripts queued in the jQuery container
+    echo $this->render('commons/head_scripts.phtml');
     ?>
     <script>
         // MathJax v3+ requires this configuration to be set on window.MathJax before the library script

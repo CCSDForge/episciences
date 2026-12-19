@@ -5,11 +5,10 @@ const vm = require('vm');
 
 const context = vm.createContext({
     window: {},
-    document: {},
+    // functions.js sets the page up once the document is loaded
+    document: { readyState: 'loading', addEventListener: () => undefined },
     navigator: {},
     translate: text => text,
-    // functions.js registers jQuery handlers when it loads
-    $: () => ({ ready: () => undefined, on: () => undefined }),
 });
 vm.runInContext(
     fs.readFileSync(

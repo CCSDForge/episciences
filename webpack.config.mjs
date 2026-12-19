@@ -38,6 +38,8 @@ Encore
     // scripts and ZendX_JQuery_Form_Element widgets keep working against one shared instance - see
     // addExternals() below and assets/jquery.js.
     .addEntry('jquery', './assets/jquery.js')
+    // Bootstrap 3.2.0 JS plugins, rendered right after jquery by the same container (never queued).
+    .addEntry('bootstrap-legacy', './assets/bootstrap-legacy.js')
     // CSS-only entries for vendor libraries only needed on specific pages (not the whole site),
     // loaded on demand via webpackAssets()->queueStylesheet() where used.
     .addEntry('datatables-bootstrap', './assets/datatables-bootstrap.js')

@@ -11,6 +11,28 @@ require_once 'ZendX/JQuery.php';
  */
 class Episciences_View_Helper_JQuery_Container extends ZendX_JQuery_View_Helper_JQuery_Container
 {
+    /** Vanilla replacement of the Bootstrap 3 data attributes, for pages without jQuery */
+    public const UI_COMPAT_SCRIPT = '/js/components/ui-compat.js';
+
+    /** Webpack entries of the legacy library, in loading order */
+    private const LEGACY_LIBRARY_ENTRIES = ['jquery', 'bootstrap-legacy'];
+
+    private bool $legacyLibraryRequired = false;
+
+    /**
+     * Loads jQuery 1.12 and Bootstrap 3.2 JS on the page. The layout requires them for logged-in
+     * users; a page reachable by anonymous visitors that still needs them must call this itself.
+     */
+    public function requireLegacyLibrary(): self
+    {
+        $this->legacyLibraryRequired = true;
+        return $this;
+    }
+
+    public function isLegacyLibraryRequired(): bool
+    {
+        return $this->legacyLibraryRequired;
+    }
 
 
     /**
@@ -73,6 +95,9 @@ class Episciences_View_Helper_JQuery_Container extends ZendX_JQuery_View_Helper_
     /**
      * Renders all javascript file related stuff of the jQuery enviroment.
      *
+     * The library block holds jQuery and Bootstrap 3.2 JS when the page requires them (see
+     * requireLegacyLibrary()), else the vanilla script handling the Bootstrap data attributes.
+     *
      * jQuery is self-hosted via webpack (see assets/jquery.js) rather
      * than a single CDN/local URL, so unlike the base ZendX behaviour this can emit several <script>
      * tags (webpack's runtime.js chunk plus the entry itself) for what used to be one "library" tag.
@@ -96,14 +121,20 @@ class Episciences_View_Helper_JQuery_Container extends ZendX_JQuery_View_Helper_
         };
 
         if (($this->getRenderMode() & ZendX_JQuery::RENDER_LIBRARY) > 0) {
-            $webpackAssets = new Episciences_View_Helper_WebpackAssets();
+            if ($this->legacyLibraryRequired) {
+                $webpackAssets = new Episciences_View_Helper_WebpackAssets();
 
-            foreach ($webpackAssets->getEntryUrls('jquery') as $url) {
-                $emitScript($url);
-            }
+                foreach (self::LEGACY_LIBRARY_ENTRIES as $entry) {
+                    foreach ($webpackAssets->getEntryUrls($entry) as $url) {
+                        $emitScript($url);
+                    }
+                }
 
-            if (ZendX_JQuery_View_Helper_JQuery::getNoConflictMode() == true) {
-                $scriptTags .= '<script>var $j = jQuery.noConflict();</script>' . PHP_EOL;
+                if (ZendX_JQuery_View_Helper_JQuery::getNoConflictMode() == true) {
+                    $scriptTags .= '<script>var $j = jQuery.noConflict();</script>' . PHP_EOL;
+                }
+            } else {
+                $emitScript(self::UI_COMPAT_SCRIPT);
             }
         }
 

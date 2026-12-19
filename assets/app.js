@@ -24,12 +24,6 @@ import '../sass/main.scss';
 // Exposes window.cookieconsent, used by the inline initialise() call in layout.phtml.
 import 'cookieconsent/build/cookieconsent.min.js';
 
-// Bootstrap 3.2.0 JS, previously loaded from cdnjs (VENDOR_BOOTSTRAP_JS), now self-hosted via webpack.
-// Kept at 3.2.0 (not the 3.3.7 used for the CSS above) to match the version already in production —
-// aliased in package.json as "bootstrap-legacy-js" so it can coexist with the 3.3.7 CSS package.
-// Attaches its plugins ($.fn.modal, $.fn.tooltip, ...) to the global jQuery (see addExternals in
-// webpack.config.mjs), so it behaves exactly like the previous <script> tag.
-import 'bootstrap-legacy-js/dist/js/bootstrap.min.js';
-
-// Need jQuery? Install it with "yarn add jquery", then uncomment to import it.
-// import $ from 'jquery';
+// Bootstrap 3.2.0 JS is no longer part of this bundle: it needs jQuery, which anonymous visitors do
+// not load any more. See assets/bootstrap-legacy.js, rendered after jQuery by
+// Episciences_View_Helper_JQuery_Container when a page requires the legacy library.

@@ -16,74 +16,114 @@ const DATATABLE_LANGUAGE = {
 
 var openedPopover;
 
-$(document).ready(function ($) {
-    // fix for making TinyMCE dialog boxes work with bootstrap modals
-    $(document).on('focusin', function (e) {
-        if ($(e.target).closest('.tox-dialog').length) {
+/**
+ * Page set-up run on every page, with or without jQuery (anonymous visitors do not load it).
+ */
+function initGlobalUi() {
+    // fix for making TinyMCE dialog boxes work with Bootstrap modals: their focus trap must not take
+    // the focus back from a TinyMCE dialog
+    document.addEventListener('focusin', function (e) {
+        if (e.target instanceof Element && e.target.closest('.tox-dialog')) {
             //https://stackoverflow.com/questions/18111582/tinymce-4-links-plugin-modal-in-not-editable
             e.stopImmediatePropagation();
         }
     });
 
-    // block close button
-    $('.collapsable').each(function () {
-        applyCollapse(this);
+    document.querySelectorAll('.collapsable').forEach(function (panel) {
+        applyCollapse(panel);
     });
 
-    // Auto-expand the panel targeted by the URL hash
-    // CSS IDs cannot start with a digit — skip numeric-only hashes (e.g. #0, #17539)
-    if (window.location.hash && !/^#\d/.test(window.location.hash) && isValidCSSSelector(window.location.hash)) {
-        var $targetPanel = $(window.location.hash + '.collapsable');
-        if (
-            $targetPanel.length &&
-            !$targetPanel.find('.panel-body:first').is(':visible')
-        ) {
-            $targetPanel.find('.panel-heading:first').trigger('click');
-            $('html, body').animate(
-                { scrollTop: $targetPanel.offset().top },
-                300
-            );
-        }
+    expandPanelOfHash();
 
-        // Same idea for a single reviewer's rating panel (Bootstrap collapse, see
-        // partials/paper_reports.phtml) — e.g. linked from the activity timeline
-        // when a review has been completed
-        var ratingPanel = document.querySelector(window.location.hash + '.rating');
-        if (ratingPanel && !ratingPanel.classList.contains('in')) {
-            var ratingToggle = document.querySelector('[data-target="' + window.location.hash + '"]');
-            if (ratingToggle) {
-                ratingToggle.click();
-            }
-            var ratingPanelContainer = ratingPanel.closest('.panel');
-            if (ratingPanelContainer) {
-                ratingPanelContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-        }
-    }
-
-    $('.collapse').on({
-        shown: function () {
-            $(this).css('overflow', 'visible');
-        },
-        hide: function () {
-            $(this).css('overflow', 'hidden');
-        },
-    });
-
-    // tooltips activation
+    // tooltips activation (Bootstrap pages; the other pages use js/components/ui-compat.js)
     activateTooltips();
 
     // close popovers when clicking somewhere in the page
-    $(document).on('click', function (e) {
+    document.addEventListener('click', function (e) {
+        if (!(e.target instanceof Element) || !hasBootstrapPlugin('popover')) {
+            return;
+        }
         // closest(): the click target may be a child of the trigger (e.g. its caret icon)
         let isPopover = e.target.closest('.popover-link') !== null;
         let inPopover = e.target.closest('.popover') !== null;
         if (!isPopover && !inPopover) {
-            openedPopover = null;
-            $('.popover-link').popover('destroy');
+            window.openedPopover = null;
+            window.jQuery('.popover-link').popover('destroy');
         }
     });
-});
+}
+
+/**
+ * Expands the panel targeted by the URL hash
+ */
+function expandPanelOfHash() {
+    // CSS IDs cannot start with a digit — skip numeric-only hashes (e.g. #0, #17539)
+    const hash = window.location.hash;
+    if (!hash || /^#\d/.test(hash) || !isValidCSSSelector(hash)) {
+        return;
+    }
+
+    const targetPanel = document.querySelector(hash + '.collapsable');
+    const targetButton = targetPanel
+        ? targetPanel.querySelector('.panel-heading .collapseButton')
+        : null;
+    if (targetButton && targetButton.getAttribute('aria-expanded') !== 'true') {
+        setCollapsableExpanded(targetPanel, true);
+        targetPanel.scrollIntoView({
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+            block: 'start',
+        });
+    }
+
+    // Same idea for a single reviewer's rating panel (Bootstrap collapse, see
+    // partials/paper_reports.phtml) — e.g. linked from the activity timeline
+    // when a review has been completed
+    var ratingPanel = document.querySelector(hash + '.rating');
+    if (ratingPanel && !ratingPanel.classList.contains('in')) {
+        var ratingToggle = document.querySelector(
+            '[data-target="' + hash + '"]'
+        );
+        if (ratingToggle) {
+            ratingToggle.click();
+        }
+        var ratingPanelContainer = ratingPanel.closest('.panel');
+        if (ratingPanelContainer) {
+            ratingPanelContainer.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+            });
+        }
+    }
+}
+
+/**
+ * @returns {boolean}
+ */
+function prefersReducedMotion() {
+    return (
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+}
+
+/**
+ * The Bootstrap 3.2 jQuery plugin is loaded (pages of logged-in users)
+ * @param {string} name e.g. "tooltip", "popover"
+ * @returns {boolean}
+ */
+function hasBootstrapPlugin(name) {
+    return (
+        typeof window.jQuery === 'function' &&
+        typeof window.jQuery.fn === 'object' &&
+        typeof window.jQuery.fn[name] === 'function'
+    );
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initGlobalUi);
+} else {
+    initGlobalUi();
+}
 
 /**
  * Get the first value from an object or array
@@ -524,7 +564,10 @@ filterList.clearCache = function () {
  */
 
 function scrollTo(target) {
-    const element = (target instanceof jQuery) ? target[0] : document.querySelector(target);
+    const element =
+        typeof window.jQuery === 'function' && target instanceof window.jQuery
+            ? target[0]
+            : document.querySelector(target);
     if (!element) {
         return;
     }
@@ -533,8 +576,8 @@ function scrollTo(target) {
     if (element.scrollIntoView) {
         try {
             element.scrollIntoView({
-                behavior: "smooth",
-                block: "start"
+                behavior: 'smooth',
+                block: 'start',
             });
         } catch (e) {
             // Fallback for older browsers
@@ -600,7 +643,11 @@ function message(text, type) {
  * @param {{container?: string, placement?: string, show?: number, hide?: number}} [params]
  */
 function activateTooltips(params = {}) {
-    $("[data-toggle~='tooltip']").tooltip({
+    if (!hasBootstrapPlugin('tooltip')) {
+        // js/components/ui-compat.js shows the tooltips without any activation
+        return;
+    }
+    window.jQuery("[data-toggle~='tooltip']").tooltip({
         container: params.container || 'body',
         placement: params.placement || 'bottom',
         html: false,
@@ -680,64 +727,165 @@ function addToggleButton(datatable, target) {
         });
 }
 
+/**
+ * Makes a ".collapsable" panel foldable: a button with aria-expanded is added to its title, a click
+ * on its heading folds or unfolds its bodies. Folded bodies are hidden with hidden="until-found"
+ * where supported, so that the search in the page and the links to their content unfold them.
+ * @param {Element|{0: Element}} object the panel (a jQuery collection is accepted)
+ */
 function applyCollapse(object) {
-    // alert($(object).attr('id') + ' : collapsable');
-    var openTooltip = translate('Déplier');
-    var closeTooltip = translate('Replier');
-    var style = $(object).find('.panel-body:first').hasClass('in')
-        ? 'glyphicon-chevron-up'
-        : 'glyphicon-chevron-down';
-    var tooltip = $(object).find('.panel-body:first').hasClass('in')
-        ? closeTooltip
-        : openTooltip;
-    var button =
-        '<div class="collapseButton" data-toggle="tooltip" title="' +
-        htmlEntities(tooltip) +
-        '"><span class="glyphicon ' +
-        style +
-        '"></span></div>';
-    $(object).find('.panel-heading:first .panel-title').append(button);
-    if (!$(object).find('.panel-body:first').hasClass('in')) {
-        $(object).find('.panel-body').css('display', 'none');
+    const panel = object instanceof Element ? object : object && object[0];
+    if (
+        !(panel instanceof Element) ||
+        panel.hasAttribute('data-collapse-applied')
+    ) {
+        return;
     }
+    const heading = panel.querySelector('.panel-heading');
+    const title = heading ? heading.querySelector('.panel-title') : null;
+    const bodies = getCollapsableBodies(panel);
+    if (!title || bodies.length === 0) {
+        return;
+    }
+    panel.setAttribute('data-collapse-applied', '');
 
-    $('.collapseButton', object).tooltip();
-    $('.panel-heading:first', object).click(function (e) {
+    const expanded = bodies[0].classList.contains('in');
+    const button = createCollapseButton(title, bodies);
+    title.appendChild(button);
+    setCollapsableExpanded(panel, expanded);
+
+    heading.addEventListener('click', function (e) {
         // A panel header may embed its own controls (e.g. the dashboard paper search box):
         // interacting with them must not collapse the panel.
-        if ($(e.target).closest('[data-component="dashboard-paper-search"]').length) {
+        if (e.target.closest('[data-component="dashboard-paper-search"]')) {
             return;
         }
+        setCollapsableExpanded(
+            panel,
+            button.getAttribute('aria-expanded') !== 'true'
+        );
+    });
 
-        $(this).closest('.panel').find('.panel-body').toggle();
-        if (
-            $(this)
-                .find('.collapseButton span')
-                .hasClass('glyphicon-chevron-down')
-        ) {
-            $(this)
-                .find('.collapseButton span')
-                .removeClass('glyphicon-chevron-down');
-            $(this)
-                .find('.collapseButton span')
-                .addClass('glyphicon-chevron-up');
+    bodies.forEach(function (body) {
+        // unfolded by the browser (search in the page, link to an element of the body)
+        body.addEventListener('beforematch', function () {
+            setCollapsableExpanded(panel, true);
+        });
+    });
+}
 
-            $(this).find('.collapseButton').tooltip('destroy');
-            $(this).find('.collapseButton').attr('title', closeTooltip);
-            $(this).find('.collapseButton').tooltip();
+/**
+ * Bodies of a collapsable panel, without those of the collapsable panels it contains
+ * @param {Element} panel
+ * @returns {HTMLElement[]}
+ */
+function getCollapsableBodies(panel) {
+    return Array.from(panel.querySelectorAll('.panel-body')).filter(
+        function (body) {
+            return body.parentElement.closest('.collapsable') === panel;
+        }
+    );
+}
+
+/**
+ * @param {Element} title
+ * @param {HTMLElement[]} bodies
+ * @returns {HTMLButtonElement}
+ */
+function createCollapseButton(title, bodies) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'collapseButton';
+    button.setAttribute('data-toggle', 'tooltip');
+    // named by the panel title, its state is given by aria-expanded
+    button.setAttribute(
+        'aria-label',
+        title.textContent.replace(/\s+/g, ' ').trim()
+    );
+    button.setAttribute(
+        'aria-controls',
+        bodies
+            .map(function (body, index) {
+                if (!body.id) {
+                    body.id = uniqueCollapseBodyId(index);
+                }
+                return body.id;
+            })
+            .join(' ')
+    );
+    const icon = document.createElement('span');
+    icon.className = 'glyphicon';
+    icon.setAttribute('aria-hidden', 'true');
+    button.appendChild(icon);
+    // the heading handles the click
+    return button;
+}
+
+let collapseBodyCount = 0;
+
+/**
+ * @param {number} index
+ * @returns {string}
+ */
+function uniqueCollapseBodyId(index) {
+    collapseBodyCount += 1;
+    return 'collapsable-body-' + collapseBodyCount + '-' + index;
+}
+
+/**
+ * @returns {boolean} hidden="until-found" is supported
+ */
+function supportsHiddenUntilFound() {
+    return 'onbeforematch' in document.body;
+}
+
+/**
+ * Folds or unfolds a panel made foldable by applyCollapse()
+ * @param {Element} panel
+ * @param {boolean} expanded
+ */
+function setCollapsableExpanded(panel, expanded) {
+    const button = panel.querySelector('.panel-heading .collapseButton');
+    if (!button) {
+        return;
+    }
+    const untilFound = supportsHiddenUntilFound();
+    getCollapsableBodies(panel).forEach(function (body) {
+        if (expanded) {
+            body.removeAttribute('hidden');
+        } else if (untilFound) {
+            body.setAttribute('hidden', 'until-found');
         } else {
-            $(this)
-                .find('.collapseButton span')
-                .removeClass('glyphicon-chevron-up');
-            $(this)
-                .find('.collapseButton span')
-                .addClass('glyphicon-chevron-down');
-
-            $(this).find('.collapseButton').tooltip('destroy');
-            $(this).find('.collapseButton').attr('title', openTooltip);
-            $(this).find('.collapseButton').tooltip();
+            body.hidden = true;
         }
     });
+
+    button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    const icon = button.querySelector('.glyphicon');
+    icon.classList.toggle('glyphicon-chevron-up', expanded);
+    icon.classList.toggle('glyphicon-chevron-down', !expanded);
+    setTooltipText(button, translate(expanded ? 'Replier' : 'Déplier'));
+}
+
+/**
+ * Text of a tooltip, whether it is already shown by Bootstrap / ui-compat.js (data-original-title)
+ * or not yet (title)
+ * @param {Element} element
+ * @param {string} text
+ */
+function setTooltipText(element, text) {
+    if (element.hasAttribute('data-original-title')) {
+        element.setAttribute('data-original-title', text);
+        const tip = document.getElementById(
+            element.getAttribute('aria-describedby') || ''
+        );
+        const inner = tip ? tip.querySelector('.tooltip-inner') : null;
+        if (inner) {
+            inner.textContent = text;
+        }
+    } else {
+        element.setAttribute('title', text);
+    }
 }
 
 /**
@@ -1113,5 +1261,8 @@ if (typeof module !== 'undefined' && module.exports) {
         getLoadingErrorAlert,
         activateTooltips,
         activateTooltip,
+        applyCollapse,
+        setCollapsableExpanded,
+        initGlobalUi,
     };
 }

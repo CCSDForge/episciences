@@ -11,12 +11,13 @@ const BLOCKING_IMPACTS = ['serious', 'critical'];
 /**
  * Checks the page (or the part of the page matched by `include`) with axe.
  * @param {import('@playwright/test').Page} page
- * @param {{include?: string}} [options] CSS selector of the part of the page to check
+ * @param {{include?: string|string[]}} [options] CSS selector(s) of the parts of the page to check
  */
 async function expectNoA11yViolations(page, options = {}) {
     let builder = new AxeBuilder({ page }).withTags(WCAG_TAGS);
-    if (options.include) {
-        builder = builder.include(options.include);
+    const includes = [].concat(options.include || []);
+    for (const selector of includes) {
+        builder = builder.include(selector);
     }
 
     const { violations } = await builder.analyze();
