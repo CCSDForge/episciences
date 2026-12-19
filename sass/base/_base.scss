@@ -79,14 +79,43 @@ table hr {
   margin-bottom: 10px;
 }
 
+// Button added to the title of the ".collapsable" panels by applyCollapse() (public/js/functions.js)
 .collapseButton {
   float: right;
   cursor: pointer;
   opacity: 0.7;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  min-width: 24px;
+  min-height: 24px;
 
   &:hover {
     opacity: 0.7;
   }
+
+  &:focus-visible {
+    opacity: 1;
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+// Facets of the search page: the chevron points down when the facet is folded (the "collapsed"
+// class is set on the toggle by Bootstrap and by public/js/components/ui-compat.js)
+.facet-toggle.collapsed .glyphicon {
+  transform: rotate(180deg);
+}
+
+// Folded panel bodies (applyCollapse()): Bootstrap's [hidden] { display: none } would prevent the
+// browser from unfolding them on a search in the page; content-visibility hides them instead.
+.panel-body[hidden="until-found"] {
+  display: block;
+  padding: 0;
+  border: 0;
 }
 
 .rotation-90 {

@@ -86,7 +86,7 @@ ul.nav {
 								
 				if ($page->hasPages() || $page->getClass() == 'nav-header') {
 					?>
-					<li class="dropdown <?php echo $active ? 'active' : ''?>"><a href="javascript:void(0)" onclick="displaySubMenu('.submenu<?php echo $i?>')"><?php echo $this->view->escape($this->view->translate($page->getLabel()));?><b class="caret"></b></a></li>
+					<li class="dropdown <?php echo $active ? 'active' : ''?>"><a href="#" role="button" class="menu-slider-toggle" aria-expanded="false" data-submenu="submenu<?php echo (int)$i?>"><?php echo $this->view->escape($this->view->translate($page->getLabel()));?><b class="caret"></b></a></li>
 					<?php
 				} else {
 					?>
@@ -135,20 +135,39 @@ ul.nav {
 </div>
 <div class="slider-margin"></div>
 <script>
- function displaySubMenu(sub)
- {
-	if ($(sub).is(':visible')) {
-		$('.menu-slider').slideUp();
-	} else {
-		if ($('.menu-slider>div:visible').length == 0) {
-			$('.menu-slider>div').hide();
-			$(sub).show();
-		} else {
-			$('.menu-slider>div:visible').fadeOut({'duration': 100, 'complete': function() {$(sub).fadeIn({'duration': 400});}});
-		}
-		if (! $('.menu-slider').is(':visible')) {
-			$('.menu-slider').slideDown();
-		}
-	}
- }
+    // Shows the sub-menu of a top-level entry in the slider below the menu (a second click hides it)
+    (function () {
+        const slider = document.querySelector('.menu-slider');
+        const toggles = document.querySelectorAll('.menu-slider-toggle');
+        if (!slider) {
+            return;
+        }
+        toggles.forEach(function (toggle) {
+            toggle.addEventListener('click', function (event) {
+                event.preventDefault();
+                const sub = slider.querySelector(':scope > .' + toggle.dataset.submenu);
+                const wasShown = sub !== null && slider.style.display === 'block' && sub.style.display !== 'none';
+                slider.querySelectorAll(':scope > div').forEach(function (div) {
+                    div.style.display = 'none';
+                });
+                toggles.forEach(function (other) {
+                    other.setAttribute('aria-expanded', 'false');
+                });
+                if (wasShown || sub === null) {
+                    slider.style.display = 'none';
+                    return;
+                }
+                sub.style.display = '';
+                slider.style.display = 'block';
+                toggle.setAttribute('aria-expanded', 'true');
+            });
+            // role="button": Space activates it like Enter
+            toggle.addEventListener('keydown', function (event) {
+                if (event.key === ' ') {
+                    event.preventDefault();
+                    toggle.click();
+                }
+            });
+        });
+    })();
 </script>

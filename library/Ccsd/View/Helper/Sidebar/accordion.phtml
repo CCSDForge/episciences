@@ -52,7 +52,7 @@
                         $active = $page->isActive(true);
                         ?>
                         <li class="smenu list-group-item menu <?php echo $active ? 'active' : ''?>">
-                            <a tabindex="-1" href="<?php echo ($page->hasPages() ? 'javascript:void(0);' : $this->view->escape($this->view->pagelink($page, $prefix))); ?>" style="display: table-cell">
+                            <a href="<?php echo ($page->hasPages() ? 'javascript:void(0);' : $this->view->escape($this->view->pagelink($page, $prefix))); ?>" style="display: table-cell">
                             	<span style="margin-right: 15px; float: left"><?php echo $this->view->escape($this->view->translate($page->getLabel()))?></span>
                                 <?php if ($page->hasPages()) { ?><span class="caret" style="right: 15px; position: absolute"></span><?php } ?>
                             </a>
@@ -74,7 +74,7 @@
                     $active = $page->isActive(true);
                     ?>
                     <li class="smenu list-group-item <?php echo $active ? 'active' : ''?>">
-                        <a tabindex="-1" href="javascript:void(0);" style="display: table-cell">
+                        <a href="javascript:void(0);" style="display: table-cell">
                         	<span style="margin-right: 15px; float: left"><?php echo $this->view->escape($this->view->translate($page->getLabel()))?></span>
                         	<span class="caret" style="right: 15px; position: absolute"></span>
                         </a>
@@ -118,9 +118,25 @@
 </div>
 
 <script>
-$(document).ready(function(){
-	$('.menu-accordion .smenu>a').click(function() {
-		$(this).siblings('ul:first').toggle('blind',{},500);
-	});	
-});
+    // An entry with a sub-menu shows or hides it (its link is then a button)
+    document.querySelectorAll('.menu-accordion .smenu > a').forEach(function (link) {
+        const list = link.parentElement.querySelector(':scope > ul');
+        if (!list) {
+            return;
+        }
+        link.setAttribute('role', 'button');
+        link.setAttribute('aria-expanded', list.style.display === 'none' ? 'false' : 'true');
+        link.addEventListener('click', function (event) {
+            event.preventDefault();
+            const show = list.style.display === 'none';
+            list.style.display = show ? '' : 'none';
+            link.setAttribute('aria-expanded', show ? 'true' : 'false');
+        });
+        link.addEventListener('keydown', function (event) {
+            if (event.key === ' ') {
+                event.preventDefault();
+                link.click();
+            }
+        });
+    });
 </script>

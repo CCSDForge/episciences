@@ -1,0 +1,32 @@
+<?php
+/**
+ * Scripts of every page, rendered in <head> by layout.phtml with the stylesheets and scripts queued
+ * in the jQuery container by the view scripts.
+ */
+
+// JS
+// jQuery and Bootstrap 3.2 JS (self-hosted via webpack, see assets/jquery.js and
+// assets/bootstrap-legacy.js) are only loaded for logged-in users, or when a page reachable by
+// anonymous visitors still requires them (requireLegacyLibrary()). Other pages get
+// js/components/ui-compat.js instead. Rendered in the RENDER_LIBRARY block, guaranteed to come
+// before any page's own addJavascriptFile() sources (view scripts run, and can queue their own JS,
+// before the layout does) - see Episciences_View_Helper_JQuery_Container::_renderScriptTags().
+$this->jQuery()->enable();
+if (Episciences_Auth::isLogged()) {
+    $this->jQuery()->requireLegacyLibrary();
+}
+$this->jQuery()->addJavascriptFile("/js/translation.php?lang=" . Zend_Registry::get('lang'));
+$this->getHelper('webpackAssets')->queueScript('toast');
+$this->jQuery()->addJavascriptFile("/js/common/http.js");
+$this->jQuery()->addJavascriptFile("/js/common/script-loader.js");
+$this->jQuery()->addJavascriptFile("/js/components/dialog.js");
+$this->jQuery()->addJavascriptFile("/js/components/app-modal.js");
+$this->jQuery()->addJavascriptFile("/js/common/form-errors.js");
+$this->jQuery()->addJavascriptFile("/js/functions.js");
+$this->jQuery()->addJavascriptFile("/js/form.js");
+$this->jQuery()->addJavascriptFile("/js/user/profile-dialog.js");
+// Episciences Main JS bundle (Cookie Consent, bundled via webpack). Queued via
+// the jQuery container so it inherits its APPLICATION_VERSION cache-busting (see
+// Episciences_View_Helper_JQuery_Container).
+$this->getHelper('webpackAssets')->queueScript('app');
+echo $this->jQuery();
