@@ -38,7 +38,7 @@ test.describe('Duplicate invitations and existing accounts', () => {
             // The secretary selects the reviewer, but sends the invitation only after the administrator did
             await openPaperManagement(secretaryPage, docid);
             await secretaryPage.locator(`#invite_reviewer_${docid}`).click();
-            await secretaryPage.locator('#known-reviewers_filter input').fill(E2E_USERNAMES.reviewer);
+            await secretaryPage.locator('#known-reviewers_wrapper .dt-search input').fill(E2E_USERNAMES.reviewer);
             await secretaryPage.locator('#known-reviewers tbody tr', { hasText: E2E_USERNAMES.reviewer }).click();
             await expect(secretaryPage.locator('#step-2')).toBeVisible();
 
@@ -64,7 +64,7 @@ test.describe('Duplicate invitations and existing accounts', () => {
         await test.step('an invited reviewer is no longer offered in the known reviewers nor by the search', async () => {
             await openPaperManagement(adminPage, docid);
             await adminPage.locator(`#invite_reviewer_${docid}`).click();
-            await adminPage.locator('#known-reviewers_filter input').fill(E2E_USERNAMES.reviewer);
+            await adminPage.locator('#known-reviewers_wrapper .dt-search input').fill(E2E_USERNAMES.reviewer);
             await expect(adminPage.locator('#known-reviewers tbody tr', { hasText: E2E_USERNAMES.reviewer })).toHaveCount(0);
 
             await adminPage.locator('#new_user_button').click();

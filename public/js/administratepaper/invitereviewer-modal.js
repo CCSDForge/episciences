@@ -699,7 +699,7 @@ function dt_init(self_id, self_reviewers) {
                     ' _TOTAL_ ',
                 infoEmpty: translate('Aucun résultat affiché'),
                 infoFiltered: '(' + translate('filtrés sur les') + ' _MAX_)',
-                paginate: { sPrevious: '', sNext: '' },
+                paginate: { previous: '', next: '' },
             },
         });
 }

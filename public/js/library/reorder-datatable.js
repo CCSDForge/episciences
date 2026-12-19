@@ -45,7 +45,7 @@ function initReorderableDataTable({ $table, dt, sortUrl, params = {} }) {
     const $cancelBtn = $('#reorder-cancel');
     const $changesEl = $('#reorder-changes');
     const $alertEl   = $('#sort-with-search-filter-alert');
-    const $wrapper   = $table.closest('.dataTables_wrapper');
+    const $wrapper   = $table.closest('.dt-container');
 
     // ── Unsaved-changes indicator ─────────────────────────────────────────────
 
@@ -103,7 +103,7 @@ function initReorderableDataTable({ $table, dt, sortUrl, params = {} }) {
 
     function setControlsVisible(visible) {
         $wrapper
-            .find('.dataTables_filter, .dataTables_length, .dataTables_paginate, .dataTables_info')
+            .find('.dt-search, .dt-length, .dt-paging, .dt-info')
             .toggle(visible);
         $alertEl.hide();
     }
@@ -143,7 +143,7 @@ function initReorderableDataTable({ $table, dt, sortUrl, params = {} }) {
     }
 
     function cancelReorder() {
-        reorderMode = false; // before draw() so fnPreDrawCallback sees the correct state
+        reorderMode = false; // before draw() so preDrawCallback sees the correct state
 
         clearAllMarkers();
 

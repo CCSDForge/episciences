@@ -13,13 +13,10 @@ function initReorderListDataTable(table) {
     const $table = $(table);
 
     $table.dataTable({
-        fnPreDrawCallback: function () {
-            const $search = $(this)
-                .closest('.dataTables_wrapper')
-                .find("input[type='search']");
-            $search.prop('spellcheck', false);
+        preDrawCallback: function () {
+            disableDataTableSearchSpellcheck(this.api());
         },
-        fnDrawCallback: function () {
+        drawCallback: function () {
             activateTooltips();
         },
         lengthMenu: [

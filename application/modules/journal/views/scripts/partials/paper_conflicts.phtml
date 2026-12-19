@@ -123,7 +123,7 @@ $displayConflictsSection = isset($this->paperConflicts) && Episciences_Auth::isA
 
                             $('#nb-' + answer).text(updatedNb);
 
-                            $currentTable.dataTable().fnDeleteRow($('#tr-' + cId));
+                            $currentTable.DataTable().row(document.getElementById('tr-' + cId)).remove().draw(false);
 
                             if (updatedNb === 0) {
                                 $('#coi-' + answer).remove();

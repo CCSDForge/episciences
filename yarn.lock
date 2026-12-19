@@ -4043,22 +4043,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"datatables.net-bs@npm:1.10.21":
-  version: 1.10.21
-  resolution: "datatables.net-bs@npm:1.10.21"
+"datatables.net-bs@npm:3.1.8":
+  version: 3.1.8
+  resolution: "datatables.net-bs@npm:3.1.8"
   dependencies:
-    datatables.net: "npm:1.10.21"
-    jquery: "npm:>=1.7"
-  checksum: 10/4575bab056b7e2649177291629bc2cf927c8da95f755ddee54258f8688b4696604e0f0c969095b9861f174b53fd7ce197a8d45bb884d88d1274f1847487a07e7
+    datatables.net: "npm:3.1.8"
+  checksum: 10/82260a1c55b442f6f6aed453575ed073c502f286c17bd004687d52bcaa3c861eaec8f3fdc28859136851f6c92131cb3e7126e6b6031716ea65b02b548c9febf2
   languageName: node
   linkType: hard
 
-"datatables.net@npm:1.10.21":
-  version: 1.10.21
-  resolution: "datatables.net@npm:1.10.21"
-  dependencies:
-    jquery: "npm:>=1.7"
-  checksum: 10/09b5c7ef94905e51ba48555ec81aa1caad5b394dc2bf6aa88d862d2a09e10211e9611f1109ff4361db13ea01ebaeff25da679ac1eade944358aa2018def806e5
+"datatables.net@npm:3.1.8":
+  version: 3.1.8
+  resolution: "datatables.net@npm:3.1.8"
+  checksum: 10/3137b8c8e5d2e639be35c7e891e8b71eb65c458655d317b7973cb6921ee3f3db3a057d5f07f54a5d571666c31accad062730a0d9f0a94191fa4c7808fb5e8e11
   languageName: node
   linkType: hard
 
@@ -5575,13 +5572,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jquery@npm:>=1.7":
-  version: 4.1.0
-  resolution: "jquery@npm:4.1.0"
-  checksum: 10/e0d2655d01fdb876dd6120cc2809e9b41a9d0442ee6226419f71f0355c4491934134abbcb1e9a42dea0357d9738d7d0b878d1a0ec937a311fecbaa03608b2754
-  languageName: node
-  linkType: hard
-
 "js-tokens@npm:^10.0.0":
   version: 10.0.2
   resolution: "js-tokens@npm:10.0.2"
@@ -6680,7 +6670,8 @@ __metadata:
     cookieconsent: "npm:3.1.1"
     core-js: "npm:^3.51.0"
     cssnano: "npm:^9.9.0"
-    datatables.net-bs: "npm:1.10.21"
+    datatables.net: "npm:3.1.8"
+    datatables.net-bs: "npm:3.1.8"
     dompurify: "npm:3.4.0"
     eslint: "npm:^9.39.5"
     eslint-plugin-playwright: "npm:^2.12.2"

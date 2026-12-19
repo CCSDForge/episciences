@@ -18,7 +18,7 @@ const USERNAMES = [
  */
 async function e2eAccountUids(page) {
     await page.goto('user/list');
-    const search = page.locator('#localUsers_filter input');
+    const search = page.locator('#localUsers_wrapper .dt-search input');
     const uids = {};
     for (const username of USERNAMES) {
         // The e-mail address is unique, unlike the username, which other E2E accounts may contain
@@ -42,7 +42,7 @@ async function e2eAccountUids(page) {
  * @param {string} username
  */
 async function showAccount(page, username) {
-    const search = page.locator('#localUsers_filter input');
+    const search = page.locator('#localUsers_wrapper .dt-search input');
     await search.fill(`${username}@example.org`);
     await search.press('Enter');
     await expect(

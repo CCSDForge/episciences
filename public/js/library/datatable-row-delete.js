@@ -18,7 +18,7 @@ function getDisplayedDataTableRows(table) {
     }
 
     return Array.from(body.rows).filter(
-        row => !row.querySelector('td.dataTables_empty')
+        row => !row.querySelector('td.dt-empty')
     );
 }
 

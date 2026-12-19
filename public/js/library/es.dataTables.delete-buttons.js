@@ -33,10 +33,11 @@ $(document).ready(function () {
                             return false;
                         } else {
                             if (table && tr) {
-                                console.log(table, tr);
                                 $('#' + table)
-                                    .dataTable()
-                                    .fnDeleteRow(document.getElementById(tr));
+                                    .DataTable()
+                                    .row(document.getElementById(tr))
+                                    .remove()
+                                    .draw(false);
                                 location.reload();
                             }
                         }

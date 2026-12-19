@@ -2,19 +2,19 @@ table.dataTable td {
   padding: 8px;
 }
 
-div.dataTables_length label,
-div.dataTables_length select,
-div.dataTables_filter label,
-div.dataTables_filter input,
-div.dataTables_info {
+div.dt-length label,
+div.dt-length select,
+div.dt-search label,
+div.dt-search input,
+div.dt-info {
   font-size: 11px;
 }
 
-div.dataTables_length select {
+div.dt-length select {
   width: 60px;
 }
 
-div.dataTables_filter input {
+div.dt-search input {
   padding: 2px 5px;
 }
 
@@ -23,18 +23,18 @@ div.dataTables_filter input {
 // - the column widths are measured on the header cells copied into the body, then their content
 //   is wrapped in this div: it must lay out as the bare content of the header cell (DataTables
 //   sets its height and overflow inline)
-div.dataTables_scrollBody table thead .dataTables_sizing {
+div.dt-scroll-body table thead .dt-scroll-sizing {
   all: unset;
   display: block;
 }
 
 // - the header and the body containers must keep the same horizontal position
-div.dataTables_scroll,
-div.dataTables_scrollHead,
-div.dataTables_scrollHeadInner,
-div.dataTables_scrollBody,
-div.dataTables_scrollFoot,
-div.dataTables_scrollFootInner {
+div.dt-scroll,
+div.dt-scroll-head,
+div.dt-scroll-headInner,
+div.dt-scroll-body,
+div.dt-scroll-foot,
+div.dt-scroll-footInner {
   margin: 0;
   padding: 0;
   border-left: 0;
@@ -43,4 +43,81 @@ div.dataTables_scrollFootInner {
 
 .dt-columns label {
   font-weight: normal;
+}
+
+// Header cells: DataTables 3 aligns the numeric and date columns on the right with their sort
+// arrows on the left. All the columns of the application read the same way instead: title on the
+// left (or centred with .text-center), sort arrows on the right, aligned on the last line.
+// Scoped by the container to outrank the rules of the DataTables stylesheet, loaded after this one.
+.dt-container table.dataTable {
+  th.dt-type-numeric,
+  th.dt-type-date,
+  td.dt-type-numeric,
+  td.dt-type-date {
+    text-align: left;
+  }
+
+  th.text-center,
+  td.text-center {
+    text-align: center;
+  }
+
+  > thead > tr > th {
+    vertical-align: bottom;
+
+    &.dt-type-numeric div.dt-column-header,
+    &.dt-type-date div.dt-column-header,
+    div.dt-column-header {
+      flex-direction: row;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    &.text-center div.dt-column-header {
+      justify-content: center;
+    }
+
+    // Sort arrows: discreet until the column is sorted or hovered
+    .dt-column-order {
+      opacity: 0.4;
+    }
+
+    &:hover .dt-column-order,
+    &.dt-ordering-asc .dt-column-order,
+    &.dt-ordering-desc .dt-column-order {
+      opacity: 1;
+    }
+
+    &.dt-orderable-asc:focus-visible,
+    &.dt-orderable-desc:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+  }
+}
+
+// Toolbar above the table: the length menu, the search field and the columns button on one line,
+// set apart from the table (and the information and paging below it)
+.dt-header {
+  margin-bottom: 12px;
+
+  .right {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+  }
+
+  div.dt-search {
+    margin: 0;
+  }
+
+  .dt-toggle-button {
+    order: 2;
+    margin-left: 0 !important;
+  }
+}
+
+.dt-footer {
+  margin-top: 12px;
 }

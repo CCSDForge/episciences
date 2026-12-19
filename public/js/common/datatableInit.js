@@ -21,12 +21,9 @@ $(document).ready(function () {
             : columnDefs;
 
     $('.dataTable').dataTable({
-        fnPreDrawCallback: function () {
-            $('.dataTables_wrapper ').css('padding-top', 5);
-            $(this)
-                .closest('.dataTables_wrapper')
-                .find("input[type='search']")
-                .prop('spellcheck', false);
+        preDrawCallback: function () {
+            $('.dt-container').css('padding-top', 5);
+            disableDataTableSearchSpellcheck(this.api());
         },
         lengthMenu: $lengthMenu,
         stateSave: true,
