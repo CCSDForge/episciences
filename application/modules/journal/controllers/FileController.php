@@ -5,15 +5,24 @@ use GuzzleHttp\Exception\GuzzleException;
 use Episciences\AppRegistry;
 use Episciences\Files\UploadedFileToken;
 use Episciences\Http\PositiveId;
+use Episciences\Mail\HistoryScope;
+use Episciences\Paper\ManagementRefusal;
+use Episciences\Paper\PaperAccess;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Paper\Files\DocumentFileWriteContext;
 use Episciences\Security\AccessLog;
 use Episciences\Upload\SafeFileName;
 
 require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.php';
+require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
 class FileController extends DefaultController
 {
+    use Episciences_Paper_AccessControlControllerTrait;
+
+    /** Paper management page, used by Episciences_Paper_AccessControlControllerTrait */
+    public const ADMINISTRATE_PAPER_CONTROLLER = PaperDefaultController::ADMINISTRATE_PAPER_CONTROLLER;
+
     /** Upload directories (see buildStorageFolder()): mail attachments, temporary versions, copy-editing answers */
     public const PATH_ATTACHMENTS = '';
     public const PATH_TMP_ATTACHMENTS = 'tmp_attachments';
@@ -369,12 +378,159 @@ class FileController extends DefaultController
 
         $file = $filename . '.' . $extension;
 
+        // Same answer as a missing file
+        if (!$this->isAllowedToReadMailAttachment(self::mailAttachmentPath($subDirectories, $file))) {
+            $this->redirectToMissingFile();
+            return;
+        }
+
         // Trusted base: the attachments directory. sub_directories and file are
         // user-influenced and confined under it by resolveSafePath().
         $baseDir = REVIEW_FILES_PATH . Episciences_Mail_Send::ATTACHMENTS;
         $relativePath = DIRECTORY_SEPARATOR . rtrim($subDirectories, '/\\') . DIRECTORY_SEPARATOR . $file;
 
         $this->loadFile($baseDir, $relativePath, true);
+    }
+
+    /**
+     * Path of a mail attachment relative to REVIEW_FILES_PATH, as written in the mail log
+     */
+    private static function mailAttachmentPath(string $subDirectories, string $file): string
+    {
+        $directories = trim((string)preg_replace('#/+#', '/', $subDirectories), '/');
+
+        return Episciences_Mail_Send::ATTACHMENTS . '/' . ($directories === '' ? '' : $directories . '/') . $file;
+    }
+
+    /**
+     * A mail attachment is given to the user writing the mail (attachments directory of their session), or when a
+     * mail of the journal carrying exactly this file is in their mail history (see HistoryScope) or concerns a
+     * paper they may manage (as the paper history, see findManagementRefusal()).
+     *
+     * @param string $path relative to REVIEW_FILES_PATH (see mailAttachmentPath())
+     */
+    protected function isAllowedToReadMailAttachment(string $path): bool
+    {
+        if ($this->isInCurrentAttachmentsDirectory($path)) {
+            return true;
+        }
+
+        $entries = [];
+
+        try {
+            $entries = Episciences_Mail::findLogEntriesWithAttachment($path, RVID);
+
+            if ($entries !== [] && ($this->hasMailInHistory($entries) || $this->hasMailOfManagedPaper($entries))) {
+                return true;
+            }
+        } catch (Exception $e) {
+            // Refused, but not to be mistaken for a missing file
+            AppRegistry::getMonoLogger()?->warning('Mail attachment access check failed', [
+                'exception' => $e->getMessage(),
+            ]);
+            return false;
+        }
+
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'mail_attachment_access', [
+            'mail_ids' => array_column($entries, 'id'),
+        ]);
+
+        return false;
+    }
+
+    /**
+     * The attachments directory of the mail being written, kept in session by the upload
+     */
+    private function isInCurrentAttachmentsDirectory(string $path): bool
+    {
+        // Plain directory and file names only: no relative segment, no backslash
+        if (str_contains($path, '\\') || preg_match('#(^|/)\.{1,2}(/|$)#', $path) === 1) {
+            return false;
+        }
+
+        $session = new Zend_Session_Namespace(SESSION_NAMESPACE);
+        $directory = $session->currentAttachmentsPath ?? null;
+        $attachmentsRoot = REVIEW_FILES_PATH . Episciences_Mail_Send::ATTACHMENTS . '/';
+
+        if (!is_string($directory)) {
+            return false;
+        }
+
+        $directory = rtrim($directory, '/') . '/';
+
+        // A directory of one mail, never the whole attachments directory
+        return strlen($directory) > strlen($attachmentsRoot)
+            && str_starts_with($directory, $attachmentsRoot)
+            && str_starts_with(REVIEW_FILES_PATH . $path, $directory);
+    }
+
+    /**
+     * @param list<array{id: int, docid: int|null}> $entries mail log entries of the journal
+     * @throws Exception
+     */
+    private function hasMailInHistory(array $entries): bool
+    {
+        // Same roles as the mail history page
+        if (!Episciences_Auth::isSecretary() && !Episciences_Auth::isEditor()) {
+            return false;
+        }
+
+        $scope = HistoryScope::forLoggedUser($this->findJournal());
+        $mail = new Episciences_Mail();
+        $mail->setRvid(RVID);
+
+        foreach ($entries as $entry) {
+            if ($mail->isInHistory($entry['id'], $scope->docIds, $scope->historyOptions())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Mail sent from a paper page: read by the users allowed on the paper history (administratepaper/log)
+     *
+     * @param list<array{id: int, docid: int|null}> $entries mail log entries of the journal
+     * @throws Exception
+     */
+    private function hasMailOfManagedPaper(array $entries): bool
+    {
+        if (!Episciences_Auth::isAllowedToManagePaper()) {
+            return false;
+        }
+
+        $journal = null;
+
+        foreach (array_unique(array_filter(array_column($entries, 'docid'))) as $docId) {
+            $paper = $this->findPaperOfJournal($docId);
+
+            if ($paper === null) {
+                continue;
+            }
+
+            $journal ??= $this->findJournal();
+            $refusal = $this->findManagementRefusal($journal, $paper);
+
+            // As the paper history: a deleted or removed paper is still read by its editorial staff
+            if ($refusal !== null && !PaperAccess::READ->refuses($refusal)) {
+                $refusal = $this->findEditorialRefusal($journal, $paper);
+            }
+
+            if ($refusal === null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @throws Exception
+     */
+    protected function findPaperOfJournal(int $docId): ?Episciences_Paper
+    {
+        return Episciences_PapersManager::get($docId, false, RVID) ?: null;
     }
 
     /**
@@ -523,10 +679,15 @@ class FileController extends DefaultController
         if ($filepath !== null && is_readable($filepath)) {
             $this->openFile($filepath, $forceDownload);
         } else {
-            $message = '<strong>' . $this->view->translate("Le fichier n'existe pas.") . '</strong>';
-            $this->_helper->FlashMessenger->setNamespace('warning')->addMessage($message);
-            $this->_helper->redirector('notfound', 'index');
+            $this->redirectToMissingFile();
         }
+    }
+
+    private function redirectToMissingFile(): void
+    {
+        $message = '<strong>' . $this->view->translate("Le fichier n'existe pas.") . '</strong>';
+        $this->_helper->FlashMessenger->setNamespace('warning')->addMessage($message);
+        $this->_helper->redirector('notfound', 'index');
     }
 
     /**

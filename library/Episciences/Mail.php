@@ -883,7 +883,7 @@ class Episciences_Mail extends Zend_Mail
 
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
-        // related to the conflicts of interest option: @sse AdministratemailController::historyProcessing()
+        // related to the conflicts of interest option: @see Episciences\Mail\HistoryScope
         // display the history of articles for which an explicit declaration of no conflict has been reported
         // Note that logging in with another account will override this restriction (if the connected account is affected by the conflict declaration)
         $isStrict = isset($options['strict']) && $options['strict'];
@@ -959,6 +959,35 @@ class Episciences_Mail extends Zend_Mail
 
         $select = $this->getHistoryEntryQuery($id, $docIds, $options);
         return (int)Zend_Db_Table_Abstract::getDefaultAdapter()->fetchOne($select) > 0;
+    }
+
+    /**
+     * Mail log entries of the journal listing exactly this attachment
+     * @param string $relativePath attachment path relative to REVIEW_FILES_PATH, as logged (see log())
+     * @return list<array{id: int, docid: int|null}>
+     */
+    public static function findLogEntriesWithAttachment(string $relativePath, int $rvId): array
+    {
+        // The list is logged as JSON text (escaped slashes): narrow the rows on the encoded path, LIKE wildcards
+        // taken literally, then compare the decoded paths
+        $encodedPath = substr(Zend_Json::encode($relativePath), 1, -1);
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_MAIL_LOG, ['ID', 'DOCID', 'FILES'])
+            ->where('RVID = ?', $rvId)
+            ->where('FILES LIKE ?', '%' . addcslashes($encodedPath, '%_\\') . '%');
+
+        $entries = [];
+
+        foreach ($db->fetchAll($select) as $row) {
+            $files = json_decode((string)$row['FILES'], true);
+
+            if (is_array($files) && in_array($relativePath, $files, true)) {
+                $entries[] = ['id' => (int)$row['ID'], 'docid' => empty($row['DOCID']) ? null : (int)$row['DOCID']];
+            }
+        }
+
+        return $entries;
     }
 
     /**
