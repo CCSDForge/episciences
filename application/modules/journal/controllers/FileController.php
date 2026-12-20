@@ -313,7 +313,7 @@ class FileController extends DefaultController
      */
     protected function findPaper(int $docId): ?Episciences_Paper
     {
-        return Episciences_PapersManager::get($docId, false) ?: null;
+        return Episciences_PapersManager::get($docId, false, RVID) ?: null;
     }
 
     /**

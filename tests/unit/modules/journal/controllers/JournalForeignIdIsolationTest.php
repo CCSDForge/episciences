@@ -119,6 +119,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'paper-getmasterfileform',
         'paper-pdf',
         'paper-postorcidauthor',
+        'paper-remove',
         'paper-updaterecorddata',
         'section-edit',
         'volume-edit',
@@ -196,6 +197,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'export-tei' => ExportControllerAccessTest::class,
         'export-zbjats' => ExportControllerAccessTest::class,
         'file-delete' => FileControllerDocumentFileAccessTest::class,
+        'file-docfiles' => FileControllerDocfilesJournalTest::class,
         'file-oafiles' => FileControllerJournalFilesTest::class,
         'file-report' => FileControllerJournalFilesTest::class,
         'file-upload' => FileControllerDocumentFileAccessTest::class,
@@ -371,8 +373,6 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
      */
     private const array PENDING_ACTIONS = [
         'file-attachments',
-        'file-docfiles',
-        'paper-remove',
     ];
 
     private mixed $previousLocale = null;
@@ -714,6 +714,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         yield 'paper-continuepublicationprocess' => [$pc, 'continuepublicationprocess', 'GET', false, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
         yield 'paper-getmasterfileform' => [$pc, 'getmasterfileform', 'POST', true, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
         yield 'paper-pdf' => [$pc, 'pdf', 'GET', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
+        yield 'paper-remove' => [$pc, 'remove', 'POST', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
         yield 'paper-postorcidauthor' => [$pc, 'postorcidauthor', 'POST', true, ['_raw_json' => ['docid' => self::UNKNOWN_DOCID]], ['_raw_json' => ['docid' => self::FOREIGN_DOCID]]];
 
         yield 'administratelinkeddata-addld' => [$ld, 'addld', 'POST', true, ['docId' => (string)self::UNKNOWN_DOCID, 'typeld' => 'software', 'valueld' => 'swh:1:dir:d198bc9d7a6bcf6db04f476d29314f157507d505', 'relationship' => 'isSupplementedBy'], ['docId' => (string)self::FOREIGN_DOCID, 'typeld' => 'software', 'valueld' => 'swh:1:dir:d198bc9d7a6bcf6db04f476d29314f157507d505', 'relationship' => 'isSupplementedBy']];

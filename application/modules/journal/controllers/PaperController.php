@@ -4439,7 +4439,7 @@ class PaperController extends PaperDefaultController
         // check paper status before removal
         $authorizedStatus = [Episciences_Paper::STATUS_SUBMITTED];
 
-        $paper = Episciences_PapersManager::get($docId, false);
+        $paper = Episciences_PapersManager::get($docId, false, RVID);
 
         if ($paper) {
 
