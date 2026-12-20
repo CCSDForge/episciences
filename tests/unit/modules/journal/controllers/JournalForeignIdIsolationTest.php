@@ -114,6 +114,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'administratepaper-displayccsdusers' => AdministratepaperResidualFormsAndRefreshTest::class,
         'administratepaper-doiform' => EditorialFormsRequestGuardTest::class,
         'administratepaper-editorsform' => AdministratepaperResidualFormsAndRefreshTest::class,
+        'administratepaper-findreviewercandidates' => AdministratepaperResidualFormsAndRefreshTest::class,
         'administratepaper-getlicenselistform' => AdministratepaperLicenseTest::class,
         'administratepaper-latestversioneditingform' => EditorialFormsRequestGuardTest::class,
         'administratepaper-list' => AdministratepaperResidualWorkflowAndViewsTest::class,

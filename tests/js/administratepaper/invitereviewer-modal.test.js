@@ -61,7 +61,6 @@ global.review = { invitation_deadline: '7 days', rating_deadline: '2026-07-22', 
 global.allAuthors = 'Author A, Author B';
 global.editor = { full_name: 'Editor Name', email: 'editor@example.com' };
 global.contributor = { full_name: 'Contributor Name', email: 'contributor@example.com', user_name: 'contrib_user', screen_name: 'ContribScreen' };
-global.ignore_list = [];
 
 // ---------------------------------------------------------------------------
 // JQuery Mock linked to real JSDOM tree
@@ -720,15 +719,20 @@ describe('invitereviewer-modal.js Test Suite', () => {
             ).rejects.toThrow('403');
         });
 
-        test('a refused search resets the form with an error message', () => {
+        test('a refused search is announced in the form, which keeps what was typed', () => {
             moduleUnderTest.searchCcsdUsersFailed(
                 new Error('DISPLAY_CCSD_USERS: 404')
             );
 
-            expect(global.alert).toHaveBeenCalledWith(
+            const message = document.querySelector(
+                '#loading_container [role="alert"]'
+            );
+            expect(message).not.toBeNull();
+            expect(message.textContent).toBe(
                 "Une erreur interne s'est produite, veuillez recommencer."
             );
-            expect($('#email').val()).toBe('');
+            expect(global.alert).not.toHaveBeenCalled();
+            expect($('#email').val()).toBe('test@example.com');
             expect($('#next').prop('disabled')).toBe(false);
         });
 
@@ -738,7 +742,9 @@ describe('invitereviewer-modal.js Test Suite', () => {
 
             moduleUnderTest.searchCcsdUsersFailed(error);
 
-            expect(global.alert).not.toHaveBeenCalled();
+            expect(
+                document.querySelector('#loading_container [role="alert"]')
+            ).toBeNull();
         });
 
         test('checkDuplicateUser lists the accounts of a known address and hides the new account fields', () => {
@@ -796,8 +802,77 @@ describe('invitereviewer-modal.js Test Suite', () => {
             moduleUnderTest.checkHomonyms();
             await flush();
 
-            expect(global.alert).toHaveBeenCalled();
+            expect(
+                document.querySelector('#loading_container [role="alert"]')
+            ).not.toBeNull();
             expect($('#next').prop('disabled')).toBe(false);
+        });
+    });
+
+    describe('reviewers_init', () => {
+        const listOf = (tableId, uid) => {
+            const table = document.createElement('table');
+            table.id = tableId;
+            table.innerHTML = `<thead><tr><th>Name</th></tr></thead><tbody><tr id="ccsduser_${uid}"><td>Ada</td></tr></tbody>`;
+            document.body.appendChild(table);
+            return table.querySelector('tbody tr');
+        };
+        const accounts = {
+            7: {
+                full_name: 'Ada Lovelace',
+                email: 'ada@example.org',
+                locale: 'fr',
+            },
+        };
+
+        test('a row is reachable with the keyboard and selects its reviewer with Enter', () => {
+            const row = listOf('ccsd_user_invitation', 7);
+
+            moduleUnderTest.reviewers_init(accounts, 'ccsd_user_invitation');
+            row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+            expect(row.tabIndex).toBe(0);
+            expect($('#recipient').val()).toBe(
+                'Ada Lovelace <ada@example.org>'
+            );
+        });
+
+        test('a row selects its reviewer with Space or a click', () => {
+            const row = listOf('ccsd_user_invitation', 7);
+            moduleUnderTest.reviewers_init(accounts, 'ccsd_user_invitation');
+
+            row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+            expect($('#recipient').val()).toBe(
+                'Ada Lovelace <ada@example.org>'
+            );
+
+            $('#recipient').val('');
+            row.click();
+            expect($('#recipient').val()).toBe(
+                'Ada Lovelace <ada@example.org>'
+            );
+        });
+
+        test('the rows of another list keep their own reviewers', () => {
+            const knownRow = listOf('known-reviewers-list', 8);
+            moduleUnderTest.reviewers_init(
+                {
+                    8: {
+                        full_name: 'Known Reviewer',
+                        email: 'known@example.org',
+                        locale: 'fr',
+                    },
+                },
+                'known-reviewers-list'
+            );
+            listOf('ccsd_user_invitation', 7);
+
+            moduleUnderTest.reviewers_init(accounts, 'ccsd_user_invitation');
+            knownRow.click();
+
+            expect($('#recipient').val()).toBe(
+                'Known Reviewer <known@example.org>'
+            );
         });
     });
 

@@ -74,13 +74,11 @@ $(document).ready(function () {
         inputId: 'autocomplete',
         selectedUserIdField: null, // We handle selection differently
         selectButtonId: null,
-        url: '/user/findcasusers',
+        // the accounts that may be invited to review the paper
+        url:
+            '/administratepaper/findreviewercandidates?paper_id=' +
+            encodeURIComponent(paper.id),
         maxResults: 100,
-        // reviewers with a pending or accepted invitation for this paper
-        ignoreList:
-            typeof ignore_list !== 'undefined' && Array.isArray(ignore_list)
-                ? ignore_list
-                : [],
         onSelectCallback: function (user) {
             $('#autocomplete').val('');
             setInvitationValues(
@@ -277,6 +275,7 @@ function resetStep1() {
 
     replaceClass($invite_this_reviewer_btn, 'btn-success', 'btn-default');
     $invite_this_reviewer_btn.prop('disabled', false);
+    $loading_container.hide();
 }
 
 /**
@@ -314,7 +313,7 @@ function searchCcsdUsers(criterion) {
 }
 
 /**
- * A replaced search is ignored; a refused or failed one resets the form
+ * A replaced search is ignored; a refused or failed one is reported in the form, which keeps what was typed
  * @param {Error} error
  */
 function searchCcsdUsersFailed(error) {
@@ -322,7 +321,17 @@ function searchCcsdUsersFailed(error) {
         return;
     }
     console.log(error);
-    ajaxAlertFail();
+    resetStep1();
+
+    const message = document.createElement('div');
+    message.className = 'alert alert-danger';
+    message.setAttribute('role', 'alert');
+    message.textContent = translate(
+        "Une erreur interne s'est produite, veuillez recommencer."
+    );
+    $loading_container.empty();
+    $loading_container.append(message);
+    $loading_container.show();
 }
 
 function set_reviewer_type(type) {
@@ -678,28 +687,55 @@ function show_errors(errors) {
     }
 }
 
-function reviewers_init(self_users) {
-    $('.dataTable.hover tr').each(function () {
-        $(this).click(function () {
-            let uid = $(this)
-                .attr('id')
-                .match(/(\d+)$/)[1];
-            let reviewer = self_users[uid];
-            reviewer.id = uid;
-            setInvitationValues(reviewer, 1);
-            step2();
-        });
+/**
+ * The rows of a list of reviewers select their reviewer, with the mouse or the keyboard (Enter, Space)
+ * @param self_users reviewers of the list, by uid
+ * @param {string} self_id id of the table of the list
+ */
+function reviewers_init(self_users, self_id) {
+    const table = document.getElementById(self_id);
+    if (!table) {
+        return;
+    }
+
+    table.querySelectorAll('tbody tr[id]').forEach(function (row) {
+        row.tabIndex = 0;
+        // Assigned, not added: the list is initialised again at every drawing
+        row.onclick = function () {
+            inviteListedReviewer(row, self_users);
+        };
+        row.onkeydown = function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                inviteListedReviewer(row, self_users);
+            }
+        };
     });
+}
+
+/**
+ * @param {HTMLElement} row row of a list of reviewers (id ending with the uid)
+ * @param self_users reviewers of the list, by uid
+ */
+function inviteListedReviewer(row, self_users) {
+    const match = row.id.match(/(\d+)$/);
+    const reviewer = match ? self_users[match[1]] : undefined;
+    if (!reviewer) {
+        return;
+    }
+    reviewer.id = match[1];
+    setInvitationValues(reviewer, 1);
+    step2();
 }
 
 function dt_init(self_id, self_reviewers) {
     // initialisation
     $('#' + self_id)
         .on('init.dt', function () {
-            reviewers_init(self_reviewers);
+            reviewers_init(self_reviewers, self_id);
         })
         .on('draw.dt', function () {
-            reviewers_init(self_reviewers);
+            reviewers_init(self_reviewers, self_id);
         })
         .dataTable({
             stateSave: true,
@@ -841,18 +877,6 @@ function showElements() {
     $user_lang_element.show();
 }
 
-function ajaxAlertFail() {
-    $email.val('');
-    let error = new Error();
-    alert(
-        translate("Une erreur interne s'est produite, veuillez recommencer.")
-    );
-    console.log(error.stack);
-    $loading_container.hide();
-    resetStep1();
-    return false;
-}
-
 function translateInvitationDeadline(str, locale) {
     let sStr = str.split(' ');
     return sStr[0] + ' ' + translate(sStr[1], locale);
@@ -881,7 +905,7 @@ if (typeof module !== 'undefined' && module.exports) {
         checkDuplicateUser,
         hideElements,
         showElements,
-        ajaxAlertFail,
+        inviteListedReviewer,
         translateInvitationDeadline,
         submit,
     };

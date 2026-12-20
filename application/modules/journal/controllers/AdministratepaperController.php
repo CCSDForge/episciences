@@ -36,6 +36,7 @@ use Episciences\Paper\RepositoryVersionsService;
 use Episciences\Paper\VolumePositionsViewer;
 use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
+use Episciences\User\AccountSuggestions;
 use Episciences\User\EmailPolicy;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 
@@ -51,6 +52,8 @@ class AdministratepaperController extends PaperDefaultController
     private const INVITATION_TYPE_NEW_USER = 3;
     /** Longest e-mail address or last name searched in the directory by the reviewer invitation */
     private const int MAX_SEARCHED_ACCOUNT_LENGTH = 254;
+    /** Shortest text searched by the account suggestions of the reviewer invitation */
+    private const int MIN_SUGGESTED_TERM_LENGTH = 2;
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
     public const ACTION_ASSIGNED = 'assigned';
@@ -1232,10 +1235,8 @@ class AdministratepaperController extends PaperDefaultController
             $invitations = $oPaper->getInvitations([
                 Episciences_User_Assignment::STATUS_ACTIVE,
                 Episciences_User_Assignment::STATUS_PENDING], true);
-            // reviewers with an accepted or pending invitation for this paper, left out of the
-            // known reviewers and of the user search, even if the journal has no reviewer yet
+            // reviewers with an accepted or pending invitation for this paper, left out of the known reviewers
             $ignore_list = AssignmentEligibilityService::ongoingInvitationUids($invitations);
-            $this->view->js_ignore_list = Zend_Json::encode($ignore_list);
 
             if ($oReviewers) {
                 // On ne peut pas inviter un relecteur à relire son article.
@@ -4835,6 +4836,46 @@ class AdministratepaperController extends PaperDefaultController
             'found' => $result->selection->found,
             'html' => $this->renderCcsdUsers($result, $isSearchWithMail, $userLang),
         ], JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Account suggestions of the reviewer invitation of a paper (paper_id): the accounts of the directory matching
+     * the searched text (term) that may be invited to review it, as the account suggestions of the user forms.
+     * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
+     */
+    public function findreviewercandidatesAction(): void
+    {
+        $this->_helper->layout()->disableLayout();
+        $this->_helper->viewRenderer->setNoRender();
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+
+        if (!$request->isXmlHttpRequest()) {
+            return;
+        }
+
+        $paper = $this->resolvePaper($request->getQuery('paper_id'), PaperAccess::MANAGE, false);
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return;
+        }
+
+        $term = $request->getQuery('term');
+        if (!is_string($term) || mb_strlen(trim($term)) > self::MAX_SEARCHED_ACCOUNT_LENGTH) {
+            $this->getResponse()->setHttpResponseCode(400);
+            return;
+        }
+
+        $suggestions = [];
+        if (mb_strlen(trim($term)) >= self::MIN_SUGGESTED_TERM_LENGTH) {
+            $accounts = (new Ccsd_User_Models_DbTable_User())->search(trim($term), AccountSuggestions::MAX_RESULTS, true);
+            $offered = (new ReviewerCandidateSearch())->select($paper, $accounts, $this->conflictsOfInterestEnabled())->accounts;
+            $suggestions = AccountSuggestions::fromAccounts($offered);
+        }
+
+        $this->getResponse()->setHeader('Content-Type', 'application/json', true);
+        echo json_encode($suggestions, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 
     /**

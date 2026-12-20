@@ -7,6 +7,7 @@ namespace Episciences\Paper\Review;
 use Ccsd_User_Models_UserMapper;
 use Episciences\Http\PositiveId;
 use Episciences\Paper\AssignmentEligibilityService;
+use Episciences\User\AccountSuggestions;
 use Episciences_Paper;
 use Episciences_User_Assignment;
 use Episciences_User_UserMapper;
@@ -48,7 +49,7 @@ final class ReviewerCandidateSearch
         $this->lastnameLookup = $lastnameLookup ?? self::accountsByLastname(...);
         $this->ineligibleUids = $ineligibleUids ?? self::ineligibleReviewerUids(...);
         $this->invitedUids = $invitedUids ?? AssignmentEligibilityService::ongoingReviewerInvitationUids(...);
-        $this->ignoredEmails = $ignoredEmails ?? self::configuredIgnoredEmails();
+        $this->ignoredEmails = $ignoredEmails ?? AccountSuggestions::ignoredEmails();
     }
 
     public function byEmail(Episciences_Paper $paper, string $email, bool $conflictsEnabled): ReviewerCandidateSearchResult
@@ -136,24 +137,5 @@ final class ReviewerCandidateSearch
     private static function rows(?Zend_Db_Table_Rowset_Abstract $rowSet): array
     {
         return $rowSet === null ? [] : array_values($rowSet->toArray());
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function configuredIgnoredEmails(): array
-    {
-        return defined('EPISCIENCES_IGNORED_EMAILS_WHEN_INVITING_REVIEWER')
-            ? self::strings(EPISCIENCES_IGNORED_EMAILS_WHEN_INVITING_REVIEWER)
-            : [];
-    }
-
-    /**
-     * The value depends on the configuration of the platform
-     * @return list<string>
-     */
-    private static function strings(mixed $values): array
-    {
-        return is_array($values) ? array_values(array_filter($values, 'is_string')) : [];
     }
 }

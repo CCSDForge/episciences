@@ -68,7 +68,7 @@ test.describe('Duplicate invitations and existing accounts', () => {
             await expect(adminPage.locator('#known-reviewers tbody tr', { hasText: E2E_USERNAMES.reviewer })).toHaveCount(0);
 
             await adminPage.locator('#new_user_button').click();
-            const searched = adminPage.waitForResponse(response => response.url().includes('/user/findcasusers'));
+            const searched = adminPage.waitForResponse(response => response.url().includes('/administratepaper/findreviewercandidates'));
             await adminPage.locator('#autocomplete').fill('e2e_re');
             const results = await (await searched).json();
             const usernames = results.map(user => user.user_name);
