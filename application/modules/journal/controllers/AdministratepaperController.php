@@ -20,7 +20,11 @@ use Episciences\Http\MutationRequestRefusal;
 use Episciences\Paper\ReassignmentRefusal;
 use Episciences\Paper\AssignmentCandidate;
 use Episciences\Paper\AssignmentEligibilityPolicy;
+use Episciences\Paper\AssignmentEligibilityService;
 use Episciences\Paper\AssignmentIneligibility;
+use Episciences\Paper\Review\EmptyCandidateListReason;
+use Episciences\Paper\Review\ReviewerCandidateSearch;
+use Episciences\Paper\Review\ReviewerCandidateSearchResult;
 use Episciences\Security\AccessLog;
 use Episciences\Mail\RecipientSuggestions;
 use Episciences\Paper\ManagementRefusal;
@@ -45,6 +49,8 @@ class AdministratepaperController extends PaperDefaultController
     /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
     private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
     private const INVITATION_TYPE_NEW_USER = 3;
+    /** Longest e-mail address or last name searched in the directory by the reviewer invitation */
+    private const int MAX_SEARCHED_ACCOUNT_LENGTH = 254;
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
     public const ACTION_ASSIGNED = 'assigned';
@@ -1228,7 +1234,7 @@ class AdministratepaperController extends PaperDefaultController
                 Episciences_User_Assignment::STATUS_PENDING], true);
             // reviewers with an accepted or pending invitation for this paper, left out of the
             // known reviewers and of the user search, even if the journal has no reviewer yet
-            $ignore_list = $this->ongoingInvitationUserIds($invitations);
+            $ignore_list = AssignmentEligibilityService::ongoingInvitationUids($invitations);
             $this->view->js_ignore_list = Zend_Json::encode($ignore_list);
 
             if ($oReviewers) {
@@ -1601,27 +1607,6 @@ class AdministratepaperController extends PaperDefaultController
             'docId' => $paper->getDocid()
         ];
         echo Zend_Json::encode($result);
-    }
-
-    /**
-     * User ids of the reviewers with an accepted or pending (not expired) invitation:
-     * user ids only, temporary accounts have their own ids
-     * @param array<string, array<int, array<string, mixed>>> $invitations sorted invitations (Episciences_Paper::getInvitations())
-     * @return int[]
-     */
-    private function ongoingInvitationUserIds(array $invitations): array
-    {
-        $uids = [];
-
-        foreach ([Episciences_User_Assignment::STATUS_ACTIVE, Episciences_User_Assignment::STATUS_PENDING] as $status) {
-            foreach ($invitations[$status] ?? [] as $invitation) {
-                if (!$invitation['TMP_USER']) {
-                    $uids[(int)$invitation['UID']] = (int)$invitation['UID'];
-                }
-            }
-        }
-
-        return array_values($uids);
     }
 
     /**
@@ -3554,34 +3539,12 @@ class AdministratepaperController extends PaperDefaultController
             return [];
         }
 
-        $coAuthors = [];
-        foreach (Episciences_User_AssignmentsManager::findAll(['ITEMID' => $paper->getDocid(), 'ROLEID' => Episciences_Acl::ROLE_CO_AUTHOR]) ?: [] as $assignment) {
-            $coAuthors[] = (int)$assignment->getUid();
-        }
-        $conflictsEnabled = (bool)$this->findReview()->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED);
-        $declaredConflicts = $conflictsEnabled
-            ? array_map('intval', Episciences_Paper_ConflictsManager::fetchSelectedCol('by', ['answer' => Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes'], 'paper_id' => $paper->getPaperid()]))
-            : [];
-        // Only editors decline to handle a paper
-        $declined = $role === Episciences_User_Assignment::ROLE_EDITOR
-            ? array_map(static fn(array $comment): int => (int)$comment['UID'], Episciences_EditorsManager::getRejectionComments((int)$paper->getDocid()))
-            : [];
+        return AssignmentEligibilityService::ineligibleUids($paper, $uids, $roleHolders, $role, $this->conflictsOfInterestEnabled());
+    }
 
-        $ineligible = [];
-        foreach ($uids as $uid) {
-            $candidate = new AssignmentCandidate(
-                in_array($uid, $roleHolders, true),
-                $uid === (int)$paper->getUid(),
-                in_array($uid, $coAuthors, true),
-                in_array($uid, $declaredConflicts, true),
-                in_array($uid, $declined, true)
-            );
-            if (AssignmentEligibilityPolicy::check($candidate, $conflictsEnabled) !== null) {
-                $ineligible[] = $uid;
-            }
-        }
-
-        return $ineligible;
+    private function conflictsOfInterestEnabled(): bool
+    {
+        return (bool)$this->findReview()->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED);
     }
 
     /**
@@ -4832,18 +4795,16 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
-     * Affiche tous les comptes qui ont le même prénom et nom
+     * Accounts of the directory that may be invited to review the paper, searched by e-mail address (email) or,
+     * without one, by last name (lastname). Answers {found, html}: found when an account matches the search,
+     * offered or not (no new temporary account is then created for it); html lists the offered accounts.
      * @throws JsonException
      * @throws Zend_Db_Statement_Exception
      */
     public function displayccsdusersAction(): void
     {
-        $span = '<span class="glyphicon glyphicon-minus"></span>';
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
-        $users = [];
-        $users_stats = [];
-        $trace = [];
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
@@ -4857,145 +4818,121 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        $rawPost = $request->getPost('post');
-        $rawIgnoreList = $request->getPost('ignore_list');
-        $rawUserLang = $request->getPost('user_lang');
-        $rawSearchWithMail = $request->getPost('is_search_with_mail');
-
-        if (
-            ($rawPost !== null && !is_string($rawPost)) ||
-            ($rawIgnoreList !== null && !is_string($rawIgnoreList)) ||
-            ($rawUserLang !== null && !is_string($rawUserLang)) ||
-            ($rawSearchWithMail !== null && !is_scalar($rawSearchWithMail))
-        ) {
+        $criterion = $this->readCcsdUsersCriterion($request);
+        if ($criterion === null) {
             $this->getResponse()->setHttpResponseCode(400);
             return;
         }
+        [$isSearchWithMail, $searched, $userLang] = $criterion;
 
-        $isSearchWithMail = (bool)$rawSearchWithMail;
-        $user_lang = $rawUserLang ?? '';
-        $post = $this->decodePostedCcsdUsers($rawPost);
-        $ignoreReviewers = $this->decodeIgnoredReviewerIds($rawIgnoreList);
+        $search = new ReviewerCandidateSearch();
+        $result = $isSearchWithMail
+            ? $search->byEmail($paper, $searched, $this->conflictsOfInterestEnabled())
+            : $search->byLastname($paper, $searched, $this->conflictsOfInterestEnabled());
 
-        $local_users = Episciences_UsersManager::getLocalUsers();
-        $isOwner = false;
+        $this->getResponse()->setHeader('Content-Type', 'application/json', true);
+        echo json_encode([
+            'found' => $result->selection->found,
+            'html' => $this->renderCcsdUsers($result, $isSearchWithMail, $userLang),
+        ], JSON_THROW_ON_ERROR);
+    }
 
-        foreach ($post as $value) {
-            if (!is_array($value)) {
-                continue;
+    /**
+     * The search of displayccsdusersAction(): by e-mail address when one is given, by last name otherwise.
+     * Null when a value is not a string, or when neither an e-mail address nor a last name is given.
+     * @return array{bool, string, string}|null [search by e-mail address, searched value, language of the new accounts]
+     */
+    private function readCcsdUsersCriterion(Zend_Controller_Request_Http $request): ?array
+    {
+        $email = $request->getPost('email');
+        $lastname = $request->getPost('lastname');
+        $userLang = $request->getPost('user_lang');
+
+        foreach ([$email, $lastname, $userLang] as $value) {
+            if ($value !== null && !is_string($value)) {
+                return null;
             }
+        }
 
-            $uid = PositiveId::from($value['UID'] ?? $value['uid'] ?? null);
-            if ($uid === null) {
-                continue;
-            }
+        $email = trim((string)$email);
+        if ($email !== '') {
+            return str_contains($email, '@') && mb_strlen($email) <= self::MAX_SEARCHED_ACCOUNT_LENGTH
+                ? [true, $email, (string)$userLang]
+                : null;
+        }
 
-            // Only the posted search results are shown: an account is never loaded from a posted uid
-            $user = new Episciences_User($value);
-            $isEntryOwner = ($uid === (int)$paper->getUid());
-            $isOwner = $isOwner || $isEntryOwner;
+        $lastname = trim((string)$lastname);
 
-            if ($isEntryOwner || in_array($user->getEmail(), EPISCIENCES_IGNORED_EMAILS_WHEN_INVITING_REVIEWER, true)) {
-                $ignoreReviewers[] = $uid;
-            }
+        return $lastname !== '' && mb_strlen($lastname) <= self::MAX_SEARCHED_ACCOUNT_LENGTH
+            ? [false, $lastname, (string)$userLang]
+            : null;
+    }
 
-            if (array_key_exists($uid, $local_users)) {
-                $users_stats[$uid]['is_epi_user'] = true;
-                if (!$user->getLangueid()) {
-                    $user->setLangueid($local_users[$uid]['langueid'] ?? $user_lang);
-                }
-                $users_stats[$uid]['invitations_nbr'] = Episciences_UserManager::countInvitations($uid)['stats_invitations_nbr'];
-                $users_stats[$uid]['reviewing_complete_nbr'] = Episciences_UserManager::countRatings($uid)['stats_ratings_nbr'];
-            } else {
-                $users_stats[$uid]['is_epi_user'] = false;
-                $user->setLangueid($user_lang);
-                $users_stats[$uid]['invitations_nbr'] = $span;
-                $users_stats[$uid]['reviewing_complete_nbr'] = $span;
-            }
+    /**
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function renderCcsdUsers(ReviewerCandidateSearchResult $result, bool $isSearchWithMail, string $userLang): string
+    {
+        $users = [];
+        $usersStats = [];
+        $localUsers = $result->accounts === [] ? [] : Episciences_UsersManager::getLocalUsers();
 
+        foreach ($result->accounts as $uid => $account) {
+            $user = new Episciences_User($account);
+            $usersStats[$uid] = $this->ccsdUserStats($uid, $user, $localUsers, $userLang);
             $users[$uid] = $user;
         }
 
-        $hasIneligibleReviewer = false;
-        if ($users !== []) {
-            $ineligibleUids = $this->findIneligibleUids($paper, array_keys($users), array_keys($users), Episciences_User_Assignment::ROLE_REVIEWER);
-            $hasIneligibleReviewer = $ineligibleUids !== [];
-            $ignoreReviewers = array_merge($ignoreReviewers, $ineligibleUids);
-
+        $trace = [];
+        if ($result->selection->found) {
             $trace['ignore_reviewer'] = true;
-            foreach ($ignoreReviewers as $value) {
-                unset($users[$value]);
-            }
+        }
+        if ($users === []) {
+            $trace['message'] = $this->buildEmptyCcsdUsersMessage($result->selection->emptyReason, $isSearchWithMail);
         }
 
-        if (empty($users)) {
-            $trace['message'] = $this->buildEmptyCcsdUsersMessage($isOwner, $hasIneligibleReviewer, $isSearchWithMail);
-        }
-
-        echo $this->view->partial('partials/inviteccsdusers.phtml', [
-            'users' => $users, 'users_stat' => $users_stats, 'is_search_with_mail' => $isSearchWithMail, 'trace' => $trace
+        return $this->view->partial('partials/inviteccsdusers.phtml', [
+            'users' => $users, 'users_stat' => $usersStats, 'is_search_with_mail' => $isSearchWithMail, 'trace' => $trace
         ]);
     }
 
     /**
-     * @return array<mixed>
+     * Reviewing statistics of an offered account, and its language when it has none
+     * @param array<int|string, mixed> $localUsers users of the journal, by uid
+     * @return array{is_epi_user: bool, invitations_nbr: int|string, reviewing_complete_nbr: int|string}
+     * @throws Zend_Db_Statement_Exception
      */
-    private function decodePostedCcsdUsers(?string $rawPost): array
+    private function ccsdUserStats(int $uid, Episciences_User $user, array $localUsers, string $userLang): array
     {
-        if ($rawPost === null || $rawPost === '') {
-            return [];
+        if (!array_key_exists($uid, $localUsers)) {
+            $user->setLangueid($userLang);
+            $none = '<span class="glyphicon glyphicon-minus"></span>';
+            return ['is_epi_user' => false, 'invitations_nbr' => $none, 'reviewing_complete_nbr' => $none];
         }
 
-        try {
-            $decoded = json_decode($rawPost, true, 512, JSON_THROW_ON_ERROR);
-            return is_array($decoded) ? $decoded : [];
-        } catch (Exception $e) {
-            trigger_error($e->getMessage(), E_USER_WARNING);
-            return [];
+        if (!$user->getLangueid()) {
+            $user->setLangueid($localUsers[$uid]['langueid'] ?? $userLang);
         }
+
+        return [
+            'is_epi_user' => true,
+            'invitations_nbr' => Episciences_UserManager::countInvitations($uid)['stats_invitations_nbr'],
+            'reviewing_complete_nbr' => Episciences_UserManager::countRatings($uid)['stats_ratings_nbr'],
+        ];
     }
 
-    /**
-     * @return list<int>
-     */
-    private function decodeIgnoredReviewerIds(?string $rawIgnoreList): array
+    private function buildEmptyCcsdUsersMessage(EmptyCandidateListReason $reason, bool $isSearchWithMail): string
     {
-        if ($rawIgnoreList === null || $rawIgnoreList === '') {
-            return [];
-        }
-
-        try {
-            $decoded = json_decode($rawIgnoreList, true, 512, JSON_THROW_ON_ERROR);
-        } catch (Exception $e) {
-            trigger_error($e->getMessage(), E_USER_WARNING);
-            return [];
-        }
-
-        if (!is_array($decoded)) {
-            return [];
-        }
-
-        $ids = [];
-        foreach ($decoded as $item) {
-            $id = PositiveId::from($item);
-            if ($id !== null) {
-                $ids[] = $id;
-            }
-        }
-
-        return $ids;
+        return match ($reason) {
+            EmptyCandidateListReason::None => '',
+            EmptyCandidateListReason::PaperOwner => $this->view->translate('Cet article ne peut pas être relu par son auteur'),
+            EmptyCandidateListReason::Ineligible => $this->view->translate('Cette personne ne peut pas être invitée à relire cet article.'),
+            EmptyCandidateListReason::AlreadyInvited => $this->alreadyInvitedCcsdUsersMessage($isSearchWithMail),
+        };
     }
 
-    private function buildEmptyCcsdUsersMessage(bool $isOwner, bool $hasIneligibleReviewer, bool $isSearchWithMail): string
+    private function alreadyInvitedCcsdUsersMessage(bool $isSearchWithMail): string
     {
-        if ($isOwner) {
-            return $this->view->translate('Cet article ne peut pas être relu par son auteur');
-        }
-
-        if ($hasIneligibleReviewer) {
-            return $this->view->translate('Cette personne ne peut pas être invitée à relire cet article.');
-        }
-
         $message = $this->view->translate('Une invitation de relecture a été envoyée à cet utilisateur');
         if (!$isSearchWithMail) {
             $message .= '(';

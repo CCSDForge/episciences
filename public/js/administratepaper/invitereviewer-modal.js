@@ -8,8 +8,6 @@ let $alert_existlogin;
 let $firstName;
 let $lastName;
 let $homonym_users;
-let userIndex;
-let values;
 let $new_user_button;
 let $new_user;
 let $required_tmp_user;
@@ -23,6 +21,8 @@ let $user_lang_element;
 let canReplaceClass = false; // Le retour au choix des relecteurs n'impacte pas l'apparence du botton "inviter ce relecteur"
 
 let $loading_container;
+// Account search running (AbortController): a new search replaces it
+let ccsdUsersSearch = null;
 
 $(document).ready(function () {
     $('[data-toggle="tooltip"]').tooltip();
@@ -116,18 +116,13 @@ $(document).ready(function () {
 
             // Vérifier si un utilisateur est déjà associé à ce mail
             $invite_this_reviewer_btn.prop('disabled', true);
-            findUserByMail($email.val()).done(function (result) {
-                values = Object.values(result);
-                let keys = Object.keys(result);
-                checkDuplicateUser(values, keys);
-                $invite_this_reviewer_btn.prop('disabled', false);
-                $loading_container.hide();
-            });
-
-            findUserByMail($email.val()).fail(function (jqXHR, textStatus) {
-                ajaxAlertFail();
-                console.log('FIND_USER_BY_MAIL: ' + textStatus);
-            });
+            searchCcsdUsers({ email: $email.val() })
+                .then(function (result) {
+                    checkDuplicateUser(result);
+                    $invite_this_reviewer_btn.prop('disabled', false);
+                    $loading_container.hide();
+                })
+                .catch(searchCcsdUsersFailed);
         } else {
             $alert_existlogin.hide();
         }
@@ -156,8 +151,7 @@ $(document).ready(function () {
                 clicks++;
                 if (validateTmpFormInvitation()) {
                     if (clicks === 1) {
-                        //if(findUserByMail())
-                        checkHomonyms(values);
+                        checkHomonyms();
                         replaceClass(
                             $invite_this_reviewer_btn,
                             'btn-default',
@@ -237,7 +231,9 @@ function submit() {
                         $(reviewers_container).fadeIn();
                     },
                     error: function (xhr) {
-                        $(reviewers_container).html(getLoadingErrorAlert(xhr.status));
+                        $(reviewers_container).html(
+                            getLoadingErrorAlert(xhr.status)
+                        );
                     },
                 });
 
@@ -256,7 +252,9 @@ function submit() {
                         $(logs_container).fadeIn();
                     },
                     error: function (xhr) {
-                        $(logs_container).html(getLoadingErrorAlert(xhr.status));
+                        $(logs_container).html(
+                            getLoadingErrorAlert(xhr.status)
+                        );
                     },
                 });
             },
@@ -282,30 +280,49 @@ function resetStep1() {
 }
 
 /**
- *Retourne les logins associés à une adresse email et les détails de chaque compte
- * @param email
+ * Searches the directory for the accounts that may be invited to review the paper,
+ * by e-mail address or by last name. A new search cancels the running one.
+ * @param {{email: string}|{lastname: string}} criterion
+ * @returns {Promise<{found: boolean, html: string}>} found: an account matches the search, offered or not;
+ * html: the offered accounts
  */
-function findUserByMail(email) {
-    return $.ajax({
-        url: '/user/ajaxfindusersbymail',
-        type: 'POST',
-        dataType: 'json',
-        data: { email: email },
+function searchCcsdUsers(criterion) {
+    if (ccsdUsersSearch) {
+        ccsdUsersSearch.abort();
+    }
+    ccsdUsersSearch = new AbortController();
+
+    const userLang = document.getElementById('user_lang');
+    const body = new URLSearchParams({
+        ...criterion,
+        paper_id: String(paper.id),
+        user_lang: userLang ? userLang.value : '',
+    });
+
+    return fetch('/administratepaper/displayccsdusers', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin',
+        body: body,
+        signal: ccsdUsersSearch.signal,
+    }).then(function (response) {
+        if (!response.ok) {
+            throw new Error('DISPLAY_CCSD_USERS: ' + response.status);
+        }
+        return response.json();
     });
 }
 
 /**
- * Retourne tous les utilisateurs qui ont le même prénom et nom
- * @param lastName
- * @returns {*}
+ * A replaced search is ignored; a refused or failed one resets the form
+ * @param {Error} error
  */
-function findUsers(lastName) {
-    return $.ajax({
-        url: '/user/findusersbyfirstnameandname',
-        type: 'POST',
-        dataType: 'json',
-        data: { lastName: lastName },
-    });
+function searchCcsdUsersFailed(error) {
+    if (error && error.name === 'AbortError') {
+        return;
+    }
+    console.log(error);
+    ajaxAlertFail();
 }
 
 function set_reviewer_type(type) {
@@ -713,28 +730,6 @@ function dt_init(self_id, self_reviewers) {
 }
 
 /**
- * Crée un objet depuis un autre.
- * @param oUser
- * @returns {{email: *, full_name: string, locale: (*|jQuery), firstname: *, lastname: *, user_name: *}}
- */
-function createUser(oUser) {
-    let firstname = oUser.FIRSTNAME;
-    let lastname = oUser.LASTNAME;
-    let lang = $('#user_lang').val();
-    let full_name = firstname ? firstname : '';
-    full_name += lastname ? ' ' + lastname : '';
-    return {
-        email: oUser.EMAIL,
-        full_name: full_name,
-        locale: lang,
-        firstname: firstname,
-        lastname: lastname,
-        user_name: oUser.USERNAME,
-        id: oUser.UID,
-    };
-}
-
-/**
  * Affiche tous les utilisateurs ayant le même prénom et nom lors de l'invitation d'un nouvel utilisateur
  * @param html
  */
@@ -744,22 +739,16 @@ function displayHomonymUsers(html) {
     $homonym_users.show();
 }
 
-function displayDuplicateUsers(html, keys_length, existe_users) {
+/**
+ * Accounts found with the e-mail address of the new reviewer: one of them is to be chosen
+ * @param html
+ */
+function displayDuplicateUsers(html) {
     $alert_existlogin.empty();
-
-    if (keys_length === 0) {
-        canReplaceClass = true;
-    } else {
-        canReplaceClass = false;
-        $invite_this_reviewer_btn.hide();
-    }
-
+    canReplaceClass = false;
+    $invite_this_reviewer_btn.hide();
     $alert_existlogin.append(html);
-
-    if (existe_users) {
-        hideElements();
-    }
-
+    hideElements();
     $alert_existlogin.show();
 }
 
@@ -767,49 +756,24 @@ function displayDuplicateUsers(html, keys_length, existe_users) {
  * Vérification et affichage des homonymes
  */
 
-function checkHomonyms(values) {
-    if (values !== undefined && values.length > 0) {
-        setInvitationValues(createUser(values[userIndex]), 2);
-        step2();
-    } else {
-        $loading_container.html(getLoader());
-        $loading_container.show();
+function checkHomonyms() {
+    $loading_container.html(getLoader());
+    $loading_container.show();
 
-        // Détection d'homonymes(recherche par prénom et nom)
-        $invite_this_reviewer_btn.prop('disabled', true);
-        findUsers($lastName.val().trim()).done(function (result) {
-            if (result.length === 0) {
+    // Détection d'homonymes (recherche par nom)
+    $invite_this_reviewer_btn.prop('disabled', true);
+    searchCcsdUsers({ lastname: $lastName.val().trim() })
+        .then(function (result) {
+            if (result.found) {
+                displayHomonymUsers(result.html);
+            } else {
                 // Nouvel utilisateur (compte temporaire)
                 validate_step1();
-                $loading_container.hide();
-                $invite_this_reviewer_btn.prop('disabled', false);
-            } else {
-                let ajax_data = {
-                    post: JSON.stringify(result),
-                    user_lang: $('#user_lang').val(),
-                    paper_id: paper.id,
-                    ignore_list: JSON.stringify(ignore_list),
-                };
-                let request = displayCcsdUsers(ajax_data);
-
-                request.done(function (response) {
-                    displayHomonymUsers(response);
-                    $loading_container.hide();
-                    $invite_this_reviewer_btn.prop('disabled', false);
-                });
-
-                request.fail(function (jqXHR, textStatus) {
-                    ajaxAlertFail();
-                    console.log('DSIPLAY_CCSD_USERS_FAIL:' + textStatus);
-                });
             }
-        });
-
-        findUsers($lastName.val().trim()).fail(function (jqXHR, textStatus) {
-            ajaxAlertFail();
-            console.log('FIND_USERS_FAIL:' + textStatus);
-        });
-    }
+            $loading_container.hide();
+            $invite_this_reviewer_btn.prop('disabled', false);
+        })
+        .catch(searchCcsdUsersFailed);
 }
 
 /**
@@ -853,67 +817,16 @@ function replaceClass(element, old_name, new_name) {
 
 /**
  * Vérification et affichage des doublons
- * @param data
- * @param keys
+ * @param {{found: boolean, html: string}} result search by e-mail address
  */
-function checkDuplicateUser(data, keys) {
-    let existe_users = false;
-    let html = '';
-    let json_values = JSON.stringify(data);
-    let ajax_data = {
-        post: json_values,
-        user_lang: $('#user_lang').val(),
-        paper_id: paper.id,
-        ignore_list: JSON.stringify(ignore_list),
-        is_search_with_mail: true,
-    };
-
-    // Alert doublon
+function checkDuplicateUser(result) {
     $alert_existlogin.empty();
     resetStep1();
     canReplaceClass = true;
 
-    if (keys.length > 0) {
-        let request = displayCcsdUsers(ajax_data);
-        existe_users = true;
-        request.done(function (response) {
-            html += response;
-            displayDuplicateUsers(html, keys.length, existe_users);
-        });
-
-        request.fail(function (jqXHR, textStatus) {
-            ajaxAlertFail();
-            console.log('DSIPLAY_CCSD_USERS_FAIL:' + textStatus);
-        });
+    if (result.found) {
+        displayDuplicateUsers(result.html);
     }
-}
-
-/**
- *
- * @param data
- * @returns {jqXHR}
- */
-function displayCcsdUsers(data) {
-    return $.ajax({
-        url: '/administratepaper/displayccsdusers',
-        type: 'POST',
-        dataType: 'html',
-        data: data,
-    });
-}
-
-/**
- *
- * @param uid
- * @returns {*}
- */
-function findCasUser(uid) {
-    return $.ajax({
-        url: '/user/ajaxfindcasuser',
-        type: 'POST',
-        dataType: 'json',
-        data: { uid: uid },
-    });
 }
 
 function hideElements() {
@@ -948,8 +861,8 @@ function translateInvitationDeadline(str, locale) {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         resetStep1,
-        findUserByMail,
-        findUsers,
+        searchCcsdUsers,
+        searchCcsdUsersFailed,
         set_reviewer_type,
         step1,
         validate_step1,
@@ -960,15 +873,12 @@ if (typeof module !== 'undefined' && module.exports) {
         show_errors,
         reviewers_init,
         dt_init,
-        createUser,
         displayHomonymUsers,
         displayDuplicateUsers,
         checkHomonyms,
         validateTmpFormInvitation,
         replaceClass,
         checkDuplicateUser,
-        displayCcsdUsers,
-        findCasUser,
         hideElements,
         showElements,
         ajaxAlertFail,

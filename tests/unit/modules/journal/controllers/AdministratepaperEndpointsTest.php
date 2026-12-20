@@ -894,94 +894,8 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
     }
 
     // ------------------------------------------------------------------
-    // Reviewer accounts
-    // ------------------------------------------------------------------
-
-    public function testPostedAccount(): void
-    {
-        $this->logInAsSecretary();
-        $this->givenPaper();
-        $this->db->respondTo('/stats_invitations_nbr/', [['stats_invitations_nbr' => 3]]);
-        $this->db->respondTo('/stats_ratings_nbr/', [['stats_ratings_nbr' => 2]]);
-        $this->db->respondTo('/FROM `USER_ROLES`/', [['UID' => 7, 'RVID' => RVID, 'ROLEID' => Episciences_Acl::ROLE_SECRETARY]]);
-        $this->db->respondTo('/FROM `USER`/', [[
-            'UID' => 7, 'uuid' => '00000000-0000-0000-0000-000000000007', 'LANGUEID' => 'fr', 'SCREEN_NAME' => 'Secretary', 'IS_VALID' => 1,
-            'EMAIL' => 'stored-secretary@example.org', 'FIRSTNAME' => 'Stored', 'LASTNAME' => 'Secretary',
-        ]]);
-
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            'post' => json_encode([['UID' => 7, 'LASTNAME' => '<b>Doe</b>', 'EMAIL' => 'posted@example.org']], JSON_THROW_ON_ERROR),
-            'user_lang' => 'en',
-        ]);
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-
-        self::assertSame(200, $result->statusCode());
-        self::assertStringNotContainsString('stored-secretary@example.org', $result->body());
-        self::assertStringNotContainsString('<b>Doe', $result->body());
-        self::assertStringContainsString('&lt;b&gt;Doe&lt;/b&gt;', $result->body());
-    }
-
-    public function testPostedAuthorOfThePaperIsNotSuggested(): void
-    {
-        $this->logInAsSecretary();
-        $this->givenPaper();
-
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            'post' => json_encode([['UID' => self::AUTHOR_UID, 'LASTNAME' => 'Author', 'EMAIL' => 'author@example.org']], JSON_THROW_ON_ERROR),
-            'user_lang' => 'en',
-        ]);
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-
-        self::assertSame(200, $result->statusCode());
-        self::assertStringContainsString('Cet article ne peut pas être relu par son auteur', $result->body());
-        self::assertStringNotContainsString('author@example.org', $result->body());
-    }
-
-    public function testPostedAccountAlreadyInvitedIsNotSuggestedAgain(): void
-    {
-        $this->logInAsSecretary();
-        $this->givenPaper();
-
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            'post' => json_encode([['UID' => 7, 'LASTNAME' => 'Invited', 'EMAIL' => 'invited@example.org']], JSON_THROW_ON_ERROR),
-            'ignore_list' => json_encode([7], JSON_THROW_ON_ERROR),
-            'is_search_with_mail' => '1',
-            'user_lang' => 'en',
-        ]);
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-
-        self::assertSame(200, $result->statusCode());
-        self::assertStringContainsString('Une invitation de relecture a été envoyée à cet utilisateur', $result->body());
-        self::assertStringNotContainsString('invited@example.org', $result->body());
-    }
-
-    // ------------------------------------------------------------------
     // Branches of the refactored actions
     // ------------------------------------------------------------------
-
-    /**
-     * Runs the callable and returns the messages of the user warnings it raised
-     *
-     * @return list<string>
-     */
-    private static function captureUserWarnings(callable $run): array
-    {
-        $warnings = [];
-        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-            $warnings[] = $message;
-            return true;
-        }, E_USER_WARNING);
-        try {
-            $run();
-        } finally {
-            restore_error_handler();
-        }
-
-        return $warnings;
-    }
 
     public function testStatusSuggestionWithoutChoice(): void
     {
@@ -1031,50 +945,6 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
         self::assertSame(200, $result->statusCode());
         self::assertNull($result->redirectUrl());
         $this->assertNothingWritten();
-    }
-
-    public function testMalformedPostedAccountsAndIgnoreList(): void
-    {
-        $this->logInAsSecretary();
-        $this->givenPaper();
-
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            'post' => '[{"UID": 7',
-            'ignore_list' => '[7',
-            'is_search_with_mail' => '1',
-            'user_lang' => 'en',
-        ]);
-        $result = null;
-        $warnings = self::captureUserWarnings(function () use ($request, &$result): void {
-            $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-        });
-
-        self::assertInstanceOf(DispatchResult::class, $result);
-        self::assertSame(200, $result->statusCode());
-        self::assertCount(2, $warnings, 'the malformed account list and ignore list are both reported');
-        self::assertStringContainsString('<p class="alert-warning"></p>', $result->body(), 'no account is suggested');
-    }
-
-    public function testPostedAccountAlreadyInvitedFromANameSearch(): void
-    {
-        $this->logInAsSecretary();
-        $this->givenPaper();
-
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            // A posted entry that is not an account is skipped
-            'post' => json_encode(['not an account', ['UID' => 7, 'LASTNAME' => 'Invited', 'EMAIL' => 'invited@example.org']], JSON_THROW_ON_ERROR),
-            'ignore_list' => json_encode([7], JSON_THROW_ON_ERROR),
-            'is_search_with_mail' => '0',
-            'user_lang' => 'en',
-        ]);
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-
-        self::assertSame(200, $result->statusCode());
-        self::assertStringContainsString('même nom et même prénom', $result->body(), 'a name search explains the homonym');
-        self::assertStringNotContainsString('invited@example.org', $result->body());
-        self::assertStringNotContainsString('not an account', $result->body());
     }
 
     public function testVolumePositionsAfterAChange(): void

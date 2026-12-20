@@ -124,18 +124,15 @@ $message = '';
     </div>
 
     <script>
+        // Block scope: the list is rendered again by every search of the invitation form
+        {
+            const ccsd_users = <?= $jsonCcsdUsres ?>;
 
-        let ccsd_users = <?= $jsonCcsdUsres ?>;
-
-        <?php if($this->is_search_with_mail) : ?>
-        let is_search_with_mail = <?=  $this->is_search_with_mail ?>
-        <?php endif; ?>
-
-        $(document).ready(function () {
-            $('[data-toggle="tooltip"]').tooltip();
-            dt_init('ccsd_user_invitation', ccsd_users);
-        });
-
+            $(document).ready(function () {
+                $('[data-toggle="tooltip"]').tooltip();
+                dt_init('ccsd_user_invitation', ccsd_users);
+            });
+        }
     </script>
 
 <?php endif; ?>

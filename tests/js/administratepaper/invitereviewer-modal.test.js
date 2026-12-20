@@ -388,40 +388,6 @@ describe('invitereviewer-modal.js Test Suite', () => {
         jest.clearAllMocks();
     });
 
-    describe('createUser', () => {
-        test('should successfully map backend CAS user to frontend reviewer structure', () => {
-            const oUser = {
-                FIRSTNAME: 'Alice',
-                LASTNAME: 'Bob',
-                EMAIL: 'alice.bob@example.com',
-                USERNAME: 'abob',
-                UID: '4242'
-            };
-            $('#user_lang').val('en');
-            const user = moduleUnderTest.createUser(oUser);
-
-            expect(user).toEqual({
-                email: 'alice.bob@example.com',
-                full_name: 'Alice Bob',
-                locale: 'en',
-                firstname: 'Alice',
-                lastname: 'Bob',
-                user_name: 'abob',
-                id: '4242'
-            });
-        });
-
-        test('should fallback to empty string for full_name when firstname and lastname are missing', () => {
-            const oUser = {
-                EMAIL: 'no.name@example.com',
-                USERNAME: 'noname',
-                UID: '0'
-            };
-            const user = moduleUnderTest.createUser(oUser);
-            expect(user.full_name).toBe('');
-        });
-    });
-
     describe('translateInvitationDeadline', () => {
         test('should format and translate the deadline string correctly', () => {
             global.translate.mockImplementation((str) => `[${str}]`);
@@ -696,43 +662,142 @@ describe('invitereviewer-modal.js Test Suite', () => {
         });
     });
 
-    describe('findUserByMail', () => {
-        test('should make a POST request with the email', () => {
-            moduleUnderTest.findUserByMail('test@example.com');
+    describe('account search', () => {
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-            expect(jQueryMock.ajax).toHaveBeenCalledWith({
-                url: '/user/ajaxfindusersbymail',
-                type: 'POST',
-                dataType: 'json',
-                data: { email: 'test@example.com' }
+        const answer = (body, status = 200) =>
+            Promise.resolve({
+                ok: status >= 200 && status < 300,
+                status,
+                json: () => Promise.resolve(body),
+            });
+
+        beforeEach(() => {
+            global.fetch = jest.fn();
+            global.alert = jest.fn();
+        });
+
+        afterEach(() => {
+            delete global.fetch;
+            delete global.alert;
+        });
+
+        test('searchCcsdUsers posts the criterion, the paper and the language to the server', async () => {
+            global.fetch.mockReturnValue(answer({ found: false, html: '' }));
+            $('#user_lang').val('en');
+
+            const result = await moduleUnderTest.searchCcsdUsers({
+                email: 'ada@example.org',
+            });
+
+            expect(result).toEqual({ found: false, html: '' });
+            const [url, options] = global.fetch.mock.calls[0];
+            expect(url).toBe('/administratepaper/displayccsdusers');
+            expect(options.method).toBe('POST');
+            expect(options.headers['X-Requested-With']).toBe('XMLHttpRequest');
+            expect(Object.fromEntries(options.body)).toEqual({
+                email: 'ada@example.org',
+                paper_id: '42',
+                user_lang: 'en',
             });
         });
-    });
 
-    describe('findUsers', () => {
-        test('should make a POST request with the lastname', () => {
-            moduleUnderTest.findUsers('Smith');
+        test('a new search cancels the running one', () => {
+            global.fetch.mockReturnValue(new Promise(() => {}));
 
-            expect(jQueryMock.ajax).toHaveBeenCalledWith({
-                url: '/user/findusersbyfirstnameandname',
-                type: 'POST',
-                dataType: 'json',
-                data: { lastName: 'Smith' }
-            });
+            moduleUnderTest.searchCcsdUsers({ lastname: 'Lovelace' });
+            moduleUnderTest.searchCcsdUsers({ lastname: 'Byron' });
+
+            expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+            expect(global.fetch.mock.calls[1][1].signal.aborted).toBe(false);
         });
-    });
 
-    describe('checkDuplicateUser', () => {
-        test('should call displayCcsdUsers and displayDuplicateUsers when keys found', () => {
-            const data = [{ UID: '1', USERNAME: 'user1' }];
-            const keys = ['1'];
-            ajaxSuccessPayload = '<div>duplicate list</div>';
+        test('a refused search rejects', async () => {
+            global.fetch.mockReturnValue(answer({}, 403));
 
-            moduleUnderTest.checkDuplicateUser(data, keys);
+            await expect(
+                moduleUnderTest.searchCcsdUsers({ email: 'ada@example.org' })
+            ).rejects.toThrow('403');
+        });
 
-            expect(jQueryMock.ajax).toHaveBeenCalled();
-            expect($('#alert_exist_login').html()).toBe('<div>duplicate list</div>');
+        test('a refused search resets the form with an error message', () => {
+            moduleUnderTest.searchCcsdUsersFailed(
+                new Error('DISPLAY_CCSD_USERS: 404')
+            );
+
+            expect(global.alert).toHaveBeenCalledWith(
+                "Une erreur interne s'est produite, veuillez recommencer."
+            );
+            expect($('#email').val()).toBe('');
+            expect($('#next').prop('disabled')).toBe(false);
+        });
+
+        test('a cancelled search is ignored', () => {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+
+            moduleUnderTest.searchCcsdUsersFailed(error);
+
+            expect(global.alert).not.toHaveBeenCalled();
+        });
+
+        test('checkDuplicateUser lists the accounts of a known address and hides the new account fields', () => {
+            moduleUnderTest.checkDuplicateUser({
+                found: true,
+                html: '<div>duplicate list</div>',
+            });
+
+            expect($('#alert_exist_login').html()).toBe(
+                '<div>duplicate list</div>'
+            );
             expect($('#next').is(':visible')).toBe(false);
+            expect($('#lastname-element').is(':visible')).toBe(false);
+        });
+
+        test('checkDuplicateUser keeps the new account form for an unknown address', () => {
+            moduleUnderTest.checkDuplicateUser({ found: false, html: '' });
+
+            expect($('#alert_exist_login').html()).toBe('');
+            expect($('#next').is(':visible')).toBe(true);
+            expect($('#lastname-element').is(':visible')).toBe(true);
+        });
+
+        test('checkHomonyms lists the homonyms found', async () => {
+            global.fetch.mockReturnValue(
+                answer({ found: true, html: '<div>homonyms</div>' })
+            );
+            $('#lastname').val(' Lovelace ');
+
+            moduleUnderTest.checkHomonyms();
+            await flush();
+
+            expect(
+                Object.fromEntries(global.fetch.mock.calls[0][1].body).lastname
+            ).toBe('Lovelace');
+            expect($('#homonym_users').html()).toBe('<div>homonyms</div>');
+            expect($('#step-2').is(':visible')).toBe(false);
+            expect($('#next').prop('disabled')).toBe(false);
+        });
+
+        test('checkHomonyms goes on with a new temporary account without homonym', async () => {
+            global.fetch.mockReturnValue(answer({ found: false, html: '' }));
+
+            moduleUnderTest.checkHomonyms();
+            await flush();
+
+            expect($('#homonym_users').html()).toBe('');
+            expect($('#recipient').val()).toBe('John Doe <test@example.com>');
+            expect($('#next').prop('disabled')).toBe(false);
+        });
+
+        test('checkHomonyms resets the form when the search is refused', async () => {
+            global.fetch.mockReturnValue(answer({}, 400));
+
+            moduleUnderTest.checkHomonyms();
+            await flush();
+
+            expect(global.alert).toHaveBeenCalled();
+            expect($('#next').prop('disabled')).toBe(false);
         });
     });
 

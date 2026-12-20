@@ -4815,7 +4815,7 @@ class Episciences_Paper
 
     /**
      * fetch reviewer invitations
-     * @param null $status
+     * @param string|string[]|null $status
      * @param bool $sorted
      * @param int $rvId
      * @return array
