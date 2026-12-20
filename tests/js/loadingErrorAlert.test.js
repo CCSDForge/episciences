@@ -99,6 +99,16 @@ describe('openModal with a URL', () => {
         expect(document.getElementById('submit-modal').style.display).toBe('');
     });
 
+    test('hides the submit button when the loaded content has nothing to submit', () => {
+        openFromUrl().resolve(
+            '<p class="text-danger" data-modal-hide-submit>Not available</p>'
+        );
+
+        expect(document.getElementById('submit-modal').style.display).toBe(
+            'none'
+        );
+    });
+
     test('shows an error alert and hides the submit button when the content cannot be loaded', () => {
         openFromUrl().reject({ status: 404 }, 'error');
 

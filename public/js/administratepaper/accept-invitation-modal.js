@@ -11,6 +11,10 @@
  */
 function submit() {
     var form = document.querySelector('#accept-invitation-form');
+    // Nothing to submit when the modal shows why the invitation cannot be accepted
+    if (!form) {
+        return;
+    }
     var action = form.getAttribute('action');
     // Extract docid from the form action URL query string.
     var docid = new URL(action, window.location.href).searchParams.get('docid');

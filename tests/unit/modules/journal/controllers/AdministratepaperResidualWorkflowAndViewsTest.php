@@ -172,6 +172,21 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
         $this->assertNothingWritten();
     }
 
+    public function testAcceptInvitationMessageLeavesNothingToSubmit(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            'acceptreviewerinvitation',
+            $this->xhrPostRequest([], false, ['aid' => '0'])
+        );
+        $html = (string)$result->view?->render('administratepaper/acceptreviewerinvitation.phtml');
+
+        self::assertStringContainsString('data-modal-hide-submit', $html);
+        self::assertStringNotContainsString('<form', $html);
+    }
+
     #[DataProvider('malformedAssignmentIds')]
     public function testSaveAcceptInvitationRejectsMalformedAssignmentIdWithBadRequest(mixed $aid): void
     {

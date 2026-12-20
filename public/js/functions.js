@@ -889,6 +889,10 @@ function openModal(url, title, params, source) {
         displayContactsRequest.done(function (content) {
             $modal_body.html(content);
             $modal_form = $modal_box.find('form');
+            // Content without action (e.g. a message explaining why the form is not available)
+            if ($modal_body.find('[data-modal-hide-submit]').length) {
+                $modal_button.hide();
+            }
         });
         displayContactsRequest.fail(function (jqXHR) {
             $modal_body.html(getLoadingErrorAlert(jqXHR.status));
