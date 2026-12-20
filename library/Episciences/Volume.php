@@ -49,7 +49,9 @@ class Episciences_Volume
     private $_editors;
     private ?bool $_editorsActiveState = null;
     // Copy Editors
-    private $_copyEditors = [];
+    /** @var array<int, Episciences_CopyEditor>|null null until loaded */
+    private ?array $_copyEditors = null;
+    private ?bool $_copyEditorsActiveState = null;
     private $_bib_reference = null;
 
     private ?string $_vol_type = null;
@@ -1275,10 +1277,10 @@ class Episciences_Volume
      */
     public function getCopyEditors($active = true)
     {
-        if (!isset($this->_copyEditors)) {
+        if (!isset($this->_copyEditors) || $this->_copyEditorsActiveState !== (bool)$active) {
             $this->loadCopyEditors($active);
         }
-        return $this->_copyEditors;
+        return $this->_copyEditors ?? [];
     }
 
     /**
@@ -1323,7 +1325,7 @@ class Episciences_Volume
         }
 
         $this->setCopyEditors($copyEditors);
-
+        $this->_copyEditorsActiveState = (bool)$active;
     }
 
     /**

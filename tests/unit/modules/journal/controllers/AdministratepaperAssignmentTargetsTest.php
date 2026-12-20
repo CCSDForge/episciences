@@ -67,8 +67,10 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
     /** @var list<int> */
     private array $currentAssignees = [];
 
-    /** @var list<int> editors and copy editors of the volume of the paper */
+    /** @var list<int> editors of the volume of the paper */
     private array $volumeUsers = [self::VOLUME_EDITOR_UID];
+    /** @var list<int> copy editors of the volume of the paper */
+    private array $volumeCopyEditors = [];
 
     #[\Override]
     public static function setUpBeforeClass(): void
@@ -332,7 +334,6 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
         // Offered: the role holders of the journal and the users of the volume, without the contributor,
         // the co-author, the users who declared a conflict and the editor who declined the paper
         yield 'editors' => ['editorsform', 'editors', [self::EDITOR_UID, self::VOLUME_EDITOR_UID]];
-        // The copy editors of a volume hold the copy editor role of the journal: they are offered with it
         yield 'copy editors' => ['copyeditorsform', 'copyEditors', [self::EDITOR_UID, self::DECLINING_UID]];
     }
 
@@ -348,6 +349,14 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
         $this->volumeUsers = [self::VOLUME_EDITOR_UID, self::CONFLICTED_UID];
 
         self::assertSame($expected, $this->offeredUsers($action, $viewVariable));
+    }
+
+    public function testCopyEditorsFormOffersTheCopyEditorsOfTheVolume(): void
+    {
+        Zend_Registry::set('reviewSettings', []);
+        $this->volumeCopyEditors = [self::VOLUME_EDITOR_UID];
+
+        self::assertContains(self::VOLUME_EDITOR_UID, $this->offeredUsers('copyeditorsform', 'copyEditors'));
     }
 
     public function testEditorsFormOffersUsersWhoDeclaredAConflictWhenTheJournalDoesNotHandleConflicts(): void
@@ -475,7 +484,13 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
      */
     private function latestAssignmentRows(string $sql): array
     {
-        $uids = str_contains($sql, "'" . Episciences_User_Assignment::ITEM_VOLUME . "'") ? $this->volumeUsers : $this->currentAssignees;
+        $isVolume = str_contains($sql, "'" . Episciences_User_Assignment::ITEM_VOLUME . "'");
+        $isCopyEditorRole = str_contains($sql, "ROLEID = '" . Episciences_User_Assignment::ROLE_COPY_EDITOR . "'");
+        $uids = match (true) {
+            $isVolume && $isCopyEditorRole => $this->volumeCopyEditors,
+            $isVolume => $this->volumeUsers,
+            default => $this->currentAssignees,
+        };
 
         return array_map(static fn(int $uid): array => [
             'UID' => $uid,

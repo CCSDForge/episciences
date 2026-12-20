@@ -20,6 +20,7 @@ use Zend_Db_Table_Abstract;
  * to tell the two sources apart.
  *
  * @covers Episciences_Volume::loadEditors
+ * @covers Episciences_Volume::getCopyEditors
  * @covers Episciences_Section::loadEditors
  */
 final class Episciences_VolumeSectionEditorsRvidTest extends TestCase
@@ -64,6 +65,33 @@ final class Episciences_VolumeSectionEditorsRvidTest extends TestCase
 
         self::assertCount(1, $this->adapter->fetchAssocCalls);
         self::assertStringContainsString('ur.RVID = ' . RVID, $this->adapter->fetchAssocCalls[0]);
+    }
+
+    public function testVolumeCopyEditorsAreLoadedOnFirstRead(): void
+    {
+        $volume = new Episciences_Volume();
+        $volume->setVid(7);
+        $volume->setRvid(self::OWN_RVID);
+
+        self::assertSame([], $volume->getCopyEditors());
+
+        self::assertCount(1, $this->adapter->fetchAssocCalls);
+        self::assertStringContainsString("ROLEID = 'copyeditor'", $this->adapter->fetchAssocCalls[0]);
+        self::assertStringContainsString('ITEMID = 7', $this->adapter->fetchAssocCalls[0]);
+        self::assertStringContainsString('ur.RVID = ' . self::OWN_RVID, $this->adapter->fetchAssocCalls[0]);
+    }
+
+    public function testVolumeCopyEditorsAreLoadedOncePerActiveState(): void
+    {
+        $volume = new Episciences_Volume();
+        $volume->setVid(7);
+
+        $volume->getCopyEditors();
+        $volume->getCopyEditors();
+        self::assertCount(1, $this->adapter->fetchAssocCalls);
+
+        $volume->getCopyEditors(false);
+        self::assertCount(2, $this->adapter->fetchAssocCalls);
     }
 
     public function testSectionEditorsAreScopedToTheSectionJournal(): void
