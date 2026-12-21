@@ -51,6 +51,10 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
     public static function setUpBeforeClass(): void
     {
         self::loadController('journal', 'AdministratepaperController');
+        // The invitation form is rendered by a view script loading vendor libraries
+        if (function_exists('defineVendorJsLibraries')) {
+            defineVendorJsLibraries();
+        }
     }
 
     #[\Override]
@@ -239,11 +243,15 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
     /**
      * Invitation posted with a token that is not the one of the session (session renewed meanwhile)
      */
-    private function inviteWithExpiredForm(string $reviewer, bool $xhr = false): DispatchResult
+    /**
+     * @param array<string, string> $fields posted fields replacing the default ones
+     * @param array<string, string> $query parameters of the address of the form
+     */
+    private function inviteWithExpiredForm(string $reviewer, bool $xhr = false, array $fields = [], array $query = []): DispatchResult
     {
         // The session has a token, the form sends another one (sent from an older session)
         $this->requestToken();
-        $request = $this->postRequest([
+        $request = $this->postRequest(array_merge([
             'csrf_token' => 'expired-token',
             'referer' => '/administratepaper/view?id=' . self::DOCID,
             'reviewer' => $reviewer,
@@ -252,7 +260,8 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
             'deadline' => '2026-03-01',
             'subject' => 'Invitation </script> for paper',
             'body' => '<p>Dear Ada, would you review this paper? %%INVITATION_URL%%</p>',
-        ], false, ['docid' => (string)self::DOCID]);
+        ], $fields), false, ['docid' => (string)self::DOCID]);
+        $request->setQuery($query);
         if ($xhr) {
             $request->setHeader('X-Requested-With', 'XMLHttpRequest');
         }
@@ -291,9 +300,100 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         self::assertSame('2026-03-01', $form->getValue('deadline'));
 
         self::assertSame(
-            ["Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier puis de l'envoyer à nouveau."],
+            ["Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier, de joindre à nouveau vos fichiers, le cas échéant, puis de l'envoyer à nouveau."],
             self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR)
         );
+    }
+
+    public function testExpiredFormGivesBackTheAccountAsItIsNow(): void
+    {
+        // Address changed since the page was opened, invitation type written with a leading zero
+        $reviewer = ['id' => (string)self::REVIEWER_UID, 'invitation_type' => '01', 'email' => 'former@example.org', 'full_name' => 'Former name', 'locale' => 'en'];
+
+        $result = $this->inviteWithExpiredForm(json_encode($reviewer, JSON_THROW_ON_ERROR));
+
+        $draft = json_decode((string)$result->view?->js_draft, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(self::REVIEWER_UID, $draft['reviewer']['id']);
+        self::assertSame(1, $draft['reviewer']['invitation_type']);
+        self::assertSame(self::ACCOUNT_EMAIL, $draft['reviewer']['email']);
+        self::assertSame('Ada Lovelace', $draft['reviewer']['full_name']);
+    }
+
+    public function testExpiredFormOfAnUnknownAccountStartsAgainFromTheReviewerChoice(): void
+    {
+        $reviewer = ['id' => 404, 'invitation_type' => 2, 'email' => 'nobody@example.org', 'full_name' => 'Nobody', 'locale' => 'en'];
+
+        $result = $this->inviteWithExpiredForm(json_encode($reviewer, JSON_THROW_ON_ERROR));
+
+        self::assertNull($result->view?->js_draft);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, bool}>
+     */
+    public static function newTemporaryAccounts(): array
+    {
+        return [
+            'with an address' => [['id' => null, 'invitation_type' => 3, 'email' => 'ada@example.org', 'full_name' => 'Ada Lovelace', 'locale' => 'en'], true],
+            'without an address' => [['id' => null, 'invitation_type' => 3, 'full_name' => 'Ada Lovelace', 'locale' => 'en'], false],
+            'without an id nor a temporary account' => [['id' => null, 'invitation_type' => 1, 'email' => 'ada@example.org', 'locale' => 'en'], false],
+            'with an id that is not one' => [['id' => 'x', 'invitation_type' => 1, 'email' => 'ada@example.org', 'locale' => 'en'], false],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $reviewer
+     */
+    #[DataProvider('newTemporaryAccounts')]
+    public function testExpiredFormGivesBackAReviewerTheInvitationCouldBeSentTo(array $reviewer, bool $kept): void
+    {
+        $result = $this->inviteWithExpiredForm(json_encode($reviewer, JSON_THROW_ON_ERROR));
+
+        if (!$kept) {
+            self::assertNull($result->view?->js_draft);
+            return;
+        }
+        $draft = json_decode((string)$result->view?->js_draft, true, 512, JSON_THROW_ON_ERROR);
+        self::assertNull($draft['reviewer']['id']);
+        self::assertSame(3, $draft['reviewer']['invitation_type']);
+        self::assertSame('ada@example.org', $draft['reviewer']['email']);
+    }
+
+    public function testExpiredFormWithAMessageThatIsNotUtf8IsDisplayedAgain(): void
+    {
+        $reviewer = ['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en'];
+
+        $result = $this->inviteWithExpiredForm(json_encode($reviewer, JSON_THROW_ON_ERROR), false, ['subject' => "Invitation \xC3"]);
+
+        $draft = json_decode((string)$result->view?->js_draft, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame("Invitation \u{FFFD}", $draft['subject']);
+    }
+
+    public function testExpiredFormReadsThePaperAndTheVolumeAlreadyChecked(): void
+    {
+        $reviewer = ['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en'];
+
+        $result = $this->inviteWithExpiredForm(
+            json_encode($reviewer, JSON_THROW_ON_ERROR),
+            false,
+            ['docid' => '999'],
+            ['page' => '/administratepaper/list?title="a<b>"&docid=999', 'special_issue' => 'a "b"']
+        );
+
+        $form = $result->view?->invitation_form;
+        self::assertInstanceOf(\Zend_Form::class, $form);
+        $action = (string)$form->getAction();
+        self::assertStringNotContainsString('"', $action);
+        self::assertStringNotContainsString('<', $action);
+        parse_str((string)parse_url($action, PHP_URL_QUERY), $query);
+        // The paper checked, no volume: the special issue sent in the address is not written in the page
+        self::assertSame(['docid' => (string)self::DOCID, 'page' => '/administratepaper/list?title="a<b>"&docid=999'], $query);
+        self::assertSame(self::DOCID, (int)$result->view?->paper?->getDocid());
+
+        $html = $form->render($result->view);
+        // The form written by the view script of the mail forms
+        self::assertSame(1, preg_match('/<form data-library="ccsd"[^>]* action="([^"]*)"/', $html, $matches));
+        self::assertSame(htmlspecialchars($action, ENT_QUOTES), $matches[1]);
     }
 
     public function testExpiredFormWithoutAValidReviewerStartsAgainFromTheReviewerChoice(): void

@@ -427,6 +427,20 @@ function restoreInvitationDraft(draft) {
     step2();
 }
 
+// Subject and HTML body of the invitation: the ones written by the editor (draft), the template otherwise
+function invitationText(user, type, locale, draft) {
+    if (draft) {
+        // The draft body is already the HTML of the editor
+        return { subject: draft.subject, body: draft.body };
+    }
+
+    const tpl = templates[type];
+    return {
+        subject: replaceTags(tpl.subject[locale], user, locale),
+        body: templateBodyToHtml(replaceTags(tpl.body[locale], user, locale, true)),
+    };
+}
+
 // invitation default values
 // type=1: known reviewer, type=2: new user
 // draft: subject and body written by the editor, used instead of the template
@@ -452,13 +466,11 @@ function setInvitationValues(user, type, draft = null) {
     user.invitation_type = type;
     $('#reviewer').val(JSON.stringify(user));
 
-    let tpl = templates[type];
     let recipient = user.full_name + ' <' + user.email + '>';
-    let subject = replaceTags(tpl.subject[locale], user, locale);
-    let body = replaceTags(tpl.body[locale], user, locale, true);
+    const { subject, body } = invitationText(user, type, locale, draft);
 
     $('#recipient').val(recipient);
-    $('#subject').val(draft ? draft.subject : subject);
+    $('#subject').val(subject);
     //$('#body').val(body);
 
     let paper_title;
@@ -554,8 +566,7 @@ function setInvitationValues(user, type, draft = null) {
 
     let options = {
         init_instance_callback: function (editor) {
-            // The draft body is already the HTML of the editor
-            editor.setContent(draft ? draft.body : templateBodyToHtml(body));
+            editor.setContent(body);
         },
         menubar: false,
         height: 400,

@@ -69,6 +69,8 @@ $description .= ' - ' . $this->escape($this->paper->getTitle());
     $(document).ready(function () {
         $('#submit-invitation').click(function () {
             if (validate_step2()) {
+                // Sent once: a second click does not send the invitation again
+                this.disabled = true;
                 $('#invitation-form').submit();
             }
         });

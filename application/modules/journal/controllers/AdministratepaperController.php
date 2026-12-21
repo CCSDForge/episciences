@@ -45,10 +45,10 @@ class AdministratepaperController extends PaperDefaultController
     /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
     private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
     private const INVITATION_TYPE_NEW_USER = 3;
-    /** Reviewer fields given back to the invitation page when the form expired */
     /** Untranslated message of a reviewer invitation rejected for its expired token, displayed with the invitation kept */
-    private const string INVITATION_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier puis de l'envoyer à nouveau.";
-    private const array INVITATION_DRAFT_REVIEWER_KEYS =['id', 'invitation_type', 'type', 'email', 'full_name', 'firstname', 'lastname', 'locale', 'user_name', 'screen_name'];
+    private const string INVITATION_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier, de joindre à nouveau vos fichiers, le cas échéant, puis de l'envoyer à nouveau.";
+    /** Reviewer fields given back to the invitation page when the form expired */
+    private const array INVITATION_DRAFT_REVIEWER_KEYS = ['id', 'invitation_type', 'type', 'email', 'full_name', 'firstname', 'lastname', 'locale', 'user_name', 'screen_name'];
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
     public const ACTION_ASSIGNED = 'assigned';
@@ -1348,7 +1348,8 @@ class AdministratepaperController extends PaperDefaultController
             $this->view->unwantedReviewers = Episciences_ReviewersManager::getUnwantedReviewers($docId);
 
             // reviewer invitation form
-            $page = ($request->getPost('page')) ?: null;
+            // Page the invitation was opened from: a page of this site only
+            $page = LocalPath::from($request->getPost('page'));
             $params = ['vid' => $vid, 'special_issue' => $special_issue];
             if ($oReview->getSetting('rating_deadline_min')) {
                 $params['rating_deadline_min'] = Episciences_Tools::addDateInterval(date('Y-m-d'), $oReview->getSetting('rating_deadline_min'));
@@ -1698,7 +1699,7 @@ class AdministratepaperController extends PaperDefaultController
         $referer = $this->invitationReferer($request, (int)$paper->getDocid());
 
         if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->redisplayExpiredInvitation($request);
+            $this->redisplayExpiredInvitation($request, $paper, $volume);
             return false;
         }
 
@@ -2000,20 +2001,22 @@ class AdministratepaperController extends PaperDefaultController
      * @throws Zend_Exception
      * @throws Zend_Form_Exception
      */
-    private function redisplayExpiredInvitation(Zend_Controller_Request_Http $request): void
+    private function redisplayExpiredInvitation(Zend_Controller_Request_Http $request, Episciences_Paper $paper, ?Episciences_Volume $volume): void
     {
         if ($request->isXmlHttpRequest()) {
             $this->getResponse()->setHttpResponseCode(403);
             return;
         }
 
-        // The invitation page reads them from its POST, the invitation form sends them in its URL
-        foreach (['vid', 'special_issue', 'page'] as $name) {
-            $value = $request->getQuery($name);
-            if (is_string($value)) {
-                $request->setPost($name, $value);
-            }
-        }
+        // The invitation page reads them from its POST: the paper and the volume already checked, not the values
+        // sent in the URL of the form ('' for none)
+        $page = $request->getQuery('page');
+        $request->setPost([
+            'docid' => (string)$paper->getDocid(),
+            'vid' => $volume !== null ? (string)$volume->getVid() : '',
+            'special_issue' => $volume !== null && $volume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE) ? 'true' : '',
+            'page' => is_string($page) ? $page : '',
+        ]);
 
         $this->_helper->layout()->enableLayout();
         $this->_helper->viewRenderer->setNoRender(false);
@@ -2021,12 +2024,15 @@ class AdministratepaperController extends PaperDefaultController
         $this->invitereviewerAction();
 
         $form = $this->view->invitation_form;
-        if ($form instanceof Zend_Form) {
-            foreach (['cc', 'bcc', 'deadline'] as $name) {
-                $value = $request->getPost($name);
-                if (is_string($value)) {
-                    $form->setDefault($name, $value);
-                }
+        if (!$form instanceof Zend_Form) {
+            // The invitation page was refused: nothing to give back
+            return;
+        }
+
+        foreach (['cc', 'bcc', 'deadline'] as $name) {
+            $value = $request->getPost($name);
+            if (is_string($value)) {
+                $form->setDefault($name, $value);
             }
         }
         $this->view->js_draft = $this->invitationDraft($request);
@@ -2038,16 +2044,50 @@ class AdministratepaperController extends PaperDefaultController
     /**
      * Reviewer, subject and body of an invitation that was not sent, as a JSON object written in a script of the
      * invitation page; null when no valid reviewer was chosen (the page starts again from the reviewer choice).
+     * The reviewer is read as the invitation would read it: an account is given back with its current name and
+     * e-mail address, not the posted ones.
      *
      * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
      */
     private function invitationDraft(Zend_Controller_Request_Http $request): ?string
     {
         $reviewer = json_decode((string)$request->getPost('reviewer'), true);
-        if (!is_array($reviewer) || !in_array(PositiveId::from($reviewer['invitation_type'] ?? null), self::REVIEWER_INVITATION_TYPES, true)) {
+        if (!is_array($reviewer)) {
             return null;
         }
 
+        $reviewerId = self::postedReviewerId($reviewer['id'] ?? null);
+        $invitationType = PositiveId::from($reviewer['invitation_type'] ?? null);
+        if ($reviewerId === null || !in_array($invitationType, self::REVIEWER_INVITATION_TYPES, true)) {
+            return null;
+        }
+
+        $recipient = $this->invitationRecipient($reviewerId, $reviewer, $invitationType === self::INVITATION_TYPE_NEW_USER);
+        if ($recipient === null) {
+            return null;
+        }
+
+        $kept = array_merge(self::draftReviewerFields($reviewer), $recipient, [
+            'id' => $reviewerId > 0 ? $reviewerId : null,
+            'invitation_type' => $invitationType,
+        ]);
+
+        return json_encode([
+            'reviewer' => $kept,
+            'subject' => (string)$request->getPost('subject'),
+            'body' => (string)$request->getPost('body'),
+        ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    }
+
+    /**
+     * Posted reviewer fields given back to the invitation page: the known keys with a scalar value only
+     *
+     * @param array<mixed> $reviewer
+     * @return array<string, string|int|null>
+     */
+    private static function draftReviewerFields(array $reviewer): array
+    {
         $kept = [];
         foreach (self::INVITATION_DRAFT_REVIEWER_KEYS as $key) {
             $value = $reviewer[$key] ?? null;
@@ -2056,11 +2096,7 @@ class AdministratepaperController extends PaperDefaultController
             }
         }
 
-        return json_encode([
-            'reviewer' => $kept,
-            'subject' => (string)$request->getPost('subject'),
-            'body' => (string)$request->getPost('body'),
-        ], JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        return $kept;
     }
 
     /**

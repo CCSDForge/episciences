@@ -1348,10 +1348,14 @@ class Episciences_PapersManager
      */
     public static function getReviewerInvitationForm($docId, $page, $referer, $params = null): \Ccsd_Form
     {
-        $action = '/administratepaper/savereviewerinvitation?docid=' . $docId;
-        $action .= ($page) ? '&page=' . $page : '';
-        $action .= (array_key_exists('vid', $params)) ? '&vid=' . $params['vid'] : '';
-        $action .= (array_key_exists('special_issue', $params)) ? '&special_issue=' . $params['special_issue'] : '';
+        // Every value is encoded: the page and the volume come from the request
+        $query = ['docid' => $docId, 'page' => $page];
+        if (is_array($params)) {
+            $query['vid'] = $params['vid'] ?? null;
+            $query['special_issue'] = $params['special_issue'] ?? null;
+        }
+        $query = array_filter($query, static fn($value): bool => is_scalar($value) && (string)$value !== '');
+        $action = '/administratepaper/savereviewerinvitation?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
 
         $form = new Ccsd_Form();
         // Session token: an invitation opened in another tab does not invalidate this one; a reviewer
