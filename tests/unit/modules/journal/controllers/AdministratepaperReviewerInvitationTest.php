@@ -8,9 +8,11 @@ use AdministratepaperController;
 use Ccsd_Db_Adapter_Cas;
 use Ccsd_User_Models_UserMapper;
 use Ccsd_View_Helper_Message;
+use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Mail;
 use Episciences_Paper;
+use Episciences_PapersManager;
 use Episciences_User_AssignmentsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
@@ -22,7 +24,6 @@ use unit\modules\support\RecordingDbAdapter;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Db_Adapter_Abstract;
-use Zend_Session_Namespace;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
@@ -183,11 +184,9 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
 
     private function invite(string $reviewer): DispatchResult
     {
-        $session = new Zend_Session_Namespace('Zend_Form_Element_Hash_unique_no_csrf_foo');
-        $session->hash = 'invitation-token';
 
         $request = $this->postRequest([
-            'no_csrf_foo' => 'invitation-token',
+            'csrf_token' => $this->requestToken(),
             'referer' => '/administratepaper/view?id=' . self::DOCID,
             'reviewer' => $reviewer,
             'deadline' => '2026-03-01',
@@ -238,14 +237,14 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
     }
 
     /**
-     * Invitation posted after its token left the session (form open for too long)
+     * Invitation posted with a token that is not the one of the session (session renewed meanwhile)
      */
     private function inviteWithExpiredForm(string $reviewer, bool $xhr = false): DispatchResult
     {
-        (new Zend_Session_Namespace('Zend_Form_Element_Hash_unique_no_csrf_foo'))->unsetAll();
-
+        // The session has a token, the form sends another one (sent from an older session)
+        $this->requestToken();
         $request = $this->postRequest([
-            'no_csrf_foo' => 'expired-token',
+            'csrf_token' => 'expired-token',
             'referer' => '/administratepaper/view?id=' . self::DOCID,
             'reviewer' => $reviewer,
             'cc' => 'copy@example.org',
@@ -258,18 +257,8 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
             $request->setHeader('X-Requested-With', 'XMLHttpRequest');
         }
 
-        // The missing token is reported in the PHP error log, watched by the monitoring
-        $warnings = [];
-        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-            $warnings[] = $message;
-            return true;
-        }, E_USER_WARNING);
-        try {
-            $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
-        } finally {
-            restore_error_handler();
-        }
-        self::assertSame(['CSRF token not found in session: Zend_Form_Element_Hash_unique_no_csrf_foo'], $warnings);
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
+        self::assertContains([AccessLog::CSRF_FAILED, AccessLog::REASON_CSRF_MISMATCH], $this->loggedEvents());
 
         return $result;
     }
@@ -323,6 +312,26 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
 
         self::assertSame(403, $result->statusCode());
         self::assertNull($result->redirectUrl());
+        self::assertSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+    }
+
+    public function testInvitationOpenedBeforeAnotherOneIsStillSent(): void
+    {
+        $firstTab = Episciences_PapersManager::getReviewerInvitationForm(self::DOCID, null, '/administratepaper/view?id=' . self::DOCID, []);
+        // Another invitation opened afterwards, in another tab
+        Episciences_PapersManager::getReviewerInvitationForm(self::DOCID, null, '/administratepaper/view?id=' . self::DOCID, []);
+
+        $request = $this->postRequest([
+            'csrf_token' => (string)$firstTab->getElement('csrf_token')?->getValue(),
+            'referer' => '/administratepaper/view?id=' . self::DOCID,
+            'reviewer' => json_encode(['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en'], JSON_THROW_ON_ERROR),
+            'deadline' => '2026-03-01',
+            'subject' => 'Invitation',
+            'body' => 'Would you review this paper?',
+        ], false, ['docid' => (string)self::DOCID]);
+        $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
+
+        self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
         self::assertSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
     }
 

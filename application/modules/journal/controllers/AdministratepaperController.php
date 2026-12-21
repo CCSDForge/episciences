@@ -1697,7 +1697,7 @@ class AdministratepaperController extends PaperDefaultController
         $special_issue = $volume !== null && (bool)$volume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE);
         $referer = $this->invitationReferer($request, (int)$paper->getDocid());
 
-        if (!Episciences_Csrf_Helper::validateFormToken('no_csrf_foo', $post, 'unique')) {
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
             $this->redisplayExpiredInvitation($request);
             return false;
         }
@@ -1992,7 +1992,7 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
-     * The invitation form expired (its token is no longer in the session): the invitation is not sent, and the
+     * The invitation form expired (its token is not the one of the session): the invitation is not sent, and the
      * invitation page is displayed again with what the editor wrote and a new token, so that nothing is lost.
      *
      * @throws JsonException

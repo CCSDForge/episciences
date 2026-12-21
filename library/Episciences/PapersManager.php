@@ -1354,8 +1354,9 @@ class Episciences_PapersManager
         $action .= (array_key_exists('special_issue', $params)) ? '&special_issue=' . $params['special_issue'] : '';
 
         $form = new Ccsd_Form();
-        $form->addElement('hash', 'no_csrf_foo', array('salt' => 'unique'));
-        $form->getElement('no_csrf_foo')->setTimeout(3600);
+        // Session token: an invitation opened in another tab does not invalidate this one; a reviewer
+        // is not invited twice (see AdministratepaperController::hasOngoingReviewerInvitation())
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
         $form->setAction($action);
         $form->setAttrib('class', 'form-horizontal');
         $form->setAttrib('id', 'invitation-form');
