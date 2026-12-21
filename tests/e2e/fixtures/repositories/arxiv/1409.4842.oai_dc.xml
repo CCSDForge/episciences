@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-18T16:11:05Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1409.4842" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1409.4842</identifier>
+        <datestamp>2014-09-18</datestamp>
+            <setSpec>cs:cs:CV</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>Going Deeper with Convolutions</dc:title>
+            <dc:creator>Szegedy, Christian</dc:creator>
+            <dc:creator>Liu, Wei</dc:creator>
+            <dc:creator>Jia, Yangqing</dc:creator>
+            <dc:creator>Sermanet, Pierre</dc:creator>
+            <dc:creator>Reed, Scott</dc:creator>
+            <dc:creator>Anguelov, Dragomir</dc:creator>
+            <dc:creator>Erhan, Dumitru</dc:creator>
+            <dc:creator>Vanhoucke, Vincent</dc:creator>
+            <dc:creator>Rabinovich, Andrew</dc:creator>
+            <dc:subject>Computer Vision and Pattern Recognition</dc:subject>
+            <dc:description>We propose a deep convolutional neural network architecture codenamed &#34;Inception&#34;, which was responsible for setting the new state of the art for classification and detection in the ImageNet Large-Scale Visual Recognition Challenge 2014 (ILSVRC 2014). The main hallmark of this architecture is the improved utilization of the computing resources inside the network. This was achieved by a carefully crafted design that allows for increasing the depth and width of the network while keeping the computational budget constant. To optimize quality, the architectural decisions were based on the Hebbian principle and the intuition of multi-scale processing. One particular incarnation used in our submission for ILSVRC 2014 is called GoogLeNet, a 22 layers deep network, the quality of which is assessed in the context of classification and detection. </dc:description>
+        <dc:date>2014-09-17</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1409.4842</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1409.4842</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>
