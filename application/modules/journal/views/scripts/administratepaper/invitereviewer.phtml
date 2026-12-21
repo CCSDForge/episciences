@@ -74,6 +74,10 @@ $description .= ' - ' . $this->escape($this->paper->getTitle());
                 $('#invitation-form').submit();
             }
         });
+        // Page given back by the browser history (or with its form state restored): the invitation can be sent again
+        window.addEventListener('pageshow', function () {
+            document.getElementById('submit-invitation').disabled = false;
+        });
     });
 </script>
 

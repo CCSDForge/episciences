@@ -242,12 +242,12 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
 
     /**
      * Invitation posted with a token that is not the one of the session (session renewed meanwhile)
-     */
-    /**
+     *
      * @param array<string, string> $fields posted fields replacing the default ones
      * @param array<string, string> $query parameters of the address of the form
+     * @param array<string, string> $headers headers of the browser (sent by the invitation page of this site by default)
      */
-    private function inviteWithExpiredForm(string $reviewer, bool $xhr = false, array $fields = [], array $query = []): DispatchResult
+    private function inviteWithExpiredForm(string $reviewer, bool $xhr = false, array $fields = [], array $query = [], array $headers = ['Sec-Fetch-Site' => 'same-origin']): DispatchResult
     {
         // The session has a token, the form sends another one (sent from an older session)
         $this->requestToken();
@@ -262,6 +262,7 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
             'body' => '<p>Dear Ada, would you review this paper? %%INVITATION_URL%%</p>',
         ], $fields), false, ['docid' => (string)self::DOCID]);
         $request->setQuery($query);
+        $request->setHeaders($headers);
         if ($xhr) {
             $request->setHeader('X-Requested-With', 'XMLHttpRequest');
         }
@@ -288,8 +289,9 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         self::assertSame('Invitation </script> for paper', $draft['subject']);
         self::assertSame('<p>Dear Ada, would you review this paper? %%INVITATION_URL%%</p>', $draft['body']);
         self::assertSame(
-            ['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en'],
-            array_filter($draft['reviewer'], static fn(mixed $value): bool => $value !== null)
+            ['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en', 'user_name' => 'reviewer', 'screen_name' => 'Ada Lovelace'],
+            $draft['reviewer'],
+            'the posted fields of the reviewer are not kept, the account is read again'
         );
         self::assertStringNotContainsString('</script>', (string)$view->js_draft, 'the draft is written in a script of the page');
 
@@ -317,6 +319,82 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         self::assertSame(1, $draft['reviewer']['invitation_type']);
         self::assertSame(self::ACCOUNT_EMAIL, $draft['reviewer']['email']);
         self::assertSame('Ada Lovelace', $draft['reviewer']['full_name']);
+    }
+
+    public function testExpiredFormGivesBackTheNamesAndLanguageOfTheAccountNotThePostedOnes(): void
+    {
+        $reviewer = ['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'xx', 'user_name' => 'forged', 'screen_name' => 'Forged'];
+
+        $result = $this->inviteWithExpiredForm(json_encode($reviewer, JSON_THROW_ON_ERROR));
+
+        $draft = json_decode((string)$result->view?->js_draft, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('en', $draft['reviewer']['locale']);
+        self::assertSame('reviewer', $draft['reviewer']['user_name']);
+        self::assertSame('Ada Lovelace', $draft['reviewer']['screen_name']);
+    }
+
+    public function testExpiredFormOfANewTemporaryAccountKeepsOnlyThePostedFields(): void
+    {
+        $reviewer = ['id' => null, 'invitation_type' => 3, 'email' => 'ada@example.org', 'full_name' => 'Ada Lovelace'];
+
+        $result = $this->inviteWithExpiredForm(json_encode($reviewer, JSON_THROW_ON_ERROR));
+
+        $draft = json_decode((string)$result->view?->js_draft, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['id', 'invitation_type', 'email', 'full_name'], array_keys($draft['reviewer']), 'a field not posted is not added');
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, string|null, bool}>
+     */
+    public static function requestOrigins(): array
+    {
+        return [
+            'same origin' => [['Sec-Fetch-Site' => 'same-origin'], null, true],
+            'another subdomain of the site' => [['Sec-Fetch-Site' => 'same-site', 'Origin' => 'https://other.example.org'], 'journal.example.org', false],
+            'another site' => [['Sec-Fetch-Site' => 'cross-site'], null, false],
+            'origin of this host only' => [['Origin' => 'https://journal.example.org'], 'journal.example.org', true],
+            'origin of this host and port' => [['Origin' => 'http://journal.example.org:8080'], 'journal.example.org:8080', true],
+            'origin of another host' => [['Origin' => 'https://other.example.org'], 'journal.example.org', false],
+            'opaque origin' => [['Origin' => 'null'], 'journal.example.org', false],
+            'no header' => [[], 'journal.example.org', false],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('requestOrigins')]
+    public function testExpiredFormIsGivenBackOnlyToTheInvitationPageOfThisSite(array $headers, ?string $host, bool $kept): void
+    {
+        $previousHost = $_SERVER['HTTP_HOST'] ?? null;
+        $_SERVER['HTTP_HOST'] = $host;
+        $reviewer = ['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace'];
+
+        try {
+            $result = $this->inviteWithExpiredForm(json_encode($reviewer, JSON_THROW_ON_ERROR), false, ['reinvite_uid' => '404'], [], $headers);
+        } finally {
+            $_SERVER['HTTP_HOST'] = $previousHost;
+        }
+
+        self::assertSame([], $this->db->inserts(), 'the invitation is not sent');
+        $view = $result->view;
+        self::assertNotNull($view);
+        self::assertNull($view->js_uid, 'the reviewer invited again is given back by the draft only');
+        $form = $view->invitation_form;
+        self::assertInstanceOf(\Zend_Form::class, $form);
+        $messages = self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR);
+        if ($kept) {
+            self::assertIsString($view->js_draft);
+            self::assertSame('copy@example.org', $form->getValue('cc'));
+            self::assertStringContainsString('Votre message a été conservé', $messages[0]);
+            return;
+        }
+        self::assertNull($view->js_draft);
+        self::assertNotSame('copy@example.org', $form->getValue('cc'), 'nothing posted is written in the page');
+        self::assertSame(
+            ["Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Merci de recommencer."],
+            $messages
+        );
     }
 
     public function testExpiredFormOfAnUnknownAccountStartsAgainFromTheReviewerChoice(): void

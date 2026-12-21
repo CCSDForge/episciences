@@ -1341,7 +1341,7 @@ class Episciences_PapersManager
      * @param $docId
      * @param $page
      * @param $referer
-     * @param null $params
+     * @param array<string, mixed>|null $params
      * @return Ccsd_Form
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Form_Exception

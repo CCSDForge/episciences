@@ -47,6 +47,8 @@ class AdministratepaperController extends PaperDefaultController
     private const INVITATION_TYPE_NEW_USER = 3;
     /** Untranslated message of a reviewer invitation rejected for its expired token, displayed with the invitation kept */
     private const string INVITATION_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier, de joindre à nouveau vos fichiers, le cas échéant, puis de l'envoyer à nouveau.";
+    /** Untranslated message of a reviewer invitation rejected for its expired token, displayed without the invitation */
+    private const string INVITATION_EXPIRED_TOKEN_NOT_KEPT_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Merci de recommencer.";
     /** Reviewer fields given back to the invitation page when the form expired */
     private const array INVITATION_DRAFT_REVIEWER_KEYS = ['id', 'invitation_type', 'type', 'email', 'full_name', 'firstname', 'lastname', 'locale', 'user_name', 'screen_name'];
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
@@ -1914,7 +1916,8 @@ class AdministratepaperController extends PaperDefaultController
      * An existing temporary account must already be a reviewer of this journal.
      * @param int $uid id of the account, 0 for a new temporary account
      * @param array<string, mixed> $reviewer posted reviewer
-     * @return array{email: string, full_name: string}|null null for an unknown account
+     * @return array{email: string, full_name: string, locale?: string|null, user_name?: string|null, screen_name?: string}|null
+     *     null for an unknown account; an existing account also gives its language and names
      * @throws Zend_Db_Statement_Exception
      */
     private function invitationRecipient(int $uid, array $reviewer, bool $isTmpReviewer): ?array
@@ -1933,9 +1936,19 @@ class AdministratepaperController extends PaperDefaultController
             $account = $account->findWithCAS($uid) ? $account : false;
         }
 
-        return $account instanceof Episciences_User
-            ? ['email' => (string)$account->getEmail(), 'full_name' => $account->getFullName()]
-            : null;
+        if (!$account instanceof Episciences_User) {
+            return null;
+        }
+        $locale = $account->getLangueid();
+        $userName = (string)$account->getUsername();
+
+        return [
+            'email' => (string)$account->getEmail(),
+            'full_name' => $account->getFullName(),
+            'locale' => is_string($locale) && $locale !== '' ? $locale : null,
+            'user_name' => $userName !== '' ? $userName : null,
+            'screen_name' => $account->getScreenName(),
+        ];
     }
 
     /**
@@ -2016,6 +2029,8 @@ class AdministratepaperController extends PaperDefaultController
             'vid' => $volume !== null ? (string)$volume->getVid() : '',
             'special_issue' => $volume !== null && $volume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE) ? 'true' : '',
             'page' => is_string($page) ? $page : '',
+            // A reviewer invited again is given back by the draft only
+            'reinvite_uid' => '',
         ]);
 
         $this->_helper->layout()->enableLayout();
@@ -2029,23 +2044,54 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
-        foreach (['cc', 'bcc', 'deadline'] as $name) {
-            $value = $request->getPost($name);
-            if (is_string($value)) {
-                $form->setDefault($name, $value);
+        // Given back only when sent by the invitation page of this site: a page of another site (or of another
+        // subdomain, the session cookie being sent to same-site requests) must not prefill an invitation
+        $draft = self::isSameOriginRequest($request) ? $this->invitationDraft($request) : null;
+        $this->view->js_draft = $draft;
+        if ($draft !== null) {
+            foreach (['cc', 'bcc', 'deadline'] as $name) {
+                $value = $request->getPost($name);
+                if (is_string($value)) {
+                    $form->setDefault($name, $value);
+                }
             }
         }
-        $this->view->js_draft = $this->invitationDraft($request);
 
-        $message = Zend_Registry::get('Zend_Translate')->translate(self::INVITATION_EXPIRED_TOKEN_MESSAGE);
+        $message = Zend_Registry::get('Zend_Translate')->translate(
+            $draft !== null ? self::INVITATION_EXPIRED_TOKEN_MESSAGE : self::INVITATION_EXPIRED_TOKEN_NOT_KEPT_MESSAGE
+        );
         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+    }
+
+    /**
+     * Whether the request was sent by a page of this site (same origin): Sec-Fetch-Site, the Origin header otherwise;
+     * false when the browser sends neither
+     */
+    private static function isSameOriginRequest(Zend_Controller_Request_Http $request): bool
+    {
+        $fetchSite = $request->getHeader('Sec-Fetch-Site');
+        if (is_string($fetchSite) && $fetchSite !== '') {
+            return $fetchSite === 'same-origin';
+        }
+
+        $origin = $request->getHeader('Origin');
+        if (!is_string($origin) || $origin === '') {
+            return false;
+        }
+        $host = parse_url($origin, PHP_URL_HOST);
+        if (!is_string($host)) {
+            return false;
+        }
+        $port = parse_url($origin, PHP_URL_PORT);
+
+        return strcasecmp(is_int($port) ? $host . ':' . $port : $host, (string)$request->getHttpHost()) === 0;
     }
 
     /**
      * Reviewer, subject and body of an invitation that was not sent, as a JSON object written in a script of the
      * invitation page; null when no valid reviewer was chosen (the page starts again from the reviewer choice).
-     * The reviewer is read as the invitation would read it: an account is given back with its current name and
-     * e-mail address, not the posted ones.
+     * The reviewer is read as the invitation would read it: an account is given back with its current names, language
+     * and e-mail address, not the posted ones.
      *
      * @throws JsonException
      * @throws Zend_Db_Statement_Exception
@@ -2090,7 +2136,10 @@ class AdministratepaperController extends PaperDefaultController
     {
         $kept = [];
         foreach (self::INVITATION_DRAFT_REVIEWER_KEYS as $key) {
-            $value = $reviewer[$key] ?? null;
+            if (!array_key_exists($key, $reviewer)) {
+                continue;
+            }
+            $value = $reviewer[$key];
             if ($value === null || is_string($value) || is_int($value)) {
                 $kept[$key] = $value;
             }
