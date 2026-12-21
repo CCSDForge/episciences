@@ -121,7 +121,7 @@ function handle(request, response) {
 
     const { body, outcome } = answerOaiRequest(key, url.searchParams, `${url.origin}${url.pathname}`);
     console.log(
-        `[mock-repositories] ${REPOSITORIES[key].name} ${url.searchParams.get('verb')} ` +
+        `[mock-repositories] ${REPOSITORIES[key].name} ${request.method} ${url.searchParams.get('verb')} ` +
             `${url.searchParams.get('identifier')} ${url.searchParams.get('metadataPrefix')} -> ${outcome}`
     );
     response.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8' }).end(body);

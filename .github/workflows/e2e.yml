@@ -262,6 +262,10 @@ jobs:
       - name: Check the requests of the simulated repositories
         if: always() && steps.mock-repositories.outcome == 'success'
         run: |
+          # Summary of the requests received, shown even when every test passes:
+          # count, repository, HTTP method, OAI-PMH verb, identifier, metadata format -> answer
+          echo "Requests received by the simulated repositories:"
+          grep -v -e 'listening on' /tmp/mock-repositories.log | sed 's/^\[mock-repositories\] //' | sort | uniq -c || true
           echo "Answered from a recorded answer: $(grep -c -- '-> fixture$' /tmp/mock-repositories.log || true)"
           if grep -v -e 'listening on' -e '-> fixture$' /tmp/mock-repositories.log; then
             echo "::error::Requests not answered by a recorded answer (see tests/e2e/README.md, Simulated repositories)"
