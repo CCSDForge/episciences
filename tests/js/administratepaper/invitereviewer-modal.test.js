@@ -359,6 +359,7 @@ function prepareDOM() {
         <form id="invitation-form" action="/journal/administratepaper/savereviewerinvitation"></form>
         <div id="reviewers"></div>
         <div id="history"><div class="panel-body"></div></div>
+        <input id="reviewer" type="hidden" />
         <input id="recipient" />
         <input id="subject" />
         <textarea id="body"></textarea>
@@ -615,6 +616,79 @@ describe('invitereviewer-modal.js Test Suite', () => {
                     global.templates = originalTemplates;
                 }
             });
+        });
+    });
+
+    describe('restoreInvitationDraft', () => {
+        test('shows the invitation e-mail with the subject and body written by the editor', () => {
+            const originalTemplates = global.templates;
+            global.templates = { 1: { subject: { fr: 'Template subject' }, body: { fr: 'Template body' } } };
+            global.__initMCE.mockClear();
+
+            try {
+                moduleUnderTest.restoreInvitationDraft({
+                    reviewer: { id: 77, invitation_type: 1, full_name: 'Ada Lovelace', email: 'ada@example.org', locale: 'fr' },
+                    subject: 'Subject written by the editor',
+                    body: '<p>Body written by the editor %%INVITATION_URL%%</p>',
+                });
+
+                const options = global.__initMCE.mock.calls[0][2];
+                const editor = { setContent: jest.fn() };
+                options.init_instance_callback(editor);
+
+                expect(document.getElementById('subject').value).toBe('Subject written by the editor');
+                expect(editor.setContent).toHaveBeenCalledWith('<p>Body written by the editor %%INVITATION_URL%%</p>');
+                expect(JSON.parse(document.getElementById('reviewer').value)).toMatchObject({ id: 77, invitation_type: 1 });
+                expect(document.getElementById('step-1').style.display).toBe('none');
+                expect(document.getElementById('step-2').style.display).not.toBe('none');
+            } finally {
+                global.templates = originalTemplates;
+            }
+        });
+
+        test('shows the invitation of a new temporary account without reading the templates', () => {
+            const originalTemplates = global.templates;
+            // The draft is used as written: no template is needed
+            global.templates = {};
+            global.__initMCE.mockClear();
+
+            try {
+                moduleUnderTest.restoreInvitationDraft({
+                    reviewer: { id: null, invitation_type: 3, full_name: 'Ada Lovelace', email: 'ada@example.org', firstname: 'Ada', lastname: 'Lovelace', locale: 'en' },
+                    subject: 'Subject written by the editor',
+                    body: '<p>Body written by the editor</p>',
+                });
+
+                const editor = { setContent: jest.fn() };
+                global.__initMCE.mock.calls[0][2].init_instance_callback(editor);
+
+                expect(document.getElementById('subject').value).toBe('Subject written by the editor');
+                expect(editor.setContent).toHaveBeenCalledWith('<p>Body written by the editor</p>');
+                expect(document.getElementById('recipient').value).toBe('Ada Lovelace <ada@example.org>');
+                expect(JSON.parse(document.getElementById('reviewer').value)).toMatchObject({ id: null, invitation_type: 3, email: 'ada@example.org' });
+            } finally {
+                global.templates = originalTemplates;
+            }
+        });
+
+        test('the page opens on the invitation e-mail when it is given a draft', () => {
+            global.invitationDraft = {
+                reviewer: { id: 77, invitation_type: 1, full_name: 'Ada Lovelace', email: 'ada@example.org', locale: 'fr' },
+                subject: 'Subject written by the editor',
+                body: '<p>Body written by the editor</p>',
+            };
+
+            try {
+                jest.resetModules();
+                prepareDOM();
+                require('../../../public/js/administratepaper/invitereviewer-modal');
+
+                expect(document.getElementById('subject').value).toBe('Subject written by the editor');
+                expect(document.getElementById('step-1').style.display).toBe('none');
+                expect(document.getElementById('step-2').style.display).not.toBe('none');
+            } finally {
+                delete global.invitationDraft;
+            }
         });
     });
 
