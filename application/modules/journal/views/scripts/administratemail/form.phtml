@@ -10,7 +10,9 @@ $suffix = (isset($attribsForm['id'])) ? '_' . $attribsForm['id'] : '';
 ?>
 <form data-library="ccsd"
       role="form"<?php foreach ($this->element->getAttribs() as $name => $value) {
-    echo ' ' . $name . '="' . $value . '"';
+    if (is_scalar($value)) {
+        echo ' ' . $this->escape((string)$name) . '="' . $this->escape((string)$value) . '"';
+    }
 } ?>>
 
     <?php foreach ($this->element->getElements() as $name => $element) : ?>

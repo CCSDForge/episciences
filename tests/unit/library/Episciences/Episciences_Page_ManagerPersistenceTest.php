@@ -12,9 +12,8 @@ use unit\library\Episciences\support\PagesTableDoubleTrait;
 require_once __DIR__ . '/support/PagesTableDoubleTrait.php';
 
 /**
- * Episciences_Page_Manager on an in-memory `pages` table: the visibility is read from the
- * `visibility_set` column, and every write fills both `visibility_set` and the legacy JSON `visibility`
- * column.
+ * Episciences_Page_Manager on an in-memory `pages` table: the visibility is read from and written to the
+ * `visibility_set` column only (the legacy JSON `visibility` column is dropped).
  */
 final class Episciences_Page_ManagerPersistenceTest extends TestCase
 {
@@ -83,7 +82,7 @@ final class Episciences_Page_ManagerPersistenceTest extends TestCase
     // Writes
     // =========================================================================
 
-    public function testAddFillsBothVisibilityColumns(): void
+    public function testAddWritesOnlyTheVisibilitySet(): void
     {
         $this->installPagesTable([]);
 
@@ -92,7 +91,7 @@ final class Episciences_Page_ManagerPersistenceTest extends TestCase
         self::assertGreaterThan(0, $id);
         $data = $this->pagesWritesOf('insert')[0][2];
         self::assertSame('editor,chief_editor', $data['visibility_set']);
-        self::assertSame('["editor","chief_editor"]', $data['visibility']);
+        self::assertArrayNotHasKey('visibility', $data);
     }
 
     public function testAddOfAPublicPage(): void
@@ -103,10 +102,10 @@ final class Episciences_Page_ManagerPersistenceTest extends TestCase
 
         $data = $this->pagesWritesOf('insert')[0][2];
         self::assertSame('public', $data['visibility_set']);
-        self::assertSame('["public"]', $data['visibility']);
+        self::assertArrayNotHasKey('visibility', $data);
     }
 
-    public function testUpdateFillsBothVisibilityColumns(): void
+    public function testUpdateWritesOnlyTheVisibilitySet(): void
     {
         $this->installPagesTable([self::pagesRow(5, self::CODE, 'my-page', 'public')]);
         $page = self::page('my-page', ['secretary']);
@@ -117,7 +116,7 @@ final class Episciences_Page_ManagerPersistenceTest extends TestCase
         [, , $data, $where] = $this->pagesWritesOf('update')[0];
         self::assertSame(['code = ?' => self::CODE, 'page_code = ?' => 'my-page'], $where);
         self::assertSame('secretary', $data['visibility_set']);
-        self::assertSame('["secretary"]', $data['visibility']);
+        self::assertArrayNotHasKey('visibility', $data);
     }
 
     /**
@@ -135,7 +134,7 @@ final class Episciences_Page_ManagerPersistenceTest extends TestCase
         self::assertSame(['code = ?' => self::CODE, 'page_code = ?' => 'old-page'], $where);
         self::assertSame('new-page', $data['page_code']);
         self::assertSame('editor', $data['visibility_set']);
-        self::assertSame('["editor"]', $data['visibility']);
+        self::assertArrayNotHasKey('visibility', $data);
 
         $pages = Episciences_Page_Manager::findAllByCode(self::CODE);
         self::assertSame(['new-page'], array_keys($pages));

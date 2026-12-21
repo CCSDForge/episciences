@@ -6,6 +6,8 @@ namespace unit\modules\journal\controllers;
 
 use AdministrategraphabstractController;
 use AdministratelinkeddataController;
+use AdministratemailController;
+use AdministratemailinglistController;
 use AdministratepaperController;
 use Ccsd_View_Helper_Message;
 use CoiController;
@@ -18,12 +20,15 @@ use Episciences_Paper;
 use Episciences_Paper_Conflict;
 use Episciences_Review;
 use Episciences_User_AssignmentsManager;
+use FileController;
 use PaperController;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionMethod;
+use SectionController;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use unit\modules\ControllerTestCase;
+use VolumeController;
 use Zend_Controller_Action_Helper_FlashMessenger;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
@@ -34,10 +39,15 @@ use Zend_Registry;
 
 require_once APPLICATION_PATH . '/modules/journal/controllers/AdministrategraphabstractController.php';
 require_once APPLICATION_PATH . '/modules/journal/controllers/AdministratelinkeddataController.php';
+require_once APPLICATION_PATH . '/modules/journal/controllers/AdministratemailController.php';
+require_once APPLICATION_PATH . '/modules/journal/controllers/AdministratemailinglistController.php';
 require_once APPLICATION_PATH . '/modules/journal/controllers/AdministratepaperController.php';
 require_once APPLICATION_PATH . '/modules/journal/controllers/CoiController.php';
 require_once APPLICATION_PATH . '/modules/journal/controllers/CommentsController.php';
+require_once APPLICATION_PATH . '/modules/journal/controllers/FileController.php';
 require_once APPLICATION_PATH . '/modules/journal/controllers/PaperController.php';
+require_once APPLICATION_PATH . '/modules/journal/controllers/SectionController.php';
+require_once APPLICATION_PATH . '/modules/journal/controllers/VolumeController.php';
 
 /**
  * Cross-journal identifier isolation suite for journal module actions and full action coverage map.
@@ -55,6 +65,12 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
     private const int FOREIGN_CID = 888884;
     private const int UNKNOWN_LD_ID = 999995;
     private const int FOREIGN_LD_ID = 888885;
+    private const int UNKNOWN_VID = 999996;
+    private const int FOREIGN_VID = 888886;
+    private const int UNKNOWN_SID = 999997;
+    private const int FOREIGN_SID = 888887;
+    private const int UNKNOWN_LIST_ID = 999998;
+    private const int FOREIGN_LIST_ID = 888888;
     private const int AUTHOR_UID = 99;
     private const int REVIEWER_UID = 177;
 
@@ -68,6 +84,9 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'administratelinkeddata-addld',
         'administratelinkeddata-removeld',
         'administratelinkeddata-setnewinfold',
+        'administratemail-getrecipients',
+        'administratemail-send',
+        'administratemailinglist-edit',
         'administratepaper-accept',
         'administratepaper-acceptreviewerinvitation',
         'administratepaper-addcoauthor',
@@ -85,18 +104,26 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'administratepaper-saverefusedmonitoring',
         'administratepaper-savesection',
         'administratepaper-savespdxlicense',
+        'administratepaper-suggeststatus',
         'administratepaper-view',
         'coi-delete',
         'coi-report',
         'comments-addcomment',
         'comments-editcomment',
+        'comments-removefilecomment',
+        'file-tmp',
         'paper-abandonpublicationprocess',
         'paper-ajaxgetlastpaperid',
         'paper-continuepublicationprocess',
         'paper-deleteattachmentreport',
         'paper-getmasterfileform',
+        'paper-pdf',
         'paper-postorcidauthor',
+        'paper-remove',
         'paper-updaterecorddata',
+        'section-edit',
+        'volume-edit',
+        'volume-export',
     ];
 
     /**
@@ -105,26 +132,60 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
      * @var array<string, class-string>
      */
     private const array DEDICATED_TEST_ACTIONS = [
+        'activity-view' => ActivityControllerViewTest::class,
         'administrategraphabstract-addgraphabs' => AdministrategraphabstractControllerAccessTest::class,
+        'administratemail-deletereminder' => AdministratemailRecordsOfJournalTest::class,
+        'administratemail-deletetemplate' => AdministratemailControllerTemplateScopeTest::class,
+        'administratemail-editreminder' => AdministratemailRecordsOfJournalTest::class,
+        'administratemail-edittemplate' => AdministratemailRecordsOfJournalTest::class,
+        'administratemail-savereminder' => AdministratemailRecordsOfJournalTest::class,
+        'administratemail-savetemplate' => AdministratemailSaveTemplateTest::class,
+        'administratemail-view' => AdministratemailRecordsOfJournalTest::class,
+        'administratemailinglist-delete' => MailingListMembersTest::class,
+        'administratemailinglist-manage' => MailingListMembersTest::class,
         'administratepaper-acceptedaskauhorfinalversion' => AdministratepaperEditorialDecisionsTest::class,
         'administratepaper-acceptedaskauthorvalidation' => AdministratepaperResidualWorkflowAndViewsTest::class,
+        'administratepaper-ajaxrequestnewdoi' => AdministratepaperWritesTest::class,
+        'administratepaper-ajaxrequestremovedoi' => AdministratepaperWritesTest::class,
         'administratepaper-assigned' => AdministratepaperResidualWorkflowAndViewsTest::class,
         'administratepaper-copyeditingacceptfinalversion' => AdministratepaperResidualWorkflowAndViewsTest::class,
         'administratepaper-copyeditorsform' => AdministratepaperResidualFormsAndRefreshTest::class,
         'administratepaper-displayccsdusers' => AdministratepaperResidualFormsAndRefreshTest::class,
+        'administratepaper-displaycopyeditors' => AdministratepaperEndpointsTest::class,
+        'administratepaper-displayeditors' => AdministratepaperEndpointsTest::class,
+        'administratepaper-displayinvitations' => AdministratepaperEndpointsTest::class,
+        'administratepaper-displaylogs' => AdministratepaperEndpointsTest::class,
+        'administratepaper-displaysection' => AdministratepaperEndpointsTest::class,
         'administratepaper-doiform' => EditorialFormsRequestGuardTest::class,
         'administratepaper-editorsform' => AdministratepaperResidualFormsAndRefreshTest::class,
         'administratepaper-findreviewercandidates' => AdministratepaperResidualFormsAndRefreshTest::class,
         'administratepaper-getlicenselistform' => AdministratepaperLicenseTest::class,
+        'administratepaper-invitereviewer' => AdministratepaperEndpointsTest::class,
         'administratepaper-latestversioneditingform' => EditorialFormsRequestGuardTest::class,
         'administratepaper-list' => AdministratepaperResidualWorkflowAndViewsTest::class,
+        'administratepaper-log' => AdministratepaperEndpointsTest::class,
+        'administratepaper-othervolumesform' => AdministratepaperEndpointsTest::class,
         'administratepaper-publicationdateform' => AdministratepaperPublicationDateTest::class,
+        'administratepaper-reassign' => PaperReviewActionsRequestGuardTest::class,
         'administratepaper-refreshallmastervolumes' => AdministratepaperResidualFormsAndRefreshTest::class,
+        'administratepaper-refreshmastervolume' => AdministratepaperEndpointsTest::class,
+        'administratepaper-refreshothervolumes' => AdministratepaperEndpointsTest::class,
+        'administratepaper-refreshrating' => AdministratepaperEndpointsTest::class,
+        'administratepaper-refusedmonitoringform' => AdministratepaperEndpointsTest::class,
+        'administratepaper-removereviewer' => AdministratepaperEndpointsTest::class,
         'administratepaper-reviewformattingdeposed' => AdministratepaperResidualWorkflowAndViewsTest::class,
         'administratepaper-revisiondeadlineform' => EditorialFormsRequestGuardTest::class,
         'administratepaper-savecopyeditors' => AdministratepaperAssignmentTargetsTest::class,
+        'administratepaper-savedoi' => AdministratepaperWritesTest::class,
         'administratepaper-saveeditors' => AdministratepaperAssignmentTargetsTest::class,
+        'administratepaper-savenewpostedversion' => AdministratepaperEndpointsTest::class,
+        'administratepaper-savereassignment' => PaperReviewActionsRequestGuardTest::class,
         'administratepaper-savereviewerinvitation' => AdministratepaperReviewerInvitationTest::class,
+        'administratepaper-savereviewerremoval' => AdministratepaperWritesTest::class,
+        'administratepaper-sectionform' => AdministratepaperEndpointsTest::class,
+        'administratepaper-updatedeadline' => AdministratepaperEndpointsTest::class,
+        'administratepaper-updaterevisiondeadline' => JournalXhrRequestGuardTest::class,
+        'administratepaper-volumeform' => AdministratepaperEndpointsTest::class,
         'administratepaper-waitingforauthorformatting' => AdministratepaperResidualWorkflowAndViewsTest::class,
         'administratepaper-waitingforauthorsources' => AdministratepaperResidualWorkflowAndViewsTest::class,
         'export-bibtex' => ExportControllerAccessTest::class,
@@ -137,18 +198,65 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'export-tei' => ExportControllerAccessTest::class,
         'export-zbjats' => ExportControllerAccessTest::class,
         'file-delete' => FileControllerDocumentFileAccessTest::class,
+        'file-docfiles' => FileControllerDocfilesJournalTest::class,
         'file-oafiles' => FileControllerJournalFilesTest::class,
         'file-report' => FileControllerJournalFilesTest::class,
         'file-upload' => FileControllerDocumentFileAccessTest::class,
+        'grid-add' => GridVolumeOfJournalTest::class,
+        'grid-addcriterion' => GridVolumeOfJournalTest::class,
+        'grid-addseparator' => GridVolumeOfJournalTest::class,
+        'grid-copy' => GridVolumeOfJournalTest::class,
+        'grid-delete' => GridVolumeOfJournalTest::class,
+        'grid-deletecriterion' => GridVolumeOfJournalTest::class,
+        'grid-editcriterion' => GridVolumeOfJournalTest::class,
+        'grid-editseparator' => GridVolumeOfJournalTest::class,
+        'grid-sortcriterion' => GridVolumeOfJournalTest::class,
+        'grid-view' => GridVolumeOfJournalTest::class,
         'page-render' => \unit\modules\common\controllers\PageDefaultControllerPageCodeTest::class,
         'paper-addaffiliationsauthor' => PaperControllerEditAndViewAccessTest::class,
+        'paper-answerrequest' => PaperControllerRevisionRequestAnswerAccessTest::class,
+        'paper-contactrequest' => PaperControllerRevisionRequestAnswerAccessTest::class,
+        'paper-csl' => PaperControllerCslAccessTest::class,
         'paper-getaffiliationsbyauthor' => PaperControllerEditAndViewAccessTest::class,
+        'paper-newversion' => PaperControllerRevisionRequestAnswerAccessTest::class,
         'paper-rating' => PaperControllerRatingAccessTest::class,
         'paper-saveanswer' => PaperControllerRevisionRequestAnswerAccessTest::class,
         'paper-savemasterfile' => PaperControllerEditAndViewAccessTest::class,
         'paper-savenewversion' => PaperControllerEditAndViewAccessTest::class,
         'paper-savetmpversion' => PaperControllerTemporaryVersionAccessTest::class,
+        'paper-tmpversion' => PaperControllerRevisionRequestAnswerAccessTest::class,
         'paper-view' => PaperControllerEditAndViewAccessTest::class,
+        'reviewer-invitation' => ReviewerControllerInvitationAccessTest::class,
+        'reviewer-invitationfile' => ReviewerControllerInvitationFileTest::class,
+        'section-delete' => JournalScopeGuardTest::class,
+        'section-displayeditors' => JournalScopeGuardTest::class,
+        'section-editorsform' => JournalScopeGuardTest::class,
+        'section-saveeditors' => JournalScopeGuardTest::class,
+        'section-sort' => JournalScopeGuardTest::class,
+        'section-view' => JournalScopeGuardTest::class,
+        'submit-accesscode' => SubmitControllerAjaxInputTest::class,
+        'submit-getdoc' => SubmitControllerAjaxInputTest::class,
+        'user-activate' => \unit\modules\common\controllers\UserDefaultControllerAccountTokenTest::class,
+        'user-ajaxdeletephoto' => \unit\modules\common\controllers\UserDefaultControllerSwitchUserTest::class,
+        'user-changeaccountemail' => UserAccountEmailTargetTest::class,
+        'user-cancelemailchange' => \unit\modules\common\controllers\UserDefaultControllerEmailChangeTest::class,
+        'user-card' => \unit\modules\common\controllers\UserDefaultControllerProfileAccessTest::class,
+        'user-confirmemailchange' => \unit\modules\common\controllers\UserDefaultControllerEmailChangeTest::class,
+        'user-delete' => \unit\modules\common\controllers\UserRolesAndDeletionTest::class,
+        'user-displaytags' => \unit\modules\common\controllers\UserRolesAndDeletionTest::class,
+        'user-edit' => \unit\modules\common\controllers\UserDefaultControllerSwitchUserTest::class,
+        'user-photo' => \unit\modules\common\controllers\UserDefaultControllerProfileAccessTest::class,
+        'user-resetpassword' => \unit\modules\common\controllers\UserDefaultControllerAccountTokenTest::class,
+        'user-rolesform' => \unit\modules\common\controllers\UserRolesAndDeletionTest::class,
+        'user-saveroles' => \unit\modules\common\controllers\UserRolesAndDeletionTest::class,
+        'user-su' => \unit\modules\common\controllers\UserDefaultControllerSwitchUserTest::class,
+        'user-view' => \unit\modules\common\controllers\UserDefaultControllerProfileAccessTest::class,
+        'volume-delete' => JournalScopeGuardTest::class,
+        'volume-displayeditors' => JournalScopeGuardTest::class,
+        'volume-editorsform' => JournalScopeGuardTest::class,
+        'volume-saveeditors' => JournalScopeGuardTest::class,
+        'volume-sort' => JournalScopeGuardTest::class,
+        'volume-view' => JournalScopeGuardTest::class,
         'website-ajaxformpage' => \unit\modules\common\controllers\WebsiteDefaultControllerAjaxFormPageTest::class,
         'website-ajaxheader' => \unit\modules\common\controllers\WebsiteDefaultControllerHeaderAccessTest::class,
         'website-ajaxorder' => \unit\modules\common\controllers\WebsiteDefaultControllerMenuAccessTest::class,
@@ -172,6 +280,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'administratelinkeddata-ajaxgetldform',
         'administratemail-history',
         'administratemail-index',
+        'administratemail-refreshreminders',
         'administratemail-reminders',
         'administratemail-tagslist',
         'administratemail-templates',
@@ -196,13 +305,17 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'feed-atom',
         'feed-index',
         'feed-rss',
+        'file-index',
         'folder-render',
         'grid-index',
         'grid-list',
         'index-index',
         'index-notfound',
         'news-index',
+        'paper-ratings',
+        'paper-submitted',
         'partial-modal',
+        'review-assignationmode',
         'review-editorsassignation',
         'review-index',
         'review-licenses',
@@ -227,8 +340,10 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'submit-ajaxisdataverse',
         'submit-index',
         'user-altcha-challenge',
+        'user-changepassword',
         'user-create',
         'user-dashboard',
+        'user-findcasusers',
         'user-index',
         'user-list',
         'user-login',
@@ -240,6 +355,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'user-resetapipassword',
         'user-unsu',
         'volume-add',
+        'volume-addfile',
         'volume-all',
         'volume-index',
         'volume-list',
@@ -254,107 +370,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
      * @var list<string>
      */
     private const array PENDING_ACTIONS = [
-        'activity-view',
-        'administratemail-deletereminder',
-        'administratemail-deletetemplate',
-        'administratemail-editreminder',
-        'administratemail-edittemplate',
-        'administratemail-getrecipients',
-        'administratemail-refreshreminders',
-        'administratemail-savereminder',
-        'administratemail-savetemplate',
-        'administratemail-send',
-        'administratemail-view',
-        'administratemailinglist-delete',
-        'administratemailinglist-edit',
-        'administratemailinglist-manage',
-        'administratepaper-ajaxrequestnewdoi',
-        'administratepaper-ajaxrequestremovedoi',
-        'administratepaper-displaycopyeditors',
-        'administratepaper-displayeditors',
-        'administratepaper-displayinvitations',
-        'administratepaper-displaylogs',
-        'administratepaper-displaysection',
-        'administratepaper-invitereviewer',
-        'administratepaper-log',
-        'administratepaper-othervolumesform',
-        'administratepaper-reassign',
-        'administratepaper-refreshmastervolume',
-        'administratepaper-refreshothervolumes',
-        'administratepaper-refreshrating',
-        'administratepaper-refusedmonitoringform',
-        'administratepaper-removereviewer',
-        'administratepaper-savedoi',
-        'administratepaper-savenewpostedversion',
-        'administratepaper-savereassignment',
-        'administratepaper-savereviewerremoval',
-        'administratepaper-sectionform',
-        'administratepaper-suggeststatus',
-        'administratepaper-updatedeadline',
-        'administratepaper-updaterevisiondeadline',
-        'administratepaper-volumeform',
-        'comments-removefilecomment',
         'file-attachments',
-        'file-docfiles',
-        'file-index',
-        'file-tmp',
-        'grid-add',
-        'grid-addcriterion',
-        'grid-addseparator',
-        'grid-copy',
-        'grid-delete',
-        'grid-deletecriterion',
-        'grid-editcriterion',
-        'grid-editseparator',
-        'grid-sortcriterion',
-        'grid-view',
-        'paper-answerrequest',
-        'paper-contactrequest',
-        'paper-csl',
-        'paper-newversion',
-        'paper-pdf',
-        'paper-ratings',
-        'paper-remove',
-        'paper-submitted',
-        'paper-tmpversion',
-        'review-assignationmode',
-        'reviewer-invitation',
-        'reviewer-invitationfile',
-        'section-delete',
-        'section-displayeditors',
-        'section-edit',
-        'section-editorsform',
-        'section-saveeditors',
-        'section-sort',
-        'section-view',
-        'submit-accesscode',
-        'submit-getdoc',
-        'user-activate',
-        'user-ajaxdeletephoto',
-        'user-cancelemailchange',
-        'user-card',
-        'user-changeaccountemail',
-        'user-changepassword',
-        'user-confirmemailchange',
-        'user-delete',
-        'user-displaytags',
-        'user-edit',
-        'user-findcasusers',
-        'user-photo',
-        'user-resetpassword',
-        'user-rolesform',
-        'user-saveroles',
-        'user-su',
-        'user-view',
-        'volume-addfile',
-        'volume-delete',
-        'volume-displayeditors',
-        'volume-edit',
-        'volume-editorsform',
-        'volume-export',
-        'volume-saveeditors',
-        'volume-sort',
-        'volume-view',
     ];
 
     private mixed $previousLocale = null;
@@ -527,6 +543,23 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
             ]];
         });
 
+        foreach ([T_VOLUMES => self::FOREIGN_VID, T_SECTIONS => self::FOREIGN_SID] as $table => $foreignId) {
+            $this->db->respondTo('/FROM `' . $table . '`/i', static function (string $sql) use ($foreignId): array {
+                if (!str_contains($sql, (string)$foreignId) || preg_match('/\bRVID = \'?' . RVID . '\'?\b/', $sql) === 1) {
+                    return [];
+                }
+
+                return [['VID' => $foreignId, 'SID' => $foreignId, 'RVID' => self::FOREIGN_RVID, 'POSITION' => 1]];
+            });
+        }
+
+        $this->db->respondTo('/FROM `?mailing_lists`? ml/', static fn(string $sql, array $bind): array => $bind === [self::FOREIGN_LIST_ID]
+            ? [[
+                'id' => self::FOREIGN_LIST_ID, 'rvid' => self::FOREIGN_RVID, 'name' => 'staff@example.org',
+                'type' => 'mailing_list_type_open', 'status' => 1, 'users_json' => null, 'roles_json' => null,
+            ]]
+            : []);
+
         $this->db->respondTo('/FROM `RATING_REPORT`/i', static function (string $sql): array {
             if (!str_contains($sql, (string)self::FOREIGN_CID)) {
                 return [];
@@ -633,6 +666,11 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         $cm = CommentsController::class;
         $ld = AdministratelinkeddataController::class;
         $ga = AdministrategraphabstractController::class;
+        $am = AdministratemailController::class;
+        $ml = AdministratemailinglistController::class;
+        $fc = FileController::class;
+        $vc = VolumeController::class;
+        $sc = SectionController::class;
 
         yield 'administratepaper-accept' => [$ap, 'accept', 'GET', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
         yield 'administratepaper-publish' => [$ap, 'publish', 'GET', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
@@ -652,6 +690,17 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         yield 'administratepaper-acceptreviewerinvitation' => [$ap, 'acceptreviewerinvitation', 'GET', true, ['aid' => (string)self::UNKNOWN_AID], ['aid' => (string)self::FOREIGN_AID]];
         yield 'administratepaper-saveacceptreviewerinvitation' => [$ap, 'saveacceptreviewerinvitation', 'POST', true, ['aid' => (string)self::UNKNOWN_AID, '_form_token_name' => 'accept_invitation_' . self::UNKNOWN_AID], ['aid' => (string)self::FOREIGN_AID, '_form_token_name' => 'accept_invitation_' . self::FOREIGN_AID]];
         yield 'administratepaper-view' => [$ap, 'view', 'GET', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
+        yield 'administratepaper-suggeststatus' => [$ap, 'suggeststatus', 'POST', false, ['_query' => ['id' => (string)self::UNKNOWN_DOCID]], ['_query' => ['id' => (string)self::FOREIGN_DOCID]]];
+
+        yield 'administratemail-getrecipients' => [$am, 'getrecipients', 'GET', true, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
+        yield 'administratemail-send' => [$am, 'send', 'POST', true, ['in_modal' => '1', 'submit' => '1', 'docid' => (string)self::UNKNOWN_DOCID, 'subject' => 'Hello', 'content' => '<p>Body</p>', 'hidden_to' => '[]', 'hidden_cc' => '[]', 'hidden_bcc' => '[]'], ['in_modal' => '1', 'submit' => '1', 'docid' => (string)self::FOREIGN_DOCID, 'subject' => 'Hello', 'content' => '<p>Body</p>', 'hidden_to' => '[]', 'hidden_cc' => '[]', 'hidden_bcc' => '[]']];
+        yield 'administratemailinglist-edit' => [$ml, 'edit', 'GET', false, ['id' => (string)self::UNKNOWN_LIST_ID], ['id' => (string)self::FOREIGN_LIST_ID]];
+
+        yield 'file-tmp' => [$fc, 'tmp', 'GET', false, ['docId' => (string)self::UNKNOWN_DOCID, 'filename' => 'article', 'extension' => 'pdf'], ['docId' => (string)self::FOREIGN_DOCID, 'filename' => 'article', 'extension' => 'pdf']];
+
+        yield 'volume-edit' => [$vc, 'edit', 'GET', false, ['id' => (string)self::UNKNOWN_VID], ['id' => (string)self::FOREIGN_VID]];
+        yield 'volume-export' => [$vc, 'export', 'GET', false, ['id' => (string)self::UNKNOWN_VID], ['id' => (string)self::FOREIGN_VID]];
+        yield 'section-edit' => [$sc, 'edit', 'GET', false, ['id' => (string)self::UNKNOWN_SID], ['id' => (string)self::FOREIGN_SID]];
 
         yield 'coi-delete' => [$cc, 'delete', 'POST', true, ['conflictId' => (string)self::UNKNOWN_CID, 'docId' => (string)self::UNKNOWN_DOCID], ['conflictId' => (string)self::FOREIGN_CID, 'docId' => (string)self::FOREIGN_DOCID]];
         yield 'coi-report' => [$cc, 'report', 'GET', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
@@ -662,6 +711,8 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         yield 'paper-abandonpublicationprocess' => [$pc, 'abandonpublicationprocess', 'GET', false, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
         yield 'paper-continuepublicationprocess' => [$pc, 'continuepublicationprocess', 'GET', false, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
         yield 'paper-getmasterfileform' => [$pc, 'getmasterfileform', 'POST', true, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
+        yield 'paper-pdf' => [$pc, 'pdf', 'GET', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
+        yield 'paper-remove' => [$pc, 'remove', 'POST', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
         yield 'paper-postorcidauthor' => [$pc, 'postorcidauthor', 'POST', true, ['_raw_json' => ['docid' => self::UNKNOWN_DOCID]], ['_raw_json' => ['docid' => self::FOREIGN_DOCID]]];
 
         yield 'administratelinkeddata-addld' => [$ld, 'addld', 'POST', true, ['docId' => (string)self::UNKNOWN_DOCID, 'typeld' => 'software', 'valueld' => 'swh:1:dir:d198bc9d7a6bcf6db04f476d29314f157507d505', 'relationship' => 'isSupplementedBy'], ['docId' => (string)self::FOREIGN_DOCID, 'typeld' => 'software', 'valueld' => 'swh:1:dir:d198bc9d7a6bcf6db04f476d29314f157507d505', 'relationship' => 'isSupplementedBy']];
@@ -671,6 +722,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         yield 'administrategraphabstract-deletegraphabs' => [$ga, 'deletegraphabs', 'POST', true, ['docId' => (string)self::UNKNOWN_DOCID, 'file' => 'abstract.png'], ['docId' => (string)self::FOREIGN_DOCID, 'file' => 'abstract.png']];
 
         yield 'comments-editcomment' => [$cm, 'editcomment', 'GET', false, ['pcid' => (string)self::UNKNOWN_PCID], ['pcid' => (string)self::FOREIGN_PCID]];
+        yield 'comments-removefilecomment' => [$cm, 'removefilecomment', 'POST', false, ['csrf_token_name' => 'remove_file', '_form_token_name' => 'remove_file', 'docid' => (string)self::UNKNOWN_DOCID, 'pcid' => (string)self::UNKNOWN_PCID, 'file' => 'cover.pdf'], ['csrf_token_name' => 'remove_file', '_form_token_name' => 'remove_file', 'docid' => (string)self::FOREIGN_DOCID, 'pcid' => (string)self::FOREIGN_PCID, 'file' => 'cover.pdf']];
         yield 'comments-addcomment' => [$cm, 'addcomment', 'POST', false, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
     }
 

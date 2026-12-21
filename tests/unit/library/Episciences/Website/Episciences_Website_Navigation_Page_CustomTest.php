@@ -147,8 +147,6 @@ final class Episciences_Website_Navigation_Page_CustomTest extends TestCase
     public function testLoadWithoutPreloadedPageReadsThePagesTable(): void
     {
         $row = self::pagesRow(3, (string)RVCODE, self::FIRST, 'chief_editor');
-        // As stored before the migration, to check the SET column is the one read
-        $row['visibility'] = '["public"]';
         $this->installPagesTable([$row]);
         $page = self::customPage(['permalien' => self::FIRST]);
 

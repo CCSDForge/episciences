@@ -41,7 +41,7 @@ final class PagesClonerTest extends TestCase
         self::assertSame('my-page', $data['page_code']);
         self::assertSame(42, $data['uid']);
         self::assertSame('editor,chief_editor', $data['visibility_set']);
-        self::assertSame('["editor","chief_editor"]', $data['visibility']);
+        self::assertArrayNotHasKey('visibility', $data);
     }
 
     public function testClonedPageKeepsTitleAndContentAsStored(): void
