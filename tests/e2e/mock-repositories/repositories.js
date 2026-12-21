@@ -48,10 +48,9 @@ const REPOSITORIES = {
         oaiIdentifierPrefix: 'oai:HAL:',
         recordDelayMs: 1000,
         records: [
-            // hal-metadata-submission.spec.js submits version 4
+            // hal-metadata-submission.spec.js submits version 4; the TEI of this version gives the ORCIDs,
+            // affiliations, licence and linked data (HalTeiSource::ofPaper(), one cached request)
             { identifier: 'hal-05428815v4', metadataPrefixes: ['oai_dc', 'oai_dcterms', 'xml-tei'] },
-            // linked data are read from the TEI of the latest version (Episciences_Submit::datasetsProcessing())
-            { identifier: 'hal-05428815', metadataPrefixes: ['xml-tei'] },
         ],
     },
 };
