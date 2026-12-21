@@ -29,6 +29,7 @@ yarn test:e2e:ui                                 # interactive mode
 yarn test:e2e:report                             # last HTML report
 yarn lint:e2e                                    # ESLint with eslint-plugin-playwright, run by the CI
 yarn test:e2e:network                            # recorded arXiv and HAL answers against the real ones
+                                                 # (also make test-e2e-network)
 ```
 
 Before the tests, `global-setup.js` runs `php scripts/console.php app:e2e-seed --reset`:
@@ -226,7 +227,7 @@ cache by then.
 ### `@network` tests: are the recorded answers up to date?
 
 ```bash
-yarn test:e2e:network
+yarn test:e2e:network        # or: make test-e2e-network
 ```
 
 runs, without the application nor the seed, the two tests of `specs/15-repository-fixtures/`
