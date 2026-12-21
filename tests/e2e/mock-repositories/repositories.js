@@ -10,8 +10,8 @@ const path = require('node:path');
  * Each document lists the metadata formats the application asks for:
  * - arXiv: oai_dc (Episciences_Submit::loadRecord()) and arXivRaw (versions of the document,
  *   Episciences_Submit::assertArxivRequestedVersion());
- * - HAL: oai_dc (record), oai_dcterms (embargo date) and xml-tei (ORCID and affiliations of the
- *   requested version; linked data of the latest version, asked without version).
+ * - HAL: oai_dc (record), oai_dcterms (embargo date) and xml-tei (ORCIDs, affiliations, licence and
+ *   linked data of the requested version, HalTeiSource::ofPaper()).
  */
 
 const FIXTURES_DIR = path.join(__dirname, '..', 'fixtures', 'repositories');
@@ -67,4 +67,19 @@ function fixturePath(repository, identifier, metadataPrefix) {
     return path.join(FIXTURES_DIR, repository, `${safe(identifier)}.${safe(metadataPrefix)}.xml`);
 }
 
-module.exports = { ARXIV_IDS, FIXTURES_DIR, REPOSITORIES, fixturePath };
+/**
+ * URL of a GetRecord request to the real repository
+ * @param {object} repository entry of REPOSITORIES
+ * @param {string} identifier identifier without the OAI prefix
+ * @param {string} metadataPrefix OAI metadata format
+ * @returns {string}
+ */
+function getRecordUrl(repository, identifier, metadataPrefix) {
+    const url = new URL(repository.realBaseUrl);
+    url.searchParams.set('verb', 'GetRecord');
+    url.searchParams.set('identifier', repository.oaiIdentifierPrefix + identifier);
+    url.searchParams.set('metadataPrefix', metadataPrefix);
+    return url.toString();
+}
+
+module.exports = { ARXIV_IDS, FIXTURES_DIR, REPOSITORIES, fixturePath, getRecordUrl };

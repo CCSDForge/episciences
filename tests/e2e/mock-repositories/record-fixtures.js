@@ -14,7 +14,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { ARXIV_IDS, REPOSITORIES, fixturePath } = require('./repositories');
+const { ARXIV_IDS, REPOSITORIES, fixturePath, getRecordUrl } = require('./repositories');
 
 // Generic client name: the request carries no personal data
 const USER_AGENT = 'episciences-e2e-fixture-recorder';
@@ -50,20 +50,6 @@ function answerProblem(xml) {
  */
 function arxivRawVersionCount(xml) {
     return (xml.match(/<version\s+version="v\d+"/g) || []).length;
-}
-
-/**
- * @param {object} repository entry of REPOSITORIES
- * @param {string} identifier
- * @param {string} metadataPrefix
- * @returns {string}
- */
-function getRecordUrl(repository, identifier, metadataPrefix) {
-    const url = new URL(repository.realBaseUrl);
-    url.searchParams.set('verb', 'GetRecord');
-    url.searchParams.set('identifier', repository.oaiIdentifierPrefix + identifier);
-    url.searchParams.set('metadataPrefix', metadataPrefix);
-    return url.toString();
 }
 
 /**
