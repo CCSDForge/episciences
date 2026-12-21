@@ -52,7 +52,9 @@ $(document).ready(function () {
     dt_init('known-reviewers', reviewers);
     set_reviewer_type($reviewer_type.val());
 
-    if (!uid) {
+    if (typeof invitationDraft !== 'undefined' && invitationDraft) {
+        restoreInvitationDraft(invitationDraft);
+    } else if (!uid) {
         step1();
     } else {
         let reviewer = allJsReviewers[uid];
@@ -419,9 +421,30 @@ function validate_step2() {
     }
 }
 
+// Invitation not sent because the form expired: back to the invitation e-mail, as the editor wrote it
+function restoreInvitationDraft(draft) {
+    setInvitationValues(draft.reviewer, draft.reviewer.invitation_type, draft);
+    step2();
+}
+
+// Subject and HTML body of the invitation: the ones written by the editor (draft), the template otherwise
+function invitationText(user, type, locale, draft) {
+    if (draft) {
+        // The draft body is already the HTML of the editor
+        return { subject: draft.subject, body: draft.body };
+    }
+
+    const tpl = templates[type];
+    return {
+        subject: replaceTags(tpl.subject[locale], user, locale),
+        body: templateBodyToHtml(replaceTags(tpl.body[locale], user, locale, true)),
+    };
+}
+
 // invitation default values
 // type=1: known reviewer, type=2: new user
-function setInvitationValues(user, type) {
+// draft: subject and body written by the editor, used instead of the template
+function setInvitationValues(user, type, draft = null) {
     // Selection de la langue du template
 
     let locale = user.locale !== siteLocale ? defaultLocale : user.locale;
@@ -443,10 +466,8 @@ function setInvitationValues(user, type) {
     user.invitation_type = type;
     $('#reviewer').val(JSON.stringify(user));
 
-    let tpl = templates[type];
     let recipient = user.full_name + ' <' + user.email + '>';
-    let subject = replaceTags(tpl.subject[locale], user, locale);
-    let body = replaceTags(tpl.body[locale], user, locale, true);
+    const { subject, body } = invitationText(user, type, locale, draft);
 
     $('#recipient').val(recipient);
     $('#subject').val(subject);
@@ -545,7 +566,7 @@ function setInvitationValues(user, type) {
 
     let options = {
         init_instance_callback: function (editor) {
-            editor.setContent(templateBodyToHtml(body));
+            editor.setContent(body);
         },
         menubar: false,
         height: 400,
@@ -974,5 +995,6 @@ if (typeof module !== 'undefined' && module.exports) {
         ajaxAlertFail,
         translateInvitationDeadline,
         submit,
+        restoreInvitationDraft,
     };
 }

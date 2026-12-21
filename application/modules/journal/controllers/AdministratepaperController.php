@@ -45,6 +45,12 @@ class AdministratepaperController extends PaperDefaultController
     /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
     private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
     private const INVITATION_TYPE_NEW_USER = 3;
+    /** Untranslated message of a reviewer invitation rejected for its expired token, displayed with the invitation kept */
+    private const string INVITATION_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier, de joindre à nouveau vos fichiers, le cas échéant, puis de l'envoyer à nouveau.";
+    /** Untranslated message of a reviewer invitation rejected for its expired token, displayed without the invitation */
+    private const string INVITATION_EXPIRED_TOKEN_NOT_KEPT_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Merci de recommencer.";
+    /** Reviewer fields given back to the invitation page when the form expired */
+    private const array INVITATION_DRAFT_REVIEWER_KEYS = ['id', 'invitation_type', 'type', 'email', 'full_name', 'firstname', 'lastname', 'locale', 'user_name', 'screen_name'];
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
     public const ACTION_ASSIGNED = 'assigned';
@@ -1346,7 +1352,8 @@ class AdministratepaperController extends PaperDefaultController
             $this->view->unwantedReviewers = Episciences_ReviewersManager::getUnwantedReviewers($docId);
 
             // reviewer invitation form
-            $page = ($request->getPost('page')) ?: null;
+            // Page the invitation was opened from: a page of this site only
+            $page = LocalPath::from($request->getPost('page'));
             $params = ['vid' => $vid, 'special_issue' => $special_issue];
             if ($oReview->getSetting('rating_deadline_min')) {
                 $params['rating_deadline_min'] = Episciences_Tools::addDateInterval(date('Y-m-d'), $oReview->getSetting('rating_deadline_min'));
@@ -1695,8 +1702,8 @@ class AdministratepaperController extends PaperDefaultController
         $special_issue = $volume !== null && (bool)$volume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE);
         $referer = $this->invitationReferer($request, (int)$paper->getDocid());
 
-        if (!Episciences_Csrf_Helper::validateFormToken('no_csrf_foo', $post, 'unique')) {
-            $this->refuseInvitation(403, 'Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.', $referer);
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->redisplayExpiredInvitation($request, $paper, $volume);
             return false;
         }
 
@@ -1902,7 +1909,8 @@ class AdministratepaperController extends PaperDefaultController
      * An existing temporary account must already be a reviewer of this journal.
      * @param int $uid id of the account, 0 for a new temporary account
      * @param array<string, mixed> $reviewer posted reviewer
-     * @return array{email: string, full_name: string}|null null for an unknown account
+     * @return array{email: string, full_name: string, locale?: string|null, user_name?: string|null, screen_name?: string}|null
+     *     null for an unknown account; an existing account also gives its language and names
      * @throws Zend_Db_Statement_Exception
      */
     private function invitationRecipient(int $uid, array $reviewer, bool $isTmpReviewer): ?array
@@ -1921,9 +1929,19 @@ class AdministratepaperController extends PaperDefaultController
             $account = $account->findWithCAS($uid) ? $account : false;
         }
 
-        return $account instanceof Episciences_User
-            ? ['email' => (string)$account->getEmail(), 'full_name' => $account->getFullName()]
-            : null;
+        if (!$account instanceof Episciences_User) {
+            return null;
+        }
+        $locale = $account->getLangueid();
+        $userName = (string)$account->getUsername();
+
+        return [
+            'email' => (string)$account->getEmail(),
+            'full_name' => $account->getFullName(),
+            'locale' => is_string($locale) && $locale !== '' ? $locale : null,
+            'user_name' => $userName !== '' ? $userName : null,
+            'screen_name' => $account->getScreenName(),
+        ];
     }
 
     /**
@@ -1978,6 +1996,149 @@ class AdministratepaperController extends PaperDefaultController
         $translated = Zend_Registry::get('Zend_Translate')->translate($message);
         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($translated);
         $this->_helper->redirector->gotoUrl($referer);
+    }
+
+    /**
+     * The invitation form expired (its token is not the one of the session): the invitation is not sent, and the
+     * invitation page is displayed again with what the editor wrote and a new token, so that nothing is lost.
+     *
+     * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
+     * @throws Zend_Exception
+     * @throws Zend_Form_Exception
+     */
+    private function redisplayExpiredInvitation(Zend_Controller_Request_Http $request, Episciences_Paper $paper, ?Episciences_Volume $volume): void
+    {
+        if ($request->isXmlHttpRequest()) {
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        // The invitation page reads them from its POST: the paper and the volume already checked, not the values
+        // sent in the URL of the form ('' for none)
+        $page = $request->getQuery('page');
+        $request->setPost([
+            'docid' => (string)$paper->getDocid(),
+            'vid' => $volume !== null ? (string)$volume->getVid() : '',
+            'special_issue' => $volume !== null && $volume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE) ? 'true' : '',
+            'page' => is_string($page) ? $page : '',
+            // A reviewer invited again is given back by the draft only
+            'reinvite_uid' => '',
+        ]);
+
+        $this->_helper->layout()->enableLayout();
+        $this->_helper->viewRenderer->setNoRender(false);
+        $this->_helper->viewRenderer->setScriptAction('invitereviewer');
+        $this->invitereviewerAction();
+
+        $form = $this->view->invitation_form;
+        if (!$form instanceof Zend_Form) {
+            // The invitation page was refused: nothing to give back
+            return;
+        }
+
+        // Given back only when sent by the invitation page of this site: a page of another site (or of another
+        // subdomain, the session cookie being sent to same-site requests) must not prefill an invitation
+        $draft = self::isSameOriginRequest($request) ? $this->invitationDraft($request) : null;
+        $this->view->js_draft = $draft;
+        if ($draft !== null) {
+            foreach (['cc', 'bcc', 'deadline'] as $name) {
+                $value = $request->getPost($name);
+                if (is_string($value)) {
+                    $form->setDefault($name, $value);
+                }
+            }
+        }
+
+        $message = Zend_Registry::get('Zend_Translate')->translate(
+            $draft !== null ? self::INVITATION_EXPIRED_TOKEN_MESSAGE : self::INVITATION_EXPIRED_TOKEN_NOT_KEPT_MESSAGE
+        );
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+    }
+
+    /**
+     * Whether the request was sent by a page of this site (same origin): Sec-Fetch-Site, the Origin header otherwise;
+     * false when the browser sends neither
+     */
+    private static function isSameOriginRequest(Zend_Controller_Request_Http $request): bool
+    {
+        $fetchSite = $request->getHeader('Sec-Fetch-Site');
+        if (is_string($fetchSite) && $fetchSite !== '') {
+            return $fetchSite === 'same-origin';
+        }
+
+        $origin = $request->getHeader('Origin');
+        if (!is_string($origin) || $origin === '') {
+            return false;
+        }
+        $host = parse_url($origin, PHP_URL_HOST);
+        if (!is_string($host)) {
+            return false;
+        }
+        $port = parse_url($origin, PHP_URL_PORT);
+
+        return strcasecmp(is_int($port) ? $host . ':' . $port : $host, (string)$request->getHttpHost()) === 0;
+    }
+
+    /**
+     * Reviewer, subject and body of an invitation that was not sent, as a JSON object written in a script of the
+     * invitation page; null when no valid reviewer was chosen (the page starts again from the reviewer choice).
+     * The reviewer is read as the invitation would read it: an account is given back with its current names, language
+     * and e-mail address, not the posted ones.
+     *
+     * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function invitationDraft(Zend_Controller_Request_Http $request): ?string
+    {
+        $reviewer = json_decode((string)$request->getPost('reviewer'), true);
+        if (!is_array($reviewer)) {
+            return null;
+        }
+
+        $reviewerId = self::postedReviewerId($reviewer['id'] ?? null);
+        $invitationType = PositiveId::from($reviewer['invitation_type'] ?? null);
+        if ($reviewerId === null || !in_array($invitationType, self::REVIEWER_INVITATION_TYPES, true)) {
+            return null;
+        }
+
+        $recipient = $this->invitationRecipient($reviewerId, $reviewer, $invitationType === self::INVITATION_TYPE_NEW_USER);
+        if ($recipient === null) {
+            return null;
+        }
+
+        $kept = array_merge(self::draftReviewerFields($reviewer), $recipient, [
+            'id' => $reviewerId > 0 ? $reviewerId : null,
+            'invitation_type' => $invitationType,
+        ]);
+
+        return json_encode([
+            'reviewer' => $kept,
+            'subject' => (string)$request->getPost('subject'),
+            'body' => (string)$request->getPost('body'),
+        ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    }
+
+    /**
+     * Posted reviewer fields given back to the invitation page: the known keys with a scalar value only
+     *
+     * @param array<mixed> $reviewer
+     * @return array<string, string|int|null>
+     */
+    private static function draftReviewerFields(array $reviewer): array
+    {
+        $kept = [];
+        foreach (self::INVITATION_DRAFT_REVIEWER_KEYS as $key) {
+            if (!array_key_exists($key, $reviewer)) {
+                continue;
+            }
+            $value = $reviewer[$key];
+            if ($value === null || is_string($value) || is_int($value)) {
+                $kept[$key] = $value;
+            }
+        }
+
+        return $kept;
     }
 
     /**
