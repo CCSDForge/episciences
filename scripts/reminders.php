@@ -188,7 +188,7 @@ try {
                     continue;
                 }
 
-                // names and username typed by the recipient: escaped for the HTML body, raw in the subject
+                // names, username, addresses and title: escaped for the HTML body, raw in the subject
                 $recipient = Episciences_Mail_Reminder::escapeRecipientTags($recipient);
 
                 $tags = (array_key_exists('tags', $recipient)) ? $recipient['tags'] : [];
@@ -230,7 +230,7 @@ try {
                     $mail->addTag($name, $value);
                 }
 
-                // raw values of the tags escaped for the HTML body (expired invitation reminder)
+                // raw values of the tags escaped for the HTML body
                 foreach ($recipient['subject_tags'] ?? [] as $name => $value) {
                     $mail->addSubjectTag($name, $value);
                 }
