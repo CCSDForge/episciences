@@ -16,7 +16,8 @@ The suite drives the application in a real browser, against the docker-compose d
    With the CAS adapter, the login form is on the CAS server, where the E2E accounts do not exist.
    Without `UPLOADED_FILE.HMAC_SECRET`, every file upload is refused.
 3. `dev.episciences.org` and `mailpit.episciences.org` resolve to the stack (`/etc/hosts`).
-4. The PHP container can reach arXiv: papers are submitted from arXiv.
+4. The PHP container can reach arXiv and HAL: locally, papers are fetched from the real repositories
+   (the CI uses simulated ones, see [Simulated repositories](#simulated-repositories)).
 
 ## Running
 
@@ -27,6 +28,7 @@ npx playwright test -g "minor revision"          # by test title
 yarn test:e2e:ui                                 # interactive mode
 yarn test:e2e:report                             # last HTML report
 yarn lint:e2e                                    # ESLint with eslint-plugin-playwright, run by the CI
+yarn test:e2e:network                            # recorded arXiv and HAL answers against the real ones
 ```
 
 Before the tests, `global-setup.js` runs `php scripts/console.php app:e2e-seed --reset`:
@@ -93,11 +95,13 @@ tests/e2e/
 │   ├── 12-conflict-of-interest/ declaration of conflicts of interest (one test per E2E_COI mode)
 │   ├── 12-mail-recipients/    recipients search of the mail forms, anonymity of the reviewers in the status modals
 │   ├── 13-mail-history/       mail history sorting, unexpected sort directions
-│   └── 14-paper-management/   paper management endpoints, by role
+│   ├── 14-paper-management/   paper management endpoints, by role
+│   └── 15-repository-fixtures/ recorded arXiv and HAL answers: comparison checks, @network tests
 ├── fixtures/
 │   ├── e2e-fixtures.js        logged-in page per role (authorPage, reviewerPage, refereePage, editorPage,
 │   │                          guestEditorPage, copyEditorPage, secretaryPage, adminPage) and the mailpit client
-│   └── files/minimal.pdf      file uploaded by the tests
+│   ├── files/minimal.pdf      file uploaded by the tests
+│   └── repositories/          recorded arXiv and HAL answers, one file per document and metadata format
 ├── helpers/
 │   ├── editorial-workflow.js  submit, assign an editor, decide, invite, create a volume or a grid...
 │   │                          through the UI
@@ -107,6 +111,11 @@ tests/e2e/
 │   ├── app-url.js             base URL of both URL modes, toAppPath() for links read in emails or pages
 │   ├── datatables.js          sorts a server-side DataTables table and reads its cells from the server answer
 │   └── login.js               logs in through the login form
+├── mock-repositories/
+│   ├── repositories.js        simulated repositories, documents and metadata formats to record
+│   ├── server.js              OAI-PMH server answering from the recorded answers (CI)
+│   ├── record-fixtures.js     records and checks the answers
+│   └── key-fields.js          fields of an answer the application reads, for the @network comparison
 └── global-setup.js
 ```
 
@@ -119,7 +128,12 @@ tests/e2e/
   submitted only once to a journal, so every spec uses a different identifier) and creates its own
   volumes and grids, titled `E2E ...` so that the next run removes them. Never rely on existing
   papers, volumes or document ids of the journal: they do not exist on CI.
-- **Never submit from HAL.** Publishing a HAL paper sends a COAR Notify announcement to HAL.
+- **Never publish a paper submitted from HAL.** Submitting from HAL only reads HAL, but publishing
+  the paper sends a COAR Notify announcement to the HAL inbox (`NOTIFY_TARGET_HAL.INBOX`). On the CI,
+  this inbox is a placeholder (`config/dist-pwd.json`); locally, it must never be the production inbox
+  of HAL.
+- **A new arXiv or HAL document needs a recorded answer.** The CI only answers the documents listed
+  in `mock-repositories/repositories.js`: see [Simulated repositories](#simulated-repositories).
 - **Emails.** The application queues emails on disk; `mailpit.waitForEmail()` flushes the queue
   (`scripts/send_mails.php`) before each search. Tests share the mailbox: never empty it, match on
   something only your test can match, such as the paper id that every paper email subject contains
@@ -144,11 +158,97 @@ tests/e2e/
   `yarn lint:e2e` rejects absolute paths in `goto()` / `request.get()`. Match URLs with unanchored
   patterns (`toHaveURL(/paper\/ratings/)`).
 
+## Simulated repositories
+
+The application fetches the papers from arXiv and HAL over OAI-PMH, from the base URL of the
+repository (`metadata_sources.base_url`). These requests are sent by the PHP server, out of reach of
+`page.route()`. The real arXiv may take minutes to answer a record missing from its cache: on the CI,
+the repositories are simulated by `mock-repositories/server.js`, which answers from the recorded
+answers of `fixtures/repositories/`.
+
+### On the CI
+
+`.github/workflows/e2e.yml`:
+
+1. points `metadata_sources.base_url` to the simulated repositories (`http://127.0.0.1:8090/arxiv`,
+   `http://127.0.0.1:8090/hal/`) and disables the DataCite fallback of the arXiv submission
+   (`EPISCIENCES.ARXIV_DATACITE_FALLBACK = false`);
+2. maps `oaipmh.arxiv.org`, `arxiv.org`, `api.archives-ouvertes.fr`, `hal.science`,
+   `api.datacite.org`... to `127.0.0.2` in `/etc/hosts`: a request to a real repository fails at
+   once instead of passing unnoticed;
+3. checks the recorded answers (`record-fixtures.js --check`) and starts the server;
+4. after the tests, prints a summary of the requests received (count, repository, HTTP method,
+   OAI-PMH verb, identifier, metadata format, answer), and fails if a request was not answered from a
+   recorded answer:
+   - `MISSING tests/e2e/fixtures/repositories/...`: a document or format without a recorded answer,
+     see below;
+   - `UNSUPPORTED VERB`, `BAD ARGUMENT`, `-> 404`: a request the server does not simulate (only
+     `GET` and `GetRecord` with an identifier of the repository and a metadata format are).
+
+As the answers come at once, the fetch of a document waits 15 seconds and is not retried on the CI
+(`REPOSITORY_TIMEOUT` and `REPOSITORY_FETCH_ATTEMPTS` in `helpers/editorial-workflow.js`); locally,
+it waits 60 seconds and is tried 3 times.
+
+The tests tagged `@network` are excluded from the CI (`grepInvert` in `playwright.config.js`).
+
+### Locally
+
+Nothing is simulated: the application fetches the papers from the real arXiv and HAL, as in
+production, and `yarn test:e2e` also runs the `@network` tests.
+
+### Recorded answers
+
+`fixtures/repositories/<repository>/<identifier>.<metadata format>.xml` holds the answer of the real
+server to a `GetRecord` request, as it was received. `mock-repositories/repositories.js` lists the
+documents and the formats the application asks for:
+
+- arXiv: `oai_dc` (record) and `arXivRaw` (versions of the preprint), for each preprint submitted by
+  the specs (`ARXIV_IDS`);
+- HAL: `oai_dc` (record), `oai_dcterms` (embargo date) and `xml-tei` (ORCIDs, affiliations, licence
+  and linked data) of `hal-05428815v4`.
+
+The answers are recorded by hand and committed, never downloaded by the CI:
+
+```bash
+node tests/e2e/mock-repositories/record-fixtures.js                     # records the missing answers
+node tests/e2e/mock-repositories/record-fixtures.js --only 1706.03762   # one document
+node tests/e2e/mock-repositories/record-fixtures.js --force --only 1706.03762   # records it again
+node tests/e2e/mock-repositories/record-fixtures.js --check             # checks them, no network
+```
+
+`--check` also fails when an arXiv identifier written in a spec has no recorded answer. A request
+that arXiv has to build may time out: run the script again a minute later, arXiv answers it from its
+cache by then.
+
+**A spec submitting a new document:** add its identifier to `ARXIV_IDS` (or a HAL record to
+`REPOSITORIES.hal.records`), run `record-fixtures.js`, and commit the new files with the spec.
+
+### `@network` tests: are the recorded answers up to date?
+
+```bash
+yarn test:e2e:network
+```
+
+runs, without the application nor the seed, the two tests of `specs/15-repository-fixtures/`
+tagged `@network`: they fetch `1706.03762` from the real arXiv and `hal-05428815v4` from the real HAL,
+and compare the fields the application reads (title, authors, ORCIDs, affiliations, licence, embargo,
+linked data, versions...) with the recorded answers (`mock-repositories/key-fields.js`). What changes
+on every request (`responseDate`, date of the TEI export), the order of the attributes and the
+indentation are ignored. The other tests of the directory, run on the CI, check that the comparison
+ignores these and catches a changed field.
+
+When a `@network` test fails, the repository changed its answer: the message names the file and the
+field. Record it again (`record-fixtures.js --force --only <identifier>`), check that the specs still
+pass, and commit it. To run one `@network` test, give its file and line
+(`E2E_SKIP_SEED=1 npx playwright test tests/e2e/specs/15-repository-fixtures/repository-fixtures.spec.js:<line>`):
+`-g` would replace the `--grep @network` of the script.
+
 ## CI
 
 `.github/workflows/e2e.yml` installs the application on the runner, serves it with
 `php -S` (`.github/scripts/e2e-router.php` mirrors `public/.htaccess`) under `dev.episciences.org`,
-which absolute URLs require, and runs the suite with `E2E_PHP_EXEC=php`.
+which absolute URLs require, and runs the suite with `E2E_PHP_EXEC=php`. arXiv and HAL are simulated
+(see [Simulated repositories](#simulated-repositories)).
 
 The CI database is the development dataset (`src/mysql/docker/episciences/dev-episciences.sql`,
 also loaded by `make load-dev-db`): the dev journal with its repositories, settings and mail
