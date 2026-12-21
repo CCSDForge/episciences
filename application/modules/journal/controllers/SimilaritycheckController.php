@@ -86,7 +86,7 @@ class SimilaritycheckController extends PaperDefaultController
         $url = $this->similarity()->viewerUrl((int)$paper->getDocid(), $this->editorUid(), $locale, $this->contextOf($paper));
 
         $this->json($url instanceof ActionOutcome
-            ? ['done' => false, 'message' => $this->view->translate($url->message)]
+            ? ['done' => false, 'message' => $this->viewOrFail()->translate($url->message)]
             : ['done' => true, 'url' => $url]);
     }
 
@@ -173,7 +173,7 @@ class SimilaritycheckController extends PaperDefaultController
             // A paper of another journal is answered as unknown, without message
             $this->getResponse()->setHttpResponseCode($paper->httpStatus());
             if ($paper !== ManagementRefusal::OTHER_JOURNAL) {
-                $this->json(['done' => false, 'message' => $this->view->translate($this->paperRefusalMessage($paper, $access))]);
+                $this->json(['done' => false, 'message' => $this->viewOrFail()->translate($this->paperRefusalMessage($paper, $access))]);
             }
             return null;
         }
@@ -201,11 +201,11 @@ class SimilaritycheckController extends PaperDefaultController
         $panel = $this->similarity()->panel((int)$paper->getDocid(), $this->contextOf($paper));
         $body = [
             'done' => $outcome->done ?? true,
-            'panel' => $this->view->partial('partials/paper_similarity_body.phtml', ['panel' => $panel, 'docId' => (int)$paper->getDocid()]),
+            'panel' => $this->viewOrFail()->partial('partials/paper_similarity_body.phtml', ['panel' => $panel, 'docId' => (int)$paper->getDocid()]),
         ];
 
         if ($outcome instanceof ActionOutcome) {
-            $body['message'] = $this->view->translate($outcome->message);
+            $body['message'] = $this->viewOrFail()->translate($outcome->message);
         }
 
         $this->json($body);
@@ -214,7 +214,7 @@ class SimilaritycheckController extends PaperDefaultController
     private function refuse(int $status, string $message): void
     {
         $this->getResponse()->setHttpResponseCode($status);
-        $this->json(['done' => false, 'message' => $this->view->translate($message)]);
+        $this->json(['done' => false, 'message' => $this->viewOrFail()->translate($message)]);
     }
 
     /** @param array<string, mixed> $body */
@@ -240,5 +240,17 @@ class SimilaritycheckController extends PaperDefaultController
     private function editorUid(): int
     {
         return (int)Episciences_Auth::getUid();
+    }
+
+    /** The view of the action, set up by the ViewRenderer before it runs. */
+    private function viewOrFail(): Zend_View_Interface
+    {
+        $view = $this->view;
+
+        if (!$view instanceof Zend_View_Interface) {
+            throw new RuntimeException('The view of the similarity check actions is not set up');
+        }
+
+        return $view;
     }
 }
