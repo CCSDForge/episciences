@@ -28,6 +28,25 @@ Only web addresses (http or https) and [SPDX](https://spdx.org/licenses/) identi
 are kept. A free statement such as "All rights reserved" is ignored: the paper then has no license and the
 "Missing license" alert asks the journal to set one.
 
+When the repository metadata cite several licenses (e.g. the terms of use of a dataset, with one license for the
+software and another one for the data):
+
+- the same license cited several times counts once; a link to a license file is ignored when a recognized
+  license is also cited (a license file cited alone is kept);
+- if several different licenses remain, only those matching the document type are kept: software licenses
+  (MIT, GPL, BSD…) for a software, content and data licenses (Creative Commons, Etalab…) for the other documents;
+- if a single one remains, it is chosen; otherwise the paper has no license and the journal chooses it (a license
+  stored from earlier metadata of the repository is removed, a license chosen by the journal is kept).
+
+For HAL, which gives a license per file, the license of the main file is chosen.
+
+For DSpace, the access right ("open access", "restricted access") is not a license: the license condition of the
+record and the rights statements that are not an access right are read.
+
+A GNU license (GPL, LGPL, AGPL) given with its version only, e.g. "GPL-3.0" or the address of its text, is recorded
+for this version only (`GPL-3.0-only`); "or later" (`GPL-3.0-or-later`, `GPL-3.0+`) is kept when the repository
+states it.
+
 The license is also updated when the metadata of the paper are updated from its management page.
 
 ## A license chosen by the journal

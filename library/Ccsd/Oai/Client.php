@@ -20,6 +20,19 @@ class Ccsd_Oai_Client {
 		CURLE_GOT_NOTHING,
 		CURLE_RECV_ERROR,
 	];
+	/**
+	 * HTTP statuses other than 5xx meaning that the repository cannot answer now: request timeout and
+	 * rate limiting. Another attempt may succeed; other 4xx statuses (403, 404...) are final refusals.
+	 *
+	 * 429 is not always sent by the repository itself: the arXiv OAI-PMH server runs on a hosting platform
+	 * (Google Cloud Run, behind a CDN) that answers "HTTP 429, text/html, Rate exceeded." without Retry-After
+	 * when no server instance is available, i.e. when the service is saturated or the client sends requests
+	 * too fast. Such an answer is not an OAI-PMH document; before being treated as transient, it ended the
+	 * submission with "Invalid OAI-PMH response" instead of reaching the fallback source.
+	 */
+	public const TRANSIENT_HTTP_STATUSES = [408, 429];
+	/** Namespace of the root element of an OAI-PMH 2.0 answer */
+	public const OAI_PMH_NAMESPACE = 'http://www.openarchives.org/OAI/2.0/';
 	/** Pause in seconds before another attempt */
 	public const RETRY_DELAY = 1;
 	/** Upper limit of the pause requested by a Retry-After header: an author is waiting for the answer */
@@ -56,7 +69,8 @@ class Ccsd_Oai_Client {
 	}
 
 	/**
-	 * Number of attempts of a request when the repository does not answer or answers with an HTTP 5xx status
+	 * Number of attempts of a request when the repository does not answer or answers with a transient
+	 * HTTP status (5xx, 408, 429)
 	 */
 	public function setMaxAttempts(int $maxAttempts): void
 	{
@@ -75,7 +89,7 @@ class Ccsd_Oai_Client {
 
 	/**
 	 * Whether the failure may not happen again: the repository did not answer, could not be reached
-	 * or answered with an HTTP 5xx status
+	 * or answered with a transient HTTP status (5xx, 408, 429)
 	 */
 	public static function isTransientFailure(Ccsd_Error $e): bool
 	{
@@ -169,14 +183,22 @@ class Ccsd_Oai_Client {
                 throw new Ccsd_Error("No body returned");
             }
 
-			// Non-XML body (e.g. HTML error page): fail as a Ccsd_Error instead of a TypeError below
-			if (!@$dom->loadXML($curlResponse) || $dom->documentElement === null) {
+			// Body that is not an OAI-PMH document (e.g. HTML error page): fail as a Ccsd_Error instead of a TypeError below
+			if (
+				!@$dom->loadXML($curlResponse)
+				|| $dom->documentElement === null
+				|| $dom->documentElement->localName !== 'OAI-PMH'
+				|| $dom->documentElement->namespaceURI !== self::OAI_PMH_NAMESPACE
+			) {
+				$this->logInvalidResponse($url, strlen($curlResponse));
 				throw new Ccsd_Error("Invalid OAI-PMH response");
 			}
 			$xpath = new DOMXPath($dom);
 			foreach (Ccsd_Tools::getNamespaces($dom->documentElement) as $id => $ns) {
 				$xpath->registerNamespace($id, $ns);
 			}
+			// The queries below use the "xmlns" prefix: bind it also when the answer declares a named prefix only
+			$xpath->registerNamespace('xmlns', self::OAI_PMH_NAMESPACE);
 
 
             if ($xpath->query('/xmlns:OAI-PMH/xmlns:error') !== false) {
@@ -235,7 +257,7 @@ class Ccsd_Oai_Client {
     }
 
     /**
-     * One request; an HTTP 5xx answer is an error, not a body to parse
+     * One request; a transient HTTP status (5xx, 408, 429) is an error, not a body to parse
      * @throws Ccsd_Error
      */
     protected function requestOnce(string $url, array $options): string
@@ -243,7 +265,7 @@ class Ccsd_Oai_Client {
         $body = $this->fetchResponse($url, $options);
         $httpStatus = (int)($this->lastTransferInfo['http_code'] ?? 0);
 
-        if ($httpStatus >= 500 && $httpStatus <= 599) {
+        if (($httpStatus >= 500 && $httpStatus <= 599) || in_array($httpStatus, self::TRANSIENT_HTTP_STATUSES, true)) {
             throw new Ccsd_Oai_ServerErrorException($httpStatus, $url, $this->lastRetryAfter);
         }
 
@@ -251,12 +273,20 @@ class Ccsd_Oai_Client {
     }
 
     /**
-     * Seconds to wait before the next attempt: the Retry-After of an HTTP 5xx answer, capped
+     * Seconds to wait before the next attempt: the Retry-After of a transient HTTP answer, capped;
+     * without Retry-After, a rate limiting answer (429) waits the longest pause: arXiv answers 429
+     * "Rate exceeded." from its Cloud Run front end when no instance is free, even to a first request,
+     * and without Retry-After; the pause gives it a few seconds and keeps to its terms of use
+     * (one request every three seconds, OAI-PMH included, https://info.arxiv.org/help/api/tou.html)
      */
     protected function retryDelay(Ccsd_Error $e): int
     {
         if ($e instanceof Ccsd_Oai_ServerErrorException && $e->getRetryAfter() !== null) {
             return min(max(0, $e->getRetryAfter()), static::MAX_RETRY_DELAY);
+        }
+
+        if ($e instanceof Ccsd_Oai_ServerErrorException && $e->getHttpStatus() === 429) {
+            return static::MAX_RETRY_DELAY;
         }
 
         return static::RETRY_DELAY;
@@ -324,6 +354,21 @@ class Ccsd_Oai_Client {
             'total_time' => $info['total_time'] ?? null,
             'attempt' => $attempt,
             'max_attempts' => $this->maxAttempts,
+        ]);
+    }
+
+    /**
+     * Logs an answer that is not an OAI-PMH document (e.g. an HTML page), with what is needed to tell
+     * a refusal (403) from another answer of the repository; the body itself is not logged
+     */
+    protected function logInvalidResponse(string $url, int $bodyLength): void
+    {
+        $this->logger?->warning('OAI-PMH invalid response', [
+            'url' => $url,
+            'http_code' => $this->lastTransferInfo['http_code'] ?? null,
+            'content_type' => $this->lastTransferInfo['content_type'] ?? null,
+            'body_length' => $bodyLength,
+            'primary_ip' => $this->lastTransferInfo['primary_ip'] ?? null,
         ]);
     }
 

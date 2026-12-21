@@ -221,24 +221,30 @@ class Episciences_Repositories_ArXiv_DataciteFallback
     }
 
     /**
-     * arXiv categories only, without the category code: "Artificial Intelligence"
+     * As in the arXiv oai_dc record: the arXiv categories without their code ("Artificial Intelligence"),
+     * then the MSC classes as given by the authors ("20C15, 17B08, 20D15")
      * @return string[]
      */
     private static function extractSubjects(array $attributes): array
     {
-        $subjects = [];
+        $categories = [];
+        $classes = [];
 
         foreach ($attributes['subjects'] ?? [] as $subject) {
-            if (!is_array($subject) || ($subject['subjectScheme'] ?? '') !== 'arXiv') {
+            if (!is_array($subject)) {
                 continue;
             }
-            $value = trim((string)preg_replace(self::CATEGORY_SUFFIX_PATTERN, '', (string)($subject['subject'] ?? '')));
-            if ($value !== '') {
-                $subjects[$value] = $value;
+            $scheme = (string)($subject['subjectScheme'] ?? '');
+            $value = trim((string)($subject['subject'] ?? ''));
+            if ($scheme === 'arXiv') {
+                $value = trim((string)preg_replace(self::CATEGORY_SUFFIX_PATTERN, '', $value));
+                $categories[$value] = $value;
+            } elseif ($scheme === 'MSC') {
+                $classes[$value] = $value;
             }
         }
 
-        return array_values($subjects);
+        return array_values(array_filter($categories + $classes, static fn(string $value): bool => $value !== ''));
     }
 
     /**

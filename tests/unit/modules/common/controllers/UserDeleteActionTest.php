@@ -17,7 +17,9 @@ use Zend_Auth_Storage_NonPersistent;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
 use Zend_Db_Adapter_Abstract;
+use Zend_Db;
 use Zend_Db_Table_Abstract;
+use unit\modules\support\ArrayStatement;
 
 /**
  * Account deletion by a journal secretary: only a valid identifier of another user, sent with
@@ -193,6 +195,10 @@ final class UserDeleteActionTest extends TestCase
 
     public function testValidRequestDeletesTheLocalRolesForTheJournal(): void
     {
+        // the account is a reviewer of the journal
+        $this->localDb->method('query')->willReturnCallback(
+            static fn(): ArrayStatement => new ArrayStatement([['ROLEID' => Episciences_Acl::ROLE_REVIEWER]], Zend_Db::FETCH_ASSOC)
+        );
         $this->casDb->expects(self::never())->method('delete');
         $this->localDb->expects(self::once())->method('delete')
             ->with('USER_ROLES', ['RVID = ?' => RVID, 'UID = ?' => 5])

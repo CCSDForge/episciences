@@ -8,15 +8,20 @@ use Episciences\Http\MutationRequestGuard;
 use Episciences\Http\PositiveId;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
+use Episciences\Paper\NewVersionPolicy;
 use Episciences\Paper\PaperEditAccessPolicy;
 use Episciences\Paper\PaperEditContext;
 use Episciences\Paper\PaperEditRefusal;
 use Episciences\Paper\PaperLookupAccessPolicy;
 use Episciences\Paper\PaperLookupContext;
 use Episciences\Paper\PaperLookupOrigin;
+use Episciences\Paper\PaperViewContext;
+use Episciences\Paper\PaperViewMode;
+use Episciences\Paper\PaperViewPolicy;
 use Episciences\Paper\Review\RatingAccessContext;
 use Episciences\Paper\Review\RatingAccessPolicy;
 use Episciences\Paper\Review\RatingAccessRefusal;
+use Episciences\Paper\RevisionAnswerContext;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Security\AccessLog;
@@ -156,6 +161,10 @@ class PaperController extends PaperDefaultController
         $this->view->review = $review;
         $isConflictDetected = self::isConflictDetected($paper, $review);
         $this->view->isConflictDetected = $isConflictDetected;
+
+        if ($isConflictDetected && !$paper->isPublished() && $this->showConflictViewIfRequired($paper, $review, $loggedUid)) {
+            return;
+        }
 
         if ($paper->isDataSetOrSoftware()) {
             $this->handleDataDescriptorUpload($request, $paper, $isConflictDetected);
@@ -486,6 +495,59 @@ class PaperController extends PaperDefaultController
 
         // Author to editor communication - extracted to helper method
         $this->handleAuthorToEditorCommunication($paper, $review);
+    }
+
+    /**
+     * For an unpublished version on which a conflict of interest applies to the logged user: the editorial staff
+     * answers the declaration first, then sees what the declaration page shows (see coi/report.phtml).
+     *
+     * @return bool true when the request is answered (declaration form or summary page)
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function showConflictViewIfRequired(Episciences_Paper $paper, Episciences_Review $review, int $loggedUid): bool
+    {
+        $mode = PaperViewPolicy::decide(new PaperViewContext(
+            $paper->isOwnerOrCoAuthor() || array_key_exists($loggedUid, $paper->getReviewers()),
+            self::isEditorialStaff($paper, $review->getSettings()),
+            $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
+            || self::isOriginalAccountDeclarationPending()
+        ));
+
+        return match ($mode) {
+            PaperViewMode::FULL => false,
+            PaperViewMode::CONFLICT_DECLARATION => $this->redirectToConflictDeclaration($paper, $review),
+            PaperViewMode::CONFLICT_SUMMARY => $this->renderConflictSummary($paper),
+        };
+    }
+
+    /**
+     * In a switched (su) session, the original account has not answered the declaration yet
+     * (answer stored in session by isConflictDetected())
+     */
+    private static function isOriginalAccountDeclarationPending(): bool
+    {
+        $session = new Zend_Session_Namespace(SESSION_NAMESPACE);
+
+        return Episciences_Auth::isImpersonating()
+            && ($session->checkConflictResponseForSu ?? null) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later'];
+    }
+
+    /**
+     * Same answer as the management pages: back to the original account when it is the one expected to answer
+     */
+    private function redirectToConflictDeclaration(Episciences_Paper $paper, Episciences_Review $review): bool
+    {
+        $this->redirectWithFlashMessageIfConflictDetected($paper, $review);
+
+        return true;
+    }
+
+    private function renderConflictSummary(Episciences_Paper $paper): bool
+    {
+        $this->view->paper = $paper;
+        $this->renderScript('paper/view_conflict.phtml');
+
+        return true;
     }
 
     private function handleDataDescriptorUpload(
@@ -2361,11 +2423,16 @@ class PaperController extends PaperDefaultController
             return false;
         }
 
-        if ($paper->isOwner()) {
-            return true;
-        }
+        $isOwner = $paper->isOwner();
+        $isSecretary = !$isOwner && Episciences_Auth::isSecretary();
 
-        return Episciences_Auth::isSecretary() && !($isConflictDetected ?? static::isConflictDetected($paper));
+        return NewVersionPolicy::mayAnswerRevisionRequest(new RevisionAnswerContext(
+            isLogged: true,
+            isOwner: $isOwner,
+            isSecretary: $isSecretary,
+            // Read by the rule for a secretary only
+            hasConflict: $isSecretary && ($isConflictDetected ?? static::isConflictDetected($paper)),
+        ));
     }
 
     /**
@@ -4372,7 +4439,7 @@ class PaperController extends PaperDefaultController
         // check paper status before removal
         $authorizedStatus = [Episciences_Paper::STATUS_SUBMITTED];
 
-        $paper = Episciences_PapersManager::get($docId, false);
+        $paper = Episciences_PapersManager::get($docId, false, RVID);
 
         if ($paper) {
 
@@ -5193,11 +5260,15 @@ class PaperController extends PaperDefaultController
                 }
 
                 // asked for by the user: the HAL TEI is read again, not taken from the cache
-                $result = Episciences_PapersManager::updateRecordData($paper, $failedSteps, true);
+                $result = Episciences_PapersManager::updateRecordData($paper, $failedSteps, true, recordSource: $recordSource);
 
                 if ($failedSteps !== []) {
                     // The record is updated, but not all of its data: told, to try again
                     $message = Episciences_PapersManager::RECORD_UPDATE_FAILURE_MESSAGE;
+                    $jsonResult['warning'] = true;
+                } elseif ($recordSource !== null) {
+                    // The repository is unavailable: told that the record comes from its fallback source
+                    $message = Episciences_PapersManager::RECORD_FROM_FALLBACK_MESSAGE;
                     $jsonResult['warning'] = true;
                 } elseif ($result !== 0) {
                     $message = "Les métadonnées de cet article ont bien été mises à jour.";
@@ -5209,7 +5280,10 @@ class PaperController extends PaperDefaultController
                 $this->indexAndCOARNotify($paper);
 
             } catch (Exception $e) {
-                $message = "Une erreur interne s'est produite, veuillez recommencer.";
+                // The repository and its fallback source do not answer: nothing changed, to try again later
+                $message = $e instanceof Ccsd_Error && Ccsd_Oai_Client::isTransientFailure($e)
+                    ? Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE
+                    : "Une erreur interne s'est produite, veuillez recommencer.";
                 $jsonResult['error'] = true;
                 AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE]);
             }

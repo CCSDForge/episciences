@@ -51,6 +51,11 @@ test.describe('Conflict of interest declaration', () => {
             await assignEditor(adminPage, docid, 'E2E Editor');
         });
 
+        await test.step('the assigned editor is asked to declare a conflict before seeing the paper page', async () => {
+            await editorPage.goto(`paper/view/id/${docid}`);
+            await expect(editorPage).toHaveURL(/\/coi\/report/);
+        });
+
         await test.step('the assigned editor declares a conflict and loses access to the management page', async () => {
             await editorPage.goto(`administratepaper/view/id/${docid}`);
             await expect(editorPage).toHaveURL(/\/coi\/report/);
@@ -60,6 +65,16 @@ test.describe('Conflict of interest declaration', () => {
 
             await editorPage.goto(`administratepaper/view/id/${docid}`);
             await expect(editorPage).not.toHaveURL(/coi\/report|administratepaper/);
+        });
+
+        await test.step('the editor in conflict sees the paper page as on the declaration page', async () => {
+            await editorPage.goto(`paper/view/id/${docid}`);
+            await expect(editorPage).toHaveURL(new RegExp(`paper/view/id/${docid}`));
+            await expect(editorPage.getByText('1611.05431').first()).toBeVisible();
+            // The record and its files only: none of the panels of the paper page
+            await expect(editorPage.locator('#stats')).toHaveCount(0);
+            await expect(editorPage.locator('#biblio-refs')).toHaveCount(0);
+            await expect(editorPage.locator('#answer')).toHaveCount(0);
         });
 
         await test.step('the chief editor is notified and sees the declared conflict', async () => {

@@ -30,6 +30,8 @@ use unit\library\Episciences\Messenger\Enqueue\SpyEnqueueFailureStore;
 use unit\library\Episciences\Messenger\Enqueue\SpyMessageBus;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
+use Zend_Controller_Action_Helper_ViewRenderer;
+use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Registry;
 
@@ -71,8 +73,15 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
 
     private mixed $originalReviewSettings = null;
 
+    private bool $previousNoRender = false;
+
     protected function setUp(): void
     {
+        $viewRenderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer');
+        self::assertInstanceOf(Zend_Controller_Action_Helper_ViewRenderer::class, $viewRenderer);
+        $this->previousNoRender = $viewRenderer->getNoRender();
+        $viewRenderer->view?->clearVars();
+
         $registry = Zend_Registry::getInstance();
         $this->hadMetadataSources = $registry->isRegistered('metadataSources');
         $this->originalMetadataSources = $this->hadMetadataSources ? $registry->get('metadataSources') : null;
@@ -105,6 +114,9 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
 
     protected function tearDown(): void
     {
+        $viewRenderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer');
+        self::assertInstanceOf(Zend_Controller_Action_Helper_ViewRenderer::class, $viewRenderer);
+        $viewRenderer->setNoRender($this->previousNoRender);
         $_FILES = [];
         $_POST = [];
         self::clearMapperCache();
@@ -878,6 +890,148 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
             $this->db->inserts()
         );
         self::assertContains(505, $parentIds);
+    }
+
+    // ==================================================================
+    // viewAction & conflict of interest declaration
+    // ==================================================================
+
+    public function testViewShowsOnlyRecordFilesAndDatasetsToStaffWithDeclaredConflict(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->conflicts[] = ['by' => self::UID, 'answer' => Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes']];
+        $this->givenZenodoPaperWithFiles(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        self::assertNull($result->redirectUrl());
+        self::assertNotNull($result->view);
+        self::assertSame(self::DOCID, $result->view->paper?->getDocid());
+        self::assertStringContainsString('id="paper-files"', $result->body());
+        self::assertStringContainsString('old.pdf', $result->body());
+        self::assertNull($result->view->versions);
+        self::assertNull($result->view->reports);
+        self::assertNull($result->view->comments);
+        self::assertNull($result->view->author_comments);
+        self::assertNull($result->view->copyEditingDemands);
+        self::assertNull($result->view->revision_requests);
+        self::assertNull($result->view->isAllowedToSeeNoPublicDetails);
+        self::assertStringNotContainsString('id="copy-editing"', $result->body());
+        self::assertStringNotContainsString('id="ratings"', $result->body());
+        $this->assertNothingWritten();
+    }
+
+    public function testViewSendsStaffWithoutConflictAnswerToTheDeclarationForm(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->givenViewPaper(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        self::assertSame('/coi/report?id=' . self::DOCID, $result->redirectUrl());
+        self::assertNull($result->view?->versions);
+        $this->assertNothingWritten();
+    }
+
+    public function testViewSwitchesBackToTheOriginalAccountExpectedToAnswerTheDeclaration(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->conflicts[] = ['by' => self::EDITOR_UID, 'answer' => Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']];
+        $this->givenViewPaper(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
+        $this->impersonate([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::EDITOR_UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        self::assertSame('/coi/report?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame(self::UID, (int)\Episciences_Auth::getUid());
+        self::assertFalse(\Episciences_Auth::isImpersonating());
+        self::assertNull($result->view?->versions);
+        $flashMessenger = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger')->setNamespace('warning');
+        self::assertTrue($flashMessenger->hasCurrentMessages());
+        $flashMessenger->clearCurrentMessages();
+        $flashMessenger->clearMessages();
+    }
+
+    /**
+     * @return iterable<string, array{bool, ?string}>
+     */
+    public static function fullPageCases(): iterable
+    {
+        yield 'no conflict declared' => [true, Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']];
+        yield 'declaration disabled' => [false, null];
+    }
+
+    #[DataProvider('fullPageCases')]
+    public function testViewShowsTheFullPageToStaffWithoutConflict(bool $isCoiEnabled, ?string $answer): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => $isCoiEnabled ? '1' : '0']);
+        if ($answer !== null) {
+            $this->conflicts[] = ['by' => self::UID, 'answer' => $answer];
+        }
+        $this->givenViewPaper(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        $this->assertFullPage($result);
+        self::assertTrue($result->view?->isAllowedToSeeNoPublicDetails);
+    }
+
+    public function testViewShowsTheFullPageToTheOwnerWhoIsAlsoStaff(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->givenViewPaper(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::OWNER_UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        $this->assertFullPage($result);
+    }
+
+    public function testViewShowsTheFullPageToTheReviewerWhoIsAlsoStaff(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->assignments[] = ['uid' => self::REVIEWER_UID, 'role' => Episciences_User_Assignment::ROLE_REVIEWER, 'status' => Episciences_User_Assignment::STATUS_ACTIVE];
+        $this->givenViewPaper(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::REVIEWER_UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        $this->assertFullPage($result);
+    }
+
+    public function testViewShowsTheFullPageToAnAdministratorWithoutConflictAnswer(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->givenViewPaper(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_ADMIN], self::UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        $this->assertFullPage($result);
+    }
+
+    public function testViewShowsThePublishedPageToStaffWithoutConflictAnswer(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->givenViewPaper(status: Episciences_Paper::STATUS_PUBLISHED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        $this->assertFullPage($result);
+    }
+
+    private function assertFullPage(\unit\modules\support\DispatchResult $result): void
+    {
+        self::assertNull($result->redirectUrl());
+        self::assertNotNull($result->view);
+        self::assertIsArray($result->view->versions);
+        self::assertIsArray($result->view->comments);
+        self::assertIsArray($result->view->copyEditingDemands);
     }
 
     // ==================================================================

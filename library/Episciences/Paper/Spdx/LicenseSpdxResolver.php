@@ -93,14 +93,30 @@ final class LicenseSpdxResolver
 
         if ($spdxCode !== '') {
             // Validate the code extracted from the URL against the SPDX index and return its canonical form
-            return $this->matchSpdx($spdxCode) ?? self::NO_ASSERTION;
+            return $this->matchGnuVersion($spdxCode) ?? $this->matchSpdx($spdxCode) ?? self::NO_ASSERTION;
         }
 
         $norm = $this->normalize($input);
 
-        $spdxCode = $this->matchSpdx($norm);
+        $spdxCode = $this->matchGnuVersion($norm) ?? $this->matchSpdx($norm);
 
         return $spdxCode ?: self::NO_ASSERTION;
+    }
+
+    /**
+     * GNU licenses (GPL, LGPL, AGPL) without "-only" or "-or-later", whose SPDX codes are deprecated: "GPL-3.0"
+     * meant this version only, "GPL-3.0+" this version or any later one. A URL or a name that gives only the version
+     * does not grant the later ones.
+     *
+     * @return string|null the current SPDX code, null if $code is not such a license or the current code is not listed
+     */
+    private function matchGnuVersion(string $code): ?string
+    {
+        if (preg_match('/^((?:a|l)?gpl-\d\.\d)(\+?)$/i', $code, $matches) !== 1) {
+            return null;
+        }
+
+        return $this->matchSpdx($matches[1] . ($matches[2] === '+' ? '-or-later' : '-only'));
     }
 
     /**
@@ -139,8 +155,8 @@ final class LicenseSpdxResolver
             return $processed;
         }
 
-        // opensource.org
-        if (preg_match('#opensource\.org/licenses/([a-z0-9.\-]+)#', $input, $matches)) {
+        // opensource.org (licenses/ in the former URLs, license/ in the current ones)
+        if (preg_match('#opensource\.org/licenses?/([a-z0-9.\-]+)#', $input, $matches)) {
             return strtolower($matches[1]);
         }
 
@@ -149,9 +165,9 @@ final class LicenseSpdxResolver
             return 'etalab-' . $matches[1];
         }
 
-        // GNU GPL
-        if (str_contains($input, 'gnu.org/licenses') && str_contains($input, 'gpl-3.0')) {
-            return 'gpl-3.0';
+        // GNU GPL, LGPL and AGPL: the family and the version of the URL (an LGPL URL also contains "gpl-")
+        if (preg_match('#gnu\.org/licenses/(?:old-licenses/)?((?:a|l)?gpl)-(\d\.\d)#', $input, $matches)) {
+            return $matches[1] . self::LICENSE_SEPARATOR . $matches[2];
         }
 
         // apache.org
@@ -162,7 +178,23 @@ final class LicenseSpdxResolver
             return 'Apache-' . $version;
         }
 
-        return $input;
+        return $this->normalizeLicenseName($input);
+    }
+
+    /**
+     * License name written as text, e.g. "MIT License", "CC-BY 4.0 License", "BSD 3-Clause License":
+     * the final "license" is removed and the spaces become the separator of the SPDX codes.
+     * URLs are left as they are.
+     */
+    private function normalizeLicenseName(string $input): string
+    {
+        if (str_contains($input, '/')) {
+            return $input;
+        }
+
+        $name = (string)preg_replace('/\s+licen[cs]e$/', '', $input);
+
+        return (string)preg_replace('/\s+/', self::LICENSE_SEPARATOR, trim($name));
     }
 
     private function matchSpdx($norm, bool $strict = false): ?string
