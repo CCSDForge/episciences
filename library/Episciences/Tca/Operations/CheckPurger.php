@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Episciences\Tca\Operations;
 
 use Episciences\Tca\Client;
+use Episciences\Tca\Exception\ConflictException;
 use Episciences\Tca\Exception\NotFoundException;
 use Episciences\Tca\Exception\TcaApiException;
 use Episciences\Tca\Report\JournalFilesReportStorage;
@@ -72,12 +73,14 @@ final readonly class CheckPurger
                 return PurgeOutcome::PURGED;
             }
 
-            if ($current->submissionId !== null && !$this->deleteAtTurnitin($current, $reason)) {
+            $deletion = $current->submissionId !== null ? $this->deleteAtTurnitin($current, $reason) : TurnitinDeletion::DONE;
+
+            if ($deletion === TurnitinDeletion::FAILED) {
                 return PurgeOutcome::FAILED;
             }
 
             if ($this->checks->markPurged($current->id, $current->submissionId)) {
-                return $this->eraseLocally($current, $reason);
+                return $this->eraseLocally($current, $reason, $deletion === TurnitinDeletion::REFUSED);
             }
         }
 
@@ -108,11 +111,18 @@ final readonly class CheckPurger
     }
 
     /** After PURGED: the worker can no longer record a report file, nor a webhook event be handled for the check. */
-    private function eraseLocally(SubmissionRecord $check, string $reason): PurgeOutcome
+    private function eraseLocally(SubmissionRecord $check, string $reason, bool $refusedByTurnitin): PurgeOutcome
     {
         $files = $this->reports->deleteAll($check);
         $events = $check->submissionId !== null ? $this->events->deleteForSubmission($check->submissionId) : 0;
         $context = $check->logContext() + ['reason' => $reason, 'report_files_deleted' => $files, 'webhook_events_deleted' => $events];
+
+        if ($refusedByTurnitin) {
+            // Blocking the local erasure would never end: Turnitin refuses the DELETE at every run
+            $this->logger->critical('Turnitin refused to delete the submission (HTTP 409): check purged locally, delete the submission in the Turnitin console', $context);
+
+            return PurgeOutcome::PURGED_CHECK_TURNITIN_CONSOLE;
+        }
 
         if ($check->needsManualCheck() || $check->state === SubmissionState::CREATING) {
             // A running worker deletes the submission it creates afterwards ("purged during its creation: submission deleted")
@@ -126,21 +136,24 @@ final readonly class CheckPurger
         return PurgeOutcome::PURGED;
     }
 
-    private function deleteAtTurnitin(SubmissionRecord $check, string $reason): bool
+    private function deleteAtTurnitin(SubmissionRecord $check, string $reason): TurnitinDeletion
     {
         try {
             $this->client->deleteSubmission((string)$check->submissionId);
         } catch (NotFoundException) {
             // Already gone at Turnitin (deleted in its console, or by an earlier run stopped before the local purge)
+        } catch (ConflictException) {
+            // Documented for a submission in ERROR state (a real one was deleted with a 200 on the sandbox, 2026-12)
+            return TurnitinDeletion::REFUSED;
         } catch (TcaApiException | InvalidArgumentException $e) {
             $this->logger->error('Turnitin submission not deleted: check left untouched, run the purge again', $check->logContext() + [
                 'reason' => $reason,
                 'cause' => SubmissionRepository::reason($e),
             ]);
 
-            return false;
+            return TurnitinDeletion::FAILED;
         }
 
-        return true;
+        return TurnitinDeletion::DONE;
     }
 }

@@ -48,6 +48,13 @@ final class StorageAndMaintenanceTest extends TestCase
         self::assertFileDoesNotExist($path['absolute']);
     }
 
+    public function testAPdfIdWithNothingUsableNamesNoFile(): void
+    {
+        $this->expectException(ReportStorageException::class);
+
+        $this->storage()->reportPath($this->check(null), '../..');
+    }
+
     public function testResolvesOnlyTheReportsOfTheCheck(): void
     {
         $storage = $this->storage();

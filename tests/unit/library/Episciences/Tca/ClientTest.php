@@ -329,6 +329,21 @@ final class ClientTest extends TestCase
         ];
     }
 
+    public function testARequestGuzzleCannotBuildIsFinalAndNotReportedAsMaybeBilled(): void
+    {
+        // What Guzzle throws when json_encode refuses the body, before anything is sent
+        $client = $this->client([new \GuzzleHttp\Exception\InvalidArgumentException('json_encode error: Malformed UTF-8 characters')]);
+
+        try {
+            $client->createSubmission($this->submissionRequest());
+            self::fail('The failure must be reported.');
+        } catch (RequestRejectedException $e) {
+            self::assertNotInstanceOf(OutcomeUnknownException::class, $e);
+            self::assertFalse($e->isRetryable());
+            self::assertStringContainsString('nothing sent', $e->getMessage());
+        }
+    }
+
     public function testRetriesSubmissionCreationWhenTurnitinIsUnavailable(): void
     {
         $client = $this->client([new Response(503), new Response(201, [], '{"id":"s1","status":"CREATED"}')]);

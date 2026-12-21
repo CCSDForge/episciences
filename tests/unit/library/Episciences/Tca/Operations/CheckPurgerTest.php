@@ -62,6 +62,21 @@ final class CheckPurgerTest extends OperationsTestCase
         self::assertTrue($this->logs()->hasErrorThatContains('run the purge again'));
     }
 
+    public function testASubmissionTurnitinRefusesToDeleteIsPurgedLocallyAndPointsToTheConsole(): void
+    {
+        $checkId = $this->completeCheckWithReports();
+        $this->events()->record('PDF_STATUS', self::SUBMISSION_ID, '{"a":1}');
+        $this->turnitinAnswers(new Response(409));
+
+        self::assertSame(PurgeOutcome::PURGED_CHECK_TURNITIN_CONSOLE, $this->purger()->purge($this->checks()->get($checkId), 'gdpr'));
+
+        self::assertSame(['DELETE /api/v1/submissions/' . self::SUBMISSION_ID], $this->calls(), 'not asked again');
+        self::assertSame(SubmissionState::PURGED, $this->stateOf($checkId));
+        self::assertSame([], glob($this->journalFiles . '/5678/tca/*'));
+        self::assertSame('0', (string)$this->db()->fetchOne('SELECT COUNT(*) FROM tca_webhook_events'));
+        self::assertTrue($this->logs()->hasCriticalThatContains('delete the submission in the Turnitin console'));
+    }
+
     public function testASubmissionAlreadyGoneAtTurnitinIsPurgedLocally(): void
     {
         $checkId = $this->completeCheckWithReports();

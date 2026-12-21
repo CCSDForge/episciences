@@ -97,6 +97,15 @@ final class RequestBodyTest extends TestCase
         self::assertSame(1000, strlen($sent));
     }
 
+    public function testInvalidUtf8OfLegacyDataIsReplacedSoTheBodyCanBeEncoded(): void
+    {
+        $body = (new SubmissionRequest(42, 7, "R\xE9sum\xE9 d'une \xC3 \xE9tude", 1, 2, 'jtcam', "Revue \xFF", [], new DateTimeImmutable()))->toArray();
+
+        self::assertSame("R?sum? d'une ? ?tude", $body['title']);
+        self::assertSame('Revue ? (no volume)', $body['metadata']['group']['name']);
+        self::assertJson(json_encode($body, JSON_THROW_ON_ERROR));
+    }
+
     public function testAnEmptyTitleIsReplaced(): void
     {
         self::assertSame('jtcam 5678', $this->submissionRequest(title: '   ')->sentTitle());

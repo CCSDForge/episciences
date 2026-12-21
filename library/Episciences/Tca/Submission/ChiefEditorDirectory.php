@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Episciences\Tca\Submission;
 
+use Episciences\Tca\Repository\DefaultDbAdapter;
 use Episciences\Tca\Request\JournalOwner;
 use Episciences_Acl;
 use Zend_Db_Adapter_Abstract;
-use Zend_Db_Table_Abstract;
 
 /**
  * Chief editors of a given journal, with their public name and email (spec §4.4.1: group_context.owners).
@@ -24,7 +24,7 @@ final readonly class ChiefEditorDirectory
     /** @return list<JournalOwner> valid accounts only, by UID */
     public function forJournal(int $rvId): array
     {
-        $db = $this->db ?? Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = $this->db ?? DefaultDbAdapter::adapter();
         $select = $db->select()
             ->from(['u' => T_USERS], ['UID', 'FIRSTNAME', 'LASTNAME', 'EMAIL'])
             ->join(['r' => T_USER_ROLES], 'r.UID = u.UID', [])

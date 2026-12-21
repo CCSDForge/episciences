@@ -391,6 +391,18 @@ abstract class TcaRepositoryTestCase extends TestCase
         self::assertSame(SubmissionState::PDF_REQUESTED, $this->repo()->resume($awaiting));
     }
 
+    public function testDoesNotStallACheckThatMovedOnSinceItWasPolled(): void
+    {
+        $id = $this->checkInState(1, SubmissionState::REPORT_REQUESTED);
+        // The worker handles SIMILARITY_COMPLETE while the poller waits for Turnitin
+        $this->repo()->saveReport($id, $this->report());
+        $this->repo()->markPdfRequested($id, 'pdf-' . self::id(1));
+
+        self::assertFalse($this->repo()->markStalled($id, SubmissionState::REPORT_REQUESTED));
+        self::assertSame(SubmissionState::PDF_REQUESTED, $this->repo()->get($id)->state);
+        self::assertTrue($this->repo()->markStalled($id, SubmissionState::PDF_REQUESTED));
+    }
+
     public function testRetentionFollowsTheStatusOfThePaper(): void
     {
         $fiveYearsAgo = $this->now->modify('-5 years');

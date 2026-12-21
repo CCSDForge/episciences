@@ -94,7 +94,7 @@ final readonly class PendingChecksPoller
             $outcomes[$outcome->value]++;
             $missing += $outcome === PollOutcome::PROGRESS && !$this->webhookReceived($check) ? 1 : 0;
 
-            if (in_array($outcome, [PollOutcome::WAITING, PollOutcome::REFUSED], true) && $this->isOverdue($check) && $this->checks->markStalled($check->id)) {
+            if (in_array($outcome, [PollOutcome::WAITING, PollOutcome::REFUSED], true) && $this->isOverdue($check) && $this->checks->markStalled($check->id, $check->state)) {
                 $stalled[] = $check->id;
                 $this->logger->warning('Turnitin check stalled: no progress at Turnitin within 48 hours', $check->logContext() + ['poll' => $outcome->value]);
             }

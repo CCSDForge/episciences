@@ -3,6 +3,7 @@
 use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Hal\HalTeiSource;
 use Episciences\Mail\RecipientFieldDecorator;
+use Episciences\Paper\PaperConflictChecker;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
@@ -170,7 +171,8 @@ class Episciences_PapersManager
     /**
      * Sort by the overall score of the current (latest) Turnitin check of each version; versions never checked, and
      * checks without a score, have none (first in ascending order, last in descending order). The user's own
-     * submissions have none either: their score is hidden to them, and so is its rank.
+     * submissions have none either: their score is hidden to them, and so is its rank; nor the papers they are in
+     * conflict of interest with.
      */
     private static function applySimilaritySortJoin(Zend_Db_Select $select, string $dir): Zend_Db_Select
     {
@@ -188,10 +190,31 @@ class Episciences_PapersManager
 
         $fromParts = $select->getPart(Zend_Db_Select::FROM);
         if (!isset($fromParts['sort_similarity'])) {
-            $select->joinLeft(['sort_similarity' => $scores], 'papers.DOCID = sort_similarity.docid', []);
+            $select->joinLeft(['sort_similarity' => $scores], self::similaritySortCondition($db, PaperConflictChecker::conflictingAnswersForLoggedUser()), []);
         }
 
         return $select->order("sort_similarity.sort_score $dir");
+    }
+
+    /**
+     * Join condition of the score sort: the papers the user is in conflict of interest with get no score, as their
+     * badge shows none (same rules as PaperConflictChecker::isDetected(), no answer counting as "later").
+     *
+     * @param array<int, list<string>> $conflictingAnswers see PaperConflictChecker::conflictingAnswers()
+     */
+    public static function similaritySortCondition(Zend_Db_Adapter_Abstract $db, array $conflictingAnswers): string
+    {
+        $condition = 'papers.DOCID = sort_similarity.docid';
+
+        foreach ($conflictingAnswers as $uid => $answers) {
+            $answer = $db->quoteInto(
+                'SELECT pc.answer FROM ' . T_PAPER_CONFLICTS . ' pc WHERE pc.paper_id = papers.PAPERID AND pc.`by` = ?',
+                $uid
+            );
+            $condition .= $db->quoteInto(" AND COALESCE(($answer), 'later') NOT IN (?)", $answers);
+        }
+
+        return $condition;
     }
 
     private static function applyAssignmentSortJoin(Zend_Db_Select $select, string $role, string $dir): Zend_Db_Select

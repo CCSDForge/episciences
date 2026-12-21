@@ -253,6 +253,17 @@ class Episciences_ReviewTest extends TestCase
         }
     }
 
+    public function testWithoutTurnitinTheSettingsFormHasNoSimilarityCheckSection(): void
+    {
+        $form = $this->review->settingsForm(null, false);
+
+        self::assertNull($form->getDisplayGroup('similarityCheck'));
+        self::assertNull($form->getElement(Episciences_Review::SETTING_TCA_ENABLED));
+        self::assertArrayNotHasKey('similarityCheck', Episciences_Review::settingsFormSections(false));
+        self::assertNotNull($form->getDisplayGroup('statistics'), 'the other sections stay');
+        self::assertNotNull($this->review->settingsForm()->getDisplayGroup('similarityCheck'));
+    }
+
     private function buildLicensesSettingsForm(): Ccsd_Form
     {
         return $this->review->licensesSettingsForm();

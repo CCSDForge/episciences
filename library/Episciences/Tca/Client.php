@@ -34,6 +34,7 @@ use Episciences\Tca\Request\ViewerLaunchRequest;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\InvalidArgumentException as GuzzleInvalidArgumentException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\RequestOptions;
 use InvalidArgumentException;
@@ -464,6 +465,9 @@ final readonly class Client
 
         try {
             $response = $this->http->request($method, $this->path($template, $params), $options);
+        } catch (GuzzleInvalidArgumentException $e) {
+            // Guzzle could not build the request (a body json_encode refuses): nothing was sent, nothing billed
+            throw new RequestRejectedException($endpoint . ': request not built, nothing sent: ' . $e->getMessage(), $endpoint, null, $submissionId, $e);
         } catch (GuzzleException $e) {
             throw $this->transportFailure($e, $endpoint, $submissionId, $idempotent);
         }

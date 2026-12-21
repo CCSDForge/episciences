@@ -68,7 +68,7 @@ final class TcaPurgeAndWebhookCommandsTest extends TcaCommandTestCase
         $tester = $this->execute(new TcaGdprPurgeCommand($this->services()), ['--docid' => '2', '--force' => true]);
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode(), 'an operator must check the Turnitin console');
-        self::assertStringContainsString(sprintf('Check(s) #%d were interrupted', $version2), self::printed($tester));
+        self::assertStringContainsString(sprintf('Check(s) #%d are erased here, but their Turnitin submission may', $version2), self::printed($tester));
         self::assertSame([SubmissionState::PURGED, SubmissionState::PURGED, SubmissionState::UPLOADED], [$this->stateOf($version1), $this->stateOf($version2), $this->stateOf($otherPaper)]);
         self::assertSame(['DELETE /api/v1/submissions/submission-1'], $this->calls());
     }

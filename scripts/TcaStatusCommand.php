@@ -47,7 +47,11 @@ class TcaStatusCommand extends AbstractTcaCommand
         }
 
         if ($input->getOption('refresh')) {
-            $checks[0] = $this->refresh($io, $checks[0]);
+            if ($this->services()->maintenance()->isOn()) {
+                $io->warning('The Turnitin maintenance mode is on: --refresh is ignored, nothing is asked to Turnitin. Local state below.');
+            } else {
+                $checks[0] = $this->refresh($io, $checks[0]);
+            }
         }
 
         foreach ($checks as $check) {

@@ -37,6 +37,7 @@ use Episciences\Tca\Operations\CheckRetrier;
 use Episciences\Tca\Operations\CheckStarter;
 use Episciences\Tca\Operations\PendingChecksPoller;
 use Episciences\Tca\Report\JournalFilesReportStorage;
+use Episciences\Tca\Repository\DefaultDbAdapter;
 use Episciences\Tca\Repository\SubmissionRepository;
 use Episciences\Tca\Repository\WebhookEventRepository;
 use Episciences\Tca\Submission\ChiefEditorDirectory;
@@ -49,7 +50,6 @@ use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Zend_Db_Adapter_Abstract;
-use Zend_Db_Table_Abstract;
 
 /**
  * The Turnitin services of the platform, built once from the configuration.
@@ -268,7 +268,7 @@ final class TcaServices
      */
     private function createQueue(): TcaQueue
     {
-        $connection = DbalConnectionFactory::fromZendAdapter($this->db ?? Zend_Db_Table_Abstract::getDefaultAdapter());
+        $connection = DbalConnectionFactory::fromZendAdapter($this->db ?? DefaultDbAdapter::adapter());
         $config = TcaTransport::config();
         $sendBus = BusFactory::createSendBus($config->name, TransportFactory::createTransport($connection, $config), TcaTransport::messageClasses());
 

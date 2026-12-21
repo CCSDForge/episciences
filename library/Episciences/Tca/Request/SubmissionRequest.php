@@ -111,7 +111,25 @@ final readonly class SubmissionRequest
             $body += ['submitter' => (string)$this->submitterUid, 'submitter_default_permission_set' => self::PERMISSION_SET];
         }
 
-        return $body;
+        return self::validUtf8($body);
+    }
+
+    /**
+     * Legacy titles and names may hold invalid UTF-8, which json_encode refuses: such bytes are replaced by "?"
+     * instead of failing the billed check before it is sent.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private static function validUtf8(array $values): array
+    {
+        array_walk_recursive($values, static function (mixed &$value): void {
+            if (is_string($value)) {
+                $value = mb_scrub($value, 'UTF-8');
+            }
+        });
+
+        return $values;
     }
 
     /**

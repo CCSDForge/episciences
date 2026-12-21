@@ -9,7 +9,6 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Exception;
-use Zend_Db_Table_Abstract;
 
 /**
  * Received Turnitin webhook events (table tca_webhook_events), kept 12 months (spec §4.6, §4.10).
@@ -173,6 +172,6 @@ class WebhookEventRepository
 
     private function db(): Zend_Db_Adapter_Abstract
     {
-        return $this->db ??= Zend_Db_Table_Abstract::getDefaultAdapter();
+        return $this->db ??= DefaultDbAdapter::adapter();
     }
 }

@@ -107,6 +107,19 @@ final class TcaMonitoringCommandsTest extends TcaCommandTestCase
         self::assertSame([], $this->bus()->dispatched, 'handled in the command, not queued');
     }
 
+    public function testStatusRefreshAsksNothingInMaintenanceMode(): void
+    {
+        $checkId = $this->checkInState(SubmissionState::REPORT_REQUESTED);
+        $this->maintenance()->turnOn();
+
+        $tester = $this->execute(new TcaStatusCommand($this->services()), ['id' => '5678', '--refresh' => true]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString('--refresh is ignored', self::printed($tester));
+        self::assertSame([], $this->calls());
+        self::assertSame(SubmissionState::REPORT_REQUESTED, $this->checks()->get($checkId)->state);
+    }
+
     public function testCheckPendingHandsTheFinishedStepsToTheQueue(): void
     {
         $this->checkInState(SubmissionState::REPORT_REQUESTED);

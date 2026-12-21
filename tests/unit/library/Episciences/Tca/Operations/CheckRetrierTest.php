@@ -92,13 +92,17 @@ final class CheckRetrierTest extends OperationsTestCase
         self::assertSame(SubmissionState::QUEUED, $this->stateOf($checkId));
     }
 
-    public function testACheckWaitingForTheWorkerIsQueuedAgain(): void
+    public function testACheckWaitingForTheWorkerIsQueuedAgainAndWaitedForFromNow(): void
     {
         $checkId = $this->checkInState(SubmissionState::QUEUED);
+        $this->later('PT13H');
 
         self::assertSame(RetryOutcome::REQUEUED, $this->retry($checkId));
 
         self::assertEquals([new CheckSimilarityMessage($checkId, 5678)], $this->bus()->dispatched);
+        $check = $this->checks()->get($checkId);
+        self::assertSame(SubmissionState::QUEUED, $check->state);
+        self::assertEquals($this->now(), $check->statusChangedAt, 'the panel shows it running again, not 13 hours late');
     }
 
     public function testARunningOrFinishedCheckHasNothingToRetry(): void

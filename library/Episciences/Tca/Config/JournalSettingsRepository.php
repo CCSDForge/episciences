@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Episciences\Tca\Config;
 
+use Episciences\Tca\Repository\DefaultDbAdapter;
 use Zend_Db_Adapter_Abstract;
-use Zend_Db_Table_Abstract;
 
 /**
  * Reads the similarity check settings of a journal from REVIEW_SETTING.
@@ -23,7 +23,7 @@ final readonly class JournalSettingsRepository
 
     public function forJournal(int $rvId): JournalSettings
     {
-        $db = $this->db ?? Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = $this->db ?? DefaultDbAdapter::adapter();
         $select = $db->select()
             ->from(self::TABLE, ['SETTING', 'VALUE'])
             ->where('RVID = ?', $rvId)

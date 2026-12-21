@@ -17,7 +17,6 @@ use Zend_Db_Adapter_Abstract;
 use Zend_Db_Exception;
 use Zend_Db_Expr;
 use Zend_Db_Select;
-use Zend_Db_Table_Abstract;
 
 /**
  * Similarity checks of paper versions (table tca_submissions).
@@ -377,10 +376,19 @@ class SubmissionRepository
         return $this->block($id, SubmissionState::FAILED, self::reason($cause));
     }
 
-    /** No progress within the allowed delay (spec §4.9). */
-    public function markStalled(int $id): bool
+    /** Same state, waited for from now: a check put back in the queue (tca:retry, panel button). */
+    public function restartWait(int $id, SubmissionState $state): bool
     {
-        return $this->block($id, SubmissionState::STALLED, 'No progress within the allowed delay');
+        return $this->transition($id, [$state], $state);
+    }
+
+    /**
+     * No progress within the allowed delay (spec §4.9). With $polled, only while the check is still in the state that
+     * was polled: the worker may have moved it on during the poll.
+     */
+    public function markStalled(int $id, ?SubmissionState $polled = null): bool
+    {
+        return $this->block($id, SubmissionState::STALLED, 'No progress within the allowed delay', $polled);
     }
 
     /**
@@ -611,11 +619,15 @@ class SubmissionRepository
         return $short === false ? $cause::class : substr($short, 1);
     }
 
-    private function block(int $id, SubmissionState $blocked, string $reason): bool
+    private function block(int $id, SubmissionState $blocked, string $reason, ?SubmissionState $expected = null): bool
     {
         $record = $this->find($id);
 
         if (!$record instanceof SubmissionRecord || !in_array($record->state, SubmissionState::runningStates(), true)) {
+            return false;
+        }
+
+        if ($expected instanceof SubmissionState && $record->state !== $expected) {
             return false;
         }
 
@@ -688,6 +700,6 @@ class SubmissionRepository
 
     private function db(): Zend_Db_Adapter_Abstract
     {
-        return $this->db ??= Zend_Db_Table_Abstract::getDefaultAdapter();
+        return $this->db ??= DefaultDbAdapter::adapter();
     }
 }

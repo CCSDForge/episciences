@@ -41,7 +41,8 @@ class ReviewController extends Zend_Controller_Action
         $review = Episciences_ReviewsManager::find(RVID);
         $review->loadSettings();
         $reviewDefaults = JournalSettings::withFormDefaults($review->getSettings());
-        $tcaFeatures = self::cachedTcaFeatures();
+        $tcaConfigured = self::tcaConfigured();
+        $tcaFeatures = $tcaConfigured ? self::cachedTcaFeatures() : null;
 
         $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
 
@@ -51,7 +52,7 @@ class ReviewController extends Zend_Controller_Action
 
         $defaults = $isSubmitted ? $request->getPost() : $reviewDefaults;
 
-        $form = $review->settingsForm($tcaFeatures);
+        $form = $review->settingsForm($tcaFeatures, $tcaConfigured);
 
         if ($isSubmitted) {
 
@@ -168,15 +169,30 @@ class ReviewController extends Zend_Controller_Action
             // refused: the form shows the posted values, the unsaved changes are those from the saved ones
             \Episciences\Form\SavedValues::set(
                 $form,
-                self::settingsFormValues($review->settingsForm($tcaFeatures), $reviewDefaults),
+                self::settingsFormValues($review->settingsForm($tcaFeatures, $tcaConfigured), $reviewDefaults),
                 array_values(Episciences_Review::DEADLINE_SETTINGS)
             );
         }
         \Episciences\Form\FieldDescriptions::link($form);
         $this->view->form = $form;
-        $this->view->sections = Episciences_Review::SETTINGS_FORM_SECTIONS;
+        $this->view->sections = Episciences_Review::settingsFormSections($tcaConfigured);
         // tabs of the journal settings: the DOI tab is only shown to those who can edit the DOI settings
         $this->view->canEditDoiSettings = Episciences_Auth::isRoot();
+    }
+
+    /**
+     * Whether the platform has a Turnitin configuration (TCA section of pwd.json): without it, the similarity check
+     * section is not shown, since switching the check on would do nothing.
+     */
+    private static function tcaConfigured(): bool
+    {
+        try {
+            TcaServices::fromConstants();
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

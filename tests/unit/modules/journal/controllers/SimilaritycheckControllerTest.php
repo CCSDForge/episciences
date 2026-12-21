@@ -260,6 +260,18 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
         self::assertStringContainsString('tca_check.owner_uid <> ', $sql, 'the rank of the own submissions is hidden too');
     }
 
+    public function testTheSortByScoreLeavesOutThePapersInConflictOfInterest(): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        self::assertSame('papers.DOCID = sort_similarity.docid', Episciences_PapersManager::similaritySortCondition($db, []));
+
+        $condition = Episciences_PapersManager::similaritySortCondition($db, [42 => ['yes', 'later'], 7 => ['yes']]);
+        self::assertStringContainsString('pc.paper_id = papers.PAPERID AND pc.`by` = 42', $condition);
+        self::assertStringContainsString("'later') NOT IN ('yes', 'later')", $condition, 'no answer counts as later');
+        self::assertStringContainsString("pc.`by` = 7), 'later') NOT IN ('yes')", $condition);
+    }
+
     public function testADeletedPaperShowsItsReportsButCannotBeChecked(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);

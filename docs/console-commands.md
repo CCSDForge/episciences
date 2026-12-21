@@ -1743,7 +1743,10 @@ mode. Exit code `1` when:
 - a check was being created, or was interrupted during the creation of its Turnitin
   submission: a billed submission holding the manuscript may exist at Turnitin with an
   unknown id. The command and the `tca` log name the check; find the submission in the
-  Turnitin console (its metadata carry the DOCID) and delete it.
+  Turnitin console (its metadata carry the DOCID) and delete it;
+- Turnitin refused to delete a submission (HTTP 409, documented for a submission in
+  error): the check is erased on the platform, and the `tca` log gives the submission id
+  to delete in the Turnitin console.
 
 The TCA log (`tca-<date>.log`) is not rewritten: it keeps the UIDs and webhook payloads
 of the checks for the retention period of the platform logs.

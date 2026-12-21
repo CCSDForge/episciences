@@ -47,7 +47,14 @@ final readonly class JournalFilesReportStorage
      */
     public function reportPath(SubmissionRecord $check, string $pdfId): array
     {
-        $relative = sprintf('%s/report-%d-%s.pdf', $this->checkDirectory($check), $check->id, preg_replace('/[^A-Za-z0-9_-]/', '', $pdfId));
+        $safePdfId = preg_replace('/[^A-Za-z0-9_-]/', '', $pdfId) ?? '';
+
+        if ($safePdfId === '') {
+            // Turnitin ids are UUIDs: an id with nothing usable would make the files of two PDFs collide
+            throw new ReportStorageException(sprintf('The PDF id of check %d cannot name a file.', $check->id));
+        }
+
+        $relative = sprintf('%s/report-%d-%s.pdf', $this->checkDirectory($check), $check->id, $safePdfId);
         $absolute = $this->root($check) . '/' . $relative;
         $directory = dirname($absolute);
 

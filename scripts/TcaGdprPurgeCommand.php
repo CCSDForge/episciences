@@ -80,7 +80,7 @@ class TcaGdprPurgeCommand extends AbstractTcaCommand
 
         if ($console !== []) {
             $io->caution(sprintf(
-                'Check(s) %s were interrupted while their Turnitin submission was being created: find and delete it in the Turnitin console (DOCID in its metadata).',
+                'Check(s) %s are erased here, but their Turnitin submission may remain (its creation was interrupted, or Turnitin refused to delete it): find and delete it in the Turnitin console (DOCID in its metadata, submission id in the tca log).',
                 $this->ids($console)
             ));
         }

@@ -39,6 +39,9 @@ final readonly class CheckRetrier
     public function retry(SubmissionRecord $check, bool $force = false): RetryOutcome
     {
         if (in_array($check->state, [SubmissionState::QUEUED, SubmissionState::CREATED], true)) {
+            // A new wait starts: the panel shows the check running again instead of not taken up for 12 hours
+            $this->checks->restartWait($check->id, $check->state);
+
             return $this->requeue($check);
         }
 

@@ -1226,14 +1226,31 @@ class Episciences_Review
     }
 
     /**
+     * Sections of the journal settings form, without the similarity check one on a platform without Turnitin.
+     *
+     * @return array<string, array{legend: string, description: string, elements: list<string>}>
+     */
+    public static function settingsFormSections(bool $similarityCheck): array
+    {
+        $sections = self::SETTINGS_FORM_SECTIONS;
+
+        if (!$similarityCheck) {
+            unset($sections['similarityCheck']);
+        }
+
+        return $sections;
+    }
+
+    /**
      * Journal settings form (review/settings).
      * The DOI settings (doi/settings) and the licenses (review/licenses) have their own page.
      * @param FeaturesEnabled|null $tcaFeatures cached Turnitin license, null when unknown (see addSimilarityCheckForm())
+     * @param bool $similarityCheck false on a platform without Turnitin configuration: no similarity check section
      * @return Ccsd_Form
      * @throws Zend_Exception
      * @throws Zend_Form_Exception
      */
-    public function settingsForm(?FeaturesEnabled $tcaFeatures = null): Ccsd_Form
+    public function settingsForm(?FeaturesEnabled $tcaFeatures = null, bool $similarityCheck = true): Ccsd_Form
     {
         $form = new Ccsd_Form();
         $form->setAttrib('class', 'form-horizontal journal-settings-form');
@@ -1254,11 +1271,13 @@ class Episciences_Review
         $form = $this->addCoiForm($form);
         $form = $this->addFinalDecisionForm($form);
         $form = $this->toRequireRevisionDeadlineForm($form);
-        $form = $this->addSimilarityCheckForm($form, $tcaFeatures);
+        if ($similarityCheck) {
+            $form = $this->addSimilarityCheckForm($form, $tcaFeatures);
+        }
         $form = $this->addStatisticsForm($form);
         $form = $this->addRedirectionMailError($form);
 
-        foreach (self::SETTINGS_FORM_SECTIONS as $id => $section) {
+        foreach (self::settingsFormSections($similarityCheck) as $id => $section) {
             $form->addDisplayGroup($section['elements'], $id, [
                 'legend' => $section['legend'],
                 'description' => $section['description'],
