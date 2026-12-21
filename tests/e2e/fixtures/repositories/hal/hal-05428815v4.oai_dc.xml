@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/oai/xsl"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+  <responseDate>2026-12-18T15:36:53Z</responseDate>
+  <request verb="GetRecord" identifier="oai:HAL:hal-05428815v4" metadataPrefix="oai_dc">http://api.archives-ouvertes.fr/oai/hal/</request>
+  <GetRecord xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <record><header>
+   <identifier>oai:HAL:hal-05428815v4</identifier>
+   <datestamp>2026-10-28</datestamp><setSpec>type:ART</setSpec>
+</header>
+<metadata xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:dc="http://purl.org/dc/elements/1.1/"><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:tei="http://www.tei-c.org/ns/1.0" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/  http://www.openarchives.org/OAI/2.0/oai_dc.xsd http://purl.org/dc/elements/1.1/  http://dublincore.org/schemas/xmls/qdc/2008/02/11/dc.xsd">
+  <dc:publisher>CCSD</dc:publisher>
+  <dc:title xml:lang="en">One-dimensional elastoplastic models with isotropic hardening as differential inclusions in primal form</dc:title>
+  <dc:creator>Eberhardt, Lisa</dc:creator>
+  <dc:creator>Breuling, Jonas</dc:creator>
+  <dc:creator>Eugster, Simon, R</dc:creator>
+  <dc:creator>Leine, Remco, I</dc:creator>
+  <dc:contributor>Institute for Nonlinear Mechanics ; University of Stuttgart = Universität Stuttgart</dc:contributor>
+  <dc:contributor>Department of Mechanical Engineering [Eindhoven] (TU/e) ; Eindhoven University of Technology [Eindhoven] (TU/e)</dc:contributor>
+  <dc:description>International audience</dc:description>
+  <dc:source>EISSN: 2726-6141</dc:source>
+  <dc:source>Journal of Theoretical, Computational and Applied Mechanics</dc:source>
+  <dc:publisher>INRIA</dc:publisher>
+  <dc:relation>https://doi.org/10.5281/zenodo.22869346</dc:relation>
+  <dc:relation>https://hal.science/hal-05758441</dc:relation>
+  <dc:identifier>hal-05428815</dc:identifier>
+  <dc:identifier>https://hal.science/hal-05428815</dc:identifier>
+  <dc:identifier>https://hal.science/hal-05428815v4/document</dc:identifier>
+  <dc:identifier>https://hal.science/hal-05428815v4/file/jtcam_17355.pdf</dc:identifier>
+  <dc:source>https://hal.science/hal-05428815</dc:source>
+  <dc:source>Journal of Theoretical, Computational and Applied Mechanics, 2026, &amp;#x27E8;10.46298/jtcam.17355&amp;#x27E9;</dc:source>
+  <dc:identifier>DOI: 10.46298/jtcam.17355</dc:identifier>
+  <dc:relation>info:eu-repo/semantics/altIdentifier/doi/10.46298/jtcam.17355</dc:relation>
+  <dc:language>en</dc:language>
+  <dc:subject xml:lang="en">Isotropic hardening</dc:subject>
+  <dc:subject xml:lang="en">Jenkins element</dc:subject>
+  <dc:subject xml:lang="en">Nonsmooth Mechanics</dc:subject>
+  <dc:subject xml:lang="en">Moreau timestepping</dc:subject>
+  <dc:subject xml:lang="en">set-valued force laws</dc:subject>
+  <dc:subject xml:lang="en">plasticity</dc:subject>
+  <dc:subject xml:lang="en">friction element</dc:subject>
+  <dc:subject>[SPI.MECA]Engineering Sciences [physics]/Mechanics [physics.med-ph]</dc:subject>
+  <dc:subject>[SPI.MECA.STRU]Engineering Sciences [physics]/Mechanics [physics.med-ph]/Structural mechanics [physics.class-ph]</dc:subject>
+  <dc:type>info:eu-repo/semantics/article</dc:type>
+  <dc:type>Journal articles</dc:type>
+  <dc:description xml:lang="en">
+              To improve the numerical simulation of rockfall protection barriers, this work addresses an extension of a one-dimensional model for elastoplasticity using a friction element and a spring in series, to include isotropic hardening and unilateral behavior. We reformulate the resulting system of differential inclusions in primal form and develop a timestepping scheme via an extended version of Moreau's midpoint rule. The scheme handles nonsmooth dynamics consistently, allowing to include frictional contact and impacts. The results provide a rigorous and implementable framework for simulating coupled elastoplastic frictional contact systems, contributing to the analysis and computation of nonsmooth rate-independent processes.
+            </dc:description>
+  <dc:rights>https://creativecommons.org/licenses/by/4.0/</dc:rights>
+  <dc:date>2026-09-28</dc:date>
+  <dc:rights>info:eu-repo/semantics/OpenAccess</dc:rights>
+</oai_dc:dc>
+</metadata></record>
+  </GetRecord>
+</OAI-PMH>

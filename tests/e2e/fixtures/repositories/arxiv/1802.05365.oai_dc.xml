@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:09:14Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1802.05365" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1802.05365</identifier>
+        <datestamp>2018-03-26</datestamp>
+            <setSpec>cs:cs:CL</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>Deep contextualized word representations</dc:title>
+            <dc:creator>Peters, Matthew E.</dc:creator>
+            <dc:creator>Neumann, Mark</dc:creator>
+            <dc:creator>Iyyer, Mohit</dc:creator>
+            <dc:creator>Gardner, Matt</dc:creator>
+            <dc:creator>Clark, Christopher</dc:creator>
+            <dc:creator>Lee, Kenton</dc:creator>
+            <dc:creator>Zettlemoyer, Luke</dc:creator>
+            <dc:subject>Computation and Language</dc:subject>
+            <dc:description>We introduce a new type of deep contextualized word representation that models both (1) complex characteristics of word use (e.g., syntax and semantics), and (2) how these uses vary across linguistic contexts (i.e., to model polysemy). Our word vectors are learned functions of the internal states of a deep bidirectional language model (biLM), which is pre-trained on a large text corpus. We show that these representations can be easily added to existing models and significantly improve the state of the art across six challenging NLP problems, including question answering, textual entailment and sentiment analysis. We also present an analysis showing that exposing the deep internals of the pre-trained network is crucial, allowing downstream models to mix different types of semi-supervision signals. </dc:description>
+            <dc:description>NAACL 2018. Originally posted to openreview 27 Oct 2017. v2 updated for NAACL camera ready</dc:description>
+        <dc:date>2018-02-15</dc:date>
+            <dc:date>2018-03-22</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1802.05365</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1802.05365</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

@@ -61,6 +61,10 @@ jobs:
       E2E_COI: ${{ matrix.coi }}
       SMTP_HOST: 127.0.0.1
       SMTP_PORT: 1025
+      # Simulated arXiv and HAL OAI-PMH servers (tests/e2e/mock-repositories/server.js): the papers are
+      # submitted from recorded answers, the real repositories are never queried
+      MOCK_REPOSITORIES_PORT: 8090
+      MOCK_REPOSITORIES_URL: http://127.0.0.1:8090/
 
     services:
       mysql:
@@ -114,6 +118,11 @@ jobs:
           # The development dataset: the dev journal with its repositories, settings and mail templates
           mysql -h 127.0.0.1 -P 3306 -u root -proot test_episciences < src/mysql/docker/episciences/dev-episciences.sql
           mysql -h 127.0.0.1 -P 3306 -u root -proot test_episciences_auth < tests/fixtures/schema-cas.sql
+          # arXiv (2) and HAL (1) are fetched from the simulated repositories, started before the tests
+          mysql -h 127.0.0.1 -P 3306 -u root -proot test_episciences -e "
+            UPDATE metadata_sources SET base_url = '${MOCK_REPOSITORIES_URL}arxiv' WHERE id = 2;
+            UPDATE metadata_sources SET base_url = '${MOCK_REPOSITORIES_URL}hal/' WHERE id = 1;
+            SELECT id, name, base_url FROM metadata_sources WHERE id IN (1, 2);"
           php .github/scripts/setup-test-config.php
           # Public pages of the journal
           cp tests/fixtures/e2e-navigation.json data/dev/config/navigation.json
@@ -129,7 +138,7 @@ jobs:
           # $_ENV, .env.local overrides the tracked .env
           echo 'MANAGER_APPLICATION_URL=http://manager-dev.episciences.org' >> .env.local
 
-      - name: Use the MySQL authentication adapter, Solr container and fast ALTCHA config
+      - name: Use the MySQL authentication adapter, Solr container, fast ALTCHA config and no DataCite fallback
         # The E2E accounts only exist in the local authentication database, and CI runners have
         # limited CPU for Argon2id proof-of-work in headless Chromium
         run: |
@@ -146,6 +155,8 @@ jobs:
             $config["ALTCHA"]["COST"] = 1;
             $config["ALTCHA"]["MEMORY_COST"] = 1024;
             $config["ALTCHA"]["COUNTER"] = 1;
+            // arXiv submission: no fallback to the real DataCite API when the simulated repository fails
+            $config["EPISCIENCES"]["ARXIV_DATACITE_FALLBACK"] = false;
             file_put_contents($path, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
           '
 
@@ -189,6 +200,25 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
+      # A request that would still reach the real arXiv, HAL or DataCite servers fails at once instead of
+      # depending on them: their host names lead to a loopback address where nothing listens (127.0.0.1:80
+      # is the web server)
+      - name: Block the real arXiv, HAL and DataCite servers
+        run: |
+          echo "127.0.0.2 oaipmh.arxiv.org export.arxiv.org arxiv.org www.arxiv.org api.archives-ouvertes.fr hal.science api.datacite.org" \
+            | sudo tee -a /etc/hosts
+
+      # Answers the arXiv and HAL requests of the application from tests/e2e/fixtures/repositories/
+      # (metadata_sources.base_url set in "Setup test database & config")
+      - name: Start the simulated arXiv and HAL repositories
+        id: mock-repositories
+        run: |
+          node tests/e2e/mock-repositories/record-fixtures.js --check
+          nohup node tests/e2e/mock-repositories/server.js --port "${MOCK_REPOSITORIES_PORT}" \
+            > /tmp/mock-repositories.log 2>&1 &
+          curl --retry 10 --retry-delay 1 --retry-all-errors --fail --silent --show-error --output /dev/null \
+            "${MOCK_REPOSITORIES_URL}health"
+
       - name: Start Web Server
         run: |
           echo "127.0.0.1 dev.episciences.org manager-dev.episciences.org" | sudo tee -a /etc/hosts
@@ -227,12 +257,25 @@ jobs:
         env:
           CI: true
 
+      # Every repository request of the application must have been answered from a recorded answer: a
+      # missing fixture or an unexpected request fails the job, even when no test noticed it
+      - name: Check the requests of the simulated repositories
+        if: always() && steps.mock-repositories.outcome == 'success'
+        run: |
+          echo "Answered from a recorded answer: $(grep -c -- '-> fixture$' /tmp/mock-repositories.log || true)"
+          if grep -v -e 'listening on' -e '-> fixture$' /tmp/mock-repositories.log; then
+            echo "::error::Requests not answered by a recorded answer (see tests/e2e/README.md, Simulated repositories)"
+            exit 1
+          fi
+
       - name: Show web server and application logs
         if: failure()
         run: |
           tail -n 200 /tmp/php-server.log
           echo '--- Solr indexing worker'
           tail -n 50 /tmp/solr-worker.log
+          echo '--- Simulated repositories'
+          tail -n 100 /tmp/mock-repositories.log || true
           echo '--- Application logs'
           find tmp/test-logs -type f -exec tail -n 50 {} +
 
