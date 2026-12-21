@@ -221,5 +221,6 @@ WHERE JSON_VALID(visibility);
 -- ============================================================================
 
 -- Drop the old JSON columns only
+-- Superseded by 2026-12-11-allow-null-legacy-visibility-column.sql then 2026-12-11-drop-legacy-visibility-column.sql
 -- ALTER TABLE news DROP COLUMN visibility;
 -- ALTER TABLE pages DROP COLUMN visibility;
