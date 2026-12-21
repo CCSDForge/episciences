@@ -1341,21 +1341,26 @@ class Episciences_PapersManager
      * @param $docId
      * @param $page
      * @param $referer
-     * @param null $params
+     * @param array<string, mixed>|null $params
      * @return Ccsd_Form
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Form_Exception
      */
     public static function getReviewerInvitationForm($docId, $page, $referer, $params = null): \Ccsd_Form
     {
-        $action = '/administratepaper/savereviewerinvitation?docid=' . $docId;
-        $action .= ($page) ? '&page=' . $page : '';
-        $action .= (array_key_exists('vid', $params)) ? '&vid=' . $params['vid'] : '';
-        $action .= (array_key_exists('special_issue', $params)) ? '&special_issue=' . $params['special_issue'] : '';
+        // Every value is encoded: the page and the volume come from the request
+        $query = ['docid' => $docId, 'page' => $page];
+        if (is_array($params)) {
+            $query['vid'] = $params['vid'] ?? null;
+            $query['special_issue'] = $params['special_issue'] ?? null;
+        }
+        $query = array_filter($query, static fn($value): bool => is_scalar($value) && (string)$value !== '');
+        $action = '/administratepaper/savereviewerinvitation?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
 
         $form = new Ccsd_Form();
-        $form->addElement('hash', 'no_csrf_foo', array('salt' => 'unique'));
-        $form->getElement('no_csrf_foo')->setTimeout(3600);
+        // Session token: an invitation opened in another tab does not invalidate this one; a reviewer
+        // is not invited twice (see AdministratepaperController::hasOngoingReviewerInvitation())
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
         $form->setAction($action);
         $form->setAttrib('class', 'form-horizontal');
         $form->setAttrib('id', 'invitation-form');

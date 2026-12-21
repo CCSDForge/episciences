@@ -214,7 +214,7 @@ class PaperController extends PaperDefaultController
         if ($isVisibleRatings) {
             $paper->loadRatings();
             $this->view->reports = $paper->getRatings(null, Episciences_Rating_Report::STATUS_COMPLETED, Episciences_Auth::getUser());
-            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && (Episciences_Auth::isSecretary() || $paper->getEditor($loggedUid));
+            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
 
         }
 
@@ -4439,7 +4439,7 @@ class PaperController extends PaperDefaultController
         // check paper status before removal
         $authorizedStatus = [Episciences_Paper::STATUS_SUBMITTED];
 
-        $paper = Episciences_PapersManager::get($docId, false);
+        $paper = Episciences_PapersManager::get($docId, false, RVID);
 
         if ($paper) {
 

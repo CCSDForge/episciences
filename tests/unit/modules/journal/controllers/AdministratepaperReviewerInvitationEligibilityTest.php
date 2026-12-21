@@ -25,7 +25,6 @@ use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Db_Adapter_Abstract;
-use Zend_Session_Namespace;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
@@ -203,10 +202,8 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
      */
     private function invitationRequest(bool $xhr, array $fields = [], array $params = []): Zend_Controller_Request_HttpTestCase
     {
-        $session = new Zend_Session_Namespace('Zend_Form_Element_Hash_unique_no_csrf_foo');
-        $session->hash = 'invitation-token';
         $post = array_merge([
-            'no_csrf_foo' => 'invitation-token',
+            'csrf_token' => $this->requestToken(),
             'referer' => self::REFERER,
             'reviewer' => self::reviewerField(['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => 'user77@example.org', 'full_name' => 'Ada Lovelace', 'locale' => 'en']),
             'deadline' => '2026-03-01',
@@ -495,19 +492,8 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
 
     public function testExpiredFormIsAnsweredWithItsStatusToAnAjaxRequest(): void
     {
-        $request = $this->invitationRequest(true, ['no_csrf_foo' => 'expired-token']);
-        $warnings = [];
-        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-            $warnings[] = $message;
-            return true;
-        }, E_USER_WARNING);
-        try {
-            $result = $this->invite($request);
-        } finally {
-            restore_error_handler();
-        }
+        $result = $this->invite($this->invitationRequest(true, ['csrf_token' => 'expired-token']));
 
-        self::assertSame(['CSRF token mismatch for: no_csrf_foo'], $warnings);
         $this->assertAnsweredWith($result, 403);
     }
 

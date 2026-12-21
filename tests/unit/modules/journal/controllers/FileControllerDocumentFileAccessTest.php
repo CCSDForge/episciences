@@ -707,7 +707,7 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
         $latest->method('getCopyEditor')->willReturn(false);
 
         $version = $this->createPartialMock(Episciences_Paper::class, [
-            'getRvid', 'getDocid', 'getPaperid', 'isOwnerOrCoAuthor', 'getEditor', 'getCopyEditor', 'findLatestVersion',
+            'getRvid', 'getDocid', 'getPaperid', 'isOwnerOrCoAuthor', 'getEditor', 'getCopyEditor', 'findLatestVersionForAssignmentCheck',
         ]);
         $version->method('getRvid')->willReturn(RVID);
         $version->method('getDocid')->willReturn(self::DOCID);
@@ -715,7 +715,7 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
         $version->method('isOwnerOrCoAuthor')->willReturn(false);
         $version->method('getEditor')->willReturn(false);
         $version->method('getCopyEditor')->willReturn(false);
-        $version->method('findLatestVersion')->willReturn($latest);
+        $version->method('findLatestVersionForAssignmentCheck')->willReturn($latest);
 
         return $version;
     }
