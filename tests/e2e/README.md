@@ -167,6 +167,11 @@ repository (`metadata_sources.base_url`). These requests are sent by the PHP ser
 the repositories are simulated by `mock-repositories/server.js`, which answers from the recorded
 answers of `fixtures/repositories/`.
 
+Only arXiv and HAL are simulated, and only arXiv, HAL and DataCite are blocked on the CI: a spec
+submitting from another repository (Zenodo, bioRxiv...) would query it for real, unnoticed.
+Simulating it first needs its URLs to be read from `metadata_sources`, as some are constants in the
+code (e.g. `Zenodo\Hooks::API_RECORDS_URL`), then recorded answers of its API.
+
 ### On the CI
 
 `.github/workflows/e2e.yml`:
@@ -175,8 +180,8 @@ answers of `fixtures/repositories/`.
    `http://127.0.0.1:8090/hal/`) and disables the DataCite fallback of the arXiv submission
    (`EPISCIENCES.ARXIV_DATACITE_FALLBACK = false`);
 2. maps `oaipmh.arxiv.org`, `arxiv.org`, `api.archives-ouvertes.fr`, `hal.science`,
-   `api.datacite.org`... to `127.0.0.2` in `/etc/hosts`: a request to a real repository fails at
-   once instead of passing unnoticed;
+   `api.datacite.org`... to `127.0.0.2` in `/etc/hosts` (`BLOCKED_REPOSITORY_HOSTS`): a request to a
+   real repository fails at once instead of depending on it;
 3. checks the recorded answers (`record-fixtures.js --check`) and starts the server;
 4. after the tests, prints a summary of the requests received (count, repository, HTTP method,
    OAI-PMH verb, identifier, metadata format, answer), and fails if a request was not answered from a
@@ -185,6 +190,9 @@ answers of `fixtures/repositories/`.
      see below;
    - `UNSUPPORTED VERB`, `BAD ARGUMENT`, `-> 404`: a request the server does not simulate (only
      `GET` and `GetRecord` with an identifier of the repository and a metadata format are).
+5. warns, without failing, when the web server or application logs name a blocked server: such a
+   request never reaches the simulated repositories, and the application may only report it with a
+   notice (e.g. the HAL search API, which lists the versions of a paper, returns no version).
 
 As the answers come at once, the fetch of a document waits 15 seconds and is not retried on the CI
 (`REPOSITORY_TIMEOUT` and `REPOSITORY_FETCH_ATTEMPTS` in `helpers/editorial-workflow.js`); locally,
@@ -217,7 +225,10 @@ node tests/e2e/mock-repositories/record-fixtures.js --force --only 1706.03762   
 node tests/e2e/mock-repositories/record-fixtures.js --check             # checks them, no network
 ```
 
-`--check` also fails when an arXiv identifier written in a spec has no recorded answer. A request
+`--check` also fails when an arXiv or HAL identifier written between quotes in a spec has no recorded
+answer: a HAL identifier with a version needs this version, one without a version (submitted with
+its version apart, e.g. `submitHalPaper()`) needs a version of the document. A HAL identifier that a
+spec only expects to find in a page is written as a regular expression (`/hal-05758441/`). A request
 that arXiv has to build may time out: run the script again a minute later, arXiv answers it from its
 cache by then.
 

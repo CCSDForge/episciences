@@ -65,6 +65,8 @@ jobs:
       # submitted from recorded answers, the real repositories are never queried
       MOCK_REPOSITORIES_PORT: 8090
       MOCK_REPOSITORIES_URL: http://127.0.0.1:8090/
+      # Real servers blocked in /etc/hosts, then looked for in the logs
+      BLOCKED_REPOSITORY_HOSTS: oaipmh.arxiv.org export.arxiv.org arxiv.org www.arxiv.org api.archives-ouvertes.fr hal.science api.datacite.org
 
     services:
       mysql:
@@ -205,8 +207,7 @@ jobs:
       # is the web server)
       - name: Block the real arXiv, HAL and DataCite servers
         run: |
-          echo "127.0.0.2 oaipmh.arxiv.org export.arxiv.org arxiv.org www.arxiv.org api.archives-ouvertes.fr hal.science api.datacite.org" \
-            | sudo tee -a /etc/hosts
+          echo "127.0.0.2 ${BLOCKED_REPOSITORY_HOSTS}" | sudo tee -a /etc/hosts
 
       # Answers the arXiv and HAL requests of the application from tests/e2e/fixtures/repositories/
       # (metadata_sources.base_url set in "Setup test database & config")
@@ -270,6 +271,20 @@ jobs:
           if grep -v -e 'listening on' -e '-> fixture$' /tmp/mock-repositories.log; then
             echo "::error::Requests not answered by a recorded answer (see tests/e2e/README.md, Simulated repositories)"
             exit 1
+          fi
+
+      # The previous step only sees the requests that reached the simulated repositories. A request to a
+      # blocked server (e.g. the HAL search API, used to list the versions of a paper) fails silently: the
+      # application reports it with trigger_error() or a log line, which names the host. A warning only,
+      # since a log line may also quote a repository URL without any request
+      - name: Look for requests to the real repositories
+        if: always()
+        run: |
+          pattern="\b($(echo "${BLOCKED_REPOSITORY_HOSTS}" | sed 's/\./\\./g; s/ /|/g'))\b"
+          matches=$(grep -rhosE "${pattern}" /tmp/php-server.log tmp/test-logs | sort | uniq -c)
+          if [ -n "${matches}" ]; then
+            echo "${matches}"
+            echo "::warning::The application tried to reach a real repository (see the web server and application logs)"
           fi
 
       - name: Show web server and application logs

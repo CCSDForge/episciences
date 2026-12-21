@@ -18,7 +18,7 @@ const { ARXIV_IDS, REPOSITORIES, fixturePath, getRecordUrl } = require('./reposi
 
 // Generic client name: the request carries no personal data
 const USER_AGENT = 'episciences-e2e-fixture-recorder';
-const MAX_ATTEMPTS = 1;
+const MAX_ATTEMPTS = 3;
 const DEFAULT_RETRY_DELAY_MS = 10000;
 const MAX_RETRY_DELAY_MS = 60000;
 const REQUEST_TIMEOUT_MS = 20000;
@@ -160,10 +160,11 @@ async function record({ force, only }) {
 }
 
 /**
- * arXiv identifiers written in the specs, which must all be recorded
+ * Identifiers written in the specs between quotes
+ * @param {RegExp} pattern global pattern, whose first group is the identifier
  * @returns {string[]}
  */
-function arxivIdsOfTheSpecs() {
+function idsOfTheSpecs(pattern) {
     const ids = new Set();
     const visit = dir => {
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -171,7 +172,7 @@ function arxivIdsOfTheSpecs() {
             if (entry.isDirectory()) {
                 visit(file);
             } else if (entry.name.endsWith('.js')) {
-                for (const match of fs.readFileSync(file, 'utf8').matchAll(/['"](\d{4}\.\d{4,5})['"]/g)) {
+                for (const match of fs.readFileSync(file, 'utf8').matchAll(pattern)) {
                     ids.add(match[1]);
                 }
             }
@@ -179,6 +180,27 @@ function arxivIdsOfTheSpecs() {
     };
     visit(SPECS_DIR);
     return [...ids];
+}
+
+/**
+ * Identifiers of the specs without a recorded answer: arXiv identifiers, and HAL identifiers with a
+ * version (a recorded version) or without one (a recorded version of the document, the version being
+ * passed apart, e.g. submitHalPaper()). A HAL identifier only expected in a page is written as a regular
+ * expression, not between quotes.
+ * @returns {string[]} the problems
+ */
+function unrecordedIdsOfTheSpecs() {
+    const halIds = REPOSITORIES.hal.records.map(document => document.identifier);
+    const halDocuments = halIds.map(id => id.replace(/v\d+$/, ''));
+    const problems = idsOfTheSpecs(/['"](\d{4}\.\d{4,5})['"]/g)
+        .filter(id => !ARXIV_IDS.includes(id))
+        .map(id => `arXiv identifier ${id} used by a spec is missing from repositories.js (ARXIV_IDS)`);
+    for (const id of idsOfTheSpecs(/['"](hal-\d{8}(?:v\d+)?)['"]/g)) {
+        if (!(/v\d+$/.test(id) ? halIds : halDocuments).includes(id)) {
+            problems.push(`HAL identifier ${id} used by a spec is missing from repositories.js (REPOSITORIES.hal.records)`);
+        }
+    }
+    return problems;
 }
 
 /**
@@ -206,10 +228,7 @@ function fixtureProblem({ key, record: document, metadataPrefix }) {
  */
 function check() {
     const problems = expectedAnswers().map(fixtureProblem).filter(Boolean);
-    const unknownIds = arxivIdsOfTheSpecs().filter(id => !ARXIV_IDS.includes(id));
-    for (const id of unknownIds) {
-        problems.push(`arXiv identifier ${id} used by a spec is missing from repositories.js (ARXIV_IDS)`);
-    }
+    problems.push(...unrecordedIdsOfTheSpecs());
     for (const problem of problems) {
         console.error(`[fixtures] ${problem}`);
     }
