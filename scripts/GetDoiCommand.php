@@ -11,6 +11,7 @@ use Episciences\Crossref\DbDoiDepositRepository;
 use Episciences\Crossref\DoiCheckRecorder;
 use Episciences\Crossref\DoiDepositGuard;
 use Episciences\Crossref\DoiDepositOperation;
+use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Volume\CrossrefVolumeExporter;
 use Episciences\Volume\DoiQueue as VolumeDoiQueue;
 use Episciences\Volume\DoiQueueManager as VolumeDoiQueueManager;
@@ -619,6 +620,10 @@ class GetDoiCommand extends Command
 
             $paper->setDoi($doi);
             $paper->save();
+
+            // The Crossref export of the API is read from the Solr index:
+            // re-index the paper so that export carries the DOI just assigned.
+            SolrIndexing::enqueueIndex((int) $paper->getDocid());
 
             $doiQueue = new Episciences_Paper_DoiQueue([
                 'paperid'    => $paper->getPaperId(),

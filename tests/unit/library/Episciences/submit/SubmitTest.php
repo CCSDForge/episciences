@@ -201,6 +201,19 @@ class SubmitTest extends TestCase
         self::assertSame([Episciences_Paper::TITLE_TYPE => 'article'], $result);
     }
 
+    public function testIsSoftwareTypeFollowsTheTypeOfThePaper(): void
+    {
+        self::assertTrue(Episciences_Submit::isSoftwareType('Software'));
+        self::assertTrue(Episciences_Submit::isSoftwareType('info:eu-repo/semantics/software'));
+        // "Other" first: the last value gives the type
+        self::assertTrue(Episciences_Submit::isSoftwareType(['Other', 'Software']));
+        // Multiple field (nested list), as read from Dataverse
+        self::assertTrue(Episciences_Submit::isSoftwareType([['Software', 'Dataset']]));
+        self::assertFalse(Episciences_Submit::isSoftwareType(['Dataset', 'Software']));
+        self::assertFalse(Episciences_Submit::isSoftwareType(null));
+        self::assertFalse(Episciences_Submit::isSoftwareType([]));
+    }
+
     public function testProcessAndPrepareTypeHandlesJournalArticleTitle(): void
     {
         // 'Journal Article' → lower → 'journal article' → strip spaces → 'journalarticle' → map to 'article'
@@ -807,6 +820,19 @@ class SubmitTest extends TestCase
     public function testLoadRecordReadsDataciteAfterTwoHttpServerErrors(): void
     {
         $oai = $this->useArxivAnswering([['body' => '', 'http_code' => 503], ['body' => '', 'http_code' => 502]]);
+        $this->dataciteResponds(new Response(200, [], $this->dataciteBody()));
+
+        [$record, $result] = $this->loadArxivRecord();
+
+        self::assertSame(2, $oai->calls);
+        self::assertStringContainsString('oai_dc:dc', $record);
+        self::assertSame(Episciences_Repositories_ArXiv_DataciteFallback::SOURCE, $result[Episciences_Submit::RECORD_SOURCE]);
+    }
+
+    public function testLoadRecordReadsDataciteWhenArxivLimitsTheRequests(): void
+    {
+        $tooMany = ['body' => '<html><body><h1>Too Many Requests</h1></body>', 'http_code' => 429];
+        $oai = $this->useArxivAnswering([$tooMany, $tooMany]);
         $this->dataciteResponds(new Response(200, [], $this->dataciteBody()));
 
         [$record, $result] = $this->loadArxivRecord();

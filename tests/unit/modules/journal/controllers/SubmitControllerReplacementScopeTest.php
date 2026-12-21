@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Security\AccessLog;
 use Episciences_Paper;
 use Episciences_PapersManager;
 use Episciences_Review;
@@ -19,6 +20,7 @@ use Zend_Db_Adapter_Abstract;
 use Zend_Db_Statement_Interface;
 use Zend_Db_Table_Abstract;
 use Zend_Registry;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 
 /**
  * The paper replaced by a new version is read from the database, never described by the client.
@@ -29,6 +31,8 @@ use Zend_Registry;
  */
 final class SubmitControllerReplacementScopeTest extends TestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const OWNER_UID = 424242;
     private const SUBMISSION_DATE = '2020-01-02 03:04:05';
 
@@ -130,6 +134,72 @@ final class SubmitControllerReplacementScopeTest extends TestCase
         self::assertMatchesRegularExpression('/DOCID\W*\s*=\s*\'?12\b/i', $selects[0]);
     }
 
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function invalidPaperIdProvider(): array
+    {
+        return [
+            'list' => [['12']],
+            'name' => ['abc'],
+            'zero' => ['0'],
+            'missing' => [null],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidPaperIdProvider')]
+    public function testReplacementWithAnInvalidPaperIdReadsNothing(mixed $docId): void
+    {
+        $this->logInAs(self::OWNER_UID);
+        $papersQueries = [];
+        $this->adapter->method('query')->willReturnCallback(
+            function ($sql) use (&$papersQueries) {
+                if (str_contains((string)$sql, 'PAPERS')) {
+                    $papersQueries[] = (string)$sql;
+                }
+
+                return $this->createMock(Zend_Db_Statement_Interface::class);
+            }
+        );
+        $this->adapter->expects(self::never())->method('update');
+
+        $formValues = $this->forgedFormValues();
+        $formValues['old_docid'] = $docId;
+        [$result] = $this->replace($formValues);
+
+        self::assertSame([], $papersQueries, 'no paper is read');
+
+        self::assertSame(0, $result['code']);
+        self::assertSame(
+            Zend_Registry::get('Zend_Translate')->translate(Episciences_Submit::REPLACEMENT_ERROR_NOT_FOUND),
+            $result['message']
+        );
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+    }
+
+    public function testReplacedPaperIsLookedUpInTheCurrentJournal(): void
+    {
+        $this->logInAs(self::OWNER_UID);
+
+        $statement = $this->createMock(Zend_Db_Statement_Interface::class);
+        $statement->method('fetch')->willReturn(false);
+
+        $selects = [];
+        $this->adapter->method('query')->willReturnCallback(
+            function ($sql) use ($statement, &$selects) {
+                $selects[] = (string)$sql;
+
+                return $statement;
+            }
+        );
+
+        $formValues = $this->forgedFormValues();
+        $this->replace($formValues);
+
+        self::assertMatchesRegularExpression('/\bRVID\W*\s*=\s*\'?' . RVID . '\b/', $selects[0] ?? '');
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+    }
+
     public function testReplacementOfAPaperOfAnotherJournalIsRefusedWithoutAnyWrite(): void
     {
         $this->logInAs(self::OWNER_UID);
@@ -140,6 +210,7 @@ final class SubmitControllerReplacementScopeTest extends TestCase
         [$result] = $this->replace($formValues);
 
         self::assertSame(0, $result['code']);
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
     }
 
     public function testReplacementOfAPaperOwnedBySomeoneElseInTheSameJournalIsRefusedWithoutAnyWrite(): void
