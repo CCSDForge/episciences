@@ -153,7 +153,7 @@ trait PagesTableDoubleTrait
     }
 
     /**
-     * A row of the `pages` table, both visibility columns filled as after the migration
+     * A row of the `pages` table
      *
      * @return array<string, mixed>
      */
@@ -168,7 +168,6 @@ trait PagesTableDoubleTrait
             'title' => '{"en":"Title"}',
             'content' => '{"en":"Content"}',
             'page_code' => $pageCode,
-            'visibility' => json_encode(explode(',', $visibilitySet)),
             'visibility_set' => $visibilitySet,
         ];
     }
