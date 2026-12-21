@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:06:00Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1511.06434" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1511.06434</identifier>
+        <datestamp>2016-01-11</datestamp>
+            <setSpec>cs:cs:LG</setSpec>
+            <setSpec>cs:cs:CV</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>Unsupervised Representation Learning with Deep Convolutional Generative Adversarial Networks</dc:title>
+            <dc:creator>Radford, Alec</dc:creator>
+            <dc:creator>Metz, Luke</dc:creator>
+            <dc:creator>Chintala, Soumith</dc:creator>
+            <dc:subject>Machine Learning</dc:subject>
+            <dc:subject>Computer Vision and Pattern Recognition</dc:subject>
+            <dc:description>In recent years, supervised learning with convolutional networks (CNNs) has seen huge adoption in computer vision applications. Comparatively, unsupervised learning with CNNs has received less attention. In this work we hope to help bridge the gap between the success of CNNs for supervised learning and unsupervised learning. We introduce a class of CNNs called deep convolutional generative adversarial networks (DCGANs), that have certain architectural constraints, and demonstrate that they are a strong candidate for unsupervised learning. Training on various image datasets, we show convincing evidence that our deep convolutional adversarial pair learns a hierarchy of representations from object parts to scenes in both the generator and discriminator. Additionally, we use the learned features for novel tasks - demonstrating their applicability as general image representations. </dc:description>
+            <dc:description>Under review as a conference paper at ICLR 2016</dc:description>
+        <dc:date>2015-11-19</dc:date>
+            <dc:date>2016-01-07</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1511.06434</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1511.06434</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

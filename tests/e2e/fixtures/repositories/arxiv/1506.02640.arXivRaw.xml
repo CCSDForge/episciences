@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:05:55Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1506.02640" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1506.02640</identifier>
+        <datestamp>2016-05-11</datestamp>
+            <setSpec>cs:cs:CV</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1506.02640</id>
+        <submitter>Joseph Redmon</submitter>
+            <version version="v1">
+                <date>Mon, 08 Jun 2015 19:52:52 GMT</date>
+                <size>5267kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Tue, 09 Jun 2015 07:51:14 GMT</date>
+                <size>5267kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v3">
+                <date>Thu, 11 Jun 2015 19:21:47 GMT</date>
+                <size>5267kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v4">
+                <date>Thu, 12 Nov 2015 22:53:44 GMT</date>
+                <size>4483kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v5">
+                <date>Mon, 09 May 2016 22:22:11 GMT</date>
+                <size>14933kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>You Only Look Once: Unified, Real-Time Object Detection</title>
+        <authors>Joseph Redmon, Santosh Divvala, Ross Girshick, and Ali Farhadi</authors>
+        <categories>cs.CV</categories>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>We present YOLO, a new approach to object detection. Prior work on object detection repurposes classifiers to perform detection. Instead, we frame object detection as a regression problem to spatially separated bounding boxes and associated class probabilities. A single neural network predicts bounding boxes and class probabilities directly from full images in one evaluation. Since the whole detection pipeline is a single network, it can be optimized end-to-end directly on detection performance.
+  Our unified architecture is extremely fast. Our base YOLO model processes images in real-time at 45 frames per second. A smaller version of the network, Fast YOLO, processes an astounding 155 frames per second while still achieving double the mAP of other real-time detectors. Compared to state-of-the-art detection systems, YOLO makes more localization errors but is far less likely to predict false detections where nothing exists. Finally, YOLO learns very general representations of objects. It outperforms all other detection methods, including DPM and R-CNN, by a wide margin when generalizing from natural images to artwork on both the Picasso Dataset and the People-Art Dataset.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

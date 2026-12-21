@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:07:37Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1608.06993" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1608.06993</identifier>
+        <datestamp>2018-01-30</datestamp>
+            <setSpec>cs:cs:CV</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1608.06993</id>
+        <submitter>Gao Huang</submitter>
+            <version version="v1">
+                <date>Thu, 25 Aug 2016 00:44:55 GMT</date>
+                <size>1174kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Tue, 29 Nov 2016 14:50:55 GMT</date>
+                <size>8685kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v3">
+                <date>Sat, 03 Dec 2016 08:35:43 GMT</date>
+                <size>3118kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v4">
+                <date>Sun, 27 Aug 2017 02:56:24 GMT</date>
+                <size>6957kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v5">
+                <date>Sun, 28 Jan 2018 17:12:02 GMT</date>
+                <size>5265kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>Densely Connected Convolutional Networks</title>
+        <authors>Gao Huang, Zhuang Liu, Laurens van der Maaten, Kilian Q. Weinberger</authors>
+        <categories>cs.CV cs.LG</categories>
+            <comments>CVPR 2017</comments>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>Recent work has shown that convolutional networks can be substantially deeper, more accurate, and efficient to train if they contain shorter connections between layers close to the input and those close to the output. In this paper, we embrace this observation and introduce the Dense Convolutional Network (DenseNet), which connects each layer to every other layer in a feed-forward fashion. Whereas traditional convolutional networks with L layers have L connections - one between each layer and its subsequent layer - our network has L(L+1)/2 direct connections. For each layer, the feature-maps of all preceding layers are used as inputs, and its own feature-maps are used as inputs into all subsequent layers. DenseNets have several compelling advantages: they alleviate the vanishing-gradient problem, strengthen feature propagation, encourage feature reuse, and substantially reduce the number of parameters. We evaluate our proposed architecture on four highly competitive object recognition benchmark tasks (CIFAR-10, CIFAR-100, SVHN, and ImageNet). DenseNets obtain significant improvements over the state-of-the-art on most of them, whilst requiring less computation to achieve high performance. Code and pre-trained models are available at https://github.com/liuzhuang13/DenseNet .</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

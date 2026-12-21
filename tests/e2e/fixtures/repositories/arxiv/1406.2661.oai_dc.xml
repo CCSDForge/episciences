@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-17T06:14:23Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1406.2661" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1406.2661</identifier>
+        <datestamp>2014-06-11</datestamp>
+            <setSpec>stat:stat:ML</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>Generative Adversarial Networks</dc:title>
+            <dc:creator>Goodfellow, Ian J.</dc:creator>
+            <dc:creator>Pouget-Abadie, Jean</dc:creator>
+            <dc:creator>Mirza, Mehdi</dc:creator>
+            <dc:creator>Xu, Bing</dc:creator>
+            <dc:creator>Warde-Farley, David</dc:creator>
+            <dc:creator>Ozair, Sherjil</dc:creator>
+            <dc:creator>Courville, Aaron</dc:creator>
+            <dc:creator>Bengio, Yoshua</dc:creator>
+            <dc:subject>Machine Learning</dc:subject>
+            <dc:description>We propose a new framework for estimating generative models via an adversarial process, in which we simultaneously train two models: a generative model G that captures the data distribution, and a discriminative model D that estimates the probability that a sample came from the training data rather than G. The training procedure for G is to maximize the probability of D making a mistake. This framework corresponds to a minimax two-player game. In the space of arbitrary functions G and D, a unique solution exists, with G recovering the training data distribution and D equal to 1/2 everywhere. In the case where G and D are defined by multilayer perceptrons, the entire system can be trained with backpropagation. There is no need for any Markov chains or unrolled approximate inference networks during either training or generation of samples. Experiments demonstrate the potential of the framework through qualitative and quantitative evaluation of the generated samples. </dc:description>
+        <dc:date>2014-06-10</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1406.2661</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1406.2661</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

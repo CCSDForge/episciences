@@ -9,7 +9,7 @@ JEST_CONFIG := jest.config.js
 # =============================================================================
 # Test Commands
 # =============================================================================
-.PHONY: test test-all test-php test-js test-php-unit test-php-integration test-php-coverage test-diff-coverage test-js-unit test-js-watch test-js-coverage test-e2e test-e2e-restore test-coverage lint-php check-source-reading-tests check-hardcoded-urls check-yarn
+.PHONY: test test-all test-php test-js test-php-unit test-php-integration test-php-coverage test-diff-coverage test-js-unit test-js-watch test-js-coverage test-e2e test-e2e-network test-e2e-restore test-coverage lint-php check-source-reading-tests check-hardcoded-urls check-yarn
 
 check-yarn:
 	@if ! command -v yarn >/dev/null 2>&1; then \
@@ -77,6 +77,10 @@ test-js-coverage: ## Run JavaScript tests with coverage report
 test-e2e: check-yarn ## Run Playwright E2E tests (usage: make test-e2e [APP_MODE=manager] [BASE_URL=https://...] [E2E_COI=1])
 	@echo "Running Playwright E2E tests$(if $(filter 1,$(E2E_COI)), with the conflict of interest declaration enabled)..."
 	@$(if $(APP_MODE),APP_MODE=$(call shell_quote,$(APP_MODE))) $(if $(BASE_URL),BASE_URL=$(call shell_quote,$(BASE_URL))) $(if $(filter 1,$(E2E_COI)),E2E_COI=1) yarn test:e2e
+
+test-e2e-network: check-yarn ## Compare the recorded arXiv and HAL answers of the E2E suite with the real ones (no application needed)
+	@echo "Comparing the recorded arXiv and HAL answers with the real ones..."
+	@yarn test:e2e:network
 
 test-e2e-restore: ## Restore journal settings backed up before E2E tests
 	@$(DOCKER_COMPOSE) exec -u $(CNTR_APP_USER) -w $(CNTR_APP_DIR) $(CNTR_NAME_PHP) php scripts/console.php app:e2e-seed --restore-settings
