@@ -684,6 +684,7 @@ class Episciences_Paper
     public function setPaperid($id): self
     {
         $this->_paperId = (int)$id;
+        $this->_latestVersionForAssignmentCheck = false;
         return $this;
     }
 
@@ -729,6 +730,7 @@ class Episciences_Paper
     public function setDocid($id): self
     {
         $this->_docId = (int)$id;
+        $this->_latestVersionForAssignmentCheck = false;
         return $this;
     }
 
@@ -5580,6 +5582,7 @@ class Episciences_Paper
      *
      * @param int $uid
      * @return bool
+     * @throws Zend_Db_Statement_Exception
      */
     public function isAssignedEditor(int $uid): bool
     {
@@ -5599,8 +5602,9 @@ class Episciences_Paper
     /**
      * Build the latest version of this paper, only to check its editor and copy editor assignments:
      * the returned object holds the identifiers only, not the paper data.
-     * The result is kept for the lifetime of this object, so that the assignments of the latest version
-     * are fetched once, however many checks are made.
+     * The latest version is looked up once and kept until the docid or the paperid of this object changes,
+     * so that the checks share the same object. Its editors and copy editors are fetched by getEditor() and
+     * getCopyEditor(), which keep a non-empty list only: an empty list is fetched again at each check.
      *
      * @return Episciences_Paper|null null when this paper is the latest version or when no version is found
      */
@@ -5612,13 +5616,14 @@ class Episciences_Paper
 
         $latestDocId = (int)$this->getLatestVersionId();
 
-        if ($latestDocId === 0 || $latestDocId === $this->getDocid()) {
+        if ($latestDocId === 0 || $latestDocId === (int)$this->getDocid()) {
             return $this->_latestVersionForAssignmentCheck = null;
         }
 
         return $this->_latestVersionForAssignmentCheck = (new Episciences_Paper())
             ->setDocid($latestDocId)
-            ->setPaperid($this->getPaperid());
+            ->setPaperid($this->getPaperid())
+            ->setRvid($this->getRvid());
     }
 
     /**

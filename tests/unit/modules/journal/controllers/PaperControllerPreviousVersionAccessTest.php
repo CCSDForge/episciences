@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use Ccsd_User_Models_UserMapper;
+use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
 use Episciences_Paper_Authors_Repository;
@@ -16,6 +17,7 @@ use PaperController;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use Zend_Controller_Action_Helper_ViewRenderer;
 use Zend_Controller_Action_HelperBroker;
@@ -24,6 +26,7 @@ use Zend_Registry;
 use Zend_View_Interface;
 
 require_once APPLICATION_PATH . '/modules/journal/controllers/PaperController.php';
+require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
 /**
  * Paper page of a previous version: editors and copy editors are unassigned from a version when a new one is
@@ -31,11 +34,19 @@ require_once APPLICATION_PATH . '/modules/journal/controllers/PaperController.ph
  */
 final class PaperControllerPreviousVersionAccessTest extends ControllerTestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const int PREVIOUS_DOCID = 300;
     private const int LATEST_DOCID = 301;
     private const int PAPERID = 300;
     private const int OWNER_UID = 1111;
     private const int STAFF_UID = 5555;
+
+    /** Editors and copy editors only handle the papers they are assigned to */
+    private const array ENCAPSULATION = [
+        Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '1',
+        Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS => '1',
+    ];
 
     /** @var list<array{docid: int, uid: int, role: string}> */
     private array $assignments = [];
@@ -64,7 +75,8 @@ final class PaperControllerPreviousVersionAccessTest extends ControllerTestCase
         $this->originalReviewSettings = $this->hadReviewSettings ? $registry->get('reviewSettings') : null;
 
         Zend_Registry::set('metadataSources', self::metadataSources());
-        Zend_Registry::set('reviewSettings', [Episciences_Review::SETTING_REPOSITORIES => [1]]);
+        // read by the unpublished version guard (redirectFromUnpublishedVersion()): same settings as the journal
+        Zend_Registry::set('reviewSettings', [Episciences_Review::SETTING_REPOSITORIES => [1]] + self::ENCAPSULATION);
         self::resetRepositoriesCache();
 
         Episciences_User_AssignmentsManager::getCachePool()->clear();
@@ -140,15 +152,20 @@ final class PaperControllerPreviousVersionAccessTest extends ControllerTestCase
     }
 
     #[DataProvider('staffRoles')]
-    public function testStaffNotAssignedToThePaperDoesNotSeeThePreviousVersionDetails(string $role): void
+    public function testStaffNotAssignedToThePaperIsSentBackFromThePreviousVersion(string $role): void
     {
         $this->givenEncapsulatedJournal();
         $this->logInAs([Episciences_Acl::ROLE_MEMBER, $role], self::STAFF_UID);
 
-        $view = $this->viewPreviousVersion();
+        $result = $this->dispatch(
+            PaperController::class,
+            'view',
+            $this->getRequest([], ['id' => (string)self::PREVIOUS_DOCID])
+        );
 
-        self::assertFalse($view->isAllowedToSeeNoPublicDetails);
-        self::assertNull($view->isAllowedToSeeReportDetails, 'the reviews must not be loaded');
+        self::assertSame('/', $result->redirectUrl());
+        self::assertContains([AccessLog::ACCESS_REDIRECTED, 'unpublished_paper'], $this->loggedEvents());
+        self::assertNull($result->view?->isAllowedToSeeReportDetails, 'the reviews must not be loaded');
     }
 
     private function viewPreviousVersion(): Zend_View_Interface
@@ -169,18 +186,19 @@ final class PaperControllerPreviousVersionAccessTest extends ControllerTestCase
 
     private function givenEncapsulatedJournal(): void
     {
-        $this->givenJournal([
-            Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '1',
-            Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS => '1',
-        ]);
+        $this->givenJournal(self::ENCAPSULATION);
 
         $rows = [
             self::LATEST_DOCID => self::paperRow(self::LATEST_DOCID, 2, Episciences_Paper::STATUS_BEING_REVIEWED, '2026-02-01 00:00:00'),
             self::PREVIOUS_DOCID => self::paperRow(self::PREVIOUS_DOCID, 1, Episciences_Paper::STATUS_OBSOLETE, '2026-01-01 00:00:00'),
         ];
 
-        // the latest version first: getLatestVersionId() reads the first DOCID of the versions sorted by date
+        // the latest version first: getLatestVersionId() reads the first DOCID of the versions sorted by date;
+        // no version is published (looked up by the unpublished version guard)
         $this->db->respondTo('/FROM `PAPERS`/', static function (string $sql) use ($rows): array {
+            if (preg_match('/\bSTATUS`?\s*= \'?(\d+)/', $sql, $match) === 1) {
+                $rows = array_filter($rows, static fn(array $row): bool => $row['STATUS'] === (int)$match[1]);
+            }
             if (preg_match('/\bDOCID\W*= \'?(\d+)/', $sql, $match) === 1) {
                 return isset($rows[(int)$match[1]]) ? [$rows[(int)$match[1]]] : [];
             }
