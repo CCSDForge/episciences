@@ -56,6 +56,25 @@ const REPOSITORIES = {
 };
 
 /**
+ * HAL search API (metadata_sources.api_url), simulated like the OAI-PMH servers. The application asks it for
+ * the citation and type of a HAL document linked to the submitted preprint
+ * (Episciences\Api\SoftwareHeritageApiClient::fetchCitationFromHalSolr(), from the linked data of the TEI).
+ * The CI sets api_url to <mock>/hal-api: the application then requests <mock>/hal-api/search.
+ */
+const HAL_SEARCH = {
+    name: 'HAL API',
+    // metadata_sources.api_url in production and in the development dataset
+    realApiUrl: 'https://api.archives-ouvertes.fr',
+    // fields asked by fetchCitationFromHalSolr()
+    fields: 'docType_s,citationFull_s,swhidId_s',
+    recordDelayMs: 1000,
+    records: [
+        // linked to hal-05428815v4 in its TEI (relatedItem IsReviewedBy), asked without version
+        { identifier: 'hal-05758441', version: 0 },
+    ],
+};
+
+/**
  * File of the recorded answer to a GetRecord request
  * @param {string} repository key of REPOSITORIES
  * @param {string} identifier identifier without the OAI prefix (e.g. "1706.03762", "hal-05428815v4")
@@ -82,4 +101,48 @@ function getRecordUrl(repository, identifier, metadataPrefix) {
     return url.toString();
 }
 
-module.exports = { ARXIV_IDS, FIXTURES_DIR, REPOSITORIES, fixturePath, getRecordUrl };
+/**
+ * File of the recorded answer of the HAL search API for a document
+ * @param {string} halId HAL identifier without version
+ * @param {number} version requested version, 0 for any version
+ * @returns {string}
+ */
+function searchFixturePath(halId, version) {
+    const safe = halId.replace(/[^A-Za-z0-9._-]/g, '_');
+    return path.join(FIXTURES_DIR, 'hal-api', `${safe}${version > 0 ? `v${version}` : ''}.search.json`);
+}
+
+/**
+ * Query of the HAL search API for a document, as built by fetchCitationFromHalSolr()
+ * @param {string} halId HAL identifier without version
+ * @param {number} version requested version, 0 for any version
+ * @returns {string}
+ */
+function searchQuery(halId, version) {
+    const versionClause = version > 0 ? ` AND version_i:${version}` : '';
+    return `((halId_s:${halId} OR halIdSameAs_s:${halId})${versionClause})`;
+}
+
+/**
+ * URL of a request to the real HAL search API
+ * @param {string} halId HAL identifier without version
+ * @param {number} version requested version, 0 for any version
+ * @returns {string}
+ */
+function searchUrl(halId, version) {
+    const url = new URL(`${HAL_SEARCH.realApiUrl}/search`);
+    url.searchParams.set('q', searchQuery(halId, version));
+    url.searchParams.set('fl', HAL_SEARCH.fields);
+    return url.toString();
+}
+
+module.exports = {
+    ARXIV_IDS,
+    FIXTURES_DIR,
+    HAL_SEARCH,
+    REPOSITORIES,
+    fixturePath,
+    getRecordUrl,
+    searchFixturePath,
+    searchUrl,
+};

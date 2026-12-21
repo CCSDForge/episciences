@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
- * Simulated arXiv and HAL OAI-PMH servers of the E2E suite in the CI (see tests/e2e/README.md,
- * "Simulated repositories"). Answers the GetRecord requests of the application from the recorded answers of
- * tests/e2e/fixtures/repositories/ (tests/e2e/mock-repositories/record-fixtures.js).
+ * Simulated arXiv and HAL OAI-PMH servers and HAL search API of the E2E suite in the CI (see
+ * tests/e2e/README.md, "Simulated repositories"). Answers the GetRecord and search requests of the application
+ * from the recorded answers of tests/e2e/fixtures/repositories/ (tests/e2e/mock-repositories/record-fixtures.js).
  *
  * Usage: node tests/e2e/mock-repositories/server.js [--host 127.0.0.1] [--port 8090]
  *
  * Base URLs to set in metadata_sources.base_url:
  *   arXiv: http://<host>:<port>/arxiv
  *   HAL:   http://<host>:<port>/hal/
+ * API URL to set in metadata_sources.api_url:
+ *   HAL:   http://<host>:<port>/hal-api (the application requests /hal-api/search)
  * GET /health answers "ok" once the server listens.
  *
  * Every request is logged on the standard output. A request without recorded answer gets an OAI-PMH error
@@ -17,11 +19,14 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { REPOSITORIES, fixturePath } = require('./repositories');
+const { HAL_SEARCH, REPOSITORIES, fixturePath, searchFixturePath } = require('./repositories');
 
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 8090;
 const OAI_NAMESPACE = 'http://www.openarchives.org/OAI/2.0/';
+const HAL_SEARCH_PATH = '/hal-api/search';
+// answer of the HAL search API when no document matches
+const NO_DOCUMENT = JSON.stringify({ response: { numFound: 0, start: 0, docs: [] } });
 
 /**
  * @param {string} name
@@ -101,6 +106,33 @@ function answerOaiRequest(key, params, baseUrl) {
 }
 
 /**
+ * Answer of the HAL search API to the query of fetchCitationFromHalSolr()
+ * @param {URLSearchParams} params
+ * @returns {{body: string, outcome: string, label: string}}
+ */
+function answerSearchRequest(params) {
+    const query = params.get('q') || '';
+    const halId = (query.match(/halId_s:([A-Za-z0-9_-]+)/) || [])[1] || '';
+    const version = Number((query.match(/version_i:(\d+)/) || [])[1] || 0);
+    const label = `${halId || query} v${version}`;
+
+    if (halId === '' || params.get('fl') !== HAL_SEARCH.fields) {
+        return { body: NO_DOCUMENT, outcome: `UNEXPECTED QUERY q=${query} fl=${params.get('fl')}`, label };
+    }
+    const file = searchFixturePath(halId, version);
+    if (!fs.existsSync(file)) {
+        return {
+            body: NO_DOCUMENT,
+            outcome:
+                `MISSING ${path.relative(process.cwd(), file)} ` +
+                '(add the document to HAL_SEARCH in tests/e2e/mock-repositories/repositories.js, then run record-fixtures.js)',
+            label,
+        };
+    }
+    return { body: fs.readFileSync(file, 'utf8'), outcome: 'fixture', label };
+}
+
+/**
  * @param {http.IncomingMessage} request
  * @param {http.ServerResponse} response
  */
@@ -109,6 +141,13 @@ function handle(request, response) {
 
     if (url.pathname === '/health') {
         response.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok');
+        return;
+    }
+
+    if (request.method === 'GET' && url.pathname === HAL_SEARCH_PATH) {
+        const { body, outcome, label } = answerSearchRequest(url.searchParams);
+        console.log(`[mock-repositories] ${HAL_SEARCH.name} GET search ${label} -> ${outcome}`);
+        response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(body);
         return;
     }
 
@@ -132,7 +171,7 @@ const port = Number(option('port', String(DEFAULT_PORT)));
 const server = http.createServer(handle);
 
 server.listen(port, host, () => {
-    console.log(`[mock-repositories] listening on http://${host}:${port} (arXiv: /arxiv, HAL: /hal/)`);
+    console.log(`[mock-repositories] listening on http://${host}:${port} (arXiv: /arxiv, HAL: /hal/, HAL API: /hal-api)`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

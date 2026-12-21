@@ -1,13 +1,20 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { REPOSITORIES, fixturePath, getRecordUrl } = require('../../mock-repositories/repositories');
+const {
+    HAL_SEARCH,
+    REPOSITORIES,
+    fixturePath,
+    getRecordUrl,
+    searchFixturePath,
+    searchUrl,
+} = require('../../mock-repositories/repositories');
 const { keyFields } = require('../../mock-repositories/key-fields');
 
 /**
  * The CI answers the arXiv and HAL requests of the application from recorded answers
  * (tests/e2e/README.md, "Simulated repositories"). The @network tests check, against the real arXiv
- * and HAL, that the recorded answers still hold the fields the application reads: they are excluded
+ * and HAL (OAI-PMH and search API), that the recorded answers still hold the fields the application reads: they are excluded
  * from the CI and run locally with `yarn test:e2e:network`.
  *
  * When a @network test fails, the repository changed its answer: record it again with
@@ -123,6 +130,21 @@ test.describe('Recorded answers of the simulated repositories', () => {
         test.setTimeout(3 * REQUEST_TIMEOUT_MS + 60000);
         for (const { file, real, recorded } of await compareWithRealAnswers('hal', 'hal-05428815v4')) {
             expect.soft(real, `${file} is out of date: record it again`).toEqual(recorded);
+        }
+    });
+
+    test('the real HAL search API answers as recorded', { tag: '@network' }, async () => {
+        test.setTimeout(HAL_SEARCH.records.length * (REQUEST_TIMEOUT_MS + HAL_SEARCH.recordDelayMs) + 60000);
+        for (const { identifier, version } of HAL_SEARCH.records) {
+            const file = searchFixturePath(identifier, version);
+            // the documents found, without the score that changes with the index
+            const real = JSON.parse(await realAnswer(searchUrl(identifier, version))).response.docs;
+            // HAL asks for a pause between two requests
+            await new Promise(resolve => setTimeout(resolve, HAL_SEARCH.recordDelayMs));
+            const recorded = JSON.parse(fs.readFileSync(file, 'utf8')).response.docs;
+            expect
+                .soft(real, `${path.relative(process.cwd(), file)} is out of date: record it again`)
+                .toEqual(recorded);
         }
     });
 });

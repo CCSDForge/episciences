@@ -165,7 +165,9 @@ The application fetches the papers from arXiv and HAL over OAI-PMH, from the bas
 repository (`metadata_sources.base_url`). These requests are sent by the PHP server, out of reach of
 `page.route()`. The real arXiv may take minutes to answer a record missing from its cache: on the CI,
 the repositories are simulated by `mock-repositories/server.js`, which answers from the recorded
-answers of `fixtures/repositories/`.
+answers of `fixtures/repositories/`. It also simulates the HAL search API
+(`metadata_sources.api_url`), which the application asks for the citation of the HAL documents
+linked to a submitted paper.
 
 Only arXiv and HAL are simulated, and only arXiv, HAL and DataCite are blocked on the CI: a spec
 submitting from another repository (Zenodo, bioRxiv...) would query it for real, unnoticed.
@@ -177,7 +179,7 @@ code (e.g. `Zenodo\Hooks::API_RECORDS_URL`), then recorded answers of its API.
 `.github/workflows/e2e.yml`:
 
 1. points `metadata_sources.base_url` to the simulated repositories (`http://127.0.0.1:8090/arxiv`,
-   `http://127.0.0.1:8090/hal/`) and disables the DataCite fallback of the arXiv submission
+   `http://127.0.0.1:8090/hal/`), the HAL `api_url` to `http://127.0.0.1:8090/hal-api`, and disables the DataCite fallback of the arXiv submission
    (`EPISCIENCES.ARXIV_DATACITE_FALLBACK = false`);
 2. maps `oaipmh.arxiv.org`, `arxiv.org`, `api.archives-ouvertes.fr`, `hal.science`,
    `api.datacite.org`... to `127.0.0.2` in `/etc/hosts` (`BLOCKED_REPOSITORY_HOSTS`): a request to a
@@ -188,11 +190,19 @@ code (e.g. `Zenodo\Hooks::API_RECORDS_URL`), then recorded answers of its API.
    recorded answer:
    - `MISSING tests/e2e/fixtures/repositories/...`: a document or format without a recorded answer,
      see below;
-   - `UNSUPPORTED VERB`, `BAD ARGUMENT`, `-> 404`: a request the server does not simulate (only
-     `GET` and `GetRecord` with an identifier of the repository and a metadata format are).
+   - `UNSUPPORTED VERB`, `BAD ARGUMENT`, `UNEXPECTED QUERY`, `-> 404`: a request the server does not
+     simulate (only `GET`, `GetRecord` with an identifier of the repository and a metadata format, and
+     the HAL search of a document by its identifier are).
 5. warns, without failing, when the web server or application logs name a blocked server: such a
    request never reaches the simulated repositories, and the application may only report it with a
    notice (e.g. the HAL search API, which lists the versions of a paper, returns no version).
+
+**Known limitation: arXiv licences.** When an arXiv paper is saved, the application reads its licence
+from DataCite (`10.48550/arXiv.<id>`), at a URL written in the code
+(`Episciences_Paper_LicenceManager::DATACITE_DOI_API`), not in `metadata_sources`. This request goes to
+the blocked `api.datacite.org` and fails: on the CI, the arXiv papers are stored without a licence, and
+step 5 lists `api.datacite.org` on every run. No spec checks the licence of an arXiv paper. Simulating
+DataCite first needs its URL to be read from `metadata_sources`, like the other repositories.
 
 As the answers come at once, the fetch of a document waits 15 seconds and is not retried on the CI
 (`REPOSITORY_TIMEOUT` and `REPOSITORY_FETCH_ATTEMPTS` in `helpers/editorial-workflow.js`); locally,
@@ -214,7 +224,11 @@ documents and the formats the application asks for:
 - arXiv: `oai_dc` (record) and `arXivRaw` (versions of the preprint), for each preprint submitted by
   the specs (`ARXIV_IDS`);
 - HAL: `oai_dc` (record), `oai_dcterms` (embargo date) and `xml-tei` (ORCIDs, affiliations, licence
-  and linked data) of `hal-05428815v4`.
+  and linked data) of `hal-05428815v4`;
+- HAL search API (`HAL_SEARCH`): `fixtures/repositories/hal-api/<identifier>.search.json`, the answer
+  to the search of `hal-05758441`, linked to `hal-05428815v4` in its TEI. A linked software deposit
+  (`docType_s` `SOFTWARE`) is refused by the recording: the application would then fetch its codemeta
+  from `hal.science`, which is not simulated.
 
 The answers are recorded by hand and committed, never downloaded by the CI:
 
@@ -233,7 +247,8 @@ that arXiv has to build may time out: run the script again a minute later, arXiv
 cache by then.
 
 **A spec submitting a new document:** add its identifier to `ARXIV_IDS` (or a HAL record to
-`REPOSITORIES.hal.records`), run `record-fixtures.js`, and commit the new files with the spec.
+`REPOSITORIES.hal.records`, and the HAL documents its TEI links to `HAL_SEARCH.records`), run
+`record-fixtures.js`, and commit the new files with the spec.
 
 ### `@network` tests: are the recorded answers up to date?
 
@@ -241,9 +256,9 @@ cache by then.
 yarn test:e2e:network        # or: make test-e2e-network
 ```
 
-runs, without the application nor the seed, the two tests of `specs/15-repository-fixtures/`
-tagged `@network`: they fetch `1706.03762` from the real arXiv and `hal-05428815v4` from the real HAL,
-and compare the fields the application reads (title, authors, ORCIDs, affiliations, licence, embargo,
+runs, without the application nor the seed, the three tests of `specs/15-repository-fixtures/`
+tagged `@network`: they fetch `1706.03762` from the real arXiv, `hal-05428815v4` from the real HAL and
+the search of `hal-05758441` from the HAL search API (documents found, without the score), and compare the fields the application reads (title, authors, ORCIDs, affiliations, licence, embargo,
 linked data, versions...) with the recorded answers (`mock-repositories/key-fields.js`). What changes
 on every request (`responseDate`, date of the TEI export), the order of the attributes and the
 indentation are ignored. The other tests of the directory, run on the CI, check that the comparison

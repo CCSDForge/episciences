@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Records the answers of the real arXiv and HAL OAI-PMH servers used by the simulated repositories of the
- * E2E suite (tests/e2e/mock-repositories/server.js), and checks them.
+ * Records the answers of the real arXiv and HAL OAI-PMH servers and of the HAL search API used by the simulated
+ * repositories of the E2E suite (tests/e2e/mock-repositories/server.js), and checks them.
  *
  * Usage:
  *   node tests/e2e/mock-repositories/record-fixtures.js            records the missing answers
@@ -14,7 +14,15 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { ARXIV_IDS, REPOSITORIES, fixturePath, getRecordUrl } = require('./repositories');
+const {
+    ARXIV_IDS,
+    HAL_SEARCH,
+    REPOSITORIES,
+    fixturePath,
+    getRecordUrl,
+    searchFixturePath,
+    searchUrl,
+} = require('./repositories');
 
 // Generic client name: the request carries no personal data
 const USER_AGENT = 'episciences-e2e-fixture-recorder';
@@ -46,10 +54,35 @@ function answerProblem(xml) {
 
 /**
  * @param {string} xml arXivRaw answer
- * @returns {number} number of versions listed
+ * @returns {string|null} why the answer cannot be used as a fixture, or null
  */
-function arxivRawVersionCount(xml) {
-    return (xml.match(/<version\s+version="v\d+"/g) || []).length;
+function arxivRawProblem(xml) {
+    const problem = answerProblem(xml);
+    if (problem) {
+        return problem;
+    }
+    return (xml.match(/<version\s+version="v\d+"/g) || []).length === 0 ? 'lists no version' : null;
+}
+
+/**
+ * @param {string} json answer of the HAL search API
+ * @returns {string|null} why the answer cannot be used as a fixture, or null
+ */
+function searchAnswerProblem(json) {
+    let docs;
+    try {
+        docs = JSON.parse(json).response?.docs;
+    } catch (error) {
+        return `not JSON: ${error.message}`;
+    }
+    if (!Array.isArray(docs) || docs.length === 0) {
+        return 'no document found';
+    }
+    // the application then asks hal.science for the codemeta of a software deposit, which is not simulated
+    if (docs[0].docType_s === 'SOFTWARE') {
+        return 'software deposit: its codemeta (hal.science) is not simulated';
+    }
+    return null;
 }
 
 /**
@@ -101,59 +134,86 @@ async function download(url) {
 }
 
 /**
- * Downloads and writes one answer
- * @param {{key: string, repository: object, record: object, metadataPrefix: string}} answer
- * @param {string} file
+ * An answer to record: OAI-PMH GetRecord of a document in a format, or HAL search of a document
+ * @typedef {object} Answer
+ * @property {string} name name of the server
+ * @property {string} identifier identifier of the document (--only)
+ * @property {string} label format or request, for the messages
+ * @property {string} url URL of the real server
+ * @property {string} file recorded answer
+ * @property {number} recordDelayMs delay between two requests to the real server
+ * @property {function(string): (string|null)} problemOf why the answer cannot be used as a fixture, or null
  */
-async function recordAnswer({ repository, record: document, metadataPrefix }, file) {
-    const xml = await download(getRecordUrl(repository, document.identifier, metadataPrefix));
-    const problem = answerProblem(xml);
+
+/**
+ * Downloads and writes one answer
+ * @param {Answer} answer
+ */
+async function recordAnswer({ url, file, problemOf }) {
+    const text = await download(url);
+    const problem = problemOf(text);
     if (problem) {
         throw new Error(problem);
     }
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, xml, { mode: 0o644 });
+    fs.writeFileSync(file, text, { mode: 0o644 });
     console.log(`recorded ${path.relative(process.cwd(), file)}`);
 }
 
 /**
- * @returns {Array<{key: string, repository: object, record: object, metadataPrefix: string}>}
+ * @returns {Answer[]}
  */
 function expectedAnswers() {
-    return Object.entries(REPOSITORIES).flatMap(([key, repository]) =>
-        repository.records.flatMap(record =>
-            record.metadataPrefixes.map(metadataPrefix => ({ key, repository, record, metadataPrefix }))
+    const oaiAnswers = Object.entries(REPOSITORIES).flatMap(([key, repository]) =>
+        repository.records.flatMap(document =>
+            document.metadataPrefixes.map(metadataPrefix => ({
+                name: repository.name,
+                identifier: document.identifier,
+                label: metadataPrefix,
+                url: getRecordUrl(repository, document.identifier, metadataPrefix),
+                file: fixturePath(key, document.identifier, metadataPrefix),
+                recordDelayMs: repository.recordDelayMs,
+                problemOf: metadataPrefix === 'arXivRaw' ? arxivRawProblem : answerProblem,
+            }))
         )
     );
+    const searchAnswers = HAL_SEARCH.records.map(({ identifier, version }) => ({
+        name: HAL_SEARCH.name,
+        identifier,
+        label: `search v${version}`,
+        url: searchUrl(identifier, version),
+        file: searchFixturePath(identifier, version),
+        recordDelayMs: HAL_SEARCH.recordDelayMs,
+        problemOf: searchAnswerProblem,
+    }));
+    return [...oaiAnswers, ...searchAnswers];
 }
 
 /**
  * @param {{force: boolean, only: string|null}} options
  */
 async function record({ force, only }) {
-    const answers = expectedAnswers().filter(answer => !only || answer.record.identifier === only);
+    const answers = expectedAnswers().filter(answer => !only || answer.identifier === only);
     if (answers.length === 0) {
         throw new Error(`No document "${only}" in repositories.js`);
     }
 
     let requested = false;
     for (const answer of answers) {
-        const file = fixturePath(answer.key, answer.record.identifier, answer.metadataPrefix);
-        if (!force && fs.existsSync(file)) {
+        if (!force && fs.existsSync(answer.file)) {
             continue;
         }
         if (requested) {
-            await sleep(answer.repository.recordDelayMs);
+            await sleep(answer.recordDelayMs);
         }
         requested = true;
 
         try {
-            await recordAnswer(answer, file);
+            await recordAnswer(answer);
         } catch (error) {
             // the other answers are still recorded: run the script again to record the missing ones
             console.error(
-                `[fixtures] not recorded: ${answer.repository.name} ${answer.record.identifier} ` +
-                    `(${answer.metadataPrefix}): ${error.message}`
+                `[fixtures] not recorded: ${answer.name} ${answer.identifier} (${answer.label}): ${error.message}`
             );
         }
     }
@@ -204,23 +264,15 @@ function unrecordedIdsOfTheSpecs() {
 }
 
 /**
- * @param {{key: string, record: object, metadataPrefix: string}} answer
+ * @param {Answer} answer
  * @returns {string|null} why the recorded answer is missing or unusable, or null
  */
-function fixtureProblem({ key, record: document, metadataPrefix }) {
-    const file = fixturePath(key, document.identifier, metadataPrefix);
+function fixtureProblem({ file, problemOf }) {
     if (!fs.existsSync(file)) {
         return `missing ${path.relative(process.cwd(), file)}`;
     }
-    const xml = fs.readFileSync(file, 'utf8');
-    const problem = answerProblem(xml);
-    if (problem) {
-        return `${path.relative(process.cwd(), file)}: ${problem}`;
-    }
-    if (metadataPrefix === 'arXivRaw' && arxivRawVersionCount(xml) === 0) {
-        return `${path.relative(process.cwd(), file)}: lists no version`;
-    }
-    return null;
+    const problem = problemOf(fs.readFileSync(file, 'utf8'));
+    return problem ? `${path.relative(process.cwd(), file)}: ${problem}` : null;
 }
 
 /**
