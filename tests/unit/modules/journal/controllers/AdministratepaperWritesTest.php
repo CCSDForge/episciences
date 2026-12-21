@@ -460,10 +460,12 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
     }
 
-    public function testExpiredReviewerInvitationFormGoesBackToAPageOfTheSite(): void
+    public function testExpiredReviewerInvitationFormKeepsOnlyARefererOfTheSite(): void
     {
         $this->logInAsSecretary();
-        $this->givenPaper();
+        // The invitation page is displayed again: it is built from the metadata of the paper and the rating deadline
+        $this->givenPaper(RVID, ['RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            . '<dc:title>Paper title</dc:title></oai_dc:dc></metadata></record>'], ['rating_deadline' => '1 month']);
         $request = $this->invitationRequest(false, ['no_csrf_foo' => 'expired-token', 'referer' => 'https://example.org/']);
 
         $result = null;
@@ -473,7 +475,9 @@ final class AdministratepaperWritesTest extends ControllerTestCase
 
         self::assertInstanceOf(DispatchResult::class, $result);
         self::assertSame(['CSRF token mismatch for: no_csrf_foo'], $warnings);
-        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertNull($result->redirectUrl());
+        // The page the invitation goes back to once sent is not the external address
+        self::assertSame('/administratepaper/list', $result->view?->referer);
         self::assertNotSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
         $this->assertNothingWritten();
     }

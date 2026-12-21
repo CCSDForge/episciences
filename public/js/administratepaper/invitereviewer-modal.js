@@ -52,7 +52,9 @@ $(document).ready(function () {
     dt_init('known-reviewers', reviewers);
     set_reviewer_type($reviewer_type.val());
 
-    if (!uid) {
+    if (typeof invitationDraft !== 'undefined' && invitationDraft) {
+        restoreInvitationDraft(invitationDraft);
+    } else if (!uid) {
         step1();
     } else {
         let reviewer = allJsReviewers[uid];
@@ -419,9 +421,16 @@ function validate_step2() {
     }
 }
 
+// Invitation not sent because the form expired: back to the invitation e-mail, as the editor wrote it
+function restoreInvitationDraft(draft) {
+    setInvitationValues(draft.reviewer, draft.reviewer.invitation_type, draft);
+    step2();
+}
+
 // invitation default values
 // type=1: known reviewer, type=2: new user
-function setInvitationValues(user, type) {
+// draft: subject and body written by the editor, used instead of the template
+function setInvitationValues(user, type, draft = null) {
     // Selection de la langue du template
 
     let locale = user.locale !== siteLocale ? defaultLocale : user.locale;
@@ -449,7 +458,7 @@ function setInvitationValues(user, type) {
     let body = replaceTags(tpl.body[locale], user, locale, true);
 
     $('#recipient').val(recipient);
-    $('#subject').val(subject);
+    $('#subject').val(draft ? draft.subject : subject);
     //$('#body').val(body);
 
     let paper_title;
@@ -545,7 +554,8 @@ function setInvitationValues(user, type) {
 
     let options = {
         init_instance_callback: function (editor) {
-            editor.setContent(templateBodyToHtml(body));
+            // The draft body is already the HTML of the editor
+            editor.setContent(draft ? draft.body : templateBodyToHtml(body));
         },
         menubar: false,
         height: 400,
@@ -974,5 +984,6 @@ if (typeof module !== 'undefined' && module.exports) {
         ajaxAlertFail,
         translateInvitationDeadline,
         submit,
+        restoreInvitationDraft,
     };
 }

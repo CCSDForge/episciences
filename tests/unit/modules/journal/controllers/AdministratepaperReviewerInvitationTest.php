@@ -88,7 +88,7 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         self::takeFlashMessages('success');
         self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR);
 
-        $this->givenJournal(['invitation_deadline' => '1 month']);
+        $this->givenJournal(['invitation_deadline' => '1 month', 'rating_deadline' => '1 month']);
         // The permanent id of the paper is only known from the paper itself
         $this->db->respondTo('/SELECT `papers`.`PAPERID` FROM `PAPERS`/', []);
         $this->db->respondTo('/FROM `PAPERS`/', [[
@@ -106,6 +106,9 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+            // The invitation page is built from the metadata of the paper
+            'RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                . '<dc:title>Paper title</dc:title></oai_dc:dc></metadata></record>',
         ]]);
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
     }
@@ -232,6 +235,95 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         self::assertNotSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
         self::assertSame([], $this->db->inserts());
         self::assertSame([], $this->db->updates());
+    }
+
+    /**
+     * Invitation posted after its token left the session (form open for too long)
+     */
+    private function inviteWithExpiredForm(string $reviewer, bool $xhr = false): DispatchResult
+    {
+        (new Zend_Session_Namespace('Zend_Form_Element_Hash_unique_no_csrf_foo'))->unsetAll();
+
+        $request = $this->postRequest([
+            'no_csrf_foo' => 'expired-token',
+            'referer' => '/administratepaper/view?id=' . self::DOCID,
+            'reviewer' => $reviewer,
+            'cc' => 'copy@example.org',
+            'bcc' => 'hidden@example.org',
+            'deadline' => '2026-03-01',
+            'subject' => 'Invitation </script> for paper',
+            'body' => '<p>Dear Ada, would you review this paper? %%INVITATION_URL%%</p>',
+        ], false, ['docid' => (string)self::DOCID]);
+        if ($xhr) {
+            $request->setHeader('X-Requested-With', 'XMLHttpRequest');
+        }
+
+        // The missing token is reported in the PHP error log, watched by the monitoring
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+            return true;
+        }, E_USER_WARNING);
+        try {
+            $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
+        } finally {
+            restore_error_handler();
+        }
+        self::assertSame(['CSRF token not found in session: Zend_Form_Element_Hash_unique_no_csrf_foo'], $warnings);
+
+        return $result;
+    }
+
+    public function testExpiredFormDisplaysTheInvitationAgainWithWhatTheEditorWrote(): void
+    {
+        $reviewer = ['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en', 'injected' => ['not kept']];
+
+        $result = $this->inviteWithExpiredForm(json_encode($reviewer, JSON_THROW_ON_ERROR));
+
+        self::assertNull($result->redirectUrl());
+        self::assertSame([], $this->db->inserts(), 'the invitation is not sent');
+        self::assertSame([], $this->loggedMails());
+
+        $view = $result->view;
+        self::assertNotNull($view);
+        $draft = json_decode((string)$view->js_draft, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('Invitation </script> for paper', $draft['subject']);
+        self::assertSame('<p>Dear Ada, would you review this paper? %%INVITATION_URL%%</p>', $draft['body']);
+        self::assertSame(
+            ['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en'],
+            array_filter($draft['reviewer'], static fn(mixed $value): bool => $value !== null)
+        );
+        self::assertStringNotContainsString('</script>', (string)$view->js_draft, 'the draft is written in a script of the page');
+
+        $form = $view->invitation_form;
+        self::assertInstanceOf(\Zend_Form::class, $form);
+        self::assertSame('copy@example.org', $form->getValue('cc'));
+        self::assertSame('hidden@example.org', $form->getValue('bcc'));
+        self::assertSame('2026-03-01', $form->getValue('deadline'));
+
+        self::assertSame(
+            ["Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier puis de l'envoyer à nouveau."],
+            self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR)
+        );
+    }
+
+    public function testExpiredFormWithoutAValidReviewerStartsAgainFromTheReviewerChoice(): void
+    {
+        $result = $this->inviteWithExpiredForm('not a reviewer');
+
+        self::assertNull($result->redirectUrl());
+        self::assertNull($result->view?->js_draft);
+        self::assertSame([], $this->db->inserts());
+        self::assertCount(1, self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+    }
+
+    public function testExpiredFormSentByAScriptIsAnsweredForbidden(): void
+    {
+        $result = $this->inviteWithExpiredForm('not a reviewer', true);
+
+        self::assertSame(403, $result->statusCode());
+        self::assertNull($result->redirectUrl());
+        self::assertSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
     }
 
     public function testInvitationMailGivesThePermanentIdOfThePaper(): void

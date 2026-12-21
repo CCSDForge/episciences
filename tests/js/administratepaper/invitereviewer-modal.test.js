@@ -359,6 +359,7 @@ function prepareDOM() {
         <form id="invitation-form" action="/journal/administratepaper/savereviewerinvitation"></form>
         <div id="reviewers"></div>
         <div id="history"><div class="panel-body"></div></div>
+        <input id="reviewer" type="hidden" />
         <input id="recipient" />
         <input id="subject" />
         <textarea id="body"></textarea>
@@ -615,6 +616,34 @@ describe('invitereviewer-modal.js Test Suite', () => {
                     global.templates = originalTemplates;
                 }
             });
+        });
+    });
+
+    describe('restoreInvitationDraft', () => {
+        test('shows the invitation e-mail with the subject and body written by the editor', () => {
+            const originalTemplates = global.templates;
+            global.templates = { 1: { subject: { fr: 'Template subject' }, body: { fr: 'Template body' } } };
+            global.__initMCE.mockClear();
+
+            try {
+                moduleUnderTest.restoreInvitationDraft({
+                    reviewer: { id: 77, invitation_type: 1, full_name: 'Ada Lovelace', email: 'ada@example.org', locale: 'fr' },
+                    subject: 'Subject written by the editor',
+                    body: '<p>Body written by the editor %%INVITATION_URL%%</p>',
+                });
+
+                const options = global.__initMCE.mock.calls[0][2];
+                const editor = { setContent: jest.fn() };
+                options.init_instance_callback(editor);
+
+                expect(document.getElementById('subject').value).toBe('Subject written by the editor');
+                expect(editor.setContent).toHaveBeenCalledWith('<p>Body written by the editor %%INVITATION_URL%%</p>');
+                expect(JSON.parse(document.getElementById('reviewer').value)).toMatchObject({ id: 77, invitation_type: 1 });
+                expect(document.getElementById('step-1').style.display).toBe('none');
+                expect(document.getElementById('step-2').style.display).not.toBe('none');
+            } finally {
+                global.templates = originalTemplates;
+            }
         });
     });
 

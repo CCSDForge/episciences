@@ -59,6 +59,8 @@ $description .= ' - ' . $this->escape($this->paper->getTitle());
     var templates = <?php if ($this->js_templates) : ?><?php echo $this->js_templates; ?><?php else:?>null<?php endif;?>;
     var paper = <?php if ($this->js_paper) : ?><?php echo $this->js_paper; ?><?php else:?>null<?php endif;?>;
     var uid = <?php if ($this->js_uid) : ?><?php echo $this->js_uid; ?><?php else:?>null<?php endif;?>;
+    // Invitation not sent because the form expired: reviewer, subject and body written by the editor
+    var invitationDraft = <?= is_string($this->js_draft) ? $this->js_draft : 'null' ?>;
     var available_languages = <?php echo $this->available_languages?>;
     var allJsReviewers = <?php if ($this->allJsReviewers) : ?><?php echo $this->allJsReviewers; ?><?php else:?>null<?php endif;?>;
     //git #180 : ajout d'un nouveau tag : les noms des auteurs

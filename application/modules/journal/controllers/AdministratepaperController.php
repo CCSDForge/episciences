@@ -45,6 +45,10 @@ class AdministratepaperController extends PaperDefaultController
     /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
     private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
     private const INVITATION_TYPE_NEW_USER = 3;
+    /** Reviewer fields given back to the invitation page when the form expired */
+    /** Untranslated message of a reviewer invitation rejected for its expired token, displayed with the invitation kept */
+    private const string INVITATION_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier puis de l'envoyer à nouveau.";
+    private const array INVITATION_DRAFT_REVIEWER_KEYS =['id', 'invitation_type', 'type', 'email', 'full_name', 'firstname', 'lastname', 'locale', 'user_name', 'screen_name'];
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
     public const ACTION_ASSIGNED = 'assigned';
@@ -1694,7 +1698,7 @@ class AdministratepaperController extends PaperDefaultController
         $referer = $this->invitationReferer($request, (int)$paper->getDocid());
 
         if (!Episciences_Csrf_Helper::validateFormToken('no_csrf_foo', $post, 'unique')) {
-            $this->refuseInvitation(403, 'Pour des raisons de sécurité le formulaire a expiré. Merci de soumettre à nouveau  le formulaire.', $referer);
+            $this->redisplayExpiredInvitation($request);
             return false;
         }
 
@@ -1985,6 +1989,78 @@ class AdministratepaperController extends PaperDefaultController
         $translated = Zend_Registry::get('Zend_Translate')->translate($message);
         $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($translated);
         $this->_helper->redirector->gotoUrl($referer);
+    }
+
+    /**
+     * The invitation form expired (its token is no longer in the session): the invitation is not sent, and the
+     * invitation page is displayed again with what the editor wrote and a new token, so that nothing is lost.
+     *
+     * @throws JsonException
+     * @throws Zend_Db_Statement_Exception
+     * @throws Zend_Exception
+     * @throws Zend_Form_Exception
+     */
+    private function redisplayExpiredInvitation(Zend_Controller_Request_Http $request): void
+    {
+        if ($request->isXmlHttpRequest()) {
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        // The invitation page reads them from its POST, the invitation form sends them in its URL
+        foreach (['vid', 'special_issue', 'page'] as $name) {
+            $value = $request->getQuery($name);
+            if (is_string($value)) {
+                $request->setPost($name, $value);
+            }
+        }
+
+        $this->_helper->layout()->enableLayout();
+        $this->_helper->viewRenderer->setNoRender(false);
+        $this->_helper->viewRenderer->setScriptAction('invitereviewer');
+        $this->invitereviewerAction();
+
+        $form = $this->view->invitation_form;
+        if ($form instanceof Zend_Form) {
+            foreach (['cc', 'bcc', 'deadline'] as $name) {
+                $value = $request->getPost($name);
+                if (is_string($value)) {
+                    $form->setDefault($name, $value);
+                }
+            }
+        }
+        $this->view->js_draft = $this->invitationDraft($request);
+
+        $message = Zend_Registry::get('Zend_Translate')->translate(self::INVITATION_EXPIRED_TOKEN_MESSAGE);
+        $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
+    }
+
+    /**
+     * Reviewer, subject and body of an invitation that was not sent, as a JSON object written in a script of the
+     * invitation page; null when no valid reviewer was chosen (the page starts again from the reviewer choice).
+     *
+     * @throws JsonException
+     */
+    private function invitationDraft(Zend_Controller_Request_Http $request): ?string
+    {
+        $reviewer = json_decode((string)$request->getPost('reviewer'), true);
+        if (!is_array($reviewer) || !in_array(PositiveId::from($reviewer['invitation_type'] ?? null), self::REVIEWER_INVITATION_TYPES, true)) {
+            return null;
+        }
+
+        $kept = [];
+        foreach (self::INVITATION_DRAFT_REVIEWER_KEYS as $key) {
+            $value = $reviewer[$key] ?? null;
+            if ($value === null || is_string($value) || is_int($value)) {
+                $kept[$key] = $value;
+            }
+        }
+
+        return json_encode([
+            'reviewer' => $kept,
+            'subject' => (string)$request->getPost('subject'),
+            'body' => (string)$request->getPost('body'),
+        ], JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     }
 
     /**
