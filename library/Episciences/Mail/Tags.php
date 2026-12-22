@@ -189,6 +189,10 @@ class Episciences_Mail_Tags
         self::TAG_NEW_EMAIL,
         self::TAG_FORMER_EMAIL,
         self::TAG_ARTICLE_TITLE,
+        // screen names of the volume editors, separated by ", " (Episciences_Volume::formatEditors())
+        self::TAG_VOLUME_EDITORS,
+        // usernames, one per line (UserDefaultController::sendLostLoginEmail()): the line breaks are kept
+        self::TAG_MAIL_ACCOUNT_USERNAME_LIST,
     ];
 
     /**

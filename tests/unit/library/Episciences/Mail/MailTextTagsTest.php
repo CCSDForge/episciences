@@ -7,8 +7,10 @@ namespace unit\library\Episciences\Mail;
 use DOMDocument;
 use DOMElement;
 use Episciences\Mail\HtmlBody;
+use Episciences_Editor;
 use Episciences_Mail;
 use Episciences_Mail_Tags;
+use Episciences_Volume;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -122,6 +124,84 @@ final class MailTextTagsTest extends TestCase
         self::assertSame(["Dear $value,", $value], self::paragraphTexts(self::sentHtmlBody($mail)));
     }
 
+    /**
+     * Lost login mail: the usernames, one per line as built by UserDefaultController::sendLostLoginEmail(), rendered
+     * with the default template. Each line is shown as typed: escaped once, line breaks kept.
+     */
+    #[DataProvider('valuesTypedByAUser')]
+    public function testTheUsernameListOfTheLostLoginMailStaysTextLineByLine(string $value): void
+    {
+        $notValidated = " (Vous n'avez pas encore validé ce compte par le courriel de validation)";
+        $mail = new Episciences_Mail('UTF-8');
+        $mail->addTag(
+            Episciences_Mail_Tags::TAG_MAIL_ACCOUNT_USERNAME_LIST,
+            "- $value\n- jdoe$notValidated\n"
+        );
+        $mail->setTemplate(dirname(__DIR__, 5) . '/application/languages/en/emails', 'user_lost_login.phtml');
+
+        $lines = self::linesOfPlainTextBody(self::sentHtmlBody($mail));
+
+        $first = array_search("- $value", $lines, true);
+        self::assertIsInt($first, 'the username is shown as typed, on its own line');
+        self::assertSame("- jdoe$notValidated", $lines[$first + 1] ?? null);
+    }
+
+    /**
+     * Screen names of the volume editors (Episciences_Volume::formatEditors()) in the copy editing mail
+     */
+    #[DataProvider('valuesTypedByAUser')]
+    public function testTheVolumeEditorsStayText(string $value): void
+    {
+        $volume = new Episciences_Volume();
+        $editor = self::editorNamed($value);
+        $volume->setEditors([$editor, self::editorNamed('Élodie Durand')]);
+        $volume->markEditorsLoaded();
+
+        $mail = new Episciences_Mail('UTF-8');
+        $mail->addTag(Episciences_Mail_Tags::TAG_VOLUME_EDITORS, $volume->formatEditors());
+        $mail->setRawBody('<p>%%VOLUME_EDITORS%%</p>');
+
+        // the screen name as stored (Episciences_User::setScreenName() strips the tags)
+        self::assertSame([$editor->getScreenName() . ', Élodie Durand'], self::paragraphTexts(self::sentHtmlBody($mail)));
+    }
+
+    /**
+     * Text tags prefilled by the server in the mail editor of a window (PapersManager::getStatusFormsTemplates()),
+     * posted back as written: shown as typed in the sent mail
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function prefilledTagsAndValues(): array
+    {
+        $cases = [];
+        foreach ([Episciences_Mail_Tags::TAG_VOLUME_EDITORS, Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME] as $tag) {
+            foreach (self::valuesTypedByAUser() as $label => [$value]) {
+                $cases["$tag, $label"] = [$tag, $value];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('prefilledTagsAndValues')]
+    public function testATextTagPrefilledInTheMailEditorIsEscapedOnce(string $tag, string $value): void
+    {
+        $prefilled = HtmlBody::render("<p>$tag</p>", HtmlBody::escapeTextTagsForEditor([$tag => $value]));
+
+        $mail = new Episciences_Mail('UTF-8');
+        $mail->setRawBody(HtmlBody::fromEditor(self::editedByTheMailEditor($prefilled)));
+
+        self::assertSame([$value], self::paragraphTexts(self::sentHtmlBody($mail)));
+    }
+
+    private static function editorNamed(string $screenName): Episciences_Editor
+    {
+        $editor = new Episciences_Editor();
+        $editor->setScreenName($screenName);
+
+        return $editor;
+    }
+
     private function mailWithTextTags(string $value): Episciences_Mail
     {
         $mail = new Episciences_Mail('UTF-8');
@@ -174,6 +254,27 @@ final class MailTextTagsTest extends TestCase
         }
 
         return $texts;
+    }
+
+    /**
+     * The lines of a plain text template rendered as HTML (separated by <br>), which must hold only text and <br>
+     * (no injected element)
+     *
+     * @return list<string>
+     */
+    private static function linesOfPlainTextBody(string $html): array
+    {
+        $lines = [''];
+        foreach (self::body($html)->childNodes as $node) {
+            if ($node->nodeType === XML_TEXT_NODE) {
+                $lines[array_key_last($lines)] .= $node->textContent;
+                continue;
+            }
+            self::assertSame('br', $node->nodeName, 'no element injected in the body');
+            $lines[] = '';
+        }
+
+        return array_map('trim', $lines);
     }
 
     private static function singleLink(string $html): DOMElement

@@ -146,6 +146,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `league/commonmark` from 2.10.15 to 2.11.1 ([GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p)) and `laravolt/avatar` from 6.5.1 to 8.0.2 ([GHSA-q3qh-pxmh-5p4v](https://github.com/laravolt/avatar/security/advisories/GHSA-q3qh-pxmh-5p4v), [GHSA-qr94-7vpr-qjm9](https://github.com/laravolt/avatar/security/advisories/GHSA-qr94-7vpr-qjm9)) (security releases).
 - [#1636](https://github.com/CCSDForge/episciences/issues/1636): Automatic reminders: harden the escaping of the recipient's name and username in the mail body
 - [#1671](https://github.com/CCSDForge/episciences/issues/1671): Mails: harden the escaping of the names, usernames, e-mail addresses and article titles in the body of every mail, in the text prefilled in the mail editor of the paper management windows and in the text sent from these windows
+- [#1671](https://github.com/CCSDForge/episciences/issues/1671): Account: harden the escaping of the usernames listed on the e-mail address change page
 
 ## v1.0.59 - 2026-11-25
 
