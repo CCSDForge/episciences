@@ -193,6 +193,10 @@ class SimilaritycheckController extends PaperDefaultController
 
         $this->context = $this->similarity->contextOf($paper);
 
+        // Access and CSRF token checked, nothing more to write in the session: release its lock, so that a call to
+        // Turnitin (up to a minute) or a download does not freeze the other pages of the editor meanwhile
+        Zend_Session::writeClose(false);
+
         return $paper;
     }
 
