@@ -1748,7 +1748,6 @@ return array(
     "Mail personnalisé" => 'Customized e-mail',
     "Prévisualiser le message" => 'Preview this e-mail',
     "Quitter la prévisualisation" => 'Cancel preview',
-    'Envoyer un message au relecteur' => 'Send a message to the reviewer',
     "Votre invitation a bien été envoyée." => "Your invitation has been sent.",
     "Ce relecteur a déjà une invitation en attente ou acceptée pour cet article." => "This reviewer already has a pending or accepted invitation for this article.",
     "Le log de l'invitation de relecteur n'a pas pu être enregistré" => "The log of the reviewer invitation could not be saved",
