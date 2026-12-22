@@ -7,9 +7,14 @@ namespace unit\modules\journal\controllers;
 use Episciences_Acl;
 use Episciences_Csrf_Helper;
 use Episciences_Paper;
+use Episciences_User_AssignmentsManager;
 use PaperController;
+use RuntimeException;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
+use unit\modules\support\PendingReviewerInvitationTrait;
+use Zend_Controller_Front;
 
 /**
  * Behavioral tests for POST + CSRF request checks on:
@@ -18,6 +23,7 @@ use unit\modules\ControllerTestCase;
  */
 final class PaperPublicationProcessGuardTest extends ControllerTestCase
 {
+    use PendingReviewerInvitationTrait;
     use SecurityLogCaptureTrait;
 
     private const DOCID = 78;
@@ -34,7 +40,7 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
     }
 
-    private function givenPaper(int $status = Episciences_Paper::STATUS_SUBMITTED): void
+    private function givenPaper(int $status = Episciences_Paper::STATUS_SUBMITTED, ?string $record = null): void
     {
         $this->db->respondTo('/FROM `PAPERS`/', [[
             'DOCID' => self::DOCID,
@@ -48,6 +54,7 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
             'IDENTIFIER' => '1234',
             'REPOID' => 1,
             'FLAG' => 'submitted',
+            'RECORD' => $record,
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
@@ -125,6 +132,60 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
         self::assertSame(self::DOCID, $view->docid);
         self::assertNotEmpty($view->message);
         $this->assertNothingWritten();
+    }
+
+    public function testAbandonCancelsThePendingReviewerInvitations(): void
+    {
+        $this->givenDefaultRoute();
+        $this->givenPaper(record: self::RECORD_WITH_AUTHOR);
+        $this->givenPendingReviewerInvitation(self::DOCID);
+
+        $request = $this->postRequest(['docid' => (string)self::DOCID, 'doaction' => '1'], true);
+        $result = $this->dispatch(PaperController::class, 'abandonpublicationprocess', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame('true', $result->body());
+        $this->assertPendingReviewerInvitationCancelled(self::DOCID);
+    }
+
+    public function testAbandonRollsBackACancellationThatFails(): void
+    {
+        $this->givenPaper(record: self::RECORD_WITH_AUTHOR);
+        $this->givenPendingReviewerInvitation(self::DOCID);
+        $this->givenDefaultRoute();
+        // Fails once the invitation and the assignment are inserted, before the assignment refers to the invitation
+        Episciences_User_AssignmentsManager::setCachePool(new class extends ArrayAdapter {
+            #[\Override]
+            public function clear(string $prefix = ''): bool
+            {
+                throw new RuntimeException('Cancellation failure');
+            }
+        });
+
+        $request = $this->postRequest(['docid' => (string)self::DOCID, 'doaction' => '1'], true);
+
+        try {
+            $this->dispatch(PaperController::class, 'abandonpublicationprocess', $request);
+            self::fail('The failure must not be hidden');
+        } catch (RuntimeException $e) {
+            self::assertSame('Cancellation failure', $e->getMessage());
+        } finally {
+            Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter());
+        }
+
+        self::assertSame(['begin', 'rollback'], $this->db->transactions());
+        self::assertSame([], $this->db->updates(), 'the paper is not abandoned');
+    }
+
+    /**
+     * The mail to the reviewer links to the page of the paper
+     */
+    private function givenDefaultRoute(): void
+    {
+        $router = Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
     }
 
     // ------------------------------------------------------------------

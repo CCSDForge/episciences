@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- [#1405](https://github.com/CCSDForge/episciences/pull/1405): Cancelling a reviewer assignment and its invitation (paper accepted, publication abandoned, reviewer removed) is done in one place, in one transaction: a failure no longer leaves the invitation cancelled without its assignment (`Episciences_User_AssignmentsManager::cancelReviewerAssignment()`).
 - [#1660](https://github.com/CCSDForge/episciences/pull/1660): Mail attachments open for the user writing the mail, for the editorial team members who see the mail in the mail history, and for the users who manage the paper the mail was sent from.
 - [#1289](https://github.com/CCSDForge/episciences/pull/1289): The assignment checks on a previous version no longer load the whole latest version (only its identifiers), and are skipped for anonymous visitors.
 - [#1661](https://github.com/CCSDForge/episciences/pull/1661): Paper files and the removal of a submission look the paper up in the current journal, in every context.

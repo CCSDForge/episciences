@@ -18,6 +18,7 @@ use ReflectionProperty;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
+use unit\modules\support\PendingReviewerInvitationTrait;
 use unit\modules\support\RecordingDbAdapter;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
@@ -33,6 +34,7 @@ require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCap
  */
 final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
 {
+    use PendingReviewerInvitationTrait;
     use SecurityLogCaptureTrait;
 
     private const int DOCID = 12;
@@ -363,6 +365,16 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
         self::assertSame(404, $result->statusCode());
         self::assertNull($result->redirectUrl());
         $this->assertNothingWritten();
+    }
+
+    public function testAcceptanceCancelsThePendingReviewerInvitations(): void
+    {
+        $this->paperRow['RECORD'] = self::RECORD_WITH_AUTHOR;
+        $this->givenPendingReviewerInvitation(self::DOCID);
+
+        $this->sendDisplayedForm('accept', [], 'csrf_accept_12', ['acceptancesubject' => 'Accepted', 'acceptancemessage' => 'Congratulations']);
+
+        $this->assertPendingReviewerInvitationCancelled(self::DOCID);
     }
 
     public function testFinalVersionIsRequestedWhenTheJournalAllowsRevisionsAfterAcceptance(): void
