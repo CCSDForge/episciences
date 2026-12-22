@@ -1,0 +1,330 @@
+<?php
+
+declare(strict_types=1);
+
+namespace unit\modules\journal\controllers;
+
+use Episciences\ReviewReport\HalStatus;
+use Episciences\ReviewReport\Licence;
+use Episciences\ReviewReport\ReportAuthor;
+use Episciences_Acl;
+use Episciences_Paper;
+use Episciences_Paper_DoiQueue;
+use Episciences_Paper_Logger;
+use Episciences_Review;
+use Episciences_Tools;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
+use unit\modules\ControllerTestCase;
+use unit\modules\support\DispatchResult;
+use unit\modules\support\TestableReviewReportController;
+use Zend_Controller_Request_HttpTestCase;
+
+/**
+ * Deposit of a review report: who may do it, on which paper, and what is stored and sent.
+ */
+final class AdministratereviewreportControllerTest extends ControllerTestCase
+{
+    private const int PAPER_ID = 321;
+    private const int DOC_ID = 654;
+
+    private string $directory;
+    private string $upload;
+
+    /** @var array<string, mixed>|null row of review_reports, as the last write left it */
+    private ?array $report = null;
+
+    /** JSON written by MySQL (JSON_SET), which the recording adapter does not run */
+    private ?string $storedMetadata = null;
+
+    protected function setUp(): void
+    {
+        self::loadController('journal', 'AdministratereviewreportController');
+        $this->directory = sys_get_temp_dir() . '/review-report-' . bin2hex(random_bytes(6));
+        mkdir($this->directory);
+        $this->upload = $this->directory . '/upload';
+        file_put_contents($this->upload, "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<<>>\nendobj\n%%EOF");
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+    }
+
+    protected function tearDown(): void
+    {
+        $_POST = [];
+        $_FILES = [];
+        Episciences_Tools::deleteDir($this->directory);
+    }
+
+    public function testTheFormStartsWithTheAuthorsOfThePaperAndNoReviewer(): void
+    {
+        $this->givenPaper();
+        $result = $this->runAction('form', $this->getRequest([], ['docid' => self::DOC_ID]));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertNotNull($result->view);
+        self::assertSame(['Ada Lovelace'], array_map(static fn(ReportAuthor $author): string => $author->fullName(), $result->view->metadata->authors));
+        self::assertArrayHasKey('en', $result->view->languages);
+    }
+
+    public function testAReportIsStoredAndDeposited(): void
+    {
+        $this->givenPaper();
+        $result = $this->save();
+
+        self::assertSame(['redirect' => '/administratepaper/view?id=' . self::DOC_ID], $result->json());
+        self::assertSame('10.12345/test.1.review', $this->report['doi'] ?? null);
+        self::assertSame(HalStatus::Submitted->value, $this->report['hal_status'] ?? null);
+        self::assertSame('hal-01234567', $this->report['hal_id'] ?? null);
+        self::assertSame(self::UID, $this->report['uid'] ?? null);
+        self::assertFileExists($this->directory . '/' . self::DOC_ID . '/review-report/' . $this->report['file_name']);
+    }
+
+    public function testARefusalOfHalIsExplained(): void
+    {
+        $this->givenPaper();
+        TestableReviewReportController::$answer = new Response(400, [], '<error><summary>Missing domain</summary></error>');
+        $result = $this->save();
+        $answer = $result->json();
+
+        self::assertSame(502, $result->statusCode());
+        self::assertIsArray($answer);
+        self::assertStringContainsString('Missing domain', $answer['detail']);
+        self::assertSame(HalStatus::Failed->value, $this->report['hal_status'] ?? null);
+    }
+
+    /**
+     * @param array<string, mixed> $answers
+     */
+    #[DataProvider('invalidForms')]
+    public function testAnInvalidFormSendsNothing(array $answers, ?string $fileContent, string $field): void
+    {
+        $this->givenPaper();
+        if ($fileContent !== null) {
+            file_put_contents($this->upload, $fileContent);
+        }
+        $result = $this->save($answers);
+        $answer = $result->json();
+
+        self::assertSame(422, $result->statusCode());
+        self::assertIsArray($answer);
+        self::assertSame([$field], array_keys($answer['errors']));
+        self::assertNull($this->report);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string|null, string}>
+     */
+    public static function invalidForms(): iterable
+    {
+        yield 'not a PDF' => [[], '<html><body>x</body></html>', 'report'];
+        yield 'empty file' => [[], '', 'report'];
+        yield 'PDF not checked' => [['anonymity' => ''], null, 'anonymity'];
+        yield 'reviewer without consent' => [
+            ['authors' => '[{"given":"Grace","family":"Hopper","role":"reviewer"}]'], null, 'author-0-consent',
+        ];
+    }
+
+    public function testARequestWithoutTokenIsRefused(): void
+    {
+        $this->givenPaper();
+        $result = $this->save([], false);
+
+        self::assertSame(403, $result->statusCode());
+        self::assertSame([], $this->db->queries());
+    }
+
+    #[DataProvider('refusedRoles')]
+    public function testOtherRolesAreRefused(string $role): void
+    {
+        $this->givenPaper();
+        $this->logInAs([$role]);
+
+        self::assertSame(403, $this->save()->statusCode());
+        self::assertNull($this->report);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function refusedRoles(): iterable
+    {
+        yield 'editor' => [Episciences_Acl::ROLE_EDITOR];
+        yield 'reviewer' => [Episciences_Acl::ROLE_REVIEWER];
+        yield 'member' => [Episciences_Acl::ROLE_MEMBER];
+    }
+
+    public function testNoDepositInTheNameOfAnotherPerson(): void
+    {
+        $this->givenPaper();
+        $this->impersonate([Episciences_Acl::ROLE_SECRETARY], 77);
+
+        self::assertSame(403, $this->save()->statusCode());
+        self::assertNull($this->report);
+    }
+
+    #[DataProvider('actions')]
+    public function testAPaperOfAnotherJournalIsAnsweredAsAnUnknownOne(string $action): void
+    {
+        $this->givenJournal();
+        $unknown = $this->runAction($action, $this->xhrPostRequest([], true, ['docid' => self::DOC_ID]));
+        $this->givenPaper(['RVID' => RVID + 1]);
+        $foreign = $this->runAction($action, $this->xhrPostRequest([], true, ['docid' => self::DOC_ID]));
+
+        self::assertSame(404, $unknown->statusCode());
+        self::assertSame(404, $foreign->statusCode());
+        self::assertSame($unknown->output, $foreign->output);
+        self::assertSame([], $this->db->updates());
+        self::assertSame([], $this->db->inserts());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function actions(): iterable
+    {
+        yield 'form' => ['form'];
+        yield 'save' => ['save'];
+        yield 'attach' => ['attach'];
+        yield 'file' => ['file'];
+    }
+
+    public function testARecognizedDuplicateIsAttachedAndLogged(): void
+    {
+        $this->givenPaper();
+        TestableReviewReportController::$answer = new Response(400, [], '<error><verboseDescription>{"duplicate-entry":"already in hal-07654321v2"}</verboseDescription></error>');
+        $this->save();
+        $this->storedMetadata = '{"halDuplicate":"hal-07654321v2"}';
+        TestableReviewReportController::$answer = new Response(200, [], '<document><status>accept</status></document>');
+        $result = $this->runAction('attach', $this->postRequest([], true, ['docid' => self::DOC_ID]));
+        $this->reportRows();
+
+        self::assertSame(302, $result->statusCode());
+        self::assertSame(HalStatus::Online->value, $this->report['hal_status'] ?? null);
+        self::assertSame('hal-07654321', $this->report['hal_id'] ?? null);
+        self::assertContains(Episciences_Paper_Logger::CODE_REVIEW_REPORT_DEPOSITED, array_column(array_column($this->db->inserts(), 'values'), 'ACTION'));
+    }
+
+    public function testAPaperThatIsNotPublishedIsRefused(): void
+    {
+        $this->givenPaper(['STATUS' => Episciences_Paper::STATUS_ACCEPTED]);
+
+        self::assertSame(409, $this->save()->statusCode());
+        self::assertNull($this->report);
+    }
+
+    public function testNothingIsDepositedWhenTheJournalDisabledIt(): void
+    {
+        $this->givenPaper(settings: [Episciences_Review::SETTING_HAL_REVIEW_REPORT_ENABLED => '0']);
+
+        self::assertSame(409, $this->save()->statusCode());
+        self::assertNull($this->report);
+    }
+
+    public function testAReportAlreadySubmittedIsNotSentAgain(): void
+    {
+        $this->givenPaper();
+        $this->save();
+
+        self::assertSame(409, $this->save()->statusCode());
+    }
+
+    public function testAttachingNeedsAToken(): void
+    {
+        $this->givenPaper();
+        $this->runAction('attach', $this->postRequest([], false, ['docid' => self::DOC_ID]));
+
+        self::assertSame([], $this->db->updates());
+    }
+
+    public function testTheFileOfAPaperWithoutReportIsNotFound(): void
+    {
+        $this->givenPaper();
+
+        self::assertSame(404, $this->runAction('file', $this->getRequest([], ['docid' => self::DOC_ID]))->statusCode());
+    }
+
+    public function testTheFileIsRefusedToTheOtherRoles(): void
+    {
+        $this->givenPaper();
+        $this->save();
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $result = $this->runAction('file', $this->getRequest([], ['docid' => self::DOC_ID]));
+
+        self::assertSame(302, $result->statusCode());
+        self::assertStringNotContainsString('%PDF', $result->output);
+    }
+
+    /**
+     * @param array<string, mixed> $answers
+     */
+    private function save(array $answers = [], bool $withToken = true): DispatchResult
+    {
+        $_FILES = ['report' => [
+            'name' => 'report.pdf', 'tmp_name' => $this->upload, 'type' => 'application/pdf',
+            'size' => filesize($this->upload), 'error' => UPLOAD_ERR_OK,
+        ]];
+
+        return $this->runAction('save', $this->xhrPostRequest($answers + [
+            'authors' => '[{"given":"Ada","family":"Lovelace","role":"author"}]',
+            'domains' => ['math'],
+            'language' => 'en',
+            'licence' => Licence::By->value,
+            'report_date' => '2026-01-02',
+            'anonymity' => '1',
+        ], $withToken, ['docid' => self::DOC_ID]));
+    }
+
+    private function runAction(string $action, Zend_Controller_Request_HttpTestCase $request): DispatchResult
+    {
+        TestableReviewReportController::$directory = $this->directory;
+        $result = $this->dispatch(TestableReviewReportController::class, $action, $request);
+        TestableReviewReportController::$answer = null;
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, mixed> $paper
+     * @param array<string, string> $settings
+     */
+    private function givenPaper(array $paper = [], array $settings = []): void
+    {
+        $this->givenJournal($settings + [
+            Episciences_Review::SETTING_HAL_REVIEW_REPORT_ENABLED => '1',
+            'doiPrefix' => '10.12345',
+            'doiRegistrationAgency' => 'crossref',
+            'doiAssignMode' => 'manual',
+        ]);
+        $this->db
+            ->respondTo('/FROM `PAPERS`/', [$paper + [
+                'DOCID' => self::DOC_ID, 'PAPERID' => self::PAPER_ID, 'RVID' => RVID, 'VID' => 0, 'SID' => 0, 'UID' => 99,
+                'STATUS' => Episciences_Paper::STATUS_PUBLISHED, 'VERSION' => 1, 'IDENTIFIER' => '1234', 'REPOID' => 2,
+                'DOI' => '10.12345/test.1', 'FLAG' => 'submitted', 'WHEN' => '2026-01-01 00:00:00',
+                'SUBMISSION_DATE' => '2026-01-01 00:00:00', 'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+                'PUBLICATION_DATE' => '2026-01-01 00:00:00',
+            ]])
+            ->respondTo('/FROM `doi_queue`/', [['paperid' => self::PAPER_ID, 'doi_status' => Episciences_Paper_DoiQueue::STATUS_PUBLIC]])
+            ->respondTo('/FROM `review_reports`/', fn(): array => $this->reportRows());
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function reportRows(): array
+    {
+        $row = null;
+
+        foreach (array_merge($this->db->inserts(), $this->db->updates()) as $write) {
+            if ($write['table'] === T_REVIEW_REPORTS) {
+                $row = $write['values'] + ($row ?? [
+                    'id' => 1, 'relation_status' => 'pending', 'hal_doi_status' => 'pending', 'hal_id' => null, 'last_error' => null,
+                ]);
+            }
+        }
+        if ($row !== null && $this->storedMetadata !== null) {
+            $row['metadata'] = $this->storedMetadata;
+        }
+        $this->report = $row;
+
+        return $row === null ? [] : [$row];
+    }
+}

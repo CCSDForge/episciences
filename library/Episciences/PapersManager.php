@@ -1181,7 +1181,7 @@ class Episciences_PapersManager
     /**
      * fetch paper reviewers (default: only fetch active reviewers)
      * @param $docId
-     * @param null $status
+     * @param string|array<int, string>|null $status
      * @param bool $getCASdata
      * @param int|null $vid
      * @return Episciences_Reviewer[]

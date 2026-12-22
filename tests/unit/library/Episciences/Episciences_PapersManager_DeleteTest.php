@@ -133,6 +133,7 @@ final class Episciences_PapersManager_DeleteTest extends TestCase
         $this->db->delete(T_VOLUME_PAPER_POSITION, ['PAPERID = ?' => self::PAPER_ID]);
         $this->db->delete(T_PAPER_PROJECTS, ['paperid = ?' => self::PAPER_ID]);
         $this->db->delete(T_PAPER_CONFLICTS, ['paper_id = ?' => self::PAPER_ID]);
+        $this->db->delete(T_REVIEW_REPORTS, ['paperid = ?' => self::PAPER_ID]);
         if ($this->tmpUserIds !== []) {
             $this->db->delete(T_TMP_USER, ['ID IN (?)' => array_values($this->tmpUserIds)]);
         }

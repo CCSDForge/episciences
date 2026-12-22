@@ -14,4 +14,16 @@ enum AuthorRole: string
     case Editor = 'editor';
     /** Named only with their consent: it lifts their anonymity */
     case Reviewer = 'reviewer';
+
+    /**
+     * Label (translation key)
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Author => "Auteur de l'article",
+            self::Editor => 'Rédacteur',
+            self::Reviewer => 'Relecteur',
+        };
+    }
 }

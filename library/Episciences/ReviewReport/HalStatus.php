@@ -39,4 +39,34 @@ enum HalStatus: string
     {
         return $this === self::ChangesRequested;
     }
+
+    /**
+     * What the users read (translation key)
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Depositing => 'Dépôt en cours',
+            self::Submitted => 'En attente de validation par HAL',
+            self::Online => 'En ligne dans HAL',
+            self::ChangesRequested => 'Modifications demandées par HAL',
+            self::Refused => 'Refusé par HAL',
+            self::Failed => "Le dépôt n'a pas abouti",
+        };
+    }
+
+    /**
+     * What happens next (translation key)
+     */
+    public function nextStep(): string
+    {
+        return match ($this) {
+            self::Depositing => 'Rechargez la page dans quelques minutes pour connaître le résultat.',
+            self::Submitted => "L'équipe de HAL vérifie le rapport avant sa mise en ligne. Vous n'avez rien à faire.",
+            self::Online => 'Le rapport est public. Son DOI est activé automatiquement.',
+            self::ChangesRequested => 'Corrigez le rapport selon le commentaire de HAL, puis renvoyez-le.',
+            self::Refused => 'Lisez le commentaire de HAL avant de préparer un nouveau dépôt.',
+            self::Failed => 'Lisez la cause ci-dessous avant de recommencer.',
+        };
+    }
 }
