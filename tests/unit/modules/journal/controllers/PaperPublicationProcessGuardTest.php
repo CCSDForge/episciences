@@ -10,6 +10,8 @@ use Episciences_Paper;
 use PaperController;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
+use unit\modules\support\PendingReviewerInvitationTrait;
+use Zend_Controller_Front;
 
 /**
  * Behavioral tests for POST + CSRF request checks on:
@@ -18,6 +20,7 @@ use unit\modules\ControllerTestCase;
  */
 final class PaperPublicationProcessGuardTest extends ControllerTestCase
 {
+    use PendingReviewerInvitationTrait;
     use SecurityLogCaptureTrait;
 
     private const DOCID = 78;
@@ -34,7 +37,7 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
     }
 
-    private function givenPaper(int $status = Episciences_Paper::STATUS_SUBMITTED): void
+    private function givenPaper(int $status = Episciences_Paper::STATUS_SUBMITTED, ?string $record = null): void
     {
         $this->db->respondTo('/FROM `PAPERS`/', [[
             'DOCID' => self::DOCID,
@@ -48,6 +51,7 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
             'IDENTIFIER' => '1234',
             'REPOID' => 1,
             'FLAG' => 'submitted',
+            'RECORD' => $record,
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
@@ -125,6 +129,24 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
         self::assertSame(self::DOCID, $view->docid);
         self::assertNotEmpty($view->message);
         $this->assertNothingWritten();
+    }
+
+    public function testAbandonCancelsThePendingReviewerInvitations(): void
+    {
+        // The mail to the reviewer links to the page of the paper
+        $router = Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
+        $this->givenPaper(record: self::RECORD_WITH_AUTHOR);
+        $this->givenPendingReviewerInvitation(self::DOCID);
+
+        $request = $this->postRequest(['docid' => (string)self::DOCID, 'doaction' => '1'], true);
+        $result = $this->dispatch(PaperController::class, 'abandonpublicationprocess', $request);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame('true', $result->body());
+        $this->assertPendingReviewerInvitationCancelled(self::DOCID);
     }
 
     // ------------------------------------------------------------------
