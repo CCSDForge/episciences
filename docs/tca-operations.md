@@ -50,6 +50,8 @@ On the test tenant, a check usually takes 2 to 11 minutes.
 
 Follow this order: each step relies on the previous ones.
 
+For a production deployment, start with the [deployment runbook](./tca-deployment.md): go / no-go, staging validation, checks after, switching it off.
+
 ### 1. Create the tables
 
 Run `src/mysql/2026-11-24-tca-submissions.sql` on the main database. A database that got an earlier version of this file lacks the index of the paper list sort; add it:
@@ -106,7 +108,7 @@ sudo systemctl enable --now episciences-worker@tca
 
 In development (`docker-compose.yml`), the `worker-tca` service only starts on purpose, since every check is billed: `docker compose --profile tca up -d worker-tca`, with sandbox credentials.
 
-The worker needs to write in `data/` (report PDFs), `cache/` (maintenance switch, license) and the log directory. The web server must be able to read what the worker writes: the license in `cache/` (journal settings page) and the report PDFs in `data/` (*Download the PDF report*). See [Messenger & Async Queues](./messenger-and-queues.md) for the service itself.
+The worker needs to write in `data/` (report PDFs), `cache/` (maintenance switch, license) and the log directory. With several hosts, `cache/` must be shared by every web server and worker host. The web server must be able to read what the worker writes: the license in `cache/` (journal settings page) and the report PDFs in `data/` (*Download the PDF report*). See [Messenger & Async Queues](./messenger-and-queues.md) for the service itself.
 
 ### 5. Register the webhook
 
@@ -132,7 +134,10 @@ Run them as `www-data`:
 ```cron
 */10 * * * *  cd /var/www/htdocs && php scripts/console.php tca:check-pending
 30 3 * * *    cd /var/www/htdocs && php scripts/console.php tca:retention:purge
+15 4 * * *    cd /var/www/htdocs && php scripts/console.php tca:health
 ```
+
+`tca:health` refreshes the cached license that the journal settings page reads; the cache expires after 24 hours.
 
 ### 7. Switch the check on for a journal
 
