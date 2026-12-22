@@ -20,7 +20,6 @@ use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Db_Adapter_Abstract;
-use Zend_Session_Namespace;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
@@ -228,27 +227,6 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         return array_values($messages);
     }
 
-    /**
-     * Runs the callable and returns the messages of the user warnings it raised
-     *
-     * @return list<string>
-     */
-    private static function captureUserWarnings(callable $run): array
-    {
-        $warnings = [];
-        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-            $warnings[] = $message;
-            return true;
-        }, E_USER_WARNING);
-        try {
-            $run();
-        } finally {
-            restore_error_handler();
-        }
-
-        return $warnings;
-    }
-
     // ------------------------------------------------------------------
     // DOI
     // ------------------------------------------------------------------
@@ -380,10 +358,8 @@ final class AdministratepaperWritesTest extends ControllerTestCase
      */
     private function invitationRequest(bool $xhr, array $fields = []): Zend_Controller_Request_HttpTestCase
     {
-        $session = new Zend_Session_Namespace('Zend_Form_Element_Hash_unique_no_csrf_foo');
-        $session->hash = 'invitation-token';
         $post = array_merge([
-            'no_csrf_foo' => 'invitation-token',
+            'csrf_token' => $this->requestToken(),
             'referer' => '/administratepaper/view?id=' . self::DOCID,
             'reviewer' => json_encode([
                 'id' => 77,
@@ -451,7 +427,7 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
         $this->givenPaper();
 
-        $request = $this->invitationRequest(true, ['no_csrf_foo' => 'expired-token']);
+        $request = $this->invitationRequest(true, ['csrf_token' => 'expired-token']);
         $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
 
         // Refused for the paper, not told that the form expired
@@ -460,20 +436,20 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
     }
 
-    public function testExpiredReviewerInvitationFormGoesBackToAPageOfTheSite(): void
+    public function testExpiredReviewerInvitationFormKeepsOnlyARefererOfTheSite(): void
     {
         $this->logInAsSecretary();
-        $this->givenPaper();
-        $request = $this->invitationRequest(false, ['no_csrf_foo' => 'expired-token', 'referer' => 'https://example.org/']);
+        // The invitation page is displayed again: it is built from the metadata of the paper and the rating deadline
+        $this->givenPaper(RVID, ['RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            . '<dc:title>Paper title</dc:title></oai_dc:dc></metadata></record>'], ['rating_deadline' => '1 month']);
+        $request = $this->invitationRequest(false, ['csrf_token' => 'expired-token', 'referer' => 'https://example.org/']);
 
-        $result = null;
-        $warnings = self::captureUserWarnings(function () use ($request, &$result): void {
-            $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
-        });
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
 
-        self::assertInstanceOf(DispatchResult::class, $result);
-        self::assertSame(['CSRF token mismatch for: no_csrf_foo'], $warnings);
-        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertContains([AccessLog::CSRF_FAILED, AccessLog::REASON_CSRF_MISMATCH], $this->loggedEvents());
+        self::assertNull($result->redirectUrl());
+        // The page the invitation goes back to once sent is not the external address
+        self::assertSame('/administratepaper/list', $result->view?->referer);
         self::assertNotSame([], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
         $this->assertNothingWritten();
     }
