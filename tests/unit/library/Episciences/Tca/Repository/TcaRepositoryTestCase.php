@@ -469,6 +469,7 @@ abstract class TcaRepositoryTestCase extends TestCase
         self::assertSame([$byAuthor], $this->ids($this->repo()->forErasure(ownerUid: 4242)));
         self::assertSame([$byAuthor, $otherVersion], $this->ids($this->repo()->forErasure(docId: self::id(13))), 'every version of the paper');
         self::assertSame([], $this->repo()->forErasure(docId: self::id(99)));
+        self::assertSame([$purged], $this->ids($this->repo()->forErasure(docId: self::id(12))), 'a purge by paper can finish an incomplete one');
 
         self::assertSame(1, $this->repo()->anonymizeSubmitter(4242));
         self::assertNull($this->repo()->get((int)$byEditor)->submitterUid);

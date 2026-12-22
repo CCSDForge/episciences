@@ -368,7 +368,10 @@ php scripts/console.php tca:gdpr:purge --uid=<uid>
 ```
 
 1. Run the command and confirm.
-2. Read the exit code. With `1`, at least one submission was not erased or must be looked for in the Turnitin console: follow the message, then run the command again.
+2. Read the exit code. With `1`, follow the message:
+   - a submission was not erased at Turnitin: run the command again;
+   - a submission must be looked for in the Turnitin console: delete it there;
+   - report files could not be deleted from the disk (permissions): their paths are in the TCA log. Delete them by hand, or fix the permissions and run the command again **with `--docid`**: a purge by paper finishes the checks already purged, a purge by user no longer finds them.
 3. Check with `tca:status <docid>`: the checks are `PURGED`.
 
 A purged check keeps its ids and dates as an audit trail, without UID, score or report. The paper page then says the data were erased and offers no new check: sending the manuscript again is a decision for support (`tca:submit`). Existing TCA log files are not rewritten: they keep UIDs until they are rotated.

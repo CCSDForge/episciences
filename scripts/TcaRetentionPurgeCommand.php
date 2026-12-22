@@ -83,16 +83,18 @@ class TcaRetentionPurgeCommand extends AbstractTcaCommand
         $outcomes = $this->services()->purger()->purgeAll($checks, 'retention');
         $failed = count($outcomes[PurgeOutcome::FAILED->value]);
         $console = count($outcomes[PurgeOutcome::PURGED_CHECK_TURNITIN_CONSOLE->value]);
+        $filesLeft = count($outcomes[PurgeOutcome::PURGED_FILES_LEFT->value]);
         $events = $this->services()->webhookEvents()->purgeReceivedBefore($eventsBefore);
 
         $io->writeln(sprintf(
-            '%d check(s) erased (%d to check in the Turnitin console), %d failed, %d webhook event(s) deleted.',
+            '%d check(s) erased (%d to check in the Turnitin console, %d with report files left on the disk: see the tca log), %d failed, %d webhook event(s) deleted.',
             count($checks) - $failed,
             $console,
+            $filesLeft,
             $failed,
             $events
         ));
 
-        return $failed === 0 && $console === 0 ? Command::SUCCESS : Command::FAILURE;
+        return $failed === 0 && $console === 0 && $filesLeft === 0 ? Command::SUCCESS : Command::FAILURE;
     }
 }

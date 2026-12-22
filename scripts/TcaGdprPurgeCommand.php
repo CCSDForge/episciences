@@ -74,6 +74,7 @@ class TcaGdprPurgeCommand extends AbstractTcaCommand
         $outcomes = $this->services()->purger()->purgeAll($checks, 'gdpr');
         $failed = $outcomes[PurgeOutcome::FAILED->value];
         $console = $outcomes[PurgeOutcome::PURGED_CHECK_TURNITIN_CONSOLE->value];
+        $filesLeft = $outcomes[PurgeOutcome::PURGED_FILES_LEFT->value];
         $anonymized = $uid !== null ? $this->services()->purger()->anonymizeSubmitter($uid) : 0;
 
         $io->writeln(sprintf('%d check(s) erased, %d check(s) started by this user anonymized.', count($checks) - count($failed), $anonymized));
@@ -85,11 +86,18 @@ class TcaGdprPurgeCommand extends AbstractTcaCommand
             ));
         }
 
+        if ($filesLeft !== []) {
+            $io->error(sprintf(
+                'Report file(s) of check(s) %s could not be deleted from the disk: the erasure is not complete. Their paths are in the tca log: delete them by hand, or fix the permissions and run the command again with --docid.',
+                $this->ids($filesLeft)
+            ));
+        }
+
         if ($failed !== []) {
             $io->error(sprintf('Turnitin could not delete the submission of check(s) %s: left untouched, run the command again (see the tca log).', $this->ids($failed)));
         }
 
-        if ($failed !== [] || $console !== []) {
+        if ($failed !== [] || $console !== [] || $filesLeft !== []) {
             return Command::FAILURE;
         }
 

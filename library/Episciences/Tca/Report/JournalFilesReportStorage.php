@@ -97,15 +97,31 @@ final readonly class JournalFilesReportStorage
      */
     public function deleteAll(SubmissionRecord $check): int
     {
+        return count(array_filter($this->reportFiles($check), static fn(string $file): bool => @unlink($file)));
+    }
+
+    /**
+     * Report files of the check still on disk, e.g. after a deletion refused by the file system.
+     *
+     * @return list<string> absolute paths
+     */
+    public function remaining(SubmissionRecord $check): array
+    {
+        return $this->reportFiles($check);
+    }
+
+    /** @return list<string> absolute paths of the report files of the check */
+    private function reportFiles(SubmissionRecord $check): array
+    {
         $root = ($this->journalFilesDirectory)($check->rvId);
 
         if ($root === null) {
-            return 0;
+            return [];
         }
 
         $files = glob(sprintf('%s/%s/report-%d-*', $root, $this->checkDirectory($check), $check->id)) ?: [];
 
-        return count(array_filter($files, static fn(string $file): bool => is_file($file) && unlink($file)));
+        return array_values(array_filter($files, is_file(...)));
     }
 
     /** Only the report files of this check: no other file of the journal can be read or deleted through a path. */

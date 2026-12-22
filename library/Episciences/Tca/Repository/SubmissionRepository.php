@@ -510,7 +510,8 @@ class SubmissionRepository
     /**
      * Checks to delete for a GDPR erasure request (spec §4.10, article 17): those of a paper, every version included,
      * given by the DOCID of one of its versions, checked or not (its PAPERID is read from PAPERS, and from the checks
-     * when the paper is gone); or those whose author (owner) is the user. Purged checks are left out.
+     * when the paper is gone), purged ones included so that running the purge again finishes an incomplete local
+     * erasure; or the checks not purged yet whose author (owner) is the user.
      * An editorial user who started checks is erased with anonymizeSubmitter() instead: the checks belong to the
      * authors' papers.
      *
@@ -522,11 +523,14 @@ class SubmissionRepository
             throw new InvalidArgumentException('Exactly one of the DOCID and the owner UID is expected.');
         }
 
-        $select = $this->select()->where('status <> ?', SubmissionState::PURGED->value)->order('id ASC');
+        $select = $this->select()->order('id ASC');
 
         if ($ownerUid !== null) {
-            return $this->fetchAll($select->where('owner_uid = ?', $ownerUid));
+            // A purged check has no owner any more: only a purge by paper can finish one left incomplete
+            return $this->fetchAll($select->where('owner_uid = ?', $ownerUid)->where('status <> ?', SubmissionState::PURGED->value));
         }
+
+        // Purged checks included: a purge whose report files could not be deleted is finished by running it again
 
         $db = $this->db();
         $paperOfVersion = $db->select()->from(self::PAPERS_TABLE, ['PAPERID'])->where('DOCID = ?', $docId);

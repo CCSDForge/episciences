@@ -1746,7 +1746,11 @@ mode. Exit code `1` when:
   Turnitin console (its metadata carry the DOCID) and delete it;
 - Turnitin refused to delete a submission (HTTP 409, documented for a submission in
   error): the check is erased on the platform, and the `tca` log gives the submission id
-  to delete in the Turnitin console.
+  to delete in the Turnitin console;
+- report files could not be deleted from the disk (permissions): the check is erased at
+  Turnitin and in the database, but the erasure is not complete. The `tca` log gives the
+  paths: delete them by hand, or fix the permissions and run the command again with
+  `--docid`, which also takes the checks of the paper already purged and finishes them.
 
 The TCA log (`tca-<date>.log`) is not rewritten: it keeps the UIDs and webhook payloads
 of the checks for the retention period of the platform logs.

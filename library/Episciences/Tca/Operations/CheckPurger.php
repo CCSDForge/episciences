@@ -69,8 +69,13 @@ final readonly class CheckPurger
         for ($round = 1; $round <= self::MAX_ROUNDS; $round++) {
             $current = $this->checks->find($check->id);
 
-            if (!$current instanceof SubmissionRecord || $current->state === SubmissionState::PURGED) {
+            if (!$current instanceof SubmissionRecord) {
                 return PurgeOutcome::PURGED;
+            }
+
+            if ($current->state === SubmissionState::PURGED) {
+                // Purged earlier: its local erasure may have been left incomplete, finish it
+                return $this->eraseLocally($current, $reason, false, true);
             }
 
             $deletion = $current->submissionId !== null ? $this->deleteAtTurnitin($current, $reason) : TurnitinDeletion::DONE;
@@ -110,30 +115,61 @@ final readonly class CheckPurger
         return $checks;
     }
 
-    /** After PURGED: the worker can no longer record a report file, nor a webhook event be handled for the check. */
-    private function eraseLocally(SubmissionRecord $check, string $reason, bool $refusedByTurnitin): PurgeOutcome
+    /**
+     * After PURGED: the worker can no longer record a report file, nor a webhook event be handled for the check.
+     * Never reported as complete while a report file is still on the disk.
+     */
+    private function eraseLocally(SubmissionRecord $check, string $reason, bool $refusedByTurnitin, bool $alreadyPurged = false): PurgeOutcome
     {
         $files = $this->reports->deleteAll($check);
         $events = $check->submissionId !== null ? $this->events->deleteForSubmission($check->submissionId) : 0;
         $context = $check->logContext() + ['reason' => $reason, 'report_files_deleted' => $files, 'webhook_events_deleted' => $events];
+        $toCheckInConsole = !$alreadyPurged && $this->warnTurnitinConsole($check, $context, $refusedByTurnitin);
+        $left = $this->reports->remaining($check);
 
+        if ($left !== []) {
+            // Reported first: running the purge of the paper again finishes it, which a console check never does
+            $this->logger->critical('Turnitin check purged, but report files could not be deleted: delete them by hand, or fix the permissions and run the purge of the paper again', $context + ['files_left' => $left]);
+
+            return PurgeOutcome::PURGED_FILES_LEFT;
+        }
+
+        if ($toCheckInConsole) {
+            return PurgeOutcome::PURGED_CHECK_TURNITIN_CONSOLE;
+        }
+
+        if ($alreadyPurged) {
+            return PurgeOutcome::PURGED;
+        }
+
+        $this->logger->info('Turnitin check purged', $context);
+
+        return PurgeOutcome::PURGED;
+    }
+
+    /**
+     * Logs why the Turnitin submission of a check purged locally may remain at Turnitin.
+     *
+     * @param array<string, mixed> $context
+     * @return bool true when it must be looked for in the Turnitin console
+     */
+    private function warnTurnitinConsole(SubmissionRecord $check, array $context, bool $refusedByTurnitin): bool
+    {
         if ($refusedByTurnitin) {
             // Blocking the local erasure would never end: Turnitin refuses the DELETE at every run
             $this->logger->critical('Turnitin refused to delete the submission (HTTP 409): check purged locally, delete the submission in the Turnitin console', $context);
 
-            return PurgeOutcome::PURGED_CHECK_TURNITIN_CONSOLE;
+            return true;
         }
 
         if ($check->needsManualCheck() || $check->state === SubmissionState::CREATING) {
             // A running worker deletes the submission it creates afterwards ("purged during its creation: submission deleted")
             $this->logger->critical('Turnitin check purged during or after an interrupted creation of its submission: unless the worker logs its deletion, find and delete it in the Turnitin console', $context);
 
-            return PurgeOutcome::PURGED_CHECK_TURNITIN_CONSOLE;
+            return true;
         }
 
-        $this->logger->info('Turnitin check purged', $context);
-
-        return PurgeOutcome::PURGED;
+        return false;
     }
 
     private function deleteAtTurnitin(SubmissionRecord $check, string $reason): TurnitinDeletion

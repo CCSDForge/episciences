@@ -131,6 +131,31 @@ final class CheckPurgerTest extends OperationsTestCase
         self::assertTrue($this->logs()->hasCriticalThatContains('Turnitin console'));
     }
 
+    public function testReportFilesThatCannotBeDeletedAreReportedAndARunAgainFinishesTheErasure(): void
+    {
+        $checkId = $this->completeCheckWithReports();
+        $directory = $this->journalFiles . '/5678/tca';
+        chmod($directory, 0555); // the files of a read-only directory cannot be deleted
+        $this->turnitinAnswers(new Response(204));
+
+        try {
+            $outcome = $this->purger()->purge($this->checks()->get($checkId), 'gdpr');
+        } finally {
+            chmod($directory, 0775);
+        }
+
+        self::assertSame(PurgeOutcome::PURGED_FILES_LEFT, $outcome, 'never reported as complete while a report is on the disk');
+        self::assertSame(SubmissionState::PURGED, $this->stateOf($checkId), 'erased at Turnitin: the worker must stop');
+        self::assertCount(2, glob($directory . '/*') ?: []);
+        self::assertTrue($this->logs()->hasCriticalThatContains('report files could not be deleted'));
+        self::assertFalse($this->logs()->hasInfoThatContains('Turnitin check purged'));
+
+        // Permissions fixed, the purge of the paper run again: the purged check is finished, Turnitin is not called again
+        self::assertSame(PurgeOutcome::PURGED, $this->purger()->purge($this->checks()->get($checkId), 'gdpr'));
+        self::assertSame([], glob($directory . '/*'));
+        self::assertSame(['DELETE /api/v1/submissions/' . self::SUBMISSION_ID], $this->calls());
+    }
+
     /** A COMPLETE check whose report was regenerated: the files of two PDF ids. */
     private function completeCheckWithReports(): int
     {

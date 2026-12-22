@@ -101,7 +101,7 @@ final class TcaPurgeAndWebhookCommandsTest extends TcaCommandTestCase
         $tester = $this->execute(new TcaRetentionPurgeCommand($this->services()), ['--years' => '1']);
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), self::printed($tester));
-        self::assertStringContainsString('1 check(s) erased (0 to check in the Turnitin console), 0 failed, 1 webhook event(s) deleted', self::printed($tester));
+        self::assertStringContainsString('1 check(s) erased (0 to check in the Turnitin console, 0 with report files left on the disk: see the tca log), 0 failed, 1 webhook event(s) deleted', self::printed($tester));
         self::assertSame([SubmissionState::PURGED, SubmissionState::UPLOADED], [$this->stateOf($refused), $this->stateOf($underReview)]);
         self::assertSame(['recent'], $this->db()->fetchCol('SELECT submission_id FROM tca_webhook_events'), 'events younger than 12 months are kept');
     }
