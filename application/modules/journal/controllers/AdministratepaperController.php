@@ -49,6 +49,8 @@ class AdministratepaperController extends PaperDefaultController
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
     /** The reviewer of an expired invitation was invited again: removing them would cancel the new invitation */
     private const string REVIEWER_REINVITED_MESSAGE = "Ce relecteur a été invité de nouveau depuis cette invitation : la retirer annulerait sa nouvelle invitation ou sa relecture.";
+    /** The reviewer of an expired invitation was invited again: accepting the old invitation would bypass the new one */
+    private const string REVIEWER_REINVITED_ACCEPTANCE_MESSAGE = "Ce relecteur a été invité de nouveau depuis cette invitation : acceptez plutôt sa nouvelle invitation.";
     public const ACTION_ASSIGNED = 'assigned';
     public const DATATABLE_COLUMNS = [
         '0' => 'paperid',
@@ -4300,6 +4302,12 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        if (Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            // Shown in the modal (status 200), like the other invitation states; the save action answers 409
+            $this->view->errorMessage = self::REVIEWER_REINVITED_ACCEPTANCE_MESSAGE;
+            return;
+        }
+
         if (!$paper->canBeReviewed()) {
             $this->view->errorMessage = 'Cet article ne peut plus être relu';
             return;
@@ -4394,6 +4402,13 @@ class AdministratepaperController extends PaperDefaultController
 
         if ($invitation->isAnswered() || $invitation->isCancelled()) {
             $result['message'] = $translator->translate('Cette invitation a déjà reçu une réponse ou a été annulée');
+            echo json_encode($result, JSON_THROW_ON_ERROR);
+            return;
+        }
+
+        if (Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            $this->getResponse()->setHttpResponseCode(409);
+            $result['message'] = $translator->translate(self::REVIEWER_REINVITED_ACCEPTANCE_MESSAGE);
             echo json_encode($result, JSON_THROW_ON_ERROR);
             return;
         }
