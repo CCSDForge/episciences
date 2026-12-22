@@ -184,6 +184,10 @@ In local development (`docker-compose.yml`), two services run the workers automa
 
 Both share the `php-fpm` container image and start with `make up` or `make dev-setup`.
 
+The `tca` worker (Turnitin similarity checks) has a service, `worker-tca`, but it does not start with them: every
+check is billed by Turnitin. Start it on purpose, with sandbox credentials in `config/pwd.json`:
+`docker compose --profile tca up -d worker-tca`, and stop it with `docker compose --profile tca stop worker-tca`.
+
 No `crossref_deposit` worker runs in development: a deposit must never reach the Crossref production API from a
 development environment. To try it, point `DOI.API` to the Crossref test API and run
 `php scripts/console.php episciences:worker --transport=crossref_deposit --limit=1` by hand.

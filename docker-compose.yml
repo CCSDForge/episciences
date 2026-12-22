@@ -148,6 +148,34 @@ services:
         - 8.8.8.8
         - 1.1.1.1
 
+  # Turnitin similarity checks (TCA). Every check is billed by Turnitin, so this worker does not start with
+  # `make up`: start it on purpose with `docker compose --profile tca up -d worker-tca`, with sandbox credentials.
+  worker-tca:
+    container_name: episciences-worker-tca
+    image: episciences-php-fpm
+    profiles: ["tca"]
+    restart: always
+    user: www-data
+    working_dir: /var/www/htdocs
+    entrypoint: ["php", "scripts/console.php"]
+    command: ["episciences:worker", "--transport=tca", "--time-limit=3600", "--memory-limit=256M"]
+    depends_on:
+        - php-fpm
+    volumes:
+        - .:/var/www/htdocs
+        - ./data:/var/www/data
+        - ./cache:/var/www/cache
+        - ./logs:/var/www/logs
+    environment:
+        - COMPOSER_HOME=/tmp/composer
+    extra_hosts:
+        - "host.docker.internal:host-gateway"
+    networks:
+        - epi-network
+    dns:
+        - 8.8.8.8
+        - 1.1.1.1
+
 networks:
   epi-network:
     external: true

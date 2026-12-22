@@ -104,6 +104,8 @@ In the Turnitin administration console (*Web & Api* tab, *Preprint sources*), se
 sudo systemctl enable --now episciences-worker@tca
 ```
 
+In development (`docker-compose.yml`), the `worker-tca` service only starts on purpose, since every check is billed: `docker compose --profile tca up -d worker-tca`, with sandbox credentials.
+
 The worker needs to write in `data/` (report PDFs), `cache/` (maintenance switch, license) and the log directory. The web server must be able to read what the worker writes: the license in `cache/` (journal settings page) and the report PDFs in `data/` (*Download the PDF report*). See [Messenger & Async Queues](./messenger-and-queues.md) for the service itself.
 
 ### 5. Register the webhook
