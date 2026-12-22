@@ -13,6 +13,7 @@ use ReviewerController;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
+use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
 
@@ -41,6 +42,8 @@ final class ReviewerControllerInvitationActionTest extends ControllerTestCase
     {
         // The assignments are cached for the process: drop those of the previous tests
         Episciences_User_AssignmentsManager::getCachePool()->clear();
+        // The view is shared by all the controllers of the process: drop the variables set by the previous tests
+        Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
     }
 
     public function testInvitationWithoutAssignmentIsReportedAsMissing(): void
