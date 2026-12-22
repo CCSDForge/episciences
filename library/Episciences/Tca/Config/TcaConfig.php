@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Episciences\Tca\Config;
 
 use Closure;
-use Episciences_Settings;
 use InvalidArgumentException;
 
 /**
@@ -25,8 +24,12 @@ final readonly class TcaConfig
      */
     public const string INTEGRATION_NAME = 'Episciences';
 
-    /** Sent when the application version cannot be determined: Turnitin requires a non-empty header. */
-    public const string UNKNOWN_VERSION = 'unknown';
+    /**
+     * Value of the X-Turnitin-Integration-Version header: the version of this integration, declared to Turnitin at
+     * certification (question 3). Not the application version, which changes at every deployment: raise it only
+     * when the calls to Turnitin change, and tell Turnitin.
+     */
+    public const string INTEGRATION_VERSION = '1.0.0';
 
     private const string API_PATH = '/api/v1';
 
@@ -65,8 +68,7 @@ final readonly class TcaConfig
     /**
      * Builds the configuration from the pwd.json constants.
      *
-     * The version is the application version (the deployed git hash), read from the APPLICATION_VERSION constant
-     * when the web bootstrap has defined it, otherwise computed the same way (console commands, workers).
+     * The integration version is INTEGRATION_VERSION, the same on every server whatever is deployed.
      *
      * @param (Closure(string): mixed)|null $read returns the value of a constant, null when undefined;
      *                                          replaced by tests, which must not depend on the local pwd.json
@@ -81,13 +83,11 @@ final readonly class TcaConfig
             return is_scalar($value) ? trim((string)$value) : '';
         };
 
-        $version = $string('APPLICATION_VERSION');
-
         return new self(
             self::normalizeBaseUrl($string('TCA_BASE_URL')),
             $string('TCA_API_KEY'),
             $string('TCA_WEBHOOK_SECRET'),
-            $version !== '' ? $version : self::gitVersion()
+            self::INTEGRATION_VERSION
         );
     }
 
@@ -129,21 +129,5 @@ final readonly class TcaConfig
     public function apiRoot(): string
     {
         return $this->baseUrl . self::API_PATH . '/';
-    }
-
-    /**
-     * Version computed the way the web bootstrap defines APPLICATION_VERSION (deployed git hash),
-     * for the console commands and the workers, where the constant is not defined.
-     */
-    private static function gitVersion(): string
-    {
-        if (!defined('APPLICATION_PATH')) {
-            return self::UNKNOWN_VERSION;
-        }
-
-        $gitHash = Episciences_Settings::getApplicationVersion()['gitHash'] ?? '';
-        $version = is_string($gitHash) ? trim($gitHash) : '';
-
-        return $version !== '' ? $version : self::UNKNOWN_VERSION;
     }
 }

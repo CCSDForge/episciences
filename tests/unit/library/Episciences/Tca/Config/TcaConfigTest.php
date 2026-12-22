@@ -124,7 +124,7 @@ final class TcaConfigTest extends TestCase
         self::assertSame('https://jtcam.turnitin.com', $config->baseUrl);
         self::assertSame('key-0123456789', $config->apiKey);
         self::assertSame('VHVybml0' . 'aW4yMDE4', $config->webhookSecret);
-        self::assertSame('a1b2c3d', $config->integrationVersion);
+        self::assertSame(TcaConfig::INTEGRATION_VERSION, $config->integrationVersion, 'never the application version');
     }
 
     public function testTheWebhookSecretIsOptional(): void
@@ -138,16 +138,15 @@ final class TcaConfigTest extends TestCase
         self::assertSame('', $config->webhookSecret);
     }
 
-    public function testFallsBackOnTheGitVersionWhenTheConstantIsEmpty(): void
+    public function testTheIntegrationVersionIsFixedWhateverIsDeployed(): void
     {
         $config = TcaConfig::fromConstants($this->constants([
             'TCA_BASE_URL' => 'https://jtcam.turnitin.com',
             'TCA_API_KEY' => 'key-0123456789',
-            'APPLICATION_VERSION' => '',
         ]));
 
-        // The test environment has APPLICATION_PATH: the version is the git hash of the checkout, or "unknown"
-        self::assertNotSame('', $config->integrationVersion);
+        // Declared to Turnitin at certification: the same on every server and after every deployment
+        self::assertSame('1.0.0', $config->integrationVersion);
     }
 
     public function testAMissingTenantUrlIsAConfigurationError(): void

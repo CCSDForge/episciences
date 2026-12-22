@@ -16,7 +16,7 @@ Do not deploy to production until every line is ticked.
 | 1 | The Turnitin certification of the integration is passed | CCSD, Turnitin |
 | 2 | The production tenant URL and API key are received, and stored only in `config/pwd.json` | CCSD |
 | 3 | In the Turnitin console of the **production** tenant, *Web & Api* tab, *Preprint sources* is set to **"Label and exclude preprint sources"** | CCSD |
-| 4 | The `X-Turnitin-Integration-Version` header carries the value declared at the certification. Today it is the deployed application version (`APPLICATION_VERSION`, else the git hash), which changes at every deployment: agree on the value with Turnitin | CCSD |
+| 4 | The integration version declared at the certification matches `TcaConfig::INTEGRATION_VERSION` (`1.0.0`), sent in the `X-Turnitin-Integration-Version` header. It does not change with deployments: raise it only when the calls to Turnitin change, and tell Turnitin | CCSD |
 | 5 | The staging validation (section 2) passed, **with real Turnitin webhooks** | CCSD |
 | 6 | The portal host is reachable from the Internet over HTTPS with a valid certificate, and nothing in front of it (proxy, firewall, WAF) rejects `POST /tca/webhook` | CCSD |
 | 7 | `cache/` is shared by every web server and worker host (maintenance switch, cached license) | CCSD |
@@ -115,4 +115,3 @@ submissions at Turnitin (GDPR erasure, 5-year retention).
 - **One worker**: retries of Turnitin calls wait inside the worker (up to about 2.5 minutes per call), so a slow
   Turnitin or repository delays the checks of every journal. A second `tca` worker should be possible (the database
   guarantees one open check per paper version, and every state change is conditional), but it has not been tested.
-- **Integration version**: see go / no-go line 4.
