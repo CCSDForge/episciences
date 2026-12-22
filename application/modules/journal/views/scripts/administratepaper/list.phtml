@@ -25,6 +25,9 @@ $this->jQuery()->addJavascriptFile("/js/datepicker/datepicker.js");
 $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE_JQUERY);
 $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE);
 $this->jQuery()->addJavascriptFile(TINYMCE_DIR . "tinymce_patch.js");
+// Message form opened by the icon of a reviewer: attached files and recipients
+$this->jQuery()->addJavascriptFile(VENDOR_JQUERY_FILE_UPLOAD);
+$this->render('partials/mail_recipients_scripts.phtml');
 $this->jQuery()->addStylesheet(VENDOR_TOM_SELECT_CSS);
 $this->jQuery()->addJavascriptFile(VENDOR_TOM_SELECT);
 $this->jQuery()->addJavascriptFile('/js/common/tomselect-filters.js');

@@ -177,13 +177,8 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
         },
         fnDrawCallback: function () {
             activateTooltips();
-            // create modal structure
-            if (
-                controller === 'administratemail' &&
-                action === 'history' &&
-                $('.modal-opener').length &&
-                !modalStructureExists()
-            ) {
+            // The rows are loaded after the page: create the modal their links open
+            if ($('.modal-opener').length && !modalStructureExists()) {
                 createModalStructure();
             }
         },

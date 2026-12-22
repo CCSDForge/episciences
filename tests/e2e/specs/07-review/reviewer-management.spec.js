@@ -1,6 +1,8 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
 const { toAppPath, linksToAction, actionUrlPattern } = require('../../helpers/app-url');
+const { searchTable } = require('../../helpers/datatables');
 const {
+    MINIMAL_PDF,
     REPOSITORY_TIMEOUT,
     checkSubmissionChecklist,
     submitArxivPaper,
@@ -76,6 +78,37 @@ test.describe('Reviewer management by the editorial team', () => {
             await reviewerPage.locator('#submitaccept').click();
             await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
             await expect(reviewerPage.locator('form#rating-grid')).toBeVisible();
+        });
+
+        await test.step('a message with an attached file is sent from the papers list', async () => {
+            await adminPage.goto('administratepaper/list');
+            await searchTable(adminPage, {
+                tableId: 'papers',
+                term: String(docid),
+                requestPath: 'administratepaper/list',
+            });
+            await adminPage.locator(`#reviewers_${docid} a[aria-label="Send a message to the reviewer"]`).click();
+
+            const modal = adminPage.locator('#modal-box');
+            await expect(modal.locator('#send_form')).toBeVisible();
+            await expect(modal.locator('#send_form [name="to"]')).toHaveValue(REVIEWER_NAME);
+
+            // The page loads the scripts of the form: the file is uploaded and the message is sent
+            const [fileChooser] = await Promise.all([
+                adminPage.waitForEvent('filechooser'),
+                modal.locator('.upload_button').click(),
+            ]);
+            await fileChooser.setFiles(MINIMAL_PDF);
+            await expect(modal.locator('.file_container:not(.working):not(.error)')).toHaveCount(1);
+
+            const subject = `E2E message from the list ${docid}`;
+            await modal.locator('#send_form [name="subject"]').fill(subject);
+            await adminPage.waitForFunction(() => Boolean(window.tinymce?.activeEditor?.initialized));
+            await adminPage.evaluate(() => window.tinymce.activeEditor.setContent('<p>E2E message</p>'));
+            await expect(modal.locator('#submit-modal')).toBeEnabled();
+            await modal.locator('#submit-modal').click();
+            await expect(modal).toBeHidden();
+            await mailpit.waitForEmail({ to: REVIEWER_EMAIL, subjectContains: [subject] });
         });
 
         await test.step('the editorial team extends the reviewing deadline', async () => {
