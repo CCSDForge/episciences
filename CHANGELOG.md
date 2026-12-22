@@ -140,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `league/commonmark` from 2.10.8 to 2.10.12 (security release, [GHSA-jj45-w5cj-2hc8](https://github.com/thephpleague/commonmark/security/advisories/GHSA-jj45-w5cj-2hc8)).
 - Upgrade `symfony/browser-kit`, `symfony/cache`, `symfony/dom-crawler`, `symfony/mime` and `symfony/serializer` to 7.4.27, with `symfony/var-exporter` 7.4.27 and `masterminds/html5` 2.13.0 (security releases).
 - Upgrade `guzzlehttp/guzzle` from 7.17.5 to 7.19.1 and `guzzlehttp/psr7` from 2.13.7 to 2.13.8 (security release, [GHSA-jxpx-53gf-mvvw](https://github.com/guzzle/guzzle/security/advisories/GHSA-jxpx-53gf-mvvw)).
+- Upgrade `league/commonmark` from 2.10.15 to 2.11.1 ([GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p)) and `laravolt/avatar` from 6.5.1 to 8.0.2 ([GHSA-q3qh-pxmh-5p4v](https://github.com/laravolt/avatar/security/advisories/GHSA-q3qh-pxmh-5p4v), [GHSA-qr94-7vpr-qjm9](https://github.com/laravolt/avatar/security/advisories/GHSA-qr94-7vpr-qjm9)) (security releases).
 
 ## v1.0.59 - 2026-11-25
 

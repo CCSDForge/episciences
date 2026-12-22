@@ -19,6 +19,9 @@ module.exports = defineConfig({
     },
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
+    // The CI never reaches the real arXiv and HAL (simulated repositories, see tests/e2e/README.md);
+    // the @network tests compare their answers with the recorded ones, locally: yarn test:e2e:network
+    grepInvert: process.env.CI ? /@network/ : undefined,
     // No retry: an editorial workflow test cannot run twice on the same data (an arXiv preprint is
     // submitted only once), the global setup has to clean the journal first
     retries: 0,
