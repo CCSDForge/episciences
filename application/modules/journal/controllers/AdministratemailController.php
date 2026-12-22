@@ -4,6 +4,7 @@ use Episciences\AppRegistry;
 use Episciences\Http\PositiveId;
 use Episciences\Mail\AuthPaperAccessProvider;
 use Episciences\Mail\HistoryScope;
+use Episciences\Mail\HtmlBody;
 use Episciences\Mail\RecipientAccessDenied;
 use Episciences\Mail\RecipientAccessPolicy;
 use Episciences\Mail\RecipientListValidator;
@@ -593,7 +594,8 @@ class AdministratemailController extends Zend_Controller_Action
 
         $mail = new Episciences_Mail('UTF-8');
         $mail->setSubject($subject);
-        $mail->setRawBody($content);
+        // HTML of the mail editor
+        $mail->setRawBody(HtmlBody::fromEditor($content));
 
         $mail->addTag(Episciences_Mail_Tags::TAG_SENDER_EMAIL, Episciences_Auth::getEmail());
         $mail->addTag(Episciences_Mail_Tags::TAG_SENDER_FULL_NAME, Episciences_Auth::getFullName());

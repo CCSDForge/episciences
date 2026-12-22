@@ -1339,5 +1339,6 @@ if (typeof module !== 'undefined' && module.exports) {
         submitPostWithCsrf,
         getLoadingErrorAlert,
         openModal,
+        htmlEntities,
     };
 }

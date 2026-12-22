@@ -509,16 +509,26 @@ class Episciences_Mail extends Zend_Mail
     }
 
     /**
+     * Replaces the tags of the HTML body: the text tags (names, addresses, title… @see Episciences_Mail_Tags::TEXT_TAGS)
+     * are escaped for the body decoded by Episciences_Mail_Sender::send() (@see HtmlBody::escapeForDecodedHtmlBody())
      * @param $text
-     * @param array<string, string> $overriddenTags values replacing those of the mail tags (e.g. the subject tags)
      * @return mixed
      */
-    public function replaceTags($text, array $overriddenTags = [])
+    public function replaceTags($text)
     {
+        return $this->renderTags($text, HtmlBody::escapeTextTagsForDecodedHtmlBody($this->getTags()));
+    }
 
+    /**
+     * @param string|false|null $text
+     * @param array<string, mixed> $tags
+     * @return string|false|null
+     */
+    private function renderTags($text, array $tags)
+    {
         if ($text){
             // a template customised by the journal is already HTML: its line breaks are not converted
-            $text = HtmlBody::render((string)$text, array_merge($this->getTags(), $overriddenTags));
+            $text = HtmlBody::render((string)$text, $tags);
             $text = $this->cleanRemainingTags($text);
         }
 
@@ -1130,19 +1140,21 @@ class Episciences_Mail extends Zend_Mail
     }
 
     /**
-     * Value of a tag in the subject only, to be added before setSubject(). A tag escaped for the HTML body
-     * (@see HtmlBody::escapeForDecodedHtmlBody()) needs its raw value in the subject: the subject is plain text,
-     * escaped once when the mail is written and decoded once by Episciences_Mail_Sender::send(), so a value escaped
-     * twice would show its entities (&amp;) in the subject and in the mail history.
+     * Value of a tag in the subject only, to be added before setSubject(): it replaces the value of the tag in the
+     * subject, not in the HTML body.
      */
     public function addSubjectTag(string $name, string $value): void
     {
         $this->subjectTags[$name] = $value;
     }
 
+    /**
+     * The subject is plain text, escaped once when the mail is written and decoded once by
+     * Episciences_Mail_Sender::send(): it gets the raw values of the tags, not those escaped for the HTML body
+     */
     public function setSubject($subject = '', $charset = null, $encoding = Zend_Mime::ENCODING_QUOTEDPRINTABLE): void
     {
-        $subject = $this->replaceTags($subject, $this->subjectTags);
+        $subject = $this->renderTags($subject, array_merge($this->getTags(), $this->subjectTags));
         parent::setSubject($subject);
     }
 

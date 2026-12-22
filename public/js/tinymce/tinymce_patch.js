@@ -1,3 +1,14 @@
+/**
+ * URL of the "inserttag" TinyMCE plugin (es_tags), with the application version of this script: the jQuery
+ * container (Episciences_View_Helper_JQuery_Container) adds it to the URL of this script, so that a new version
+ * of the plugin is not read from the browser cache. "var": this script may be loaded twice on a page.
+ */
+var ES_TAGS_PLUGIN_URL =
+    '/js/tinymce/plugins/es_tags/plugin.min.js' +
+    (document.currentScript
+        ? new URL(document.currentScript.src, window.location.href).search
+        : '');
+
 function __initMCE(selectorName, context, options) {
     let f = __initEditor(selectorName, context, options);
     __initAction(f);
@@ -155,4 +166,8 @@ function __initAction(context) {
             tinyMCE.activeEditor.insertContent('');
         }
     }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { ES_TAGS_PLUGIN_URL };
 }
