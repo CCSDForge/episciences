@@ -99,6 +99,28 @@ describe('openModal with a URL', () => {
         expect(document.getElementById('submit-modal').style.display).toBe('');
     });
 
+    test('hides the submit button when the loaded content has nothing to submit', () => {
+        openFromUrl().resolve(
+            '<p class="text-danger" data-modal-hide-submit>Not available</p>'
+        );
+
+        expect(document.getElementById('submit-modal').style.display).toBe(
+            'none'
+        );
+    });
+
+    test('shows the submit button again when the modal is reopened', () => {
+        const submitButton = document.getElementById('submit-modal');
+        openFromUrl().resolve('<p data-modal-hide-submit>Not available</p>');
+        expect(submitButton.style.display).toBe('none');
+
+        openFromUrl();
+        $.ajax.mock.results[1].value.resolve('<form id="loaded"></form>');
+
+        expect(document.getElementById('loaded')).not.toBeNull();
+        expect(submitButton.style.display).toBe('');
+    });
+
     test('shows an error alert and hides the submit button when the content cannot be loaded', () => {
         openFromUrl().reject({ status: 404 }, 'error');
 
