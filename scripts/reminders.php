@@ -215,8 +215,21 @@ try {
                     $mail->addTag(Episciences_Mail_Tags::TAG_REMINDER_DELAY, $interval);
                 }
 
+                // offered by the reminder templates; addTo() does not set it (only setTo() does).
+                // Escaped for the HTML body only: addTo() and the subject get the raw address
+                $mail->addTag(
+                    Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+                    \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody((string)$recipient['email'])
+                );
+                $mail->addSubjectTag(Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL, (string)$recipient['email']);
+
                 foreach ($tags as $name => $value) {
                     $mail->addTag($name, $value);
+                }
+
+                // raw values of the tags escaped for the HTML body (expired invitation reminder)
+                foreach ($recipient['subject_tags'] ?? [] as $name => $value) {
+                    $mail->addSubjectTag($name, $value);
                 }
 
                 foreach ($lostLoginTags as $name => $value) {

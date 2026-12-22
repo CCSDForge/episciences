@@ -767,6 +767,73 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame([], $this->loggedEvents());
     }
 
+    /**
+     * The reviewer of an expired invitation was invited again since (newer assignment of the same reviewer)
+     */
+    private function givenReviewerInvitedAgain(): void
+    {
+        $this->db->respondTo('/FROM `USER_ASSIGNMENT` AS `a`\s+INNER JOIN `USER_ASSIGNMENT` AS `later`/', [['1' => '1']]);
+    }
+
+    /**
+     * The status of a reviewer is read from their latest assignment: removing them from an older invitation would
+     * cancel the new invitation or the review
+     */
+    public function testReviewerRemovalOfAnInvitationOfAReviewerInvitedAgainIsRefused(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+        $this->givenReviewerInvitedAgain();
+
+        $request = $this->xhrPostRequest(['subject' => 'Removal', 'body' => 'Body'], true, ['aid' => '5']);
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerremoval', $request);
+
+        $this->assertReviewerChangeRefused($result, 409);
+    }
+
+    public function testReviewerRemovalFormOfAnInvitationOfAReviewerInvitedAgainIsRefused(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+        $this->givenReviewerInvitedAgain();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'removereviewer', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('role="alert" data-modal-hide-submit', $result->body());
+        self::assertStringContainsString('invité de nouveau', $result->body());
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * A reviewer who no longer exists (temporary account or account): the removal form answers 404 instead of failing
+     *
+     * @return iterable<string, array{0: int}> (TMP_USER of the assignment)
+     */
+    public static function missingReviewers(): iterable
+    {
+        yield 'temporary reviewer' => [1];
+        yield 'reviewer with an account' => [0];
+    }
+
+    #[DataProvider('missingReviewers')]
+    public function testReviewerRemovalFormOfAReviewerWhoNoLongerExistsAnswersNotFound(int $tmpUser): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID, $tmpUser);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'removereviewer', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame(404, $result->statusCode());
+        self::assertStringContainsString('role="alert"', $result->body());
+        self::assertStringContainsString('Impossible de trouver le relecteur', $result->body());
+        self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
     public function testCancelledInvitationAcceptedBySecretary(): void
     {
         $this->logInAsSecretary();
