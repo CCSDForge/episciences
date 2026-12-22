@@ -339,6 +339,11 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
         self::assertSame(200, $preview->statusCode());
         self::assertSame('Cette personne ne peut pas être invitée à relire cet article.', $preview->view?->errorMessage);
         self::assertFalse(isset($preview->view->csrfInput));
+        // Status 200: only the marker of the message tells the modal to hide its OK button
+        self::assertStringContainsString(
+            'data-modal-hide-submit',
+            (string)$preview->view?->render('administratepaper/acceptreviewerinvitation.phtml')
+        );
         self::assertSame(
             [[AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible', self::DOCID, $targetUid]],
             $this->loggedEvents('reason', 'docid', 'reviewer_uid')
