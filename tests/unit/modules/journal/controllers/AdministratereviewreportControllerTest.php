@@ -34,6 +34,9 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
     /** @var array<string, mixed>|null row of review_reports, as the last write left it */
     private ?array $report = null;
 
+    /** @var list<int> */
+    private array $reviewerUids = [];
+
     /** JSON written by MySQL (JSON_SET), which the recording adapter does not run */
     private ?string $storedMetadata = null;
 
@@ -121,6 +124,20 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
         yield 'reviewer without consent' => [
             ['authors' => '[{"given":"Grace","family":"Hopper","role":"reviewer"}]'], null, 'author-0-consent',
         ];
+    }
+
+    public function testAReviewerOfThePaperIsNotNamedAsAnAuthorWithoutConsent(): void
+    {
+        $this->givenPaper();
+        $this->reviewerUids = [88];
+        $answer = $this->save(['authors' => '[{"given":"Grace","family":"Hopper","role":"author"}]'])->json();
+
+        self::assertIsArray($answer);
+        self::assertSame(['author-0-consent'], array_keys($answer['errors']));
+        self::assertNull($this->report);
+
+        $this->reviewerUids = [];
+        self::assertSame(200, $this->save(['authors' => '[{"given":"Grace","family":"Hopper","role":"author"}]'])->statusCode());
     }
 
     public function testARequestWithoutTokenIsRefused(): void
@@ -295,6 +312,9 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
             'doiAssignMode' => 'manual',
         ]);
         $this->db
+            // Both queries hold a subquery on PAPERS: answered first
+            ->respondTo('/^SELECT `USER_ASSIGNMENT`.*ROLEID = .reviewer/s', fn(): array => array_map(static fn(int $uid): array => ['UID' => $uid], $this->reviewerUids))
+            ->respondTo('/FROM `REVIEWER_REPORT`/', [])
             ->respondTo('/FROM `PAPERS`/', [$paper + [
                 'DOCID' => self::DOC_ID, 'PAPERID' => self::PAPER_ID, 'RVID' => RVID, 'VID' => 0, 'SID' => 0, 'UID' => 99,
                 'STATUS' => Episciences_Paper::STATUS_PUBLISHED, 'VERSION' => 1, 'IDENTIFIER' => '1234', 'REPOID' => 2,

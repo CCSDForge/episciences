@@ -9,10 +9,12 @@ use Episciences\Crossref\DoiDepositGuard;
 use Episciences\Hal\Sword\SwordClient;
 use Episciences\Hal\Sword\SwordConfig;
 use Episciences\ReviewReport\EligibilityPolicy;
+use Episciences\ReviewReport\PaperReviewers;
 use Episciences\ReviewReport\ReportAuthor;
 use Episciences\ReviewReport\ReportFileStore;
 use Episciences\ReviewReport\ReportMetadata;
 use Episciences_Paper;
+use Episciences_User;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
@@ -54,5 +56,14 @@ final class TestableReviewReportController extends AdministratereviewreportContr
     protected function metadata(Episciences_Paper $paper): ReportMetadata
     {
         return new ReportMetadata('A title', 'en', 'en', [new ReportAuthor('Ada', 'Lovelace')], ['math']);
+    }
+
+    #[\Override]
+    protected function reviewers(int $paperId): array
+    {
+        return array_map(
+            static fn(int $uid): Episciences_User => (new Episciences_User())->setUid($uid)->setFirstname('Grace')->setLastname('Hopper'),
+            (new PaperReviewers())->uids($paperId)
+        );
     }
 }

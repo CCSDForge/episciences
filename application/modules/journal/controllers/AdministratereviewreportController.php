@@ -22,6 +22,7 @@ use Episciences\ReviewReport\EligibilityPolicy;
 use Episciences\ReviewReport\Hal\Language;
 use Episciences\ReviewReport\Licence;
 use Episciences\ReviewReport\PaperMetadataProvider;
+use Episciences\ReviewReport\PaperReviewers;
 use Episciences\ReviewReport\ReportAuthor;
 use Episciences\ReviewReport\ReportDoi;
 use Episciences\ReviewReport\ReportDraft;
@@ -312,8 +313,21 @@ class AdministratereviewreportController extends DefaultController
 
         return [
             'editor' => self::names(is_array($editors) ? $editors : []),
-            'reviewer' => self::names(Episciences_PapersManager::getReviewers($docId, Episciences_User_Assignment::STATUS_ACTIVE, true)),
+            'reviewer' => self::names($this->reviewers((int)$paper->getPaperid())),
         ];
+    }
+
+    /**
+     * @return list<Episciences_User>
+     */
+    protected function reviewers(int $paperId): array
+    {
+        return array_map(static function (int $uid): Episciences_User {
+            $user = new Episciences_User();
+            $user->findWithCAS($uid);
+
+            return $user;
+        }, (new PaperReviewers())->uids($paperId));
     }
 
     /**

@@ -50,6 +50,8 @@ final class DepositFormValidatorTest extends TestCase
         yield 'reviewer without consent' => [['authors' => self::authors(['role' => 'reviewer'])], 'author-0-consent'];
         yield 'consent that is not true' => [['authors' => self::authors(['role' => 'reviewer', 'consent' => 'no'])], 'author-0-consent'];
         yield 'reviewer named with another role' => [['authors' => self::authors(['given' => 'GRACE', 'family' => 'hopper'])], 'author-0-consent'];
+        yield 'reviewer with their names swapped' => [['authors' => self::authors(['given' => 'Hopper', 'family' => 'Grace'])], 'author-0-consent'];
+        yield 'reviewer without the accents of their name' => [['authors' => self::authors(['given' => 'Emilie', 'family' => 'du Chatelet'])], 'author-0-consent'];
         yield 'no domain' => [['domains' => []], 'domains'];
         yield 'invalid domain' => [['domains' => ['<b>', ['math']]], 'domains'];
         yield 'invalid language' => [['language' => 'english'], 'language'];
@@ -77,7 +79,7 @@ final class DepositFormValidatorTest extends TestCase
      */
     private function validate(array $answers = []): DepositForm|array
     {
-        return (new DepositFormValidator(['Grace  Hopper'], new DateTimeImmutable('2026-05-01')))->validate($answers + [
+        return (new DepositFormValidator(['Grace  Hopper', 'Émilie du Châtelet'], new DateTimeImmutable('2026-05-01')))->validate($answers + [
             'authors' => self::authors(),
             'domains' => ['math', 'spi.meca', 'math'],
             'language' => 'en',

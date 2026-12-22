@@ -6,6 +6,7 @@ namespace Episciences\ReviewReport;
 
 use DateTimeImmutable;
 use Episciences\ReviewReport\Hal\Language;
+use Normalizer;
 
 /**
  * Checks the answers of the deposit form. An error is tied to a field: "authors", "author-0-family",
@@ -101,9 +102,18 @@ final readonly class DepositFormValidator
             || in_array(self::comparable($author->fullName()), array_map(self::comparable(...), $this->reviewerNames), true);
     }
 
+    /**
+     * The words of a name whatever their order, case, accents and punctuation
+     */
     private static function comparable(string $name): string
     {
-        return mb_strtolower(trim((string)preg_replace('/[\s\p{Pd}]+/u', ' ', $name)));
+        $decomposed = Normalizer::normalize($name, Normalizer::FORM_KD);
+        $letters = (string)preg_replace('/\p{M}+/u', '', $decomposed === false ? $name : $decomposed);
+        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($letters), -1, PREG_SPLIT_NO_EMPTY);
+        $words = $words === false ? [$name] : $words;
+        sort($words);
+
+        return implode(' ', $words);
     }
 
     /**
