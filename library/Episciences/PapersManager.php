@@ -53,6 +53,7 @@ class Episciences_PapersManager
         T_PAPER_CONFLICTS => 'paper_id',
         T_PAPER_AUTHORS => 'paperid',
         T_DOI_QUEUE => 'paperid',
+        T_REVIEW_REPORTS => 'paperid',
     ];
     // "suggestion" filter value matching any known decision suggestion type
     public const ANY_SUGGESTION_FILTER = 'any';

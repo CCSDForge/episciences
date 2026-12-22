@@ -93,6 +93,14 @@ final class DoiDepositGuard
     }
 
     /**
+     * Rules on the journal alone: whether it may register new DOIs with Crossref.
+     */
+    public function checkJournalRegistersDois(Episciences_Review $journal, bool $hasCredentials): ?string
+    {
+        return $this->checkJournal($journal, $hasCredentials);
+    }
+
+    /**
      * Rules on the generated XML: exactly one article, with the expected DOI and landing page.
      */
     public function checkXml(CrossrefXmlInspection $inspection, string $expectedDoi, string $expectedResource): ?string
