@@ -1189,7 +1189,7 @@ class Episciences_Mail_Reminder
 
             $reviewer = $this->findInvitedReviewer((int)$invitation['UID'], (int)$invitation['TMP_USER'] === 1);
             // the expired invitation link is useless: the editorial team gets the paper management page
-            $paperUrl = $review->getUrl() . '/administratepaper/view/id/' . $paper->getDocid();
+            $paperUrl = self::buildAdminPaperUrl($paper->getDocid(), $journalOptions);
 
             foreach ($this->getEditorialAddressees($paper) as $addressee) {
                 $recipient = self::buildExpiredInvitationRecipient($addressee, $paper, $reviewer, $invitation, $paperUrl);
