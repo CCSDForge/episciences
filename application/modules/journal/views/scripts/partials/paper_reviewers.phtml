@@ -131,16 +131,18 @@ try {
                                                 data-can_be_reviewed="<?= $jsonCanBeReviewed ?>"
                                                 data-docid="<?= $paper->getDocid() ?>"
                                                 data-status="<?= $status ?>"
+                                                data-reinvited="<?= ($status === Episciences_Reviewer::STATUS_EXPIRED && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment((int)$invitation['ASSIGNMENT_ID'])) ? '1' : '0' ?>"
                                                 data-rating="<?= (array_key_exists('rating', $invitation['reviewer'])) ? $invitation['reviewer']['rating']['status'] : 0 ?>"
                                                 data-uid="<?= $invitation['UID'] ?>"
                                                 data-by_uid="<?= Episciences_Auth::getUid() ?>"
                                                 data-aid="<?= $invitation['ASSIGNMENT_ID'] ?>"
-                                                data-tmp="<?= $invitation['TMP_USER'] ?>">
+                                                data-tmp="<?= $invitation['TMP_USER'] ?>"
+                                                <?= $invitation['TMP_USER'] ? '' : $this->profileLink()->dataAttributes((int)$invitation['UID'], $invitation['reviewer']['uuid'] ?? null) ?>>
                                             </button>
 
                                             <img
-                                                    src="/user/photo/name/<?= urlencode($this->escape($invitation['reviewer']['fullname'])) ?>/uid/<?= $invitation['UID'] ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?= Episciences_Auth::getPhotoVersion() ?>"
-                                                    class="user-photo-small" alt="avatar">
+                                                    src="/user/photo/name/<?= urlencode($this->escape($invitation['reviewer']['fullname'])) ?>/size/<?= Ccsd_User_Models_User::IMG_NAME_INITIALS ?>?v=<?= Episciences_Auth::getPhotoVersion() ?>"
+                                                    class="user-photo-small" alt="">
 
                                             <span style="margin-left: 0.5em;"><strong><?= $this->escape($invitation['reviewer']['fullname']) ?></strong>
                                                 <?php if ($invitation['TMP_USER']) {

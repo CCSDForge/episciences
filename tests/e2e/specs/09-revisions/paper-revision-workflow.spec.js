@@ -1,6 +1,7 @@
 const { test, expect } = require('../../fixtures/e2e-fixtures');
 const {
     REPOSITORY_TIMEOUT,
+    checkSubmissionChecklist,
     submitArxivPaper,
     openPaperManagement,
     statusPanel,
@@ -45,8 +46,7 @@ test.describe('Revisions', () => {
             await modal.locator('#search_doc-version').fill('2');
             await modal.locator('#search_doc-getPaper').click();
             await expect(modal.locator('#submitForm')).toBeVisible({ timeout: REPOSITORY_TIMEOUT });
-            await modal.locator('#disclaimers-disclaimer1').check();
-            await modal.locator('#disclaimers-disclaimer2').check();
+            await checkSubmissionChecklist(modal);
             await modal.locator('#submitPaper').click();
 
             await expect(authorPage).toHaveURL(/paper\/submitted/, { timeout: REPOSITORY_TIMEOUT });
@@ -57,7 +57,7 @@ test.describe('Revisions', () => {
             await expect(statusPanel(adminPage)).toContainText('Obsolete');
 
             const version2Link = adminPage
-                .locator('.panel:has(h2:has-text("Versions")) a[href^="/administratepaper/view/id/"]')
+                .locator('.panel:has(h2:has-text("Versions")) a[href*="/administratepaper/view/id/"]')
                 .filter({ hasText: 'Version 2' });
             await expect(version2Link).toBeVisible();
             const newDocid = Number((await version2Link.getAttribute('href')).split('/').pop());
@@ -89,9 +89,9 @@ test.describe('Revisions', () => {
 
         await test.step('the author answers without any modification', async () => {
             await openAnswerMenu(authorPage, docid);
-            await authorPage.locator('a[href^="/paper/answerrequest"]').click();
+            await authorPage.locator('a[href*="/paper/answerrequest"]').click();
 
-            const form = authorPage.locator('form[action^="/paper/saveanswer"]');
+            const form = authorPage.locator('form[action*="/paper/saveanswer"]');
             await expect(form).toBeVisible();
             // The submit button is only enabled by an input event of the TinyMCE editor
             const editorBody = authorPage.frameLocator('#comment_only_answerRequest_ifr').locator('body');

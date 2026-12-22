@@ -18,9 +18,14 @@
                     continue;
                 }
                 ?>
-                <?php if ($multilevel) { ?>
+                <?php if ($multilevel) {
+                    $spageController = (string)$spage->getController();
+                    $spageHref = $spageController !== ''
+                        ? '/' . $spageController . '/' . $spage->getAction()
+                        : \Episciences\Website\NavigationUrl::safeNavigationHref($spage->getAction());
+                    ?>
                     <li>
-                    <a href="<?php echo '/' . $spage->getController() . '/' . $spage->getAction()?>"><?php echo $this->translate($spage->getLabel())?></a>
+                    <a href="<?php echo $this->escape($spageHref); ?>"><?php echo $this->escape($this->translate($spage->getLabel())); ?></a>
                 <?php } ?>
                 <?php if ($page->hasChildren()) { ?>
                     <?php if ($multilevel) { ?>
@@ -28,8 +33,12 @@
                     <?php } ?>
                     <?php foreach ($spage->getPages() as $sspage) {
                         if (!$this->nav()->accept($sspage)) continue;
+                        $sspageController = (string)$sspage->getController();
+                        $sspageHref = $sspageController !== ''
+                            ? '/' . $sspageController . '/' . $sspage->getAction()
+                            : \Episciences\Website\NavigationUrl::safeNavigationHref($sspage->getAction());
                         ?>
-                        <li><a href="<?php echo ($sspage->getController() !== '' ? '/' . $sspage->getController() . '/' : '') . $sspage->getAction()?>"><?php echo $this->translate($sspage->getLabel())?></a></li>
+                        <li><a href="<?php echo $this->escape($sspageHref); ?>"><?php echo $this->escape($this->translate($sspage->getLabel())); ?></a></li>
                     <?php } ?>
                     <?php if ($multilevel) { ?>
                         </ul>

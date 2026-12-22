@@ -293,6 +293,24 @@ class Ccsd_User_Models_UserMapper {
     }
 
     /**
+     * UID of the most recently created account not activated yet (VALID = 0) using the given email,
+     * whatever the application it was created in.
+     */
+    public function findMostRecentInactiveUidByEmail(string $email): ?int
+    {
+        $select = $this->getDbTable()->select()
+            ->from($this->getDbTable(), ['UID'])
+            ->where('EMAIL = ?', $email)
+            ->where('VALID = ?', 0)
+            ->order('UID DESC')
+            ->limit(1);
+
+        $row = $this->getDbTable()->fetchRow($select);
+
+        return $row ? (int)$row['UID'] : null;
+    }
+
+    /**
      * Checks whether a username already exists, regardless of the VALID flag
      * (a username is globally unique in the CAS users table).
      *
@@ -381,16 +399,38 @@ class Ccsd_User_Models_UserMapper {
     }
 
     /**
-     * Whether an account has been activated (VALID column), read from the database without any cache
+     * Validation status (VALID column) of an account, read from the database without any cache
      */
-    public function isActive(int $uid): bool
+    public function findValidStatus(int $uid): ?int
     {
         $table = $this->getDbTable();
         $select = $table->select()->from($table, ['VALID'])->where('UID = ?', $uid);
 
         $row = $table->fetchRow($select);
 
-        return $row !== null && (int)$row->VALID === 1;
+        return $row === null ? null : (int)$row->VALID;
+    }
+
+    /**
+     * Whether an account has been activated (VALID column), read from the database without any cache
+     */
+    public function isActive(int $uid): bool
+    {
+        return $this->findValidStatus($uid) === 1;
+    }
+
+    /**
+     * Login of an account, read from the database without any cache
+     * @return ?string null when the account does not exist
+     */
+    public function findUsername(int $uid): ?string
+    {
+        $table = $this->getDbTable();
+        $select = $table->select()->from($table, ['USERNAME'])->where('UID = ?', $uid);
+
+        $row = $table->fetchRow($select);
+
+        return $row === null ? null : (string)$row->USERNAME;
     }
 
     /**
@@ -491,7 +531,8 @@ class Ccsd_User_Models_UserMapper {
         $result = $this->getDbTable()->update(array(
             'VALID' => 1
                 ), array(
-            'UID = ?' => $uid
+            'UID = ?' => $uid,
+            'VALID = ?' => 0
         ));
 
         if ($result != 1) {

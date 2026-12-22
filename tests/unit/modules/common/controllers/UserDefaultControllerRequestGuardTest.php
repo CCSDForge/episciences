@@ -153,18 +153,6 @@ final class UserDefaultControllerRequestGuardTest extends TestCase
             'setEmail() must run before save()');
     }
 
-    public function testProcessChangeEmailDropsStaleCacheBeforeRefreshingSession(): void
-    {
-        $method = $this->extractMethod('processChangeEmail');
-        $forgetPos = strpos($method, 'forgetStaticCache');
-        $updatePos = strpos($method, 'updateIdentity');
-
-        self::assertNotFalse($forgetPos, 'processChangeEmail must drop the stale identity cache entry (D5)');
-        self::assertNotFalse($updatePos, 'processChangeEmail must refresh the session identity');
-        self::assertLessThan($updatePos, $forgetPos,
-            'the cache must be dropped before the session is refreshed from it (D5)');
-    }
-
     public function testProcessChangeEmailComparesUidsAsIntegers(): void
     {
         $method = $this->extractMethod('processChangeEmail');

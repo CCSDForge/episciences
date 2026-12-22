@@ -164,6 +164,36 @@ class Episciences_UserTest extends TestCase
         $this->assertNotContains('also invalid', $result);
     }
 
+    /**
+     * @dataProvider nonHttpWebSiteProvider
+     */
+    public function testSetWebSitesKeepsOnlyHttpUrls(string $url): void
+    {
+        $this->user->setWebSites(['https://valid.com', $url, 'HTTP://upper.example.org']);
+
+        $this->assertSame(['https://valid.com', 'HTTP://upper.example.org'], $this->user->getWebSites());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function nonHttpWebSiteProvider(): array
+    {
+        return [
+            'javascript' => ['javascript://example.com/%0Aalert(1)'],
+            'data' => ['data://text/html,hello'],
+            'ftp' => ['ftp://example.com/file'],
+            'file' => ['file://localhost/etc/hosts'],
+        ];
+    }
+
+    public function testSetWebSitesWithoutHttpUrlSetsNullValue(): void
+    {
+        $this->user->setWebSites(['ftp://example.com/file']);
+
+        $this->assertNull($this->user->getWebSites());
+    }
+
     public function testSetWebSitesWithNullSetsNullValue(): void
     {
         $this->user->setWebSites(null);

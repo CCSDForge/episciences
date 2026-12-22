@@ -10,6 +10,12 @@ class Episciences_Mail_TemplatesManager
     public const TYPE_USER_REGISTRATION = 'user_registration';
     public const TYPE_USER_LOST_PASSWORD = 'user_lost_password';
     public const TYPE_USER_LOST_LOGIN = 'user_lost_login';
+    public const TYPE_USER_EMAIL_CHANGE_CONFIRMATION = 'user_email_change_confirmation';
+    public const TYPE_USER_EMAIL_CHANGE_REQUESTED = 'user_email_change_requested';
+    public const TYPE_USER_EMAIL_CHANGED = 'user_email_changed';
+    public const TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR = 'user_email_changed_by_administrator';
+    public const TYPE_USER_EMAIL_CHANGED_NEW_ADDRESS = 'user_email_changed_new_address';
+    public const TYPE_USER_PASSWORD_CHANGED = 'user_password_changed';
     public const TYPE_PAPER_ACCEPTED_TMP_VERSION = 'paper_accepted_tmp_version';
     public const TYPE_PAPER_ACCEPTED_TMP_VERSION_MANAGERS_COPY = 'paper_accepted_tmp_version_managers_copy';
     public const TYPE_PAPER_ACCEPTED = 'paper_accepted';
@@ -62,6 +68,8 @@ class Episciences_Mail_TemplatesManager
     public const TYPE_PAPER_SUBMISSION_AUTHOR_COPY = 'paper_submission_author_copy';
     public const TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION = 'reminder_unanswered_reviewer_invitation_reviewer_version';
     public const TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION = 'reminder_unanswered_reviewer_invitation_editor_version';
+    // shared by the chief editor and secretary copies, @see Episciences_Mail_Reminder::getTemplateConstantName()
+    public const string TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION = 'reminder_expired_reviewer_invitation_editor_version';
     public const TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION = 'reminder_before_deadline_reviewer_version';
     public const TYPE_REMINDER_BEFORE_RATING_DEADLINE_EDITOR_VERSION = 'reminder_before_deadline_editor_version';
     public const TYPE_REMINDER_AFTER_RATING_DEADLINE_REVIEWER_VERSION = 'reminder_after_deadline_reviewer_version';
@@ -144,6 +152,9 @@ class Episciences_Mail_TemplatesManager
     public const TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION = 'paper_accepted_ask_authors_final_version';
     public const TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION = 'paper_formatted_by_journal_waiting_author_validation';
     public const TYPE_INBOX_PAPER_SUBMISSION_AUTHOR_COPY = 'inbox_paper_submission_author_copy';
+    // A newer version deposited on the repository (COAR Notify) that the journal has not asked for: not imported
+    public const TYPE_INBOX_ANTICIPATED_VERSION_AUTHOR_COPY = 'inbox_anticipated_version_author_copy';
+    public const TYPE_INBOX_ANTICIPATED_VERSION_EDITOR_COPY = 'inbox_anticipated_version_editor_copy';
     // git #513
     public const TYPE_REMINDER_REVIEWED_ARTICLE_EDITOR_VERSION = 'reminder_reviewed_article_editors_copy';
     public const TYPE_REMINDER_SUBMITTED_ARTICLE_EDITOR_VERSION = 'reminder_submitted_article_editors_copy';
@@ -179,6 +190,7 @@ class Episciences_Mail_TemplatesManager
     public const EDITORS_RECEP_EXP = "tous les rédacteurs assignés à l'article";
     public const MANAGERS_COPY_EDITORS_EXCEPTED_EXP = "tous les rédacteurs assignés à l'article et selon le paramétrage de la revue, les rédacteurs en chef, administrateurs et secrétaires de rédaction";
     public const REVIEWER_RECEP_EXP = "tous les relecteurs assignés à l'article dont la relecture n'est pas encore achevée";
+    public const string EDITORIAL_TEAM_REMINDER_RECEP_EXP = "selon le destinataire de la relance : les rédacteurs assignés à l'article, les rédacteurs en chef ou les secrétaires de rédaction";
 
     public const AUTHORS_CO_AUTHORS = "Authors and co authors (if exist)";
 
@@ -248,7 +260,8 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_SUBMISSION_DATE,
         Episciences_Mail_Tags::TAG_PAPER_RATING,
         Episciences_Mail_Tags::TAG_CONTRIBUTOR_FULL_NAME,
-        Episciences_Mail_Tags::TAG_REQUESTER_SCREEN_NAME
+        Episciences_Mail_Tags::TAG_REQUESTER_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_PAPER_URL
     ];
 
     public const paper_ask_other_editors_tags = [
@@ -793,6 +806,38 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_AUTHORS_NAMES,
         Episciences_Mail_Tags::TAG_PAPER_URL,
     ];
+    /** @see ProcessInboxNotificationsCommand::notifyAnticipatedVersion() */
+    public const inbox_anticipated_version_author_copy_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME_LOST_LOGIN,
+        Episciences_Mail_Tags::TAG_CONTRIBUTOR_FULL_NAME,
+        Episciences_Mail_Tags::TAG_ARTICLE_ID,
+        Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID,
+        Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
+        Episciences_Mail_Tags::TAG_AUTHORS_NAMES,
+        Episciences_Mail_Tags::TAG_PAPER_URL,
+        Episciences_Mail_Tags::TAG_PAPER_REPO_URL,
+    ];
+
+    /** @see ProcessInboxNotificationsCommand::notifyAnticipatedVersion() */
+    public const inbox_anticipated_version_editor_copy_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME_LOST_LOGIN,
+        Episciences_Mail_Tags::TAG_CONTRIBUTOR_FULL_NAME,
+        Episciences_Mail_Tags::TAG_ARTICLE_ID,
+        Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID,
+        Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
+        Episciences_Mail_Tags::TAG_AUTHORS_NAMES,
+        Episciences_Mail_Tags::TAG_PAPER_URL,
+        Episciences_Mail_Tags::TAG_PAPER_REPO_URL,
+    ];
+
     public const paper_submission_editor_copy_tags = [
         Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
         Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,  // recipient screen name
@@ -988,6 +1033,45 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_LOST_LOGINS,
         Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME_LOST_LOGIN, // link
     ];
+    public const user_email_change_confirmation_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_NEW_EMAIL,
+        Episciences_Mail_Tags::TAG_TOKEN_VALIDATION_LINK,
+        Episciences_Mail_Tags::TAG_LINK_VALIDITY,
+    ];
+    public const user_email_change_requested_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+        Episciences_Mail_Tags::TAG_NEW_EMAIL,
+        Episciences_Mail_Tags::TAG_ACTION_DATE,
+        Episciences_Mail_Tags::TAG_ACTION_TIME,
+        Episciences_Mail_Tags::TAG_REQUEST_IP,
+        Episciences_Mail_Tags::TAG_CANCEL_LINK,
+        Episciences_Mail_Tags::TAG_SUPPORT_EMAIL,
+    ];
+    public const user_email_changed_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_FORMER_EMAIL,
+        Episciences_Mail_Tags::TAG_NEW_EMAIL,
+        Episciences_Mail_Tags::TAG_SUPPORT_EMAIL,
+    ];
+    public const user_password_changed_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+        Episciences_Mail_Tags::TAG_ACTION_DATE,
+        Episciences_Mail_Tags::TAG_ACTION_TIME,
+        Episciences_Mail_Tags::TAG_REQUEST_IP,
+        Episciences_Mail_Tags::TAG_LOST_PASSWORD_LINK,
+        Episciences_Mail_Tags::TAG_SUPPORT_EMAIL,
+    ];
     public const user_lost_password_tags = [
         Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
         Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
@@ -1144,6 +1228,23 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_INVITATION_DATE,
         Episciences_Mail_Tags::TAG_EXPIRATION_DATE,
         Episciences_Mail_Tags::TAG_INVITATION_LINK,
+        Episciences_Mail_Tags::TAG_REMINDER_DELAY
+    ];
+
+    public const array reminder_expired_reviewer_invitation_editor_version_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME_LOST_LOGIN,
+        Episciences_Mail_Tags::TAG_ARTICLE_ID,
+        Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID,
+        Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
+        Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME,
+        Episciences_Mail_Tags::TAG_REVIEWER_MAIL,
+        Episciences_Mail_Tags::TAG_INVITATION_DATE,
+        Episciences_Mail_Tags::TAG_EXPIRATION_DATE,
+        Episciences_Mail_Tags::TAG_PAPER_URL,
         Episciences_Mail_Tags::TAG_REMINDER_DELAY
     ];
 
@@ -1634,6 +1735,12 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_USER_REGISTRATION => [self::DESCRIPTION => "confirmation et de validation d'un nouveau compte", self::RECIPIENT => "l'utilisateur qui vient de se créer un compte"],
         self::TYPE_USER_LOST_PASSWORD => [self::DESCRIPTION => 'réinitialisation de mot de passe', self::RECIPIENT => "l'utilisateur qui a oublié son mot de passe"],
         self::TYPE_USER_LOST_LOGIN => [self::DESCRIPTION => "rappel de l'identifiant de connexion", self::RECIPIENT => "l'utilisateur qui a oublié ses identifiants"],
+        self::TYPE_USER_EMAIL_CHANGE_CONFIRMATION => [self::DESCRIPTION => "lien de confirmation d'une nouvelle adresse e-mail", self::RECIPIENT => "la nouvelle adresse e-mail du compte"],
+        self::TYPE_USER_EMAIL_CHANGE_REQUESTED => [self::DESCRIPTION => "avis de demande de changement d'adresse e-mail", self::RECIPIENT => "l'adresse e-mail actuelle du compte"],
+        self::TYPE_USER_EMAIL_CHANGED => [self::DESCRIPTION => "avis de changement d'adresse e-mail confirmé", self::RECIPIENT => "l'ancienne adresse e-mail du compte"],
+        self::TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR => [self::DESCRIPTION => "avis de changement d'adresse e-mail par un administrateur", self::RECIPIENT => "l'ancienne adresse e-mail du compte"],
+        self::TYPE_USER_EMAIL_CHANGED_NEW_ADDRESS => [self::DESCRIPTION => "avis de changement d'adresse e-mail par un administrateur", self::RECIPIENT => "la nouvelle adresse e-mail du compte"],
+        self::TYPE_USER_PASSWORD_CHANGED => [self::DESCRIPTION => "avis de changement du mot de passe", self::RECIPIENT => "l'adresse e-mail du compte"],
         self::TYPE_PAPER_ACCEPTED_TMP_VERSION => [self::DESCRIPTION => "confirmation de l'acceptation de la version temporaire de l'article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
         self::TYPE_PAPER_ACCEPTED_TMP_VERSION_MANAGERS_COPY => [self::DESCRIPTION => "notification informant le comité éditorial de l'acceptation de la version temporaire de l'article", self::RECIPIENT => self::MANAGERS_RECEP_EXP],
         self::TYPE_PAPER_ACCEPTED => [self::DESCRIPTION => "confirmation de l'acceptation de l'article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
@@ -1683,6 +1790,7 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_PAPER_NEW_VERSION_TEMPORARY_SUBMISSION_AUTHOR => [self::DESCRIPTION => "confirmation de soumission de la nouvelle version (temporaire) de l'article", self::RECIPIENT => self::AUTHORS_CO_AUTHORS],
         self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION => [self::DESCRIPTION => "notification de rappel du relecteur ne répondant pas à l'invitation", self::RECIPIENT => 'relecteur'],
         self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION => [self::DESCRIPTION => "notification informant les rédacteurs de la non-réponse du relecture à une invitation", self::RECIPIENT => self::EDITORS_RECEP_EXP],
+        self::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION => [self::DESCRIPTION => "notification informant le comité éditorial de l'expiration d'une invitation de relecture restée sans réponse", self::RECIPIENT => self::EDITORIAL_TEAM_REMINDER_RECEP_EXP],
         self::TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION => [self::DESCRIPTION => "notification de rappel de l'approche de la date de livraison de la relecture", self::RECIPIENT => 'relecteur'],
         self::TYPE_REMINDER_BEFORE_RATING_DEADLINE_EDITOR_VERSION => [self::DESCRIPTION => "notification informant les rédacteurs de l'approche de la date de livraison de la relecture", self::RECIPIENT => self::EDITORS_RECEP_EXP],
         self::TYPE_REMINDER_AFTER_RATING_DEADLINE_REVIEWER_VERSION => [self::DESCRIPTION => "notification de rappel de dépassement de la date de livraison de la relecture", self::RECIPIENT => 'relecteur'],
@@ -1734,6 +1842,8 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION => [self::DESCRIPTION => "demande de modifications mineures de l'article après son acceptation (si et seulement si l'option 'Permettre la demande de revision' est autoirisée par la revue)", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
         self::TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION => [self::DESCRIPTION => "notification invitant l'auteur à confirmer la version aux normes de la revue (mise en forme par le préparateur de copie)", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
         self::TYPE_INBOX_PAPER_SUBMISSION_AUTHOR_COPY => [self::DESCRIPTION => "confirmation de la soumission automatique de l'article depuis le serveur de preprint", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
+        self::TYPE_INBOX_ANTICIPATED_VERSION_AUTHOR_COPY => [self::DESCRIPTION => "notification informant l'auteur qu'une nouvelle version déposée sur l'archive ouverte pendant le traitement de l'article n'a pas été prise en compte, la revue ne l'ayant pas demandée", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
+        self::TYPE_INBOX_ANTICIPATED_VERSION_EDITOR_COPY => [self::DESCRIPTION => "notification informant les rédacteurs de l'article qu'une nouvelle version a été déposée sur l'archive ouverte pendant son traitement, sans demande de la revue (elle n'est pas importée)", self::RECIPIENT => self::MANAGERS_RECEP_EXP],
         self::TYPE_REMINDER_REVIEWED_ARTICLE_EDITOR_VERSION => [self::DESCRIPTION => "notification informant les rédacteurs que le travail de révision a été effectué par les relecteurs", self::RECIPIENT => self::EDITORS_RECEP_EXP],
         self::TYPE_REMINDER_SUBMITTED_ARTICLE_EDITOR_VERSION => [self::DESCRIPTION => "notification informant les rédacteurs des articles bloqués à l'état soumis", self::RECIPIENT => self::EDITORS_RECEP_EXP],
         self::TYPE_PAPER_AUTHOR_COMMENT_EDITOR_COPY => [self::DESCRIPTION => "notification informant le comité éditorial qu'un auteur vient d'ajouter / éditer son commentaire (lettre d'accompagnement)", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
@@ -1817,10 +1927,19 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_REMINDER_NOT_ENOUGH_REVIEWERS_EDITOR_VERSION,
         self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION,
         self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION,
+        self::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION,
         self::TYPE_USER_LOST_LOGIN,
         self::TYPE_USER_LOST_PASSWORD,
         self::TYPE_USER_REGISTRATION,
+        self::TYPE_USER_EMAIL_CHANGE_CONFIRMATION,
+        self::TYPE_USER_EMAIL_CHANGE_REQUESTED,
+        self::TYPE_USER_EMAIL_CHANGED,
+        self::TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR,
+        self::TYPE_USER_EMAIL_CHANGED_NEW_ADDRESS,
+        self::TYPE_USER_PASSWORD_CHANGED,
         self::TYPE_INBOX_PAPER_SUBMISSION_AUTHOR_COPY,
+        self::TYPE_INBOX_ANTICIPATED_VERSION_AUTHOR_COPY,
+        self::TYPE_INBOX_ANTICIPATED_VERSION_EDITOR_COPY,
         self::TYPE_REMINDER_SUBMITTED_ARTICLE_EDITOR_VERSION,
         self::TYPE_REMINDER_SUBMITTED_ARTICLE_EDITOR_VERSION,
         self::TYPE_PAPER_AUTHOR_COMMENT_EDITOR_COPY,
@@ -2184,10 +2303,17 @@ class Episciences_Mail_TemplatesManager
             self::TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION => self::reminder_before_deadline_reviewer_version_tags,
             self::TYPE_REMINDER_NOT_ENOUGH_REVIEWERS_EDITOR_VERSION => self::reminder_not_enough_reviewers_tags,
             self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION => self::reminder_unanswered_reviewer_invitation_editor_version_tags,
+            self::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION => self::reminder_expired_reviewer_invitation_editor_version_tags,
             self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION => self::reminder_unanswered_reviewer_invitation_reviewer_version_tags,
             self::TYPE_USER_LOST_LOGIN => self::user_lost_login_tags,
             self::TYPE_USER_LOST_PASSWORD => self::user_lost_password_tags,
             self::TYPE_USER_REGISTRATION => self::user_registration_tags,
+            self::TYPE_USER_EMAIL_CHANGE_CONFIRMATION => self::user_email_change_confirmation_tags,
+            self::TYPE_USER_EMAIL_CHANGE_REQUESTED => self::user_email_change_requested_tags,
+            self::TYPE_USER_EMAIL_CHANGED => self::user_email_changed_tags,
+            self::TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR => self::user_email_changed_tags,
+            self::TYPE_USER_EMAIL_CHANGED_NEW_ADDRESS => self::user_email_changed_tags,
+            self::TYPE_USER_PASSWORD_CHANGED => self::user_password_changed_tags,
             self::TYPE_PAPER_ABANDON_PUBLICATION_AUTHOR_COPY => self::paper_abandon_publication_author_copy_tags,
             self::TYPE_PAPER_ABANDON_PUBLICATION_BY_AUTHOR_AUTHOR_COPY => self::paper_abandon_publication_author_copy_tags,
             self::TYPE_PAPER_ABANDON_PUBLICATION_EDITOR_COPY => self::paper_abandon_publication_editor_copy_tags,
@@ -2221,6 +2347,8 @@ class Episciences_Mail_TemplatesManager
             self::TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION => self::paper_accepted_ask_authors_final_version_tags,
             self::TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION => self::paper_formatted_by_journal_waiting_author_validation_tags,
             self::TYPE_INBOX_PAPER_SUBMISSION_AUTHOR_COPY => self::paper_submission_author_copy_tags,
+            self::TYPE_INBOX_ANTICIPATED_VERSION_AUTHOR_COPY => self::inbox_anticipated_version_author_copy_tags,
+            self::TYPE_INBOX_ANTICIPATED_VERSION_EDITOR_COPY => self::inbox_anticipated_version_editor_copy_tags,
             self::TYPE_REMINDER_SUBMITTED_ARTICLE_EDITOR_VERSION => self::reminder_submitted_article_editor_version_tags,
             self::TYPE_REMINDER_REVIEWED_ARTICLE_EDITOR_VERSION => self::reminder_reviewed_article_editor_version_tags,
             self::TYPE_PAPER_AUTHOR_COMMENT_EDITOR_COPY => self::paper_author_comment_editor_copy_tags,

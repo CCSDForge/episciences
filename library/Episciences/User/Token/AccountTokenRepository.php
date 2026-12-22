@@ -77,6 +77,23 @@ class AccountTokenRepository
     }
 
     /**
+     * Whether a token of this purpose was issued to the account during the last $seconds
+     * (e.g. to avoid sending the same link again and again)
+     */
+    public function issuedWithin(int $uid, TokenPurpose $purpose, int $seconds): bool
+    {
+        $db = $this->getDb();
+        $select = $db->select()
+            ->from(self::TABLE_NAME, ['id'])
+            ->where('uid = ?', $uid)
+            ->where('purpose = ?', $purpose->value)
+            ->where('created_at > ?', $this->now()->modify(sprintf('-%d seconds', $seconds))->format(self::DATE_FORMAT))
+            ->limit(1);
+
+        return $db->fetchOne($select) !== false;
+    }
+
+    /**
      * Valid token for one of the given purposes, without consuming it
      * @param mixed $presented the token taken from the request (any type: request values are untrusted)
      */
@@ -153,6 +170,62 @@ class AccountTokenRepository
             'created_at' => $this->now()->format(self::DATE_FORMAT),
             'expires_at' => $token->expiresAt->format(self::DATE_FORMAT),
         ]);
+    }
+
+    /**
+     * Deletes the tokens of an account for a purpose and returns the ones this call deleted, so that they can be put
+     * back with putBack(). When two requests claim the same tokens, each token goes to one of them only.
+     * @return list<array<string, mixed>> the deleted rows, without their id
+     */
+    public function claimAll(int $uid, TokenPurpose $purpose): array
+    {
+        $db = $this->getDb();
+        $rows = $db->fetchAll(
+            $db->select()
+                ->from(self::TABLE_NAME, ['id', 'uid', 'email', 'purpose', 'token_hash', 'created_at', 'expires_at'])
+                ->where('uid = ?', $uid)
+                ->where('purpose = ?', $purpose->value)
+        );
+        $claimed = [];
+
+        foreach ($rows as $row) {
+            if ($db->delete(self::TABLE_NAME, ['id = ?' => (int)$row['id']]) === 1) {
+                unset($row['id']);
+                $claimed[] = $row;
+            }
+        }
+
+        return $claimed;
+    }
+
+    /**
+     * Puts back tokens taken with claimAll() whose action could not be completed. As with restore(), a token is not
+     * put back when the account has a token for the same purpose: that one was issued later.
+     * @param list<array<string, mixed>> $rows
+     */
+    public function putBack(array $rows): void
+    {
+        foreach ($rows as $row) {
+            $purpose = TokenPurpose::tryFrom((string)$row['purpose']);
+
+            if ($purpose !== null && !$this->hasToken((int)$row['uid'], $purpose)) {
+                $this->getDb()->insert(self::TABLE_NAME, $row);
+            }
+        }
+    }
+
+    /**
+     * Revokes the given link tokens only, not the other tokens of the account
+     */
+    public function revoke(string ...$presented): void
+    {
+        $hashes = array_values(array_filter(array_map(self::hashPresented(...), $presented)));
+
+        if ($hashes === []) {
+            return;
+        }
+
+        $this->getDb()->delete(self::TABLE_NAME, ['token_hash IN (?)' => $hashes]);
     }
 
     /**

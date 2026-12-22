@@ -149,6 +149,16 @@ final class DocumentFilePolicy
     }
 
     /**
+     * Upload and removal of the files attached to a message about a paper (comments, mails of the editorial
+     * staff): the author and co-authors, and the editorial staff of the paper unless they are in conflict of
+     * interest. Reviewers do not add nor remove these files.
+     */
+    public static function isDocumentAttachmentWritable(DocumentFileWriteContext $context): bool
+    {
+        return $context->isOwnerOrCoAuthor || ($context->isEditorialStaff && !$context->hasConflict);
+    }
+
+    /**
      * @param int[] $commentTypes
      */
     private static function isShownToAuthor(string $folder, array $commentTypes): bool

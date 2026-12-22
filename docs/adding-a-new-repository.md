@@ -76,12 +76,15 @@ OpenAIRE XML, DataCite XML, or JATS XML), Episciences uses a two-tier storage mo
    - `PAPER_FILES` (via `Episciences_Paper_FilesManager`): file name, MIME type,
      file size, checksum, and download URL.
    - `PAPER_DATASETS` (via `Episciences_Submit::processDatasets()`): related DOIs,
-     handles, SWHIDs and HAL ids, with their relation types (`IsSupplementTo`,
-     `References`, etc.). Any other plain URL is ignored.
-   - `PAPER_LICENCES` (via `Episciences_Paper_LicenceManager`): not from the
-     `$enrichment` array but from a per-repository lookup in
-     `getApiResponseByRepoId()`/`extractLicenceData()`; a repository missing from
-     both gets no licence.
+     handles, SWHIDs and HAL ids, with their relation types. The DataCite relation
+     type (`IsSupplementTo`, `IsReviewedBy`, etc.) is stored in the Crossref vocabulary
+     (`isSupplementTo`, `hasReview`), see [Linked Data Relationships](./linked-data-relationships.md).
+     Any other plain URL is ignored.
+   - `PAPER_LICENCES` and `paper_license_code` (licence URL and SPDX code): from a
+     per-repository lookup in `Episciences_Paper_LicenceManager::getApiResponseByRepoId()`
+     /`extractLicenceData()` when the repository has one (`hasLicenceApi()`), otherwise
+     from `$enrichment['license']` (`Episciences\Paper\Spdx\EnrichmentLicense`: HTTP(S)
+     URL or SPDX identifier only). A licence chosen by the journal is never replaced.
    - `PAPER_CITATIONS`: parsed bibliographic reference strings from article reference lists.
 
 ### 2. Supported Metadata Formats
@@ -136,6 +139,28 @@ hook's DataCite fetch switched from REST content negotiation to
 as done for BAOBAB. BAOBAB's hook keeps the REST content negotiation as a
 fallback when `base_url` is not set or OAI-PMH fails.
 
+### Unavailable OAI-PMH server: request options and fallback source
+
+`Episciences\Repositories\OaiAccess` is the single place for the OAI-PMH access of a repository outside of
+its own hooks. It is used by the submission (`Episciences_Submit`), the update of the metadata of a paper
+(`Episciences_PapersManager::updateRecordData()`) and the editing of its version
+(`Episciences\Paper\RepositoryVersionsService`):
+
+- `createClient()` / `configureClient()` apply the request options of the repository (attempts, timeouts);
+- `loadFallback()` reads the document from the fallback source of the repository after a transient failure
+  of its OAI-PMH server (timeout, HTTP 408 / 429 / 5xx, see `Ccsd_Oai_Client::isTransientFailure()`).
+  A final error (unknown document, HTTP 403 / 404) never reaches the fallback source.
+
+Only arXiv has options and a fallback source today (`Episciences_Repositories_ArXiv_SubmissionHooks`:
+2 attempts of 15 s, then DataCite, whose record is converted to the arXiv `oai_dc` shape by
+`Episciences_Repositories_ArXiv_DataciteFallback`). When the metadata of a paper are read from the fallback
+source, the user is told so; the next update reads the repository again once it answers. When the fallback
+source fails too, the metadata are not changed: the metadata update changes nothing and asks the user to try
+again later; the version editing form offers no version and says that the versions could not be read
+(`RepositoryVersionsService::isRepositoryUnavailable()`), instead of "the current version is the most recent
+version"; a new version (and status) saved just before both sources stop answering is kept, and the user is told
+that its metadata could not be updated.
+
 ## Checklist
 
 - [ ] Insert the repository into `metadata_sources` (new date-prefixed SQL file
@@ -161,8 +186,11 @@ fallback when `base_url` is not set or OAI-PMH fails.
 - [ ] If the repository needs credentials (API token, OAuth), read them through
       `config/pwd.json` (see existing entries for the pattern) — never hardcode
       secrets in the hooks class.
-- [ ] Add the repository to `Episciences_Paper_LicenceManager::getApiResponseByRepoId()`
-      and `extractLicenceData()` if it exposes a licence.
+- [ ] If the repository exposes a licence, put it in the enrichment
+      (`$enrichment[Episciences_Repositories_Common::LICENSE_ENRICHMENT]`, an HTTP(S) URL
+      or an SPDX identifier). Only add a dedicated lookup to
+      `Episciences_Paper_LicenceManager::licenceFetcher()` and `extractLicenceData()`
+      if the licence must be fetched by another request.
 - [ ] Add `self::<NAME>_REPO_ID => '<example identifier>'` to
       `Episciences_Repositories::IDENTIFIER_EXEMPLES` so the submission form shows
       a placeholder.
@@ -183,6 +211,17 @@ fallback when `base_url` is not set or OAI-PMH fails.
       `docker compose exec -u www-data -w /var/www/htdocs php-fpm ./vendor/bin/phpunit --no-coverage tests/unit/library/Episciences/Repositories/`
       or `make test-php`) and confirm all repository tests pass.
 - [ ] Add an entry under `### Added` in `CHANGELOG.md`.
+- [ ] If the hook returns `relatedIdentifiers` in DataCite shape
+      (`identifier`/`relation`/`resource_type`/`scheme`), add the repository to
+      `Episciences_Submit::isDataCiteShapedRepo()`. Otherwise `processDatasets()`
+      treats the array values as identifiers and silently creates bogus datasets.
+      The `relation` is then normalized by `Episciences\Paper\RelationshipMapper::fromDataCite()`
+      (see [Linked Data Relationships](./linked-data-relationships.md)).
+      Also filter irrelevant related identifiers (e.g. community memberships) in the hook.
+- [ ] If the hook builds its enrichment with `Episciences_Repositories_Common::assembleData()`,
+      pass the licence in the `$enrichment` argument: it is kept under
+      `LICENSE_ENRICHMENT`. `$enrichment['license']` is ignored for the repositories
+      with a licence lookup (`hasLicenceApi()`).
 - [ ] Manually submit a real paper from the new repository in a dev environment
       and confirm: metadata retrieval, file download link (or mirrored file, if
       `FilesEnrichmentInterface` is implemented), and the version field's

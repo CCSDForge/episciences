@@ -117,7 +117,7 @@ input[type="checkbox"].form-control {
   margin: 0 0 5px;
   font-size: 12px;
   line-height: 14px;
-  color: darkgray;
+  color: $dark-grey;
   /* end cf ccsd.css .form dd p.description */
 }
 
@@ -127,18 +127,18 @@ input[type="checkbox"].form-control {
   font-weight: bold;
 }
 
-.form dd p.description, .ccsd_form_required {
+.form dd p.description {
   font-style: italic;
   font-size: 12px;
   line-height: 14px;
-  color: darkgray;
+  color: $dark-grey;
 }
 
 .help-block {
   font-style: italic !important;
   font-size: 12px !important;
   line-height: 14px !important;
-  color: darkgray;
+  color: $dark-grey;
 }
 
 .errors ~ input {
@@ -207,29 +207,6 @@ ul.errors li:first-child:nth-last-child(2) {
   100% {
     transform: rotate(360deg);
   }
-}
-
-#to_tags, #cc_tags, #bcc_tags,
-span[id$="-cc-tags"],
-span[id$="-bcc-tags"] {
-  float: left;
-}
-
-.recipient-tag {
-  display: inline-block;
-  height: 20px;
-  background-color: #f5f5f5;
-  font-size: 12px;
-  color: #222;
-  border: 1px solid #d9d9d9;
-  border-radius: 3px;
-  margin: 2px 0;
-  cursor: pointer;
-}
-
-.recipient-name {
-  display: inline-block;
-  margin: 1px 5px;
 }
 
 form .hint {

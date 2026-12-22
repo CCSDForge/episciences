@@ -16,7 +16,9 @@ $id = 'license-value-' . $this->docId;
                     'id' => $id,
                     'class' => 'form-control'
                     ],
-                    $this->allowedLicenses
+                    $this->allowedLicenses,
+                    true,
+                    $this->defaultLicenseCode
             ) ?>
         </div>
 

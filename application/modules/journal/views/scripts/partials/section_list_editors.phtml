@@ -10,7 +10,7 @@
         <?php
         foreach ($this->section->getEditors() as $editorId => $editor) {
             //sort by lastname, display with screen name
-            $editorList[$this->escape($editor->getLastname())] = '<a href="' . $this->url(['controller' => 'user', 'action' => 'view', 'userid' => $editorId]) . '">' . $this->escape($editor->getScreenName()) . '</a>';
+            $editorList[$this->escape($editor->getLastname())] = $this->profileLink()->name((int)$editorId, $editor->getUuid(), (string)$editor->getScreenName());
         }
 
         //sort by lastname

@@ -62,7 +62,7 @@ jobs:
         continue-on-error: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: 'yarn'
@@ -82,7 +82,7 @@ jobs:
         uses: actions/checkout@v7
         
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: 'yarn'
@@ -97,6 +97,8 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           files: ./coverage/lcov.info
+          # Upload this report only: the automatic search also picks unrelated files
+          disable_search: true
           flags: javascript
           name: javascript-coverage
         env:
@@ -186,6 +188,8 @@ jobs:
         if: matrix.php-version == '8.3'
         with:
           files: ./coverage-php.xml
+          # Upload this report only: the automatic search also picks unrelated files
+          disable_search: true
           flags: php
           name: php-coverage
         env:

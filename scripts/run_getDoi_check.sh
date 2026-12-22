@@ -4,14 +4,20 @@
 
 JOURNAL_JSON="$1"
 
-if [[ -z "$GETDOI_PHP" || -z "$LOG_CHECK" || -z "$SCRIPT_DIR" || -z "$PHP" ]]; then
+if [[ -z "$LOG_CHECK" || -z "$SCRIPT_DIR" || -z "$PHP" ]]; then
     echo "Error: One or more required environment variables are not set."
-    echo "Required: GETDOI_PHP, LOG_CHECK, SCRIPT_DIR, PHP"
+    echo "Required: LOG_CHECK, SCRIPT_DIR, PHP"
     exit 1
 fi
 
+# GETDOI_PHP is ignored: the Symfony command doi:manage replaces getDoi.php
+CONSOLE_PHP="${CONSOLE_PHP:-$SCRIPT_DIR/console.php}"
+
 cd "$SCRIPT_DIR" || exit 1
 
-for rvid in $(jq -r '.[].rvid' "$JOURNAL_JSON"); do
-    $PHP "$GETDOI_PHP" --rvid "$rvid" --check >> "$LOG_CHECK" 2>&1
+# The API returns either a plain array or a JSON-LD collection (member / hydra:member)
+JOURNALS_FILTER='(if type == "array" then . else (.member // .["hydra:member"] // []) end)'
+
+for rvid in $(jq -r "$JOURNALS_FILTER | .[].rvid // empty" "$JOURNAL_JSON"); do
+    "$PHP" "$CONSOLE_PHP" doi:manage --rvid "$rvid" --check --no-interaction --no-ansi >> "$LOG_CHECK" 2>&1
 done

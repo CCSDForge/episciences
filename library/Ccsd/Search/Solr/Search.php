@@ -23,6 +23,21 @@ class Ccsd_Search_Solr_Search extends Ccsd_Search_Solr
     private ?array $allowedFilterFields = null;
 
     /**
+     * Solr fields accepted for sorting; null allows any simple field identifier
+     * @var list<string>|null
+     */
+    private ?array $allowedSortFields = null;
+
+    /**
+     * @param list<string>|null $fields
+     */
+    public function setAllowedSortFields(?array $fields): self
+    {
+        $this->allowedSortFields = $fields;
+        return $this;
+    }
+
+    /**
      *
      * @var array Paramètres de recherche récupérés
      */
@@ -507,34 +522,36 @@ class Ccsd_Search_Solr_Search extends Ccsd_Search_Solr
 
         $sortValue = $this->getRawSearchParamsbyKey('sort');
 
-        if (null == $sortValue) {
-            // Tri par défaut = score desc = pas de tri
+        if (!is_string($sortValue)) {
             return $this;
         }
 
-        // le sens de tri est obligatoire
-        $sortValuesArray = explode(' ', $this->getRawSearchParamsbyKey('sort'));
-        $solrSortFieldName = htmlspecialchars($sortValuesArray [0]);
-
-        $this->setParsedSearchParamsbyKey('sort', $this->getRawSearchParamsbyKey('sort'));
-
-
-        if (!isset($sortValuesArray [1])) {
-            $query->addSort($solrSortFieldName, $query::SORT_ASC);
+        $trimmed = trim($sortValue);
+        if ($trimmed === '') {
             return $this;
         }
 
-
-        switch ($sortValuesArray [1]) {
-            case 'asc' :
-            default :
-                $query->addSort($solrSortFieldName, $query::SORT_ASC);
-
-                break;
-            case 'desc' :
-                $query->addSort($solrSortFieldName, $query::SORT_DESC);
-                break;
+        $parts = preg_split('/\s+/', $trimmed);
+        if ($parts === false || count($parts) > 2) {
+            return $this;
         }
+
+        $field = $parts[0];
+        $direction = $parts[1] ?? 'asc';
+        if ($direction !== 'asc' && $direction !== 'desc') {
+            return $this;
+        }
+
+        if (preg_match('/^[a-zA-Z0-9_]+\z/', $field) !== 1) {
+            return $this;
+        }
+
+        if ($this->allowedSortFields !== null && !in_array($field, $this->allowedSortFields, true)) {
+            return $this;
+        }
+
+        $this->setParsedSearchParamsbyKey('sort', $field . ' ' . $direction);
+        $query->addSort($field, $direction === 'desc' ? $query::SORT_DESC : $query::SORT_ASC);
 
         return $this;
     }

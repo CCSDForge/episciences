@@ -576,6 +576,9 @@ class InboxNotifications extends AbstractScript
         $context->setWhen($paper->getWhen());
         $context->save();
 
+        // The backup copy of the main document is keyed on the DOCID: it holds the previous version
+        Episciences_Paper_DocumentBackup::deleteForPaper((int)$context->getDocid(), (int)$context->getRvid());
+
         $this->logAction($context, $logDetails, self::VERSION_UPDATE);
 
         Episciences_Paper_DatasetsManager::deleteByDocIdAndRepoId(
@@ -1420,11 +1423,16 @@ class InboxNotifications extends AbstractScript
         $enrichment = $additionalPaperData[Episciences_Repositories_Common::ENRICHMENT] ?? [];
 
         if (Episciences_Repositories::getApiUrl($paper->getRepoid())) {
-            Episciences_Submit::datasetsProcessing($paper);
+            try {
+                Episciences_Submit::datasetsProcessing($paper);
+            } catch (Throwable $e) {
+                // The linked data that could be stored are: the authors and the enrichment are still stored
+                $this->logger->error(sprintf('Linked data error for paper %s: %s', $paper->getIdentifier(), $e->getMessage()));
+            }
         }
 
         if (!isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT])) {
-            Episciences_Paper_AuthorsManager::InsertAuthorsFromPapers($paper);
+            Episciences_Paper_Authors_Repository::syncFromPaper($paper);
         }
 
         Episciences_Submit::enrichmentProcess($paper, $enrichment);
@@ -1440,6 +1448,15 @@ class InboxNotifications extends AbstractScript
             }
         } catch (JsonException|\Psr\Cache\InvalidArgumentException $e) {
             $this->logger->critical($e->getMessage());
+        }
+
+        // PAPERS.DOCUMENT (API, CSL export) was built before the authors and the enrichment were stored
+        try {
+            if (!Episciences_PapersManager::updateJsonDocumentData((int)$paper->getDocid())) {
+                $this->logger->error(sprintf('DOCUMENT update failed for paper %s after the enrichment', $paper->getIdentifier()));
+            }
+        } catch (Throwable $e) {
+            $this->logger->error(sprintf('DOCUMENT update failed for paper %s: %s', $paper->getIdentifier(), $e->getMessage()));
         }
     }
 

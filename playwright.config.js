@@ -1,20 +1,13 @@
 const { defineConfig, devices } = require('@playwright/test');
 
-/**
- * Episciences E2E Testing Configuration (Playwright)
- *
- * Supports both URL routing architectures:
- * - Journal mode (main / staging): https://dev.episciences.org/
- * - Manager mode (main-epi-manager / preprod-epi-manager): https://manager-dev.episciences.org/dev/
- */
-const isManager = process.env.APP_MODE === 'manager';
-const defaultBaseUrl = isManager
-    ? 'https://manager-dev.episciences.org/dev/'
-    : 'https://dev.episciences.org/';
+// Journal mode (main / staging) or manager mode (*-epi-manager): see tests/e2e/helpers/app-url.js
+const { baseURL } = require('./tests/e2e/helpers/app-url');
 
-const rawBaseUrl = process.env.BASE_URL || defaultBaseUrl;
-// Ensure trailing slash so relative paths ('submit', 'browse') resolve correctly in both modes
-const baseURL = rawBaseUrl.endsWith('/') ? rawBaseUrl : `${rawBaseUrl}/`;
+const origin = new URL(baseURL).origin;
+// Web Crypto (used by the ALTCHA widget) requires a secure context; CI serves the app over plain HTTP
+const chromiumArgs = origin.startsWith('http://')
+    ? [`--unsafely-treat-insecure-origin-as-secure=${origin}`]
+    : [];
 
 module.exports = defineConfig({
     testDir: './tests/e2e',
@@ -26,6 +19,9 @@ module.exports = defineConfig({
     },
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
+    // The CI never reaches the real arXiv and HAL (simulated repositories, see tests/e2e/README.md);
+    // the @network tests compare their answers with the recorded ones, locally: yarn test:e2e:network
+    grepInvert: process.env.CI ? /@network/ : undefined,
     // No retry: an editorial workflow test cannot run twice on the same data (an arXiv preprint is
     // submitted only once), the global setup has to clean the journal first
     retries: 0,
@@ -49,7 +45,13 @@ module.exports = defineConfig({
     projects: [
         {
             name: 'chromium',
-            use: { ...devices['Desktop Chrome'] }
+            use: {
+                ...devices['Desktop Chrome'],
+                // chrome-headless-shell ignores --unsafely-treat-insecure-origin-as-secure, full chromium honors it
+                ...(chromiumArgs.length > 0
+                    ? { channel: 'chromium', launchOptions: { args: chromiumArgs } }
+                    : {}),
+            }
         }
     ]
 });

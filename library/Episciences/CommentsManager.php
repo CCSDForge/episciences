@@ -450,6 +450,8 @@ class Episciences_CommentsManager
             ]
         );
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -554,7 +556,7 @@ class Episciences_CommentsManager
         foreach ([Episciences_Acl::ROLE_CHIEF_EDITOR_PLURAL, Episciences_Acl::ROLE_EDITOR_PLURAL, Episciences_Acl::ROLE_REVIEWER_PLURAL] as $roleAllowedToSee) {
             $allowedToSeeCoverLetterTranslated[] = $translator->translate($roleAllowedToSee);
         }
-        $descriptionAllowedToSeeCoverLetterTranslated = $translator->translate('Visible par : ') . implode(', ', $allowedToSeeCoverLetterTranslated);
+        $descriptionAllowedToSeeCoverLetterTranslated = $translator->translate('Visible pour : ') . implode(', ', $allowedToSeeCoverLetterTranslated);
         $form->addElement('textarea', Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME, [
             'label' => 'Commentaire', 'rows' => 5,
             'value' => $values['MESSAGE'] ?? '',
@@ -610,6 +612,9 @@ class Episciences_CommentsManager
             'class' => 'btn btn-default',
             'onclick' => 'history.back()'
         ]);
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
 
     }
@@ -650,7 +655,7 @@ class Episciences_CommentsManager
      * @throws Zend_Exception
      * @throws Zend_Form_Exception
      */
-    public static function getCopyEditingReplyForms($comments, Episciences_Paper $paper, $zIdentifier = null): false|array
+    public static function getCopyEditingReplyForms($comments, Episciences_Paper $paper): false|array
     {
 
         $forms = [];
@@ -668,10 +673,6 @@ class Episciences_CommentsManager
             if (in_array($commentType, self::$_copyEditingFinalVersionRequest, true)) {// load form
 
                 $options = ['newVersionOf' => $paper->getDocid(), 'commentType' => $comment['TYPE']];
-
-                if ($zIdentifier) {
-                    $options['zIdentifier'] = $zIdentifier;
-                }
 
                 $form = Episciences_Submit::getNewVersionForm($paper, $options);
                 $form->addElement('hidden', 'copyEditingNewVersion'); // distinguer la nouvelle version suite à une demande de révision de celle de travail éditorial
@@ -702,6 +703,8 @@ class Episciences_CommentsManager
                     'id' => 'request_comment_type' . $id,
                     'value' => $comment['TYPE']
                 ]);
+
+                Episciences_Csrf_Helper::addSessionTokenElement($form);
 
                 // Important : en cas d'ajout des elements hidden, l'élement ci-dessous doit être le dernier, sinon on écrasera
                 // l'initialisation de certaines valeurs dans copy_editing_form.phtml

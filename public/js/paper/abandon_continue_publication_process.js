@@ -1,6 +1,6 @@
-let $controller = controller;
-let $action = action;
-let $docId = docId;
+let $controller = typeof controller !== 'undefined' ? controller : '';
+let $action = typeof action !== 'undefined' ? action : '';
+let $docId = typeof docId !== 'undefined' ? docId : 0;
 $(function () {
     let $url = '/' + $controller + '/' + $action;
     //Supprimer un événement de click précédemment associé.
@@ -20,6 +20,12 @@ $(function () {
         });
 
         $request.fail(function (jqXHR, textStatus) {
+            if (jqXHR && jqXHR.responseJSON && jqXHR.responseJSON.error) {
+                $('#message')
+                    .addClass('alert alert-danger')
+                    .text(jqXHR.responseJSON.error);
+                return;
+            }
             console.log(
                 "Une erreur interne s'est produite lors de l'appel de la fonction doAction : " +
                     textStatus
@@ -32,15 +38,22 @@ $(function () {
  *
  * @param url
  * @param docId
- * @param doAction
  * @returns {*}
  */
 
 function doAction(url, docId) {
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    const headers = csrfMeta ? { 'X-CSRF-Token': csrfMeta.content } : {};
+
     return $.ajax({
         url: url,
         type: 'POST',
         dataType: 'json',
+        headers: headers,
         data: { docid: docId, doaction: 1 },
     });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { doAction };
 }

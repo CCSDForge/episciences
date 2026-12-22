@@ -3,6 +3,7 @@ declare(strict_types=1);
 use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
+use Episciences\Hal\HalTeiSource;
 
 class Episciences_Paper_Authors_EnrichmentService
 {
@@ -71,7 +72,7 @@ class Episciences_Paper_Authors_EnrichmentService
      */
     public static function getHalTeiAuthors(string $identifier, int $version): array
     {
-        $cachedTeiXml = Episciences_Hal_TeiCacheManager::fetchAndGet($identifier, $version);
+        $cachedTeiXml = Episciences_Hal_TeiCacheManager::fetchAndGet(HalTeiSource::hal($identifier, $version));
 
         if ($cachedTeiXml === '') {
             return [];
@@ -481,9 +482,10 @@ class Episciences_Paper_Authors_EnrichmentService
     }
 
     /**
-     * Keep track of a correction, and log it to the enrichment log file when running in CLI
+     * Keep track of a correction (also used by the synchronization of the authors with the repository),
+     * and log it to the enrichment log file when running in CLI
      */
-    private static function recordCorrection(string $message): void
+    public static function recordCorrection(string $message): void
     {
         self::$corrections[] = $message;
 

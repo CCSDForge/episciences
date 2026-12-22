@@ -39,6 +39,12 @@ require_once __DIR__ . '/UpdateTranslationsCommand.php';
 require_once __DIR__ . '/GetDoiCommand.php';
 require_once __DIR__ . '/Command/AbstractCommand.php';
 require_once __DIR__ . '/Command/Bootstrapper.php';
+require_once __DIR__ . '/Command/E2EExternalAccountCommand.php';
+require_once __DIR__ . '/Command/E2EExpireInvitationCommand.php';
+require_once __DIR__ . '/Command/BackfillVersionLicensesCommand.php';
+// Extends Command/AbstractCommand.php: must be loaded after it
+require_once __DIR__ . '/NormalizeRecordTitlesCommand.php';
+require_once __DIR__ . '/RemoveCitationOrcidsCommand.php';
 require_once __DIR__ . '/UpdateLicensesCommand.php';
 require_once __DIR__ . '/ImportSpdxLicenseListCommand.php';
 require_once __DIR__ . '/NormalizeUserAffiliationsCommand.php';
@@ -58,6 +64,9 @@ require_once __DIR__ . '/EpisciencesQueueCommand.php';
 // COAR Notify inbox processing command
 require_once __DIR__ . '/ProcessInboxNotificationsCommand.php';
 
+// Turnitin (TCA) manuscript acquisition diagnostic
+require_once __DIR__ . '/ManuscriptProbeCommand.php';
+
 // Journal provisioning commands
 require_once __DIR__ . '/CreateJournalCommand.php';
 require_once __DIR__ . '/SeedJournalDemoCommand.php';
@@ -70,6 +79,8 @@ $application = new Application('Episciences CLI', '1.0.0');
 $application->addCommand(new GenerateUsersCommand());
 $application->addCommand(new InitDevUsersCommand());
 $application->addCommand(new E2ESeedCommand());
+$application->addCommand(new \scripts\Command\E2EExternalAccountCommand());
+$application->addCommand(new \scripts\Command\E2EExpireInvitationCommand());
 $application->addCommand(new CreateBotUserCommand());
 $application->addCommand(new AnonymizeSuLogsCommand());
 $application->addCommand(new PurgeExpiredUserTokensCommand());
@@ -78,6 +89,7 @@ $application->addCommand(new ImportLegacyUserTokensCommand());
 // Enrichment commands
 $application->addCommand(new ExtractBiblioRefsCommand());
 $application->addCommand(new GetCitationsDataCommand());
+$application->addCommand(new RemoveCitationOrcidsCommand());
 $application->addCommand(new GetCreatorDataCommand());
 $application->addCommand(new GetLicenceDataCommand());
 $application->addCommand(new GetLinkDataCommand());
@@ -128,7 +140,9 @@ $application->addCommand(new UpdateGeoIpCommand());
 $application->addCommand(new UpdatePapersDocumentCommand());
 $application->addCommand(new UpdateLicensesCommand());
 $application->addCommand(new ImportSpdxLicenseListCommand());
+$application->addCommand(new \scripts\Command\BackfillVersionLicensesCommand());
 $application->addCommand(new CleanHalRecordDescriptionsCommand());
+$application->addCommand(new NormalizeRecordTitlesCommand());
 $application->addCommand(new DeletePapersCommand());
 
 // Translation commands
@@ -147,6 +161,9 @@ $application->addCommand(new RevalidateNextCacheCommand());
 
 // COAR Notify inbox processing command
 $application->addCommand(new ProcessInboxNotificationsCommand());
+
+// Turnitin (TCA) manuscript acquisition diagnostic
+$application->addCommand(new ManuscriptProbeCommand());
 
 // Journal provisioning commands
 $application->addCommand(new CreateJournalCommand());

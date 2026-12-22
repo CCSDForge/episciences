@@ -617,9 +617,12 @@ CREATE TABLE `authors` (
   `idauthors` int unsigned NOT NULL AUTO_INCREMENT,
   `authors` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'json',
   `paperid` int unsigned NOT NULL,
+  `docid` int unsigned DEFAULT NULL COMMENT 'NULL: authors of the latest version; set: authors of a former version',
   `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `docid_key` int unsigned GENERATED ALWAYS AS (ifnull(`docid`,0)) STORED,
   PRIMARY KEY (`idauthors`),
-  KEY `paperid` (`paperid`)
+  KEY `paperid` (`paperid`),
+  UNIQUE KEY `paperid_docid` (`paperid`,`docid_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `classification_jel`;
@@ -660,23 +663,15 @@ CREATE TABLE `data_descriptor` (
   CONSTRAINT `FK_DD_FILES` FOREIGN KEY (`fileid`) REFERENCES `files` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `doctrine_migration_versions`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `doctrine_migration_versions` (
-  `version` varchar(191) COLLATE utf8mb3_unicode_ci NOT NULL,
-  `executed_at` datetime DEFAULT NULL,
-  `execution_time` int DEFAULT NULL,
-  PRIMARY KEY (`version`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `doi_queue`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `doi_queue` (
   `id_doi_queue` int unsigned NOT NULL AUTO_INCREMENT,
   `paperid` int unsigned NOT NULL,
-  `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+  `doi_status` enum('assigned','requested','public','','update-pending','failed','update-failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+  `last_error` text COLLATE utf8mb4_unicode_ci,
+  `last_deposit_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `date_init` datetime NOT NULL,
   `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_doi_queue`),
@@ -690,7 +685,7 @@ DROP TABLE IF EXISTS `doi_queue_volumes`;
 CREATE TABLE `doi_queue_volumes` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `vid` int unsigned NOT NULL,
-  `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
+  `doi_status` enum('assigned','requested','public','','failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
   `date_init` datetime NOT NULL,
   `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -724,7 +719,8 @@ CREATE TABLE `license_spdx` (
   `code` varchar(64) COLLATE utf8mb4_general_ci NOT NULL,
   `name` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
   `recommended` tinyint(1) NOT NULL DEFAULT '0',
-  PRIMARY KEY (`code`)
+  PRIMARY KEY (`code`),
+  KEY `recommended` (`recommended`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `mailing_list_roles`;
@@ -756,6 +752,8 @@ CREATE TABLE `mailing_lists` (
   `name` varchar(255) NOT NULL,
   `type` varchar(50) DEFAULT NULL,
   `status` tinyint NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `name_unique` (`name`),
   KEY `rvid` (`rvid`)
@@ -791,6 +789,51 @@ CREATE TABLE `messenger_messages` (
   KEY `IDX_75EA56E0FB7336F0E3BD61CE16BA31DBBF396750` (`queue_name`,`available_at`,`delivered_at`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `crossref_deposit_enqueue_failures`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `crossref_deposit_enqueue_failures` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `action` varchar(16) NOT NULL,
+  `paperid` int unsigned NOT NULL,
+  `retry_attempts` int unsigned NOT NULL DEFAULT '0',
+  `last_error` longtext NOT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `next_revalidation_enqueue_failures`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `next_revalidation_enqueue_failures` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `action` varchar(16) NOT NULL,
+  `rvcode` varchar(50) NOT NULL,
+  `tag` varchar(190) NOT NULL,
+  `retry_attempts` int unsigned NOT NULL DEFAULT '0',
+  `last_error` longtext NOT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `solr_enqueue_failures`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `solr_enqueue_failures` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `action` varchar(16) NOT NULL,
+  `docid` int unsigned DEFAULT NULL,
+  `priority` int NOT NULL DEFAULT '0',
+  `solr_query` longtext,
+  `retry_attempts` int unsigned NOT NULL DEFAULT '0',
+  `last_error` longtext NOT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `metadata_sources`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -822,7 +865,7 @@ CREATE TABLE `news` (
   `title` json NOT NULL COMMENT 'Page title',
   `content` json DEFAULT NULL,
   `link` json DEFAULT NULL,
-  `visibility` json NOT NULL,
+  `visibility_enum` enum('public','private') COLLATE utf8mb4_unicode_ci DEFAULT 'public',
   PRIMARY KEY (`id`),
   KEY `uid` (`uid`),
   KEY `code` (`code`)
@@ -839,7 +882,7 @@ CREATE TABLE `pages` (
   `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `title` json NOT NULL COMMENT 'Page title',
   `content` json NOT NULL,
-  `visibility` json NOT NULL,
+  `visibility_set` set('public','member','editor','chief_editor','administrator','secretary','webmaster','guest_editor') DEFAULT 'public',
   `page_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Page code',
   PRIMARY KEY (`id`),
   KEY `uid` (`uid`),
@@ -888,9 +931,10 @@ CREATE TABLE `paper_conflicts` (
   `cid` int unsigned NOT NULL AUTO_INCREMENT,
   `paper_id` int unsigned NOT NULL,
   `by` int unsigned NOT NULL COMMENT 'uid',
-  `answer` enum('yes','no') CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
+  `answer` enum('yes','no','later') CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
   `message` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci,
   `date` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `valid` enum('0','1') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '1',
   PRIMARY KEY (`cid`),
   UNIQUE KEY `U_PAPERID_BY` (`paper_id`,`by`) USING BTREE,
   KEY `BY_UID` (`by`),
@@ -1059,6 +1103,8 @@ SET @saved_cs_client     = @@character_set_client;
  1 AS `list_name`,
  1 AS `list_type`,
  1 AS `list_status`,
+ 1 AS `list_created_at`,
+ 1 AS `list_updated_at`,
  1 AS `members`*/;
 SET character_set_client = @saved_cs_client;
 DROP TABLE IF EXISTS `volume_proceeding`;
@@ -1122,10 +1168,34 @@ CREATE TABLE `user_token` (
 /*!50001 SET collation_connection      = utf8mb4_unicode_ci */;
 /*!50001 CREATE ALGORITHM=UNDEFINED */
 /*!50013 SQL SECURITY INVOKER */
-/*!50001 VIEW `v_mailing_lists_resolved` AS with `list_members_data` as (select `ml`.`id` AS `list_id`,`u`.`UID` AS `UID`,`u`.`FIRSTNAME` AS `FIRSTNAME`,`u`.`LASTNAME` AS `LASTNAME`,`u`.`EMAIL` AS `EMAIL` from ((`mailing_lists` `ml` join (select `mailing_list_users`.`list_id` AS `list_id`,`mailing_list_users`.`uid` AS `uid` from `mailing_list_users` union select `mlr`.`list_id` AS `list_id`,`ur`.`UID` AS `uid` from ((`mailing_list_roles` `mlr` join `mailing_lists` `ml_inner` on((`ml_inner`.`id` = `mlr`.`list_id`))) join `USER_ROLES` `ur` on(((`ur`.`ROLEID` = `mlr`.`role`) and (`ur`.`RVID` = `ml_inner`.`rvid`))))) `lm` on((`ml`.`id` = `lm`.`list_id`))) join `USER` `u` on((`lm`.`uid` = `u`.`UID`))) where (`u`.`IS_VALID` = 1)) select `ml`.`id` AS `list_id`,`ml`.`rvid` AS `journal_id`,`ml`.`name` AS `list_name`,`ml`.`type` AS `list_type`,if((`ml`.`status` = 1),'open','closed') AS `list_status`,if((count(`lmd`.`UID`) = 0),json_array(),json_arrayagg(json_object('firstname',`lmd`.`FIRSTNAME`,'lastname',`lmd`.`LASTNAME`,'email',`lmd`.`EMAIL`))) AS `members` from (`mailing_lists` `ml` left join `list_members_data` `lmd` on((`ml`.`id` = `lmd`.`list_id`))) group by `ml`.`id`,`ml`.`rvid`,`ml`.`name`,`ml`.`type`,`ml`.`status` */;
+/*!50001 VIEW `v_mailing_lists_resolved` AS with `list_members_data` as (select `ml`.`id` AS `list_id`,`u`.`UID` AS `UID`,`u`.`FIRSTNAME` AS `FIRSTNAME`,`u`.`LASTNAME` AS `LASTNAME`,`u`.`EMAIL` AS `EMAIL` from ((`mailing_lists` `ml` join (select `mailing_list_users`.`list_id` AS `list_id`,`mailing_list_users`.`uid` AS `uid` from `mailing_list_users` union select `mlr`.`list_id` AS `list_id`,`ur`.`UID` AS `uid` from ((`mailing_list_roles` `mlr` join `mailing_lists` `ml_inner` on((`ml_inner`.`id` = `mlr`.`list_id`))) join `USER_ROLES` `ur` on(((`ur`.`ROLEID` = `mlr`.`role`) and (`ur`.`RVID` = `ml_inner`.`rvid`))))) `lm` on((`ml`.`id` = `lm`.`list_id`))) join `USER` `u` on((`lm`.`uid` = `u`.`UID`))) where (`u`.`IS_VALID` = 1)) select `ml`.`id` AS `list_id`,`ml`.`rvid` AS `journal_id`,`ml`.`name` AS `list_name`,`ml`.`type` AS `list_type`,if((`ml`.`status` = 1),'open','closed') AS `list_status`,`ml`.`created_at` AS `list_created_at`,`ml`.`updated_at` AS `list_updated_at`,if((count(`lmd`.`UID`) = 0),json_array(),json_arrayagg(json_object('firstname',`lmd`.`FIRSTNAME`,'lastname',`lmd`.`LASTNAME`,'email',`lmd`.`EMAIL`))) AS `members` from (`mailing_lists` `ml` left join `list_members_data` `lmd` on((`ml`.`id` = `lmd`.`list_id`))) group by `ml`.`id`,`ml`.`rvid`,`ml`.`name`,`ml`.`type`,`ml`.`status`,`ml`.`created_at`,`ml`.`updated_at` */;
 /*!50001 SET character_set_client      = @saved_cs_client */;
 /*!50001 SET character_set_results     = @saved_cs_results */;
 /*!50001 SET collation_connection      = @saved_col_connection */;
+
+DROP TRIGGER IF EXISTS `trg_mlu_after_insert`;
+CREATE TRIGGER `trg_mlu_after_insert`
+  AFTER INSERT ON `mailing_list_users`
+  FOR EACH ROW
+    UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = NEW.list_id;
+
+DROP TRIGGER IF EXISTS `trg_mlu_after_delete`;
+CREATE TRIGGER `trg_mlu_after_delete`
+  AFTER DELETE ON `mailing_list_users`
+  FOR EACH ROW
+    UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = OLD.list_id;
+
+DROP TRIGGER IF EXISTS `trg_mlr_after_insert`;
+CREATE TRIGGER `trg_mlr_after_insert`
+  AFTER INSERT ON `mailing_list_roles`
+  FOR EACH ROW
+    UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = NEW.list_id;
+
+DROP TRIGGER IF EXISTS `trg_mlr_after_delete`;
+CREATE TRIGGER `trg_mlr_after_delete`
+  AFTER DELETE ON `mailing_list_roles`
+  FOR EACH ROW
+    UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = OLD.list_id;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

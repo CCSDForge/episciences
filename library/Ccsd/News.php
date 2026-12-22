@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Security\AccessLog;
+
 /**
  * Gestiond des actualités
  * @author yannick
@@ -77,7 +79,7 @@ class Ccsd_News
      * Save a news
      * @param $news
      * @return void
-     * @throws Zend_Db_Adapter_Exception
+     * @throws InvalidArgumentException|Zend_Db_Adapter_Exception
      */
     public function save($news): void
     {
@@ -98,24 +100,29 @@ class Ccsd_News
                     break;
                 case 'title':
                 case 'content':
-                    $news[$key] = is_array($value) ? array_map('strip_tags', $value) : strip_tags($value);
+                    $news[$key] = $this->sanitizeTranslatedField($value);
                     break;
                 case 'link':
-                    $filteredUrl = filter_var($value, FILTER_SANITIZE_URL);
-                    if (filter_var($filteredUrl, FILTER_VALIDATE_URL)) {
+                    $filteredUrl = is_string($value) ? filter_var($value, FILTER_SANITIZE_URL) : false;
+                    if (is_string($filteredUrl) && \Episciences\Website\NavigationUrl::isHttpUrl($filteredUrl)) {
                         $bind[mb_strtoupper($key)] = strip_tags($filteredUrl);
                     } else {
                         $bind[mb_strtoupper($key)] = '';
                     }
                     break;
+                case 'uid':
+                    $bind['UID'] = (int)$value;
+                    break;
                 case 'date':
                     // Handle date if needed
                     break;
                 default:
-                    $bind[mb_strtoupper($key)] = $value;
+                    // Only explicit news columns are written.
                     break;
             }
         }
+        $bind[$this->_sidField] = $this->_sid;
+        $bind['ONLINE'] = $bind['ONLINE'] ?? 0;
         $visibility = ($bind['ONLINE']) ? "public" : "private";
         if ($id === 0) {
             //Insertion
@@ -143,7 +150,7 @@ class Ccsd_News
                     $journalNewsExisting->setContent(json_encode($news['content'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
                 empty($news['content']) ? $journalNewsExisting->setLink(null) :
                     $journalNewsExisting->setLink(json_encode(['und' => $bind['LINK']],JSON_THROW_ON_ERROR));
-                $journalNewsExisting->setVisibility(json_encode([$visibility], JSON_THROW_ON_ERROR));
+                $journalNewsExisting->setVisibility($visibility);
                 Episciences_JournalNews::update($journalNewsExisting);
 
             } else {
@@ -171,6 +178,33 @@ class Ccsd_News
             $writer->add($this->_dirLangFiles, self::PREFIX_FILENAME);
 
         }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function sanitizeTranslatedField(mixed $value): array
+    {
+        if ($value === null || $value === '') {
+            return [];
+        }
+
+        if (!is_array($value)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'news_language_not_allowed');
+            throw new InvalidArgumentException('News translations must use the journal languages only');
+        }
+
+        $allowed = array_values(array_filter($this->_languages, 'is_string'));
+        $clean = [];
+        foreach ($value as $lang => $text) {
+            if (!is_string($lang) || preg_match('/^[a-z]{2,3}(_[A-Z]{2})?\z/', $lang) !== 1 || ($allowed !== [] && !in_array($lang, $allowed, true)) || !is_string($text)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'news_language_not_allowed');
+                throw new InvalidArgumentException('News translations must use the journal languages only');
+            }
+            $clean[$lang] = strip_tags($text);
+        }
+
+        return $clean;
     }
 
     private function updateTranslation(int $newsId, array $data = []): bool
@@ -348,7 +382,7 @@ class Ccsd_News
             'title' => json_encode($news['title'], JSON_THROW_ON_ERROR),
             'content' => empty($news['content']) ? new Zend_Db_Expr('NULL') : json_encode($news['content'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             'link' => empty($news['link']) ? new Zend_Db_Expr('NULL') : json_encode(['und' => $bind['LINK']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            'visibility' => json_encode([$visibility], JSON_THROW_ON_ERROR)
+            'visibility' => $visibility
         ];
         Episciences_JournalNews::insert($journalNewsInfo);
     }

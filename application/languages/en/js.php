@@ -92,6 +92,7 @@ return [
     'Veuillez renseigner le champ "Modifications à apporter"' => 'Please fill in the "Revision request" field',
 
     "Invitation de relecteur sans réponse" => "Unanswered reviewer invitation",
+    "Invitation de relecteur expirée" => "Expired reviewer invitation",
     "Rappel avant date de livraison de relecture" => "Reminder before reviewing deadline",
     "Relance après date de livraison de relecture" => "Reminder after reviewing deadline",
     "Rappel avant date limite de modification" => "Reminder before revision deadline",
@@ -107,6 +108,7 @@ return [
 
     "la relance sera envoyée x jours après la date d'acceptation de l'article" => "the reminder will be sent x days after the date of acceptance of the article",
     "Saisir un nombre de jours (la relance sera envoyée x jours après l’expiration du délai paramétré dans la revue)." => "Enter a number of days (the reminder will be sent x days after the expiry of the time limit set in the review).",
+    'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour et au plus %d jours : la relance s’arrête %d jours après l’expiration)' => 'an automatic reminder can be sent x days after the expiration date of an unanswered review invitation (at least 1 day and at most %d days: the reminder stops %d days after the expiration)',
     "Saisir un nombre de jours (un rappel automatique pour une absence de réponse à une invitation de relecture peut être envoyé x jours après l’invitation)." => "Enter a number of days (an automatic reminder for an unanswered review invitation can be send x days after the invitation).",
 
 
@@ -156,8 +158,6 @@ return [
 
     "Code d'accès" => "Access code",
     "Filtrer les relecteurs" => "Filter reviewers",
-    "Si votre article n'a pas encore été publié dans l'archive sélectionnée :" => 'If your article has not yet been published in the selected repository:',
-    "Déposer dans Zenodo" => 'Submit in Zenodo',
     // Tableau de bord administrateur
     "La valeur saisie n'est pas correcte, l'identifiant doit être un nombre positif." => "The entered value is not correct, the identifier must be a positive number",
 
@@ -212,7 +212,7 @@ return [
     // Alerts détection de doublons( invitation de relecteurs)
     "Aucun compte n'est associé à cette adresse email." => "There are no accounts associated with this email address.",
     "Cette adresse email existe déjà. Pour rappel, l'identifiant associé a cette adresse est: " => "This email address already exists. For reminder, the identifier associated with this address is: ",
-    "Plusieurs comptes ont été crées avec cette adresse email." => "Several accounts have been created with this email address.",
+    "Plusieurs comptes ont été créés avec cette adresse de courriel." => "Several accounts have been created with this email address.",
     "Pour modifier le choix par défaut, merci de sélectionner un autre identifiant." => "To modify the default choice, please select another identifier.",
 
     "Une erreur s'est produite pendant la récupération des informations. Parfois l'archive ouverte ne répond pas assez vite. Nous vous suggérons de ré-essayer dans quelques instants. Si le problème persiste vous devriez contacter le support de la revue." => "An error happened when getting information about the document. Sometimes the open archive repository is too slow to reply. We suggest you try again in a few moments. If doesn't work after a few minutes please contact the support.",
@@ -333,6 +333,116 @@ return [
     // License save warnings
     "La licence actuelle est déjà définie." => 'The current license is already set.',
 
+    // Statistics: charts
+    'Voir les données' => 'View the data',
+    'Télécharger (CSV)' => 'Download (CSV)',
+    // Statistics: names of the CSV files
+    'chiffres' => 'figures',
+    'Délais moyens' => 'Average delays',
+    'Délais médians' => 'Median delays',
+    'Année' => 'Year',
+    'Rôle' => 'Role',
+    'Indicateur' => 'Indicator',
+    'Valeur' => 'Value',
+    'Importé' => 'Imported',
+    'oui' => 'yes',
+    'jours' => 'days',
+
+    // Statistics: papers of the figures
+    'article(s)' => 'article(s)',
+    "article(s) non listé(s) : conflit d'intérêts déclaré" => 'article(s) not listed: declared conflict of interest',
+    "Certains articles n'ont pas été trouvés dans la revue." => 'Some articles were not found in the journal.',
+    'La liste a expiré : veuillez recharger la page.' => 'The list has expired: please reload the page.',
+    'Votre session a expiré : veuillez vous reconnecter.' => 'Your session has expired: please log in again.',
+    "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mode d'assignation n'a pas été modifié. La page va être rechargée." => 'Your session has expired or the page has been open for too long: for security reasons, the assignment mode was not changed. The page will be reloaded.',
+    'Recharger la page' => 'Reload the page',
+
+    // Search of the document to submit
+    "Erreur" => "Error",
+    "Le document %s a déjà été soumis à la revue." => "The document %s has already been submitted to this journal.",
+
     // File upload
     "Le téléversement du fichier a échoué. Veuillez le retirer et réessayer." => 'The file upload failed. Please remove it and try again.',
+
+    // Mail recipients (search and browsable list, recipients list)
+    "Intervenants de l'article" => "Paper participants",
+    "Équipe éditoriale" => "Editorial team",
+    "Autres utilisateurs" => "Other users",
+    "Suggestions de destinataires" => "Recipient suggestions",
+    "%d suggestions, flèches haut et bas pour parcourir, Entrée pour choisir" => "%d suggestions, use up and down arrows to browse, Enter to choose",
+    "Aucun résultat, vous pouvez saisir une adresse e-mail." => "No results, you can type an email address.",
+    "Recherche indisponible, vous pouvez saisir une adresse e-mail." => "Search unavailable, you can type an email address.",
+    "Saisissez au moins %d caractères." => "Type at least %d characters.",
+    "Adresse e-mail invalide : %s" => "Invalid email address: %s",
+    "À" => "To",
+    "Cc" => "Cc",
+    "Bcc" => "Bcc",
+    "Destinataires (%s), %d" => "Recipients (%s), %d",
+    "(adresse saisie)" => "(typed address)",
+    "Retirer %s" => "Remove %s",
+    "%s est déjà destinataire." => "%s is already a recipient.",
+    "%s est déjà destinataire en %s." => "%s is already a recipient in %s.",
+    "%s ajouté aux destinataires (%s)." => "%s added to the recipients (%s).",
+    "%s retiré des destinataires (%s)." => "%s removed from the recipients (%s).",
+    "Un relecteur de l'article est en À ou Cc alors qu'un de ses auteurs est destinataire : même en Cci, l'auteur verrait le relecteur." => "A reviewer of the paper is in To or Cc while one of its authors is a recipient: even in Bcc, the author would see the reviewer.",
+    "Déplacer les relecteurs en Cci" => "Move the reviewers to Bcc",
+    "Les relecteurs ont été déplacés en Cci." => "The reviewers have been moved to Bcc.",
+    "Le relecteur destinataire de ce message ne peut pas être retiré : retirez les auteurs des destinataires." => "The reviewer this message is addressed to cannot be removed: remove the authors from the recipients.",
+    "Retirer les auteurs des destinataires" => "Remove the authors from the recipients",
+    "Les auteurs ont été retirés des destinataires." => "The authors have been removed from the recipients.",
+    "Rédacteurs en chef" => "Editors in Chief",
+    "Secrétaires de rédaction" => "Editorial Secretaries",
+    "Rédacteurs" => "Editors",
+    "Rédacteurs invités" => "Guest editors",
+    "Préparateurs de copie" => "Copy editors",
+    "Webmasters" => "Webmasters",
+    "%s : %d utilisateurs" => "%s: %d users",
+    "%s : aucun utilisateur" => "%s: no users",
+    "%s : les %d premiers" => "%s: first %d",
+    "%s : les %d premiers utilisateurs, saisissez un nom pour trouver les autres" => "%s: first %d users, type a name to find the others",
+    "Le message ne peut pas être envoyé tant que les relecteurs restent en À ou Cc." => "The message cannot be sent while the reviewers stay in To or Cc.",
+    "Parcourir les destinataires" => "Browse the recipients",
+    "Déjà destinataire" => "Already a recipient",
+    "Retour aux groupes" => "Back to the groups",
+    "Ajouter tout le groupe (%d)" => "Add the whole group (%d)",
+    "%d destinataires ajoutés." => "%d recipients added.",
+    "Trop de destinataires (%d au maximum)." => "Too many recipients (%d at most).",
+    "Vous allez écrire à plus de %d personnes en même temps. Vérifiez les destinataires avant d'envoyer le message." => "You are about to write to more than %d people at once. Check the recipients before sending the message.",
+    "Votre message n'a pas pu être envoyé :" => "Your mail could not be sent:",
+    "Fermer sans envoyer ce message ?" => "Close without sending this message?",
+    "author" => "Author",
+
+    // Password fields
+    "Afficher le mot de passe" => "Show Password",
+    "Robustesse : très faible" => "Strength: very weak",
+    "Robustesse : faible" => "Strength: weak",
+    "Robustesse : moyenne" => "Strength: fair",
+    "Robustesse : presque suffisante" => "Strength: almost enough",
+    "Robustesse : suffisante" => "Strength: enough",
+    "Critère à remplir :" => "Requirement to meet:",
+    "Critère rempli :" => "Requirement met:",
+    "Critère non rempli :" => "Requirement not met:",
+    "Au moins %d caractères" => "At least %d characters",
+    "Sans votre nom d'utilisateur, votre adresse e-mail ni le nom du site" => "Without your username, your e-mail address or the site name",
+    "Difficile à deviner" => "Hard to guess",
+    "Différent du mot de passe actuel" => "Different from the current password",
+    "Le nouveau mot de passe doit être différent du mot de passe actuel." => "The new password must be different from the current password.",
+    "Retirez votre nom d'utilisateur, votre adresse e-mail ou le nom du site." => "Remove your username, your e-mail address or the site name.",
+    "Ajoutez des mots peu courants." => "Add uncommon words.",
+    "Une phrase de plusieurs mots est longue et facile à retenir." => "A phrase of several words is long and easy to remember.",
+    "%1\$d critères sur %2\$d remplis." => "%1\$d of %2\$d requirements met.",
+    "Profil indisponible" => "Profile unavailable",
+    "Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This profile does not exist or you are not allowed to see it.",
+    "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This content does not exist or you are not allowed to see it.",
+    "Ce contenu n'a pas pu être chargé." => "This content could not be loaded.",
+    "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article." => "You don't have the required permissions to change the DOI of this article.",
+    "Rechargez la page et réessayez." => "Reload the page and try again.",
+    "Profil" => "Profile",
+
+    // Account creation & affiliations autocomplete
+    "Suggestions d'affiliations" => "Affiliation suggestions",
+    "Aucune affiliation trouvée." => "No affiliation found.",
+    "affiliation(s) disponible(s)." => "affiliation(s) available.",
+    "Erreur lors de la recherche des affiliations." => "Error while searching for affiliations.",
+    "caractères restants" => "characters remaining",
 ];

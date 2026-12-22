@@ -7,6 +7,19 @@ use Solarium\QueryType\Select\Result\Result;
  */
 class SearchController extends Zend_Controller_Action
 {
+    public const int MAX_PAGE = 1000;
+
+    /** @var list<string> */
+    public const array ALLOWED_SORT_FIELDS = ['score', 'aut', 'tit', 'date'];
+
+    public static function clampPage(mixed $rawPage): int
+    {
+        if (!is_scalar($rawPage)) {
+            return 1;
+        }
+
+        return min(self::MAX_PAGE, max(1, (int)$rawPage));
+    }
 
     /**
      * @return bool|void
@@ -50,10 +63,7 @@ class SearchController extends Zend_Controller_Action
             return false;
         }
 
-        // Cast to int: a non-numeric ?page= value would raise a TypeError on the
-        // arithmetic below and return a 500 on this public endpoint.
-        $currentPage = max(1, (int)$this->_getParam('page', 1));
-        $startParam = ($currentPage - 1) * $search->getParsedSearchParamsbyKey('rows');
+        $currentPage = self::clampPage($this->_getParam('page', 1));
 
         // create a client instance
         $client = Ccsd_Search_Solr::getSolrSearchClient();
@@ -63,7 +73,7 @@ class SearchController extends Zend_Controller_Action
             ->setOmitHeader(true)
             ->setResponseWriter('phps')
             ->setQuery($q)
-            ->setStart($startParam)
+            ->setStart(0)
             ->setFields(Episciences_Settings::getConfigFile('solr.es.returnedFields.json'));
 
         if ($search->getParsedSearchParamsbyKey('rows') !== null) {
@@ -92,6 +102,7 @@ class SearchController extends Zend_Controller_Action
         $facetsConfig = Episciences_Settings::getConfigFile('solr.es.facets.json');
         // Only the fields used by the facet links are accepted as filters
         $search->setAllowedFilterFields(Ccsd_Search_Solr_Search::getFilterFieldsFromFacetsConfig($facetsConfig));
+        $search->setAllowedSortFields(self::ALLOWED_SORT_FIELDS);
 
         $search->queryAddSort()
             ->queryAddDefaultFilters(Episciences_Settings::getConfigFile('solr.es.defaultFilters.json'))

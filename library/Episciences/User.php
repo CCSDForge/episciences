@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\User\UserPhotoHelper;
+
 class Episciences_User extends Ccsd_User_Models_User
 {
     public const STR_AFFILIATIONS = 'affiliations';
@@ -37,7 +39,12 @@ class Episciences_User extends Ccsd_User_Models_User
     protected $_registration_date;
     protected $_modification_date;
 
-    private array $_papersNotInConflict = [];
+    /**
+     * No longer used, but to be kept: the logged user is stored in session, and a session holding a property
+     * the class does not declare cannot be opened (dynamic property deprecation, see Zend_Session::start())
+     * @var array<mixed>
+     */
+    protected array $_papersNotInConflict = [];
 
     /** @var array Request-level static identity map to cache user DB records */
     protected static array $_identityMap = [];
@@ -102,7 +109,7 @@ class Episciences_User extends Ccsd_User_Models_User
     }
 
     /**
-     * @return array
+     * @return list<string>|null http(s) URLs only
      */
     public function getWebSites(): ?array
     {
@@ -110,12 +117,16 @@ class Episciences_User extends Ccsd_User_Models_User
     }
 
     /**
-     * @param array|null $webSites
+     * @param array<mixed>|null $webSites
      */
     public function setWebSites(array $webSites = null): Episciences_User
     {
-
-        $this->_webSites = Episciences_Tools::arrayFilterString($webSites, FILTER_VALIDATE_URL, FILTER_FLAG_NONE);
+        // Only http(s): the sites are rendered as links, FILTER_VALIDATE_URL alone accepts any scheme
+        $sites = array_values(array_filter(
+            Episciences_Tools::arrayFilterString($webSites, FILTER_VALIDATE_URL, FILTER_FLAG_NONE) ?? [],
+            static fn(string $url): bool => Episciences_Tools::isHttpUrl($url)
+        ));
+        $this->_webSites = $sites !== [] ? $sites : null;
         return $this;
     }
 
@@ -172,13 +183,13 @@ class Episciences_User extends Ccsd_User_Models_User
             $db->delete(T_USER_ROLES, ['UID = ?' => $uid]);
             $db->delete(T_USERS, ['UID = ?' => $uid]);
 
-            // Disable all assignments (review, editing) for every journal
+            // Disable all assignments (review, editing) for every journal: copy the latest assignment (highest ID: two assignments can have the same date)
             $db->query("INSERT INTO `USER_ASSIGNMENT` (`RVID`, `ITEMID`, `ITEM`, `UID`, `ROLEID`, `STATUS`, `WHEN`)
             SELECT `u`.`RVID`, `u`.`ITEMID`, `u`.`ITEM`, `u`.`UID`, `u`.`ROLEID`, 'disabled', NOW()
             FROM USER_ASSIGNMENT `u`
             WHERE `u`.`UID` = ?
-            AND `u`.`WHEN` IN (
-            SELECT MAX(`ua`.`WHEN`) AS `MAXDATE`
+            AND `u`.`ID` IN (
+            SELECT MAX(`ua`.`ID`) AS `MAXID`
             FROM USER_ASSIGNMENT `ua`
             WHERE `ua`.`UID` = `u`.`UID`
             AND `ua`.`ITEM` = `u`.`ITEM`
@@ -197,14 +208,14 @@ class Episciences_User extends Ccsd_User_Models_User
             // Delete the roles for this journal only
             $db->delete(T_USER_ROLES, ['RVID = ?' => RVID, 'UID = ?' => $uid]);
 
-            // Disable all assignments (review, editing) for this journal
+            // Disable all assignments (review, editing) for this journal: copy the latest assignment (highest ID: two assignments can have the same date)
             $db->query("INSERT INTO `USER_ASSIGNMENT` (`RVID`, `ITEMID`, `ITEM`, `UID`, `ROLEID`, `STATUS`, `WHEN`)
             SELECT `u`.`RVID`, `u`.`ITEMID`, `u`.`ITEM`, `u`.`UID`, `u`.`ROLEID`, 'disabled', NOW()
             FROM USER_ASSIGNMENT `u`
             WHERE `u`.`UID` = ?
             AND `u`.`RVID` = ?
-            AND `u`.`WHEN` IN (
-            SELECT MAX(`ua`.`WHEN`) AS `MAXDATE`
+            AND `u`.`ID` IN (
+            SELECT MAX(`ua`.`ID`) AS `MAXID`
             FROM USER_ASSIGNMENT `ua`
             WHERE `ua`.`UID` = `u`.`UID`
             AND `ua`.`ITEM` = `u`.`ITEM`
@@ -699,7 +710,7 @@ class Episciences_User extends Ccsd_User_Models_User
      * given an uid, fetch user local data (episciences database) and CAS data
      *
      * @param int $uid
-     * @return Zend_Db_Table_Row_Abstract
+     * @return Zend_Db_Table_Row_Abstract|object|null the CAS row (cached as an object), null for an unknown account
      * @throws Zend_Db_Statement_Exception
      */
     public function findWithCAS($uid)
@@ -1516,59 +1527,6 @@ class Episciences_User extends Ccsd_User_Models_User
     }
 
     /**
-     * @return array
-     */
-    public function getPapersNotInConflict(): array
-    {
-        if (empty($this->_papersNotInConflict)) {
-            $this->loadPapersNotInConflict();
-        }
-
-        return $this->_papersNotInConflict;
-    }
-
-    /**
-     * @param array $papersNotInConflict
-     * @return Episciences_Editor
-     */
-    public function setPapersNotInConflict(array $papersNotInConflict): Episciences_User
-    {
-        $this->_papersNotInConflict = $papersNotInConflict;
-        return $this;
-    }
-
-    /**
-     * loads the papers for which a conflict has not been declared
-     */
-    public function loadPapersNotInConflict(): void
-    {
-        $result = [];
-
-        if ($uid = $this->getUid()) {
-            $oConflicts = Episciences_Paper_ConflictsManager::findByUidAndAnswer($uid, Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']); // only confirmed: no conflict (answer = 'no')
-            foreach ($oConflicts as $oConflict) {
-                $paperId = $oConflict->getPaperId();
-                try {
-                    $current = Episciences_PapersManager::get($paperId, false);
-
-                    if (!$current){
-                        trigger_error(sprintf('NO found paper: [paperId #%s]',$paperId),E_USER_WARNING );
-                        continue;
-                    }
-
-                    $result[$paperId] = $current;
-
-                } catch (Zend_Db_Statement_Exception $e) {
-                    trigger_error($e->getMessage());
-                    continue;
-                }
-            }
-        }
-
-        $this->setPapersNotInConflict($result);
-    }
-
-    /**
      * @param string $role
      * @param int $rvId
      * @return Episciences_User
@@ -1612,25 +1570,25 @@ class Episciences_User extends Ccsd_User_Models_User
             }
         }
 
-        if (Ccsd_File::canConvertImg($photoFileName) !== true) {
+        if (!UserPhotoHelper::isSupportedImage($photoFileName)) {
             throw new Exception(htmlspecialchars($photoFileName) . " : Création de miniature : ce type de fichier n'est pas accepté.");
         }
 
         $userPhotoPath .= '/';
 
-        $resThumb = Ccsd_File::convertImg($photoFileName, $userPhotoPath, self::IMG_SIZE_THUMB, self::IMG_SIZE_THUMB, self::IMG_PREFIX_THUMB . $identifier);
+        $resThumb = UserPhotoHelper::convertToJpeg($photoFileName, $userPhotoPath, self::IMG_SIZE_THUMB, self::IMG_SIZE_THUMB, self::IMG_PREFIX_THUMB . $identifier);
 
-        if (!$resThumb) {
+        if ($resThumb === null) {
             throw new Exception("Échec de création de la taille IMG_SIZE_THUMB.");
         }
 
-        $resUser = Ccsd_File::convertImg($photoFileName, $userPhotoPath, self::IMG_SIZE_NORMAL, self::IMG_SIZE_NORMAL, self::IMG_PREFIX_NORMAL . $identifier);
-        if (!$resUser) {
+        $resUser = UserPhotoHelper::convertToJpeg($photoFileName, $userPhotoPath, self::IMG_SIZE_NORMAL, self::IMG_SIZE_NORMAL, self::IMG_PREFIX_NORMAL . $identifier);
+        if ($resUser === null) {
             throw new Exception("Échec de création de la taille IMG_SIZE_NORMAL.");
         }
 
-        $resLarge = Ccsd_File::convertImg($photoFileName, $userPhotoPath, self::IMG_SIZE_LARGE, self::IMG_SIZE_LARGE, self::IMG_PREFIX_LARGE . $identifier);
-        if (!$resLarge) {
+        $resLarge = UserPhotoHelper::convertToJpeg($photoFileName, $userPhotoPath, self::IMG_SIZE_LARGE, self::IMG_SIZE_LARGE, self::IMG_PREFIX_LARGE . $identifier);
+        if ($resLarge === null) {
             throw new Exception("Échec de création de la taille IMG_SIZE_LARGE.");
         }
 
@@ -1710,6 +1668,7 @@ class Episciences_User extends Ccsd_User_Models_User
             return;
         }
 
+        // disable the active latest assignments (highest ID: two assignments can have the same date)
         foreach ($assignmentRolesToDisable as $roleToDisable) {
             $this->_db->query("INSERT INTO `USER_ASSIGNMENT` (`RVID`, `ITEMID`, `ITEM`, `UID`, `ROLEID`, `STATUS`, `WHEN`)
             SELECT `u`.`RVID`, `u`.`ITEMID`, `u`.`ITEM`, `u`.`UID`, `u`.`ROLEID`, 'disabled', NOW()
@@ -1718,8 +1677,8 @@ class Episciences_User extends Ccsd_User_Models_User
             AND `u`.`RVID` = ?
             AND `u`.`ROLEID` = ?
             AND `u`.`STATUS` = 'active'
-            AND `u`.`WHEN` IN (
-                SELECT MAX(`ua`.`WHEN`) AS `MAXDATE`
+            AND `u`.`ID` IN (
+                SELECT MAX(`ua`.`ID`) AS `MAXID`
                 FROM USER_ASSIGNMENT `ua`
                 WHERE `ua`.`UID` = `u`.`UID`
                 AND `ua`.`ITEM` = `u`.`ITEM`

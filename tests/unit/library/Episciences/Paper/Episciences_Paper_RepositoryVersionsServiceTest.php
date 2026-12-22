@@ -2,6 +2,8 @@
 
 namespace unit\library\Episciences\Paper;
 
+use Ccsd_Error;
+use Ccsd_Oai_ServerErrorException;
 use Episciences\Paper\RepositoryVersionsService;
 use Episciences_Paper;
 use Episciences_Repositories;
@@ -371,5 +373,87 @@ final class Episciences_Paper_RepositoryVersionsServiceTest extends TestCase
         $service = new RepositoryVersionsService(null, $oaiFetcher);
 
         $this->assertSame(['v3'], $service->getAvailableVersions($paper));
+    }
+
+    public function testArxivVersionsComeFromTheFallbackSourceWhenArxivIsUnavailable(): void
+    {
+        $paper = $this->mockPaper(['repoid' => (int)Episciences_Repositories::ARXIV_REPO_ID, 'identifier' => '0123.45678']);
+
+        $oaiFetcher = static function (): array {
+            throw new Ccsd_Oai_ServerErrorException(429, 'https://arxiv.org');
+        };
+        $fallbackLoader = function (Ccsd_Error $oaiError, string $arxivId): array {
+            $this->assertInstanceOf(Ccsd_Oai_ServerErrorException::class, $oaiError);
+            $this->assertSame('0123.45678', $arxivId);
+            return ['versions' => [3, 1, 2]];
+        };
+
+        $service = new RepositoryVersionsService(null, $oaiFetcher, null, null, $fallbackLoader);
+
+        // the latest version first, as for the versions read from arXiv
+        $this->assertSame(['3', '2', '1'], array_values($service->getAvailableVersions($paper)));
+    }
+
+    public function testArxivHasNoVersionWhenTheFallbackSourceFailsToo(): void
+    {
+        $paper = $this->mockPaper(['repoid' => (int)Episciences_Repositories::ARXIV_REPO_ID, 'identifier' => '0123.45678']);
+
+        $oaiFetcher = static function (): array {
+            throw new Ccsd_Error(Ccsd_Error::REPOSITORY_TIMEOUT_CODE, CURLE_OPERATION_TIMEDOUT);
+        };
+        $fallbackLoader = static fn(): ?array => null;
+
+        $service = new RepositoryVersionsService(null, $oaiFetcher, null, null, $fallbackLoader);
+
+        $this->assertSame([], @$service->getAvailableVersions($paper));
+        // told apart from "no newer version": the form asks to try again later
+        $this->assertTrue($service->isRepositoryUnavailable());
+    }
+
+    public function testArxivIsNotUnavailableWhenTheFallbackSourceAnswers(): void
+    {
+        $paper = $this->mockPaper(['repoid' => (int)Episciences_Repositories::ARXIV_REPO_ID, 'identifier' => '0123.45678']);
+
+        $oaiFetcher = static function (): array {
+            throw new Ccsd_Oai_ServerErrorException(503, 'https://arxiv.org');
+        };
+        $service = new RepositoryVersionsService(null, $oaiFetcher, null, null, static fn(): array => ['versions' => [1]]);
+
+        $service->getAvailableVersions($paper);
+
+        $this->assertFalse($service->isRepositoryUnavailable());
+    }
+
+    public function testArxivIsNotUnavailableAfterAFinalError(): void
+    {
+        $paper = $this->mockPaper(['repoid' => (int)Episciences_Repositories::ARXIV_REPO_ID, 'identifier' => '0123.45678']);
+
+        // unknown document: the repository answered, an empty list is the right answer
+        $oaiFetcher = static function (): array {
+            throw new Ccsd_Error(Ccsd_Error::ID_DOES_NOT_EXIST_CODE);
+        };
+        $service = new RepositoryVersionsService(null, $oaiFetcher, null, null, static fn(): ?array => null);
+
+        $this->assertSame([], @$service->getAvailableVersions($paper));
+        $this->assertFalse($service->isRepositoryUnavailable());
+    }
+
+    public function testUnavailabilityIsResetOnTheNextCall(): void
+    {
+        $paper = $this->mockPaper(['repoid' => (int)Episciences_Repositories::ARXIV_REPO_ID, 'identifier' => '0123.45678']);
+
+        $calls = 0;
+        $oaiFetcher = static function () use (&$calls): array {
+            if (++$calls === 1) {
+                throw new Ccsd_Error(Ccsd_Error::REPOSITORY_TIMEOUT_CODE, CURLE_OPERATION_TIMEDOUT);
+            }
+            return ['2'];
+        };
+        $service = new RepositoryVersionsService(null, $oaiFetcher, null, null, static fn(): ?array => null);
+
+        @$service->getAvailableVersions($paper);
+        $service->getAvailableVersions($paper);
+
+        $this->assertFalse($service->isRepositoryUnavailable());
     }
 }

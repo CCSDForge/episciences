@@ -2,6 +2,7 @@
 
 // variables (available colors)
 @import "abstracts/variables";
+@import "abstracts/mixins";
 @import "abstracts/bootstrap5-theme";
 // theme configuration (text colors, size, backgrounds...)
 @import "themes/theme";
@@ -19,8 +20,10 @@
 // components
 @import "components/datatables";
 @import "components/autocomplete";
+@import "components/mail-recipients";
 @import "components/progress-bar";
 @import "components/modals";
+@import "components/profile-dialog";
 @import "components/tomselect";
 @import "components/paper-assignment-modal";
 @import "components/sortable";
@@ -54,6 +57,9 @@
 @import "pages/reminders-list";
 @import "pages/dashboard";
 @import "pages/license";
+@import "pages/reviewer-invitation";
+@import "pages/submission-checklist";
+@import "pages/users";
 
 
 //attachments files

@@ -7,6 +7,11 @@ use Symfony\Component\Intl\Languages;
 class Episciences_Repositories_Common
 {
     public const URL_HDL = 'https://hdl.handle.net/';
+    /** DataCite REST API of a DOI: DATACITE_DOI_API . <doi> */
+    public const DATACITE_DOI_API = 'https://api.datacite.org/dois/';
+    /** DOIs registered at DataCite by arXiv and Zenodo: prefix . <repository identifier> */
+    public const ARXIV_DOI_PREFIX = '10.48550/arxiv.';
+    public const ZENODO_DOI_PREFIX = '10.5281/zenodo.';
     public const XML_OPENAIRE_TITLE_NODE = 'datacite:titles/datacite:title';
     public const XML_OPENAIRE_SUBJECT_NODE = 'datacite:subjects/datacite:subject';
     public const XML_OPENAIRE_DESCRIPTION_NODE = 'dc:description';
@@ -30,7 +35,8 @@ class Episciences_Repositories_Common
         self::CITATIONS,
         self::PROJECTS,
         self::RESOURCE_TYPE_ENRICHMENT,
-        self::RELATED_IDENTIFIERS
+        self::RELATED_IDENTIFIERS,
+        self::LICENSE_ENRICHMENT
     ];
     public const META_IDENTIFIER = 'identifier';
     public const XML_LANG_ATTR = 'xml:lang';
@@ -575,6 +581,10 @@ class Episciences_Repositories_Common
 
         if(isset($enrichment[self::RELATED_IDENTIFIERS])) {
             $assembled[self::ENRICHMENT][self::RELATED_IDENTIFIERS] = $enrichment[self::RELATED_IDENTIFIERS];
+        }
+
+        if (!empty($enrichment[self::LICENSE_ENRICHMENT])) {
+            $assembled[self::ENRICHMENT][self::LICENSE_ENRICHMENT] = $enrichment[self::LICENSE_ENRICHMENT];
         }
     }
 

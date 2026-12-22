@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Security\AccessLog;
 use Episciences\User\UserNotFoundException;
 use Episciences_Paper;
+use Episciences_Paper_Conflict;
 use Episciences_Paper_Logger;
 use Episciences_User;
 use Episciences_User_Assignment;
@@ -18,23 +20,32 @@ use Zend_Auth_Storage_NonPersistent;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
 use Zend_Session_Namespace;
+use unit\library\Episciences\Security\SecurityLogCaptureTrait;
+
+require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
 /**
  * Linking of a reviewer invitation to the account of the logged-in user.
  *
  * An invitation sent to an address can only be linked automatically to an account holding that
  * very address; any other account has to confirm, and nothing is written before it does.
- * An author of the paper can never link the invitation. Every link is logged in the paper history.
+ * An author of the paper can never link the invitation, nor, when the journal handles conflicts of interest,
+ * an account that declared one with the paper. Every link is logged in the paper history.
  * checkAndProcessLinkedInvitation() is run for real with mocked invitation, assignment and paper.
  */
 final class ReviewerControllerLinkedInvitationTest extends TestCase
 {
+    use SecurityLogCaptureTrait;
+
     private const LOGGED_UID = 100;
     private const INVITED_UID = 200;
     private const AUTHOR_UID = 300;
     private const SESSION = 'linked_invitation_test';
+    private const CSRF_TOKEN = 'linked-invitation-test-token';
+    private const CONFLICT_DECLARED = "Vous avez déclaré un conflit d'intérêts avec cette soumission : vous ne pouvez pas en être relecteur.";
 
     private mixed $previousAuthStorage;
+    /** @var \ReviewerController&object{conflictsEnabled: bool} */
     private \ReviewerController $controller;
 
     /** @var MockObject&Episciences_Paper */
@@ -53,6 +64,13 @@ final class ReviewerControllerLinkedInvitationTest extends TestCase
             new Zend_Controller_Request_HttpTestCase(),
             new Zend_Controller_Response_HttpTestCase()
         ) extends \ReviewerController {
+            public bool $conflictsEnabled = true;
+
+            protected function conflictsOfInterestEnabled(): bool
+            {
+                return $this->conflictsEnabled;
+            }
+
             protected function getSession(): Zend_Session_Namespace
             {
                 return new Zend_Session_Namespace('linked_invitation_test');
@@ -65,12 +83,16 @@ final class ReviewerControllerLinkedInvitationTest extends TestCase
     /**
      * @return MockObject&Episciences_Paper
      */
-    private function paper(bool $loggedIsCoAuthor = false)
+    private function paper(bool $loggedIsCoAuthor = false, string $loggedConflictAnswer = 'later')
     {
         $paper = $this->createMock(Episciences_Paper::class);
         $paper->method('getUid')->willReturn(self::AUTHOR_UID);
+        $paper->method('getDocid')->willReturn(4159);
         $paper->method('isCoAuthorByUid')->willReturnCallback(
             static fn(int $uid): bool => $loggedIsCoAuthor && $uid === self::LOGGED_UID
+        );
+        $paper->method('checkConflictResponse')->willReturnCallback(
+            static fn(int $uid): string => Episciences_Paper_Conflict::AVAILABLE_ANSWER[$uid === self::LOGGED_UID ? $loggedConflictAnswer : 'later']
         );
 
         return $paper;
@@ -80,6 +102,9 @@ final class ReviewerControllerLinkedInvitationTest extends TestCase
     {
         Zend_Auth::getInstance()->setStorage($this->previousAuthStorage);
         $_POST = []; // setPost() writes the global
+        $appSession = new Zend_Session_Namespace(SESSION_NAMESPACE);
+        unset($appSession->csrfToken);
+        $this->controller->getHelper('FlashMessenger')->setNamespace(\Ccsd_View_Helper_Message::MSG_ERROR)->clearCurrentMessages();
     }
 
     private function logIn(string $email = 'logged@example.org', int $uid = self::LOGGED_UID): void
@@ -232,6 +257,8 @@ final class ReviewerControllerLinkedInvitationTest extends TestCase
         $this->logIn('logged@example.org');
         $session = new Zend_Session_Namespace(self::SESSION);
         $session->linkedInvitationIds = [7 => ['isPreLinked' => true]];
+        $appSession = new Zend_Session_Namespace(SESSION_NAMESPACE);
+        $appSession->csrfToken = self::CSRF_TOKEN;
     }
 
     public function testAcceptedConfirmationLinksTheInvitationAndClearsTheMarker(): void
@@ -242,13 +269,46 @@ final class ReviewerControllerLinkedInvitationTest extends TestCase
         $assignment->expects(self::once())->method('save')->willReturn(true);
 
         $request = new Zend_Controller_Request_HttpTestCase();
-        $request->setMethod('POST')->setPost(['linkInvitation' => 'acceptToLink']);
+        $request->setMethod('POST')->setPost(['linkInvitation' => 'acceptToLink', 'csrf_token' => self::CSRF_TOKEN]);
         $method = new ReflectionMethod(\ReviewerController::class, 'checkAndProcessLinkedInvitation');
         $method->setAccessible(true);
         $result = $method->invoke($this->controller, $request, $this->invitation(), $assignment, $this->paper);
 
         self::assertSame('acceptToLink', $result['decision']);
         self::assertArrayNotHasKey(7, (array)(new Zend_Session_Namespace(self::SESSION))->linkedInvitationIds);
+    }
+
+    /**
+     * @return array<string, array{array<string, string>}>
+     */
+    public static function invalidCsrfTokenProvider(): array
+    {
+        return [
+            'no token' => [[]],
+            'wrong token' => [['csrf_token' => 'forged']],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $token
+     * @dataProvider invalidCsrfTokenProvider
+     */
+    public function testConfirmationWithoutAValidTokenLinksNothingAndKeepsTheMarker(array $token): void
+    {
+        $this->confirmationRequest();
+        $assignment = $this->assignment(new Episciences_User(['EMAIL' => 'other@example.org']));
+        $assignment->expects(self::never())->method('setUid');
+        $assignment->expects(self::never())->method('save');
+
+        $request = new Zend_Controller_Request_HttpTestCase();
+        $request->setMethod('POST')->setPost(['linkInvitation' => 'acceptToLink'] + $token);
+        $method = new ReflectionMethod(\ReviewerController::class, 'checkAndProcessLinkedInvitation');
+        $method->setAccessible(true);
+        $result = $method->invoke($this->controller, $request, $this->invitation(), $assignment, $this->paper);
+
+        self::assertNull($result['decision'], 'the confirmation form is displayed again');
+        self::assertArrayHasKey(7, (array)(new Zend_Session_Namespace(self::SESSION))->linkedInvitationIds);
+        self::assertCount(1, $this->controller->getHelper('FlashMessenger')->setNamespace(\Ccsd_View_Helper_Message::MSG_ERROR)->getCurrentMessages());
     }
 
     public function testNoDecisionKeepsTheInvitationUnlinkedAndTheMarker(): void
@@ -313,11 +373,74 @@ final class ReviewerControllerLinkedInvitationTest extends TestCase
         $assignment->expects(self::never())->method('save');
 
         $request = new Zend_Controller_Request_HttpTestCase();
-        $request->setMethod('POST')->setPost(['linkInvitation' => 'acceptToLink']);
+        $request->setMethod('POST')->setPost(['linkInvitation' => 'acceptToLink', 'csrf_token' => self::CSRF_TOKEN]);
         $method = new ReflectionMethod(\ReviewerController::class, 'checkAndProcessLinkedInvitation');
         $method->setAccessible(true);
 
         self::assertSame(['isAuthor' => true], $method->invoke($this->controller, $request, $this->invitation(), $assignment, $this->paper));
+    }
+
+    // -------------------------------------------------------------------------
+    // conflict of interest
+    // -------------------------------------------------------------------------
+
+    public function testAccountWithADeclaredConflictIsNeverLinkedAutomatically(): void
+    {
+        $this->paper = $this->paper(false, 'yes');
+        $this->logIn('same@example.org');
+        $assignment = $this->assignment(new Episciences_User(['EMAIL' => 'same@example.org']));
+        $assignment->expects(self::never())->method('setUid');
+        $assignment->expects(self::never())->method('save');
+        $this->paper->expects(self::never())->method('log');
+
+        self::assertSame(['conflictMessage' => self::CONFLICT_DECLARED], $this->check($this->invitation(), $assignment));
+        self::assertSame(
+            [[AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible', 4159, self::LOGGED_UID]],
+            $this->loggedEvents('reason', 'docid', 'uid')
+        );
+    }
+
+    public function testAccountWithADeclaredConflictCannotConfirmTheLink(): void
+    {
+        $this->paper = $this->paper(false, 'yes');
+        $this->confirmationRequest();
+        $assignment = $this->assignment(new Episciences_User(['EMAIL' => 'other@example.org']));
+        $assignment->expects(self::never())->method('setUid');
+        $assignment->expects(self::never())->method('save');
+
+        $request = new Zend_Controller_Request_HttpTestCase();
+        $request->setMethod('POST')->setPost(['linkInvitation' => 'acceptToLink', 'csrf_token' => self::CSRF_TOKEN]);
+        $method = new ReflectionMethod(\ReviewerController::class, 'checkAndProcessLinkedInvitation');
+        $method->setAccessible(true);
+
+        self::assertSame(['conflictMessage' => self::CONFLICT_DECLARED], $method->invoke($this->controller, $request, $this->invitation(), $assignment, $this->paper));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function linkableConflictStateProvider(): array
+    {
+        return [
+            'no conflict declared' => ['no', true],
+            'declaration pending' => ['later', true],
+            'conflict declared, journal without conflicts of interest' => ['yes', false],
+        ];
+    }
+
+    /**
+     * @dataProvider linkableConflictStateProvider
+     */
+    public function testInvitationIsLinkedWithoutADeclaredConflictTheJournalHandles(string $answer, bool $conflictsEnabled): void
+    {
+        $this->paper = $this->paper(false, $answer);
+        $this->controller->conflictsEnabled = $conflictsEnabled;
+        $this->logIn('same@example.org');
+        $assignment = $this->assignment(new Episciences_User(['EMAIL' => 'same@example.org']));
+        $assignment->expects(self::once())->method('save')->willReturn(true);
+
+        self::assertSame(['isAlreadyLinked' => true], $this->check($this->invitation(), $assignment));
+        self::assertSame([], $this->loggedEvents());
     }
 
     // -------------------------------------------------------------------------
@@ -372,7 +495,7 @@ final class ReviewerControllerLinkedInvitationTest extends TestCase
         $logged = $this->expectLinkLog();
 
         $request = new Zend_Controller_Request_HttpTestCase();
-        $request->setMethod('POST')->setPost(['linkInvitation' => 'acceptToLink']);
+        $request->setMethod('POST')->setPost(['linkInvitation' => 'acceptToLink', 'csrf_token' => self::CSRF_TOKEN]);
         $method = new ReflectionMethod(\ReviewerController::class, 'checkAndProcessLinkedInvitation');
         $method->setAccessible(true);
         $method->invoke($this->controller, $request, $this->invitation(), $assignment, $this->paper);

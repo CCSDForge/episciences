@@ -41,6 +41,9 @@ if (file_exists($path)) {
 // Define default values for ALTCHA if not provided in pwd.json
 defined('CAPTCHA_BRAND') || define('CAPTCHA_BRAND', '');
 defined('ALTCHA_HMAC_SECRET') || define('ALTCHA_HMAC_SECRET', '');
+defined('ALTCHA_COST') || define('ALTCHA_COST', 2);
+defined('ALTCHA_MEMORY_COST') || define('ALTCHA_MEMORY_COST', 16384);
+defined('ALTCHA_COUNTER') || define('ALTCHA_COUNTER', null);
 
 // Reviewer invitation link token secret: left empty, token generation and checks fail closed
 defined('REVIEWER_INVITATION_HMAC_SECRET') || define('REVIEWER_INVITATION_HMAC_SECRET', '');
@@ -53,6 +56,14 @@ defined('EPISCIENCES_READ_ONLY_MODE') || define('EPISCIENCES_READ_ONLY_MODE', fa
 // Planned start/end of the read-only maintenance, displayed to visitors (ISO 8601, e.g. 2026-10-20T08:00:00+02:00)
 defined('EPISCIENCES_READ_ONLY_MODE_START') || define('EPISCIENCES_READ_ONLY_MODE_START', '');
 defined('EPISCIENCES_READ_ONLY_MODE_END') || define('EPISCIENCES_READ_ONLY_MODE_END', '');
+
+// Former DOI prefixes by journal code, accepted for Crossref metadata updates only (see Episciences\Crossref\DoiDepositGuard)
+defined('DOI_LEGACY_PREFIXES') || define('DOI_LEGACY_PREFIXES', []);
+// Automatic Crossref metadata updates through the crossref_deposit queue, disabled unless set in pwd.json (DOI.AUTO_UPDATE_ENABLED)
+defined('DOI_AUTO_UPDATE_ENABLED') || define('DOI_AUTO_UPDATE_ENABLED', false);
+
+// arXiv submission: read the metadata from DataCite when the arXiv OAI-PMH server is unavailable, enabled unless set to false in pwd.json
+defined('EPISCIENCES_ARXIV_DATACITE_FALLBACK') || define('EPISCIENCES_ARXIV_DATACITE_FALLBACK', true);
 
 /**
  * S'assure que la constante de nom $name est definie

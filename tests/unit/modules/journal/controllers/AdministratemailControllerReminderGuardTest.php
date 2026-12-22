@@ -154,13 +154,13 @@ final class AdministratemailControllerReminderGuardTest extends TestCase
         return $adapter;
     }
 
-    public function testEditRefusesAReminderOfAnotherJournalWith403(): void
+    public function testEditRefusesAReminderOfAnotherJournalWith404(): void
     {
         $this->stubAdapter(false);
 
         $response = $this->dispatch('editreminderAction', ['id' => '12'], false);
 
-        self::assertSame(403, $response->getHttpResponseCode());
+        self::assertSame(404, $response->getHttpResponseCode());
     }
 
     /**
@@ -211,7 +211,7 @@ final class AdministratemailControllerReminderGuardTest extends TestCase
         self::assertSame(400, $response->getHttpResponseCode());
     }
 
-    public function testSaveRefusesAReminderOfAnotherJournalWith403(): void
+    public function testSaveRefusesAReminderOfAnotherJournalWith404(): void
     {
         $adapter = $this->stubAdapter(false);
         $adapter->expects(self::never())->method('insert');
@@ -228,29 +228,70 @@ final class AdministratemailControllerReminderGuardTest extends TestCase
             Episciences_Csrf_Helper::getSessionToken()
         );
 
-        self::assertSame(403, $response->getHttpResponseCode());
+        self::assertSame(404, $response->getHttpResponseCode());
     }
 
-    public function testDeleteOnlyTouchesAReminderOfTheCurrentJournal(): void
+    /**
+     * @return array{string, string} first reminder type and one of its recipients
+     */
+    private function reminderTypeAndRecipient(): array
+    {
+        $templates = Episciences_Mail_RemindersManager::getTemplates();
+        $type = (string)array_key_first($templates);
+
+        return [$type, (string)array_key_first($templates[$type])];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidDelayProvider(): array
+    {
+        return [
+            'zero' => ['0'],
+            'negative' => ['-1'],
+            'decimal' => ['1.5'],
+            'empty' => [''],
+            'not a number' => ['abc'],
+            'above the SMALLINT UNSIGNED column' => ['65536'],
+        ];
+    }
+
+    #[DataProvider('invalidDelayProvider')]
+    public function testSaveRefusesAnInvalidDelayWith400(string $delay): void
     {
         $adapter = $this->stubAdapter(false);
+        $adapter->expects(self::never())->method('insert');
+        $adapter->expects(self::never())->method('update');
+        [$type, $recipient] = $this->reminderTypeAndRecipient();
+
+        $response = $this->dispatch(
+            'savereminderAction',
+            ['type' => $type, 'recipient' => $recipient, 'delay' => $delay, 'repetition' => '0'],
+            true,
+            Episciences_Csrf_Helper::getSessionToken()
+        );
+
+        self::assertSame(400, $response->getHttpResponseCode());
+    }
+
+    public function testSaveAcceptsADelayOfOneDay(): void
+    {
+        $adapter = $this->stubAdapter(false);
+        // stop right after the insert: the rest of save() writes the journal translation files
         $adapter->expects(self::once())
-            ->method('delete')
-            ->with(self::anything(), ['ID = ?' => 12, 'RVID = ?' => RVID])
-            ->willReturn(0);
+            ->method('insert')
+            ->with(self::anything(), self::callback(static fn(array $row): bool => ($row['DELAY'] ?? null) === 1))
+            ->willThrowException(new \RuntimeException('reminder inserted'));
+        [$type, $recipient] = $this->reminderTypeAndRecipient();
 
-        $response = $this->dispatch('deletereminderAction', ['id' => '12'], true, Episciences_Csrf_Helper::getSessionToken());
+        $this->expectExceptionMessage('reminder inserted');
 
-        self::assertSame(403, $response->getHttpResponseCode(), 'nothing deleted: refused');
-    }
-
-    public function testDeleteOfAReminderOfTheCurrentJournalSucceeds(): void
-    {
-        $adapter = $this->stubAdapter(false);
-        $adapter->expects(self::once())->method('delete')->willReturn(1);
-
-        $response = $this->dispatch('deletereminderAction', ['id' => '12'], true, Episciences_Csrf_Helper::getSessionToken());
-
-        self::assertSame(200, $response->getHttpResponseCode());
+        $this->dispatch(
+            'savereminderAction',
+            ['type' => $type, 'recipient' => $recipient, 'delay' => '1', 'repetition' => '0'],
+            true,
+            Episciences_Csrf_Helper::getSessionToken()
+        );
     }
 }

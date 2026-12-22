@@ -40,7 +40,7 @@ flowchart TD
 
 ## 2. Account Link Tokens (`user_token` Table)
 
-Account activation, password reset, and reviewer account setup links are managed by `Episciences\User\Token\AccountTokenRepository`.
+Account activation, password reset, reviewer account setup and e-mail address change links are managed by `Episciences\User\Token\AccountTokenRepository`.
 
 ### Token Storage & Integrity
 - Tokens are **never stored in plaintext**. Only their **SHA-256 hash** is saved in the `user_token` table (`TOKEN_HASH`).
@@ -54,8 +54,19 @@ Account activation, password reset, and reviewer account setup links are managed
 | **Password Reset** | `PASSWORD_RESET` | 3600s (1 hour) | `USER_TOKEN.PASSWORD_RESET_TTL` | Sent on lost password request |
 | **Account Activation** | `ACCOUNT_ACTIVATION` | 604800s (7 days) | `USER_TOKEN.ACCOUNT_ACTIVATION_TTL` | Self-registered user account activation |
 | **Account Setup** | `ACCOUNT_SETUP` | 1209600s (14 days) | `USER_TOKEN.ACCOUNT_SETUP_TTL` | Sent when an editor creates an account on behalf of a reviewer |
+| **E-mail Change** | `EMAIL_CHANGE` | 86400s (24 hours) | `USER_TOKEN.EMAIL_CHANGE_TTL` | Sent to the new address requested by the account owner; the token keeps the new address |
+| **E-mail Change Cancellation** | `EMAIL_CHANGE_CANCEL` | same as `EMAIL_CHANGE` | `USER_TOKEN.EMAIL_CHANGE_TTL` | Sent to the current address with the change request notice |
 
 A token generated for `ACCOUNT_ACTIVATION` cannot be used to reset a password or set up an account.
+
+### E-mail Address Change (`EmailChangeService`)
+- The account owner's new address applies only once the link sent to it is opened and its button submitted (`/user/confirmemailchange`). Opening a link alone changes nothing, so mail scanners cannot apply or cancel a change.
+- The current address receives a notice with a cancellation link (`/user/cancelemailchange`). Both links are issued together: a change link is not kept when its cancellation link cannot be issued.
+- Confirmation and cancellation exclude each other: before applying the new address, a confirmation claims (deletes) the cancellation token. Whichever request deletes it first wins, so a cancellation never reports success for a change that is applied. When the new address cannot be applied (address taken, save error), both links are put back.
+- Cancellation links and request IP addresses are redacted from the mail log (`Episciences_Mail::LOG_REDACTED_TAGS`).
+- A root changing another account's address applies it immediately and notifies both addresses.
+
+**Known limitation:** only the session that confirms the change is refreshed (when it belongs to the account owner). Another session of the owner, e.g. on the device where the change was requested, keeps the former address (`Episciences_Auth::getEmail()`: sender tags, prefilled values) until the next login; the account itself has the new address.
 
 ### CLI Maintenance Commands
 - [`user:purge-expired-tokens`](./console-commands.md#userpurge-expired-tokens): Daily cron command to delete expired token rows and keep the table compact.
@@ -116,6 +127,35 @@ Logs are retained for **180 days**.
 | `token_invalid` | `AccessLog::TOKEN_INVALID` | Expired, forged, or mismatched security token |
 | `unsafe_path` | `AccessLog::UNSAFE_PATH` | Path traversal attempt (`../`, control characters) |
 | `unknown_resource` | `AccessLog::UNKNOWN_RESOURCE` | XHR request targeting non-existent resource |
+| `http_forbidden` | `AccessLog::HTTP_FORBIDDEN` | 401/403 response not logged by a more specific event |
+| `access_redirected` | `AccessLog::ACCESS_REDIRECTED` | Access refused by redirecting the user elsewhere |
+| `not_found_masked` | `AccessLog::NOT_FOUND_MASKED` | Access refused by answering "not found", to hide that the resource exists (e.g. reviewer invitation of another journal) |
+
+### Checking the Log Locally
+
+`scripts/check-security-log.sh` sends real HTTP requests to the local Docker environment and checks the events written to `logs/security-*.log` (requires `curl`, `jq` and the running Docker stack):
+
+```bash
+bash scripts/check-security-log.sh
+# journal prefixed URLs of the *-epi-manager branches
+BASE_URL=https://manager-dev.episciences.org/dev bash scripts/check-security-log.sh
+```
+
+Each scenario uses its own User-Agent, so only the events of the run are read:
+
+| Scenario | Expected event |
+|----------|----------------|
+| Guest on a protected page | `auth_required` (INFO) |
+| Unknown URL | nothing |
+| Existing action removed from `acl.ini` (restored on exit) | `acl_missing` (ERROR) |
+| Reviewer invitation of another journal | `not_found_masked` (NOTICE) |
+| Wrong password | `login_failed` (NOTICE), the password never written |
+| Member on an editorial page | `acl_denied` (WARNING) |
+| AJAX POST without request token | `csrf_failed` (WARNING) and a 403 response |
+
+- The journal is read from `BASE_URL`: its first path segment when there is one, otherwise the first label of the host name; `JOURNAL_CODE` overrides it. A journal served under a prefix needs `REVIEW.is_new_front_switched = 'yes'`.
+- The logged-in scenarios need the MySQL authentication adapter (`"AUTH_ADAPTER_NAME": "MYSQL"` in `config/pwd.json`) and a member-only account of the journal created by `make init-dev-users`; they are skipped under CAS. `MEMBER_USERNAME` and `MEMBER_PASSWORD` select another account.
+- The script exits with a non-zero status when a scenario fails.
 
 ### Parameter Redaction (`ParamRedactor`)
 Sensitive query parameters (passwords, auth tokens, session cookies, API secrets) are stripped or masked before being written to disk.

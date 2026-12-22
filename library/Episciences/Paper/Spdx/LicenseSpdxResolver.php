@@ -10,6 +10,29 @@ final class LicenseSpdxResolver
 
     public const LICENSE_SEPARATOR = '-';
 
+    /**
+     * Repository licenses outside the SPDX list: stored like an SPDX code, with the SPDX prefix of the
+     * licenses outside the list (LicenseRef-), and listed in the license table by a migration.
+     * Not open licenses: they only allow the repository to distribute the document.
+     */
+    public const ARXIV_NONEXCLUSIVE_CODE = 'LicenseRef-arXiv-nonexclusive-distrib-1.0';
+    public const ARXIV_NONEXCLUSIVE_URL = 'https://arxiv.org/licenses/nonexclusive-distrib/1.0';
+    /** License assumed by arXiv for the submissions made before the license choice (1991-2003) */
+    public const ARXIV_ASSUMED_CODE = 'LicenseRef-arXiv-assumed-1991-2003';
+    public const ARXIV_ASSUMED_URL = 'https://arxiv.org/licenses/assumed-1991-2003';
+    public const HAL_AUTHORISATION_CODE = 'LicenseRef-HAL-authorisation-1.0';
+    public const HAL_AUTHORISATION_URL = 'https://about.hal.science/hal-authorisation-v1';
+
+    /**
+     * Reference URL of the codes outside the SPDX list (the others link to the SPDX list).
+     * The URLs are the ones stored for the papers, which are also the keys of the license translations.
+     */
+    public const CUSTOM_REFERENCES = [
+            self::ARXIV_NONEXCLUSIVE_CODE => self::ARXIV_NONEXCLUSIVE_URL,
+            self::ARXIV_ASSUMED_CODE => self::ARXIV_ASSUMED_URL,
+            self::HAL_AUTHORISATION_CODE => self::HAL_AUTHORISATION_URL,
+    ];
+
     public function __construct(private ?LicenseProviderInterface $licenseProvider = null)
     {
         if (null === $licenseProvider) {
@@ -35,6 +58,32 @@ final class LicenseSpdxResolver
     }
 
     /**
+     * Code outside the SPDX list whose reference URL is $url (scheme, case and final slash ignored)
+     *
+     * @return string the code, '' if $url is not the reference of such a code
+     */
+    public static function customReferenceCode(string $url): string
+    {
+        $key = self::normalizeReference($url);
+
+        foreach (self::CUSTOM_REFERENCES as $code => $reference) {
+            if (self::normalizeReference($reference) === $key) {
+                return $code;
+            }
+        }
+
+        return '';
+    }
+
+    private static function normalizeReference(string $url): string
+    {
+        $url = strtolower(trim($url));
+        $url = (string)preg_replace('#^http://#', 'https://', $url);
+
+        return rtrim($url, '/');
+    }
+
+    /**
      * Convert license to SPDX code
      */
     public function resolve($input): string
@@ -44,14 +93,30 @@ final class LicenseSpdxResolver
 
         if ($spdxCode !== '') {
             // Validate the code extracted from the URL against the SPDX index and return its canonical form
-            return $this->matchSpdx($spdxCode) ?? self::NO_ASSERTION;
+            return $this->matchGnuVersion($spdxCode) ?? $this->matchSpdx($spdxCode) ?? self::NO_ASSERTION;
         }
 
         $norm = $this->normalize($input);
 
-        $spdxCode = $this->matchSpdx($norm);
+        $spdxCode = $this->matchGnuVersion($norm) ?? $this->matchSpdx($norm);
 
         return $spdxCode ?: self::NO_ASSERTION;
+    }
+
+    /**
+     * GNU licenses (GPL, LGPL, AGPL) without "-only" or "-or-later", whose SPDX codes are deprecated: "GPL-3.0"
+     * meant this version only, "GPL-3.0+" this version or any later one. A URL or a name that gives only the version
+     * does not grant the later ones.
+     *
+     * @return string|null the current SPDX code, null if $code is not such a license or the current code is not listed
+     */
+    private function matchGnuVersion(string $code): ?string
+    {
+        if (preg_match('/^((?:a|l)?gpl-\d\.\d)(\+?)$/i', $code, $matches) !== 1) {
+            return null;
+        }
+
+        return $this->matchSpdx($matches[1] . ($matches[2] === '+' ? '-or-later' : '-only'));
     }
 
     /**
@@ -90,8 +155,8 @@ final class LicenseSpdxResolver
             return $processed;
         }
 
-        // opensource.org
-        if (preg_match('#opensource\.org/licenses/([a-z0-9.\-]+)#', $input, $matches)) {
+        // opensource.org (licenses/ in the former URLs, license/ in the current ones)
+        if (preg_match('#opensource\.org/licenses?/([a-z0-9.\-]+)#', $input, $matches)) {
             return strtolower($matches[1]);
         }
 
@@ -100,9 +165,9 @@ final class LicenseSpdxResolver
             return 'etalab-' . $matches[1];
         }
 
-        // GNU GPL
-        if (str_contains($input, 'gnu.org/licenses') && str_contains($input, 'gpl-3.0')) {
-            return 'gpl-3.0';
+        // GNU GPL, LGPL and AGPL: the family and the version of the URL (an LGPL URL also contains "gpl-")
+        if (preg_match('#gnu\.org/licenses/(?:old-licenses/)?((?:a|l)?gpl)-(\d\.\d)#', $input, $matches)) {
+            return $matches[1] . self::LICENSE_SEPARATOR . $matches[2];
         }
 
         // apache.org
@@ -113,7 +178,23 @@ final class LicenseSpdxResolver
             return 'Apache-' . $version;
         }
 
-        return $input;
+        return $this->normalizeLicenseName($input);
+    }
+
+    /**
+     * License name written as text, e.g. "MIT License", "CC-BY 4.0 License", "BSD 3-Clause License":
+     * the final "license" is removed and the spaces become the separator of the SPDX codes.
+     * URLs are left as they are.
+     */
+    private function normalizeLicenseName(string $input): string
+    {
+        if (str_contains($input, '/')) {
+            return $input;
+        }
+
+        $name = (string)preg_replace('/\s+licen[cs]e$/', '', $input);
+
+        return (string)preg_replace('/\s+/', self::LICENSE_SEPARATOR, trim($name));
     }
 
     private function matchSpdx($norm, bool $strict = false): ?string
@@ -215,7 +296,7 @@ final class LicenseSpdxResolver
 
         $map = $this->specialSpdxMap();
 
-        return $map[$url] ?? null;
+        return $map[$url] ?? (self::customReferenceCode($url) ?: null);
     }
 
     private function processCreativeCommons(string $input): ?string

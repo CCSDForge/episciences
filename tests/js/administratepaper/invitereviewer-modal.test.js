@@ -15,10 +15,17 @@ global.dateIsBetween = jest.fn((val, min, max) => true);
 global.getLocaleDate = jest.fn((val) => val);
 global.getLoader = jest.fn().mockReturnValue('<span class="loader"></span>');
 global.nl2br = jest.fn((val) => val);
+global.templateBodyToHtml = jest.fn((val) => val);
 // The real helper of public/js/functions.js, which the page loads before this script
 const functionsJs = fs.readFileSync(path.join(__dirname, '../../../public/js/functions.js'), 'utf8');
 const htmlEntitiesSource = functionsJs.match(/function htmlEntities\(str\) \{[\s\S]*?\n\}/)[0];
 global.htmlEntities = new Function(`${htmlEntitiesSource} return htmlEntities;`)();
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+// The real helper of public/js/functions.js, which the page loads before this script
+global.getLoadingErrorAlert = loadGetLoadingErrorAlert();
 global.createUserAutocomplete = jest.fn().mockReturnValue({ inputId: 'autocomplete' });
 global.clearErrors = jest.fn();
 
@@ -352,6 +359,7 @@ function prepareDOM() {
         <form id="invitation-form" action="/journal/administratepaper/savereviewerinvitation"></form>
         <div id="reviewers"></div>
         <div id="history"><div class="panel-body"></div></div>
+        <input id="reviewer" type="hidden" />
         <input id="recipient" />
         <input id="subject" />
         <textarea id="body"></textarea>
@@ -611,6 +619,79 @@ describe('invitereviewer-modal.js Test Suite', () => {
         });
     });
 
+    describe('restoreInvitationDraft', () => {
+        test('shows the invitation e-mail with the subject and body written by the editor', () => {
+            const originalTemplates = global.templates;
+            global.templates = { 1: { subject: { fr: 'Template subject' }, body: { fr: 'Template body' } } };
+            global.__initMCE.mockClear();
+
+            try {
+                moduleUnderTest.restoreInvitationDraft({
+                    reviewer: { id: 77, invitation_type: 1, full_name: 'Ada Lovelace', email: 'ada@example.org', locale: 'fr' },
+                    subject: 'Subject written by the editor',
+                    body: '<p>Body written by the editor %%INVITATION_URL%%</p>',
+                });
+
+                const options = global.__initMCE.mock.calls[0][2];
+                const editor = { setContent: jest.fn() };
+                options.init_instance_callback(editor);
+
+                expect(document.getElementById('subject').value).toBe('Subject written by the editor');
+                expect(editor.setContent).toHaveBeenCalledWith('<p>Body written by the editor %%INVITATION_URL%%</p>');
+                expect(JSON.parse(document.getElementById('reviewer').value)).toMatchObject({ id: 77, invitation_type: 1 });
+                expect(document.getElementById('step-1').style.display).toBe('none');
+                expect(document.getElementById('step-2').style.display).not.toBe('none');
+            } finally {
+                global.templates = originalTemplates;
+            }
+        });
+
+        test('shows the invitation of a new temporary account without reading the templates', () => {
+            const originalTemplates = global.templates;
+            // The draft is used as written: no template is needed
+            global.templates = {};
+            global.__initMCE.mockClear();
+
+            try {
+                moduleUnderTest.restoreInvitationDraft({
+                    reviewer: { id: null, invitation_type: 3, full_name: 'Ada Lovelace', email: 'ada@example.org', firstname: 'Ada', lastname: 'Lovelace', locale: 'en' },
+                    subject: 'Subject written by the editor',
+                    body: '<p>Body written by the editor</p>',
+                });
+
+                const editor = { setContent: jest.fn() };
+                global.__initMCE.mock.calls[0][2].init_instance_callback(editor);
+
+                expect(document.getElementById('subject').value).toBe('Subject written by the editor');
+                expect(editor.setContent).toHaveBeenCalledWith('<p>Body written by the editor</p>');
+                expect(document.getElementById('recipient').value).toBe('Ada Lovelace <ada@example.org>');
+                expect(JSON.parse(document.getElementById('reviewer').value)).toMatchObject({ id: null, invitation_type: 3, email: 'ada@example.org' });
+            } finally {
+                global.templates = originalTemplates;
+            }
+        });
+
+        test('the page opens on the invitation e-mail when it is given a draft', () => {
+            global.invitationDraft = {
+                reviewer: { id: 77, invitation_type: 1, full_name: 'Ada Lovelace', email: 'ada@example.org', locale: 'fr' },
+                subject: 'Subject written by the editor',
+                body: '<p>Body written by the editor</p>',
+            };
+
+            try {
+                jest.resetModules();
+                prepareDOM();
+                require('../../../public/js/administratepaper/invitereviewer-modal');
+
+                expect(document.getElementById('subject').value).toBe('Subject written by the editor');
+                expect(document.getElementById('step-1').style.display).toBe('none');
+                expect(document.getElementById('step-2').style.display).not.toBe('none');
+            } finally {
+                delete global.invitationDraft;
+            }
+        });
+    });
+
     describe('step UI Transitions', () => {
         test('step1 shows first step and hides second', () => {
             const step1 = document.getElementById('step-1');
@@ -742,6 +823,26 @@ describe('invitereviewer-modal.js Test Suite', () => {
 
             expect(jQueryMock.ajax).toHaveBeenCalled();
             expect(jQueryMock.ajax.lastCall.type).toBe('POST');
+        });
+
+        test('shows an error alert in the blocks that cannot be refreshed after the invitation', () => {
+            document.getElementById('invitation-form').style.display = 'block';
+            global.isISOdate.mockReturnValue(true);
+            global.isValidDate.mockReturnValue(true);
+            global.dateIsBetween.mockReturnValue(true);
+
+            moduleUnderTest.submit();
+            jQueryMock.ajax.mock.calls[0][0].success();
+            jQueryMock.ajax.mock.calls
+                .slice(1)
+                .forEach(([options]) => options.error({ status: 404 }, 'error'));
+
+            const reviewers = document.getElementById('reviewers');
+            const history = document.querySelector('#history .panel-body');
+            expect(findLoadingErrorAlert(reviewers)).not.toBeNull();
+            expect(findLoadingErrorAlert(history)).not.toBeNull();
+            expect(reviewers.querySelector('.loader')).toBeNull();
+            expect(history.querySelector('.loader')).toBeNull();
         });
     });
 });

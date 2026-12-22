@@ -4,16 +4,29 @@ $paper = $this->paper;
 $licence = $paper->getLicence();
 // Same rule as the paper stylesheets: only an http(s) licence becomes a link
 $isLinkable = Episciences_Tools::isHttpUrl($licence);
+// No license, protected by copyright: "No license" of the journal (NONE) or HAL copyright notice
+$isNoLicense = $licence === '' && $paper->isAllRightsReserved();
+$label = $isNoLicense
+    ? $this->translate(Episciences_Paper_LicenceManager::NO_LICENSE_LABEL)
+    : Ccsd_Tools::translateLicense($licence);
 ?>
 <div class="small">
     <?= $this->escape($this->translate('Licence : ')) ?>
+    <?php if ($isNoLicense) : ?>
+    <?php // not a license: plain text, not a link ?>
+    <span id="paper-license-link"><?= $this->escape($label) ?></span>
+    <?php else : ?>
     <a rel="noopener" target="_blank" id="paper-license-link"<?php if ($isLinkable) : ?> href="<?= $this->escape($licence) ?>"<?php endif; ?>>
-        <?= $this->escape(Ccsd_Tools::translateLicense($licence)) ?>
+        <?= $this->escape($label) ?>
     </a>
+    <?php endif; ?>
 
+    <?php // Only the roles allowed to save the license (secretary and above) get the button ?>
+    <?php if (Episciences_Auth::isSecretary()) : ?>
     <button class="btn btn-default btn-xs popover-link edit-license" style="margin-left: 5px"
             onclick="getLicensesForm(this, <?= (int)$paper->getDocid() ?>)">
         <span class="fa-solid fa-pen-to-square" style="margin-right: 5px"></span>
         <?= $this->escape($this->translate('Modifier')) ?>
     </button>
+    <?php endif; ?>
 </div>

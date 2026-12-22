@@ -1,13 +1,19 @@
 <?php
 use Episciences\Security\AccessLog;
 use Episciences\Upload\SafeFileName;
+use Episciences\Http\PublicAddressGuard;
 use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\HandlerStack;
 use Monolog\Logger;
 
 
 class DefaultController extends Zend_Controller_Action
 {
+    /** Content types the browser may display instead of downloading (see buildFileHeaders()) */
+    private const INLINE_CONTENT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
     protected function isPostMaxSizeReached(): bool
     {
         /** @var Zend_Controller_Request_Http $request */
@@ -164,7 +170,9 @@ class DefaultController extends Zend_Controller_Action
     /**
      * The logged user handles the paper for the journal: secretaries and administrators, the editors and copy
      * editors assigned to the paper, the editors and copy editors of a journal that does not restrict them to
-     * their assigned papers. An encapsulation setting the journal never saved counts as restrictive.
+     * their assigned papers. Only a non-empty encapsulation setting (e.g. '1') restricts them, matching
+     * PaperController and Episciences_Auth::isAllowedToListOnlyAssignedPapers() (legacy journals may have '' or
+     * no row stored for unchecked checkboxes).
      *
      * @param array<string, mixed> $journalSettings
      * @throws Zend_Db_Statement_Exception
@@ -184,8 +192,8 @@ class DefaultController extends Zend_Controller_Action
     protected static function isEditorialStaffOfEveryPaper(array $journalSettings): bool
     {
         return Episciences_Auth::isSecretary() ||
-            (($journalSettings[Episciences_Review::SETTING_ENCAPSULATE_EDITORS] ?? null) === '0' && Episciences_Auth::isEditor()) ||
-            (($journalSettings[Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS] ?? null) === '0' && Episciences_Auth::isCopyEditor());
+            (empty($journalSettings[Episciences_Review::SETTING_ENCAPSULATE_EDITORS]) && Episciences_Auth::isEditor()) ||
+            (empty($journalSettings[Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS]) && Episciences_Auth::isCopyEditor());
     }
 
     protected function redirectWithFlashMessageIfPaperIsRemovedOrDeleted(Episciences_Paper $paper, bool $forceRedirection = true): void
@@ -197,63 +205,6 @@ class DefaultController extends Zend_Controller_Action
                 $this->redirect('/'); // redirect and immediately exit
             }
         }
-    }
-
-
-    /**
-     * @param array|null $allowedRepositories
-     * @param array $options
-     * @return string
-     * @throws Zend_Exception
-     */
-    protected function getZSubmitUrl(array $allowedRepositories = null, array $options = []): string
-    {
-
-        $zSubmitUrl = EPISCIENCES_Z_SUBMIT['URL'];
-
-        if (empty($allowedRepositories)) {
-            $settings = Zend_Registry::get('reviewSettings');
-            $allowedRepositories = Episciences_Submit::getRepositoriesLabels($settings);
-        }
-
-        if (array_key_exists(Episciences_Repositories::ZENODO_REPO_ID, $allowedRepositories)) {
-
-            try {
-                $zSubmitUrl .= '/' . Episciences_Tools::getLocale();
-
-            } catch (Zend_Exception $e) {
-                trigger_error($e->getMessage());
-            }
-
-            $zSubmitUrl .= '/deposit';
-
-            if (array_key_exists('newVersion', $options)) {
-
-                $zSubmitUrl .= '/newversionfromepisciences';
-
-                if (isset($options['epi-docid'])) {
-                    $zSubmitUrl .= '?epi-docid=' . $options['epi-docid'];
-                }
-
-                if (isset($options['epi-rvcode'])) {
-                    $zSubmitUrl .= '&epi-rvcode=' . $options['epi-rvcode'];
-                }
-
-                if (isset($options['epi-cdoi'])) {
-
-                    $epiCDoi = Episciences_Repositories::getRepoDoiPrefix(Episciences_Repositories::ZENODO_REPO_ID) . '/' . mb_strtolower(Episciences_Repositories::getLabel(Episciences_Repositories::ZENODO_REPO_ID)) . '.';
-                    $epiCDoi .= $options['epi-cdoi'];
-                    $zSubmitUrl .= '&epi-cdoi=' . $epiCDoi;
-                }
-
-                return $zSubmitUrl;
-
-            }
-            $zSubmitUrl .= '?epi-rvcode=' . RVCODE;
-        }
-
-        return $zSubmitUrl;
-
     }
 
     /**
@@ -361,22 +312,13 @@ class DefaultController extends Zend_Controller_Action
         $paperDocBackup = new Episciences_Paper_DocumentBackup($paper->getDocid(), \Episciences_ReviewsManager::findByRvid($paper->getRvid())->getCode());
         $hasDocumentBackupFile = $paperDocBackup->hasDocumentBackupFile();
 
-        $clientHeaders = [
-            'headers' =>
-                [
-                    'User-Agent' => DOMAIN,
-                    'connect_timeout' => 10,
-                    'timeout' => 20
-                ]
-        ];
-
         Episciences_Tools::mbstringBinarySafeEncoding();
 
-        $client = new Client($clientHeaders);
+        $client = $this->createDocumentHttpClient();
         $saveCopy = false;
 
         try {
-            $res = $client->get($url);
+            $res = $client->request('GET', $url);
             $headers = $res->getHeaders();
             $mainDocumentContent = $res->getBody()->getContents();
 
@@ -393,7 +335,7 @@ class DefaultController extends Zend_Controller_Action
 
             }
 
-        } catch (GuzzleHttp\Exception\RequestException $e) {
+        } catch (GuzzleException $e) {
 
             // we failed to get content via http, try a local backup
             if ($hasDocumentBackupFile) {
@@ -414,10 +356,15 @@ class DefaultController extends Zend_Controller_Action
         if (
             $saveCopy &&
             !$hasDocumentBackupFile &&
-            !empty($mainDocumentContent)
+            !empty($mainDocumentContent) &&
+            // Checked before the write, so that a newer version's copy is not overwritten with the fetched one
+            $this->isStoredVersion($paper) &&
+            $paperDocBackup->saveDocumentBackupFile($mainDocumentContent) &&
+            !$this->isStoredVersion($paper)
         ) {
-            $paperDocBackup->saveDocumentBackupFile($mainDocumentContent);
-
+            // A new version was saved on the same DOCID while the document was fetched: the copy holds the previous
+            // one. Checked again after the write, so that a deletion done during the write cannot be missed
+            $paperDocBackup->deleteDocumentBackupFile();
         }
 
 
@@ -425,6 +372,47 @@ class DefaultController extends Zend_Controller_Action
 
     }
 
+
+    /**
+     * Whether the version of the paper is still the stored one (the backup copy is keyed on the DOCID only).
+     */
+    protected function isStoredVersion(Episciences_Paper $paper): bool
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $storedVersion = $db->fetchOne(
+            $db->select()->from(T_PAPERS, ['VERSION'])->where('DOCID = ?', $paper->getDocid())
+        );
+
+        return $storedVersion !== false && (float)$storedVersion === $paper->getVersion();
+    }
+
+    /**
+     * HTTP client fetching the main document from its repository: HTTP(S) only,
+     * public addresses only (every redirect included), bounded connect and transfer times.
+     * The overall timeout leaves room for large PDFs on slow repositories, while the
+     * low-speed limit drops a stalled transfer before it holds a PHP worker until the timeout.
+     * cURL also counts the wait for the first byte in the low-speed window: some repositories
+     * (Zenodo's /content endpoint) take tens of seconds to start sending a file.
+     *
+     * @param callable|null $handler transport handler, the cURL one by default
+     */
+    protected function createDocumentHttpClient(?callable $handler = null): ClientInterface
+    {
+        $stack = HandlerStack::create($handler);
+        $stack->push((new PublicAddressGuard())->middleware(), 'public_address_guard');
+
+        return new Client([
+            'handler' => $stack,
+            'headers' => ['User-Agent' => DOMAIN],
+            'connect_timeout' => 10,
+            'timeout' => 240,
+            'allow_redirects' => ['max' => 5, 'protocols' => ['http', 'https']],
+            'curl' => [
+                CURLOPT_LOW_SPEED_LIMIT => 1024, // bytes per second
+                CURLOPT_LOW_SPEED_TIME => 120,
+            ],
+        ]);
+    }
 
     protected function renderFormErrors(Zend_Form $form = null): void{
 
@@ -464,6 +452,74 @@ class DefaultController extends Zend_Controller_Action
         $message .= '<code>' . Episciences_Tools::toHumanReadable(MAX_FILE_SIZE) . '</code>. ';
         $message .= $this->view->translate('Merci de les corriger.');
         return $message;
+    }
+
+    /**
+     * Whether a file of this content type may be displayed by the browser instead of downloaded
+     *
+     * @param string $contentType Value returned by Episciences_Tools::getMimeType() (may carry a charset)
+     */
+    public static function isInlineContentType(string $contentType): bool
+    {
+        $type = strtolower(trim(explode(';', $contentType)[0]));
+
+        return in_array($type, self::INLINE_CONTENT_TYPES, true);
+    }
+
+    /**
+     * Builds the response headers used to serve a file
+     *
+     * Only PDF and raster images are displayed in the browser: anything else (SVG, XML, text,
+     * application/octet-stream...) is downloaded, because it could run script on the journal origin.
+     *
+     * @param string $filename Base name of the file
+     * @param string $contentType Value returned by Episciences_Tools::getMimeType()
+     * @param int $size File size in bytes
+     * @param bool $forceDownload Download even if the browser could display the file
+     * @return list<string>
+     */
+    public static function buildFileHeaders(string $filename, string $contentType, int $size, bool $forceDownload = false): array
+    {
+        $downloadableFilename = '"' . $filename . '"';
+        $headers = ['X-Content-Type-Options: nosniff'];
+
+        if ($forceDownload || !self::isInlineContentType($contentType)) {
+            $headers[] = 'Content-Description: File Transfer';
+            $headers[] = 'Expires: 0';
+            $headers[] = 'Cache-Control: must-revalidate';
+            $headers[] = 'Pragma: public';
+            $headers[] = 'Content-Disposition: attachment;filename=' . $downloadableFilename;
+        } else {
+            $headers[] = 'Content-Disposition: inline; filename=' . $downloadableFilename;
+        }
+
+        $headers[] = 'Content-Type: ' . $contentType;
+        $headers[] = 'Content-Length: ' . $size;
+
+        return $headers;
+    }
+
+    /**
+     * Reads a file and writes it to the output buffer
+     * @param string $file
+     * @param bool $forceDownload
+     */
+    protected function openFile(string $file, bool $forceDownload = false): void
+    {
+        $headers = self::buildFileHeaders(
+            basename($file),
+            Episciences_Tools::getMimeType($file),
+            (int)filesize($file),
+            $forceDownload
+        );
+
+        foreach ($headers as $header) {
+            header($header);
+        }
+
+        ob_clean();
+        flush();
+        readfile($file);
     }
 
     /**
