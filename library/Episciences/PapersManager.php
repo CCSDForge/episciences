@@ -4242,36 +4242,6 @@ class Episciences_PapersManager
 
     }
 
-    public static function getDocIdsInConflitByUid($uid): array
-    {
-
-        $docIds = [];
-
-        $oConflicts = Episciences_Paper_ConflictsManager::findByUidAndAnswer($uid, Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes']);
-
-        foreach ($oConflicts as $oConflict) {
-
-            $pId = $oConflict->getPaperId();
-
-            try {
-                $oPaper = self::get($pId, false);
-
-                $pVersionIds = $oPaper->getVersionsIds();
-
-                foreach ($pVersionIds as $id) {
-                    $docIds[] = $id;
-                }
-
-            } catch (Zend_Db_Statement_Exception $e) {
-                trigger_error($e->getMessage());
-            }
-
-        }
-
-        return $docIds;
-
-    }
-
     /**
      * @param Episciences_Paper $paper
      * @return array
@@ -5108,6 +5078,26 @@ class Episciences_PapersManager
 
         return array_map('intval', $db->fetchCol($select));
     }
+
+    /**
+     * DocIds of every version, in a journal, of the paper with this permanent id or having this document.
+     * The permanent id is looked up too: it is no longer a document id once the first version is deleted.
+     *
+     * @return list<int>
+     */
+    public static function getDocIdsOfSamePaperInJournal(int $id, int $rvid): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter() ?? throw new RuntimeException('No database adapter');
+        $select = $db->select()
+            ->distinct()
+            ->from(['p' => T_PAPERS], [])
+            ->join(['v' => T_PAPERS], 'v.PAPERID = p.PAPERID', ['DOCID'])
+            ->where('p.DOCID = ? OR p.PAPERID = ?', $id)
+            ->where('v.RVID = ?', $rvid);
+
+        return array_values(array_map('intval', $db->fetchCol($select)));
+    }
+
     /**
      * @param int $docId
      * @param int|null $rvId

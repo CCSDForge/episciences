@@ -39,7 +39,12 @@ class Episciences_User extends Ccsd_User_Models_User
     protected $_registration_date;
     protected $_modification_date;
 
-    private array $_papersNotInConflict = [];
+    /**
+     * No longer used, but to be kept: the logged user is stored in session, and a session holding a property
+     * the class does not declare cannot be opened (dynamic property deprecation, see Zend_Session::start())
+     * @var array<mixed>
+     */
+    protected array $_papersNotInConflict = [];
 
     /** @var array Request-level static identity map to cache user DB records */
     protected static array $_identityMap = [];
@@ -1519,59 +1524,6 @@ class Episciences_User extends Ccsd_User_Models_User
             $this->setWebSites($webSites);
             $this->setSocialMedias($socialMedias);
         }
-    }
-
-    /**
-     * @return array
-     */
-    public function getPapersNotInConflict(): array
-    {
-        if (empty($this->_papersNotInConflict)) {
-            $this->loadPapersNotInConflict();
-        }
-
-        return $this->_papersNotInConflict;
-    }
-
-    /**
-     * @param array $papersNotInConflict
-     * @return Episciences_Editor
-     */
-    public function setPapersNotInConflict(array $papersNotInConflict): Episciences_User
-    {
-        $this->_papersNotInConflict = $papersNotInConflict;
-        return $this;
-    }
-
-    /**
-     * loads the papers for which a conflict has not been declared
-     */
-    public function loadPapersNotInConflict(): void
-    {
-        $result = [];
-
-        if ($uid = $this->getUid()) {
-            $oConflicts = Episciences_Paper_ConflictsManager::findByUidAndAnswer($uid, Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']); // only confirmed: no conflict (answer = 'no')
-            foreach ($oConflicts as $oConflict) {
-                $paperId = $oConflict->getPaperId();
-                try {
-                    $current = Episciences_PapersManager::get($paperId, false);
-
-                    if (!$current){
-                        trigger_error(sprintf('NO found paper: [paperId #%s]',$paperId),E_USER_WARNING );
-                        continue;
-                    }
-
-                    $result[$paperId] = $current;
-
-                } catch (Zend_Db_Statement_Exception $e) {
-                    trigger_error($e->getMessage());
-                    continue;
-                }
-            }
-        }
-
-        $this->setPapersNotInConflict($result);
     }
 
     /**
