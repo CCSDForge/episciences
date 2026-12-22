@@ -285,6 +285,8 @@ php scripts/console.php tca:retry --all-failed --dry-run
 php scripts/console.php tca:retry --all-failed
 ```
 
+Use `tca:retry`, never `episciences:queue --transport=tca --retry`: the latter sends the failed **messages** again, but does not resume the **check**, which stays `FAILED` on the paper page.
+
 ### A check may already be billed
 
 If the connection breaks while a submission is being created, nobody knows whether Turnitin created it. The application never repeats this call by itself, and `tca:status` shows a caution.
