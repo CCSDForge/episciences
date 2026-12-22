@@ -77,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- [#1672](https://github.com/CCSDForge/episciences/pull/1672): Modal windows: a late answer to a previous opening no longer replaces the content of the last opening, and the OK button is disabled until the content is loaded.
 - [#1663](https://github.com/CCSDForge/episciences/pull/1663): The modal accepting a review invitation on behalf of the reviewer hides its OK button when the invitation can no longer be accepted.
 - [#1289](https://github.com/CCSDForge/episciences/pull/1289): On the page of a previous version, the editor (or guest editor) assigned to the latest version now also sees the details of the reviews and the rating criteria reserved to editors, whether or not the editors are encapsulated; copy editors still do not see them.
 - [#1668](https://github.com/CCSDForge/episciences/pull/1668): Reviewer invitation: several invitations can be prepared in several tabs (the form uses the session token instead of a single-use token shared by all the invitation forms); when the form has expired, the invitation page is displayed again with the chosen reviewer, the subject, the message, CC, BCC and the deadline, instead of an empty page; the reviewer is displayed with the name and e-mail address of the account; the message says that the invitation was not sent, that the message was kept and that the attached files, if any, must be attached again; the send button can only be clicked once.
