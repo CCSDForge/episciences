@@ -31,7 +31,7 @@
     "html2text/html2text": "^4.3",
     "intervention/image": "^4.4",
     "laminas/laminas-feed": "^2.18",
-    "laravolt/avatar": "^6.0",
+    "laravolt/avatar": "^8.0.2",
     "league/commonmark": "^2.4",
     "league/html-to-markdown": "^5.1",
     "monolog/monolog": "^3.0",

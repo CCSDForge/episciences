@@ -16,11 +16,12 @@ const REVIEWER_USERNAME = 'e2e_reviewer';
 const REVIEWER_EMAIL = 'e2e_reviewer@example.org';
 const MINIMAL_PDF = path.resolve(__dirname, '..', 'fixtures', 'files', 'minimal.pdf');
 
-// Fetching metadata from arXiv or HAL goes over the network
-const REPOSITORY_TIMEOUT = 60000;
-// A repository sometimes answers too slowly: the server gives up and the page displays an error.
-// The suite runs without Playwright retries, so the fetch itself is retried.
-const REPOSITORY_FETCH_ATTEMPTS = 3;
+// CI: arXiv and HAL are simulated (tests/e2e/README.md, "Simulated repositories") and answer at once,
+// so a slow or failed fetch is a failure to report, not to wait for nor to retry.
+// Locally: the real arXiv may take a minute for a record it has to build; the server then gives up and
+// the page displays an error. The suite runs without Playwright retries, so the fetch itself is retried.
+const REPOSITORY_TIMEOUT = process.env.CI ? 15000 : 60000;
+const REPOSITORY_FETCH_ATTEMPTS = process.env.CI ? 1 : 3;
 const REPOSITORY_RETRY_DELAY = 5000;
 
 /**

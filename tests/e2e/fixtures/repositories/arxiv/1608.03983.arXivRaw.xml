@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:07:28Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1608.03983" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1608.03983</identifier>
+        <datestamp>2017-05-04</datestamp>
+            <setSpec>cs:cs:LG</setSpec>
+            <setSpec>cs:cs:NE</setSpec>
+            <setSpec>math:math:OC</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1608.03983</id>
+        <submitter>Ilya Loshchilov</submitter>
+            <version version="v1">
+                <date>Sat, 13 Aug 2016 13:46:05 GMT</date>
+                <size>343kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Wed, 17 Aug 2016 13:05:07 GMT</date>
+                <size>344kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v3">
+                <date>Thu, 23 Feb 2017 14:33:00 GMT</date>
+                <size>1384kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v4">
+                <date>Mon, 06 Mar 2017 13:06:59 GMT</date>
+                <size>1384kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v5">
+                <date>Wed, 03 May 2017 16:28:09 GMT</date>
+                <size>1384kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>SGDR: Stochastic Gradient Descent with Warm Restarts</title>
+        <authors>Ilya Loshchilov and Frank Hutter</authors>
+        <categories>cs.LG cs.NE math.OC</categories>
+            <comments>ICLR 2017 conference paper</comments>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>Restart techniques are common in gradient-free optimization to deal with multimodal functions. Partial warm restarts are also gaining popularity in gradient-based optimization to improve the rate of convergence in accelerated gradient schemes to deal with ill-conditioned functions. In this paper, we propose a simple warm restart technique for stochastic gradient descent to improve its anytime performance when training deep neural networks. We empirically study its performance on the CIFAR-10 and CIFAR-100 datasets, where we demonstrate new state-of-the-art results at 3.14% and 16.21%, respectively. We also demonstrate its advantages on a dataset of EEG recordings and on a downsampled version of the ImageNet dataset. Our source code is available at https://github.com/loshchil/SGDR</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

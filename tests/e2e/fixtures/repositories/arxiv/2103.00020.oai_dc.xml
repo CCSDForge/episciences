@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:10:13Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:2103.00020" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:2103.00020</identifier>
+        <datestamp>2021-03-02</datestamp>
+            <setSpec>cs:cs:CV</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>Learning Transferable Visual Models From Natural Language Supervision</dc:title>
+            <dc:creator>Radford, Alec</dc:creator>
+            <dc:creator>Kim, Jong Wook</dc:creator>
+            <dc:creator>Hallacy, Chris</dc:creator>
+            <dc:creator>Ramesh, Aditya</dc:creator>
+            <dc:creator>Goh, Gabriel</dc:creator>
+            <dc:creator>Agarwal, Sandhini</dc:creator>
+            <dc:creator>Sastry, Girish</dc:creator>
+            <dc:creator>Askell, Amanda</dc:creator>
+            <dc:creator>Mishkin, Pamela</dc:creator>
+            <dc:creator>Clark, Jack</dc:creator>
+            <dc:creator>Krueger, Gretchen</dc:creator>
+            <dc:creator>Sutskever, Ilya</dc:creator>
+            <dc:subject>Computer Vision and Pattern Recognition</dc:subject>
+            <dc:subject>Machine Learning</dc:subject>
+            <dc:description>State-of-the-art computer vision systems are trained to predict a fixed set of predetermined object categories. This restricted form of supervision limits their generality and usability since additional labeled data is needed to specify any other visual concept. Learning directly from raw text about images is a promising alternative which leverages a much broader source of supervision. We demonstrate that the simple pre-training task of predicting which caption goes with which image is an efficient and scalable way to learn SOTA image representations from scratch on a dataset of 400 million (image, text) pairs collected from the internet. After pre-training, natural language is used to reference learned visual concepts (or describe new ones) enabling zero-shot transfer of the model to downstream tasks. We study the performance of this approach by benchmarking on over 30 different existing computer vision datasets, spanning tasks such as OCR, action recognition in videos, geo-localization, and many types of fine-grained object classification. The model transfers non-trivially to most tasks and is often competitive with a fully supervised baseline without the need for any dataset specific training. For instance, we match the accuracy of the original ResNet-50 on ImageNet zero-shot without needing to use any of the 1.28 million training examples it was trained on. We release our code and pre-trained model weights at https://github.com/OpenAI/CLIP. </dc:description>
+        <dc:date>2021-02-26</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/2103.00020</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/2103.00020</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

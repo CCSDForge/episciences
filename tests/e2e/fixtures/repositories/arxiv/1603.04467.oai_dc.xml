@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:06:42Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1603.04467" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1603.04467</identifier>
+        <datestamp>2016-03-17</datestamp>
+            <setSpec>cs:cs:DC</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>TensorFlow: Large-Scale Machine Learning on Heterogeneous Distributed Systems</dc:title>
+            <dc:creator>Abadi, Martín</dc:creator>
+            <dc:creator>Agarwal, Ashish</dc:creator>
+            <dc:creator>Barham, Paul</dc:creator>
+            <dc:creator>Brevdo, Eugene</dc:creator>
+            <dc:creator>Chen, Zhifeng</dc:creator>
+            <dc:creator>Citro, Craig</dc:creator>
+            <dc:creator>Corrado, Greg S.</dc:creator>
+            <dc:creator>Davis, Andy</dc:creator>
+            <dc:creator>Dean, Jeffrey</dc:creator>
+            <dc:creator>Devin, Matthieu</dc:creator>
+            <dc:creator>Ghemawat, Sanjay</dc:creator>
+            <dc:creator>Goodfellow, Ian</dc:creator>
+            <dc:creator>Harp, Andrew</dc:creator>
+            <dc:creator>Irving, Geoffrey</dc:creator>
+            <dc:creator>Isard, Michael</dc:creator>
+            <dc:creator>Jia, Yangqing</dc:creator>
+            <dc:creator>Jozefowicz, Rafal</dc:creator>
+            <dc:creator>Kaiser, Lukasz</dc:creator>
+            <dc:creator>Kudlur, Manjunath</dc:creator>
+            <dc:creator>Levenberg, Josh</dc:creator>
+            <dc:creator>Mane, Dan</dc:creator>
+            <dc:creator>Monga, Rajat</dc:creator>
+            <dc:creator>Moore, Sherry</dc:creator>
+            <dc:creator>Murray, Derek</dc:creator>
+            <dc:creator>Olah, Chris</dc:creator>
+            <dc:creator>Schuster, Mike</dc:creator>
+            <dc:creator>Shlens, Jonathon</dc:creator>
+            <dc:creator>Steiner, Benoit</dc:creator>
+            <dc:creator>Sutskever, Ilya</dc:creator>
+            <dc:creator>Talwar, Kunal</dc:creator>
+            <dc:creator>Tucker, Paul</dc:creator>
+            <dc:creator>Vanhoucke, Vincent</dc:creator>
+            <dc:creator>Vasudevan, Vijay</dc:creator>
+            <dc:creator>Viegas, Fernanda</dc:creator>
+            <dc:creator>Vinyals, Oriol</dc:creator>
+            <dc:creator>Warden, Pete</dc:creator>
+            <dc:creator>Wattenberg, Martin</dc:creator>
+            <dc:creator>Wicke, Martin</dc:creator>
+            <dc:creator>Yu, Yuan</dc:creator>
+            <dc:creator>Zheng, Xiaoqiang</dc:creator>
+            <dc:subject>Distributed, Parallel, and Cluster Computing</dc:subject>
+            <dc:subject>Machine Learning</dc:subject>
+            <dc:description>TensorFlow is an interface for expressing machine learning algorithms, and an implementation for executing such algorithms. A computation expressed using TensorFlow can be executed with little or no change on a wide variety of heterogeneous systems, ranging from mobile devices such as phones and tablets up to large-scale distributed systems of hundreds of machines and thousands of computational devices such as GPU cards. The system is flexible and can be used to express a wide variety of algorithms, including training and inference algorithms for deep neural network models, and it has been used for conducting research and for deploying machine learning systems into production across more than a dozen areas of computer science and other fields, including speech recognition, computer vision, robotics, information retrieval, natural language processing, geographic information extraction, and computational drug discovery. This paper describes the TensorFlow interface and an implementation of that interface that we have built at Google. The TensorFlow API and a reference implementation were released as an open-source package under the Apache 2.0 license in November, 2015 and are available at www.tensorflow.org. </dc:description>
+            <dc:description>Version 2 updates only the metadata, to correct the formatting of Martín Abadi&#39;s name</dc:description>
+        <dc:date>2016-03-14</dc:date>
+            <dc:date>2016-03-16</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1603.04467</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1603.04467</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>
