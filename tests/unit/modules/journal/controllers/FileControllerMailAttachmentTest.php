@@ -152,7 +152,7 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
     private function assertAnsweredAsMissing(DispatchResult $result): void
     {
         self::assertSame([], self::$delivered);
-        self::assertSame('/index/notfound', $result->redirectUrl());
+        self::assertSame('/index/notfound/' . PREFIX_ROUTE . '/' . RVCODE, $result->redirectUrl());
         self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'mail_attachment_access']], $this->loggedEvents());
     }
 
@@ -381,7 +381,7 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
         Episciences_Auth::resetCurrentAttachmentsPath();
         $refused = $this->requestAttachment(self::DIRECTORIES, FileController::class);
 
-        self::assertSame('/index/notfound', $missing->redirectUrl());
+        self::assertSame('/index/notfound/' . PREFIX_ROUTE . '/' . RVCODE, $missing->redirectUrl());
         self::assertSame($missing->redirectUrl(), $refused->redirectUrl());
         self::assertSame($missing->statusCode(), $refused->statusCode());
         self::assertSame($missingFlash, $_SESSION['FlashMessenger'] ?? null);
@@ -454,7 +454,7 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
         $result = $this->requestAttachment();
 
         self::assertSame([], self::$delivered);
-        self::assertSame('/index/notfound', $result->redirectUrl());
+        self::assertSame('/index/notfound/' . PREFIX_ROUTE . '/' . RVCODE, $result->redirectUrl());
         self::assertTrue($handler->hasWarningThatContains('Mail attachment access check failed'));
         self::assertSame([], $this->securityLogRecords());
     }
