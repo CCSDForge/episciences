@@ -187,6 +187,16 @@ function createJQueryStub() {
                 : undefined;
         }
 
+        prop(name, value) {
+            if (value === undefined) {
+                return this.elements[0] ? this.elements[0][name] : undefined;
+            }
+            this.elements.forEach(element => {
+                element[name] = value;
+            });
+            return this;
+        }
+
         serialize() {
             const form = this.elements[0];
             return form
