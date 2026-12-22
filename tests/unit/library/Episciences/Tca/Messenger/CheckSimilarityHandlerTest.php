@@ -73,6 +73,14 @@ final class CheckSimilarityHandlerTest extends HandlerTestCase
         self::assertSame(SubmissionState::UPLOADED, $check->state);
         self::assertSame(self::SUBMISSION_ID, $check->submissionId);
         self::assertNull($this->manuscript?->detach(), 'The manuscript stream must be closed');
+        // The billed submission is traceable from the log alone, even if the database had failed right after
+        $created = array_values(array_filter(
+            $this->logs()->getRecords(),
+            static fn($record): bool => $record['message'] === 'Turnitin submission created'
+        ));
+        self::assertCount(1, $created);
+        self::assertSame(self::SUBMISSION_ID, $created[0]['context']['submission_id']);
+        self::assertSame($checkId, $created[0]['context']['check_id'] ?? null);
     }
 
     /**

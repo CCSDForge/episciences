@@ -122,6 +122,9 @@ final class CheckSimilarityHandler extends AbstractTcaHandler
             throw $e;
         }
 
+        // Logged before anything else: if the database fails now, the billed submission can still be found (tca:status)
+        $this->context->logger->info('Turnitin submission created', ['submission_id' => $submission->id] + $check->logContext());
+
         if ($this->context->checks->markCreated($check->id, $submission->id)) {
             return $submission->id;
         }
