@@ -1,6 +1,7 @@
 const { test, expect, E2E_USERNAMES } = require('../../fixtures/e2e-fixtures');
 const { toAppPath, linksToAction, actionUrlPattern } = require('../../helpers/app-url');
 const {
+    MINIMAL_PDF,
     REPOSITORY_TIMEOUT,
     checkSubmissionChecklist,
     submitArxivPaper,
@@ -76,6 +77,33 @@ test.describe('Reviewer management by the editorial team', () => {
             await reviewerPage.locator('#submitaccept').click();
             await expect(reviewerPage).toHaveURL(actionUrlPattern('paper/rating', docid));
             await expect(reviewerPage.locator('form#rating-grid')).toBeVisible();
+        });
+
+        await test.step('the editorial team sends the reviewer a message with an attached file', async () => {
+            await openActiveReviewerMenu(adminPage, docid);
+            await adminPage.locator('.popover .context-menu a[href*="/administratemail/send/recipient/"]').click();
+
+            const modal = adminPage.locator('#modal-box');
+            await expect(modal.locator('#send_form [name="to"]')).toHaveValue(REVIEWER_NAME);
+
+            const [fileChooser] = await Promise.all([
+                adminPage.waitForEvent('filechooser'),
+                modal.locator('.upload_button').click(),
+            ]);
+            await fileChooser.setFiles(MINIMAL_PDF);
+            await expect(modal.locator('.file_container:not(.working):not(.error)')).toHaveCount(1);
+
+            const subject = `E2E message to the reviewer ${docid}`;
+            await modal.locator('#send_form [name="subject"]').fill(subject);
+            await adminPage.waitForFunction(() => Boolean(window.tinymce?.activeEditor?.initialized));
+            await adminPage.evaluate(() => window.tinymce.activeEditor.setContent('<p>E2E message</p>'));
+            await adminPage.locator('#submit-modal').click();
+            await expect(modal).toBeHidden();
+
+            // The history is refreshed once the message is sent
+            await expect(adminPage.locator('#history .log-entry.mail_sent', { hasText: subject })).toHaveCount(1);
+            const email = await mailpit.waitForEmail({ to: REVIEWER_EMAIL, subjectContains: [subject] });
+            expect(email.Attachments).toHaveLength(1);
         });
 
         await test.step('the editorial team extends the reviewing deadline', async () => {

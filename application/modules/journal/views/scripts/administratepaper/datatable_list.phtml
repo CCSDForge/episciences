@@ -220,20 +220,6 @@ foreach ($this->list as $paper) : ?>
                                 }
 
                                 ?>
-                                <?php // contact reviewer button *********************************************** ?>
-                                <?php if (($isSecretary) && $reviewer instanceof Episciences_Reviewer) : ?>
-                                    <div class="smaller"
-                                         style="float: left; margin-right: 10px; cursor: pointer">
-                                        <a class="modal-opener"
-                                           title="<?= $this->translate('Envoyer un message au relecteur') ?>"
-                                           href="/administratepaper/contactreviewer?docid=<?= $paper->getDocid() ?>&id=<?= $reviewer->getUid() ?>">
-                                                    <span data-toggle="tooltip"
-                                                          data-original-title="<?= $this->translate('Envoyer un message au relecteur') ?>"
-                                                          class="icon-envelope"></span>
-                                        </a>
-                                    </div>
-                                <?php endif; ?>
-
                                 <?php // reviewer status icon *********************************************** ?>
                                 <a data-toggle="tooltip" title="<?= strip_tags($msg) ?>">
                                     <span class="glyphicon glyphicon glyphicon-info-sign <?= $tipColor ?>"></span></a>
