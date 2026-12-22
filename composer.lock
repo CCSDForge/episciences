@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c2ca651b97451d59a2305cea3b1a1539",
+    "content-hash": "49f321f6cbcabdea11c80b6342d4f045",
     "packages": [
         {
             "name": "altcha-org/altcha",
@@ -2402,31 +2402,30 @@
         },
         {
             "name": "laravolt/avatar",
-            "version": "6.5.1",
+            "version": "8.0.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravolt/avatar.git",
-                "reference": "b80a0a919081d251a40b07004c7e20a765f16a34"
+                "reference": "321bd18587224e50bed9d9964dfb1e0c47663ccf"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravolt/avatar/zipball/b80a0a919081d251a40b07004c7e20a765f16a34",
-                "reference": "b80a0a919081d251a40b07004c7e20a765f16a34",
+                "url": "https://api.github.com/repos/laravolt/avatar/zipball/321bd18587224e50bed9d9964dfb1e0c47663ccf",
+                "reference": "321bd18587224e50bed9d9964dfb1e0c47663ccf",
                 "shasum": ""
             },
             "require": {
-                "illuminate/cache": "^10.0|^11.0|^12.0|^13.0",
-                "illuminate/support": "^10.0|^11.0|^12.0|^13.0",
+                "illuminate/cache": "^12.68|^13.29",
+                "illuminate/support": "^12.68|^13.29",
                 "intervention/image": "^4.0",
-                "php": ">=8.2"
+                "php": "^8.3"
             },
             "require-dev": {
-                "mockery/mockery": "^1.6.7",
-                "pestphp/pest": "^2.34|^3.7",
-                "pestphp/pest-plugin-type-coverage": "^2.8|^3.3",
-                "php-coveralls/php-coveralls": "^2.1",
-                "phpunit/phpunit": "^11.5.3",
-                "roave/security-advisories": "dev-latest"
+                "mockery/mockery": "^1.6.12",
+                "pestphp/pest": "^4.1|^5.3",
+                "pestphp/pest-plugin-type-coverage": "^4.0|^5.0",
+                "php-coveralls/php-coveralls": "^2.7",
+                "phpunit/phpunit": "^12.5|^13.4"
             },
             "suggest": {
                 "ext-gd": "Needed to support image manipulation",
@@ -2473,7 +2472,7 @@
             ],
             "support": {
                 "issues": "https://github.com/laravolt/avatar/issues",
-                "source": "https://github.com/laravolt/avatar/tree/6.5.1"
+                "source": "https://github.com/laravolt/avatar/tree/8.0.2"
             },
             "funding": [
                 {
@@ -2489,20 +2488,21 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-07-09T23:13:38+00:00"
+            "time": "2026-11-07T03:59:39+00:00",
+            "published-time": "2026-11-07T17:33:01+00:00"
         },
         {
             "name": "league/commonmark",
-            "version": "2.10.15",
+            "version": "2.11.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "6834fd5fd833f721fdfe2786b91a06516a47acd9"
+                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6834fd5fd833f721fdfe2786b91a06516a47acd9",
-                "reference": "6834fd5fd833f721fdfe2786b91a06516a47acd9",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d",
+                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
                 "shasum": ""
             },
             "require": {
@@ -2539,7 +2539,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "2.11-dev"
+                    "dev-main": "2.12-dev"
                 }
             },
             "autoload": {
@@ -2592,7 +2592,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-18T04:09:16+00:00"
+            "time": "2026-12-22T01:44:06+00:00",
+            "published-time": "2026-12-22T01:50:10+00:00"
         },
         {
             "name": "league/config",
@@ -10831,5 +10832,5 @@
         "ext-zlib": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
