@@ -1096,7 +1096,7 @@ class ProcessInboxNotificationsCommand extends Command
             $recipients,
             $cc,
             Episciences_Mail_TemplatesManager::TYPE_INBOX_ANTICIPATED_VERSION_EDITOR_COPY,
-            $tags,
+            $this->withPlatformSupportEmail($tags, $logger),
             $paper,
             $journal,
             $journalOptions,
@@ -1105,6 +1105,24 @@ class ProcessInboxNotificationsCommand extends Command
             [],
             $logger
         );
+    }
+
+    /**
+     * Adds the address of the platform support: only the platform team can have an anticipated version taken into
+     * account, so the support address of the journal is not used here.
+     *
+     * @param array<string, mixed> $tags
+     * @return array<string, mixed>
+     */
+    private function withPlatformSupportEmail(array $tags, ?LoggerInterface $logger): array
+    {
+        $supportEmail = defined('EPISCIENCES_SUPPORT') ? (string) EPISCIENCES_SUPPORT : '';
+
+        if ($supportEmail === '') {
+            $logger?->warning('EPISCIENCES_SUPPORT is not configured: the support address is missing from the email');
+        }
+
+        return $tags + [Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL => $supportEmail];
     }
 
     /**

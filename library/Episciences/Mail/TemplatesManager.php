@@ -836,6 +836,7 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_AUTHORS_NAMES,
         Episciences_Mail_Tags::TAG_PAPER_URL,
         Episciences_Mail_Tags::TAG_PAPER_REPO_URL,
+        Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL,
     ];
 
     public const paper_submission_editor_copy_tags = [

@@ -25,8 +25,8 @@ par exemple pendant la relecture ou la préparation de copie.
 
 ## Que faire
 
-- **La revue veut cette version** : elle demande une nouvelle version à l'auteur depuis la page de
-  gestion de l'article. L'auteur renvoie ensuite la version depuis l'archive ouverte ; elle est alors importée.
+- **La revue veut cette version** : elle contacte le support Episciences, dont l'adresse figure dans le
+  courriel envoyé aux rédacteurs, pour qu'elle soit prise en compte.
 - **La revue ne la veut pas** : rien à faire. L'article continue son traitement.
 
 ## Personnaliser les courriels
