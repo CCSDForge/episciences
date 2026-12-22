@@ -124,6 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Papers list: the link to contact a reviewer, which was not displayed and led to a missing page. The reviewers are contacted from the page of the paper.
 - [#1425](https://github.com/CCSDForge/episciences/pull/1425): Remove the abandoned Z-Submit integration: the "Submit in Zenodo" link on the submission form, the submissions and new versions handed over by the Z-Submit application (`episciences_form` POST, `z-identifier` parameter) and the `EPISCIENCES.Z_SUBMIT` key of `pwd.json`, which can be deleted from deployed configurations. The now unused `Episciences_Paper::isFormattingCompleted()` and `Episciences_PapersManager::findByIdentifier()` are removed too.
 - Configuration: the unused `EPISCIENCES.SECRET_KEY` and `EPISCIENCES.API_SECRET_KEY` settings are dropped from the `pwd.json` templates; they can be removed from existing `pwd.json` files.
 - [#1540](https://github.com/CCSDForge/episciences/pull/1540): Remove unused legacy `Ccsd_*` classes (`Ccsd_Cache`, `Episciences_Cache`, `Ccsd_Log`, `Ccsd_File`, `Ccsd_Db`, `Ccsd_Locale`, `Ccsd_Detectlanguage`, `Ccsd_Lang`, `Ccsd_Daemon`, `Ccsd_Queue`, `Ccsd_Script`, `Ccsd_Runable`, `Episciences_OpenAireResearchGraphTools`, unused form filters, validators and view helpers); replace `Ccsd_Locale` with `Episciences\Locale` (Symfony Intl) and remaining `Ccsd_Log::message()` calls with Monolog.
