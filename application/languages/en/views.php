@@ -1239,6 +1239,9 @@ return array(
     "Hebdomadaire" => "Weekly",
     "Toutes les deux semaines" => "Every two weeks",
     "Mensuelle" => "Monthly",
+    // expired reviewer invitation reminder: end of its name in the reminders list
+    'aucune relance envoyée : délai de plus de %d jours' => 'no reminder sent: delay of more than %d days',
+    '%d jours au plus après l’expiration' => 'at most %d days after the expiration',
     "Saisir un nombre de jours (un rappel automatique pour une absence de réponse à une invitation de relecture peut être envoyé x jours après l’invitation)." => "Enter a number of days (an automatic reminder for an unanswered review invitation can be send x days after the invitation).",
 
     // article versions
@@ -1346,6 +1349,8 @@ return array(
     "La date limite saisie est invalide." => "The entered deadline is invalid.",
     "La date limite de rendu de relecture est obligatoire" => "The review deadline is mandatory",
     "Impossible de trouver le relecteur" => "Reviewer not found",
+    "Ce relecteur a été invité de nouveau depuis cette invitation : la retirer annulerait sa nouvelle invitation ou sa relecture." => "This reviewer was invited again since this invitation: removing it would cancel their new invitation or their review.",
+    "Ce relecteur a été invité de nouveau depuis cette invitation : acceptez plutôt sa nouvelle invitation." => "This reviewer was invited again since this invitation: accept their new invitation instead.",
     "Impossible de retrouver l'assignation" => "Assignment not found",
     "Id invalide" => "Id is invalid",
 

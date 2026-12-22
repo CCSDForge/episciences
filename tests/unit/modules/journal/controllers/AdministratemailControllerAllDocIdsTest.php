@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Mail\HistoryScope;
 use Episciences_Review;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
-use Zend_Controller_Request_HttpTestCase;
-use Zend_Controller_Response_HttpTestCase;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Select;
 use Zend_Db_Table_Abstract;
@@ -23,7 +21,6 @@ final class AdministratemailControllerAllDocIdsTest extends TestCase
 
     protected function setUp(): void
     {
-        require_once APPLICATION_PATH . '/modules/journal/controllers/AdministratemailController.php';
         $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
     }
 
@@ -51,14 +48,7 @@ final class AdministratemailControllerAllDocIdsTest extends TestCase
         $journal = $this->createMock(Episciences_Review::class);
         $journal->method('getRvid')->willReturn(3);
 
-        $controller = new \AdministratemailController(
-            new Zend_Controller_Request_HttpTestCase(),
-            new Zend_Controller_Response_HttpTestCase()
-        );
-        $method = new ReflectionMethod($controller, 'allDocIds');
-        $method->setAccessible(true);
-
-        self::assertSame([12, 7, 30], $method->invoke($controller, $journal));
+        self::assertSame([12, 7, 30], HistoryScope::allDocIds($journal));
         self::assertNotNull($sql);
         self::assertMatchesRegularExpression('/^SELECT\s+`?papers`?\.?`?DOCID`?\s+FROM|^SELECT\s+`?DOCID`?\s+FROM/i', $sql, 'only the DOCID column');
         self::assertMatchesRegularExpression('/\bRVID = 3\b/', $sql);

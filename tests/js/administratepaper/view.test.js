@@ -87,6 +87,7 @@ const {
     DOI_PATTERN,
     removeCoAuthor,
     profileMenuItem,
+    canRemoveReviewer,
     getDoiForm,
     removeDoi,
     alertPaperDateRefusal,
@@ -363,6 +364,35 @@ describe('removeCoAuthor', () => {
 // ---------------------------------------------------------------------------
 // profileMenuItem
 // ---------------------------------------------------------------------------
+
+describe('canRemoveReviewer', () => {
+    test.each([
+        ['pending', 0, false, true],
+        // removing the reviewer cancels the expired invitation and stops its reminder
+        ['expired', 0, false, true],
+        // reviewer invited again since: removing them would cancel the newer invitation
+        ['expired', 0, true, false],
+        ['active', 0, false, true],
+        ['uninvited', 0, false, true],
+        ['active', 1, false, false],
+        ['active', 2, false, false],
+        ['uninvited', 1, false, false],
+        ['declined', 0, false, false],
+        ['cancelled', 0, false, false],
+        ['inactive', 0, false, false],
+    ])(
+        'status %s, report status %i, invited again %s: %s',
+        (status, rating, reinvited, expected) => {
+            expect(canRemoveReviewer(status, rating, reinvited)).toBe(
+                expected
+            );
+        }
+    );
+
+    test('the invited again flag defaults to false', () => {
+        expect(canRemoveReviewer('expired', 0)).toBe(true);
+    });
+});
 
 describe('profileMenuItem', () => {
     function button(attributes) {

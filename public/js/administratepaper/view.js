@@ -374,6 +374,28 @@ function profileMenuItem(button) {
     );
 }
 
+/**
+ * Whether the reviewer menu offers "Remove this reviewer": a pending or expired invitation (removing the
+ * reviewer cancels it and stops the expired invitation reminder), or a reviewer whose report is not started.
+ * Not offered on the expired invitation of a reviewer invited again since: removing them would cancel the newer
+ * invitation or the review, the actions are on the newer invitation.
+ * @param {string} status invitation status (pending, expired, active, uninvited...)
+ * @param {number} rating report status (0: not started)
+ * @param {boolean} reinvited the reviewer has a newer invitation (only set on expired invitations)
+ * @returns {boolean}
+ */
+function canRemoveReviewer(status, rating, reinvited = false) {
+    if (status === 'expired') {
+        return !reinvited;
+    }
+
+    if (status === 'pending') {
+        return true;
+    }
+
+    return (status === 'active' || status === 'uninvited') && rating === 0;
+}
+
 function getReviewerMenu(button) {
     let docid = $(button).data('docid');
     let uid = $(button).data('uid');
@@ -382,6 +404,8 @@ function getReviewerMenu(button) {
     let tmp = $(button).data('tmp');
     let status = $(button).data('status');
     let rating = $(button).data('rating');
+    // expired invitation of a reviewer invited again since: the actions are on the newer invitation
+    let reinvited = $(button).data('reinvited') === 1;
     let canBeReviewed = JSON.parse($(button).data('can_be_reviewed'));
 
     // Toggle : est-ce qu'on ouvre ou est-ce qu'on ferme le popup ?
@@ -420,7 +444,7 @@ function getReviewerMenu(button) {
         content += '</li>';
     }
 
-    if (canBeReviewed && status === 'expired') {
+    if (canBeReviewed && status === 'expired' && !reinvited) {
         let href = '#';
 
         content += '<li>';
@@ -457,7 +481,11 @@ function getReviewerMenu(button) {
             '</a></li>';
     }
 
-    if (canBeReviewed && (status === 'pending' || status === 'expired')) {
+    if (
+        canBeReviewed &&
+        !reinvited &&
+        (status === 'pending' || status === 'expired')
+    ) {
         content += '<li>';
         content +=
             '<a class="modal-opener" href="' +
@@ -477,10 +505,7 @@ function getReviewerMenu(button) {
             '</a></li>';
     }
 
-    if (
-        status === 'pending' ||
-        ((status === 'active' || status === 'uninvited') && rating === 0)
-    ) {
+    if (canRemoveReviewer(status, rating, reinvited)) {
         let href =
             JS_PREFIX_URL + 'administratepaper/removereviewer/aid/' + aid;
 
@@ -1545,6 +1570,7 @@ if (typeof module !== 'undefined' && module.exports) {
         DOI_PATTERN,
         removeCoAuthor,
         profileMenuItem,
+        canRemoveReviewer,
         getDoiForm,
         removeDoi,
         alertPaperDateRefusal,

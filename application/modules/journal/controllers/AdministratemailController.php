@@ -3,6 +3,7 @@
 use Episciences\AppRegistry;
 use Episciences\Http\PositiveId;
 use Episciences\Mail\AuthPaperAccessProvider;
+use Episciences\Mail\HistoryScope;
 use Episciences\Mail\RecipientAccessDenied;
 use Episciences\Mail\RecipientAccessPolicy;
 use Episciences\Mail\RecipientListValidator;
@@ -295,7 +296,9 @@ class AdministratemailController extends Episciences_Controller_Action
 
             $review = Episciences_ReviewsManager::find(RVID);
             $review->loadSettings();
-            $docIds = $this->historyProcessing($review, $options);
+            $scope = HistoryScope::forLoggedUser($review);
+            $docIds = $scope->docIds;
+            $options = $scope->historyOptions($options);
             $mails = new Episciences_Mail();
             // Le nombre total d'enregistrements, avant filtrage
             $historyCount = $mails->getCountHistory($docIds, $options);
@@ -336,8 +339,9 @@ class AdministratemailController extends Episciences_Controller_Action
             // same scope as the history list (journal, allowed documents, conflicts of interest)
             $review = Episciences_ReviewsManager::find(RVID);
             $review->loadSettings();
-            $options = [];
-            $docIds = $this->historyProcessing($review, $options);
+            $scope = HistoryScope::forLoggedUser($review);
+            $docIds = $scope->docIds;
+            $options = $scope->historyOptions();
 
             if ($id === null || !$oMail->isInHistory($id, $docIds, $options) || !$oMail->find($id)) {
                 AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'mail_not_in_journal', ['mail_id' => self::loggableId($rawId)]);
@@ -1094,32 +1098,6 @@ class AdministratemailController extends Episciences_Controller_Action
     }
 
     /**
-     * @param Episciences_User $user
-     * @return array
-     */
-    private function papersNotInConflictProcessing(Episciences_User $user): array
-    {
-        $docIds = [];
-        $papers = $user->getPapersNotInConflict();
-
-        /**
-         * @var  $paperId int
-         * @var  $paper Episciences_Paper
-         */
-        foreach ($papers as $paper) {
-            $versionIds = $paper->getVersionsIds();
-
-            foreach ($versionIds as $docId) {
-                $docIds[] = $docId;
-            }
-
-        }
-
-        return $docIds;
-
-    }
-
-    /**
      * Recipients of the mailing form, checked (structure, addresses, number, journal accounts, anonymity)
      * @param array<string, mixed> $post
      * @param ?RecipientScope $scope what the sender may know of the recipients (see recipientScope())
@@ -1143,80 +1121,6 @@ class AdministratemailController extends Episciences_Controller_Action
         }
 
         return $result;
-    }
-
-    /**
-     * @param Episciences_Review $review
-     * @param array $options
-     * @return array
-     */
-    private function historyProcessing(Episciences_Review $review, array &$options = []): array
-    {
-        $docIds = [];
-        $isCoiEnabled = (bool)$review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED);
-
-        $options['strict'] = $isCoiEnabled;
-
-        if (!$isCoiEnabled) {
-
-            if (Episciences_Auth::isSecretary()) { // // all history
-                $docIds = $this->allDocIds($review);
-            } else {
-
-                $editor = new Episciences_Editor(['UID' => Episciences_Auth::getUid()]);
-
-                if ($review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS)) {
-                    try {
-                        $papers = $editor->getAssignedPapers();
-                    } catch (Zend_Exception $e) {
-                        trigger_error($e->getMessage());
-                        $papers = [];
-                    }
-                    $docIds = array_keys($papers);
-                }
-            }
-
-        } else { // COI enabled
-            $suUid = Episciences_Auth::getOriginalIdentity()->getUid();
-            $loggedUid = Episciences_Auth::getUid();
-
-            $loggedEditor = new Episciences_Editor(['UID' => $loggedUid]);
-
-            if ($suUid !== $loggedUid) {
-                $suEditor = new Episciences_Editor(['UID' => $suUid]);
-                if ($suEditor->isNotAllowedToDeclareConflict()) {
-                    if ($loggedEditor->isNotAllowedToDeclareConflict()) {
-                        $options['strict'] = false;
-                        $docIds = $this->allDocIds($review);
-                    } else {
-                        $docIds = $this->papersNotInConflictProcessing($loggedEditor);
-                    }
-
-                } else {
-                    $docIds = $this->papersNotInConflictProcessing($suEditor);
-                }
-
-            } elseif (Episciences_Auth::isAllowedToDeclareConflict()) {
-
-                $docIds = $this->papersNotInConflictProcessing($loggedEditor);
-
-            } elseif (
-                Episciences_Auth::isRoot() ||
-                Episciences_Auth::isAdministrator(RVID, true)
-            ) {
-                if (!Episciences_Auth::isRoot()) {
-                    $docIds = array_diff($this->allDocIds($review), Episciences_PapersManager::getDocIdsInConflitByUid($loggedUid));
-                } else {
-                    $options['strict'] = false;
-                    $docIds = $this->allDocIds($review);
-                }
-
-            }
-
-        }
-
-        return $docIds;
-
     }
 
     /**
@@ -1255,14 +1159,5 @@ class AdministratemailController extends Episciences_Controller_Action
 
         }
 
-    }
-
-    private function allDocIds(Episciences_Review $journal): array
-    {
-        // Only the identifiers are needed: do not hydrate every paper of the journal (memory)
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $select = $db->select()->from(T_PAPERS, ['DOCID'])->where('RVID = ?', $journal->getRvid());
-
-        return array_map('intval', $db->fetchCol($select));
     }
 }

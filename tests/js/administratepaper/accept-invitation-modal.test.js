@@ -147,6 +147,16 @@ describe('accepting a review invitation', () => {
     });
 });
 
+describe('a modal without the confirmation form', () => {
+    test('sends nothing', () => {
+        document.getElementById('accept-invitation-form').remove();
+        global.fetch = jest.fn();
+
+        expect(() => submit()).not.toThrow();
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+});
+
 describe('readLoadedContent', () => {
     test('gives the body of a loaded block', async () => {
         await expect(

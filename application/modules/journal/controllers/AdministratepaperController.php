@@ -53,6 +53,10 @@ class AdministratepaperController extends PaperDefaultController
     private const array INVITATION_DRAFT_REVIEWER_KEYS = ['id', 'invitation_type', 'type', 'email', 'full_name', 'firstname', 'lastname', 'locale', 'user_name', 'screen_name'];
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
+    /** The reviewer of an expired invitation was invited again: removing them would cancel the new invitation */
+    private const string REVIEWER_REINVITED_MESSAGE = "Ce relecteur a été invité de nouveau depuis cette invitation : la retirer annulerait sa nouvelle invitation ou sa relecture.";
+    /** The reviewer of an expired invitation was invited again: accepting the old invitation would bypass the new one */
+    private const string REVIEWER_REINVITED_ACCEPTANCE_MESSAGE = "Ce relecteur a été invité de nouveau depuis cette invitation : acceptez plutôt sa nouvelle invitation.";
     public const ACTION_ASSIGNED = 'assigned';
     public const DATATABLE_COLUMNS = [
         '0' => 'paperid',
@@ -4037,6 +4041,27 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
+     * The reviewer of the assignment: their account, or their temporary account (with its screen name);
+     * null when they no longer exist
+     */
+    private static function findRemovedReviewer(Episciences_User_Assignment $assignment): Episciences_Reviewer|Episciences_User_Tmp|null
+    {
+        if ($assignment->isTmp_user()) {
+            $tmpReviewer = Episciences_TmpUsersManager::findById($assignment->getUid());
+            if (!$tmpReviewer instanceof Episciences_User_Tmp) {
+                return null;
+            }
+            $tmpReviewer->generateScreen_name();
+
+            return $tmpReviewer;
+        }
+
+        $reviewer = new Episciences_Reviewer();
+
+        return $reviewer->findWithCAS($assignment->getUid()) ? $reviewer : null;
+    }
+
+    /**
      * unassign a reviewer
      * @return bool
      * @throws Zend_Db_Statement_Exception
@@ -4061,6 +4086,16 @@ class AdministratepaperController extends PaperDefaultController
         ['assignment' => $oAssignment, 'paper' => $oPaper] = $resolved;
         $aid = (int)$oAssignment->getId();
 
+        if (!$isUninvited && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            // Status 200: the modal loader replaces an error response with a generic message.
+            // The OK button is hidden (data-modal-hide-submit); savereviewerremoval answers 409.
+            $this->_helper->viewRenderer->setNoRender();
+            echo '<div class="alert alert-warning" role="alert" data-modal-hide-submit>'
+                . $this->view->escape(Zend_Registry::get('Zend_Translate')->translate(self::REVIEWER_REINVITED_MESSAGE))
+                . '</div>';
+            return false;
+        }
+
         if (!$isUninvited) {
             //invitation object
             $oInvitation = Episciences_User_InvitationsManager::findById($oAssignment->getInvitation_id());
@@ -4073,17 +4108,25 @@ class AdministratepaperController extends PaperDefaultController
             $review = ['rvid' => RVID, 'code' => $oReview->getMailDisplayCode(), 'name' => $oReview->getName()];
 
             //user object
-            if ($oAssignment->isTmp_user()) {
-                $oReviewer = Episciences_TmpUsersManager::findById($oAssignment->getUid());
-                $oReviewer->generateScreen_name();
-                if ('' === $oReviewer->getScreenName()) {
-                    return false;
-                }
-            } else {
-                $oReviewer = new Episciences_Reviewer;
-                if (!$oReviewer->findWithCAS($oAssignment->getUid())) {
-                    return false;
-                }
+            $oReviewer = self::findRemovedReviewer($oAssignment);
+            if ($oReviewer === null) {
+                // a reviewer who no longer exists: answer instead of failing on a missing user
+                AppRegistry::getMonoLogger()?->warning(sprintf(
+                    'Reviewer removal form: reviewer %s%d of assignment #%d not found',
+                    $oAssignment->isTmp_user() ? 'tmp_' : '',
+                    (int)$oAssignment->getUid(),
+                    $aid
+                ));
+                $this->getResponse()->setHttpResponseCode(404);
+                $this->_helper->viewRenderer->setNoRender();
+                echo '<div class="alert alert-danger" role="alert">'
+                    . $this->view->escape(Zend_Registry::get('Zend_Translate')->translate('Impossible de trouver le relecteur'))
+                    . '</div>';
+                return false;
+            }
+
+            if ($oAssignment->isTmp_user() && '' === $oReviewer->getScreenName()) {
+                return false;
             }
 
             $locale = $oReviewer->getLangueid(true);
@@ -4248,6 +4291,13 @@ class AdministratepaperController extends PaperDefaultController
         $paper = $resolved['paper'];
         $id = (int)$oAssignment->getId();
 
+        if (!$isUninvited && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($id)) {
+            $this->getResponse()->setHttpResponseCode(409);
+            $result['message'] = $translator->translate(self::REVIEWER_REINVITED_MESSAGE);
+            echo Zend_Json::encode($result);
+            return;
+        }
+
         if (!$isUninvited) {
             $post = $request->getPost(); //subject, body
             //invitation object
@@ -4399,6 +4449,12 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        if (Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            // Shown in the modal (status 200), like the other invitation states; the save action answers 409
+            $this->view->errorMessage = self::REVIEWER_REINVITED_ACCEPTANCE_MESSAGE;
+            return;
+        }
+
         if (!$paper->canBeReviewed()) {
             $this->view->errorMessage = 'Cet article ne peut plus être relu';
             return;
@@ -4493,6 +4549,13 @@ class AdministratepaperController extends PaperDefaultController
 
         if ($invitation->isAnswered() || $invitation->isCancelled()) {
             $result['message'] = $translator->translate('Cette invitation a déjà reçu une réponse ou a été annulée');
+            echo json_encode($result, JSON_THROW_ON_ERROR);
+            return;
+        }
+
+        if (Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            $this->getResponse()->setHttpResponseCode(409);
+            $result['message'] = $translator->translate(self::REVIEWER_REINVITED_ACCEPTANCE_MESSAGE);
             echo json_encode($result, JSON_THROW_ON_ERROR);
             return;
         }
