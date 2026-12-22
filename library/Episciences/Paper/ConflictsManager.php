@@ -65,6 +65,27 @@ class Episciences_Paper_ConflictsManager
     }
 
     /**
+     * Document ids of every version of the papers of a journal for which the user gave this answer
+     *
+     * @param string $answer see Episciences_Paper_Conflict::AVAILABLE_ANSWER
+     * @return list<int>
+     */
+    public static function findDocIdsByUidAndAnswer(int $uid, string $answer, int $rvId): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter() ?? throw new RuntimeException('No database adapter');
+        $select = $db->select()
+            ->distinct()
+            ->from(['c' => self::TABLE], [])
+            ->join(['p' => T_PAPERS], 'p.DOCID = c.paper_id', [])
+            ->join(['v' => T_PAPERS], 'v.PAPERID = p.PAPERID', ['DOCID'])
+            ->where('c.`by` = ?', $uid)
+            ->where('c.answer = ?', $answer)
+            ->where('p.RVID = ?', $rvId);
+
+        return array_values(array_map('intval', $db->fetchCol($select)));
+    }
+
+    /**
      * @return array [Episciences_Paper_Conflict]
      */
     public static function all(int $rvId = null): array

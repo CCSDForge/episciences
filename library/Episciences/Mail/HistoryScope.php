@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Episciences\Mail;
 
 use Closure;
+use Episciences\AppRegistry;
 use RuntimeException;
 use Episciences_Auth;
 use Episciences_Editor;
-use Episciences_Paper;
-use Episciences_PapersManager;
+use Episciences_Paper_Conflict;
+use Episciences_Paper_ConflictsManager;
 use Episciences_Review;
 use Zend_Db_Table_Abstract;
 use Zend_Exception;
@@ -31,27 +32,39 @@ final readonly class HistoryScope
     ) {
     }
 
-    /**
-     * @param (Closure(int): Episciences_Editor)|null $editorOf editor holding the given uid
-     * @param (Closure(Episciences_Review): array<int|string>)|null $allDocIds document ids of the journal
-     * @param (Closure(int): array<int|string>)|null $docIdsInConflict document ids of the papers the given uid declared
-     *     a conflict of interest with
-     */
-    public static function forLoggedUser(
-        Episciences_Review $journal,
-        ?Closure $editorOf = null,
-        ?Closure $allDocIds = null,
-        ?Closure $docIdsInConflict = null
-    ): self {
-        $editorOf ??= static fn(int $uid): Episciences_Editor => new Episciences_Editor(['UID' => $uid]);
-        $allDocIds ??= self::allDocIds(...);
-        $docIdsInConflict ??= static fn(int $uid): array => Episciences_PapersManager::getDocIdsInConflitByUid($uid);
+    public static function forLoggedUser(Episciences_Review $journal): self
+    {
+        return self::fromSources(
+            $journal,
+            static fn(int $uid): Episciences_Editor => new Episciences_Editor(['UID' => $uid]),
+            self::allDocIds(...),
+            static fn(int $uid, string $answer): array => Episciences_Paper_ConflictsManager::findDocIdsByUidAndAnswer(
+                $uid,
+                $answer,
+                (int)$journal->getRvid()
+            )
+        );
+    }
 
+    /**
+     * @internal for forLoggedUser() and the tests, which give their own sources
+     *
+     * @param Closure(int): Episciences_Editor $editorOf editor holding the given uid
+     * @param Closure(Episciences_Review): array<int|string> $allDocIds document ids of the journal
+     * @param Closure(int, string): array<int|string> $docIdsByAnswer document ids of the papers of the journal for
+     *     which the given uid gave this answer about a conflict of interest
+     */
+    public static function fromSources(
+        Episciences_Review $journal,
+        Closure $editorOf,
+        Closure $allDocIds,
+        Closure $docIdsByAnswer
+    ): self {
         if (!$journal->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED)) {
             return new self(self::withoutConflictCheck($journal, $editorOf, $allDocIds), false);
         }
 
-        return self::withConflictCheck($journal, $editorOf, $allDocIds, $docIdsInConflict);
+        return self::withConflictCheck($journal, $editorOf, $allDocIds, $docIdsByAnswer);
     }
 
     /**
@@ -101,7 +114,9 @@ final readonly class HistoryScope
         try {
             $papers = $editorOf((int)Episciences_Auth::getUid())->getAssignedPapers();
         } catch (Zend_Exception $e) {
-            trigger_error($e->getMessage());
+            AppRegistry::getMonoLogger()?->warning('Mail history: assigned papers lookup failed', [
+                'exception' => $e->getMessage(),
+            ]);
             $papers = [];
         }
 
@@ -114,31 +129,33 @@ final readonly class HistoryScope
      *
      * @param Closure(int): Episciences_Editor $editorOf
      * @param Closure(Episciences_Review): array<int|string> $allDocIds
-     * @param Closure(int): array<int|string> $docIdsInConflict
+     * @param Closure(int, string): array<int|string> $docIdsByAnswer
      */
     private static function withConflictCheck(
         Episciences_Review $journal,
         Closure $editorOf,
         Closure $allDocIds,
-        Closure $docIdsInConflict
+        Closure $docIdsByAnswer
     ): self {
         $loggedUid = (int)Episciences_Auth::getUid();
         $originalUid = (int)(Episciences_Auth::getOriginalIdentity()?->getUid() ?? $loggedUid);
 
         if ($originalUid !== $loggedUid) {
-            return self::forSwitchedUser($journal, $editorOf($originalUid), $editorOf($loggedUid), $allDocIds);
+            return self::forSwitchedUser($journal, $editorOf($originalUid), $editorOf($loggedUid), $allDocIds, $docIdsByAnswer);
         }
 
         if (Episciences_Auth::isAllowedToDeclareConflict()) {
-            return new self(self::papersNotInConflict($editorOf($loggedUid)), true);
+            return new self(self::papersNotInConflict($loggedUid, $docIdsByAnswer), true);
         }
 
         if (Episciences_Auth::isRoot()) {
             return new self(self::ids($allDocIds($journal)), false);
         }
 
-        if (Episciences_Auth::isAdministrator(RVID, true)) {
-            return new self(self::ids(array_diff($allDocIds($journal), $docIdsInConflict($loggedUid))), true);
+        if (Episciences_Auth::isAdministrator((int)$journal->getRvid(), true)) {
+            $docIdsInConflict = $docIdsByAnswer($loggedUid, Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes']);
+
+            return new self(self::ids(array_diff($allDocIds($journal), $docIdsInConflict)), true);
         }
 
         return new self([], true);
@@ -149,41 +166,35 @@ final readonly class HistoryScope
      * conflict of interest: then the history of the user they switched to
      *
      * @param Closure(Episciences_Review): array<int|string> $allDocIds
+     * @param Closure(int, string): array<int|string> $docIdsByAnswer
      */
     private static function forSwitchedUser(
         Episciences_Review $journal,
         Episciences_Editor $original,
         Episciences_Editor $logged,
-        Closure $allDocIds
+        Closure $allDocIds,
+        Closure $docIdsByAnswer
     ): self {
         if (!$original->isNotAllowedToDeclareConflict()) {
-            return new self(self::papersNotInConflict($original), true);
+            return new self(self::papersNotInConflict((int)$original->getUid(), $docIdsByAnswer), true);
         }
 
         if ($logged->isNotAllowedToDeclareConflict()) {
             return new self(self::ids($allDocIds($journal)), false);
         }
 
-        return new self(self::papersNotInConflict($logged), true);
+        return new self(self::papersNotInConflict((int)$logged->getUid(), $docIdsByAnswer), true);
     }
 
     /**
      * Document ids of every version of the papers the user declared no conflict of interest with
      *
+     * @param Closure(int, string): array<int|string> $docIdsByAnswer
      * @return list<int>
      */
-    private static function papersNotInConflict(Episciences_Editor $editor): array
+    private static function papersNotInConflict(int $uid, Closure $docIdsByAnswer): array
     {
-        $docIds = [];
-
-        /** @var Episciences_Paper $paper */
-        foreach ($editor->getPapersNotInConflict() as $paper) {
-            foreach ((array)$paper->getVersionsIds() as $docId) {
-                $docIds[] = $docId;
-            }
-        }
-
-        return self::ids($docIds);
+        return self::ids($docIdsByAnswer($uid, Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']));
     }
 
     /**

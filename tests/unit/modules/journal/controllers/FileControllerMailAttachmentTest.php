@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\AppRegistry;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Auth;
 use Episciences_Paper;
 use Episciences_Review;
 use FileController;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use RuntimeException;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
@@ -17,6 +20,7 @@ use unit\modules\support\DispatchResult;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
+use Zend_Db_Statement_Exception;
 
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
@@ -75,7 +79,7 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
     }
 
     /**
-     * @param array{rvid?: int, owner?: bool, assigned?: bool} $state
+     * @param array{rvid?: int, owner?: bool, assigned?: bool, deleted?: bool, removed?: bool} $state
      */
     private function givenPaper(array $state = []): void
     {
@@ -84,15 +88,17 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
         $paper->method('getDocid')->willReturn(self::DOCID);
         $paper->method('isOwner')->willReturn($state['owner'] ?? false);
         $paper->method('isAssignedEditorOrCopyEditor')->willReturn($state['assigned'] ?? false);
+        $paper->method('isDeleted')->willReturn($state['deleted'] ?? false);
+        $paper->method('isRemoved')->willReturn($state['removed'] ?? false);
         self::$paper = $paper;
     }
 
     /**
      * @param list<string> $files
      */
-    private function givenMailLogEntry(array $files, ?int $docId = null): void
+    private function givenMailLogEntry(array $files, ?int $docId = null, string $restriction = ''): void
     {
-        $this->db->respondTo('/FROM `MAIL_LOG` WHERE \(RVID = ' . RVID . '\) AND \(FILES LIKE /', [[
+        $this->db->respondTo('/FROM `MAIL_LOG` WHERE \(RVID = ' . RVID . '\) AND \(FILES LIKE .*' . $restriction . '/', [[
             'ID' => (string)self::MAIL_ID,
             'DOCID' => $docId === null ? null : (string)$docId,
             'FILES' => json_encode($files),
@@ -245,6 +251,7 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
         $result = $this->requestAttachment();
 
         $this->assertAnsweredAsMissing($result);
+        self::assertSame([], $this->mailLogSelects(), 'the mail log is not searched');
     }
 
     public function testMailLogLookupMatchesTheFileNameLiterally(): void
@@ -387,5 +394,113 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
         self::assertSame(403, $result->statusCode());
         self::assertSame([], self::$delivered);
         self::assertSame([], $this->mailLogSelects());
+    }
+
+    /**
+     * @return array<string, array{array{deleted?: bool, removed?: bool, owner?: bool, assigned?: bool}, bool}>
+     */
+    public static function closedPapers(): array
+    {
+        return [
+            'deleted, assigned' => [['deleted' => true, 'assigned' => true], true],
+            'removed, assigned' => [['removed' => true, 'assigned' => true], true],
+            'deleted, managed by others' => [['deleted' => true], false],
+            'deleted, own submission' => [['deleted' => true, 'assigned' => true, 'owner' => true], false],
+        ];
+    }
+
+    /**
+     * @param array{deleted?: bool, removed?: bool, owner?: bool, assigned?: bool} $state
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('closedPapers')]
+    public function testAttachmentOfAMailOfADeletedOrRemovedPaper(array $state, bool $isGiven): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        self::$journal = $this->journal([Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '1']);
+        $this->givenMailLogEntry([self::FILE_PATH], self::DOCID);
+        $this->givenMailInHistory(false);
+        $this->givenPaper($state);
+
+        $result = $this->requestAttachment();
+
+        $isGiven ? $this->assertDelivered() : $this->assertAnsweredAsMissing($result);
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    public function testGuestEditorReadsTheMailsOfTheirAssignedPapersOnly(bool $isAssigned): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
+        $this->givenMailLogEntry([self::FILE_PATH], self::DOCID);
+        // Guest editors have no mail history
+        $this->givenMailInHistory(true);
+        $this->givenPaper(['assigned' => $isAssigned]);
+
+        $result = $this->requestAttachment();
+
+        $isAssigned ? $this->assertDelivered() : $this->assertAnsweredAsMissing($result);
+    }
+
+    public function testFailedCheckIsRefusedAndLogged(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->db->respondTo('/FROM `MAIL_LOG`/', static function (): array {
+            throw new Zend_Db_Statement_Exception('Lost connection');
+        });
+        $handler = new TestHandler();
+        // The registry is restored after each test (see ControllerTestCase)
+        AppRegistry::set('appLogger', new Logger('test', [$handler]));
+
+        $result = $this->requestAttachment();
+
+        self::assertSame([], self::$delivered);
+        self::assertSame('/index/notfound', $result->redirectUrl());
+        self::assertTrue($handler->hasWarningThatContains('Mail attachment access check failed'));
+        self::assertSame([], $this->securityLogRecords());
+    }
+
+    public function testManagedPaperIsCheckedBeforeTheHistory(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenMailLogEntry([self::FILE_PATH], self::DOCID);
+        $this->givenPaper();
+
+        $this->requestAttachment();
+
+        $this->assertDelivered();
+        self::assertCount(1, $this->mailLogSelects(), 'the history is not queried');
+    }
+
+    private function givenPaperDirectory(): void
+    {
+        $this->db->respondTo('/WHERE \(p\.DOCID = 11\) AND \(v\.RVID = ' . RVID . '\)/', [['DOCID' => '11'], ['DOCID' => '12']]);
+        $this->givenPaper();
+    }
+
+    public function testMailsOfThePaperOfTheDirectoryAreSearchedFirst(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaperDirectory();
+        $this->givenMailLogEntry(['attachments/11/0a/1b/2c/3d/4e/5f/notes.pdf'], self::DOCID);
+
+        $this->requestAttachment('11/0a/1b/2c/3d/4e/5f/');
+
+        self::assertCount(1, self::$delivered);
+        self::assertCount(1, $this->mailLogSelects());
+        self::assertStringContainsString('(DOCID IN (11, 12))', $this->mailLogSelects()[0]);
+    }
+
+    public function testMailOfAnotherPaperIsFoundInTheWholeMailLog(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaperDirectory();
+        // Only answers the search which is not restricted to the documents of the directory
+        $this->givenMailLogEntry(['attachments/11/0a/1b/2c/3d/4e/5f/notes.pdf'], 30, '%\'\)$');
+
+        $this->requestAttachment('11/0a/1b/2c/3d/4e/5f/');
+
+        self::assertCount(1, self::$delivered);
+        self::assertSame([30], self::$lookedUp);
+        self::assertCount(2, $this->mailLogSelects());
     }
 }

@@ -4242,36 +4242,6 @@ class Episciences_PapersManager
 
     }
 
-    public static function getDocIdsInConflitByUid($uid): array
-    {
-
-        $docIds = [];
-
-        $oConflicts = Episciences_Paper_ConflictsManager::findByUidAndAnswer($uid, Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes']);
-
-        foreach ($oConflicts as $oConflict) {
-
-            $pId = $oConflict->getPaperId();
-
-            try {
-                $oPaper = self::get($pId, false);
-
-                $pVersionIds = $oPaper->getVersionsIds();
-
-                foreach ($pVersionIds as $id) {
-                    $docIds[] = $id;
-                }
-
-            } catch (Zend_Db_Statement_Exception $e) {
-                trigger_error($e->getMessage());
-            }
-
-        }
-
-        return $docIds;
-
-    }
-
     /**
      * @param Episciences_Paper $paper
      * @return array
@@ -5108,6 +5078,24 @@ class Episciences_PapersManager
 
         return array_map('intval', $db->fetchCol($select));
     }
+
+    /**
+     * DocIds of every version, in a journal, of the paper a document belongs to
+     *
+     * @return list<int>
+     */
+    public static function getDocIdsOfSamePaperInJournal(int $docId, int $rvid): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter() ?? throw new RuntimeException('No database adapter');
+        $select = $db->select()
+            ->from(['p' => T_PAPERS], [])
+            ->join(['v' => T_PAPERS], 'v.PAPERID = p.PAPERID', ['DOCID'])
+            ->where('p.DOCID = ?', $docId)
+            ->where('v.RVID = ?', $rvid);
+
+        return array_values(array_map('intval', $db->fetchCol($select)));
+    }
+
     /**
      * @param int $docId
      * @param int|null $rvId

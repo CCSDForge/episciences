@@ -415,12 +415,24 @@ class FileController extends DefaultController
             return true;
         }
 
-        $entries = [];
+        // Roles of the mail history and of the paper management: the mail log is not searched for the others
+        if (!Episciences_Auth::isAllowedToManagePaper()) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'mail_attachment_access');
+            return false;
+        }
 
         try {
+            // The mails of the paper the directory is named after first: searching the whole mail log is slow
+            $entries = Episciences_Mail::findLogEntriesWithAttachment($path, RVID, $this->findDocIdsOfAttachmentsDirectory($path));
+
+            if ($this->hasReadableMail($entries)) {
+                return true;
+            }
+
+            // The directory may have been used for a mail about another paper, or about none
             $entries = Episciences_Mail::findLogEntriesWithAttachment($path, RVID);
 
-            if ($entries !== [] && ($this->hasMailInHistory($entries) || $this->hasMailOfManagedPaper($entries))) {
+            if ($this->hasReadableMail($entries)) {
                 return true;
             }
         } catch (Exception $e) {
@@ -436,6 +448,29 @@ class FileController extends DefaultController
         ]);
 
         return false;
+    }
+
+    /**
+     * Versions of the paper whose attachments directory holds the file: the directory is named after a paper id or
+     * a document id (see Episciences_Tools::getAttachmentsPath()). None for a mailing.
+     *
+     * @return list<int>
+     */
+    private function findDocIdsOfAttachmentsDirectory(string $path): array
+    {
+        $docId = PositiveId::from(explode('/', $path)[1] ?? null);
+
+        return $docId === null ? [] : Episciences_PapersManager::getDocIdsOfSamePaperInJournal($docId, RVID);
+    }
+
+    /**
+     * @param list<array{id: int, docid: int|null}> $entries mail log entries of the journal
+     * @throws Exception
+     */
+    private function hasReadableMail(array $entries): bool
+    {
+        // The paper first: the scope of the mail history is longer to compute
+        return $entries !== [] && ($this->hasMailOfManagedPaper($entries) || $this->hasMailInHistory($entries));
     }
 
     /**

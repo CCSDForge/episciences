@@ -964,10 +964,16 @@ class Episciences_Mail extends Zend_Mail
     /**
      * Mail log entries of the journal listing exactly this attachment
      * @param string $relativePath attachment path relative to REVIEW_FILES_PATH, as logged (see log())
+     * @param list<int>|null $docIds only the mails of these documents (indexed); null for the whole journal, whose
+     *     mail log is then read entirely
      * @return list<array{id: int, docid: int|null}>
      */
-    public static function findLogEntriesWithAttachment(string $relativePath, int $rvId): array
+    public static function findLogEntriesWithAttachment(string $relativePath, int $rvId, ?array $docIds = null): array
     {
+        if ($docIds === []) {
+            return [];
+        }
+
         // The list is logged as JSON text (escaped slashes): narrow the rows on the encoded path, LIKE wildcards
         // taken literally, then compare the decoded paths
         $encodedPath = substr(Zend_Json::encode($relativePath), 1, -1);
@@ -976,6 +982,10 @@ class Episciences_Mail extends Zend_Mail
             ->from(T_MAIL_LOG, ['ID', 'DOCID', 'FILES'])
             ->where('RVID = ?', $rvId)
             ->where('FILES LIKE ?', '%' . addcslashes($encodedPath, '%_\\') . '%');
+
+        if ($docIds !== null) {
+            $select->where('DOCID IN (?)', $docIds);
+        }
 
         $entries = [];
 

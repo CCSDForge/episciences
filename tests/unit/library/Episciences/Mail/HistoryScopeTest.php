@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Mail;
 
+use Episciences\AppRegistry;
 use Episciences\Mail\HistoryScope;
 use Episciences_Acl;
 use Episciences_Editor;
-use Episciences_Paper;
 use Episciences_Review;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use stdClass;
 use unit\modules\ControllerTestCase;
 use Zend_Exception;
@@ -25,6 +27,8 @@ final class HistoryScopeTest extends ControllerTestCase
 
     /** @var array<int, Episciences_Editor> */
     private array $editors = [];
+    /** @var array<int, list<int>> */
+    private array $docIdsNotInConflict = [];
 
     /**
      * @param array<string, mixed> $settings
@@ -40,22 +44,16 @@ final class HistoryScopeTest extends ControllerTestCase
 
     /**
      * @param list<int> $assignedDocIds
-     * @param list<list<int>> $versionsNotInConflict versions of each paper without declared conflict
+     * @param list<int> $docIdsNotInConflict versions of the papers without declared conflict
      */
-    private function givenEditor(int $uid, bool $mayDeclareConflict, array $assignedDocIds = [], array $versionsNotInConflict = []): void
+    private function givenEditor(int $uid, bool $mayDeclareConflict, array $assignedDocIds = [], array $docIdsNotInConflict = []): void
     {
-        $papers = [];
-        foreach ($versionsNotInConflict as $versions) {
-            $paper = $this->createMock(Episciences_Paper::class);
-            $paper->method('getVersionsIds')->willReturn($versions);
-            $papers[] = $paper;
-        }
-
         $editor = $this->createMock(Episciences_Editor::class);
         $editor->method('isNotAllowedToDeclareConflict')->willReturn(!$mayDeclareConflict);
         $editor->method('getAssignedPapers')->willReturn(array_fill_keys($assignedDocIds, new stdClass()));
-        $editor->method('getPapersNotInConflict')->willReturn($papers);
+        $editor->method('getUid')->willReturn($uid);
         $this->editors[$uid] = $editor;
+        $this->docIdsNotInConflict[$uid] = $docIdsNotInConflict;
     }
 
     /**
@@ -65,12 +63,13 @@ final class HistoryScopeTest extends ControllerTestCase
     private function scope(array $settings, array $docIdsInConflict = []): HistoryScope
     {
         $editors = $this->editors;
+        $docIdsNotInConflict = $this->docIdsNotInConflict;
 
-        return HistoryScope::forLoggedUser(
+        return HistoryScope::fromSources(
             $this->journal($settings),
             static fn(int $uid): Episciences_Editor => $editors[$uid],
             static fn(Episciences_Review $journal): array => self::JOURNAL_DOCIDS,
-            static fn(int $uid): array => $docIdsInConflict
+            static fn(int $uid, string $answer): array => $answer === 'yes' ? $docIdsInConflict : $docIdsNotInConflict[$uid]
         );
     }
 
@@ -122,20 +121,20 @@ final class HistoryScopeTest extends ControllerTestCase
         $editor->method('getAssignedPapers')->willThrowException(new Zend_Exception('lookup failed'));
         $this->editors[self::UID] = $editor;
 
-        set_error_handler(static fn(): bool => true, E_USER_NOTICE);
-        try {
-            $scope = $this->scope([Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '1']);
-        } finally {
-            restore_error_handler();
-        }
+        $handler = new TestHandler();
+        // The registry is restored after each test (see ControllerTestCase)
+        AppRegistry::set('appLogger', new Logger('test', [$handler]));
+
+        $scope = $this->scope([Episciences_Review::SETTING_ENCAPSULATE_EDITORS => '1']);
 
         self::assertSame([], $scope->docIds);
+        self::assertTrue($handler->hasWarningThatContains('assigned papers lookup failed'));
     }
 
     public function testEditorReadsTheMailsOfThePapersWithoutDeclaredConflict(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
-        $this->givenEditor(self::UID, true, [], [[10, 11], [13]]);
+        $this->givenEditor(self::UID, true, [], [10, 11, 13]);
 
         $scope = $this->scope(self::withConflictCheck());
 
@@ -180,8 +179,8 @@ final class HistoryScopeTest extends ControllerTestCase
     {
         $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
         $this->impersonate([Episciences_Acl::ROLE_EDITOR], self::OTHER_UID);
-        $this->givenEditor(self::UID, true, [], [[12]]);
-        $this->givenEditor(self::OTHER_UID, true, [], [[10], [11]]);
+        $this->givenEditor(self::UID, true, [], [12]);
+        $this->givenEditor(self::OTHER_UID, true, [], [10, 11]);
 
         $scope = $this->scope(self::withConflictCheck());
 
@@ -194,7 +193,7 @@ final class HistoryScopeTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_ADMIN]);
         $this->impersonate([Episciences_Acl::ROLE_EDITOR], self::OTHER_UID);
         $this->givenEditor(self::UID, false);
-        $this->givenEditor(self::OTHER_UID, true, [], [[10, 11]]);
+        $this->givenEditor(self::OTHER_UID, true, [], [10, 11]);
 
         $scope = $this->scope(self::withConflictCheck());
 
@@ -218,7 +217,7 @@ final class HistoryScopeTest extends ControllerTestCase
     public function testHistoryOptionsKeepTheListOptions(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
-        $this->givenEditor(self::UID, true, [], [[10]]);
+        $this->givenEditor(self::UID, true, [], [10]);
 
         $options = $this->scope(self::withConflictCheck())->historyOptions(['limit' => '10', 'strict' => false]);
 
@@ -233,5 +232,34 @@ final class HistoryScopeTest extends ControllerTestCase
         $scope = HistoryScope::forLoggedUser($this->journal([]));
 
         self::assertSame([7, 9], $scope->docIds);
+    }
+
+    public function testConflictAnswersAreReadInOneQuery(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $this->db->respondTo('/FROM `paper_conflicts`/i', [['DOCID' => '10'], ['DOCID' => '11'], ['DOCID' => '20']]);
+
+        $scope = HistoryScope::forLoggedUser($this->journal(self::withConflictCheck()));
+
+        self::assertSame([10, 11, 20], $scope->docIds);
+        self::assertCount(1, $this->db->selects());
+        self::assertStringContainsString('(c.`by` = ' . self::UID . ") AND (c.answer = 'no') AND (p.RVID = " . RVID . ')', $this->db->selects()[0]);
+    }
+
+    /**
+     * The conflicts declared in other journals are left out by the query: they used to stop the page
+     */
+    public function testAdministratorConflictsAreThoseOfTheJournal(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_ADMIN]);
+        $this->db->respondTo('/FROM `paper_conflicts`/i', [['DOCID' => '9']]);
+        $this->db->respondTo('/^SELECT `PAPERS`\.`DOCID` FROM `PAPERS`/', [['DOCID' => '7'], ['DOCID' => '9']]);
+
+        $scope = HistoryScope::forLoggedUser($this->journal(self::withConflictCheck()));
+
+        self::assertSame([7], $scope->docIds);
+        self::assertTrue($scope->strict);
+        $conflicts = array_values(array_filter($this->db->selects(), static fn(string $sql): bool => str_contains($sql, 'paper_conflicts')));
+        self::assertStringContainsString("(c.answer = 'yes') AND (p.RVID = " . RVID . ')', $conflicts[0]);
     }
 }
