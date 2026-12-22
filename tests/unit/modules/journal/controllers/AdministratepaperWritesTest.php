@@ -801,8 +801,8 @@ final class AdministratepaperWritesTest extends ControllerTestCase
 
         $result = $this->dispatch(AdministratepaperController::class, 'removereviewer', $this->xhrPostRequest([], false, ['aid' => '5']));
 
-        self::assertSame(409, $result->statusCode());
-        self::assertStringContainsString('role="alert"', $result->body());
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('role="alert" data-modal-hide-submit', $result->body());
         self::assertStringContainsString('invité de nouveau', $result->body());
         $this->assertNothingWritten();
     }

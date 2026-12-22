@@ -4102,9 +4102,10 @@ class AdministratepaperController extends PaperDefaultController
         $aid = (int)$oAssignment->getId();
 
         if (!$isUninvited && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
-            $this->getResponse()->setHttpResponseCode(409);
+            // Status 200: the modal loader replaces an error response with a generic message.
+            // The OK button is hidden (data-modal-hide-submit); savereviewerremoval answers 409.
             $this->_helper->viewRenderer->setNoRender();
-            echo '<div class="alert alert-warning" role="alert">'
+            echo '<div class="alert alert-warning" role="alert" data-modal-hide-submit>'
                 . $this->view->escape(Zend_Registry::get('Zend_Translate')->translate(self::REVIEWER_REINVITED_MESSAGE))
                 . '</div>';
             return false;
