@@ -66,7 +66,9 @@ final class SwordClient
      */
     public function replace(HalId $document, DepositPackage $package, DepositOptions $options): DepositReceipt
     {
-        return $this->sendPackage('PUT', $this->config->documentUrl(new HalId($document->identifier)), $package, $options);
+        $url = $this->config->documentUrl(new HalId($document->identifier));
+
+        return $this->sendPackage('PUT', $url, $package, $options, $document);
     }
 
     /**
@@ -135,8 +137,16 @@ final class SwordClient
             ?? throw new SwordException('HAL returned an unknown document status', $response->getStatusCode(), $document);
     }
 
-    private function sendPackage(string $method, string $url, DepositPackage $package, DepositOptions $options): DepositReceipt
-    {
+    /**
+     * @param HalId|null $known document the package is sent to, used when the answer does not repeat it
+     */
+    private function sendPackage(
+        string $method,
+        string $url,
+        DepositPackage $package,
+        DepositOptions $options,
+        ?HalId $known = null,
+    ): DepositReceipt {
         $response = $this->send($method, $url, [
             RequestOptions::HEADERS => $options->depositHeaders() + self::packagingHeaders() + [
                 'Content-Type' => 'application/zip',
@@ -149,6 +159,10 @@ final class SwordClient
         ], $options->test);
 
         $receipt = $this->checkSuccess($response, $options->test)->receipt($response->getHeaderLine('Location'));
+
+        if ($receipt->document === null && $known !== null) {
+            return new DepositReceipt($known, $receipt->password, $receipt->url);
+        }
 
         if ($receipt->document === null && !$options->test) {
             throw new SwordUnknownResultException('HAL accepted the deposit without giving its identifier', $response->getStatusCode());

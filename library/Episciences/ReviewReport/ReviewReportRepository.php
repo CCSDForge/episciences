@@ -98,10 +98,18 @@ final readonly class ReviewReportRepository
      * End a deposit that did not succeed
      *
      * @param HalStatus $status where the report goes back to
+     * @param HalId|null $duplicate document HAL already holds with this title
      */
-    public function markNotDeposited(int $id, HalStatus $status, string $error): bool
+    public function markNotDeposited(int $id, HalStatus $status, string $error, ?HalId $duplicate = null): bool
     {
-        return $this->transition($id, HalStatus::Depositing, [
+        $values = $duplicate === null ? [] : [
+            'metadata' => new Zend_Db_Expr($this->db->quoteInto(
+                sprintf("JSON_SET(metadata, '$.%s', ?)", DepositService::DUPLICATE_KEY),
+                $duplicate->toString()
+            )),
+        ];
+
+        return $this->transition($id, HalStatus::Depositing, $values + [
             'hal_status' => $status->value,
             'last_error' => mb_substr($error, 0, self::MAX_ERROR_LENGTH),
             'claimed_at' => null,

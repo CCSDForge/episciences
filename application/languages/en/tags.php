@@ -403,6 +403,10 @@ return array(
     Episciences_Paper_Logger::CODE_COI_REVERTED => 'Conflict Of Interest (COI): cancelled',
     Episciences_Paper_Logger::CODE_DD_UPLOADED => 'Data descriptor uploaded',
     Episciences_Paper_Logger::CODE_SWD_UPLOADED => 'Software descriptor uploaded',
+    Episciences_Paper_Logger::CODE_REVIEW_REPORT_DEPOSITED => 'Review report deposited in HAL',
+    Episciences_Paper_Logger::CODE_REVIEW_REPORT_DOI_REGISTERED => 'DOI of the review report registered with Crossref',
+    Episciences_Paper_Logger::CODE_REVIEW_REPORT_ONLINE => 'Review report online in HAL',
+    Episciences_Paper_Logger::CODE_REVIEW_REPORT_REFUSED => 'Review report refused by HAL',
 
     Episciences_Paper_Logger::CODE_PAPER_UPDATED => 'Update',
     Episciences_Paper_Logger::CODE_ALTER_PUBLICATION_DATE => 'New publication date',

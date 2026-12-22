@@ -190,6 +190,14 @@ final class SwordClientTest extends TestCase
         self::assertSame('https://api.example.org/sword/hal-01234567', (string)$this->history[0]['request']->getUri());
     }
 
+    public function testReplaceKeepsTheKnownIdentifierWhenTheAnswerHasNone(): void
+    {
+        $receipt = $this->client(new Response(200))
+            ->replace(new HalId('hal-01234567', 1), $this->package(), new DepositOptions());
+
+        self::assertSame('hal-01234567v1', $receipt->document?->toString());
+    }
+
     public function testUpdateMetadataSendsTheTeiWithoutItsFiles(): void
     {
         $tei = '<TEI xmlns="http://www.tei-c.org/ns/1.0"><biblFull><editionStmt/><publicationStmt><availability>'
