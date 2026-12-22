@@ -976,7 +976,14 @@ class Episciences_Mail extends Zend_Mail
 
         // The list is logged as JSON text (escaped slashes): narrow the rows on the encoded path, LIKE wildcards
         // taken literally, then compare the decoded paths
-        $encodedPath = substr(Zend_Json::encode($relativePath), 1, -1);
+        $encoded = json_encode($relativePath); // as Zend_Json::encode() in log(), whose failure is not documented
+
+        // Not encodable (invalid UTF-8): it cannot have been logged, and an empty pattern would match every mail
+        if ($encoded === false) {
+            return [];
+        }
+
+        $encodedPath = substr($encoded, 1, -1);
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $select = $db->select()
             ->from(T_MAIL_LOG, ['ID', 'DOCID', 'FILES'])

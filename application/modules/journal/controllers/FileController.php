@@ -423,16 +423,21 @@ class FileController extends DefaultController
 
         try {
             // The mails of the paper the directory is named after first: searching the whole mail log is slow
-            $entries = Episciences_Mail::findLogEntriesWithAttachment($path, RVID, $this->findDocIdsOfAttachmentsDirectory($path));
+            $paperEntries = Episciences_Mail::findLogEntriesWithAttachment($path, RVID, $this->findDocIdsOfAttachmentsDirectory($path));
 
-            if ($this->hasReadableMail($entries)) {
+            if ($this->hasReadableMail($paperEntries)) {
                 return true;
             }
 
             // The directory may have been used for a mail about another paper, or about none
             $entries = Episciences_Mail::findLogEntriesWithAttachment($path, RVID);
+            $refusedIds = array_column($paperEntries, 'id');
+            $otherEntries = array_values(array_filter(
+                $entries,
+                static fn(array $entry): bool => !in_array($entry['id'], $refusedIds, true)
+            ));
 
-            if ($this->hasReadableMail($entries)) {
+            if ($this->hasReadableMail($otherEntries)) {
                 return true;
             }
         } catch (Exception $e) {
@@ -538,7 +543,7 @@ class FileController extends DefaultController
         $journal = null;
 
         foreach (array_unique(array_filter(array_column($entries, 'docid'))) as $docId) {
-            $paper = $this->findPaperOfJournal($docId);
+            $paper = $this->findPaper($docId);
 
             if ($paper === null) {
                 continue;
@@ -558,14 +563,6 @@ class FileController extends DefaultController
         }
 
         return false;
-    }
-
-    /**
-     * @throws Exception
-     */
-    protected function findPaperOfJournal(int $docId): ?Episciences_Paper
-    {
-        return Episciences_PapersManager::get($docId, false, RVID) ?: null;
     }
 
     /**

@@ -5080,17 +5080,19 @@ class Episciences_PapersManager
     }
 
     /**
-     * DocIds of every version, in a journal, of the paper a document belongs to
+     * DocIds of every version, in a journal, of the paper with this permanent id or having this document.
+     * The permanent id is looked up too: it is no longer a document id once the first version is deleted.
      *
      * @return list<int>
      */
-    public static function getDocIdsOfSamePaperInJournal(int $docId, int $rvid): array
+    public static function getDocIdsOfSamePaperInJournal(int $id, int $rvid): array
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter() ?? throw new RuntimeException('No database adapter');
         $select = $db->select()
+            ->distinct()
             ->from(['p' => T_PAPERS], [])
             ->join(['v' => T_PAPERS], 'v.PAPERID = p.PAPERID', ['DOCID'])
-            ->where('p.DOCID = ?', $docId)
+            ->where('p.DOCID = ? OR p.PAPERID = ?', $id)
             ->where('v.RVID = ?', $rvid);
 
         return array_values(array_map('intval', $db->fetchCol($select)));

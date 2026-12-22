@@ -116,7 +116,7 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
     private function controllerClass(): string
     {
         $controller = new class (new Zend_Controller_Request_HttpTestCase(), new Zend_Controller_Response_HttpTestCase()) extends FileController {
-            protected function findPaperOfJournal(int $docId): ?Episciences_Paper
+            protected function findPaper(int $docId): ?Episciences_Paper
             {
                 FileControllerMailAttachmentTest::$lookedUp[] = $docId;
                 return FileControllerMailAttachmentTest::$paper;
@@ -473,7 +473,7 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
 
     private function givenPaperDirectory(): void
     {
-        $this->db->respondTo('/WHERE \(p\.DOCID = 11\) AND \(v\.RVID = ' . RVID . '\)/', [['DOCID' => '11'], ['DOCID' => '12']]);
+        $this->db->respondTo('/WHERE \(p\.DOCID = 11 OR p\.PAPERID = 11\) AND \(v\.RVID = ' . RVID . '\)/', [['DOCID' => '11'], ['DOCID' => '12']]);
         $this->givenPaper();
     }
 
@@ -502,5 +502,31 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
         self::assertCount(1, self::$delivered);
         self::assertSame([30], self::$lookedUp);
         self::assertCount(2, $this->mailLogSelects());
+    }
+
+    public function testMailsAlreadyRefusedAreNotCheckedAgain(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaperDirectory();
+        $this->givenPaper(['owner' => true]);
+        $this->givenMailLogEntry(['attachments/11/0a/1b/2c/3d/4e/5f/notes.pdf'], self::DOCID);
+        $this->givenMailInHistory(false);
+
+        $result = $this->requestAttachment('11/0a/1b/2c/3d/4e/5f/');
+
+        $this->assertAnsweredAsMissing($result);
+        self::assertSame([self::DOCID], self::$lookedUp);
+        self::assertCount(3, $this->mailLogSelects(), 'two searches and one check of the history');
+    }
+
+    public function testFileNameWhichCannotBeLoggedIsNotSearched(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $request = $this->getRequest([], ['sub_directories' => self::DIRECTORIES, 'filename' => "notes\xFF", 'extension' => 'pdf']);
+
+        $result = $this->dispatch($this->controllerClass(), 'attachments', $request);
+
+        $this->assertAnsweredAsMissing($result);
+        self::assertSame([], $this->mailLogSelects());
     }
 }

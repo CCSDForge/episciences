@@ -243,6 +243,8 @@ final class HistoryScopeTest extends ControllerTestCase
 
         self::assertSame([10, 11, 20], $scope->docIds);
         self::assertCount(1, $this->db->selects());
+        // The answer is about the permanent paper id, whatever the versions left
+        self::assertStringContainsString('p.PAPERID = c.paper_id', $this->db->selects()[0]);
         self::assertStringContainsString('(c.`by` = ' . self::UID . ") AND (c.answer = 'no') AND (p.RVID = " . RVID . ')', $this->db->selects()[0]);
     }
 
