@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:08:15Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1703.06870" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1703.06870</identifier>
+        <datestamp>2018-01-25</datestamp>
+            <setSpec>cs:cs:CV</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>Mask R-CNN</dc:title>
+            <dc:creator>He, Kaiming</dc:creator>
+            <dc:creator>Gkioxari, Georgia</dc:creator>
+            <dc:creator>Dollár, Piotr</dc:creator>
+            <dc:creator>Girshick, Ross</dc:creator>
+            <dc:subject>Computer Vision and Pattern Recognition</dc:subject>
+            <dc:description>We present a conceptually simple, flexible, and general framework for object instance segmentation. Our approach efficiently detects objects in an image while simultaneously generating a high-quality segmentation mask for each instance. The method, called Mask R-CNN, extends Faster R-CNN by adding a branch for predicting an object mask in parallel with the existing branch for bounding box recognition. Mask R-CNN is simple to train and adds only a small overhead to Faster R-CNN, running at 5 fps. Moreover, Mask R-CNN is easy to generalize to other tasks, e.g., allowing us to estimate human poses in the same framework. We show top results in all three tracks of the COCO suite of challenges, including instance segmentation, bounding-box object detection, and person keypoint detection. Without bells and whistles, Mask R-CNN outperforms all existing, single-model entries on every task, including the COCO 2016 challenge winners. We hope our simple and effective approach will serve as a solid baseline and help ease future research in instance-level recognition. Code has been made available at: https://github.com/facebookresearch/Detectron </dc:description>
+            <dc:description>open source; appendix on more results</dc:description>
+        <dc:date>2017-03-20</dc:date>
+            <dc:date>2018-01-24</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1703.06870</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1703.06870</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

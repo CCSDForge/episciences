@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:09:01Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1710.10903" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1710.10903</identifier>
+        <datestamp>2018-02-06</datestamp>
+            <setSpec>stat:stat:ML</setSpec>
+            <setSpec>cs:cs:AI</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+            <setSpec>cs:cs:SI</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1710.10903</id>
+        <submitter>Petar Veli\v{c}kovi\&#39;c</submitter>
+            <version version="v1">
+                <date>Mon, 30 Oct 2017 12:41:12 GMT</date>
+                <size>1878kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Wed, 20 Dec 2017 11:18:15 GMT</date>
+                <size>1880kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v3">
+                <date>Sun, 04 Feb 2018 19:13:29 GMT</date>
+                <size>1881kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>Graph Attention Networks</title>
+        <authors>Petar Veli\v{c}kovi\&#39;c, Guillem Cucurull, Arantxa Casanova, Adriana Romero, Pietro Li\`o, Yoshua Bengio</authors>
+        <categories>stat.ML cs.AI cs.LG cs.SI</categories>
+            <comments>To appear at ICLR 2018. 12 pages, 2 figures</comments>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>We present graph attention networks (GATs), novel neural network architectures that operate on graph-structured data, leveraging masked self-attentional layers to address the shortcomings of prior methods based on graph convolutions or their approximations. By stacking layers in which nodes are able to attend over their neighborhoods&#39; features, we enable (implicitly) specifying different weights to different nodes in a neighborhood, without requiring any kind of costly matrix operation (such as inversion) or depending on knowing the graph structure upfront. In this way, we address several key challenges of spectral-based graph neural networks simultaneously, and make our model readily applicable to inductive as well as transductive problems. Our GAT models have achieved or matched state-of-the-art results across four established transductive and inductive graph benchmarks: the Cora, Citeseer and Pubmed citation network datasets, as well as a protein-protein interaction dataset (wherein test graphs remain unseen during training).</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

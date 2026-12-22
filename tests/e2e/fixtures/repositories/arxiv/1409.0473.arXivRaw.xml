@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-18T16:02:11Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1409.0473" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1409.0473</identifier>
+        <datestamp>2016-05-23</datestamp>
+            <setSpec>cs:cs:CL</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+            <setSpec>cs:cs:NE</setSpec>
+            <setSpec>stat:stat:ML</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1409.0473</id>
+        <submitter>Dzmitry Bahdanau</submitter>
+            <version version="v1">
+                <date>Mon, 01 Sep 2014 16:33:02 GMT</date>
+                <size>83kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Thu, 04 Sep 2014 18:32:00 GMT</date>
+                <size>83kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v3">
+                <date>Tue, 07 Oct 2014 18:10:39 GMT</date>
+                <size>83kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v4">
+                <date>Fri, 19 Dec 2014 21:39:11 GMT</date>
+                <size>107kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v5">
+                <date>Sun, 22 Mar 2015 17:08:39 GMT</date>
+                <size>107kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v6">
+                <date>Fri, 24 Apr 2015 13:25:33 GMT</date>
+                <size>144kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v7">
+                <date>Thu, 19 May 2016 21:53:22 GMT</date>
+                <size>144kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>Neural Machine Translation by Jointly Learning to Align and Translate</title>
+        <authors>Dzmitry Bahdanau and Kyunghyun Cho and Yoshua Bengio</authors>
+        <categories>cs.CL cs.LG cs.NE stat.ML</categories>
+            <comments>Accepted at ICLR 2015 as oral presentation</comments>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>Neural machine translation is a recently proposed approach to machine translation. Unlike the traditional statistical machine translation, the neural machine translation aims at building a single neural network that can be jointly tuned to maximize the translation performance. The models proposed recently for neural machine translation often belong to a family of encoder-decoders and consists of an encoder that encodes a source sentence into a fixed-length vector from which a decoder generates a translation. In this paper, we conjecture that the use of a fixed-length vector is a bottleneck in improving the performance of this basic encoder-decoder architecture, and propose to extend this by allowing a model to automatically (soft-)search for parts of a source sentence that are relevant to predicting a target word, without having to form these parts as a hard segment explicitly. With this new approach, we achieve a translation performance comparable to the existing state-of-the-art phrase-based system on the task of English-to-French translation. Furthermore, qualitative analysis reveals that the (soft-)alignments found by the model agree well with our intuition.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

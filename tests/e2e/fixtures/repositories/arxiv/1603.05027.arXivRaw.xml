@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:06:55Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1603.05027" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1603.05027</identifier>
+        <datestamp>2016-07-26</datestamp>
+            <setSpec>cs:cs:CV</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1603.05027</id>
+        <submitter>Kaiming He</submitter>
+            <version version="v1">
+                <date>Wed, 16 Mar 2016 10:53:56 GMT</date>
+                <size>776kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Tue, 12 Apr 2016 09:40:08 GMT</date>
+                <size>777kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v3">
+                <date>Mon, 25 Jul 2016 15:18:32 GMT</date>
+                <size>777kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>Identity Mappings in Deep Residual Networks</title>
+        <authors>Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun</authors>
+        <categories>cs.CV cs.LG</categories>
+            <comments>ECCV 2016 camera-ready</comments>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>Deep residual networks have emerged as a family of extremely deep architectures showing compelling accuracy and nice convergence behaviors. In this paper, we analyze the propagation formulations behind the residual building blocks, which suggest that the forward and backward signals can be directly propagated from one block to any other block, when using identity mappings as the skip connections and after-addition activation. A series of ablation experiments support the importance of these identity mappings. This motivates us to propose a new residual unit, which makes training easier and improves generalization. We report improved results using a 1001-layer ResNet on CIFAR-10 (4.62% error) and CIFAR-100, and a 200-layer ResNet on ImageNet. Code is available at: https://github.com/KaimingHe/resnet-1k-layers</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>
