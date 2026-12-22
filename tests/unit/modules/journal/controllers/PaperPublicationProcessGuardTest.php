@@ -7,7 +7,10 @@ namespace unit\modules\journal\controllers;
 use Episciences_Acl;
 use Episciences_Csrf_Helper;
 use Episciences_Paper;
+use Episciences_User_AssignmentsManager;
 use PaperController;
+use RuntimeException;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\PendingReviewerInvitationTrait;
@@ -133,11 +136,7 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
 
     public function testAbandonCancelsThePendingReviewerInvitations(): void
     {
-        // The mail to the reviewer links to the page of the paper
-        $router = Zend_Controller_Front::getInstance()->getRouter();
-        if (!$router->hasRoute('default')) {
-            $router->addDefaultRoutes();
-        }
+        $this->givenDefaultRoute();
         $this->givenPaper(record: self::RECORD_WITH_AUTHOR);
         $this->givenPendingReviewerInvitation(self::DOCID);
 
@@ -147,6 +146,46 @@ final class PaperPublicationProcessGuardTest extends ControllerTestCase
         self::assertSame(200, $result->statusCode());
         self::assertSame('true', $result->body());
         $this->assertPendingReviewerInvitationCancelled(self::DOCID);
+    }
+
+    public function testAbandonRollsBackACancellationThatFails(): void
+    {
+        $this->givenPaper(record: self::RECORD_WITH_AUTHOR);
+        $this->givenPendingReviewerInvitation(self::DOCID);
+        $this->givenDefaultRoute();
+        // Fails once the invitation and the assignment are inserted, before the assignment refers to the invitation
+        Episciences_User_AssignmentsManager::setCachePool(new class extends ArrayAdapter {
+            #[\Override]
+            public function clear(string $prefix = ''): bool
+            {
+                throw new RuntimeException('Cancellation failure');
+            }
+        });
+
+        $request = $this->postRequest(['docid' => (string)self::DOCID, 'doaction' => '1'], true);
+
+        try {
+            $this->dispatch(PaperController::class, 'abandonpublicationprocess', $request);
+            self::fail('The failure must not be hidden');
+        } catch (RuntimeException $e) {
+            self::assertSame('Cancellation failure', $e->getMessage());
+        } finally {
+            Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter());
+        }
+
+        self::assertSame(['begin', 'rollback'], $this->db->transactions());
+        self::assertSame([], $this->db->updates(), 'the paper is not abandoned');
+    }
+
+    /**
+     * The mail to the reviewer links to the page of the paper
+     */
+    private function givenDefaultRoute(): void
+    {
+        $router = Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
     }
 
     // ------------------------------------------------------------------

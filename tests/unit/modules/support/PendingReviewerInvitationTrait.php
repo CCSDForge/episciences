@@ -89,6 +89,20 @@ trait PendingReviewerInvitationTrait
         self::assertSame(['ID = ?' => $assignmentId], $links[0]['where']);
         self::assertSame($invitationId, (int)$links[0]['values']['INVITATION_ID']);
 
+        // All or nothing: the three writes are the only ones of a committed transaction
+        $journal = $this->db->journal();
+        $begin = array_search('begin', $journal, true);
+        self::assertIsInt($begin, 'the rows are written in a transaction');
+        $commit = array_search('commit', $journal, true);
+        self::assertIsInt($commit);
+        $writes = preg_grep('/^(insert|update|delete):/', array_slice($journal, $begin, $commit - $begin));
+        self::assertIsArray($writes);
+        $linkIndex = array_search($links[0], $this->db->updates(), true);
+        self::assertSame(
+            ['insert:' . ($invitationId - 1), 'insert:' . ($assignmentId - 1), 'update:' . $linkIndex],
+            array_values($writes)
+        );
+
         $logs = array_values(array_filter(
             $this->insertsInto(T_LOGS),
             static fn(array $insert): bool => $insert[1]['ACTION'] === Episciences_Paper_Logger::CODE_REVIEWER_UNASSIGNMENT
