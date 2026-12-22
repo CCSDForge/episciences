@@ -31,6 +31,25 @@ class Episciences_Mail_Reminder
      * on is not sent a reminder for every invitation that expired long ago
      */
     public const int EXPIRED_INVITATION_REMINDER_MAX_DAYS = 90;
+
+    /** Tags holding a name or username typed by the recipient, @see HTML_TEXT_TAGS */
+    public const array RECIPIENT_TEXT_TAGS = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FIRST_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_LAST_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+    ];
+
+    /** Tags holding a text typed by a user or imported from a repository, @see escapeRecipientTags() */
+    public const array HTML_TEXT_TAGS = [
+        ...self::RECIPIENT_TEXT_TAGS,
+        Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME,
+        Episciences_Mail_Tags::TAG_REVIEWER_MAIL,
+        Episciences_Mail_Tags::TAG_AUTHOR_FULL_NAME,
+        Episciences_Mail_Tags::TAG_AUTHOR_EMAIL,
+        Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
+    ];
     public const DEFAULT_WAITING_TIME = 0; // days
 
     // reminder types labels
@@ -1438,6 +1457,38 @@ class Episciences_Mail_Reminder
     }
 
     /**
+     * Escapes the text tags of a reminder (@see HTML_TEXT_TAGS) for its HTML body and keeps their raw values in the
+     * subject (@see Episciences_Mail::addSubjectTag()). The only place where they are escaped, for every reminder type:
+     * the recipients built by loadRecipients() hold raw values.
+     * These values are typed by a user or imported, and Episciences_Mail_Sender::send() decodes the HTML body once:
+     * markup stored as entities in a name (&lt;a href=…&gt;) would otherwise become live HTML in the sent mail.
+     * To be called once per recipient: a second call would escape the values again.
+     *
+     * @param array<string, mixed> $recipient recipient built by loadRecipients()
+     * @return array<string, mixed> the recipient, with its escaped tags and the raw values in subject_tags
+     */
+    public static function escapeRecipientTags(array $recipient): array
+    {
+        $tags = $recipient['tags'] ?? [];
+        $subjectTags = $recipient['subject_tags'] ?? [];
+
+        foreach (self::HTML_TEXT_TAGS as $name) {
+            if (!isset($tags[$name])) {
+                continue;
+            }
+
+            $rawValue = (string)$tags[$name];
+            $tags[$name] = HtmlBody::escapeForDecodedHtmlBody($rawValue);
+            $subjectTags[$name] = $rawValue;
+        }
+
+        $recipient['tags'] = $tags;
+        $recipient['subject_tags'] = $subjectTags;
+
+        return $recipient;
+    }
+
+    /**
      * Expired invitation reminder for one member of the editorial team, in his language.
      * A reviewer who no longer exists is replaced by "unknown reviewer / unknown address": the editorial team
      * still has to invite someone else.
@@ -1459,20 +1510,16 @@ class Episciences_Mail_Reminder
         $lang = $addressee->getLangueid(true);
         $translator = Zend_Registry::get('Zend_Translate');
 
-        // a title imported from the repository and a name chosen by the reviewer must stay text in the sent mail:
-        // escaped for the HTML body, raw in the subject (@see Episciences_Mail::addSubjectTag())
-        $textTags = [
-            Episciences_Mail_Tags::TAG_ARTICLE_TITLE => (string)$paper->getTitle($lang, true),
-            Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => $reviewer['fullname'] ?? $translator->translate('Relecteur inconnu', $lang),
-            Episciences_Mail_Tags::TAG_REVIEWER_MAIL => $reviewer['email'] ?? $translator->translate('adresse inconnue', $lang),
-        ];
-
+        // raw values: the title and the reviewer's name and email are escaped for the HTML body by escapeRecipientTags()
         return [
             'uid' => $addressee->getUid(),
             'fullname' => $addressee->getFullName(),
             'email' => $addressee->getEmail(),
             'lang' => $lang,
-            'tags' => array_map(HtmlBody::escapeForDecodedHtmlBody(...), $textTags) + [
+            'tags' => [
+                Episciences_Mail_Tags::TAG_ARTICLE_TITLE => (string)$paper->getTitle($lang, true),
+                Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => $reviewer['fullname'] ?? $translator->translate('Relecteur inconnu', $lang),
+                Episciences_Mail_Tags::TAG_REVIEWER_MAIL => $reviewer['email'] ?? $translator->translate('adresse inconnue', $lang),
                 Episciences_Mail_Tags::TAG_ARTICLE_ID => $paper->getDocid(),
                 Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID => $paper->getPaperid(),
                 Episciences_Mail_Tags::TAG_INVITATION_DATE => Episciences_View_Helper_Date::Date($invitation['INVITATION_DATE'], $lang),
@@ -1482,7 +1529,6 @@ class Episciences_Mail_Reminder
                 Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME => $addressee->getFullName(),
                 Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME => $addressee->getUsername(),
             ],
-            'subject_tags' => $textTags,
             // %%REMINDER_DELAY%%: days since the expiration (scripts/reminders.php)
             'deadline' => $invitation['EXPIRATION_DATE'],
             // identifies the reminder in getDeduplicationKey(): two deleted reviewers have the same "unknown address"
