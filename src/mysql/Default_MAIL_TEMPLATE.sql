@@ -113,6 +113,7 @@ INSERT INTO `MAIL_TEMPLATE` (`ID`, `PARENTID`, `RVID`, `RVCODE`, `KEY`, `TYPE`, 
 (NULL, NULL, NULL, NULL, 'paper_new_contributor_notification', 'paper_submission', NULL),
 (NULL, NULL, NULL, NULL, 'inbox_anticipated_version_author_copy', 'paper_submission', 9),
 (NULL, NULL, NULL, NULL, 'inbox_anticipated_version_editor_copy', 'paper_submission', 10),
-(NULL, NULL, NULL, NULL, 'reminder_expired_reviewer_invitation_editor_version', 'paper_review_reminder', 7);
+(NULL, NULL, NULL, NULL, 'reminder_expired_reviewer_invitation_editor_version', 'paper_review_reminder', 7),
+(NULL, NULL, NULL, NULL, 'review_report_hal_action_required', 'paper_review', NULL);
 
 

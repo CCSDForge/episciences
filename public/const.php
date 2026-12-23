@@ -236,7 +236,8 @@ function defineSQLTableConstants(): void
             'T_PAPER_DATA_DESCRIPTOR' => 'data_descriptor',
             'T_FILES' => 'files',
             'T_LICENSE' => 'license_spdx',
-            'T_PAPER_LICENSE_CODE' => 'paper_license_code'
+            'T_PAPER_LICENSE_CODE' => 'paper_license_code',
+            'T_REVIEW_REPORTS' => 'review_reports'
 
     ];
 
@@ -517,6 +518,7 @@ function fixUndefinedConstantsForCodeAnalysis(): void
         define('VISITS_TEMP', '');
         define('T_PAPER_FILES', '');
         define('T_PAPER_DATASETS', '');
+        define('T_REVIEW_REPORTS', '');
         define('T_PAPER_LICENCES', '');
         define('T_PAPER_DATASETS_META', '');
         define('T_PAPER_AUTHORS', '');

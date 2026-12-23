@@ -1,0 +1,74 @@
+<?php
+
+use Episciences\ReviewReport\AuthorRole;
+use Episciences\ReviewReport\PublicReport;
+
+/** @var PublicReport $report */
+$report = $this->report;
+/** @var Episciences_Paper $paper */
+$paper = $this->paper;
+$paperId = (int)$paper->getPaperid();
+$t = fn(string $text): string => $this->escape($this->translate($text));
+
+$paperTitle = (string)$paper->getTitle(null, true);
+$paperLanguage = $paper->getMetadata('language');
+$paperAuthors = $paper->getMetadata('authors');
+$publicationTime = strtotime((string)$paper->getPublication_date());
+
+// The layout prints the page title without escaping it: the title of the report only goes in the head and in the page
+$this->layout()->pageTitle = 'Rapport de relecture';
+$this->headTitle(RVNAME . ' - ' . $report->title);
+$this->jQuery()->addStylesheet('/css/review/report-page.css');
+?>
+<article class="review-report-page" aria-labelledby="review-report-title">
+    <h2 id="review-report-title"<?= $report->titleLanguage === '' ? '' : ' lang="' . $this->escape($report->titleLanguage) . '"' ?>><?= $this->escape($report->title) ?></h2>
+
+    <dl>
+        <?php if ($report->authors !== []) : ?>
+            <dt><?= $t('Auteurs du rapport') ?></dt>
+            <dd>
+                <ul class="list-unstyled">
+                    <?php foreach ($report->authors as $author) : ?>
+                        <li>
+                            <?= $this->escape($author->fullName()) ?><?php if ($author->role !== AuthorRole::Author) : ?>
+                                (<?= $t($author->role->label()) ?>)<?php endif; ?>
+                            <?php if ($author->orcid !== null) : ?>
+                                <a href="https://orcid.org/<?= $this->escape($author->orcid) ?>" rel="noopener">ORCID <?= $this->escape($author->orcid) ?></a>
+                            <?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </dd>
+        <?php endif; ?>
+        <dt><?= $t('Date du rapport') ?></dt>
+        <dd><time datetime="<?= $this->escape($report->date) ?>"><?= $this->escape((string)$this->Date($report->date)) ?></time></dd>
+        <?php if ($report->licence !== null) : ?>
+            <dt><?= $t('Licence') ?></dt>
+            <dd><a href="<?= $this->escape($report->licence->value) ?>" rel="license noopener"><?= $this->escape($report->licence->label()) ?></a></dd>
+        <?php endif; ?>
+        <dt><?= $t('Revue') ?></dt>
+        <dd><?= $this->escape(RVNAME) ?></dd>
+        <?php if ($report->doi !== null) : ?>
+            <dt><?= $t('DOI du rapport') ?></dt>
+            <dd><?= $this->DoiAsLink($report->doi) ?></dd>
+        <?php endif; ?>
+        <dt><?= $t('Document HAL') ?></dt>
+        <dd><a href="<?= $this->escape($report->halUrl) ?>" rel="noopener"><?= $this->escape($report->halId) ?></a></dd>
+    </dl>
+
+    <section aria-labelledby="review-report-paper">
+        <h3 id="review-report-paper"><?= $t('Article relu') ?></h3>
+        <p>
+            <?php if (is_array($paperAuthors) && $paperAuthors !== []) : ?>
+                <?= $this->escape(implode('; ', array_map(strval(...), $paperAuthors))) ?>.
+            <?php endif; ?>
+            <a href="/<?= $paperId ?>"<?= is_string($paperLanguage) && $paperLanguage !== '' ? ' lang="' . $this->escape($paperLanguage) . '"' : '' ?>><?= $this->escape($paperTitle) ?></a>.
+            <cite><?= $this->escape(RVNAME) ?></cite><?= $publicationTime === false ? '' : ', ' . date('Y', $publicationTime) ?>.
+            <?= $this->DoiAsLink($paper->getDoi()) ?>
+        </p>
+    </section>
+
+    <?php if ($report->pdfUrl !== null) : ?>
+        <?= $this->partial('partials/review_report_preview.phtml', ['pdfUrl' => $report->pdfUrl]) ?>
+    <?php endif; ?>
+</article>

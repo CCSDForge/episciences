@@ -60,6 +60,8 @@ final class PluginTest extends TestCase
             'download' => ['/articles/' . self::PAPER_ID . '/download'],
             'view, language prefix' => ['/en/articles/' . self::PAPER_ID],
             'download, language prefix' => ['/fr/articles/' . self::PAPER_ID . '/download'],
+            'review report' => ['/articles/' . self::PAPER_ID . '/review'],
+            'review report, language prefix' => ['/en/articles/' . self::PAPER_ID . '/review'],
         ];
     }
 
@@ -86,6 +88,7 @@ final class PluginTest extends TestCase
             'view' => ['/' . self::PAPER_ID],
             'pdf' => ['/' . self::PAPER_ID . '/pdf'],
             'csl' => ['/' . self::PAPER_ID . '/csl'],
+            'review report' => ['/' . self::PAPER_ID . '/review'],
         ];
     }
 

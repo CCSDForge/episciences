@@ -24,6 +24,8 @@ use Episciences\Paper\Review\RatingAccessRefusal;
 use Episciences\Paper\RevisionAnswerContext;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Reviewer\InvitationToken;
+use Episciences\ReviewReport\PublicReport;
+use Episciences\ReviewReport\ReviewReportRepository;
 use Episciences\Security\AccessLog;
 use Episciences\Submit\SubmittedRecord;
 use GuzzleHttp\Exception\GuzzleException;
@@ -195,6 +197,9 @@ class PaperController extends PaperDefaultController
         $this->view->paper = $paper;
         $this->view->page_count = $paperMetrics[Episciences_Paper_Visits::PAGE_COUNT_METRICS_NAME];
         $this->view->file_count = $paperMetrics[Episciences_Paper_Visits::FILE_COUNT_METRICS_NAME];
+
+        $reviewReport = $paper->isPublished() ? (new ReviewReportRepository())->findByPaperId((int)$paper->getPaperid()) : null;
+        $this->view->publicReviewReport = $reviewReport === null ? null : PublicReport::fromReport($reviewReport);
 
         // other versions block
         $versions = [];

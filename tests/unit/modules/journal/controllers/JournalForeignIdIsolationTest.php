@@ -132,6 +132,11 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
      * @var array<string, class-string>
      */
     private const array DEDICATED_TEST_ACTIONS = [
+        'administratereviewreport-attach' => AdministratereviewreportControllerTest::class,
+        'administratereviewreport-file' => AdministratereviewreportControllerTest::class,
+        'administratereviewreport-form' => AdministratereviewreportControllerTest::class,
+        'administratereviewreport-retrydoi' => AdministratereviewreportControllerTest::class,
+        'administratereviewreport-save' => AdministratereviewreportControllerTest::class,
         'activity-view' => ActivityControllerViewTest::class,
         'administrategraphabstract-addgraphabs' => AdministrategraphabstractControllerAccessTest::class,
         'administratemail-deletereminder' => AdministratemailRecordsOfJournalTest::class,
@@ -225,6 +230,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'paper-savetmpversion' => PaperControllerTemporaryVersionAccessTest::class,
         'paper-tmpversion' => PaperControllerRevisionRequestAnswerAccessTest::class,
         'paper-view' => PaperControllerEditAndViewAccessTest::class,
+        'reviewreport-view' => ReviewreportControllerTest::class,
         'reviewer-invitation' => ReviewerControllerInvitationAccessTest::class,
         'reviewer-invitationfile' => ReviewerControllerInvitationFileTest::class,
         'section-delete' => JournalScopeGuardTest::class,

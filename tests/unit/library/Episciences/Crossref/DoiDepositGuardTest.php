@@ -308,6 +308,15 @@ final class DoiDepositGuardTest extends TestCase
         );
     }
 
+    public function testTheDoiOfAReviewReportIsANewDoiOfTheJournal(): void
+    {
+        $guard = new DoiDepositGuard([CrossrefTestFixtures::RVCODE => ['10.23638']]);
+
+        self::assertNull($guard->checkReviewReportDoi(CrossrefTestFixtures::journal(), CrossrefTestFixtures::DOI . '.review', true));
+        self::assertNotNull($guard->checkReviewReportDoi(CrossrefTestFixtures::journal(), '10.23638/jtest.42.review', true));
+        self::assertNotNull($guard->checkReviewReportDoi(CrossrefTestFixtures::journal(agency: 'datacite'), CrossrefTestFixtures::DOI . '.review', true));
+    }
+
     public function testAcceptsTheMatchingXml(): void
     {
         self::assertNull($this->checkXml(CrossrefTestFixtures::depositXml()));

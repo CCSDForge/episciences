@@ -19,7 +19,8 @@ use TypeError;
  * operation. Each check returns the reason of the refusal, or null when it passes.
  *
  * The DOI of a proceedings volume (no paper, no doi_queue entry) goes through the
- * journal and DOI rules of a registration: see checkProceedingsDoi().
+ * journal and DOI rules of a registration: see checkProceedingsDoi(). So does the DOI
+ * of a review report: see checkReviewReportDoi().
  *
  * A journal that changed its DOI prefix keeps DOIs registered with the former one:
  * the former prefixes listed for the journal are accepted for a metadata update only,
@@ -90,6 +91,24 @@ final class DoiDepositGuard
     {
         return $this->checkJournal($journal, $hasCredentials)
             ?? $this->checkDoiPrefix($journal, $doi, DoiDepositOperation::Registration);
+    }
+
+    /**
+     * Rules for the registration of the DOI of a review report: as for a proceedings volume, it is a new DOI,
+     * refused with a former prefix of the journal.
+     */
+    public function checkReviewReportDoi(Episciences_Review $journal, string $doi, bool $hasCredentials): ?string
+    {
+        return $this->checkJournal($journal, $hasCredentials)
+            ?? $this->checkDoiPrefix($journal, $doi, DoiDepositOperation::Registration);
+    }
+
+    /**
+     * Rules on the journal alone: whether it may register new DOIs with Crossref.
+     */
+    public function checkJournalRegistersDois(Episciences_Review $journal, bool $hasCredentials): ?string
+    {
+        return $this->checkJournal($journal, $hasCredentials);
     }
 
     /**
