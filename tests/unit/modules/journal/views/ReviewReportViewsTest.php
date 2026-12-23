@@ -17,6 +17,7 @@ use Episciences\ReviewReport\ReportPanel;
 use Episciences\ReviewReport\ReviewReport;
 use Episciences_Paper;
 use PHPUnit\Framework\Attributes\DataProvider;
+use unit\library\Episciences\ReviewReport\WithHalRepository;
 use unit\modules\ControllerTestCase;
 use Zend_Controller_Front;
 use Zend_View;
@@ -27,6 +28,8 @@ use ZendX_JQuery;
  */
 final class ReviewReportViewsTest extends ControllerTestCase
 {
+    use WithHalRepository;
+
     private const string SCRIPT = '"><script>alert(1)</script>';
 
     protected function setUp(): void
