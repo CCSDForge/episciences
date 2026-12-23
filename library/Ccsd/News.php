@@ -209,7 +209,7 @@ class Ccsd_News
 
     private function updateTranslation(int $newsId, array $data = []): bool
     {
-        $translations = Episciences_Tools::getOtherTranslations($this->_dirLangFiles, self::PREFIX_FILENAME, '#_' . $newsId . '#');
+        $translations = Episciences_Tools::getOtherTranslations($this->_dirLangFiles, self::PREFIX_FILENAME, '#^(title|content)_' . $newsId . '$#');
 
 
         if (!empty($data)) {

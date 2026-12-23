@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Email templates and available tags (`administratemail/templates`, `administratemail/tagslist`): both pages show the same templates of the journal, grouped by step of the workflow, with a table of contents, a search, filters (recipient, customised templates) kept in the URL, and tabs leading from one to the other without losing the filters. A template can also be edited from the tags page. The tabs of the journal settings are now a shared component: the front-end assets must be rebuilt.
 - [#1660](https://github.com/CCSDForge/episciences/pull/1660): Mail attachments open for the user writing the mail, for the editorial team members who see the mail in the mail history, and for the users who manage the paper the mail was sent from.
 - [#1289](https://github.com/CCSDForge/episciences/pull/1289): The assignment checks on a previous version no longer load the whole latest version (only its identifiers), and are skipped for anonymous visitors.
 - [#1661](https://github.com/CCSDForge/episciences/pull/1661): Paper files and the removal of a submission look the paper up in the current journal, in every context.
@@ -79,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Email templates: reverting a template removes its customised texts from the translations of the journal; the customised versions of the templates disabled by the journal settings are no longer listed; customised automatic templates no longer offer the sender tags.
 - Paper page: the "Delete the submission" button is shown again to the author of a submission that has not been handled yet; the icons, the title and the warning of its confirmation dialog are better rendered by screen readers.
 - [#1672](https://github.com/CCSDForge/episciences/pull/1672): Modal windows: a late answer to a previous opening no longer replaces the content of the last opening, and the OK button is disabled until the content is loaded.
 - [#1663](https://github.com/CCSDForge/episciences/pull/1663): The modal accepting a review invitation on behalf of the reviewer hides its OK button when the invitation can no longer be accepted.
