@@ -9,6 +9,9 @@ use Ccsd_Db_Adapter_Cas;
 use Ccsd_User_Models_UserMapper;
 use Ccsd_View_Helper_Message;
 use Episciences\Security\AccessLog;
+use Episciences\Tca\Config\JournalSettings;
+use Episciences\Tca\Http\RetryPolicy;
+use Episciences\Tca\TcaServices;
 use Episciences_Acl;
 use Episciences_CommentsManager;
 use Episciences_Paper;
@@ -23,7 +26,10 @@ use ReflectionProperty;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
+use unit\library\Episciences\Tca\Repository\TcaTestDatabase;
+use unit\library\Episciences\Tca\TcaTestTrait;
 use unit\modules\support\RecordingDbAdapter;
+use unit\modules\support\ServicesStubAdministratepaperController;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
 use Zend_Db_Adapter_Abstract;
@@ -38,6 +44,7 @@ require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCap
  */
 final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTestCase
 {
+    use TcaTestTrait;
     use SecurityLogCaptureTrait;
 
     private const int DOCID = 12;
@@ -101,6 +108,7 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
     public static function setUpBeforeClass(): void
     {
         self::loadController('journal', 'AdministratepaperController');
+        require_once dirname(__DIR__, 2) . '/support/ServicesStubAdministratepaperController.php';
     }
 
     #[\Override]
@@ -990,6 +998,96 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
         self::assertIsArray($json);
         self::assertSame(2, $json['draw']);
         self::assertSame([], $json['data']);
+    }
+
+    // ------------------------------------------------------------------
+    // Turnitin similarity column (spec §6.5)
+    // ------------------------------------------------------------------
+
+    /** @return iterable<string, array{list<string>, bool, bool}> */
+    public static function similarityColumnRoles(): iterable
+    {
+        yield 'secretary: shown, sorted by score' => [[Episciences_Acl::ROLE_SECRETARY], true, true];
+        yield 'editor: shown, not sorted by score' => [[Episciences_Acl::ROLE_EDITOR], true, false];
+        yield 'copy editor: not shown' => [[Episciences_Acl::ROLE_COPY_EDITOR], false, false];
+    }
+
+    /** @param list<string> $roles */
+    #[DataProvider('similarityColumnRoles')]
+    public function testTheListPagesShowTheSimilarityColumnByRole(array $roles, bool $shown, bool $sortable): void
+    {
+        $this->logInAs($roles);
+        $this->givenSimilarityServices(true);
+
+        // The assigned list renders the same view through the same method (showSimilarityColumn())
+        $view = $this->dispatch(ServicesStubAdministratepaperController::class, 'list', $this->getRequest())->view;
+
+        self::assertSame($shown, $view?->similarityColumn);
+        self::assertSame($sortable, $view?->similaritySortable);
+    }
+
+    public function testTheSimilarityColumnIsHiddenForAJournalThatNeverUsedTheCheckOrWhenTurnitinFails(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $this->givenSimilarityServices(false);
+        self::assertFalse($this->dispatch(ServicesStubAdministratepaperController::class, 'list', $this->getRequest())->view?->similarityColumn);
+
+        ServicesStubAdministratepaperController::$services = null;
+        $page = $this->dispatch(ServicesStubAdministratepaperController::class, 'list', $this->getRequest());
+        self::assertFalse($page->view?->similarityColumn, 'a failure hides the column, never the list');
+    }
+
+    #[DataProvider('dataTableListActions')]
+    public function testAForgedSortByScoreIsIgnoredAndKeepsTheDefaultOrder(string $action): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_EDITOR]);
+        $this->givenSimilarityServices(true);
+        $this->emptyPaperListQuery = true;
+
+        $result = $this->dispatch(ServicesStubAdministratepaperController::class, $action, $this->xhrPostRequest([
+            'draw' => '1',
+            'length' => '10',
+            'start' => '0',
+            'order' => [['column' => '12', 'dir' => 'desc']],
+        ]));
+
+        self::assertSame(200, $result->statusCode());
+        foreach ($this->paperQueries() as $sql) {
+            self::assertStringNotContainsString('sort_similarity', $sql);
+        }
+    }
+
+    public function testTheSortByScoreIsAppliedForThoseWhoSeeEveryScore(): void
+    {
+        // The assigned list of a user without assignments reads no paper: the full list shows the order applied
+        $action = 'list';
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenSimilarityServices(true);
+        $this->emptyPaperListQuery = true;
+
+        $this->dispatch(ServicesStubAdministratepaperController::class, $action, $this->xhrPostRequest([
+            'draw' => '1',
+            'length' => '10',
+            'start' => '0',
+            'order' => [['column' => '12', 'dir' => 'desc']],
+        ]));
+
+        self::assertNotSame([], array_filter($this->paperQueries(), static fn(string $sql): bool => str_contains($sql, 'ORDER BY `sort_similarity`.`sort_score` DESC')));
+    }
+
+    private function givenSimilarityServices(bool $journalEnabled): void
+    {
+        $db = TcaTestDatabase::create();
+        $db->insert('REVIEW_SETTING', ['RVID' => RVID, 'SETTING' => JournalSettings::ENABLED, 'VALUE' => $journalEnabled ? '1' : '0']);
+        ServicesStubAdministratepaperController::$services = new TcaServices(
+            self::tcaConfig(),
+            new \Psr\Log\NullLogger(),
+            null,
+            new RetryPolicy(maxAttempts: 1),
+            new ArrayAdapter(0, false),
+            $db
+        );
     }
 
     // ------------------------------------------------------------------

@@ -53,6 +53,8 @@ See the [Developer Setup Guide](./docs/dev-setup.md) for the full onboarding wal
 | [Linked Data Relationships](./docs/linked-data-relationships.md) | Stored relation vocabulary of the linked data and its mapping to DataCite, Scholix, Crossref, OpenAIRE and HAL TEI |
 | [Bibliographic Reference Extraction](./docs/biblioref-extraction.md) | Architecture, lifecycle, and operational usage of the Biblioref system |
 | [Messenger & Async Queues](./docs/messenger-and-queues.md) | Symfony Messenger architecture, Doctrine DBAL transport, retries, and worker daemons |
+| [Turnitin Similarity Check](./docs/tca-operations.md) | Operations guide: installation, webhook setup, journal settings, editorial interface, monitoring, incidents, GDPR erasure |
+| [Turnitin Similarity Check: production deployment](./docs/tca-deployment.md) | Go / no-go, staging validation, deployment day, checks after, switching it off |
 | [Next.js Cache Revalidation](./docs/next-revalidation.md) | On-demand ISR cache invalidation architecture and messenger transport |
 | [COAR Notify Protocol](./docs/coar-notify.md) | Decentralized Linked Data Notifications (LDN) with preprint repositories (HAL) |
 | [Change Contributor Guide](./docs/user-guide-change-contributor.md) | User guide for transferring paper ownership to another contributor |

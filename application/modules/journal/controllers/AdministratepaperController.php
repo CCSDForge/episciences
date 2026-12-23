@@ -34,6 +34,10 @@ use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\User\EmailPolicy;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
+use Episciences\Tca\TcaServices;
+use Episciences\Tca\Ui\PaperSimilarity;
+use Episciences\Tca\Ui\SimilarityAccess;
+use Episciences\Tca\Ui\SimilarityPanel;
 
 /**
  * Class AdministratepaperController
@@ -58,6 +62,8 @@ class AdministratepaperController extends PaperDefaultController
     /** The reviewer of an expired invitation was invited again: accepting the old invitation would bypass the new one */
     private const string REVIEWER_REINVITED_ACCEPTANCE_MESSAGE = "Ce relecteur a été invité de nouveau depuis cette invitation : acceptez plutôt sa nouvelle invitation.";
     public const ACTION_ASSIGNED = 'assigned';
+    /** Whether the paper list shows the similarity column, read once per request (similarityColumnShown()). */
+    private ?bool $similarityColumn = null;
     public const DATATABLE_COLUMNS = [
         '0' => 'paperid',
         '1' => 'docid',
@@ -70,7 +76,9 @@ class AdministratepaperController extends PaperDefaultController
         '8' => 'copyeditor_sort',
         '9' => 'contributor_sort',
         '10' => 'when',
-        '11' => 'publication_date'
+        '11' => 'publication_date',
+        // Turnitin similarity check: last column, shown when the journal uses it (similarityColumn())
+        '12' => PaperSimilarity::LIST_SORT,
     ];
 
 
@@ -149,8 +157,10 @@ class AdministratepaperController extends PaperDefaultController
                 'offset' => $offset,
             ];
 
-            if (!empty($requestOrder)) {
-                $settings['order'] = Episciences_Tools::dataTableOrder($requestOrder, self::DATATABLE_COLUMNS);
+            // An order left empty (similarity sort refused) keeps the default order of the list
+            $listOrder = empty($requestOrder) ? [] : $this->allowedListOrder(Episciences_Tools::dataTableOrder($requestOrder, self::DATATABLE_COLUMNS));
+            if ($listOrder !== []) {
+                $settings['order'] = $listOrder;
             }
 
             // Pour limiter le nombre de requêtes SQL
@@ -246,12 +256,16 @@ class AdministratepaperController extends PaperDefaultController
                     'list' => $papers,
                     'volumes' => $volumes,
                     'sections' => $sections,
-                    'isCoiEnabled' => $review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED)
+                    'isCoiEnabled' => $review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED),
+                    'similarityBadges' => $this->similarityBadges($papers, $review),
                 ]) :
                 '';
 
             echo Episciences_Tools::getDataTableData($tbody, $draw, $papersCount, $papersFiltredCount);
+            return;
         }
+
+        $this->showSimilarityColumn();
     }
 
     /**
@@ -427,8 +441,10 @@ class AdministratepaperController extends PaperDefaultController
                 $settings['sections'] = $sections;
             }
 
-            if (!empty($requestOrder)) {
-                $settings['order'] = Episciences_Tools::dataTableOrder($requestOrder, self::DATATABLE_COLUMNS);
+            // An order left empty (similarity sort refused) keeps the default order of the list
+            $listOrder = empty($requestOrder) ? [] : $this->allowedListOrder(Episciences_Tools::dataTableOrder($requestOrder, self::DATATABLE_COLUMNS));
+            if ($listOrder !== []) {
+                $settings['order'] = $listOrder;
             }
 
             $list_search = trim($list_search);
@@ -506,7 +522,8 @@ class AdministratepaperController extends PaperDefaultController
                     'list' => $papers,
                     'volumes' => $volumes,
                     'sections' => $sections,
-                    'isCoiEnabled' => $review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED)
+                    'isCoiEnabled' => $review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED),
+                    'similarityBadges' => $this->similarityBadges($papers, $review),
                 ]) :
                 '';
 
@@ -516,6 +533,7 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         $this->view->pageDescription = "Gestion des articles qui m'ont été assignés.";
+        $this->showSimilarityColumn();
 
         $this->render('list');
     }
@@ -975,6 +993,7 @@ class AdministratepaperController extends PaperDefaultController
         $this->view->available_languages = Zend_Json::encode(Episciences_Tools::getLanguages());
 
         $this->view->paper = $paper;
+        $this->view->similarityPanel = $this->similarityPanel($paper);
         $this->view->paperUrl = $this->buildPublicPaperUrl($paper->getDocid());
         $this->view->metadata = $paper->getDatasetsFromEnrichment();
         $this->view->siteLocale = Episciences_Tools::getLocale();
@@ -7408,5 +7427,100 @@ class AdministratepaperController extends PaperDefaultController
     {
         $this->addErrorFlashMessage(self::STATUS_FORM_EXPIRED_TOKEN_MESSAGE);
         $this->_helper->redirector->gotoUrl($redirectUrl);
+    }
+
+    /**
+     * Turnitin similarity check panel of the page (spec §6.3), null when it is not shown: user not allowed
+     * (SimilarityAccess), platform without Turnitin, or journal that has not switched the check on and never checked
+     * this version. A failure here never prevents the page from being shown.
+     */
+    private function similarityPanel(Episciences_Paper $paper): ?SimilarityPanel
+    {
+        try {
+            return $this->paperSimilarity()?->forPaperPage($paper);
+        } catch (Throwable $e) {
+            AppRegistry::getMonoLogger()?->warning('Turnitin similarity check panel not available: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /** Turnitin services of the paper pages, null on a platform without Turnitin configuration. */
+    private function paperSimilarity(): ?PaperSimilarity
+    {
+        try {
+            return new PaperSimilarity($this->similarityServices());
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    /**
+     * The Turnitin services of the platform; replaced in tests.
+     *
+     * @throws InvalidArgumentException no Turnitin configuration on this platform
+     */
+    protected function similarityServices(): TcaServices
+    {
+        return TcaServices::fromConstants();
+    }
+
+    /**
+     * Whether the paper list shows the Turnitin similarity column (spec §6.5) to the logged user. A failure hides it,
+     * never the list.
+     */
+    private function similarityColumnShown(): bool
+    {
+        if ($this->similarityColumn === null) {
+            try {
+                $this->similarityColumn = (bool)$this->paperSimilarity()?->listColumnShown(RVID);
+            } catch (Throwable $e) {
+                AppRegistry::getMonoLogger()?->warning('Turnitin similarity column not available: ' . $e->getMessage());
+                $this->similarityColumn = false;
+            }
+        }
+
+        return $this->similarityColumn;
+    }
+
+    /** View variables of the paper list page: the similarity column, and whether it may be sorted. */
+    private function showSimilarityColumn(): void
+    {
+        $this->view->similarityColumn = $this->similarityColumnShown();
+        $this->view->similaritySortable = SimilarityAccess::mayUseEveryPaper();
+    }
+
+    /**
+     * Similarity badges of a page of the paper list, keyed by DOCID; null when the column is not shown. A failure
+     * leaves the cells empty, so that the rows keep the columns of the header.
+     *
+     * The score of the user's own submission, or of a paper with a conflict of interest, is hidden, as the page
+     * refuses them (Episciences_Paper_AccessControlControllerTrait::findEditorialRefusal()).
+     *
+     * @param array<Episciences_Paper> $papers
+     * @return array<int, SimilarityPanel|null>|null
+     */
+    private function similarityBadges(array $papers, Episciences_Review $review): ?array
+    {
+        if (!$this->similarityColumnShown()) {
+            return null;
+        }
+
+        $hidden = static fn(Episciences_Paper $paper): bool => $paper->isOwner() || self::isConflictDetected($paper, $review);
+
+        try {
+            return $this->paperSimilarity()?->listBadges(array_values($papers), $hidden) ?? [];
+        } catch (Throwable $e) {
+            AppRegistry::getMonoLogger()?->warning('Turnitin similarity badges not available: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * @param list<string> $order
+     * @return list<string>
+     */
+    private function allowedListOrder(array $order): array
+    {
+        return PaperSimilarity::allowedListOrder($order, $this->similarityColumnShown());
     }
 }
