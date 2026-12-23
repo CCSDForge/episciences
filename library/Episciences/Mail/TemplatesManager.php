@@ -1,8 +1,11 @@
 <?php
 
+use Episciences\Mail\RefusalType;
+use Episciences\Mail\TemplateVariantManager;
+
 class Episciences_Mail_TemplatesManager
 {
-    private const CUSTOM_KEY_PREFIX = 'custom_';
+    public const CUSTOM_KEY_PREFIX = 'custom_';
 
     public const SUFFIX_TPL_NAME = '_tpl_name';
     public const SUFFIX_TPL_SUBJECT = '_mail_subject';
@@ -1953,16 +1956,17 @@ class Episciences_Mail_TemplatesManager
     /**
      * @param Episciences_Mail_Template $template
      * @param array|null $langs
+     * @param string|null $action URL the form is sent to, by default the one saving this template
      * @return Zend_Form
      * @throws Zend_Exception
      * @throws Zend_Form_Exception
      */
-    public static function getTemplateForm(Episciences_Mail_Template $template, array $langs = null): Zend_Form
+    public static function getTemplateForm(Episciences_Mail_Template $template, array $langs = null, ?string $action = null): Zend_Form
     {
         $id = (int) $template->getId();
         $form = new Zend_Form();
         $form->setAttrib('id', 'template-' . $id);
-        $form->setAction('/administratemail/savetemplate?id=' . $id);
+        $form->setAction($action ?? '/administratemail/savetemplate?id=' . $id);
         $form->setDecorators(array(
             'FormElements',
             array('HtmlTag', array('tag' => 'div', 'class' => 'tab-content')),
@@ -1982,6 +1986,10 @@ class Episciences_Mail_TemplatesManager
         }
         $tagList.= '</div>';
         $description = $translator->translate('Tags disponibles : ', $locale) . $tagList;
+
+        if ($template->hasRefusalType()) {
+            $form->addElement(self::refusalTypeElement($template));
+        }
 
         foreach ($langs as $code => $lang) {
 
@@ -2020,6 +2028,10 @@ class Episciences_Mail_TemplatesManager
             $body->setAttribs(array('rows' => 10, 'style' => 'width:auto'));
             $subform->addElement($body);
 
+            if ($template->isVariant()) {
+                self::markAsRequired($name, $subject, $body);
+            }
+
             $form->addSubForm($subform, $code);
         }
 
@@ -2028,6 +2040,59 @@ class Episciences_Mail_TemplatesManager
         $defaults = self::getTemplateFormDefaults($template, $langs);
         $form->setDefaults($defaults);
         return $form;
+    }
+
+    /**
+     * Type of refusal of the refusal template (optional) or of one of its variants (required)
+     *
+     * @throws Zend_Exception
+     * @throws Zend_Form_Exception
+     */
+    private static function refusalTypeElement(Episciences_Mail_Template $template): Zend_Form_Element_Select
+    {
+        $translator = Zend_Registry::get('Zend_Translate');
+        $options = ['' => $translator->translate($template->isVariant() ? 'Sélectionnez un type de refus' : 'Non spécifié')];
+
+        foreach (RefusalType::cases() as $refusalType) {
+            $options[$refusalType->value] = $translator->translate($refusalType->labelKey());
+        }
+
+        $element = new Zend_Form_Element_Select('refusal_type');
+        $element->setLabel($translator->translate('Type de refus'))
+            ->setDescription($translator->translate("Enregistré dans l'historique de l'article lorsque ce modèle est utilisé. Il n'apparaît pas dans le courriel."))
+            ->setMultiOptions($options)
+            ->setValue($template->getRefusalType()->value ?? '')
+            ->setAttribs(['class' => 'form-control', 'style' => 'width: auto', 'aria-describedby' => 'refusal_type-help'])
+            ->setDecorators([
+                'ViewHelper',
+                ['Description', ['tag' => 'p', 'class' => 'help-block', 'id' => 'refusal_type-help']],
+                'Label',
+                ['HtmlTag', ['tag' => 'div', 'class' => 'form-group']],
+            ]);
+
+        // Already translated: the view helper would look the labels up again
+        $element->setDisableTranslator(true);
+
+        if ($template->isVariant()) {
+            self::markAsRequired($element);
+        }
+
+        return $element;
+    }
+
+    /**
+     * Required for the user (label, assistive technologies). There is no "required" attribute: the fields of the
+     * hidden language tabs could not be focused by the browser, which would not send the form nor say why.
+     */
+    private static function markAsRequired(Zend_Form_Element ...$elements): void
+    {
+        foreach ($elements as $element) {
+            $element->setRequired(true)->setAttrib('aria-required', 'true');
+            $label = $element->getDecorator('Label');
+            if ($label instanceof Zend_Form_Decorator_Label) {
+                $label->setOption('requiredSuffix', ' *');
+            }
+        }
     }
 
     /**
@@ -2042,7 +2107,7 @@ class Episciences_Mail_TemplatesManager
             $defaults[$code]['name'] = $template->getName($code);
             $defaults[$code]['subject'] = $template->getSubject($code);
             // if template is default, nltobr
-            $defaults[$code]['body'] = ($template->getParentid()) ? $template->getBody($code) : nl2br($template->getBody($code));
+            $defaults[$code]['body'] = ($template->getParentid()) ? $template->getBody($code) : nl2br((string)$template->getBody($code));
         }
 
         return $defaults;
@@ -2194,13 +2259,6 @@ class Episciences_Mail_TemplatesManager
              'paper_final_decision');
         */
 
-        // On retire de la liste les templates par défaut qui ont une version modifiée
-        foreach ($templates as $template) {
-            if ($template['PARENTID']) {
-                unset($templates[$template['PARENTID']]);
-            }
-        }
-
         // Tri des templates
         /*
         usort($templates, function($a, $b) use($order) {
@@ -2212,7 +2270,65 @@ class Episciences_Mail_TemplatesManager
         });
         */
 
-        return $templates;
+        return self::arrangeCustomTemplates($templates);
+    }
+
+    /**
+     * Templates to list: the customised version of a default template replaces it, the variants of a template
+     * follow it, whether it is customised or not.
+     *
+     * @param array<int|string, array<string, mixed>> $templates rows of the templates, keyed by id
+     * @return array<int|string, array<string, mixed>>
+     */
+    private static function arrangeCustomTemplates(array $templates): array
+    {
+        $variants = [];
+
+        foreach ($templates as $id => $template) {
+            if (!$template['PARENTID']) {
+                continue;
+            }
+
+            if ((int)($template['IS_VARIANT'] ?? 0) === 1) {
+                $variants[(int)$template['PARENTID']][$id] = $template;
+                unset($templates[$id]);
+            } else {
+                unset($templates[$template['PARENTID']]);
+            }
+        }
+
+        $arranged = [];
+
+        foreach ($templates as $id => $template) {
+            $arranged[$id] = $template;
+            $templateVariants = $variants[(int)($template['PARENTID'] ?: $template['ID'])] ?? [];
+            ksort($templateVariants);
+            $arranged += $templateVariants;
+        }
+
+        return $arranged;
+    }
+
+    /**
+     * Key of the default template a key comes from: "custom_paper_refused" (customised version) and
+     * "custom_paper_refused_v42" (variant) both give "paper_refused".
+     */
+    public static function baseKey(string $key): string
+    {
+        if (!str_starts_with($key, self::CUSTOM_KEY_PREFIX)) {
+            return $key;
+        }
+
+        $baseKey = substr($key, strlen(self::CUSTOM_KEY_PREFIX));
+
+        if (
+            preg_match('/^(.+)_v\d+\z/', $baseKey, $matches) === 1
+            && in_array($matches[1], TemplateVariantManager::VARIANT_ENABLED_KEYS, true)
+        ) {
+            return $matches[1];
+        }
+
+        return $baseKey;
     }
 
     /**
@@ -2355,14 +2471,6 @@ class Episciences_Mail_TemplatesManager
         }
 
         return $tags;
-    }
-
-    /**
-     * Key of the default template, from the key of a default or customised template
-     */
-    public static function baseKey(string $key): string
-    {
-        return str_starts_with($key, self::CUSTOM_KEY_PREFIX) ? substr($key, strlen(self::CUSTOM_KEY_PREFIX)) : $key;
     }
 
     /**
