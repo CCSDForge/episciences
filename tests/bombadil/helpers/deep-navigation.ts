@@ -10,7 +10,8 @@ const detailLinkPatterns = [
   "/section/edit",
   "/section/view",
   "/grid/view",
-  "/administratemail/edittemplate",
+  // Not /administratemail/edittemplate: it only answers to the XHR POST of its
+  // modal, a direct navigation gets a 403.
 ];
 
 const searchProbes = [

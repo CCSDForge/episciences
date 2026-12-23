@@ -255,11 +255,16 @@ export const injectFormValues = registerCustomAction(
     const shouldSubmit =
       method === "get" || (method === "post" && allowPostSubmit);
     if (shouldSubmit) {
-      if (typeof form.requestSubmit === "function") {
-        form.requestSubmit();
-      } else {
-        form.submit();
-      }
+      // Submit with the button, as a user does: many controllers only handle
+      // the POST when the name of the button ("submit") is in the request.
+      const submitter = Array.from(form.elements).find(
+        (el): el is HTMLButtonElement | HTMLInputElement =>
+          (el instanceof HTMLButtonElement || el instanceof HTMLInputElement) &&
+          el.type === "submit" &&
+          !el.disabled &&
+          isVisible(el),
+      );
+      form.requestSubmit(submitter);
     }
   },
 );

@@ -2,8 +2,9 @@ import { buildAuthenticatedActions } from "../helpers/authenticated-actions.ts";
 import { REVIEWER_DEEP_PATHS } from "../helpers/deep-navigation.ts";
 import {
   createAclAwareHttpProperty,
-  createHiddenUsernamesProperty,
+  createHiddenIdentitiesProperty,
   createRestrictedAccessProperty,
+  E2E_REFEREE,
 } from "../helpers/role-isolation.ts";
 
 export * from "../helpers/authenticated-base.ts";
@@ -38,9 +39,9 @@ export const noAdminPageAccess =
 export const noUnexpectedHttpErrorCodes =
   createAclAwareHttpProperty(restrictedPrefixes);
 
-// A reviewer must not see another anonymous reviewer's username on paper pages.
-export const noOtherReviewerIdentityLeak = createHiddenUsernamesProperty([
-  "e2e_referee",
+// A reviewer must not see the identity of another anonymous reviewer on paper pages.
+export const noOtherReviewerIdentityLeak = createHiddenIdentitiesProperty([
+  E2E_REFEREE,
 ]);
 
 export const reviewerActions = buildAuthenticatedActions({

@@ -87,6 +87,26 @@ BOMBADIL_OUT_DIR   ?= $(CURDIR)/tmp/bombadil
 BOMBADIL_ROLES     ?= anonymous author reviewer editor guestEditor copyEditor secretary admin
 comma              := ,
 
+# Runs run.mjs with the options given to make. The multi-role loops call it directly, not through
+# $(MAKE): make exits with 2 for any failed recipe, which would hide the exit code of run.mjs
+# (1: failure, 2: property violation). Set ROLE, and DURATION if needed, in front of it.
+BOMBADIL_RUN = \
+	 MODE=$(call shell_quote,$(or $(MODE),fuzz)) \
+	 $(if $(PROFILE),PROFILE=$(call shell_quote,$(PROFILE))) \
+	 $(if $(DOCKER_MODE),DOCKER_MODE=$(call shell_quote,$(DOCKER_MODE))) \
+	 $(if $(APP_MODE),APP_MODE=$(call shell_quote,$(APP_MODE))) \
+	 $(if $(BASE_URL),BASE_URL=$(call shell_quote,$(BASE_URL))) \
+	 $(if $(ORIGIN),ORIGIN=$(call shell_quote,$(ORIGIN))) \
+	 $(if $(SPEC),SPEC=$(call shell_quote,$(SPEC))) \
+	 $(if $(DISPOSABLE_DB),DISPOSABLE_DB=$(call shell_quote,$(DISPOSABLE_DB))) \
+	 $(if $(DURATION),DURATION=$(call shell_quote,$(DURATION))) \
+	 $(if $(RUN_LIMIT),RUN_LIMIT=$(call shell_quote,$(RUN_LIMIT))) \
+	 $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM))) \
+	 $(if $(OUT_NAME),OUT_NAME=$(call shell_quote,$(OUT_NAME))) \
+	 $(if $(EXTRA_ARGS),EXTRA_ARGS=$(call shell_quote,$(EXTRA_ARGS))) \
+	 INFRA_DIR=$(call shell_quote,$(BOMBADIL_INFRA_DIR)) \
+	 node tests/bombadil/run.mjs
+
 test-bombadil-prepare: ## Ensure shared Bombadil container is ready in episciences-infrastructure
 	@if [ "$(DOCKER_MODE)" != "direct" ]; then \
 		$(MAKE) -C $(call shell_quote,$(BOMBADIL_INFRA_DIR)) bombadil-prepare \
@@ -100,21 +120,7 @@ test-bombadil: test-bombadil-prepare ## Run Bombadil property-based UI tests (RO
 		exit 1; \
 	fi
 	@echo "Running Bombadil property-based UI tests..."
-	@ROLE=$(call shell_quote,$(or $(ROLE),anonymous)) \
-	 MODE=$(call shell_quote,$(or $(MODE),fuzz)) \
-	 $(if $(PROFILE),PROFILE=$(call shell_quote,$(PROFILE))) \
-	 $(if $(DOCKER_MODE),DOCKER_MODE=$(call shell_quote,$(DOCKER_MODE))) \
-	 $(if $(APP_MODE),APP_MODE=$(call shell_quote,$(APP_MODE))) \
-	 $(if $(BASE_URL),BASE_URL=$(call shell_quote,$(BASE_URL))) \
-	 $(if $(ORIGIN),ORIGIN=$(call shell_quote,$(ORIGIN))) \
-	 $(if $(SPEC),SPEC=$(call shell_quote,$(SPEC))) \
-	 $(if $(DURATION),DURATION=$(call shell_quote,$(DURATION))) \
-	 $(if $(RUN_LIMIT),RUN_LIMIT=$(call shell_quote,$(RUN_LIMIT))) \
-	 $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM))) \
-	 $(if $(OUT_NAME),OUT_NAME=$(call shell_quote,$(OUT_NAME))) \
-	 $(if $(EXTRA_ARGS),EXTRA_ARGS=$(call shell_quote,$(EXTRA_ARGS))) \
-	 INFRA_DIR=$(call shell_quote,$(BOMBADIL_INFRA_DIR)) \
-	 node tests/bombadil/run.mjs
+	@ROLE=$(call shell_quote,$(or $(ROLE),anonymous)) $(BOMBADIL_RUN)
 
 test-bombadil-anon: ## Shortcut: fuzz anonymously (optional: APP_MODE=manager, PROFILE=default|a11y, DURATION=5m, PARALLELISM=2)
 	@$(MAKE) test-bombadil ROLE=anonymous
@@ -138,11 +144,12 @@ test-bombadil-all: test-bombadil-prepare ## Run Bombadil across roles (ROLES="an
 	@has_violations=0; \
 	for role in $(or $(ROLES),$(BOMBADIL_ROLES)); do \
 		echo "=== Bombadil role: $$role ==="; \
-		$(MAKE) test-bombadil ROLE="$$role" DURATION=$(call shell_quote,$(or $(DURATION),3m)) $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM))); \
+		DURATION=3m ROLE="$$role" $(BOMBADIL_RUN); \
 		rc=$$?; \
 		if [ $$rc -eq 2 ]; then \
 			has_violations=1; \
 		elif [ $$rc -ne 0 ]; then \
+			echo "Bombadil could not run for role $$role (exit code $$rc): campaign stopped." >&2; \
 			exit $$rc; \
 		fi; \
 	done; \
@@ -152,15 +159,21 @@ test-bombadil-all: test-bombadil-prepare ## Run Bombadil across roles (ROLES="an
 test-bombadil-manager: ## Shortcut: check manager-mode URLs across roles (optional: ROLES=..., DURATION=3m, PARALLELISM=2)
 	@$(MAKE) test-bombadil-all APP_MODE=manager DURATION=$(call shell_quote,$(or $(DURATION),3m)) $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM)))
 
-test-bombadil-forms: test-bombadil-prepare ## Run mutating form value injection (PROFILE=forms) across roles and restore E2E settings
+test-bombadil-forms: PROFILE = forms
+test-bombadil-forms: test-bombadil-prepare ## Run mutating form value injection (PROFILE=forms) across roles, on a disposable database only (DISPOSABLE_DB=1)
+	@if [ "$(DISPOSABLE_DB)" != "1" ]; then \
+		echo "Error: this campaign saves injected values that nothing restores. Use a disposable database and confirm with DISPOSABLE_DB=1." >&2; \
+		exit 1; \
+	fi
 	@has_violations=0; \
 	for role in $(or $(ROLES),author reviewer editor secretary admin); do \
 		echo "=== Bombadil forms role: $$role ==="; \
-		$(MAKE) test-bombadil ROLE="$$role" PROFILE=forms DURATION=$(call shell_quote,$(or $(DURATION),3m)) $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM))); \
+		DURATION=3m ROLE="$$role" $(BOMBADIL_RUN); \
 		rc=$$?; \
 		if [ $$rc -eq 2 ]; then \
 			has_violations=1; \
 		elif [ $$rc -ne 0 ]; then \
+			echo "Bombadil could not run for role $$role (exit code $$rc): campaign stopped." >&2; \
 			$(MAKE) test-e2e-restore || true; \
 			exit $$rc; \
 		fi; \
@@ -186,16 +199,13 @@ test-bombadil-inspect: ## Launch Bombadil Inspect UI on a trace file (TRACE=out-
 		TRACE=$(call shell_quote,$(TRACE)) \
 		$(if $(PORT),BOMBADIL_PORT=$(call shell_quote,$(PORT)))
 
-test-bombadil-shrink: ## Shrink a failing Bombadil trace (TRACE=out-anonymous-0.bin or /work/out-anonymous-0.bin, PROPERTY=..., SPEC=..., DURATION=45s)
-	@$(MAKE) -C $(call shell_quote,$(BOMBADIL_INFRA_DIR)) bombadil-shrink \
-		BOMBADIL_WORKDIR=$(call shell_quote,$(BOMBADIL_OUT_DIR)) \
-		BOMBADIL_SPECS_DIR=$(call shell_quote,$(CURDIR)/tests/bombadil) \
-		TRACE=$(call shell_quote,$(TRACE)) \
-		$(if $(PROPERTY),PROPERTY=$(call shell_quote,$(PROPERTY))) \
-		$(if $(SPEC),SPEC=$(call shell_quote,$(SPEC))) \
-		$(if $(DURATION),BOMBADIL_DURATION=$(call shell_quote,$(DURATION))) \
-		$(if $(ORIGIN),BOMBADIL_ORIGIN=$(call shell_quote,$(ORIGIN))) \
-		$(if $(OUT),BOMBADIL_OUT=$(call shell_quote,$(OUT)))
+test-bombadil-shrink: MODE = shrink
+test-bombadil-shrink: test-bombadil-prepare ## Shrink a failing Bombadil trace (TRACE=out-admin-0.bin, PROPERTY=..., ROLE=<role of the trace, read from its name by default>, SPEC=..., DURATION=45s, OUT=<new file name>)
+	@$(if $(ROLE),ROLE=$(call shell_quote,$(ROLE))) \
+	 TRACE=$(call shell_quote,$(TRACE)) \
+	 $(if $(PROPERTY),PROPERTY=$(call shell_quote,$(PROPERTY))) \
+	 $(if $(OUT),OUT_NAME=$(call shell_quote,$(notdir $(OUT)))) \
+	 $(BOMBADIL_RUN)
 
 test-bombadil-clean: ## Remove generated Bombadil trace files from tmp/bombadil/
 	@rm -f "$(BOMBADIL_OUT_DIR)"/*.bin

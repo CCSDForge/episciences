@@ -2,15 +2,28 @@ import { always } from "@antithesishq/bombadil";
 import { actions, extract } from "@antithesishq/bombadil/browser";
 import { navigateTo } from "./custom-actions.ts";
 
-const refusalPattern =
-  /\b(403|access denied|accès refusé|not allowed|unauthorized|permission)\b/i;
+const refusalStatuses = new Set([403, 404, 405]);
+
+export interface RestrictedAccessOptions {
+  /**
+   * Accept the login form as a refusal: an anonymous visitor gets it at the
+   * requested URL with HTTP 200. Leave it off for authenticated roles, where a
+   * login form means that the session was lost.
+   */
+  loginFormIsRefusal?: boolean;
+}
 
 function normalizePathname(pathname: string): string {
   return pathname.replace(/^\/dev(?=\/|$)/, "").toLowerCase();
 }
 
+/**
+ * Restricted routes must be refused. The refusal is read from the HTTP status,
+ * never from the page text, which may contain "403" or "permission" by chance.
+ */
 export function createRestrictedAccessProperty(
   restrictedPaths: readonly string[],
+  { loginFormIsRefusal = false }: RestrictedAccessOptions = {},
 ) {
   const restrictedRouteViolation = extract((state) => {
     const path = normalizePathname(state.window.location.pathname);
@@ -20,8 +33,21 @@ export function createRestrictedAccessProperty(
     if (!isRestricted) {
       return null;
     }
-    const text = state.document.body?.innerText ?? "";
-    if (refusalPattern.test(text)) {
+    const navigation =
+      state.window.performance.getEntriesByType("navigation")[0];
+    if (
+      navigation instanceof PerformanceNavigationTiming &&
+      refusalStatuses.has(navigation.responseStatus)
+    ) {
+      return null;
+    }
+    // The page may still be loading: the login form is only known to be absent
+    // once the document is parsed.
+    if (
+      loginFormIsRefusal &&
+      (state.document.readyState === "loading" ||
+        state.document.querySelector("form#loginform") !== null)
+    ) {
       return null;
     }
     return state.window.location.href;
@@ -50,7 +76,7 @@ export function createAclAwareHttpProperty(
     const isRestricted = restrictedPaths.some((prefix) =>
       path.startsWith(prefix.toLowerCase()),
     );
-    if (isRestricted && (status === 403 || status === 404 || status === 405)) {
+    if (isRestricted && refusalStatuses.has(status)) {
       return null;
     }
     return `${status} ${state.window.location.href}`;
@@ -72,16 +98,40 @@ export function createActiveAclProbeActions(probePaths: readonly string[]) {
   });
 }
 
-export function createHiddenUsernamesProperty(
-  hiddenUsernames: readonly string[],
+/** Every form under which the identity of an E2E account can be displayed. */
+export interface HiddenIdentity {
+  /** Also covers the email address, which starts with the username */
+  username: string;
+  /** Screen name, as displayed on the paper pages */
+  screenName: string;
+}
+
+// Accounts created by scripts/E2ESeedCommand.php
+export const E2E_REVIEWER: HiddenIdentity = {
+  username: "e2e_reviewer",
+  screenName: "E2E Reviewer",
+};
+
+export const E2E_REFEREE: HiddenIdentity = {
+  username: "e2e_referee",
+  screenName: "E2E Referee",
+};
+
+export function createHiddenIdentitiesProperty(
+  hiddenIdentities: readonly HiddenIdentity[],
 ) {
-  const lowerNames = hiddenUsernames.map((name) => name.toLowerCase());
+  const lowerNames = hiddenIdentities.flatMap(({ username, screenName }) => [
+    username.toLowerCase(),
+    screenName.toLowerCase(),
+  ]);
   const hiddenUsernameLeak = extract((state) => {
     const path = normalizePathname(state.window.location.pathname);
     if (!path.startsWith("/paper/")) {
       return null;
     }
-    const text = (state.document.body?.innerText ?? "").toLowerCase();
+    const text = (state.document.body?.innerText ?? "")
+      .replace(/\s+/g, " ")
+      .toLowerCase();
     for (const name of lowerNames) {
       if (text.includes(name)) {
         return name;

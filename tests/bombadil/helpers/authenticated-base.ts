@@ -42,6 +42,14 @@ const missingCsrfForms = extract((state) => {
     ) {
       continue;
     }
+    // Skip the button switching an editorial page to edit mode (page/render.phtml):
+    // it displays the edit form and changes nothing.
+    if (
+      action === "#" &&
+      form.querySelector('input[type="hidden"][name="method"][value="edit"]')
+    ) {
+      continue;
+    }
     const hasSubmitControl =
       form.querySelector(
         'button[type="submit"], button:not([type]), input[type="submit"], input[type="image"]',

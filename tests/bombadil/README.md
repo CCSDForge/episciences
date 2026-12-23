@@ -26,7 +26,7 @@ make test-bombadil-secretary
 make test-bombadil-admin
 make test-bombadil-all DURATION=3m
 make test-bombadil-manager DURATION=3m
-make test-bombadil-forms DURATION=3m
+make test-bombadil-forms DISPOSABLE_DB=1 DURATION=3m   # disposable database only
 make test-bombadil-a11y DURATION=3m
 make test-bombadil-summary
 make test-bombadil-clean
@@ -37,8 +37,8 @@ make test-bombadil ROLE=copyEditor DURATION=5m
 make test-bombadil ROLE=secretary DURATION=5m
 make test-bombadil ROLE=admin DURATION=5m
 
-# Profiles: default (safe GET injection + active ACL probes), forms (POST submission + restore), a11y (strict WCAG)
-make test-bombadil ROLE=author PROFILE=forms DURATION=1m
+# Profiles: default (safe GET injection + active ACL probes), forms (POST submission, disposable database only), a11y (strict WCAG)
+make test-bombadil ROLE=author PROFILE=forms DISPOSABLE_DB=1 DURATION=1m
 make test-bombadil ROLE=admin PROFILE=a11y DURATION=1m
 
 # Single test run instead of fuzzing
@@ -50,7 +50,7 @@ make test-bombadil INFRA_DIR=/path/to/episciences-infrastructure
 # Inspect a trace in your browser at http://localhost:1073 (TRACE accepts filename or /work/filename)
 make test-bombadil-inspect TRACE=out-anonymous-0.bin
 
-# Shrink a failing trace
+# Shrink a failing trace (the session of the role in the trace name is opened; set ROLE for other names)
 make test-bombadil-shrink TRACE=out-anonymous-0.bin \
   PROPERTY=noDuplicateForwardParams \
   SPEC=/specs/specs/anonymous.ts DURATION=45s
@@ -78,7 +78,8 @@ tests/bombadil/
 │   ├── deep-navigation.ts             Weighted deep route, detail view, dropdown, and search probe generators + role path lists
 │   ├── form-injection.ts              Safe GET and opt-in mutating POST form value injection generators
 │   ├── manager-urls.ts                Manager-mode URL checks (prefix, no double prefix, internal links/forms, no legacy host leaks)
-│   └── role-isolation.ts              Shared factories for restricted route access, ACL-aware HTTP status, active ACL probes, and hidden username leak checks
+│   ├── post-submit-guard.ts           Detects the default actions that would submit a POST form (blocked outside PROFILE=forms)
+│   └── role-isolation.ts              Shared factories for restricted route access, ACL-aware HTTP status, active ACL probes, and hidden identity leak checks
 ├── specs/
 │   ├── anonymous.ts                   Anonymous deep exploration + active ACL probes + safe form injection
 │   ├── anonymous-a11y-strict.ts       Extends anonymous.ts with strict WCAG checks
@@ -110,13 +111,14 @@ tests/bombadil/
 - Relative imports in Bombadil `0.9.0` specifications require explicit `.ts` extensions (`./anonymous.ts`, `../helpers/common.ts`).
 - Do not use `export * from "@antithesishq/bombadil/browser/defaults"` in specifications that restrict `defaultActions`: export the default properties by name instead (see `specs/authenticated.ts`).
 - Authenticated session cookies are prefixed by journal code (`journal-<rvcode>`, e.g. `journal-dev`) and passed alongside `lang`. Temporary Playwright session files are deleted immediately after cookie extraction, and cookie values are never printed.
-- The container runs as `browser` (`uid=999`, `gid=1000`); `run.mjs` sets `tmp/bombadil/` to mode `775` so traces can be written cleanly. Note that `bombadil browser shrink` creates shrunk traces with mode `0600`.
+- The container runs with the uid and gid of the host user, so the traces belong to you. Note that `bombadil browser shrink` creates shrunk traces with mode `0600`.
+- `PROFILE=forms` saves injected values (accounts, journal settings, volumes...) that nothing restores: use a disposable database and confirm with `DISPOSABLE_DB=1`. `make test-bombadil-forms` only restores the journal settings backed up by an earlier `app:e2e-seed`.
 
 ## CI (GitHub Actions)
 
 `.github/workflows/bombadil.yml` runs asynchronously on pull requests targeting `preprod-epi-manager` or `main-epi-manager` (`APP_MODE=manager`, `1m` per role, warning-only), weekly on Mondays at 03:00 UTC, and on manual `workflow_dispatch`, without blocking pull requests.
 
-- Because `episciences-infrastructure` is not checked out on CI runners, the workflow sets `DOCKER_MODE=direct` so `tests/bombadil/run.mjs` runs `antithesishq/bombadil:0.9.0` directly with `--network=host` and `--shm-size=1g`.
+- Because `episciences-infrastructure` is not checked out on CI runners, the workflow sets `DOCKER_MODE=direct` so `tests/bombadil/run.mjs` runs `antithesishq/bombadil:0.9.0` directly with `--network=host` and `--shm-size=2g`.
 - Over plain HTTP on CI, `run.mjs` automatically sets `BOMBADIL_CHROMIUM_ARGS=--unsafely-treat-insecure-origin-as-secure=<origin>` so Web Crypto (used by ALTCHA) keeps working in full Chromium.
 - After the fuzz runs, `tests/bombadil/summarize.mjs` writes a Markdown table of states, HTTP statuses, violations, and WCAG observation counts to `$GITHUB_STEP_SUMMARY`, and all `.bin` traces are uploaded as artifacts for local inspection via `make test-bombadil-inspect`.
 - You can test the standalone CI execution mode locally:

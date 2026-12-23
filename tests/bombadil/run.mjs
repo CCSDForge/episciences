@@ -12,10 +12,12 @@ const { baseURL, isManager } = require(
   path.join(repoRoot, "tests/e2e/helpers/app-url.js"),
 );
 
-const role = process.env.ROLE || "anonymous";
 const mode = process.env.MODE || "fuzz";
+// Trace to shrink, by file name or by container path (/work/<file name>)
+const traceName = path.basename(process.env.TRACE || "");
+const role = process.env.ROLE || roleOfTrace(traceName) || "anonymous";
 const profile = process.env.PROFILE || "default";
-const duration = process.env.DURATION || "5m";
+const duration = process.env.DURATION || (mode === "shrink" ? "45s" : "5m");
 const runLimit = process.env.RUN_LIMIT || "60s";
 const parallelism = process.env.PARALLELISM || "2";
 const dockerMode = process.env.DOCKER_MODE || "compose";
@@ -27,10 +29,20 @@ const infraDir = path.resolve(
 );
 const infraCompose = path.join(infraDir, "infra-system/docker-compose.yml");
 const outDir = path.resolve(repoRoot, process.env.OUT_DIR || "tmp/bombadil");
-const outName = process.env.OUT_NAME || `out-${role}.bin`;
+const outName =
+  process.env.OUT_NAME ||
+  (mode === "shrink"
+    ? // Bombadil refuses to overwrite a trace
+      `shrunk-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}.bin`
+    : `out-${role}.bin`);
 const extraArgs = (process.env.EXTRA_ARGS || "")
   .split(/\s+/)
   .filter(Boolean);
+
+/** Role of a trace written under its default name: out-<role>-<run>.bin */
+function roleOfTrace(name) {
+  return /^out-([a-zA-Z]+)(?:-\d+)?\.bin$/.exec(name)?.[1];
+}
 
 const validRoles = new Set([
   "anonymous",
@@ -57,9 +69,26 @@ if (!validProfiles.has(profile)) {
   process.exit(1);
 }
 
-if (mode !== "fuzz" && mode !== "test") {
+if (!["fuzz", "test", "shrink"].includes(mode)) {
   console.error(
-    `[bombadil] Invalid MODE "${mode}". Expected "fuzz" or "test".`,
+    `[bombadil] Invalid MODE "${mode}". Expected "fuzz", "test" or "shrink".`,
+  );
+  process.exit(1);
+}
+
+if (mode === "shrink" && !fs.existsSync(path.join(outDir, traceName || "?"))) {
+  console.error(
+    `[bombadil] MODE=shrink needs TRACE=<file name of a trace in ${outDir}>.`,
+  );
+  process.exit(1);
+}
+
+if (profile === "forms" && process.env.DISPOSABLE_DB !== "1") {
+  console.error(
+    "[bombadil] PROFILE=forms saves injected values (accounts, journal settings, volumes...) that nothing restores.",
+  );
+  console.error(
+    "[bombadil] Run it against a database you can throw away, and confirm with DISPOSABLE_DB=1.",
   );
   process.exit(1);
 }
@@ -152,21 +181,36 @@ const chromiumArgs =
   process.env.BOMBADIL_CHROMIUM_ARGS ?? defaultChromiumArgs;
 
 function ensureWritableOutDir() {
-  fs.mkdirSync(outDir, { recursive: true, mode: 0o775 });
-  // Ensure group 1000 (container user browser 999:1000) can write trace files.
-  fs.chmodSync(outDir, 0o775);
+  // The container runs as the host user, see hostUserArgs()
+  fs.mkdirSync(outDir, { recursive: true });
 }
 
 function cleanStaleTraces() {
   const stem = outName.endsWith(".bin") ? outName.slice(0, -4) : outName;
+  const isRunOfStem = (entry) =>
+    entry.startsWith(`${stem}-`) &&
+    /^\d+\.bin$/.test(entry.slice(stem.length + 1));
   for (const entry of fs.readdirSync(outDir)) {
-    if (
-      entry === outName ||
-      (entry.startsWith(`${stem}-`) && entry.endsWith(".bin"))
-    ) {
+    if (entry === outName || isRunOfStem(entry)) {
       fs.unlinkSync(path.join(outDir, entry));
     }
   }
+}
+
+/**
+ * Runs the container as the host user, so that it can write in outDir whatever
+ * the uid and gid (the image user is 999:1000). That user has no home in the image.
+ */
+function hostUserArgs() {
+  if (typeof process.getuid !== "function") {
+    return [];
+  }
+  return [
+    "--user",
+    `${process.getuid()}:${process.getgid()}`,
+    "-e",
+    "HOME=/tmp",
+  ];
 }
 
 async function getSessionCookies() {
@@ -222,7 +266,9 @@ async function getSessionCookies() {
 
 async function main() {
   ensureWritableOutDir();
-  cleanStaleTraces();
+  if (mode !== "shrink") {
+    cleanStaleTraces();
+  }
 
   const cookieArgs = [];
   if (role !== "anonymous") {
@@ -247,6 +293,15 @@ async function main() {
         ]
       : ["--time-limit", duration];
 
+  const shrinkArgs =
+    mode === "shrink"
+      ? [
+          "--trace",
+          `/work/${traceName}`,
+          ...(process.env.PROPERTY ? ["--property", process.env.PROPERTY] : []),
+        ]
+      : [];
+
   const bombadilArgs = [
     "browser",
     mode,
@@ -254,6 +309,7 @@ async function main() {
     "--no-sandbox",
     ...timeArgs,
     ...cookieArgs,
+    ...shrinkArgs,
     "--output-path",
     `/work/${outName}`,
     ...extraArgs,
@@ -275,8 +331,10 @@ async function main() {
       ? [
           "run",
           "--rm",
+          "--init",
           "--network=host",
           "--shm-size=2g",
+          ...hostUserArgs(),
           "-e",
           `BOMBADIL_CHROMIUM_ARGS=${chromiumArgs}`,
           "-v",
@@ -301,6 +359,7 @@ async function main() {
           "bombadil",
           "run",
           "--rm",
+          ...hostUserArgs(),
           "bombadil",
           ...bombadilArgs,
         ];
@@ -324,7 +383,7 @@ async function main() {
     child.on("exit", (exitCode) => resolve(exitCode ?? 1));
   });
 
-  if (code === 0 || code === 2) {
+  if (mode !== "shrink" && (code === 0 || code === 2)) {
     const sampleTrace =
       mode === "fuzz"
         ? `/work/${outName.replace(/\.bin$/, "")}-0.bin`

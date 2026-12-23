@@ -18,7 +18,7 @@ Bombadil complements PHPUnit, Jest, and the scripted Playwright suite in `tests/
 Concrete Episciences use cases:
 - **Regressions on legacy controllers and UI widgets:** catching PHP 8.3 warnings/deprecations rendered in HTML, uncaught JS exceptions, broken images, or empty `<title>` tags across DataTables, TomSelect, modals, and search facets.
 - **URL integrity after merges into `preprod-epi-manager` / `main-epi-manager`:** detecting redirects, links, forms, or AJAX calls that lose the `/<rvcode>/` prefix or double it (`/dev/dev/`), complementing the static guard `.github/scripts/check-hardcoded-internal-urls.php` on those branches.
-- **Role isolation & anonymity:** verifying while logged in as `e2e_author` that restricted editorial routes are not served and anonymous reviewer usernames never leak into the DOM.
+- **Role isolation & anonymity:** verifying while logged in as `e2e_author` that restricted editorial routes are not served and the identity of anonymous reviewers never leaks into the DOM.
 - **WCAG 2.1 AA monitoring:** collecting metrics on unlabeled icon buttons and images missing `alt` on every explored screen.
 - **Broken subresources:** catching same-origin AJAX, CSS, or JS responses returning HTTP 4xx/5xx via `performance.getEntriesByType("resource")`.
 
@@ -73,8 +73,8 @@ make test-bombadil-all DURATION=3m
 # One-command manager-mode URL check (for preprod-epi-manager / main-epi-manager merges)
 make test-bombadil-manager DURATION=3m
 
-# Run mutating form value injection across roles (auto-restores E2E journal settings)
-make test-bombadil-forms DURATION=3m
+# Run mutating form value injection across roles (disposable database only)
+make test-bombadil-forms DISPOSABLE_DB=1 DURATION=3m
 
 # Run strict WCAG 2.1 AA assertions across roles
 make test-bombadil-a11y DURATION=3m
@@ -104,7 +104,8 @@ Supported variables for `make test-bombadil`:
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `ROLE` | `anonymous` | `anonymous`, `author`, `reviewer`, `editor`, `guestEditor`, `copyEditor`, `secretary`, or `admin` |
-| `PROFILE` | `default` | `default` (safe GET injection + active ACL probes), `forms` (also submits non-destructive POST forms), or `a11y` (strict WCAG 2.1 AA checks) |
+| `PROFILE` | `default` | `default` (safe GET injection + active ACL probes), `forms` (also submits non-destructive POST forms; needs `DISPOSABLE_DB=1`), or `a11y` (strict WCAG 2.1 AA checks) |
+| `DISPOSABLE_DB` | empty | `1` confirms that the database can be thrown away, required by `PROFILE=forms` |
 | `MODE` | `fuzz` | `fuzz` (multiple bounded runs) or `test` (one run) |
 | `APP_MODE` | `journal` | `journal` (`https://dev.episciences.org/`) or `manager` (`https://manager-dev.episciences.org/dev/`) |
 | `DURATION` | `5m` | Campaign limit for `fuzz` or run limit for `test` (e.g. `30s`, `3m`, `5m`). Multi-role Make targets default to `3m`. |
@@ -126,7 +127,8 @@ node tests/bombadil/summarize.mjs
 # (or without episciences-infrastructure:)
 DOCKER_MODE=direct OUT_DIR=tmp/bombadil node tests/bombadil/summarize.mjs
 
-# Shrink a failing trace to a smaller reproducer
+# Shrink a failing trace to a smaller reproducer. The role is read from the trace name
+# (out-<role>-<run>.bin) to open its session; set ROLE for a trace with another name.
 make test-bombadil-shrink TRACE=/work/out-anonymous-0.bin \
   PROPERTY=noDuplicateForwardParams \
   SPEC=/specs/specs/anonymous.ts DURATION=45s
@@ -152,7 +154,8 @@ make test-bombadil-shrink TRACE=/work/out-anonymous-0.bin \
 | `tests/bombadil/helpers/deep-navigation.ts` | Weighted deep navigation, detail view discovery, dropdown expansion, search probes, and role path lists |
 | `tests/bombadil/helpers/form-injection.ts` | Safe GET (`default`) and opt-in mutating POST (`PROFILE=forms`) form value injection generators |
 | `tests/bombadil/helpers/manager-urls.ts` | Manager-mode URL prefix and legacy host leak checks across location, links, and forms |
-| `tests/bombadil/helpers/role-isolation.ts` | Shared factories for restricted route access, ACL-aware HTTP status, active ACL probes, and hidden username leak checks |
+| `tests/bombadil/helpers/role-isolation.ts` | Shared factories for restricted route access, ACL-aware HTTP status, active ACL probes, and hidden identity leak checks |
+| `tests/bombadil/helpers/post-submit-guard.ts` | Detects the default actions (Enter, click on a submit button) that would submit a POST form; they are blocked outside `PROFILE=forms` |
 | `tests/bombadil/specs/anonymous.ts` | Anonymous deep exploration + active ACL probes + safe form injection |
 | `tests/bombadil/specs/anonymous-a11y-strict.ts` | Extends `anonymous.ts` with `a11y-strict.ts` |
 | `tests/bombadil/specs/manager-mode.ts` | Extends `anonymous.ts` with `manager-urls.ts` |
@@ -201,17 +204,17 @@ Properties exported today:
   - `noLegacyJournalHostLinks`: rejects links/forms pointing back to the legacy non-manager journal host (e.g. `dev.episciences.org` while browsing `manager-dev.episciences.org`).
 - **`helpers/authenticated-base.ts`:**
   - `staysAuthenticated`: verifies the browser is not redirected to `/user/login` (or `/dev/user/login` in manager mode).
-  - `allAuthenticatedPostFormsHaveCsrf`: verifies visible submittable POST forms (excluding login/logout and the read-only `/administratepaper/invitereviewer` navigation form) carry a CSRF token or Zend hash hidden field.
+  - `allAuthenticatedPostFormsHaveCsrf`: verifies visible submittable POST forms (excluding login/logout and the read-only `/administratepaper/invitereviewer` navigation form and the button switching an editorial page to edit mode) carry a CSRF token or Zend hash hidden field.
 - **Role isolation & active ACL probes (`helpers/role-isolation.ts`):**
-  - Every isolation spec actively navigates to restricted routes using `createActiveAclProbeActions(...)` and verifies refusals with `createAclAwareHttpProperty(...)` (allows 403/404/405 only on restricted paths; 5xx and unauthorized 200 always fail).
+  - Every isolation spec actively navigates to restricted routes using `createActiveAclProbeActions(...)` and verifies refusals with `createAclAwareHttpProperty(...)` (allows 403/404/405 only on restricted paths; 5xx always fail). `createRestrictedAccessProperty(...)` fails on a restricted path answering with any other status, whatever the text of the page. For anonymous visitors only, the login form displayed at the requested URL (HTTP 200) counts as a refusal.
   - `anonymous.ts`: `noAnonymousAdminAccess`.
-  - `author-isolation.ts`: `noAdminPageAccess`, `noReviewerIdentityLeak` (`e2e_reviewer`, `e2e_referee`).
-  - `reviewer-isolation.ts`: `noAdminPageAccess`, `noOtherReviewerIdentityLeak` (`e2e_referee`).
+  - `author-isolation.ts`: `noAdminPageAccess`, `noReviewerIdentityLeak` (usernames, emails and screen names of `e2e_reviewer` and `e2e_referee`).
+  - `reviewer-isolation.ts`: `noAdminPageAccess`, `noOtherReviewerIdentityLeak` (same for `e2e_referee`).
   - `guest-editor-isolation.ts` / `copy-editor-isolation.ts`: `noJournalAdminPageAccess` (journal-wide config routes forbidden by `acl.ini`).
   - `secretary-isolation.ts` / `admin.ts`: `noEpiadminPageAccess` (`/doi/settings`, `/administratemailinglist/`, `/import/`).
 - **Form value injection (`helpers/custom-actions.ts`, `helpers/form-injection.ts`):**
   - Injects benign QA payloads (`xss_probe`, `sql_syntax`, `boundary`, `unicode`, `empty`) into visible editable fields and DataTables search inputs across roles.
-  - Default profile submits only `GET` forms; `PROFILE=forms` also submits non-destructive `POST` forms on shared routes and `make test-bombadil-forms` restores E2E journal settings afterward.
+  - Default profile submits only `GET` forms: Enter in a field and clicks on submit buttons are blocked in `POST` forms. `PROFILE=forms` also submits non-destructive `POST` forms, with their submit button. It saves injected values (accounts, journal settings, volumes...) that nothing restores: use a disposable database and confirm with `DISPOSABLE_DB=1`. `make test-bombadil-forms` only restores the journal settings backed up by an earlier `app:e2e-seed`.
 
 ---
 
@@ -316,7 +319,7 @@ To add a role already supported by `tests/e2e/helpers/login.js` (e.g. `admin`):
 - **Pure, small extractors:** never click, type, or mutate the DOM inside `extract(...)`, and return small JSON-serializable values.
 - **No Node.js APIs:** the spec runtime does not provide `fs`, `child_process`, or other Node built-ins; keep orchestration in `run.mjs`.
 - **Session cookies:** Episciences prefixes the session cookie by journal code (`journal-<rvcode>`, e.g. `journal-dev`) and pairs it with `lang`. `run.mjs` forwards all cookies matching the target host automatically.
-- **Permissions:** keep new code files `chmod 644`. The container runs as `browser` (`uid=999`, `gid=1000`); `run.mjs` sets `tmp/bombadil/` to `775`. Note that `bombadil browser shrink` writes shrunk traces with mode `0600`.
+- **Permissions:** keep new code files `chmod 644`. The container runs with the uid and gid of the host user. Note that `bombadil browser shrink` writes shrunk traces with mode `0600`.
 - **File safety:** do not weaken or delete a failing property just to turn a run green.
 
 ---

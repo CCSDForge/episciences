@@ -5,6 +5,7 @@ import {
   mutatingFormInjectionActions,
   safeFormInjectionActions,
 } from "./form-injection.ts";
+import { submitsPostForm } from "./post-submit-guard.ts";
 import { createActiveAclProbeActions } from "./role-isolation.ts";
 
 const blockedHrefSubstrings = [
@@ -36,9 +37,6 @@ const blockedHrefSubstrings = [
   "/stats",
 ];
 
-const readOnlyLabelPattern =
-  /\b(search|rechercher|filter|filtrer|close|fermer|next|previous|details|view)\b/i;
-
 const destructiveLabelPattern =
   /\b(logout|log out|sign out|déconnexion|deconnexion|delete|supprimer|remove|retirer|abandon|reject|refuse|refuser|publish|publier|accept|accepter|send|envoyer|invite|inviter|save|enregistrer|confirm|confirmer|revoke|archive|impersonate|switch user|change password|modifier le mot de passe)\b/i;
 
@@ -51,6 +49,9 @@ function makeActionFilter(allowMutateButtons: boolean) {
     : destructiveLabelPattern;
 
   return (action: unknown): boolean => {
+    if (!allowMutateButtons && submitsPostForm(action)) {
+      return false;
+    }
     if (!action || typeof action !== "object" || !("Click" in action)) {
       return true;
     }
@@ -72,11 +73,7 @@ function makeActionFilter(allowMutateButtons: boolean) {
       const label = [fp.textContent, fp.accessibleName, fp.id, fp.nameAttr]
         .filter((v): v is string => typeof v === "string" && v.length > 0)
         .join(" ");
-      if (
-        label &&
-        labelPattern.test(label) &&
-        !readOnlyLabelPattern.test(label)
-      ) {
+      if (label && labelPattern.test(label)) {
         return false;
       }
     }
