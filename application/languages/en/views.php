@@ -3253,4 +3253,9 @@ return array(
     "Vérifiez avant l’envoi à HAL" => "Check before sending to HAL",
     "cette personne" => "this person",
     "structure fermée" => "closed structure",
+    // Public page of a review report (ReviewreportController)
+    "Aperçu du PDF du rapport" => "Preview of the PDF of the report",
+    "Article relu" => "Reviewed article",
+    "Ouvrir le PDF du rapport" => "Open the PDF of the report",
+    "Texte du rapport" => "Text of the report",
 );

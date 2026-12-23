@@ -25,6 +25,8 @@ class Episciences_ArticleAlias_Plugin extends Zend_Controller_Plugin_Abstract
         'articles_download',
         'articles_lang',
         'articles_lang_download',
+        'articles_review',
+        'articles_lang_review',
     ];
 
     public function routeShutdown(Zend_Controller_Request_Abstract $request): void

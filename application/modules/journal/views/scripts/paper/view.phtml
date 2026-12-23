@@ -211,6 +211,12 @@ $this->jQuery()->addJavascriptFile('/js/paper/edit_master_file.js');
     <?= $paper->getXslt() ?>
     <?php // Data Descriptor ?>
     <?= $this->render('partials/paper_data_descriptor_bloc.phtml') ?>
+    <?php if ($this->publicReviewReport !== null) : ?>
+        <?= $this->partial('partials/paper_review_report_link.phtml', [
+            'report' => $this->publicReviewReport,
+            'url' => \Episciences\ReviewReport\ReportUrl::path((int)$paper->getPaperid()),
+        ]) ?>
+    <?php endif; ?>
 
 
     <?php // author's comments and cover letter ************************************************************************* ?>
