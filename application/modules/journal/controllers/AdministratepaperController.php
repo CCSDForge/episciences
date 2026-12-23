@@ -32,6 +32,7 @@ use Episciences\Paper\RepositoryVersionsService;
 use Episciences\Paper\VolumePositionsViewer;
 use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
+use Episciences\Mail\TemplateVariantManager;
 use Episciences\User\EmailPolicy;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 
@@ -2607,6 +2608,8 @@ class AdministratepaperController extends PaperDefaultController
             $submitter = new Episciences_User;
             $submitter->findWithCAS($paper->getUid());
 
+            $refusalDetail = $this->refusalLogDetail($data['refusal_template_id'] ?? null);
+
             // update status
             $paper->setStatus(Episciences_Paper::STATUS_REFUSED);
 
@@ -2616,7 +2619,7 @@ class AdministratepaperController extends PaperDefaultController
             if ($paper->save()) {
 
                 // log new status
-                $paper->log(Episciences_Paper_Logger::CODE_STATUS, Episciences_Auth::getUid(), ['status' => $paper->getStatus()]);
+                $paper->log(Episciences_Paper_Logger::CODE_STATUS, Episciences_Auth::getUid(), ['status' => $paper->getStatus()] + $refusalDetail);
 
                 // send mail to contributor
                 $this->sendMailFromModal($submitter, $paper, $data['refusalsubject'], $data['refusalmessage'], $data);
@@ -2634,6 +2637,61 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         $this->_helper->redirector->gotoUrl($this->_helper->url('view', self::ADMINISTRATE_PAPER_CONTROLLER, null, ['id' => $docId]));
+    }
+
+    /**
+     * Type of refusal and mail template kept in the history of a refused paper.
+     *
+     * The mail was written by the user: a template that is not one of the journal, or no longer, does not prevent the
+     * refusal. No type is kept then: that of the main template would be wrong.
+     *
+     * @param mixed $postedTemplateId variant chosen in the refusal form; none for the main template of the journal
+     * @return array{refusal_type: ?string, template_key: ?string, template_id: ?int, template_name: ?array<string, string>}
+     * @throws Zend_Exception
+     */
+    private function refusalLogDetail(mixed $postedTemplateId): array
+    {
+        $template = null;
+
+        if ($postedTemplateId === null || $postedTemplateId === '') {
+            $mainTemplate = new Episciences_Mail_Template();
+            $mainTemplate->setRvcode(RVCODE);
+            $template = $mainTemplate->findByKey(Episciences_Mail_TemplatesManager::TYPE_PAPER_REFUSED) ? $mainTemplate : null;
+        } else {
+            $id = PositiveId::from($postedTemplateId);
+            $template = $id === null
+                ? null
+                : (new TemplateVariantManager(Zend_Db_Table_Abstract::getDefaultAdapter()))->findOneForJournal($id, Episciences_Mail_TemplatesManager::TYPE_PAPER_REFUSED, (int)RVID);
+
+            if ($template === null) {
+                AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'template_not_in_journal', ['template_id' => is_scalar($postedTemplateId) ? (string)$postedTemplateId : '']);
+            }
+        }
+
+        return [
+            'refusal_type' => $template?->getRefusalType()?->value,
+            'template_key' => $template === null ? null : (string)$template->getKey(),
+            'template_id' => $template === null ? null : (int)$template->getId(),
+            // The main template has the same name in every journal
+            'template_name' => $template?->isVariant() ? self::templateNames($template) : null,
+        ];
+    }
+
+    /**
+     * Name of a template in every language of the journal: the reader of the history may use another one than its author,
+     * and the template may have been deleted since.
+     *
+     * @return array<string, string>|null null without any name
+     */
+    private static function templateNames(Episciences_Mail_Template $template): ?array
+    {
+        $template->loadTranslations();
+        $names = array_filter(
+            (array)$template->getNameTranslations(),
+            static fn(mixed $name): bool => is_string($name) && trim($name) !== ''
+        );
+
+        return $names === [] ? null : $names;
     }
 
     /**

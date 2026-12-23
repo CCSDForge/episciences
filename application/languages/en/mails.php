@@ -504,4 +504,10 @@ return [
     "Refus après évaluation" => "Reject after review",
     "Autre" => "Other",
     "Enregistré dans l'historique de l'article lorsque ce modèle est utilisé. Il n'apparaît pas dans le courriel." => "Saved in the history of the article when this template is used. It does not appear in the email.",
+
+    // choice of the refusal template
+    "Modèle de refus" => "Rejection template",
+    "Modèle principal" => "Main template",
+    "non traduite" => "not translated",
+    "Remplace le sujet et le message ci-dessous. Le type de refus du modèle est enregistré dans l'historique de l'article." => "Replaces the subject and the message below. The rejection type of the template is saved in the history of the article.",
 ];

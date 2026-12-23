@@ -80,6 +80,15 @@ This document lists the various log event types used in the Episciences platform
 ### Log Detail
 Some actions include additional information in the `DETAIL` column (JSON encoded).
 
+### Type of a refusal
+When a paper is refused (`CODE_STATUS`, `status`), `DETAIL` also contains:
+- `refusal_type`: `after_review`, `desk_reject` or `other` (`Episciences\Mail\RefusalType`), copied from the mail template used; `null` when this template has no type.
+- `template_key`: key of the mail template used, for instance `custom_paper_refused_v42`.
+- `template_id`: identifier of this template (`MAIL_TEMPLATE.ID`); the template may have been deleted since.
+- `template_name`: name of the variant used, in every language of the journal at the time of the refusal, for instance `{"en": "Out of scope", "fr": "Hors périmètre"}`; `null` for the main template. The history shows the name in the language of the reader, else in English, else in the first available language.
+
+The four fields are `null` when the chosen template could not be found in the journal. They are missing from the refusals recorded without this information: treat a missing field as `null`.
+
 ### Detecting that a reminder was sent
 Automatic reminders (`scripts/reminders.php`) are recorded with `CODE_REMINDER_SENT` (`reminder_sent`); this is the source of truth, not the subject text of `MAIL_LOG`.
 - The `UID` of the log row is the system user (`EPISCIENCES_UID`), not the recipient.
