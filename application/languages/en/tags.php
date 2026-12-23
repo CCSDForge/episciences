@@ -27,6 +27,7 @@ return array(
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_FORMER_EMAIL] => "former e-mail address of the account",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_REQUEST_IP] => "IP address the request was made from",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_SUPPORT_EMAIL] => "technical support e-mail of the journal (otherwise, the platform one)",
+    Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL] => "e-mail of the Episciences support team",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_LINK_VALIDITY] => "validity of the link (e.g. 24 hours)",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_CANCEL_LINK] => "link to cancel the request",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_LOST_PASSWORD_LINK] => "link to the password reset page",

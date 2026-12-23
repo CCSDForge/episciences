@@ -94,6 +94,8 @@ class Episciences_Mail_Tags
     public const TAG_FORMER_EMAIL = '%%FORMER_EMAIL%%';
     public const TAG_REQUEST_IP = '%%REQUEST_IP%%';
     public const TAG_SUPPORT_EMAIL = '%%SUPPORT_EMAIL%%';
+    // Always the platform support, unlike TAG_SUPPORT_EMAIL
+    public const TAG_EPISCIENCES_SUPPORT_EMAIL = '%%EPISCIENCES_SUPPORT_EMAIL%%';
     public const TAG_LINK_VALIDITY = '%%LINK_VALIDITY%%';
     public const TAG_CANCEL_LINK = '%%CANCEL_LINK%%';
     // Password change of an account
@@ -184,6 +186,7 @@ class Episciences_Mail_Tags
         self::TAG_FORMER_EMAIL => "ancienne adresse e-mail du compte",
         self::TAG_REQUEST_IP => "adresse IP depuis laquelle la demande a été faite",
         self::TAG_SUPPORT_EMAIL => "courriel du support technique de la revue (à défaut, celui de la plateforme)",
+        self::TAG_EPISCIENCES_SUPPORT_EMAIL => "courriel du support Episciences",
         self::TAG_LINK_VALIDITY => "durée de validité du lien (e.g. : 24 heures)",
         self::TAG_CANCEL_LINK => "lien d'annulation de la demande",
         self::TAG_LOST_PASSWORD_LINK => "lien de la page de réinitialisation du mot de passe",

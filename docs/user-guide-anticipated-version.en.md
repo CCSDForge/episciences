@@ -25,8 +25,8 @@ during the review or the copy editing.
 
 ## What to do
 
-- **The journal wants this version**: it requests a new version from the author on the article
-  management page. The author then sends the version again from the open archive, and it is imported.
+- **The journal wants this version**: it contacts the Episciences support team, whose address is given in
+  the email sent to the editors, to have it taken into account.
 - **The journal does not want it**: nothing to do. The article continues its process.
 
 ## Customising the emails
