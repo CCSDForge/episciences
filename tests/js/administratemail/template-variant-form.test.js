@@ -2,8 +2,11 @@
  * Form of a mail template variant (public/js/administratemail/template-variant-form.js).
  */
 
+global.CopyToClipboard = require('../../../public/js/library/episciences.copy-to-clipboard.js');
+
 global.translate = text => text;
 
+require('../../../public/js/administratemail/template-form.js');
 require('../../../public/js/administratemail/template-variant-form.js');
 
 describe('mail template variant form', () => {
@@ -12,8 +15,8 @@ describe('mail template variant form', () => {
     beforeEach(() => {
         document.body.innerHTML = `
             <ul id="languages_tabs">
-                <li class="active"><a href="#en_form">EN</a></li>
-                <li><a href="#fr_form">FR</a></li>
+                <li class="active"><a href="#en_form" role="tab" aria-controls="en_form">English</a></li>
+                <li><a href="#fr_form" role="tab" aria-controls="fr_form">French</a></li>
             </ul>
             <div id="modal-box">
                 <form data-variant-form="true">

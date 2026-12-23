@@ -495,6 +495,7 @@ return [
     "Nombre maximal de variantes atteint :" => "Maximum number of variants reached:",
     "Le nombre maximal de variantes est atteint : supprimez une variante pour en ajouter une autre." => "The maximum number of variants is reached: delete a variant to add another one.",
     "Le type de refus, le nom, le sujet et le message sont obligatoires dans toutes les langues de la revue." => "The rejection type, the name, the subject and the message are required in every language of the journal.",
+    "Langues du modèle" => "Languages of the template",
     "Type de refus" => "Rejection type",
     "Sélectionnez un type de refus" => "Select a rejection type",
     "Non spécifié" => "Unspecified",

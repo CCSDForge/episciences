@@ -76,24 +76,16 @@ function showVariantFieldError(field) {
 }
 
 /**
- * Show the language tab of a field, without transition: a hidden field cannot be focused
+ * Show the language of a field: a hidden field cannot be focused. A journal with one language has no tab.
  */
 function showLanguageOf(field) {
     const pane = field.closest('.tab-pane');
 
-    if (!pane) {
-        return;
-    }
-
-    for (const sibling of pane.parentElement.querySelectorAll('.tab-pane')) {
-        sibling.classList.toggle('active', sibling === pane);
-        sibling.classList.toggle('in', sibling === pane);
-    }
-
-    for (const link of document.querySelectorAll('#languages_tabs a')) {
-        const isShown = link.getAttribute('href') === `#${pane.id}`;
-        link.parentElement.classList.toggle('active', isShown);
-        link.setAttribute('aria-expanded', String(isShown));
+    if (pane) {
+        // See template-form.js
+        document
+            .querySelector(`[role="tab"][aria-controls="${pane.id}"]`)
+            ?.click();
     }
 }
 
