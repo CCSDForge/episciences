@@ -128,6 +128,12 @@
       "rvcode": ["10.00001"]
     }
   },
+  "HAL_SWORD": {
+    "URL": "https://api.archives-ouvertes.fr/sword",
+    "PORTAL": "hal",
+    "LOGIN": "",
+    "PASSWORD": ""
+  },
   "NOTIFY_TARGET_HAL": {
     "INBOX": "https://inbox.example.org/",
     "URL": "https://hal.example.org/",

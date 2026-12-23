@@ -75,7 +75,9 @@ class CrossrefSubmissionApiClient
             ]);
             return $response->getBody()->getContents();
         } catch (GuzzleException $e) {
-            $this->logger->error("Crossref status query failed for {$fileName}: " . $e->getMessage());
+            // The message holds the URL of the request
+            $reason = preg_replace('/([?&](?:usr|pwd)=)[^&\s`]*/', '$1***', $e->getMessage()) ?? $e::class;
+            $this->logger->error("Crossref status query failed for {$fileName}: {$reason}");
             return null;
         }
     }

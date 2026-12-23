@@ -101,6 +101,8 @@ Reprise dans le pied de page du site, les exports et les métadonnées diffusée
 | Relecteurs : envoyer des messages à l'auteur | Le relecteur peut écrire à l'auteur. | — |
 | Afficher les rapports sur la page publique | Les rapports sont visibles sur la page des articles **publiés**, y compris ceux publiés avant l'activation. | À annoncer aux relecteurs. |
 | Réassigner les mêmes relecteurs (modifications majeures / mineures) | Case cochée par défaut quand le rédacteur demande des modifications. | Le rédacteur peut la changer à chaque demande. |
+| Déposer les rapports de relecture dans HAL | Une fois l'article publié et son DOI enregistré, les secrétaires, les administrateurs et les rédacteurs en chef peuvent déposer son rapport de relecture dans HAL, depuis la page de l'article. Le rapport reçoit un DOI et une page publique. | Chaque DOI est facturé par Crossref. Obtenez l'accord des relecteurs avant de publier leur nom. Si vous désactivez l'option, les rapports déjà déposés vont à leur terme et restent en ligne. Si la case est grisée, la raison est indiquée dessous. |
+| Domaine HAL des rapports de relecture | Domaine proposé par défaut au dépôt, quand l'article n'en a pas (ex. `math`, `spi.meca`). | Facultatif ; modifiable à chaque dépôt. |
 
 ### Rédacteurs
 

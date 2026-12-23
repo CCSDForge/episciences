@@ -43,6 +43,8 @@ php scripts/console.php <command> --help
 | [`doaj:export-volumes`](#doajexport-volumes) | Create DOAJ XML exports for journal volumes |
 | [`doaj:check-journals`](#doajcheck-journals) | Check journal indexing presence in DOAJ by ISSN |
 | [`doi:manage`](#doimanage) | Manage DOI lifecycle (papers and proceedings volumes): assign, submit to Crossref, check status, update |
+| [`review-reports:process`](#review-reportsprocess) | Follow the review reports deposited in HAL: moderation, DOI registration, relation to the paper, DOI in HAL |
+| [`review-reports:import-existing`](#review-reportsimport-existing) | Give a DOI to the review reports of a journal that are already in HAL |
 | [`zbjats:zip`](#zbjatszip) | Package PDF + zbJATS XML into a ZIP archive per volume |
 | [`papers:update-document`](#papersupdate-document) | Update the `DOCUMENT` JSON column in `PAPERS` from `Paper::toJson()` |
 | [`papers:clean-hal-descriptions`](#papersclean-hal-descriptions) | Strip HAL non-abstract `dc:description` markers from `PAPERS.RECORD` |
@@ -711,6 +713,62 @@ Crossref.
 
 With `--quiet`, the reference log is `getDoi_YYYY-MM-DD.log`; the cron output file only receives what Monolog cannot
 catch (fatal PHP errors, option errors).
+
+---
+
+## Review Reports
+
+### `review-reports:process`
+
+Follows the review reports deposited in HAL: status of the moderation, mail to the depositor when HAL asks for changes
+or refuses the report, registration of the DOI at Crossref, relation between the paper and its report, DOI added to the
+HAL record. See
+[deposit of review reports](review-report-deposit.md).
+
+```bash
+php scripts/console.php review-reports:process --all [--dry-run]
+php scripts/console.php review-reports:process --rvcode=<code> [--dry-run]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--all` | Process every active journal with reports in progress. Refused when the `RVCODE` environment variable is set |
+| `--rvcode <code>` | Journal RV code |
+| `--dry-run` | Write nothing and send no mail. HAL is still read, and Crossref is replaced by its test API |
+
+- The journals that disabled the deposits are processed too: their reports in progress go up to their DOI.
+- Several runs are needed to finish a report: a DOI is sent in one run and confirmed in a later one.
+- A failure on a report does not stop the others. When HAL does not answer or refuses the account, the reports of the
+  journal waiting for HAL are left for the next run.
+- Each journal is processed under a lock (`{CACHE_PATH_METADATA}{rvcode}/review_reports_process.lock`).
+- When `DOI.AUTO_UPDATE_ENABLED` is off, the summary lists the `doi:manage --update` commands to run for the papers
+  linked to their report. They are also in the log.
+- Exit code `1`: invalid options, unknown journal, journal locked by another run, or at least one failure.
+- Log file: `reviewReports_YYYY-MM-DD.log`.
+
+```cron
+# Follow the review reports deposited in HAL (every 30 minutes)
+*/30 * * * * flock -n /var/lock/episciences_review_reports.lock /usr/bin/php /path/to/episciences/scripts/console.php review-reports:process --all --no-interaction --quiet >> /path/to/episciences/logs/review_reports_cron.log 2>&1
+```
+
+### `review-reports:import-existing`
+
+Finds the review reports that are already in HAL, from the linked data of the published papers, so that
+`review-reports:process` registers their DOI. One-off operation, never in a cron. See
+[reports already in HAL](review-report-deposit.md#reports-already-in-hal).
+
+```bash
+php scripts/console.php review-reports:import-existing --rvcode=<code> [--paperid=<id>] [--apply]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--rvcode <code>` | Journal RV code (required). The deposits must be enabled in its settings |
+| `--paperid <id>` | Only this paper |
+| `--apply` | Import the reports found. Without it, they are only listed, with the number of DOIs to be billed |
+
+- The doubtful cases (other title or type, no file, several reports, a reviewer of the paper named) are listed as set aside, and never imported.
+- Exit code `1`: invalid options, unknown journal, deposits not available, or a HAL document that could not be read.
 
 ---
 

@@ -1,0 +1,81 @@
+<?php
+/**
+ * Crossref deposit (schema 5.3.1) of the DOI of a review report.
+ * Every value is prepared by Episciences\ReviewReport\CrossrefExporter.
+ *
+ * @var Zend_View $this
+ * @var list<array{role: string, given: string, family: string, orcid: string|null, institutions: list<array{name: string, ror: string|null}>}> $contributors
+ */
+$contributors = $this->contributors;
+?>
+<?= '<?xml version="1.0" encoding="UTF-8"?>' . "\n" ?>
+<doi_batch xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="http://www.crossref.org/schema/5.3.1 https://www.crossref.org/schemas/crossref5.3.1.xsd"
+           xmlns="http://www.crossref.org/schema/5.3.1"
+           xmlns:ai="http://www.crossref.org/AccessIndicators.xsd"
+           xmlns:rel="http://www.crossref.org/relations.xsd"
+           version="5.3.1">
+    <head>
+        <doi_batch_id><?= $this->escape($this->batchId) ?></doi_batch_id>
+        <timestamp><?= $this->escape($this->timestamp) ?></timestamp>
+        <depositor>
+            <depositor_name><?= $this->escape($this->depositorName) ?></depositor_name>
+            <email_address><?= $this->escape($this->depositorEmail) ?></email_address>
+        </depositor>
+        <registrant><?= $this->escape($this->depositorName) ?></registrant>
+    </head>
+    <body>
+    <peer_review stage="pre-publication" type="aggregate"<?php if ($this->language !== null) : ?> language="<?= $this->escape($this->language) ?>"<?php endif; ?>>
+        <?php if ($contributors !== []) : ?>
+            <contributors>
+                <?php foreach ($contributors as $index => $contributor) : ?>
+                    <person_name sequence="<?= $index === 0 ? 'first' : 'additional' ?>" contributor_role="<?= $this->escape($contributor['role']) ?>">
+                        <?php if ($contributor['given'] !== '') : ?>
+                            <given_name><?= $this->escape($contributor['given']) ?></given_name>
+                        <?php endif; ?>
+                        <surname><?= $this->escape($contributor['family']) ?></surname>
+                        <?php if ($contributor['institutions'] !== []) : ?>
+                            <affiliations>
+                                <?php foreach ($contributor['institutions'] as $institution) : ?>
+                                    <institution>
+                                        <institution_name><?= $this->escape($institution['name']) ?></institution_name>
+                                        <?php if ($institution['ror'] !== null) : ?>
+                                            <institution_id type="ror"><?= $this->escape($institution['ror']) ?></institution_id>
+                                        <?php endif; ?>
+                                    </institution>
+                                <?php endforeach; ?>
+                            </affiliations>
+                        <?php endif; ?>
+                        <?php if ($contributor['orcid'] !== null) : ?>
+                            <ORCID>https://orcid.org/<?= $this->escape($contributor['orcid']) ?></ORCID>
+                        <?php endif; ?>
+                    </person_name>
+                <?php endforeach; ?>
+            </contributors>
+        <?php endif; ?>
+        <titles>
+            <title><?= $this->escape($this->title) ?></title>
+        </titles>
+        <review_date>
+            <month><?= $this->date->format('m') ?></month>
+            <day><?= $this->date->format('d') ?></day>
+            <year><?= $this->date->format('Y') ?></year>
+        </review_date>
+        <?php if ($this->licence !== null) : ?>
+            <ai:program name="AccessIndicators">
+                <ai:license_ref><?= $this->escape($this->licence) ?></ai:license_ref>
+            </ai:program>
+        <?php endif; ?>
+        <rel:program name="relations">
+            <rel:related_item>
+                <rel:inter_work_relation relationship-type="isReviewOf" identifier-type="doi"><?= $this->escape($this->paperDoi) ?></rel:inter_work_relation>
+            </rel:related_item>
+        </rel:program>
+        <doi_data>
+            <doi><?= $this->escape($this->doi) ?></doi>
+            <timestamp><?= $this->escape($this->timestamp) ?></timestamp>
+            <resource><?= $this->escape($this->resource) ?></resource>
+        </doi_data>
+    </peer_review>
+    </body>
+</doi_batch>

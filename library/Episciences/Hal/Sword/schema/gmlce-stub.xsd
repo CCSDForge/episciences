@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Minimal stand-in for https://schemas.opengis.net/gml/3.3/geometryCompact.xsd, which pulls in about
+     60 schemas for the only element aofr-sword.xsd refers to: its content is not checked. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://www.opengis.net/gml/3.3/ce" elementFormDefault="qualified">
+    <xs:element name="SimpleRectangle">
+        <xs:complexType mixed="true">
+            <xs:sequence>
+                <xs:any minOccurs="0" maxOccurs="unbounded" processContents="skip"/>
+            </xs:sequence>
+            <xs:anyAttribute processContents="skip"/>
+        </xs:complexType>
+    </xs:element>
+</xs:schema>

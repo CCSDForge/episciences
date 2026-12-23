@@ -102,6 +102,8 @@ return [
 
     // PAPER - RELECTURE ****************************************************************************************************************************
     "paper_review_tpl_group" => "Article - relecture",
+    "review_report_hal_action_required_tpl_name" => "Rapport de relecture dans HAL - Action attendue du déposant",
+    "review_report_hal_action_required_mail_subject" => "%%REVIEW_CODE%% #%%PERMANENT_ARTICLE_ID%% - Rapport de relecture dans HAL : %%REVIEW_REPORT_STATUS%%",
 
     // Date limite de rendu de la relecture modifié (rating deadline)
     "paper_updated_rating_deadline_tpl_name" => "Modification de la date limite de rendu de la relecture",

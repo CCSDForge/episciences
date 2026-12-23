@@ -37,6 +37,8 @@ require_once __DIR__ . '/CleanHalRecordDescriptionsCommand.php';
 require_once __DIR__ . '/DeletePapersCommand.php';
 require_once __DIR__ . '/UpdateTranslationsCommand.php';
 require_once __DIR__ . '/GetDoiCommand.php';
+require_once __DIR__ . '/ProcessReviewReportsCommand.php';
+require_once __DIR__ . '/ImportReviewReportsCommand.php';
 require_once __DIR__ . '/Command/AbstractCommand.php';
 require_once __DIR__ . '/Command/Bootstrapper.php';
 require_once __DIR__ . '/Command/E2EExternalAccountCommand.php';
@@ -129,6 +131,10 @@ $application->addCommand(new GenerateDownloadKpiCommand());
 
 // DOI commands
 $application->addCommand(new GetDoiCommand());
+
+// Review report commands
+$application->addCommand(new ProcessReviewReportsCommand());
+$application->addCommand(new ImportReviewReportsCommand());
 
 // User commands
 $application->addCommand(new NormalizeUserAffiliationsCommand());

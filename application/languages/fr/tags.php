@@ -78,5 +78,9 @@ return array(
 
         Ccsd_Error::DEFAULT_PREFIX_CODE . ' ' . 'Please try again. In the event of difficulties, please contact the support at %s by indicating the document identifier (for example %4$s for a document submitted in %3$s).' => "L'opération s'est terminée avec cette erreur : <strong><small>[%s]</small></strong>. Merci de réessayer. En cas de difficulté, contactez le support Episciences, à l'adresse %s, en indiquant l'identifiant du document (par exemple %4\$s pour un document déposé dans %3\$s).",
         Episciences_Paper_Logger::CODE_LICENSE_UPDATED => 'Licence mise à jour',
+        Episciences_Paper_Logger::CODE_REVIEW_REPORT_DEPOSITED => Episciences_Paper_Logger::$_label[Episciences_Paper_Logger::CODE_REVIEW_REPORT_DEPOSITED],
+        Episciences_Paper_Logger::CODE_REVIEW_REPORT_DOI_REGISTERED => Episciences_Paper_Logger::$_label[Episciences_Paper_Logger::CODE_REVIEW_REPORT_DOI_REGISTERED],
+        Episciences_Paper_Logger::CODE_REVIEW_REPORT_ONLINE => Episciences_Paper_Logger::$_label[Episciences_Paper_Logger::CODE_REVIEW_REPORT_ONLINE],
+        Episciences_Paper_Logger::CODE_REVIEW_REPORT_REFUSED => Episciences_Paper_Logger::$_label[Episciences_Paper_Logger::CODE_REVIEW_REPORT_REFUSED],
 
 );
