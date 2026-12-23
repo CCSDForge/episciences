@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace unit\library\Episciences;
 
 use Ccsd_Form;
+use Ccsd_User_Models_UserMapper;
 use Episciences_PapersManager;
 use Episciences_Review;
 use Episciences_User;
+use Episciences_User_Assignment;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
 use unit\modules\ControllerTestCase;
 use Zend_Form_Element;
+use Zend_Registry;
 
 require_once dirname(__DIR__, 2) . '/modules/ControllerTestCase.php';
 
@@ -21,10 +25,16 @@ require_once dirname(__DIR__, 2) . '/modules/ControllerTestCase.php';
 final class Episciences_PapersManager_DecisionFormsTest extends ControllerTestCase
 {
     private const int DOCID = 12;
+    private const int REVIEWER_UID = 7701;
 
     protected function setUp(): void
     {
         $this->logInAs(['secretary']);
+    }
+
+    protected function tearDown(): void
+    {
+        self::accountCache([]);
     }
 
     /**
@@ -124,10 +134,64 @@ final class Episciences_PapersManager_DecisionFormsTest extends ControllerTestCa
     {
         $setting = Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS;
 
-        self::form('refuse', self::template([$setting => '0']));
-        self::assertSame([], $this->db->selects(), 'the reviewers are not looked up');
+        $this->givenReviewer();
 
-        self::form('refuse', self::template([$setting => '1']));
-        self::assertNotSame([], $this->db->selects());
+        $form = self::form('refuse', self::template([$setting => '0']));
+        self::assertSame([], $this->db->selects(), 'the reviewers are not looked up');
+        self::assertSame('[]', $form->getValue('hidden_bcc'));
+
+        $form = self::form('refuse', self::template([$setting => '1']));
+        $recipients = json_decode((string)$form->getValue('hidden_bcc'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($recipients);
+        self::assertSame(['Grace Hopper <reviewer@example.org>'], array_column($recipients, 'value'));
+        self::assertSame('[]', $form->getValue('hidden_cc'), 'the reviewers are only in Bcc');
+    }
+
+    /**
+     * An active reviewer of the paper, whose account is in the account cache (no CAS database is read).
+     */
+    private function givenReviewer(): void
+    {
+        Zend_Registry::set('reviewSettings', []);
+        $this->db
+            ->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`/', [[
+                'UID' => self::REVIEWER_UID,
+                'STATUS' => Episciences_User_Assignment::STATUS_ACTIVE,
+                'WHEN' => '2020-01-01 00:00:00',
+                'LANGUEID' => 'en',
+                'SCREEN_NAME' => 'Grace Hopper',
+            ]])
+            ->respondTo('/FROM `' . preg_quote(T_USERS, '/') . '`/', [[
+                'UID' => self::REVIEWER_UID,
+                'uuid' => '00000000-0000-4000-8000-000000007701',
+                'LANGUEID' => 'en',
+                'SCREEN_NAME' => 'Grace Hopper',
+            ]])
+            ->respondTo('/FROM `' . preg_quote(T_PAPERS, '/') . '`/', [[
+                'DOCID' => self::DOCID,
+                'PAPERID' => self::DOCID,
+                'RVID' => RVID,
+                'UID' => 99,
+            ]]);
+        self::accountCache([self::REVIEWER_UID => [
+            'UID' => self::REVIEWER_UID,
+            'USERNAME' => 'ghopper',
+            'EMAIL' => 'reviewer@example.org',
+            'CIV' => '',
+            'FIRSTNAME' => 'Grace',
+            'MIDDLENAME' => '',
+            'LASTNAME' => 'Hopper',
+            'TIME_REGISTERED' => '2020-01-01 00:00:00',
+            'TIME_MODIFIED' => '2020-01-01 00:00:00',
+            'VALID' => 1,
+        ]]);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $accounts accounts found without reading the CAS database, keyed by uid
+     */
+    private static function accountCache(array $accounts): void
+    {
+        (new ReflectionProperty(Ccsd_User_Models_UserMapper::class, '_cache'))->setValue(null, $accounts);
     }
 }
