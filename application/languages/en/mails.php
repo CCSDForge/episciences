@@ -3,7 +3,6 @@
 return [
 
     // UTILISATEUR ********************************************************************************************************************************
-    "user_tpl_group" => "User account",
 
     // Création de compte : envoi du lien de confirmation
     "user_registration_tpl_name" => "Registration validation",
@@ -35,7 +34,6 @@ return [
 
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
-    "paper_submission_tpl_group" => "Paper - submission",
 
     // Confirmation de la soumission d'un article – copie destinée aux rédacteurs
     "paper_submission_editor_copy_tpl_name" => "Submitted article - Editors copy",
@@ -67,7 +65,6 @@ return [
 
 
     // PAPER - ASSIGNATION DE REDACTEURS ***********************************************************************************************************
-    "paper_editor_assign_tpl_group" => "Paper - editors assignment",
 
     // Assignation de rédacteur
     "paper_editor_assign_tpl_name" => "Assign an editor",
@@ -96,7 +93,6 @@ return [
 
 
     // PAPER - RELECTURE ****************************************************************************************************************************
-    "paper_review_tpl_group" => "Paper - reviewing",
 
     // Date limite de rendu de la relecture modifié (rating deadline)
     "paper_updated_rating_deadline_tpl_name" => "Updated rating deadline",
@@ -167,7 +163,6 @@ return [
 
 
     // PAPER - RELANCES AUTOMATIQUES ****************************************************************************************************************************
-    "paper_review_reminder_tpl_group" => "Automatic reminders",
 
 
     // Relance suite à une invitation de relecteur restée sans réponse - copie destinée au relecteur
@@ -226,7 +221,6 @@ return [
 
 
     // PAPER - COMMENTAIRES ****************************************************************************************************************************
-    "paper_comment_tpl_group" => "Paper - comments",
 
     // Notification to the new contributor when the paper's contributor is changed
     "paper_new_contributor_notification_tpl_name" => "New contributor notification",
@@ -272,7 +266,6 @@ return [
 
 
     // PAPER - SUGGESTIONS D'UN REDACTEUR ***************************************************************************************************************
-    "paper_editor_suggestion_tpl_group" => "Paper - editor suggestions",
 
     // Un rédacteur suggère d'accepter l'article
     "paper_suggest_acceptation_tpl_name" => "Article monitoring: acceptance proposal",
@@ -288,7 +281,6 @@ return [
 
 
     // PAPER - DEMANDES DE MODIFICATIONS *****************************************************************************************************************
-    "paper_revision_tpl_group" => "Paper - revision requests",
 
     // Un rédacteur en chef demande des modifications sur l'article
     "paper_revision_request_tpl_name" => "New version request",
@@ -316,7 +308,6 @@ return [
 
 
     // PAPER - DECISION FINALE *****************************************************************************************************************************
-    "paper_final_decision_tpl_group" => "Paper - final decision",
 
     //accepted ask authors final version
     "paper_accepted_ask_authors_final_version_tpl_name" => "Accepted, ask author's final version",
@@ -366,7 +357,6 @@ return [
     "paper_accepted_editors_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - New accepted article",
 
     // ARTICLE - Abandon publication process
-    "abandon_publication_process_tpl_group" => "Paper - Abandon publication process",
 
     // Abandonner le processus de publication d'un article  – copie destinée à l'auteur
     "paper_abandon_publication_author_copy_tpl_name" => "Abandon publication process (author copy) ",
@@ -385,7 +375,6 @@ return [
     "paper_abandon_publication_no_assigned_editors_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - The publication process of this article has been stopped",
 
     // PAPER - Continue publication process
-    "continue_publication_process_tpl_group" => "Paper - Continue publication process",
 
     // Reprendre le processus de publication d'un article  – copie destinée à l'auteur
     "paper_continue_publication_author_copy_tpl_name" => "Continue publication process (author copy)",
@@ -399,7 +388,6 @@ return [
     "paper_abandon_publication_reviewer_removal_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Your rating invitation has been cancelled",
 
     //PAPER - ASSIGANTION DE COPY EDITORS
-    "paper_copy_editing_tpl_group" => "Paper - copy editing",
 
     // Assigantion de Copy Editor - copy editor copy
     "paper_copyeditor_assign_tpl_name" => "Assign a copy editor (copy editor copy)",

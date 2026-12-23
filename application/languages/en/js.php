@@ -445,4 +445,9 @@ return [
     "affiliation(s) disponible(s)." => "affiliation(s) available.",
     "Erreur lors de la recherche des affiliations." => "Error while searching for affiliations.",
     "caractères restants" => "characters remaining",
+
+    // List of the mail templates
+    "%total% template(s)" => "%total% template(s)",
+    "%shown% template(s) sur %total%" => "%shown% of %total% template(s)",
+    "Rétablir le template par défaut « %name% » ? Votre version personnalisée sera supprimée dans toutes les langues." => "Revert “%name%” to the default template? Your customised version will be deleted in all languages.",
 ];
