@@ -349,7 +349,7 @@
                     <!-- The removal cannot be undone: the button opens a confirmation dialog, which posts the form -->
                     <button type="button" id="remove-submission-button" class="btn btn-danger btn-sm" style="margin-right: 5px"
                             data-toggle="modal" data-target="#remove-submission-modal">
-                        <span class="glyphicon glyphicon-remove-circle" style="margin-right: 5px"/>
+                        <span class="glyphicon glyphicon-remove-circle" aria-hidden="true" style="margin-right: 5px"/>
                         <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Supprimer la soumission')"/>
                     </button>
                 </xsl:if>
@@ -530,10 +530,10 @@
                             </xsl:attribute>
                             <span aria-hidden="true">&#215;</span>
                         </button>
-                        <h4 class="modal-title text-danger" id="remove-submission-modal-title">
+                        <h2 class="modal-title h4 text-danger" id="remove-submission-modal-title">
                             <span class="glyphicon glyphicon-warning-sign" aria-hidden="true" style="margin-right: 8px"/>
                             <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Supprimer la soumission')"/>
-                        </h4>
+                        </h2>
                     </div>
                     <div class="modal-body" id="remove-submission-modal-description">
                         <p>
@@ -546,7 +546,8 @@
                                 <xsl:value-of select="$title"/>
                             </blockquote>
                         </xsl:if>
-                        <div class="alert alert-warning" role="alert" style="margin-bottom: 0">
+                        <!-- No role="alert": the warning is already read with the description of the dialog -->
+                        <div class="alert alert-warning" style="margin-bottom: 0">
                             <strong>
                                 <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Cette action est irréversible.')"/>
                             </strong>

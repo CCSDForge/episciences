@@ -79,7 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Paper page: the "Delete the submission" button is shown again to the author of a submission that has not been handled yet.
+- Paper page: the "Delete the submission" button is shown again to the author of a submission that has not been handled yet; the icons, the title and the warning of its confirmation dialog are better rendered by screen readers.
 - [#1672](https://github.com/CCSDForge/episciences/pull/1672): Modal windows: a late answer to a previous opening no longer replaces the content of the last opening, and the OK button is disabled until the content is loaded.
 - [#1663](https://github.com/CCSDForge/episciences/pull/1663): The modal accepting a review invitation on behalf of the reviewer hides its OK button when the invitation can no longer be accepted.
 - [#1289](https://github.com/CCSDForge/episciences/pull/1289): On the page of a previous version, the editor (or guest editor) assigned to the latest version now also sees the details of the reviews and the rating criteria reserved to editors, whether or not the editors are encapsulated; copy editors still do not see them.

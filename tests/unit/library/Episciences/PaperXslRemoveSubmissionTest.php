@@ -132,6 +132,33 @@ final class PaperXslRemoveSubmissionTest extends TestCase
         self::assertSame('Cancel', trim($cancel->textContent));
     }
 
+    public function testIconsAreHiddenFromAssistiveTechnologies(): void
+    {
+        $xpath = $this->xpath($this->render(self::OWN_SUBMISSION));
+        $icons = '//*[@id="remove-submission-button" or @id="remove-submission-modal"]//span[contains(@class, "glyphicon")]';
+
+        self::assertSame(3.0, $xpath->evaluate('count(' . $icons . ')'));
+        self::assertSame(0.0, $xpath->evaluate('count(' . $icons . '[not(@aria-hidden="true")])'));
+    }
+
+    public function testWarningIsOnlyReadAsTheDescriptionOfTheDialog(): void
+    {
+        $xpath = $this->xpath($this->render(self::OWN_SUBMISSION));
+
+        self::assertSame(
+            1.0,
+            $xpath->evaluate('count(//*[@id="remove-submission-modal-description"]//*[contains(@class, "alert-warning")])')
+        );
+        self::assertSame(0.0, $xpath->evaluate('count(//*[@id="remove-submission-modal"]//*[@role="alert"])'));
+    }
+
+    public function testDialogTitleDoesNotSkipAHeadingLevel(): void
+    {
+        $xpath = $this->xpath($this->render(self::OWN_SUBMISSION));
+
+        self::assertSame('h2', $xpath->evaluate('name(//*[@id="remove-submission-modal-title"])'));
+    }
+
     public function testDialogFormPostsTheRequestToken(): void
     {
         $xpath = $this->xpath($this->render(self::OWN_SUBMISSION));
