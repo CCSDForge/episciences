@@ -266,9 +266,6 @@ async function getSessionCookies() {
 
 async function main() {
   ensureWritableOutDir();
-  if (mode !== "shrink") {
-    cleanStaleTraces();
-  }
 
   const cookieArgs = [];
   if (role !== "anonymous") {
@@ -279,6 +276,11 @@ async function main() {
     for (const c of cookies) {
       cookieArgs.push("--cookie", c.header);
     }
+  }
+
+  // After the login: a failed login keeps the traces of the previous campaign
+  if (mode !== "shrink") {
+    cleanStaleTraces();
   }
 
   const timeArgs =

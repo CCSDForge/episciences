@@ -54,7 +54,12 @@ function isUnprefixedInternalPath(pathname: string): boolean {
   }
   const firstSegment =
     pathname.replace(/^\/+/, "").split("/")[0]?.toLowerCase() ?? "";
-  return journalControllers.has(firstSegment) || /^\d+$/.test(firstSegment);
+  // An empty segment is "/", the root of the manager host and not the journal home
+  return (
+    firstSegment === "" ||
+    journalControllers.has(firstSegment) ||
+    /^\d+$/.test(firstSegment)
+  );
 }
 
 function hasDoublePrefix(pathname: string): boolean {

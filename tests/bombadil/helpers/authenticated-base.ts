@@ -68,8 +68,12 @@ const missingCsrfForms = extract((state) => {
       form.querySelectorAll('input[type="hidden"]'),
     )) {
       const name = input.getAttribute("name") ?? "";
-      const value = input.getAttribute("value") ?? "";
-      if (/csrf|token|hash/i.test(name) || /^[a-f0-9]{32,}$/i.test(value)) {
+      const value = (input.getAttribute("value") ?? "").trim();
+      // An empty field protects nothing
+      if (
+        (value !== "" && /csrf|token|hash/i.test(name)) ||
+        /^[a-f0-9]{32,}$/i.test(value)
+      ) {
         hasCsrfField = true;
         break;
       }

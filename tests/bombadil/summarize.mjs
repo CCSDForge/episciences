@@ -57,6 +57,17 @@ if (!fs.existsSync(outDir)) {
   process.exit(1);
 }
 
+/**
+ * Campaign of a trace: the role for out-<role>-<run>.bin, the base name for a
+ * trace written with OUT_NAME. Shrunk traces are copies, they have none.
+ */
+function campaignOf(file) {
+  if (file.startsWith("shrunk")) {
+    return null;
+  }
+  return file.replace(/^out-/, "").replace(/(?:-\d+)?\.bin$/, "");
+}
+
 function detectRoles(files) {
   const envRoles = (process.env.ROLES || "")
     .split(",")
@@ -65,14 +76,7 @@ function detectRoles(files) {
   if (envRoles.length > 0) {
     return envRoles;
   }
-  const found = new Set();
-  for (const file of files) {
-    const match = file.match(/^out-([a-zA-Z0-9_-]+?)(?:-\d+)?\.bin$/);
-    if (match) {
-      found.add(match[1]);
-    }
-  }
-  return Array.from(found).sort();
+  return Array.from(new Set(files.map(campaignOf).filter(Boolean))).sort();
 }
 
 function traceArgs(fileName) {
@@ -107,8 +111,7 @@ function traceArgs(fileName) {
 }
 
 function filesForRole(allFiles, role) {
-  const pattern = new RegExp(`^out-${role}(?:-\\d+)?\\.bin$`);
-  return allFiles.filter((f) => pattern.test(f)).sort();
+  return allFiles.filter((f) => campaignOf(f) === role).sort();
 }
 
 function formatDetails(snaps) {
@@ -253,6 +256,7 @@ async function main() {
   lines.push("| :--- | ---: | ---: | ---: | :--- | :--- | :--- |");
 
   const violationDetails = [];
+  const rolesWithoutState = [];
 
   for (const role of roles) {
     const files = filesForRole(allFiles, role);
@@ -273,6 +277,10 @@ async function main() {
       await summarizeTraceFile(file, stats);
     }
 
+    if (stats.states === 0) {
+      rolesWithoutState.push(role);
+    }
+
     const statusText =
       stats.statuses.size > 0
         ? Array.from(stats.statuses.entries())
@@ -286,7 +294,9 @@ async function main() {
         ? Array.from(stats.violations.entries())
             .map(([name, info]) => `\`${name}\` (x${info.count})`)
             .join(", ")
-        : "none";
+        : stats.states > 0
+          ? "none"
+          : "not tested";
 
     lines.push(
       `| \`${role}\` | ${stats.runs} | ${stats.states} | ${stats.urls.size} | ${statusText} | ${violationText} | ${stats.unlabeledBtnUrls.size} / ${stats.missingAltUrls.size} / ${stats.emptyLinkUrls.size} / ${stats.invalidNoDescUrls.size} / ${stats.missingH1Urls.size} |`,
@@ -298,6 +308,13 @@ async function main() {
   }
 
   lines.push("");
+
+  if (rolesWithoutState.length > 0) {
+    lines.push(
+      `**Incomplete:** no trace to read for ${rolesWithoutState.map((r) => `\`${r}\``).join(", ")}.`,
+      "",
+    );
+  }
 
   if (violationDetails.length > 0) {
     lines.push("### Violations", "");
@@ -314,7 +331,7 @@ async function main() {
       );
     }
   } else {
-    lines.push("No property violations detected across all runs.");
+    lines.push("No property violations detected in the traces above.");
   }
 
   const output = lines.join("\n") + "\n";

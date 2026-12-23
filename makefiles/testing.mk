@@ -105,6 +105,7 @@ BOMBADIL_RUN = \
 	 $(if $(OUT_NAME),OUT_NAME=$(call shell_quote,$(OUT_NAME))) \
 	 $(if $(EXTRA_ARGS),EXTRA_ARGS=$(call shell_quote,$(EXTRA_ARGS))) \
 	 INFRA_DIR=$(call shell_quote,$(BOMBADIL_INFRA_DIR)) \
+	 OUT_DIR=$(call shell_quote,$(BOMBADIL_OUT_DIR)) \
 	 node tests/bombadil/run.mjs
 
 test-bombadil-prepare: ## Ensure shared Bombadil container is ready in episciences-infrastructure
@@ -153,7 +154,7 @@ test-bombadil-all: test-bombadil-prepare ## Run Bombadil across roles (ROLES="an
 			exit $$rc; \
 		fi; \
 	done; \
-	$(MAKE) test-bombadil-summary; \
+	$(MAKE) test-bombadil-summary || exit 1; \
 	exit $$((has_violations * 2))
 
 test-bombadil-manager: ## Shortcut: check manager-mode URLs across roles (optional: ROLES=..., DURATION=3m, PARALLELISM=2)
@@ -174,12 +175,17 @@ test-bombadil-forms: test-bombadil-prepare ## Run mutating form value injection 
 			has_violations=1; \
 		elif [ $$rc -ne 0 ]; then \
 			echo "Bombadil could not run for role $$role (exit code $$rc): campaign stopped." >&2; \
-			$(MAKE) test-e2e-restore || true; \
+			$(MAKE) test-e2e-restore || echo "The journal settings could not be restored." >&2; \
 			exit $$rc; \
 		fi; \
 	done; \
-	$(MAKE) test-e2e-restore || true; \
-	$(MAKE) test-bombadil-summary; \
+	restore_failed=0; \
+	$(MAKE) test-e2e-restore || restore_failed=1; \
+	$(MAKE) test-bombadil-summary || exit 1; \
+	if [ $$restore_failed -ne 0 ]; then \
+		echo "The journal settings could not be restored." >&2; \
+		exit 1; \
+	fi; \
 	exit $$((has_violations * 2))
 
 test-bombadil-a11y: ## Run strict WCAG checks (PROFILE=a11y) across roles and print summary

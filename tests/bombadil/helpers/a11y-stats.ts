@@ -1,5 +1,12 @@
 import { extract } from "@antithesishq/bombadil/browser";
 
+/** The alternative text of an image names the button or the link around it. */
+function hasImageWithAlt(el: Element): boolean {
+  return Array.from(el.querySelectorAll("img[alt]")).some(
+    (img) => (img.getAttribute("alt") ?? "").trim().length > 0,
+  );
+}
+
 export const a11yStats = extract((state) => {
   let unlabeledIconButtons = 0;
   for (const btn of Array.from(state.document.querySelectorAll("button"))) {
@@ -12,7 +19,7 @@ export const a11yStats = extract((state) => {
       (btn.getAttribute("aria-label") ?? "").trim().length > 0 ||
       (btn.getAttribute("aria-labelledby") ?? "").trim().length > 0 ||
       (btn.getAttribute("title") ?? "").trim().length > 0;
-    if (!hasText && !hasLabel) {
+    if (!hasText && !hasLabel && !hasImageWithAlt(btn)) {
       unlabeledIconButtons++;
     }
   }
@@ -42,14 +49,7 @@ export const a11yStats = extract((state) => {
       (link.getAttribute("aria-label") ?? "").trim().length > 0 ||
       (link.getAttribute("aria-labelledby") ?? "").trim().length > 0 ||
       (link.getAttribute("title") ?? "").trim().length > 0;
-    let hasAltImage = false;
-    for (const img of Array.from(link.querySelectorAll("img[alt]"))) {
-      if ((img.getAttribute("alt") ?? "").trim().length > 0) {
-        hasAltImage = true;
-        break;
-      }
-    }
-    if (!hasText && !hasLabel && !hasAltImage) {
+    if (!hasText && !hasLabel && !hasImageWithAlt(link)) {
       emptyLinks++;
     }
   }
