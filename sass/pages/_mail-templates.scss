@@ -123,6 +123,11 @@ $mail-template-tag-margin: 11px;
   }
 }
 
+// Below its template
+.mail-template-variant:not([hidden]) {
+  padding-left: 45px;
+}
+
 .mail-template-texts {
   flex: 1 1 300px;
   min-width: 0;

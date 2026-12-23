@@ -486,4 +486,20 @@ return [
     "reminder_reviewed_article_editors_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Reviewed article, decision required",
     "reminder_submitted_article_editors_copy_tpl_name" => "Article blocked in initial state [submitted] - (editors in chief | editors copy)",
     "reminder_submitted_article_editors_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - New submission, decision required",
+
+    // variants of the refusal template
+    "Ajouter une variante" => "Add a variant",
+    "Supprimer la variante" => "Delete the variant",
+    "La variante a été ajoutée" => "The variant has been added",
+    "La variante a été supprimée" => "The variant has been deleted",
+    "Nombre maximal de variantes atteint :" => "Maximum number of variants reached:",
+    "Le nombre maximal de variantes est atteint : supprimez une variante pour en ajouter une autre." => "The maximum number of variants is reached: delete a variant to add another one.",
+    "Le type de refus, le nom, le sujet et le message sont obligatoires dans toutes les langues de la revue." => "The rejection type, the name, the subject and the message are required in every language of the journal.",
+    "Type de refus" => "Rejection type",
+    "Sélectionnez un type de refus" => "Select a rejection type",
+    "Non spécifié" => "Unspecified",
+    "Rejet sans évaluation (desk reject)" => "Desk reject",
+    "Refus après évaluation" => "Reject after review",
+    "Autre" => "Other",
+    "Enregistré dans l'historique de l'article lorsque ce modèle est utilisé. Il n'apparaît pas dans le courriel." => "Saved in the history of the article when this template is used. It does not appear in the email.",
 ];

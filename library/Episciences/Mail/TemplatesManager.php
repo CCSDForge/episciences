@@ -1987,6 +1987,11 @@ class Episciences_Mail_TemplatesManager
         $tagList.= '</div>';
         $description = $translator->translate('Tags disponibles : ', $locale) . $tagList;
 
+        if ($template->isVariant()) {
+            // Checked before the form is sent (see template-variant-form.js)
+            $form->setAttrib('data-variant-form', 'true');
+        }
+
         if ($template->hasRefusalType()) {
             $form->addElement(self::refusalTypeElement($template));
         }
@@ -2088,10 +2093,6 @@ class Episciences_Mail_TemplatesManager
     {
         foreach ($elements as $element) {
             $element->setRequired(true)->setAttrib('aria-required', 'true');
-            $label = $element->getDecorator('Label');
-            if ($label instanceof Zend_Form_Decorator_Label) {
-                $label->setOption('requiredSuffix', ' *');
-            }
         }
     }
 
