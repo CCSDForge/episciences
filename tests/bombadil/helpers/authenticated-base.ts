@@ -50,6 +50,11 @@ const missingCsrfForms = extract((state) => {
     ) {
       continue;
     }
+    // Skip the ORCID form of the paper pages: updateOrcidAuthors.js submits it with
+    // XHR and the session token, which postorcidauthorAction() validates.
+    if (form.id === "post-orcid-author") {
+      continue;
+    }
     const hasSubmitControl =
       form.querySelector(
         'button[type="submit"], button:not([type]), input[type="submit"], input[type="image"]',

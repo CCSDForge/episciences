@@ -204,7 +204,7 @@ Properties exported today:
   - `noLegacyJournalHostLinks`: rejects links/forms pointing back to the legacy non-manager journal host (e.g. `dev.episciences.org` while browsing `manager-dev.episciences.org`).
 - **`helpers/authenticated-base.ts`:**
   - `staysAuthenticated`: verifies the browser is not redirected to `/user/login` (or `/dev/user/login` in manager mode).
-  - `allAuthenticatedPostFormsHaveCsrf`: verifies visible submittable POST forms (excluding login/logout and the read-only `/administratepaper/invitereviewer` navigation form and the button switching an editorial page to edit mode) carry a CSRF token or Zend hash hidden field.
+  - `allAuthenticatedPostFormsHaveCsrf`: verifies visible submittable POST forms (excluding login/logout, the read-only `/administratepaper/invitereviewer` navigation form, the button switching an editorial page to edit mode and `#post-orcid-author`, sent with XHR and the session token) carry a CSRF token or Zend hash hidden field.
 - **Role isolation & active ACL probes (`helpers/role-isolation.ts`):**
   - Every isolation spec actively navigates to restricted routes using `createActiveAclProbeActions(...)` and verifies refusals with `createAclAwareHttpProperty(...)` (allows 403/404/405 only on restricted paths; 5xx always fail). `createRestrictedAccessProperty(...)` fails on a restricted path answering with any other status, whatever the text of the page. For anonymous visitors only, the login form displayed at the requested URL (HTTP 200) counts as a refusal.
   - `anonymous.ts`: `noAnonymousAdminAccess`.
