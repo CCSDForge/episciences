@@ -9,6 +9,7 @@ use DOMXPath;
 use Episciences_Paper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReviewreportController;
+use unit\library\Episciences\ReviewReport\WithHalRepository;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
 use Zend_Locale;
@@ -21,6 +22,8 @@ use ZendX_JQuery;
  */
 final class ReviewreportControllerTest extends ControllerTestCase
 {
+    use WithHalRepository;
+
     private const int PAPER_ID = 321;
     private const int DOC_ID = 654;
     private const string SCRIPT = '"><script>alert(1)</script>';
