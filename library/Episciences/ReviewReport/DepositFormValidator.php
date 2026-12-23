@@ -59,6 +59,20 @@ final readonly class DepositFormValidator
     }
 
     /**
+     * The people of a report, and the consents they need
+     *
+     * @param list<mixed> $rows
+     * @return array{authors: list<ReportAuthor>, reviewers: list<string>, errors: array<string, string>}
+     */
+    public function validateAuthors(array $rows): array
+    {
+        $authors = array_map(ReportAuthor::tryFrom(...), $rows);
+        $valid = array_values(array_filter($authors));
+
+        return ['authors' => $valid, 'reviewers' => $this->reviewers($valid), 'errors' => $this->authorErrors($rows, $authors)];
+    }
+
+    /**
      * @param list<mixed> $rows
      * @param list<ReportAuthor|null> $authors
      * @return array<string, string>

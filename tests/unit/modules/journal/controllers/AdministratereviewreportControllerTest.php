@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\ReviewReport\ExistingReportIssue;
 use Episciences\ReviewReport\HalStatus;
 use Episciences\ReviewReport\Licence;
 use Episciences\ReviewReport\ReportAuthor;
@@ -15,6 +16,7 @@ use Episciences_Review;
 use Episciences_Tools;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
+use unit\library\Episciences\ReviewReport\Hal\ReportTei;
 use unit\library\Episciences\ReviewReport\ReviewReportFixtures;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
@@ -56,6 +58,7 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
     protected function tearDown(): void
     {
         $_POST = [];
+        TestableReviewReportController::$tei = null;
         $_FILES = [];
         Episciences_Tools::deleteDir($this->directory);
     }
@@ -205,6 +208,8 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
         yield 'save' => ['save'];
         yield 'attach' => ['attach'];
         yield 'retrydoi' => ['retrydoi'];
+        yield 'retryhaldoi' => ['retryhaldoi'];
+        yield 'existing' => ['existing'];
         yield 'file' => ['file'];
     }
 
@@ -292,6 +297,109 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
             'report_date' => '2026-01-02',
             'anonymity' => '1',
         ], $withToken, ['docid' => self::DOC_ID]));
+    }
+
+    public function testTheRecordOfHalIsShownBeforeItIsAttached(): void
+    {
+        $this->givenPaper();
+        TestableReviewReportController::$tei = ReportTei::xml('Open Review of "Another"');
+        $result = $this->runAction('existing', $this->getRequest(['halid' => 'https://hal.science/hal-01234567'], ['docid' => self::DOC_ID]));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame('hal-01234567v2', $result->view?->record->document->toString());
+        self::assertSame([ExistingReportIssue::OtherTitle], $result->view->issues);
+        self::assertNull($this->report);
+    }
+
+    public function testADocumentHalDoesNotGiveIsAnError(): void
+    {
+        $this->givenPaper();
+        $result = $this->runAction('existing', $this->getRequest(['halid' => 'hal-01234567'], ['docid' => self::DOC_ID]));
+
+        self::assertSame(422, $result->statusCode());
+        self::assertSame(['halid'], array_keys($result->view->errors ?? []));
+    }
+
+    /**
+     * @param array<string, mixed> $answers
+     * @param list<string> $errors
+     */
+    #[DataProvider('existingReports')]
+    public function testAnExistingReportIsAttachedOnceChecked(array $answers, bool $withToken, array $errors, bool $isAttached): void
+    {
+        $this->givenPaper();
+        TestableReviewReportController::$tei = ReportTei::xml('Open Review of "Another"');
+        $result = $this->runAction('existing', $this->postRequest($answers + ['halid' => 'hal-01234567v2'], $withToken, ['docid' => self::DOC_ID]));
+        $this->reportRows();
+
+        self::assertSame($errors === [] ? 302 : 422, $result->statusCode());
+        // The view is not filled by a redirection
+        self::assertSame($errors, $errors === [] ? [] : array_keys($result->view->errors ?? []));
+        self::assertSame($isAttached, $this->report !== null);
+
+        if ($isAttached) {
+            $metadata = json_decode((string)($this->report['metadata'] ?? ''), true);
+            self::assertSame(['existing', 'online', 'assigned', null], [$this->report['origin'], $this->report['hal_status'], $this->report['doi_status'], $this->report['uid']]);
+            self::assertSame(['editor', 'reviewer'], array_column($metadata['authors'], 'role'));
+            self::assertStringContainsString('Grace Hopper', (string)$this->report['consents']);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, bool, list<string>, bool}>
+     */
+    public static function existingReports(): iterable
+    {
+        $roles = ['editor', 'reviewer'];
+
+        yield 'checked' => [['role' => $roles, 'consent' => [1 => '1'], 'confirm' => '1'], true, [], true];
+        yield 'reviewer without consent' => [['role' => $roles, 'confirm' => '1'], true, ['author-1-consent'], false];
+        yield 'other title not confirmed' => [['role' => $roles, 'consent' => [1 => '1']], true, ['confirm'], false];
+        yield 'without token' => [['role' => $roles, 'consent' => [1 => '1'], 'confirm' => '1'], false, [], false];
+    }
+
+    #[DataProvider('roleChanges')]
+    public function testTheRolesAreChangedUntilCrossrefKnowsThem(string $origin, string $doiStatus, bool $isChanged): void
+    {
+        $this->givenPaper();
+        $this->db->insert(T_REVIEW_REPORTS, ReviewReportFixtures::row([
+            'paperid' => self::PAPER_ID, 'docid' => self::DOC_ID, 'origin' => $origin, 'doi_status' => $doiStatus,
+        ]));
+        $before = count($this->db->updates());
+        $result = $this->runAction('existing', $this->postRequest(['role' => ['editor', 'author', 'author', 'author']], true, ['docid' => self::DOC_ID]));
+        $updates = array_column(array_slice($this->db->updates(), $before), 'values');
+
+        self::assertSame(302, $result->statusCode());
+        self::assertCount($isChanged ? 1 : 0, $updates);
+
+        if ($isChanged) {
+            $metadata = json_decode((string)$updates[0]['metadata'], true);
+            self::assertSame(['editor', 'author', 'author', 'author'], array_column($metadata['authors'], 'role'));
+            self::assertSame('en', $metadata['language']);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function roleChanges(): iterable
+    {
+        yield 'not sent yet' => ['existing', 'assigned', true];
+        yield 'rejected' => ['existing', 'failed', true];
+        yield 'being registered' => ['existing', 'requested', false];
+        yield 'registered' => ['existing', 'public', false];
+        yield 'deposited by Episciences' => ['deposit', 'assigned', false];
+    }
+
+    public function testARefusedAdditionOfTheDoiIsAskedAgain(): void
+    {
+        $this->givenPaper();
+        $this->db->insert(T_REVIEW_REPORTS, ReviewReportFixtures::row(['paperid' => self::PAPER_ID, 'docid' => self::DOC_ID, 'hal_doi_status' => 'failed']));
+        $this->db->setAffectedRows(1);
+        $before = count($this->db->updates());
+        $this->runAction('retryhaldoi', $this->postRequest([], true, ['docid' => self::DOC_ID]));
+
+        self::assertSame([['hal_doi_status' => 'pending', 'last_error' => null]], array_column(array_slice($this->db->updates(), $before), 'values'));
     }
 
     #[DataProvider('doiRetries')]

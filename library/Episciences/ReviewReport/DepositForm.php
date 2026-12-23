@@ -32,10 +32,19 @@ final readonly class DepositForm
      */
     public function consents(int $uid, \DateTimeImmutable $now): array
     {
+        return self::consentsOf($this->reviewers, $uid, $now);
+    }
+
+    /**
+     * @param list<string> $reviewers full names
+     * @return list<array{name: string, confirmedBy: int, date: string}>
+     */
+    public static function consentsOf(array $reviewers, int $uid, \DateTimeImmutable $now): array
+    {
         return array_map(static fn(string $name): array => [
             'name' => $name,
             'confirmedBy' => $uid,
             'date' => $now->format(DATE_ATOM),
-        ], $this->reviewers);
+        ], $reviewers);
     }
 }

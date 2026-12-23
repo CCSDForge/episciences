@@ -43,7 +43,8 @@ php scripts/console.php <command> --help
 | [`doaj:export-volumes`](#doajexport-volumes) | Create DOAJ XML exports for journal volumes |
 | [`doaj:check-journals`](#doajcheck-journals) | Check journal indexing presence in DOAJ by ISSN |
 | [`doi:manage`](#doimanage) | Manage DOI lifecycle (papers and proceedings volumes): assign, submit to Crossref, check status, update |
-| [`review-reports:process`](#review-reportsprocess) | Follow the review reports deposited in HAL: moderation, DOI registration, relation to the paper |
+| [`review-reports:process`](#review-reportsprocess) | Follow the review reports deposited in HAL: moderation, DOI registration, relation to the paper, DOI in HAL |
+| [`review-reports:import-existing`](#review-reportsimport-existing) | Give a DOI to the review reports of a journal that are already in HAL |
 | [`zbjats:zip`](#zbjatszip) | Package PDF + zbJATS XML into a ZIP archive per volume |
 | [`papers:update-document`](#papersupdate-document) | Update the `DOCUMENT` JSON column in `PAPERS` from `Paper::toJson()` |
 | [`papers:clean-hal-descriptions`](#papersclean-hal-descriptions) | Strip HAL non-abstract `dc:description` markers from `PAPERS.RECORD` |
@@ -720,7 +721,8 @@ catch (fatal PHP errors, option errors).
 ### `review-reports:process`
 
 Follows the review reports deposited in HAL: status of the moderation, mail to the depositor when HAL asks for changes
-or refuses the report, registration of the DOI at Crossref, relation between the paper and its report. See
+or refuses the report, registration of the DOI at Crossref, relation between the paper and its report, DOI added to the
+HAL record. See
 [deposit of review reports](review-report-deposit.md).
 
 ```bash
@@ -748,6 +750,25 @@ php scripts/console.php review-reports:process --rvcode=<code> [--dry-run]
 # Follow the review reports deposited in HAL (every 30 minutes)
 */30 * * * * flock -n /var/lock/episciences_review_reports.lock /usr/bin/php /path/to/episciences/scripts/console.php review-reports:process --all --no-interaction --quiet >> /path/to/episciences/logs/review_reports_cron.log 2>&1
 ```
+
+### `review-reports:import-existing`
+
+Finds the review reports that are already in HAL, from the linked data of the published papers, so that
+`review-reports:process` registers their DOI. One-off operation, never in a cron. See
+[reports already in HAL](review-report-deposit.md#reports-already-in-hal).
+
+```bash
+php scripts/console.php review-reports:import-existing --rvcode=<code> [--paperid=<id>] [--apply]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--rvcode <code>` | Journal RV code (required). The deposits must be enabled in its settings |
+| `--paperid <id>` | Only this paper |
+| `--apply` | Import the reports found. Without it, they are only listed, with the number of DOIs to be billed |
+
+- The doubtful cases (other title or type, no file, several reports) are listed as set aside, and never imported.
+- Exit code `1`: invalid options, unknown journal, deposits not available, or a HAL document that could not be read.
 
 ---
 

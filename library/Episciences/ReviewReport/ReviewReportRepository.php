@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Episciences\ReviewReport;
 
 use Episciences\Hal\Sword\HalId;
+use Episciences\ReviewReport\Hal\ReportRecord;
 use InvalidArgumentException;
 use RuntimeException;
 use Zend_Db_Adapter_Abstract;
+use Zend_Db_Exception;
 use Zend_Db_Expr;
-use Zend_Db_Statement_Exception;
 use Zend_Db_Table_Abstract;
 
 /**
@@ -46,24 +47,68 @@ final readonly class ReviewReportRepository
      */
     public function reserve(int $paperId, int $rvid, string $doi, ReportDraft $draft): ?ReviewReport
     {
-        try {
-            $this->db->insert(T_REVIEW_REPORTS, [
-                'paperid' => $paperId,
-                'rvid' => $rvid,
-                'doi' => $doi,
-                'doi_status' => DoiStatus::Assigned->value,
-                'origin' => ReportOrigin::Deposit->value,
-                'date_created' => new Zend_Db_Expr('NOW()'),
-            ] + self::depositingValues($draft));
-        } catch (Zend_Db_Statement_Exception $e) {
-            if ((int)$e->getCode() === DUPLICATE_ENTRY_SQLSTATE) {
-                return null;
-            }
+        return $this->create([
+            'paperid' => $paperId,
+            'rvid' => $rvid,
+            'doi' => $doi,
+            'doi_status' => DoiStatus::Assigned->value,
+            'origin' => ReportOrigin::Deposit->value,
+            'date_created' => new Zend_Db_Expr('NOW()'),
+        ] + self::depositingValues($draft)) ? $this->findByPaperId($paperId) : null;
+    }
 
-            throw $e;
-        }
+    /**
+     * Create the report of a paper from a document already online in HAL. Its DOI still has to be registered.
+     *
+     * @param array<string, mixed> $metadata
+     * @param list<array<string, mixed>> $consents
+     * @return ReviewReport|null null when the paper already has a report
+     */
+    public function addExisting(int $paperId, int $docId, int $rvid, string $doi, ReportRecord $record, array $metadata, array $consents): ?ReviewReport
+    {
+        return $this->create([
+            'paperid' => $paperId,
+            'docid' => $docId,
+            'rvid' => $rvid,
+            'uid' => null,
+            'hal_status' => HalStatus::Online->value,
+            'doi' => $doi,
+            'doi_status' => DoiStatus::Assigned->value,
+            'metadata' => self::encode($metadata),
+            'consents' => self::encode($consents),
+            'report_date' => $record->date,
+            'origin' => ReportOrigin::Existing->value,
+            'date_online' => new Zend_Db_Expr('NOW()'),
+            'date_created' => new Zend_Db_Expr('NOW()'),
+        ] + self::documentValues($record->document)) ? $this->findByPaperId($paperId) : null;
+    }
 
-        return $this->findByPaperId($paperId);
+    /**
+     * Change the people of a report that was already in HAL, as long as Crossref does not know them
+     *
+     * @param list<ReportAuthor> $authors
+     * @param list<array<string, mixed>> $consents
+     */
+    public function updateAuthors(ReviewReport $report, array $authors, array $consents): bool
+    {
+        return $this->db->update(T_REVIEW_REPORTS, [
+            'metadata' => self::encode(['authors' => array_map(static fn(ReportAuthor $author): array => $author->toArray(), $authors)] + $report->metadata),
+            'consents' => self::encode($consents),
+            // Changed even when the authors are the same, so that a row is always counted
+            'date_updated' => new Zend_Db_Expr('GREATEST(NOW(), date_updated + INTERVAL 1 SECOND)'),
+        ], [
+            'id = ?' => $report->id,
+            'origin = ?' => ReportOrigin::Existing->value,
+            'doi_status IN (?)' => [DoiStatus::Assigned->value, DoiStatus::Failed->value],
+        ]) === 1;
+    }
+
+    /**
+     * Whether another paper has this HAL document as its report
+     */
+    public function isUsed(HalId $document): bool
+    {
+        return $this->db->fetchOne($this->db->select()->from(T_REVIEW_REPORTS, ['id'])->where('hal_id = ?', $document->identifier)) !== false;
     }
 
     /**
@@ -143,7 +188,8 @@ final readonly class ReviewReportRepository
             ->where('hal_status IN (?)', [HalStatus::Depositing->value, HalStatus::Submitted->value, HalStatus::ChangesRequested->value])
             ->orWhere(sprintf("hal_status = '%s' AND doi_status = '%s'", HalStatus::Online->value, DoiStatus::Assigned->value))
             ->orWhere('doi_status = ?', DoiStatus::Requested->value)
-            ->orWhere(sprintf("doi_status = '%s' AND relation_status = '%s'", DoiStatus::Public->value, RelationStatus::Pending->value));
+            ->orWhere(sprintf("doi_status = '%s' AND relation_status = '%s'", DoiStatus::Public->value, RelationStatus::Pending->value))
+            ->orWhere(sprintf("doi_status = '%s' AND hal_doi_status = '%s'", DoiStatus::Public->value, HalDoiStatus::Pending->value));
 
         return array_map(static fn(mixed $rvid): int => is_numeric($rvid) ? (int)$rvid : 0, array_values($this->db->fetchCol($select)));
     }
@@ -192,6 +238,17 @@ final readonly class ReviewReportRepository
         return $this->findAll($rvid, [
             'doi_status = ?' => DoiStatus::Public->value,
             'relation_status = ?' => RelationStatus::Pending->value,
+        ]);
+    }
+
+    /**
+     * @return list<ReviewReport> with a registered DOI that may be missing in HAL
+     */
+    public function findWithoutHalDoi(int $rvid): array
+    {
+        return $this->findAll($rvid, [
+            'doi_status = ?' => DoiStatus::Public->value,
+            'hal_doi_status = ?' => HalDoiStatus::Pending->value,
         ]);
     }
 
@@ -285,6 +342,24 @@ final readonly class ReviewReportRepository
         ) === 1;
     }
 
+    public function markHalDoiPresent(int $id): bool
+    {
+        return $this->halDoiTransition($id, HalDoiStatus::Pending, HalDoiStatus::Present, null);
+    }
+
+    /**
+     * The DOI is not sent to HAL again until a user asks for it: see retryHalDoi()
+     */
+    public function markHalDoiFailed(int $id, string $error): bool
+    {
+        return $this->halDoiTransition($id, HalDoiStatus::Pending, HalDoiStatus::Failed, mb_substr($error, 0, self::MAX_ERROR_LENGTH));
+    }
+
+    public function retryHalDoi(int $id): bool
+    {
+        return $this->halDoiTransition($id, HalDoiStatus::Failed, HalDoiStatus::Pending, null);
+    }
+
     /**
      * Give the reports of a merged account to the kept one
      *
@@ -327,6 +402,42 @@ final readonly class ReviewReportRepository
 
     /**
      * @param array<string, mixed> $values
+     * @return bool false when the paper already has a report
+     */
+    private function create(array $values): bool
+    {
+        try {
+            $this->db->insert(T_REVIEW_REPORTS, $values);
+        } catch (Zend_Db_Exception $e) {
+            if ((int)$e->getCode() === DUPLICATE_ENTRY_SQLSTATE) {
+                return false;
+            }
+
+            throw $e;
+        }
+
+        return true;
+    }
+
+    private function halDoiTransition(int $id, HalDoiStatus $from, HalDoiStatus $to, ?string $error): bool
+    {
+        return $this->db->update(
+            T_REVIEW_REPORTS,
+            ['hal_doi_status' => $to->value, 'last_error' => $error],
+            ['id = ?' => $id, 'hal_doi_status = ?' => $from->value]
+        ) === 1;
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     */
+    private static function encode(array $values): string
+    {
+        return json_encode($values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param array<string, mixed> $values
      */
     private function doiTransition(int $id, DoiStatus $from, DoiStatus $to, array $values): bool
     {
@@ -359,8 +470,8 @@ final readonly class ReviewReportRepository
             'uid' => $draft->uid,
             'hal_status' => HalStatus::Depositing->value,
             'last_error' => null,
-            'metadata' => json_encode($draft->metadata, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            'consents' => json_encode($draft->consents, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            'metadata' => self::encode($draft->metadata),
+            'consents' => self::encode($draft->consents),
             'file_name' => $draft->fileName,
             'report_date' => $draft->reportDate,
             'claimed_at' => new Zend_Db_Expr('NOW()'),

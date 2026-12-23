@@ -133,9 +133,11 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
      */
     private const array DEDICATED_TEST_ACTIONS = [
         'administratereviewreport-attach' => AdministratereviewreportControllerTest::class,
+        'administratereviewreport-existing' => AdministratereviewreportControllerTest::class,
         'administratereviewreport-file' => AdministratereviewreportControllerTest::class,
         'administratereviewreport-form' => AdministratereviewreportControllerTest::class,
         'administratereviewreport-retrydoi' => AdministratereviewreportControllerTest::class,
+        'administratereviewreport-retryhaldoi' => AdministratereviewreportControllerTest::class,
         'administratereviewreport-save' => AdministratereviewreportControllerTest::class,
         'activity-view' => ActivityControllerViewTest::class,
         'administrategraphabstract-addgraphabs' => AdministrategraphabstractControllerAccessTest::class,

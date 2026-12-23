@@ -1,0 +1,134 @@
+<?php
+
+use Episciences\ReviewReport\AuthorRole;
+use Episciences\ReviewReport\ExistingReportIssue;
+use Episciences\ReviewReport\Hal\ReportRecord;
+use Episciences\ReviewReport\ReportAuthor;
+use Episciences\ReviewReport\ReportPanel;
+use Episciences\ReviewReport\ReviewReport;
+
+/** @var ReviewReport|null $report */
+$report = $this->report;
+/** @var ReportRecord|null $record */
+$record = $this->record;
+/** @var list<ReportAuthor> $authors */
+$authors = $this->authors;
+/** @var list<ExistingReportIssue> $issues */
+$issues = $this->issues;
+/** @var array<string, string> $errors field => message */
+$errors = $this->errors;
+$docId = (int)$this->paper->getDocid();
+$document = $report->halDocument ?? $record?->document;
+$title = $report === null ? $record?->title : $report->metadata['title'] ?? '';
+$pageTitle = $report === null ? 'Rattacher un rapport déjà dans HAL' : 'Modifier les rôles des auteurs';
+$url = $this->url(['controller' => 'administratereviewreport', 'action' => 'existing', 'docid' => $docId], null, true);
+$paperUrl = $this->url(['controller' => 'administratepaper', 'action' => 'view', 'id' => $docId], null, true);
+$t = fn(string $text): string => $this->escape($this->translate($text));
+
+$this->layout()->pageTitle = $this->translate($pageTitle);
+$this->jQuery()->addStylesheet('/css/review/report-form.css');
+?>
+<div class="review-report">
+    <p><a href="<?= $this->escape($paperUrl) ?>"><?= $t("Retour à la page de l'article") ?></a></p>
+
+    <?php if ($errors !== []) : ?>
+        <div class="alert alert-danger" role="alert" tabindex="-1" autofocus>
+            <h2 class="h4"><?= $t('Le formulaire contient des erreurs.') ?></h2>
+            <ul>
+                <?php foreach ($errors as $field => $message) : ?>
+                    <li><a href="#rr-<?= $this->escape($field) ?>"><?= $t($message) ?></a></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($report === null) : ?>
+        <p><?= $t('Le rapport reste tel quel dans HAL. Il reçoit une page sur le site de la revue et un DOI, facturé par Crossref.') ?></p>
+
+        <form method="get" action="<?= $this->escape($url) ?>">
+            <div class="form-group">
+                <label for="rr-halid"><?= $t('Identifiant ou adresse du document HAL') ?></label>
+                <p class="help-block" id="rr-halid-help"><?= $t('Exemple : hal-01234567 ou https://hal.science/hal-01234567') ?></p>
+                <input type="text" id="rr-halid" name="halid" class="form-control" required maxlength="200" autocomplete="off" spellcheck="false"
+                       value="<?= $this->escape($this->halId) ?>"<?= isset($errors['halid']) ? ' aria-invalid="true"' : '' ?>
+                       aria-describedby="rr-halid-help<?= isset($errors['halid']) ? ' rr-halid-error' : '' ?>">
+                <?php if (isset($errors['halid'])) : ?>
+                    <p class="review-report-error" id="rr-halid-error"><?= $t($errors['halid']) ?></p>
+                <?php endif; ?>
+            </div>
+            <button type="submit" class="btn <?= $record === null ? 'btn-primary' : 'btn-default' ?>"><?= $t('Lire la notice HAL') ?></button>
+        </form>
+    <?php endif; ?>
+
+    <?php if ($document !== null && $authors !== []) : ?>
+        <h2 class="h3"><?= $t($report === null ? 'Document trouvé dans HAL' : 'Document HAL') ?></h2>
+        <dl>
+            <dt><?= $t('Titre du rapport') ?></dt>
+            <dd lang="<?= $this->escape($record->titleLanguage ?? $report->metadata['titleLanguage'] ?? '') ?>"><?= $this->escape($title) ?></dd>
+            <dt><?= $t('Document HAL') ?></dt>
+            <dd><a href="<?= $this->escape(ReportPanel::halUrl($document)) ?>"><?= $this->escape($document->toString()) ?></a></dd>
+            <dt><?= $t('Date du rapport') ?></dt>
+            <dd><?= $this->escape($report->reportDate ?? $record?->date) ?></dd>
+        </dl>
+
+        <form method="post" action="<?= $this->escape($url) ?>">
+            <input type="hidden" name="csrf_token" value="<?= $this->escape(Episciences_Csrf_Helper::getSessionToken()) ?>">
+            <?php if ($report === null) : ?>
+                <input type="hidden" name="halid" value="<?= $this->escape($document->toString()) ?>">
+            <?php endif; ?>
+
+            <?php if ($issues !== []) : ?>
+                <div class="alert alert-warning">
+                    <p><?= $t('Vérifiez ce document avant de le rattacher :') ?></p>
+                    <ul>
+                        <?php foreach ($issues as $issue) : ?>
+                            <li><?= $t($issue->message()) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <div class="checkbox">
+                        <label for="rr-confirm">
+                            <input type="checkbox" id="rr-confirm" name="confirm" value="1" required<?= isset($errors['confirm']) ? ' aria-invalid="true" aria-describedby="rr-confirm-error"' : '' ?>>
+                            <?= $t("J'ai vérifié : ce document est le rapport de relecture de l'article.") ?>
+                        </label>
+                    </div>
+                    <?php if (isset($errors['confirm'])) : ?>
+                        <p class="review-report-error" id="rr-confirm-error"><?= $t($errors['confirm']) ?></p>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <h3 class="h4"><?= $t('Rôle de chaque personne') ?></h3>
+            <p><?= $t("HAL n'indique pas les rôles : précisez-les avant l'envoi du DOI à Crossref. Désigner un relecteur lève son anonymat.") ?></p>
+
+            <?php foreach ($authors as $index => $author) : ?>
+                <?php
+                $consentError = $errors["author-$index-consent"] ?? null;
+                $consentId = "rr-author-$index-consent";
+                ?>
+                <fieldset class="review-report-box">
+                    <legend><?= $this->escape($author->fullName()) ?></legend>
+                    <div class="form-group">
+                        <label for="rr-role-<?= $index ?>"><?= $t('Rôle') ?></label>
+                        <select id="rr-role-<?= $index ?>" name="role[<?= $index ?>]" class="form-control">
+                            <?php foreach (AuthorRole::cases() as $role) : ?>
+                                <option value="<?= $this->escape($role->value) ?>"<?= $role === $author->role ? ' selected' : '' ?>><?= $t($role->label()) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="checkbox">
+                        <label for="<?= $consentId ?>">
+                            <input type="checkbox" id="<?= $consentId ?>" name="consent[<?= $index ?>]" value="1"<?= in_array($index, $this->consenting, true) ? ' checked' : '' ?><?= $consentError === null ? '' : " aria-invalid=\"true\" aria-describedby=\"$consentId-error\"" ?>>
+                            <?= $t("Relecteur de l'article : cette personne accepte la publication de son nom.") ?>
+                        </label>
+                    </div>
+                    <?php if ($consentError !== null) : ?>
+                        <p class="review-report-error" id="<?= $consentId ?>-error"><?= $t($consentError) ?></p>
+                    <?php endif; ?>
+                </fieldset>
+            <?php endforeach; ?>
+
+            <button type="submit" class="btn btn-primary"><?= $t($report === null ? 'Rattacher ce rapport' : 'Enregistrer les rôles') ?></button>
+            <a class="btn btn-default" href="<?= $this->escape($paperUrl) ?>"><?= $t('Annuler') ?></a>
+        </form>
+    <?php endif; ?>
+</div>

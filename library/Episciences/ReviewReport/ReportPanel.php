@@ -92,6 +92,27 @@ final readonly class ReportPanel
     }
 
     /**
+     * Whether the user may have the DOI sent to HAL again
+     */
+    public function canRetryHalDoi(): bool
+    {
+        return $this->canDeposit && $this->isEnabled && $this->report?->halDoiStatus === HalDoiStatus::Failed;
+    }
+
+    /**
+     * Whether the user may tie the paper to a report that is already in HAL
+     */
+    public function canAttachExisting(): bool
+    {
+        return $this->canDeposit && $this->ineligibility === null && $this->report === null;
+    }
+
+    public function canChangeRoles(): bool
+    {
+        return $this->canDeposit && $this->isEnabled && $this->report?->canChangeRoles() === true;
+    }
+
+    /**
      * Page of the document in HAL, not its PDF
      */
     public static function halUrl(HalId $document): string

@@ -7,16 +7,22 @@ namespace unit\modules\journal\views;
 use DOMDocument;
 use DOMXPath;
 use Episciences\Hal\Sword\HalId;
+use Episciences\ReviewReport\AuthorRole;
 use Episciences\ReviewReport\DepositService;
 use Episciences\ReviewReport\DoiStatus;
+use Episciences\ReviewReport\ExistingReportIssue;
+use Episciences\ReviewReport\Hal\ReportRecord;
+use Episciences\ReviewReport\HalDoiStatus;
 use Episciences\ReviewReport\HalStatus;
 use Episciences\ReviewReport\Ineligibility;
 use Episciences\ReviewReport\ReportAuthor;
 use Episciences\ReviewReport\ReportMetadata;
+use Episciences\ReviewReport\ReportOrigin;
 use Episciences\ReviewReport\ReportPanel;
 use Episciences\ReviewReport\ReviewReport;
 use Episciences_Paper;
 use PHPUnit\Framework\Attributes\DataProvider;
+use unit\library\Episciences\ReviewReport\Hal\ReportTei;
 use unit\library\Episciences\ReviewReport\WithHalRepository;
 use unit\modules\ControllerTestCase;
 use Zend_Controller_Front;
@@ -154,6 +160,58 @@ final class ReviewReportViewsTest extends ControllerTestCase
         self::assertSame(self::SCRIPT, $authors[0]['family']);
         self::assertSame(0.0, $xpath->evaluate('count(//script)'));
         self::assertSame('fr', $xpath->evaluate('string(//*[@id="rr-title"]/@lang)'));
+    }
+
+    public function testTheRolesOfAnExistingReportAreChosenWithTheirConsents(): void
+    {
+        $view = $this->view();
+        $record = ReportRecord::fromTei(ReportTei::xml('Open Review of ' . self::SCRIPT));
+        self::assertNotNull($record);
+        $view->assign([
+            'paper' => new Episciences_Paper(['docid' => 5]), 'report' => null, 'record' => $record, 'halId' => self::SCRIPT, 'consenting' => [1],
+            'authors' => [new ReportAuthor('Ada', self::SCRIPT), new ReportAuthor('Grace', 'Hopper', AuthorRole::Reviewer)],
+            'issues' => [ExistingReportIssue::OtherTitle],
+            'errors' => ['author-0-consent' => 'Consent', 'confirm' => 'Confirm'],
+        ]);
+        $xpath = $this->xpath($view->render('administratereviewreport/existing.phtml'));
+
+        self::assertSame(0.0, $xpath->evaluate('count(//script)'));
+        self::assertSame(0.0, $xpath->evaluate('count(//*[self::select or self::input[not(@type="hidden")]][not(@id = //label/@for)])'));
+        self::assertSame('reviewer', $xpath->evaluate('string(//select[@name="role[1]"]/option[@selected]/@value)'));
+        self::assertSame(1.0, $xpath->evaluate('count(//input[@type="checkbox"][@checked])'));
+        self::assertNotSame('', $xpath->evaluate('string(//form[@method="post"]/input[@name="csrf_token"]/@value)'));
+        foreach ($xpath->query('//*[@role="alert"]//a/@href | //*[@aria-invalid]/@aria-describedby') ?: [] as $reference) {
+            self::assertSame(1.0, $xpath->evaluate(sprintf('count(//*[@id="%s"])', ltrim((string)$reference->nodeValue, '#'))), (string)$reference->nodeValue);
+        }
+    }
+
+    #[DataProvider('existingActions')]
+    public function testTheActionsOnAnExistingReport(?ReviewReport $report, bool $canDeposit, string $target, bool $isOffered): void
+    {
+        $xpath = $this->panel(new ReportPanel(true, $report, $report === null ? null : Ineligibility::ReportInProgress, $canDeposit));
+
+        self::assertSame($isOffered ? 1.0 : 0.0, $xpath->evaluate("count(//a[contains(@href, '/$target')] | //form[contains(@action, '/$target')])"));
+    }
+
+    /**
+     * @return iterable<string, array{ReviewReport|null, bool, string, bool}>
+     */
+    public static function existingActions(): iterable
+    {
+        $report = static fn(ReportOrigin $origin, DoiStatus $doi, HalDoiStatus $halDoi): ReviewReport => new ReviewReport(
+            1, 1, 5, RVID, null, new HalId('hal-01234567', 1), HalStatus::Online, '', '10.12345/test.1.review', $doi, '', [], [], '', '2026-01-02', $origin, halDoiStatus: $halDoi
+        );
+        $waiting = $report(ReportOrigin::Existing, DoiStatus::Assigned, HalDoiStatus::Pending);
+        $refused = $report(ReportOrigin::Existing, DoiStatus::Public, HalDoiStatus::Failed);
+
+        yield 'no report' => [null, true, 'existing', true];
+        yield 'no report, other role' => [null, false, 'existing', false];
+        yield 'roles still unknown to Crossref' => [$waiting, true, 'existing', true];
+        yield 'roles known to Crossref' => [$refused, true, 'existing', false];
+        yield 'report deposited by Episciences' => [$report(ReportOrigin::Deposit, DoiStatus::Assigned, HalDoiStatus::Pending), true, 'existing', false];
+        yield 'DOI refused by HAL' => [$refused, true, 'retryhaldoi', true];
+        yield 'DOI refused by HAL, other role' => [$refused, false, 'retryhaldoi', false];
+        yield 'DOI not sent to HAL yet' => [$waiting, true, 'retryhaldoi', false];
     }
 
     private function panel(ReportPanel $panel): DOMXPath

@@ -6,6 +6,7 @@ require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.p
 require_once APPLICATION_PATH . '/modules/common/controllers/PaperDefaultController.php';
 
 use Episciences\AppRegistry;
+use Episciences\Hal\Sword\HalId;
 use Episciences\Hal\Sword\SwordClient;
 use Episciences\Hal\Sword\SwordException;
 use Episciences\Http\MutationRequestGuard;
@@ -13,13 +14,18 @@ use Episciences\Http\MutationRequestRefusal;
 use Episciences\Locale;
 use Episciences\Paper\ManagementRefusal;
 use Episciences\Paper\PaperAccess;
+use Episciences\ReviewReport\AuthorRole;
 use Episciences\ReviewReport\DepositForm;
 use Episciences\ReviewReport\DepositFormValidator;
 use Episciences\ReviewReport\DepositOutcome;
 use Episciences\ReviewReport\DepositResult;
 use Episciences\ReviewReport\DepositService;
 use Episciences\ReviewReport\EligibilityPolicy;
+use Episciences\ReviewReport\ExistingReportCheck;
+use Episciences\ReviewReport\ExistingReportImporter;
+use Episciences\ReviewReport\Hal\HalRecords;
 use Episciences\ReviewReport\Hal\Language;
+use Episciences\ReviewReport\Hal\ReportRecord;
 use Episciences\ReviewReport\Ineligibility;
 use Episciences\ReviewReport\Licence;
 use Episciences\ReviewReport\PaperMetadataProvider;
@@ -51,6 +57,10 @@ class AdministratereviewreportController extends DefaultController
     private const string MSG_IMPERSONATING = "Vous êtes connecté avec le compte d'une autre personne : revenez à votre compte pour déposer un rapport.";
     private const string MSG_NOT_ALLOWED = "Vous n'avez pas les droits suffisants pour déposer un rapport de relecture.";
     private const string MSG_NOT_ATTACHED = "Le document n'a pas pu être rattaché : HAL n'a pas confirmé son état. Réessayez plus tard.";
+    private const string MSG_ATTACHED = 'Le document HAL a été rattaché à cet article.';
+    private const string MSG_NOT_IN_HAL = "HAL ne donne pas ce document. Vérifiez son identifiant et qu'il est en ligne, puis réessayez.";
+    private const string MSG_CONFIRM = "Confirmez que ce document est le rapport de relecture de l'article.";
+    private const string MSG_NOT_SAVED = "Rien n'a été enregistré : cet article ou ce document a déjà un rapport, ou son DOI est déjà envoyé à Crossref.";
     private const string MSG_DOI_RETRY_PLANNED = "L'enregistrement du DOI va être relancé automatiquement.";
     private const string MSG_DOI_NOT_FAILED = "L'enregistrement de ce DOI n'est pas en échec : rien n'a été relancé.";
     private const string MSG_FILE_REQUIRED = 'Choisissez le PDF du rapport.';
@@ -161,7 +171,62 @@ class AdministratereviewreportController extends DefaultController
             'doi' => $attached?->doi,
             'attached' => true,
         ]);
-        $this->redirectWithMessage(self::paperUrl($paper), Ccsd_View_Helper_Message::MSG_SUCCESS, 'Le document HAL a été rattaché à cet article.');
+        $this->redirectWithMessage(self::paperUrl($paper), Ccsd_View_Helper_Message::MSG_SUCCESS, self::MSG_ATTACHED);
+    }
+
+    /**
+     * Tie the paper to a report that is already online in HAL, or change the parts its people took
+     */
+    public function existingAction(): void
+    {
+        $request = $this->httpRequest();
+        $refusal = $request->isPost() ? MutationRequestGuard::checkPostWithToken($request) : null;
+
+        if ($refusal !== null) {
+            $this->redirectWithMessage('/', Ccsd_View_Helper_Message::MSG_ERROR, self::mutationRefusalMessage($refusal));
+            return;
+        }
+
+        $context = $this->resolveDeposit(true);
+
+        if ($context === null) {
+            return;
+        }
+
+        [$paper, $report] = $context;
+        $input = $request->getParam('halid');
+        $input = is_string($input) ? trim($input) : '';
+        $record = $report === null && $input !== '' ? $this->findRecord($input) : null;
+        $authors = $report === null ? $record?->authors() ?? [] : self::storedAuthors($report);
+        $issues = $record === null ? [] : ExistingReportCheck::issues($record, ExistingReportImporter::titles($paper));
+        $errors = $report === null && $input !== '' && $record === null ? ['halid' => self::MSG_NOT_IN_HAL] : [];
+
+        if ($request->isPost() && $authors !== []) {
+            $form = (new DepositFormValidator($this->reviewerNames($paper), new DateTimeImmutable('today')))->validateAuthors($this->submittedRoles($authors));
+            $errors = $form['errors'] + ($issues === [] || $request->getPost('confirm') === '1' ? [] : ['confirm' => self::MSG_CONFIRM]);
+
+            if ($errors === []) {
+                $this->saveExisting($paper, $report, $record, $form['authors'], $form['reviewers']);
+                return;
+            }
+
+            $authors = $form['authors'];
+        }
+
+        if ($errors !== []) {
+            $this->getResponse()->setHttpResponseCode(422);
+        }
+
+        $this->pageView()->assign([
+            'paper' => $paper,
+            'report' => $report,
+            'record' => $record,
+            'halId' => $input,
+            'authors' => $authors,
+            'issues' => $issues,
+            'consenting' => $this->consenting($report, $authors),
+            'errors' => $errors,
+        ]);
     }
 
     /**
@@ -169,40 +234,15 @@ class AdministratereviewreportController extends DefaultController
      */
     public function retrydoiAction(): void
     {
-        $this->disableView();
-        $refusal = MutationRequestGuard::checkPostWithToken($this->httpRequest());
+        $this->retry(static fn(ReviewReportRepository $repository, int $id): bool => $repository->retryDoi($id));
+    }
 
-        if ($refusal !== null) {
-            $this->redirectWithMessage('/', Ccsd_View_Helper_Message::MSG_ERROR, self::mutationRefusalMessage($refusal));
-            return;
-        }
-
-        if (!Episciences_Auth::isSecretary()) {
-            $this->refuse(self::MSG_NOT_ALLOWED);
-            return;
-        }
-
-        $paper = $this->resolvePaper($this->httpRequest()->getParam('docid'), PaperAccess::MANAGE);
-
-        if ($paper instanceof ManagementRefusal) {
-            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
-            return;
-        }
-
-        if (!EligibilityPolicy::isEnabled($this->journal())) {
-            $this->refuse(Ineligibility::Disabled->message());
-            return;
-        }
-
-        $repository = new ReviewReportRepository();
-        $report = $repository->findByPaperId((int)$paper->getPaperid());
-        $isPlanned = $report !== null && $repository->retryDoi($report->id);
-
-        $this->redirectWithMessage(
-            self::paperUrl($paper),
-            $isPlanned ? Ccsd_View_Helper_Message::MSG_SUCCESS : Ccsd_View_Helper_Message::MSG_ERROR,
-            $isPlanned ? self::MSG_DOI_RETRY_PLANNED : self::MSG_DOI_NOT_FAILED
-        );
+    /**
+     * Have the DOI added to the HAL record by the automatic processing, after a refusal of HAL
+     */
+    public function retryhaldoiAction(): void
+    {
+        $this->retry(static fn(ReviewReportRepository $repository, int $id): bool => $repository->retryHalDoi($id));
     }
 
     /**
@@ -235,6 +275,11 @@ class AdministratereviewreportController extends DefaultController
         $this->openFile($path);
     }
 
+    protected function readTei(HalId $document): ?string
+    {
+        return HalRecords::read($document);
+    }
+
     protected function eligibilityPolicy(): EligibilityPolicy
     {
         return EligibilityPolicy::create();
@@ -263,11 +308,128 @@ class AdministratereviewreportController extends DefaultController
     }
 
     /**
+     * @param Closure(ReviewReportRepository, int): bool $retry
+     */
+    private function retry(Closure $retry): void
+    {
+        $this->disableView();
+        $refusal = MutationRequestGuard::checkPostWithToken($this->httpRequest());
+
+        if ($refusal !== null) {
+            $this->redirectWithMessage('/', Ccsd_View_Helper_Message::MSG_ERROR, self::mutationRefusalMessage($refusal));
+            return;
+        }
+
+        if (!Episciences_Auth::isSecretary()) {
+            $this->refuse(self::MSG_NOT_ALLOWED);
+            return;
+        }
+
+        $paper = $this->resolvePaper($this->httpRequest()->getParam('docid'), PaperAccess::MANAGE);
+
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return;
+        }
+
+        if (!EligibilityPolicy::isEnabled($this->journal())) {
+            $this->refuse(Ineligibility::Disabled->message());
+            return;
+        }
+
+        $repository = new ReviewReportRepository();
+        $report = $repository->findByPaperId((int)$paper->getPaperid());
+        $isPlanned = $report !== null && $retry($repository, $report->id);
+
+        $this->redirectWithMessage(
+            self::paperUrl($paper),
+            $isPlanned ? Ccsd_View_Helper_Message::MSG_SUCCESS : Ccsd_View_Helper_Message::MSG_ERROR,
+            $isPlanned ? self::MSG_DOI_RETRY_PLANNED : self::MSG_DOI_NOT_FAILED
+        );
+    }
+
+    /**
+     * @param string $input identifier or address of a HAL document
+     */
+    private function findRecord(string $input): ?ReportRecord
+    {
+        $document = HalId::tryParse($input) ?? HalId::findInUrl($input);
+        $tei = $document === null ? null : $this->readTei($document);
+
+        return $tei === null ? null : ReportRecord::fromTei($tei);
+    }
+
+    /**
+     * @param list<ReportAuthor> $authors
+     * @return list<array<string, mixed>>
+     */
+    private function submittedRoles(array $authors): array
+    {
+        $roles = $this->httpRequest()->getPost('role');
+        $consents = $this->httpRequest()->getPost('consent');
+        $rows = [];
+
+        foreach ($authors as $index => $author) {
+            $role = is_array($roles) ? $roles[$index] ?? null : null;
+            $rows[] = [
+                'role' => is_string($role) && AuthorRole::tryFrom($role) !== null ? $role : $author->role->value,
+                'consent' => is_array($consents) && ($consents[$index] ?? null) === '1',
+            ] + $author->toArray();
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param list<ReportAuthor> $authors
+     * @return list<int> positions of the people whose consent is ticked or already recorded
+     */
+    private function consenting(?ReviewReport $report, array $authors): array
+    {
+        if ($this->httpRequest()->isPost()) {
+            return array_keys(array_filter(array_column($this->submittedRoles($authors), 'consent')));
+        }
+
+        $names = array_column(array_filter($report->consents ?? [], is_array(...)), 'name');
+
+        return array_keys(array_filter($authors, static fn(ReportAuthor $author): bool => in_array($author->fullName(), $names, true)));
+    }
+
+    /**
+     * @param list<ReportAuthor> $authors
+     * @param list<string> $reviewers
+     */
+    private function saveExisting(Episciences_Paper $paper, ?ReviewReport $report, ?ReportRecord $record, array $authors, array $reviewers): void
+    {
+        $this->disableView();
+        $uid = (int)Episciences_Auth::getUid();
+        $consents = DepositForm::consentsOf($reviewers, $uid, new DateTimeImmutable());
+        $repository = new ReviewReportRepository();
+
+        $isSaved = match (true) {
+            $report !== null => $repository->updateAuthors($report, $authors, $consents),
+            $record !== null => (new ExistingReportImporter($repository))->import($paper, $this->journal(), $record, $authors, $consents, $uid),
+            default => false,
+        };
+
+        $this->redirectWithMessage(
+            self::paperUrl($paper),
+            $isSaved ? Ccsd_View_Helper_Message::MSG_SUCCESS : Ccsd_View_Helper_Message::MSG_ERROR,
+            match (true) {
+                !$isSaved => self::MSG_NOT_SAVED,
+                $report === null => self::MSG_ATTACHED,
+                default => 'Les rôles ont été enregistrés.',
+            }
+        );
+    }
+
+    /**
      * The paper and its report when the user may deposit it now. Otherwise the request is answered.
      *
+     * @param bool $isExisting for a report that is already in HAL: it can only be added, or have its roles changed
      * @return array{Episciences_Paper, ReviewReport|null}|null
      */
-    private function resolveDeposit(): ?array
+    private function resolveDeposit(bool $isExisting = false): ?array
     {
         if (!Episciences_Auth::isSecretary()) {
             $this->refuse(self::MSG_NOT_ALLOWED);
@@ -288,7 +450,12 @@ class AdministratereviewreportController extends DefaultController
 
         $report = (new ReviewReportRepository())->findByPaperId((int)$paper->getPaperid());
         $doiStatus = Episciences_Paper_DoiQueueManager::findByPaperId((int)$paper->getPaperid())->getDoi_status();
-        $ineligibility = $this->eligibilityPolicy()->check($this->journal(), $paper, (string)$doiStatus, $report);
+        $canChangeRoles = $isExisting && $report?->canChangeRoles() === true;
+        $ineligibility = $this->eligibilityPolicy()->check($this->journal(), $paper, (string)$doiStatus, $canChangeRoles ? null : $report);
+
+        if ($ineligibility === null && $isExisting && $report !== null && !$canChangeRoles) {
+            $ineligibility = Ineligibility::ReportInProgress;
+        }
 
         if ($ineligibility !== null) {
             $this->answerRefusal(409, self::paperUrl($paper), $ineligibility->message());
@@ -332,8 +499,7 @@ class AdministratereviewreportController extends DefaultController
     private static function withPreviousAnswers(ReportMetadata $metadata, ReviewReport $report): ReportMetadata
     {
         $stored = $report->metadata;
-        $authors = is_array($stored['authors'] ?? null) ? array_map(ReportAuthor::tryFrom(...), array_values($stored['authors'])) : [];
-        $authors = array_values(array_filter($authors));
+        $authors = self::storedAuthors($report);
         $domains = is_array($stored['domains'] ?? null) ? array_values(array_filter($stored['domains'], is_string(...))) : [];
         $licence = is_string($stored['licence'] ?? null) ? Licence::tryFrom($stored['licence']) : null;
 
@@ -343,6 +509,16 @@ class AdministratereviewreportController extends DefaultController
             Language::normalize($stored['language'] ?? null, $metadata->language),
             $licence ?? $metadata->licence
         );
+    }
+
+    /**
+     * @return list<ReportAuthor>
+     */
+    private static function storedAuthors(ReviewReport $report): array
+    {
+        $authors = $report->metadata['authors'] ?? null;
+
+        return is_array($authors) ? array_values(array_filter(array_map(ReportAuthor::tryFrom(...), $authors))) : [];
     }
 
     /**

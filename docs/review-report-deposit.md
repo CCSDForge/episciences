@@ -14,6 +14,7 @@ flowchart LR
     H -->|online| D[Crossref<br/>DOI registration]
     D -->|public| R[Relation<br/>hasReview on the paper]
     R --> U[Crossref update<br/>of the DOI of the paper]
+    D -->|public| N[DOI added<br/>to the HAL record]
     H -->|changes requested, refused| F
 ```
 
@@ -63,7 +64,7 @@ be online without a possible DOI.
 
 ## Life cycle
 
-`review_reports` holds one row per paper, with three independent statuses.
+`review_reports` holds one row per paper, with four statuses.
 
 | `hal_status` | Meaning | Next |
 |---|---|---|
@@ -81,7 +82,8 @@ be online without a possible DOI.
 | `public` | Registered | - |
 | `failed` | Rejected by Crossref, or refused by the deposit rules | A user starts it again |
 
-`relation_status` goes from `pending` to `done` once the paper is linked to the report.
+`relation_status` goes from `pending` to `done` once the paper is linked to the report, and `hal_doi_status` from
+`pending` to `present`, or `failed`, once the DOI is in the HAL record (see [DOI in the HAL record](#doi-in-the-hal-record)).
 
 The transitions are `UPDATE ... WHERE status = <expected>`: two processes cannot both send the same report or DOI.
 
@@ -121,6 +123,39 @@ The DOI of the paper is then updated at Crossref to declare the relation:
 - off, the default: nothing is sent. The command writes the line to run by hand in its log and its summary:
   `doi:manage --rvcode=<code> --update --paperid=<paperid>`. It is shown once, when the relation is created.
 
+## DOI in the HAL record
+
+Last step of the command, once the DOI is `public`. Nothing else depends on it.
+
+- The record is read from HAL again just before, never from the cache, so that no recent correction is lost. When it
+  cannot be read, nothing is sent and the next run tries again.
+- The DOI is added in the name of the depositor. For a report that was already in HAL, the account of the platform acts
+  alone: HAL may refuse it on the documents of other accounts.
+- A DOI already in the record is never replaced. If it is another one, the status is `failed`: correct the record in
+  HAL, then use the button "Add the DOI to HAL again" on the page of the paper.
+- `failed` is never retried by the cron. The DOI of the report and its relation remain valid.
+
+## Reports already in HAL
+
+A report deposited in HAL without Episciences can receive a DOI and a page too. It enters `review_reports` with
+`origin = existing`, no depositor, `online` in HAL and a DOI `assigned`; `review-reports:process` does the rest. Crossref
+bills each DOI. The paper must meet the same rules as for a deposit.
+
+- **For a whole journal**: [`review-reports:import-existing`](console-commands.md#review-reportsimport-existing), from the
+  `hasReview` relations of the published papers to HAL documents.
+- **For one paper**: "Link a report that is already in HAL" on the page of the paper, from the identifier of the document.
+
+A document is recognized when its type is `OTHER`, its title is "Open Review of" or "Review of" followed by the title of
+the paper (whatever the quotes, the case and the spaces), and it has a file. The command sets the other cases aside, as
+well as the papers with several reports. The page of the paper accepts them once the user has confirmed.
+
+HAL does not tell who is an editor or a reviewer: everyone is an `author` by default. The roles are chosen when the report
+is linked from the page of the paper. After the command, they can be changed from the same page until the DOI is sent to
+Crossref, which happens at the next run of `review-reports:process`: when the roles matter, link the report from the page
+of the paper instead. Naming a reviewer requires their consent, as for a deposit.
+
+When HAL only gives the year or the month of the report, the day it was put online is used.
+
 ## Files
 
 The PDF sent to HAL is kept in the `review-report/` directory of the paper version, in the private files of the journal.
@@ -131,9 +166,9 @@ It is never served to the public: the public page reads the file from HAL.
 - Log: `reviewReports_YYYY-MM-DD.log`. The last failure is in `review_reports.last_error`, shown on the page of the paper.
 - Unfinished reports:
   ```sql
-  SELECT paperid, hal_id, hal_status, doi, doi_status, relation_status, last_error
+  SELECT paperid, hal_id, hal_status, doi, doi_status, relation_status, hal_doi_status, last_error
   FROM review_reports
-  WHERE hal_status <> 'online' OR doi_status <> 'public' OR relation_status <> 'done';
+  WHERE hal_status <> 'online' OR doi_status <> 'public' OR relation_status <> 'done' OR hal_doi_status <> 'present';
   ```
 - **"Unknown result"**: the answer of HAL was lost, or the process stopped during the deposit. Look for the report in
   HAL before trying again: sending it blindly could create a duplicate. If the report is there, the new attempt is

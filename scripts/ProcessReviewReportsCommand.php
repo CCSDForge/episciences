@@ -11,6 +11,7 @@ use Episciences\ReviewReport\ActionRequiredMailer;
 use Episciences\ReviewReport\CrossrefExporter;
 use Episciences\ReviewReport\DoiConfirmationStep;
 use Episciences\ReviewReport\DoiRegistrationStep;
+use Episciences\ReviewReport\HalDoiStep;
 use Episciences\ReviewReport\ModerationStep;
 use Episciences\ReviewReport\RelationStep;
 use Episciences\ReviewReport\ReportProcessor;
@@ -30,12 +31,12 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Follows the review reports deposited in HAL until their DOI is registered and linked to the paper. Also ends the
+ * Follows the review reports deposited in HAL until their DOI is registered, linked to the paper and added to HAL. Also ends the
  * reports of the journals that disabled the deposits: a DOI declared once must stay valid.
  *
  * Meant for a cron, every 30 minutes.
  */
-#[AsCommand(name: 'review-reports:process', description: 'Follow the review reports deposited in HAL: moderation, DOI registration at Crossref, relation to the paper')]
+#[AsCommand(name: 'review-reports:process', description: 'Follow the review reports deposited in HAL: moderation, DOI registration at Crossref, relation to the paper, DOI in HAL')]
 class ProcessReviewReportsCommand extends Command
 {
     use BootstrapsCrossrefEnvironment;
@@ -153,6 +154,7 @@ class ProcessReviewReportsCommand extends Command
                 $logger
             ),
             new RelationStep($repository, $papers, $logger, CrossrefEnvironment::autoUpdateEnabled() ? null : $this->addManualUpdate($logger)),
+            new HalDoiStep($repository, SwordClientFactory::create(...), $logger),
         ], $logger);
     }
 

@@ -6,6 +6,7 @@ namespace unit\modules\support;
 
 use AdministratereviewreportController;
 use Episciences\Crossref\DoiDepositGuard;
+use Episciences\Hal\Sword\HalId;
 use Episciences\Hal\Sword\SwordClient;
 use Episciences\Hal\Sword\SwordConfig;
 use Episciences\ReviewReport\EligibilityPolicy;
@@ -27,6 +28,9 @@ final class TestableReviewReportController extends AdministratereviewreportContr
     public static string $directory = '';
     public static ?Response $answer = null;
 
+    /** Record of the document asked to HAL, null when HAL does not give it */
+    public static ?string $tei = null;
+
     #[\Override]
     protected function eligibilityPolicy(): EligibilityPolicy
     {
@@ -44,6 +48,12 @@ final class TestableReviewReportController extends AdministratereviewreportContr
             static function (int $seconds): void {
             }
         );
+    }
+
+    #[\Override]
+    protected function readTei(HalId $document): ?string
+    {
+        return self::$tei;
     }
 
     #[\Override]

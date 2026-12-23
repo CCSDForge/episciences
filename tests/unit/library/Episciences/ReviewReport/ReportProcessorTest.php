@@ -330,13 +330,16 @@ final class ReportProcessorTest extends TestCase
     public function testOnlyTheJournalsWithSomethingToWaitForAreListed(): void
     {
         $this->givenReport(['rvid' => 999401]);
-        $this->givenReport(['paperid' => 999321, 'rvid' => 999402, 'doi' => '10.12345/a', 'doi_status' => 'public', 'relation_status' => 'done']);
+        $this->givenReport(['paperid' => 999321, 'rvid' => 999402, 'doi' => '10.12345/a', 'doi_status' => 'public', 'relation_status' => 'done', 'hal_doi_status' => 'present']);
+        $this->givenReport(['paperid' => 999324, 'rvid' => 999405, 'doi' => '10.12345/d', 'doi_status' => 'public', 'relation_status' => 'done']);
         $this->givenReport(['paperid' => 999322, 'rvid' => 999403, 'doi' => '10.12345/b', 'hal_status' => 'failed']);
         $this->givenReport(['paperid' => 999323, 'rvid' => 999404, 'doi' => '10.12345/c', 'doi_status' => 'public']);
 
         $ids = (new ReviewReportRepository($this->db))->findJournalIdsInProgress();
 
-        self::assertSame([999401, 999404], array_values(array_intersect($ids, [999401, 999402, 999403, 999404])));
+        $ids = array_values(array_intersect($ids, [999401, 999402, 999403, 999404, 999405]));
+        sort($ids);
+        self::assertSame([999401, 999404, 999405], $ids);
     }
 
     /**

@@ -39,6 +39,15 @@ final readonly class ReviewReport
     }
 
     /**
+     * HAL does not tell the part each person took: it may be corrected until Crossref knows it
+     */
+    public function canChangeRoles(): bool
+    {
+        return $this->origin === ReportOrigin::Existing
+            && in_array($this->doiStatus, [DoiStatus::Assigned, DoiStatus::Failed], true);
+    }
+
+    /**
      * @param array<array-key, mixed> $row row of review_reports
      */
     public static function fromRow(array $row): self
