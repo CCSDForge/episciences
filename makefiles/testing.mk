@@ -9,7 +9,7 @@ JEST_CONFIG := jest.config.js
 # =============================================================================
 # Test Commands
 # =============================================================================
-.PHONY: test test-all test-php test-js test-php-unit test-php-integration test-php-coverage test-diff-coverage test-js-unit test-js-watch test-js-coverage test-e2e test-e2e-network test-e2e-restore test-coverage lint-php check-source-reading-tests check-yarn
+.PHONY: test test-all test-php test-js test-php-unit test-php-integration test-php-coverage test-diff-coverage test-js-unit test-js-watch test-js-coverage test-e2e test-e2e-network test-e2e-restore test-bombadil-prepare test-bombadil test-bombadil-anon test-bombadil-author test-bombadil-reviewer test-bombadil-editor test-bombadil-secretary test-bombadil-admin test-bombadil-all test-bombadil-manager test-bombadil-forms test-bombadil-a11y test-bombadil-summary test-bombadil-inspect test-bombadil-shrink test-bombadil-clean test-coverage lint-php check-source-reading-tests check-yarn
 
 check-yarn:
 	@if ! command -v yarn >/dev/null 2>&1; then \
@@ -81,6 +81,125 @@ test-e2e-network: check-yarn ## Compare the recorded arXiv and HAL answers of th
 
 test-e2e-restore: ## Restore journal settings backed up before E2E tests
 	@$(DOCKER_COMPOSE) exec -u $(CNTR_APP_USER) -w $(CNTR_APP_DIR) $(CNTR_NAME_PHP) php scripts/console.php app:e2e-seed --restore-settings
+
+BOMBADIL_INFRA_DIR ?= $(or $(INFRA_DIR),../episciences-infrastructure)
+BOMBADIL_OUT_DIR   ?= $(CURDIR)/tmp/bombadil
+BOMBADIL_ROLES     ?= anonymous author reviewer editor guestEditor copyEditor secretary admin
+comma              := ,
+
+test-bombadil-prepare: ## Ensure shared Bombadil container is ready in episciences-infrastructure
+	@if [ "$(DOCKER_MODE)" != "direct" ]; then \
+		$(MAKE) -C $(call shell_quote,$(BOMBADIL_INFRA_DIR)) bombadil-prepare \
+			BOMBADIL_WORKDIR=$(call shell_quote,$(BOMBADIL_OUT_DIR)) \
+			BOMBADIL_SPECS_DIR=$(call shell_quote,$(CURDIR)/tests/bombadil); \
+	fi
+
+test-bombadil: test-bombadil-prepare ## Run Bombadil property-based UI tests (ROLE=anonymous|author|reviewer|editor|guestEditor|copyEditor|secretary|admin, PROFILE=default|forms|a11y, MODE=fuzz|test, APP_MODE=manager, DURATION=5m, RUN_LIMIT=60s, PARALLELISM=2)
+	@if [ -n "$(ROLES)" ] && [ -z "$(ROLE)" ]; then \
+		echo "Error: test-bombadil takes ROLE=<single-role>. Use 'make test-bombadil-all ROLES=\"$(ROLES)\"' for multiple roles." >&2; \
+		exit 1; \
+	fi
+	@echo "Running Bombadil property-based UI tests..."
+	@ROLE=$(call shell_quote,$(or $(ROLE),anonymous)) \
+	 MODE=$(call shell_quote,$(or $(MODE),fuzz)) \
+	 $(if $(PROFILE),PROFILE=$(call shell_quote,$(PROFILE))) \
+	 $(if $(DOCKER_MODE),DOCKER_MODE=$(call shell_quote,$(DOCKER_MODE))) \
+	 $(if $(APP_MODE),APP_MODE=$(call shell_quote,$(APP_MODE))) \
+	 $(if $(BASE_URL),BASE_URL=$(call shell_quote,$(BASE_URL))) \
+	 $(if $(ORIGIN),ORIGIN=$(call shell_quote,$(ORIGIN))) \
+	 $(if $(SPEC),SPEC=$(call shell_quote,$(SPEC))) \
+	 $(if $(DURATION),DURATION=$(call shell_quote,$(DURATION))) \
+	 $(if $(RUN_LIMIT),RUN_LIMIT=$(call shell_quote,$(RUN_LIMIT))) \
+	 $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM))) \
+	 $(if $(OUT_NAME),OUT_NAME=$(call shell_quote,$(OUT_NAME))) \
+	 $(if $(EXTRA_ARGS),EXTRA_ARGS=$(call shell_quote,$(EXTRA_ARGS))) \
+	 INFRA_DIR=$(call shell_quote,$(BOMBADIL_INFRA_DIR)) \
+	 node tests/bombadil/run.mjs
+
+test-bombadil-anon: ## Shortcut: fuzz anonymously (optional: APP_MODE=manager, PROFILE=default|a11y, DURATION=5m, PARALLELISM=2)
+	@$(MAKE) test-bombadil ROLE=anonymous
+
+test-bombadil-author: ## Shortcut: fuzz as e2e_author (optional: APP_MODE=manager, PROFILE=default|forms|a11y, DURATION=5m, PARALLELISM=2)
+	@$(MAKE) test-bombadil ROLE=author
+
+test-bombadil-reviewer: ## Shortcut: fuzz as e2e_reviewer (optional: APP_MODE=manager, PROFILE=default|forms|a11y, DURATION=5m, PARALLELISM=2)
+	@$(MAKE) test-bombadil ROLE=reviewer
+
+test-bombadil-editor: ## Shortcut: fuzz as e2e_editor (optional: APP_MODE=manager, PROFILE=default|forms|a11y, DURATION=5m, PARALLELISM=2)
+	@$(MAKE) test-bombadil ROLE=editor
+
+test-bombadil-secretary: ## Shortcut: fuzz as e2e_secretary (optional: APP_MODE=manager, PROFILE=default|forms|a11y, DURATION=5m, PARALLELISM=2)
+	@$(MAKE) test-bombadil ROLE=secretary
+
+test-bombadil-admin: ## Shortcut: fuzz as e2e_admin (optional: APP_MODE=manager, PROFILE=default|forms|a11y, DURATION=5m, PARALLELISM=2)
+	@$(MAKE) test-bombadil ROLE=admin
+
+test-bombadil-all: test-bombadil-prepare ## Run Bombadil across roles (ROLES="anonymous author ...", PROFILE=default|forms|a11y, DURATION=3m, PARALLELISM=2, APP_MODE=manager) and print summary
+	@has_violations=0; \
+	for role in $(or $(ROLES),$(BOMBADIL_ROLES)); do \
+		echo "=== Bombadil role: $$role ==="; \
+		$(MAKE) test-bombadil ROLE="$$role" DURATION=$(call shell_quote,$(or $(DURATION),3m)) $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM))); \
+		rc=$$?; \
+		if [ $$rc -eq 2 ]; then \
+			has_violations=1; \
+		elif [ $$rc -ne 0 ]; then \
+			exit $$rc; \
+		fi; \
+	done; \
+	$(MAKE) test-bombadil-summary; \
+	exit $$((has_violations * 2))
+
+test-bombadil-manager: ## Shortcut: check manager-mode URLs across roles (optional: ROLES=..., DURATION=3m, PARALLELISM=2)
+	@$(MAKE) test-bombadil-all APP_MODE=manager DURATION=$(call shell_quote,$(or $(DURATION),3m)) $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM)))
+
+test-bombadil-forms: test-bombadil-prepare ## Run mutating form value injection (PROFILE=forms) across roles and restore E2E settings
+	@has_violations=0; \
+	for role in $(or $(ROLES),author reviewer editor secretary admin); do \
+		echo "=== Bombadil forms role: $$role ==="; \
+		$(MAKE) test-bombadil ROLE="$$role" PROFILE=forms DURATION=$(call shell_quote,$(or $(DURATION),3m)) $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM))); \
+		rc=$$?; \
+		if [ $$rc -eq 2 ]; then \
+			has_violations=1; \
+		elif [ $$rc -ne 0 ]; then \
+			$(MAKE) test-e2e-restore || true; \
+			exit $$rc; \
+		fi; \
+	done; \
+	$(MAKE) test-e2e-restore || true; \
+	$(MAKE) test-bombadil-summary; \
+	exit $$((has_violations * 2))
+
+test-bombadil-a11y: ## Run strict WCAG checks (PROFILE=a11y) across roles and print summary
+	@$(MAKE) test-bombadil-all PROFILE=a11y ROLES=$(call shell_quote,$(or $(ROLES),anonymous author editor admin)) DURATION=$(call shell_quote,$(or $(DURATION),3m)) $(if $(PARALLELISM),PARALLELISM=$(call shell_quote,$(PARALLELISM)))
+
+test-bombadil-summary: ## Print Markdown summary of Bombadil traces in tmp/bombadil/
+	@$(if $(DOCKER_MODE),DOCKER_MODE=$(call shell_quote,$(DOCKER_MODE))) \
+	 $(if $(ROLES),ROLES=$(call shell_quote,$(subst $(eval ) ,$(comma),$(strip $(ROLES))))) \
+	 INFRA_DIR=$(call shell_quote,$(BOMBADIL_INFRA_DIR)) \
+	 OUT_DIR=$(call shell_quote,$(BOMBADIL_OUT_DIR)) \
+	 node tests/bombadil/summarize.mjs
+
+test-bombadil-inspect: ## Launch Bombadil Inspect UI on a trace file (TRACE=out-anonymous-0.bin or /work/out-anonymous-0.bin, PORT=1073)
+	@$(MAKE) -C $(call shell_quote,$(BOMBADIL_INFRA_DIR)) bombadil-inspect \
+		BOMBADIL_WORKDIR=$(call shell_quote,$(BOMBADIL_OUT_DIR)) \
+		BOMBADIL_SPECS_DIR=$(call shell_quote,$(CURDIR)/tests/bombadil) \
+		TRACE=$(call shell_quote,$(TRACE)) \
+		$(if $(PORT),BOMBADIL_PORT=$(call shell_quote,$(PORT)))
+
+test-bombadil-shrink: ## Shrink a failing Bombadil trace (TRACE=out-anonymous-0.bin or /work/out-anonymous-0.bin, PROPERTY=..., SPEC=..., DURATION=45s)
+	@$(MAKE) -C $(call shell_quote,$(BOMBADIL_INFRA_DIR)) bombadil-shrink \
+		BOMBADIL_WORKDIR=$(call shell_quote,$(BOMBADIL_OUT_DIR)) \
+		BOMBADIL_SPECS_DIR=$(call shell_quote,$(CURDIR)/tests/bombadil) \
+		TRACE=$(call shell_quote,$(TRACE)) \
+		$(if $(PROPERTY),PROPERTY=$(call shell_quote,$(PROPERTY))) \
+		$(if $(SPEC),SPEC=$(call shell_quote,$(SPEC))) \
+		$(if $(DURATION),BOMBADIL_DURATION=$(call shell_quote,$(DURATION))) \
+		$(if $(ORIGIN),BOMBADIL_ORIGIN=$(call shell_quote,$(ORIGIN))) \
+		$(if $(OUT),BOMBADIL_OUT=$(call shell_quote,$(OUT)))
+
+test-bombadil-clean: ## Remove generated Bombadil trace files from tmp/bombadil/
+	@rm -f "$(BOMBADIL_OUT_DIR)"/*.bin
+	@echo "Bombadil traces removed from $(BOMBADIL_OUT_DIR)."
 
 test-php-coverage: ## Run PHP tests with Xdebug coverage (usage: make test-php-coverage [SUITE=unit|integration] [FILTER=pattern] [TEST=path] [HTML=1])
 	@echo "Running PHP tests with coverage..."
