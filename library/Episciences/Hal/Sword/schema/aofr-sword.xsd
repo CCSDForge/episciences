@@ -1,0 +1,854 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- Changes:
+      * 2019-04: l'attribut "p" est obsolete et remplace par l'attribut "corresp". L'attribut "P" est conserve pour l'instant
+      * 2025-09: ajout des attributs id et et corresp dans l'élément ref
+                 ajout de 0 à n éléments ref dans l'élément licence
+                 rétrocompatibilité mais la licence deviendra obligatoire dans le futur pour les fichiers (donc 1 à n)
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://www.tei-c.org/ns/1.0"
+           xmlns:ns1="http://www.tei-c.org/ns/1.0"
+           xmlns:gmlce="http://www.opengis.net/gml/3.3/ce"
+           xmlns:xml="http://www.w3.org/XML/1998/namespace">
+    <xs:import namespace="http://www.w3.org/XML/1998/namespace"
+        schemaLocation="xml.xsd"/>
+    <xs:import namespace="http://www.opengis.net/gml/3.3/ce" schemaLocation="gmlce-stub.xsd"/>
+    <xs:annotation>
+        <xs:documentation>AOfr Schema for HAL Open Archive</xs:documentation>
+    </xs:annotation>
+    <xs:element name="TEI">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:teiHeader"/>
+                <xs:element ref="ns1:text"/>
+            </xs:sequence>
+            <xs:attribute name="version" use="optional">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string" />
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="teiHeader">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element ref="ns1:fileDesc"/>
+                <xs:element minOccurs="0" ref="ns1:profileDesc"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="fileDesc">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element ref="ns1:titleStmt"/>
+                <xs:element minOccurs="0" ref="ns1:publicationStmt"/>
+                <xs:element ref="ns1:sourceDesc"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="text">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element ref="ns1:body"/>
+                <xs:element minOccurs="0" ref="ns1:back"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="body">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element ref="ns1:listBibl"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="listBibl">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:biblFull"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="biblFull">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:titleStmt"/>
+                <xs:element minOccurs="0" ref="ns1:editionStmt"/>
+                <xs:element minOccurs="0" ref="ns1:publicationStmt"/>
+                <xs:element minOccurs="0" ref="ns1:seriesStmt"/>
+                <xs:element minOccurs="0" ref="ns1:notesStmt"/>
+                <xs:element ref="ns1:sourceDesc"/>
+                <xs:element ref="ns1:profileDesc"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="titleStmt">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:title"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:author"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:editor"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:funder"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="editor">
+        <xs:complexType mixed="true">
+            <xs:sequence minOccurs="0" maxOccurs="unbounded">
+                <xs:element ref="ns1:persName"/>
+                <xs:element  ref="ns1:email" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+            <xs:attribute name="role" use="optional">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="depositor"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="funder">
+        <xs:complexType mixed="true">
+            <xs:attribute name="ref"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="editionStmt">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:edition"/>
+                <xs:element minOccurs="0" ref="ns1:respStmt"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="edition">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:date"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:ref"/>
+                <xs:element minOccurs="0" ref="ns1:fs"/>
+            </xs:sequence>
+            <xs:attribute name="n" use="optional" type="xs:string"/>
+            <xs:attribute name="type" use="optional">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="current"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="fs">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:f"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="f">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:string"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:numeric"/>
+            </xs:sequence>
+            <xs:attribute name="name" use="required" type="xs:string"/>
+            <xs:attribute name="notation">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="string"/>
+                        <xs:enumeration value="numeric"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="n" type="xs:string"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="string" type="xs:string"/>
+    <xs:element name="numeric" type="xs:decimal"/>
+    <xs:element name="respStmt">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element ref="ns1:resp"/>
+                <xs:element maxOccurs="unbounded" ref="ns1:name"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="resp" type="xs:string"/>
+    <xs:element name="name">
+        <xs:complexType mixed="true">
+            <xs:sequence minOccurs="0">
+                <xs:element  ref="ns1:persName" minOccurs="0"/>
+                <xs:element  ref="ns1:email" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+            <xs:attribute name="key" use="optional" type="xs:integer"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="publicationStmt">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:distributor"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:idno"/>
+                <xs:element minOccurs="0" ref="ns1:availability"/>
+                <xs:element minOccurs="0" ref="ns1:date"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="distributor" type="xs:string"/>
+    <xs:element name="availability">
+        <xs:complexType mixed="true">
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" minOccurs="0" ref="ns1:licence"/>
+            </xs:sequence>
+            <xs:attribute name="status" type="xs:string"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="licence">
+        <xs:complexType mixed="true">
+            <xs:sequence>
+                <!-- minOccurs 0 allowed for retrocompatibility purpose. Should be removed later -->
+                <xs:element minOccurs="0"  maxOccurs="unbounded" ref="ns1:ref"/>
+            </xs:sequence>
+            <xs:attribute name="target" type="xs:anyURI"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="seriesStmt">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:idno"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="notesStmt">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:note"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="note">
+        <xs:complexType mixed="true">
+            <xs:attribute name="n" type="xs:integer"/>
+            <xs:attribute name="type" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <!-- %comment (Commentaire) -->
+                        <xs:enumeration value="commentary"/>
+                        <!-- %description (Description) -->
+                        <xs:enumeration value="description"/>
+                        <!-- %audience (Audience), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:audience -->
+                        <xs:enumeration value="audience"/>
+                        <!-- %invitedCommunication (Communication invitée), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:invitedCommunication -->
+                        <xs:enumeration value="invited"/>
+                        <!-- %popularLevel (Vulgarisation), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:popularLevel -->
+                        <xs:enumeration value="popular"/>
+                        <!-- %peerReviewing (Relecture), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:peerReviewing -->
+                        <xs:enumeration value="peer"/>
+                        <!-- %proceedings (Actes), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:proceedings -->
+                        <xs:enumeration value="proceedings"/>
+                        <!-- %reportType (Type de rapport), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:reportType -->
+                        <xs:enumeration value="report"/>
+                        <!-- %otherType (Type d'autre publication), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:otherType -->
+                        <xs:enumeration value="other"/>
+                        <!-- %imageType (Type d'image), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:imageType -->
+                        <xs:enumeration value="image"/>
+                        <!-- %lectureType (Niveau du cours), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:lectureType -->
+                        <xs:enumeration value="lecture"/>
+                        <!-- %*_degreeType (Niveau du mémoire), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:dumas_degreeType -->
+                        <xs:enumeration value="degree"/>
+                        <!-- %pastel_thematique (Sujet), @n = https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:pastel_thematique -->
+                        <xs:enumeration value="pastel_thematique"/>
+                        <!-- %pastel_library (Fonds), https://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:pastel_library -->
+                        <xs:enumeration value="pastel_library"/>
+                        <!-- %programmingLanguage (Langage de programmation, type = SOFTWARE) -->
+                        <xs:enumeration value="programmingLanguage"/>
+                        <!-- %platform (Plateforme, type = SOFTWARE) -->
+                        <xs:enumeration value="platform"/>
+                        <!-- %developmentStatus (Etat du développement, type = SOFTWARE) -->
+                        <xs:enumeration value="developmentStatus"/>
+                        <!-- %runtimePlatform (Outils de développement, type = SOFTWARE) -->
+                        <xs:enumeration value="runtimePlatform"/>
+                        <!-- %version (version du logiciel, type = SOFTWARE) -->
+                        <xs:enumeration value="version"/>
+                        <!-- %operatingSystem (système d'exploitation, type = SOFTWARE) -->
+                        <xs:enumeration value="operatingSystem"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="sourceDesc">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:p"/>
+                <xs:element minOccurs="0" ref="ns1:biblStruct"/>
+                <xs:element minOccurs="0" ref="ns1:listPlace"/>
+                <xs:element minOccurs="0" ref="ns1:recordingStmt"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="p">
+        <xs:complexType mixed="true">
+            <xs:attribute name="part" type="xs:string"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="biblStruct">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element ref="ns1:analytic"/>
+                <xs:element minOccurs="0" ref="ns1:monogr"/>
+                <xs:element minOccurs="0" ref="ns1:series"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:idno"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:ref"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:relatedItem"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="analytic">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:title"/>
+                <!-- %title et %subTitle -->
+                <xs:element maxOccurs="unbounded" ref="ns1:author"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="monogr">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:idno"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:title"/>
+                <!-- %journal, %bookTitle et %source -->
+                <xs:element minOccurs="0" ref="ns1:meeting"/>
+                <xs:element minOccurs="0" ref="ns1:respStmt"/>
+                <xs:element minOccurs="0" ref="ns1:settlement"/>
+                <!-- %city [type in PATENT,IMG,MAP,LECTURE] -->
+                <xs:element minOccurs="0" ref="ns1:country"/>
+                <!-- %country  [type not in PATENT,IMG,MAP,LECTURE] -->
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:editor"/>
+                <!-- %scientificEditor -->
+                <xs:element minOccurs="0" ref="ns1:imprint"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:authority"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="meeting">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:title"/>
+                <!-- %conferenceTitle -->
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:date"/>
+                <!-- %conferenceStartDate et %conferenceEndDate -->
+                <xs:element minOccurs="0" ref="ns1:settlement"/>
+                <!-- %city  [type not in PATENT,IMG,MAP,LECTURE] -->
+                <xs:element minOccurs="0" ref="ns1:country"/>
+                <!-- %country  [type not in PATENT,IMG,MAP,LECTURE] -->
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="imprint">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:publisher"/>
+                <!-- %publisher -->
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:pubPlace"/>
+                <!-- %publicationLocation -->
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:biblScope"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:date"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="publisher" type="xs:string"/>
+    <xs:element name="pubPlace" type="xs:string"/>
+    <xs:element name="biblScope">
+        <xs:complexType mixed="true">
+            <xs:attribute name="unit" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="serie"/>
+                        <!-- %serie -->
+                        <xs:enumeration value="volume"/>
+                        <!-- %volume -->
+                        <xs:enumeration value="issue"/>
+                        <!-- %issue -->
+                        <xs:enumeration value="pp"/>
+                        <!-- %page -->
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="authority">
+        <xs:complexType mixed="true">
+            <xs:attribute name="type" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="institution"/>
+                        <!-- %authorityInstitution -->
+                        <xs:enumeration value="school"/>
+                        <!-- %thesisSchool -->
+                        <xs:enumeration value="supervisor"/>
+                        <!-- %director -->
+                        <xs:enumeration value="jury"/>
+                        <!-- %committee -->
+                        <xs:enumeration value="supervisorEmail"/>
+                        <!-- %mail director -->
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="series">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:editor"/>
+                <!-- %seriesEditor -->
+                <xs:element minOccurs="0" ref="ns1:title"/>
+                <!-- %lectureName -->
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="relatedItem">
+        <xs:complexType mixed="true">
+            <xs:attribute name="type" use="required" type="xs:string"/>
+            <xs:attribute name="subtype" use="optional" type="xs:string"/>
+            <!-- valeur possible de l'attribut type : https://support.datacite.org/docs/connecting-to-works -->
+            <xs:attribute name="target" use="required" type="xs:anyURI"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="listPlace">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:place"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="place">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:location"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="location">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:geo"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="geo">
+        <xs:complexType mixed="true">
+            <xs:sequence >
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="gmlce:SimpleRectangle"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="recordingStmt">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:recording"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="recording">
+        <xs:complexType>
+            <xs:sequence>
+                <!-- CF: non prévu par la doc TEI comme enfant de monogr, logiquement ils doivent être enfant de imprim -->
+                <xs:element ref="ns1:measure" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+
+            <xs:attribute name="type" default="video">
+                <xs:simpleType>
+                    <xs:restriction base="xs:token">
+                        <xs:enumeration value="video"/>
+                        <xs:enumeration value="audio"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="dur" type="xs:string"/>
+            <!-- To Be replaced by the attribute below, but not for know -->
+            <!--<xs:attribute name="dur">
+                <xs:simpleType>
+                    <xs:restriction base='xs:duration'>
+                        <xs:pattern value='PT\p{Nd}{2}H\p{Nd}{2}M\p{Nd}{2}S'/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>-->
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="profileDesc">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:langUsage"/>
+                <xs:element minOccurs="0" ref="ns1:textClass"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:abstract"/>
+                <xs:element minOccurs="0" ref="ns1:particDesc"/>
+                <xs:element minOccurs="0" ref="ns1:creation"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="langUsage">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element ref="ns1:language"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="language">
+        <xs:complexType mixed="true">
+            <xs:attribute name="ident" use="required" type="xs:string"/>
+            <!-- %language -->
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="textClass">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:keywords"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:classCode"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="keywords">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:term"/>
+                <!-- %keyword -->
+            </xs:sequence>
+            <xs:attribute name="scheme" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="author"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="term">
+        <xs:complexType mixed="true">
+            <xs:attribute ref="xml:lang" use="required"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="classCode">
+        <xs:complexType mixed="true">
+            <xs:attribute name="n" type="xs:string"/>
+            <xs:attribute name="scheme" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="classification"/>
+                        <!-- %classification ACM 2012-->
+                        <xs:enumeration value="acm2012"/>
+                        <xs:enumeration value="https://dl.acm.org/ccs"/>
+                        <!-- %classification ACM 1998-->
+                        <xs:enumeration value="acm"/>
+                        <!-- %classification MESH -->
+                        <xs:enumeration value="mesh"/>
+                        <!-- %classification JEL -->
+                        <xs:enumeration value="jel"/>
+                        <!-- %thesaurus VOCINRAE -->
+                        <xs:enumeration value="vocinrae"/>
+                        <xs:enumeration value="vocinrae-old"/>
+                        <!-- %thesaurus Pactols -->
+                        <xs:enumeration value="https://ark.frantiq.fr/"/>
+                        <!-- %mots-clefs ensam https://atrium.ensam.eu/liste-des-mots-cles-arts-et-metiers/ -->
+                        <xs:enumeration value="artsetmetiers"/>
+                        <!-- %domain HAL : http://api.archives-ouvertes.fr/ref/domain/?wt=wml -->
+                        <xs:enumeration value="halDomain"/>
+                        <!-- %type HAL : http://api.archives-ouvertes.fr/ref/typdoc/?wt=xml -->
+                        <xs:enumeration value="halTypology"/>
+                        <xs:enumeration value="halOldTypology"/>
+                        <xs:enumeration value="halTreeTypology"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/baseMap"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/historicalPeriod"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/afssa_thematique"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/baseMap"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/bioemco_team"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/campusaar_classaar"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/campusaar_context"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/campusaar_genre"/>
+                        <xs:enumeration value="https://namespace.ccsd.cnrs.fr/hal/metadata/historicalPeriod"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="abstract">
+        <!-- %abstract -->
+        <xs:complexType mixed="true">
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:p" minOccurs="0"/>
+            </xs:sequence>
+            <xs:attribute ref="xml:lang" use="required"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="particDesc">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:org"/>
+                <!-- %collaboration -->
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="creation">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:measure"/>
+                <xs:element ref="ns1:ptr"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="measure">
+        <xs:complexType>
+            <xs:attribute name="quantity"  use="required" type="xs:string"/>
+            <xs:attribute name="unit"      use="optional" type="xs:string"/>
+            <xs:attribute name="commodity" use="optional" type="xs:string"/>
+            <xs:attribute name="type"      use="optional" default="frequency" type="xs:string"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="back">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:listOrg"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="listOrg">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:org"/>
+            </xs:sequence>
+            <xs:attribute name="type" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="structures"/>
+                        <xs:enumeration value="projects"/>
+                        <xs:enumeration value="laboratories"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="title">
+        <xs:complexType mixed="true">
+            <xs:attribute name="level" type="xs:string" use="optional"/>
+            <xs:attribute name="type" type="xs:string" use="optional"/>
+            <xs:attribute ref="xml:lang" use="optional"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="author">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:persName"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:email"/>
+                <xs:element minOccurs="0" ref="ns1:ptr"/>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:idno"/>
+                <xs:element minOccurs="0" ref="ns1:orgName"/><!-- deprecated -->
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:affiliation"/>
+            </xs:sequence>
+            <xs:attribute name="role" use="required" type="xs:string"/>
+            <!-- valeur possible de l'attribut n : http://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:relator&wt=xml -->
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="persName">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:forename"/>
+                <xs:element ref="ns1:surname"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="forename">
+        <xs:complexType mixed="true">
+            <xs:attribute name="type">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="first"/>
+                        <xs:enumeration value="middle"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="surname" type="xs:string"/>
+    <xs:element name="email">
+        <xs:complexType mixed="true">
+            <xs:attribute name="type" use="optional">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="md5"/>
+                        <xs:enumeration value="domain"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="ptr">
+        <xs:complexType>
+            <xs:attribute name="type" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="url"/>
+                        <xs:enumeration value="query"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="target" use="required" type="xs:string"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="affiliation">
+        <xs:complexType>
+            <xs:attribute name="ref" use="required"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="date">
+        <xs:complexType mixed="true">
+            <!-- %embargo sur chaque fichier -->
+            <xs:attribute name="notBefore" type="xs:date"/>
+            <xs:attribute name="type">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <!-- %writingDate (Date d'écriture) -->
+                        <xs:enumeration value="whenWritten"/>
+                        <!-- -->
+                        <xs:enumeration value="start"/>
+                        <!-- -->
+                        <xs:enumeration value="end"/>
+                        <!-- %date (Date de publication) -->
+                        <xs:enumeration value="datePub"/>
+                        <!-- -->
+                        <xs:enumeration value="dateDefended"/>
+                        <!-- -->
+                        <xs:enumeration value="dateEpub"/>
+                        <!-- -->
+                        <xs:enumeration value="whenSubmitted"/>
+                        <!-- -->
+                        <xs:enumeration value="whenModified"/>
+                        <!-- -->
+                        <xs:enumeration value="whenReleased"/>
+                        <!-- -->
+                        <xs:enumeration value="whenProduced"/>
+                        <!-- -->
+                        <xs:enumeration value="whenEndEmbargoed"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="when" type="xs:string"/>
+            <xs:attribute use="optional" name="precision">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="unknown"/>
+                        <xs:enumeration value="low"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute use="optional" name="subtype">
+                <!-- %inPress (A paraitre) : attribut à ajouter pour %datePub -->
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="inPress"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="ref">
+        <xs:complexType mixed="true">
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+                <xs:element ref="ns1:date"/>
+                <xs:element ref="ns1:desc"/>
+            </xs:choice>
+            <xs:attribute name="n" type="xs:string" use="optional"/>
+            <!-- valeur possible : http://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:typeAnnex&wt=xml -->
+            <xs:attribute name="subtype" type="xs:string" use="optional"/>
+            <!-- valeur possible : http://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:fileSource&wt=xml -->
+            <xs:attribute name="target" use="optional" type="xs:string"/>
+            <xs:attribute name="type" use="optional" type="xs:string"/>
+            <!-- valeur possible : http://api.archives-ouvertes.fr/ref/metadataList/?q=metaName_s:fileType&wt=xml -->
+            <xs:attribute name="id" type="xs:string"/>
+            <xs:attribute name="corresp" type="xs:string"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="idno">
+        <xs:complexType mixed="true">
+            <xs:sequence>
+                <xs:element minOccurs="0" maxOccurs="unbounded" ref="ns1:i"/>
+            </xs:sequence>
+            <xs:attribute name="n" type="xs:string"/>
+            <xs:attribute name="corresp" type="xs:string"/>
+            <!-- l'attribut "p" est obsolete et remplace par l'attribut "corresp" -->
+            <xs:attribute name="p" type="xs:string"/>
+            <xs:attribute name="status" type="xs:string"/>
+            <xs:attribute name="type" use="required" type="xs:string"/>
+            <xs:attribute name="notation">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="string"/>
+                        <xs:enumeration value="numeric"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="i" type="xs:string"/>
+    <xs:element name="settlement" type="xs:string"/>
+    <xs:element name="country">
+        <xs:complexType mixed="true">
+            <xs:attribute name="key" use="required" type="xs:string"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="org">
+        <xs:complexType mixed="true">
+            <xs:sequence>
+                <xs:choice minOccurs="0" maxOccurs="unbounded">
+                    <xs:element ref="ns1:desc"/>
+                    <xs:element ref="ns1:idno"/>
+                    <xs:element ref="ns1:orgName"/>
+                    <xs:element ref="ns1:date"/>
+                </xs:choice>
+                <xs:choice>
+                    <xs:element minOccurs="0" ref="ns1:listRelation"/>
+                </xs:choice>
+            </xs:sequence>
+            <xs:attribute name="status" type="xs:string"/>
+            <xs:attribute name="type" use="required" type="xs:string"/>
+            <xs:attribute use="optional" ref="xml:id"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="listRelation">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" ref="ns1:relation"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="relation">
+        <xs:complexType>
+            <xs:attribute name="type" type="xs:string"/>
+            <xs:attribute name="name" type="xs:string"/>
+            <xs:attribute name="active" use="required"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="orgName">
+        <xs:complexType mixed="true">
+            <xs:attribute name="ref"/>
+            <xs:attribute name="type" type="xs:string"/>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="desc">
+        <xs:complexType mixed="true">
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+                <xs:element ref="ns1:ref"/>
+                <xs:element ref="ns1:address"/>
+            </xs:choice>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="address">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element minOccurs="0" ref="ns1:addrLine"/>
+                <xs:element minOccurs="0" ref="ns1:country"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="addrLine" type="xs:string"/>
+</xs:schema>

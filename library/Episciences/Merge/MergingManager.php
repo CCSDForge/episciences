@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\ReviewReport\ReviewReportRepository;
 
 class Episciences_Merge_MergingManager
 {
@@ -169,6 +170,7 @@ class Episciences_Merge_MergingManager
         $affected_rows['PAPERS'] = 0;
         $affected_rows['USER'] = 0;
         $affected_rows[T_PAPER_CONFLICTS] = 0;
+        $affected_rows[T_REVIEW_REPORTS] = 0;
 
         // All merge operations run on the main database (same adapter), so a single
         // transaction makes the whole account merge atomic: if any step fails, nothing
@@ -260,6 +262,14 @@ class Episciences_Merge_MergingManager
         try {
             $rowNb = Episciences_Paper_ConflictsManager::updateRegistrant($mergerUid, $keeperUid);
             $affected_rows[T_PAPER_CONFLICTS] += $rowNb;
+            $rowTotal += $rowNb;
+        } catch (Exception $e) {
+            $exception[] = self::showException($e);
+        }
+
+        try { // review reports deposited in HAL
+            $rowNb = (new ReviewReportRepository())->updateUid($mergerUid, $keeperUid);
+            $affected_rows[T_REVIEW_REPORTS] += $rowNb;
             $rowTotal += $rowNb;
         } catch (Exception $e) {
             $exception[] = self::showException($e);

@@ -97,6 +97,7 @@ class ReviewController extends Zend_Controller_Action
                     Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION,
                     Episciences_Review::SETTING_DISPLAY_EMPTY_VOLUMES,
                     Episciences_Review::SETTING_ALLOW_EDIT_VOLUME_TITLE_WITH_PUBLISHED_ARTICLES,
+                    Episciences_Review::SETTING_HAL_REVIEW_REPORT_ENABLED,
                 ];
 
                 foreach ($checkboxSettings as $checkboxSetting) {

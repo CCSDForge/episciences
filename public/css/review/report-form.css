@@ -1,0 +1,130 @@
+/* Deposit form of a review report (administratereviewreport/form.phtml) */
+.review-report {
+    max-width: 960px;
+}
+
+.review-report legend {
+    font-size: 18px;
+}
+
+.review-report legend:focus-visible,
+.review-report #rr-summary:focus-visible {
+    outline: 2px solid #005a87;
+    outline-offset: 2px;
+}
+
+.review-report-label {
+    margin: 0 0 5px;
+    font-weight: 700;
+}
+
+.review-report-box {
+    margin-bottom: 15px;
+    padding: 12px 15px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+.review-report-error {
+    margin: 5px 0 0;
+    color: #a94442;
+    font-weight: 700;
+}
+
+.review-report [aria-invalid='true'] {
+    border-color: #a94442;
+}
+
+.review-report-authors,
+.review-report-values {
+    margin: 0 0 10px;
+    padding: 0;
+    list-style: none;
+}
+
+.review-report-values li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+    overflow-wrap: anywhere;
+}
+
+/* the border of the box passes behind a legend as wide as its text */
+.review-report-box > legend {
+    width: auto;
+    margin: 0;
+    padding: 0 6px;
+    border: 0;
+}
+
+/* target of 24 x 24 px at least (WCAG 2.5.8) */
+.review-report-remove {
+    min-width: 28px;
+    min-height: 28px;
+}
+
+.review-report-inline,
+.review-report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.review-report-inline .form-control {
+    flex: 1 1 200px;
+    width: auto;
+}
+
+.review-report-actions {
+    margin-top: 12px;
+}
+
+.review-report-combobox {
+    position: relative;
+}
+
+.review-report-combobox [role='listbox'] {
+    position: absolute;
+    z-index: 10;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: 260px;
+    margin: 2px 0 0;
+    padding: 0;
+    overflow-y: auto;
+    border: 1px solid #767676;
+    border-radius: 4px;
+    background: #fff;
+    list-style: none;
+}
+
+.review-report-combobox [role='option'] {
+    min-height: 24px;
+    padding: 6px 10px;
+    cursor: pointer;
+}
+
+.review-report-combobox [role='option'][aria-selected='true'],
+.review-report-combobox [role='option']:hover {
+    background: #005a87;
+    color: #fff;
+}
+
+.review-report-confirm {
+    width: min(640px, 95vw);
+    max-height: 90vh;
+    padding: 16px 20px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+.review-report-confirm:modal {
+    overscroll-behavior: contain;
+}
+
+.review-report-confirm::backdrop {
+    background: rgba(0, 0, 0, 0.4);
+}
