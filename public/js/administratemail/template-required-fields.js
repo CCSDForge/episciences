@@ -1,17 +1,17 @@
 /**
- * Form of a mail template variant, shown in the shared modal of the templates page: its type and its texts, in every
+ * Required fields of the mail template form, shown in the shared modal of the templates page: its texts, in every
  * language, are checked before it is sent, so that nothing typed is lost. The server checks them again.
  */
 
-const VARIANT_FORM_SELECTOR = 'form[data-variant-form]';
+const TEMPLATE_FORM_SELECTOR = 'form[data-required-fields]';
 
 /**
  * Value of a field; the content of its editor, if it has one, as the textarea is only updated when the form is sent
  * @param {HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement} field
  * @returns {string}
  */
-function getVariantFieldValue(field) {
-    const editor = getVariantFieldEditor(field);
+function getTemplateFieldValue(field) {
+    const editor = getTemplateFieldEditor(field);
 
     if (!editor) {
         return field.value.trim();
@@ -24,7 +24,7 @@ function getVariantFieldValue(field) {
         : editor.getContent({ format: 'text' }).trim();
 }
 
-function getVariantFieldEditor(field) {
+function getTemplateFieldEditor(field) {
     return field.id && window.tinymce ? window.tinymce.get(field.id) : null;
 }
 
@@ -32,9 +32,9 @@ function getVariantFieldEditor(field) {
  * @param {HTMLFormElement} form
  * @returns {Array<HTMLElement>} the empty fields, in the order of the form
  */
-function getEmptyVariantFields(form) {
+function getEmptyTemplateFields(form) {
     return Array.from(form.querySelectorAll('[aria-required="true"]')).filter(
-        field => getVariantFieldValue(field) === ''
+        field => getTemplateFieldValue(field) === ''
     );
 }
 
@@ -44,7 +44,7 @@ function getDescribedBy(field) {
         .filter(Boolean);
 }
 
-function clearVariantFieldError(field) {
+function clearTemplateFieldError(field) {
     const errorId = `${field.id}-error`;
     const describedBy = getDescribedBy(field).filter(id => id !== errorId);
 
@@ -57,7 +57,7 @@ function clearVariantFieldError(field) {
     }
 }
 
-function showVariantFieldError(field) {
+function showTemplateFieldError(field) {
     const error = document.createElement('p');
     error.id = `${field.id}-error`;
     error.className = 'text-danger';
@@ -70,9 +70,9 @@ function showVariantFieldError(field) {
         [...getDescribedBy(field), error.id].join(' ')
     );
 
-    const clear = () => clearVariantFieldError(field);
+    const clear = () => clearTemplateFieldError(field);
     field.addEventListener('input', clear, { once: true });
-    getVariantFieldEditor(field)?.once('input change', clear);
+    getTemplateFieldEditor(field)?.once('input change', clear);
 }
 
 /**
@@ -94,21 +94,21 @@ function showLanguageOf(field) {
  * @param {HTMLFormElement} form
  * @returns {boolean} whether the form can be sent
  */
-function checkVariantForm(form) {
+function checkTemplateForm(form) {
     form.querySelectorAll('[aria-invalid="true"]').forEach(
-        clearVariantFieldError
+        clearTemplateFieldError
     );
 
-    const emptyFields = getEmptyVariantFields(form);
+    const emptyFields = getEmptyTemplateFields(form);
 
     if (!emptyFields.length) {
         return true;
     }
 
-    emptyFields.forEach(showVariantFieldError);
+    emptyFields.forEach(showTemplateFieldError);
     const [first] = emptyFields;
     showLanguageOf(first);
-    (getVariantFieldEditor(first) ?? first).focus();
+    (getTemplateFieldEditor(first) ?? first).focus();
 
     return false;
 }
@@ -117,22 +117,22 @@ function checkVariantForm(form) {
  * The button of the shared modal sends the form then closes the modal: an incomplete form is stopped before it
  * (capture phase). The "submit" event covers the Enter key.
  */
-function stopIncompleteVariant(event) {
+function stopIncompleteTemplate(event) {
     const form =
         event.type === 'submit'
-            ? event.target.closest(VARIANT_FORM_SELECTOR)
+            ? event.target.closest(TEMPLATE_FORM_SELECTOR)
             : event.target.closest('#submit-modal') &&
-              document.querySelector(`#modal-box ${VARIANT_FORM_SELECTOR}`);
+              document.querySelector(`#modal-box ${TEMPLATE_FORM_SELECTOR}`);
 
-    if (form && !checkVariantForm(form)) {
+    if (form && !checkTemplateForm(form)) {
         event.preventDefault();
         event.stopImmediatePropagation();
     }
 }
 
-document.addEventListener('click', stopIncompleteVariant, true);
-document.addEventListener('submit', stopIncompleteVariant, true);
+document.addEventListener('click', stopIncompleteTemplate, true);
+document.addEventListener('submit', stopIncompleteTemplate, true);
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { checkVariantForm, getEmptyVariantFields };
+    module.exports = { checkTemplateForm, getEmptyTemplateFields };
 }

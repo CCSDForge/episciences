@@ -1977,10 +1977,8 @@ class Episciences_Mail_TemplatesManager
         $shownLanguage = self::shownLanguage($langs);
         $description = self::availableTags($template);
 
-        if ($template->isVariant()) {
-            // Checked before the form is sent (see template-variant-form.js)
-            $form->setAttrib('data-variant-form', 'true');
-        }
+        // Checked before the form is sent (see template-required-fields.js)
+        $form->setAttrib('data-required-fields', 'true');
 
         if ($template->hasRefusalType()) {
             $form->addElement(self::refusalTypeElement($template));
@@ -2017,9 +2015,7 @@ class Episciences_Mail_TemplatesManager
             $body->setDecorators(self::fieldDecorators(['tag' => 'div', 'class' => 'template-tags', 'style' => 'margin-top: 15px', 'escape' => false]));
             $subform->addElement($body);
 
-            if ($template->isVariant()) {
-                self::markAsRequired($name, $subject, $body);
-            }
+            self::markAsRequired($name, $subject, $body);
 
             $form->addSubForm($subform, $code);
         }

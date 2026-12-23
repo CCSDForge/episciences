@@ -1,5 +1,5 @@
 /**
- * Form of a mail template variant (public/js/administratemail/template-variant-form.js).
+ * Required fields of the mail template form (public/js/administratemail/template-required-fields.js).
  */
 
 global.CopyToClipboard = require('../../../public/js/library/episciences.copy-to-clipboard.js');
@@ -7,9 +7,9 @@ global.CopyToClipboard = require('../../../public/js/library/episciences.copy-to
 global.translate = text => text;
 
 require('../../../public/js/administratemail/template-form.js');
-require('../../../public/js/administratemail/template-variant-form.js');
+require('../../../public/js/administratemail/template-required-fields.js');
 
-describe('mail template variant form', () => {
+describe('required fields of the mail template form', () => {
     let sent;
 
     beforeEach(() => {
@@ -19,7 +19,7 @@ describe('mail template variant form', () => {
                 <li><a href="#fr_form" role="tab" aria-controls="fr_form">French</a></li>
             </ul>
             <div id="modal-box">
-                <form data-variant-form="true">
+                <form data-required-fields="true">
                     <div>
                         <select id="refusal_type" aria-required="true" aria-describedby="refusal_type-help">
                             <option value=""></option><option value="other">Other</option>
@@ -123,8 +123,8 @@ describe('mail template variant form', () => {
         expect(event.defaultPrevented).toBe(true);
     });
 
-    it('leaves the forms of the other templates alone', () => {
-        document.querySelector('form').removeAttribute('data-variant-form');
+    it('leaves the other forms alone', () => {
+        document.querySelector('form').removeAttribute('data-required-fields');
 
         send();
 

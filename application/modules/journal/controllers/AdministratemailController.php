@@ -23,6 +23,7 @@ require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.p
 class AdministratemailController extends Zend_Controller_Action
 {
     private const string INCOMPLETE_VARIANT = 'Le type de refus, le nom, le sujet et le message sont obligatoires dans toutes les langues de la revue.';
+    private const string INCOMPLETE_TEMPLATE = 'Le nom, le sujet et le message sont obligatoires dans toutes les langues de la revue.';
 
     /**
      * @var boolean
@@ -182,8 +183,8 @@ class AdministratemailController extends Zend_Controller_Action
             return;
         }
 
-        if ($template->isVariant() && !self::hasEveryText($options, Episciences_Tools::getLanguages())) {
-            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, self::INCOMPLETE_VARIANT);
+        if (!self::hasEveryText($options, Episciences_Tools::getLanguages())) {
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, $template->isVariant() ? self::INCOMPLETE_VARIANT : self::INCOMPLETE_TEMPLATE);
             return;
         }
 
