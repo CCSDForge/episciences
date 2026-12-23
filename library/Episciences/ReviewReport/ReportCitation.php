@@ -30,9 +30,17 @@ final class ReportCitation
     private static function author(ReportAuthor $author): array
     {
         return array_filter([
-            'given' => $author->given,
-            'family' => $author->family,
+            'given' => self::name($author->given),
+            'family' => self::name($author->family),
             'ORCID' => $author->orcid === null ? '' : 'https://orcid.org/' . $author->orcid,
         ]);
+    }
+
+    /**
+     * CiteProc escapes the title, not the names
+     */
+    private static function name(string $name): string
+    {
+        return trim(str_replace(['<', '>'], '', $name));
     }
 }
