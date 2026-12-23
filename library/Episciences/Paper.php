@@ -3854,7 +3854,7 @@ class Episciences_Paper
     }
 
     /**
-     * @param null $lang
+     * @param string|null $lang
      * @param bool $forceResult
      * @return mixed|string|null
      * @throws Zend_Exception
@@ -3925,9 +3925,9 @@ class Episciences_Paper
     }
 
     /**
-     * @param null $lang
+     * @param string|null $lang
      * @param bool $forceResult
-     * @return mixed|string|null
+     * @return string
      * @throws Zend_Exception
      */
     public function getAbstract($lang = null, $forceResult = false)

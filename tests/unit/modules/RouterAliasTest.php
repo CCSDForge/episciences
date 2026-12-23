@@ -92,6 +92,17 @@ final class RouterAliasTest extends TestCase
         ];
     }
 
+    public function testTheReviewReportOfAPaperHasItsRoutes(): void
+    {
+        $page = ['controller' => 'reviewreport', 'action' => 'view'];
+
+        self::assertSame(['id' => self::DOCID] + $page, $this->match('review_report', self::DOCID . '/review'));
+        self::assertSame(['id' => self::DOCID] + $page, $this->match('articles_review', 'articles/' . self::DOCID . '/review'));
+        self::assertSame(['lang' => 'en', 'id' => self::DOCID] + $page, $this->match('articles_lang_review', 'en/articles/' . self::DOCID . '/review'));
+        self::assertSame(self::DOCID . '/review', $this->assemble('review_report', ['id' => self::DOCID]));
+        self::assertSame('fr/articles/' . self::DOCID . '/review', $this->assemble('articles_lang_review', ['lang' => 'fr', 'id' => self::DOCID]));
+    }
+
     public function testUnsupportedPathsAreRejected(): void
     {
         // no document id

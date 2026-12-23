@@ -1,0 +1,249 @@
+<?php
+
+use Episciences\ReviewReport\AuthorRole;
+use Episciences\ReviewReport\Licence;
+use Episciences\ReviewReport\ReportAuthor;
+use Episciences\ReviewReport\ReportMetadata;
+use Episciences\ReviewReport\ReviewReport;
+
+/** @var ReportMetadata $metadata */
+$metadata = $this->metadata;
+/** @var ReviewReport|null $report */
+$report = $this->report;
+$docId = (int)$this->paper->getDocid();
+$params = ['controller' => 'administratereviewreport', 'docid' => $docId];
+$paperUrl = $this->url(['controller' => 'administratepaper', 'action' => 'view', 'id' => $docId], null, true);
+$maxSize = Episciences_Tools::toHumanReadable($this->maxFileSize);
+$json = static fn(mixed $value): string => json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+$t = fn(string $text): string => $this->escape($this->translate($text));
+
+$this->layout()->pageTitle = $this->translate('Déposer un rapport de relecture dans HAL');
+$this->jQuery()
+    ->addStylesheet('/css/review/report-form.css')
+    ->addJavascriptFile('/js/components/search-combobox.js')
+    ->addJavascriptFile('/js/administratepaper/review-report.js');
+
+// Texts used by the script; %s is replaced there
+$messages = array_map($this->translate(...), [
+    'authorLegend' => 'Auteur %s : %s',
+    'moveUp' => 'Monter %s',
+    'moveDown' => 'Descendre %s',
+    'remove' => 'Retirer %s',
+    'moved' => '%s : position %s',
+    'removed' => '%s : retiré de la liste',
+    'added' => '%s : ajouté à la liste',
+    'unnamed' => 'cette personne',
+    'results' => '%s résultats. Utilisez les flèches pour les parcourir.',
+    'noResult' => 'Aucun résultat dans AuréHAL.',
+    'unavailable' => "AuréHAL ne répond pas : saisissez la valeur, puis choisissez « Ajouter ».",
+    'closed' => 'structure fermée',
+    'invalidDomain' => 'Ce code de domaine HAL est incorrect. Exemple : math ou spi.meca.',
+    'summary' => 'Le formulaire contient des erreurs.',
+    'fileRequired' => 'Choisissez le PDF du rapport.',
+    'fileType' => 'Le rapport doit être un fichier PDF.',
+    'fileSize' => 'Le fichier dépasse la taille maximale autorisée.',
+    'fileAgain' => 'Vos réponses sont conservées.',
+    'authorsRequired' => 'Ajoutez au moins un auteur.',
+    'familyRequired' => 'Indiquez le nom de famille de cette personne.',
+    'consentRequired' => "Cette personne a relu l'article : confirmez qu'elle accepte la publication de son nom.",
+    'domainsRequired' => 'Choisissez au moins un domaine HAL.',
+    'dateRequired' => "Indiquez la date du rapport : elle ne peut pas être postérieure à aujourd'hui.",
+    'anonymityRequired' => "Confirmez que le PDF ne révèle l'identité d'aucun relecteur sans son accord.",
+    'noReviewer' => 'Aucun',
+    'sending' => 'Envoi du rapport à HAL en cours. Cela peut prendre une minute : ne fermez pas cette page.',
+    'network' => "La connexion a été interrompue. Ouvrez la page de l'article pour connaître l'état du dépôt avant de recommencer.",
+]);
+?>
+<div class="review-report">
+    <p><a href="<?= $this->escape($paperUrl) ?>"><?= $t("Retour à la page de l'article") ?></a></p>
+    <p><?= $t("Le rapport est déposé dans HAL à votre nom. L'équipe de HAL le vérifie, puis le met en ligne avec son propre DOI. Les champs marqués d'un astérisque sont obligatoires.") ?></p>
+
+    <?php if ($report !== null && $report->halComment !== '') : ?>
+        <div class="alert alert-warning">
+            <h2 class="h4"><?= $t('Commentaire de HAL') ?></h2>
+            <p><?= nl2br($this->escape($report->halComment)) ?></p>
+        </div>
+    <?php endif; ?>
+
+    <form id="review-report-form" method="post" enctype="multipart/form-data" novalidate
+          action="<?= $this->escape($this->url($params + ['action' => 'save'], null, true)) ?>"
+          data-authors="<?= $this->escape($json(array_map(static fn(ReportAuthor $author): array => $author->toArray(), $metadata->authors))) ?>"
+          data-domains="<?= $this->escape($json($metadata->domains)) ?>"
+          data-people="<?= $this->escape($json($this->people)) ?>"
+          data-messages="<?= $this->escape($json($messages)) ?>"
+          data-aurehal="https://api.archives-ouvertes.fr/ref/"
+          data-max-size="<?= (int)$this->maxFileSize ?>">
+
+        <div id="rr-summary" class="alert alert-danger" tabindex="-1" role="alert" hidden>
+            <h2 class="h4" id="rr-summary-title"></h2>
+            <p id="rr-summary-detail"></p>
+            <ul id="rr-summary-list"></ul>
+        </div>
+
+        <div class="form-group">
+            <p class="review-report-label"><?= $t('Titre du rapport') ?></p>
+            <p id="rr-title" lang="<?= $this->escape($metadata->paperTitleLanguage) ?>"><?= $this->escape($metadata->title()) ?></p>
+        </div>
+
+        <div class="form-group">
+            <label for="rr-report"><?= $t('PDF du rapport') ?> <span aria-hidden="true">*</span></label>
+            <p class="help-block" id="rr-report-help"><?= $this->escape(sprintf($this->translate('Un seul fichier PDF, %s au maximum.'), $maxSize)) ?></p>
+            <input type="file" id="rr-report" name="report" accept="application/pdf,.pdf" required aria-describedby="rr-report-help rr-report-error">
+            <p class="review-report-error" id="rr-report-error" hidden></p>
+        </div>
+
+        <fieldset class="form-group review-report-box" aria-describedby="rr-anonymity-help">
+            <legend><?= $t('Anonymat des relecteurs') ?></legend>
+            <p id="rr-anonymity-help"><?= $t("Relisez le texte du PDF, ses annotations et ses propriétés (auteur, titre) : ils ne doivent pas révéler l'identité d'un relecteur qui n'a pas donné son accord. Le fichier devient public dans HAL.") ?></p>
+            <div class="checkbox">
+                <label for="rr-anonymity">
+                    <input type="checkbox" id="rr-anonymity" name="anonymity" value="1" required aria-describedby="rr-anonymity-error">
+                    <?= $t("J'ai vérifié : le PDF ne révèle l'identité d'aucun relecteur sans son accord.") ?> <span aria-hidden="true">*</span>
+                </label>
+            </div>
+            <p class="review-report-error" id="rr-anonymity-error" hidden></p>
+        </fieldset>
+
+        <fieldset class="form-group">
+            <legend id="rr-authors" tabindex="-1"><?= $t('Auteurs du rapport') ?> <span aria-hidden="true">*</span></legend>
+            <p class="help-block"><?= $t("La liste reprend les auteurs de l'article. Le premier est l'auteur correspondant dans HAL. Retirez ou ajoutez les personnes à citer.") ?></p>
+            <p class="review-report-error" id="rr-authors-error" hidden></p>
+            <ol id="rr-author-list" class="review-report-authors"></ol>
+
+            <label for="rr-person"><?= $t('Personne à ajouter') ?></label>
+            <div class="review-report-inline">
+                <select id="rr-person" class="form-control" aria-describedby="rr-person-help">
+                    <option value=""><?= $t('Une autre personne') ?></option>
+                    <?php foreach (['editor' => "Rédacteurs de l'article", 'reviewer' => "Relecteurs de l'article"] as $role => $label) : ?>
+                        <?php if ($this->people[$role] !== []) : ?>
+                            <optgroup label="<?= $t($label) ?>">
+                                <?php foreach ($this->people[$role] as $index => $person) : ?>
+                                    <option value="<?= $this->escape($role . '-' . $index) ?>"><?= $this->escape(trim($person['given'] . ' ' . $person['family'])) ?></option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </select>
+                <button type="button" class="btn btn-default" id="rr-add-author"><?= $t('Ajouter cette personne') ?></button>
+            </div>
+            <p class="help-block" id="rr-person-help"><?= $t("Citer un relecteur lève son anonymat : son accord vous sera demandé.") ?></p>
+        </fieldset>
+
+        <fieldset class="form-group">
+            <legend id="rr-domains" tabindex="-1"><?= $t('Domaines HAL') ?> <span aria-hidden="true">*</span></legend>
+            <p class="review-report-error" id="rr-domains-error" hidden></p>
+            <ul id="rr-domain-list" class="review-report-values"></ul>
+            <label for="rr-domain-search"><?= $t('Rechercher un domaine ou saisir son code') ?></label>
+            <div class="review-report-inline review-report-combobox">
+                <input type="text" id="rr-domain-search" class="form-control" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rr-domain-options" autocomplete="off" spellcheck="false">
+                <ul id="rr-domain-options" role="listbox" aria-label="<?= $t('Domaines trouvés') ?>" hidden></ul>
+                <button type="button" class="btn btn-default" id="rr-add-domain"><?= $t('Ajouter le domaine') ?></button>
+            </div>
+            <p class="help-block" id="rr-domain-status" role="status"></p>
+        </fieldset>
+
+        <div class="row">
+            <div class="form-group col-sm-4">
+                <label for="rr-language"><?= $t('Langue du rapport') ?> <span aria-hidden="true">*</span></label>
+                <select id="rr-language" name="language" class="form-control" required aria-describedby="rr-language-error">
+                    <?php foreach ($this->languages as $code => $name) : ?>
+                        <option value="<?= $this->escape($code) ?>"<?= $code === $metadata->language ? ' selected' : '' ?>><?= $this->escape($name) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="review-report-error" id="rr-language-error" hidden></p>
+            </div>
+            <div class="form-group col-sm-4">
+                <label for="rr-licence"><?= $t('Licence') ?> <span aria-hidden="true">*</span></label>
+                <select id="rr-licence" name="licence" class="form-control" required aria-describedby="rr-licence-error">
+                    <?php foreach (Licence::cases() as $licence) : ?>
+                        <option value="<?= $this->escape($licence->value) ?>"<?= $licence === $metadata->licence ? ' selected' : '' ?>><?= $this->escape($licence->label()) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="review-report-error" id="rr-licence-error" hidden></p>
+            </div>
+            <div class="form-group col-sm-4">
+                <label for="rr-report_date"><?= $t('Date du rapport') ?> <span aria-hidden="true">*</span></label>
+                <input type="date" id="rr-report_date" name="report_date" class="form-control" required
+                       min="1900-01-01" max="<?= date('Y-m-d') ?>" value="<?= $this->escape($this->reportDate) ?>" aria-describedby="rr-report_date-error">
+                <p class="review-report-error" id="rr-report_date-error" hidden></p>
+            </div>
+        </div>
+
+        <p id="rr-status" role="status"></p>
+        <button type="submit" class="btn btn-primary" id="rr-submit"><?= $t('Vérifier avant l’envoi') ?></button>
+        <a class="btn btn-default" href="<?= $this->escape($paperUrl) ?>"><?= $t('Annuler') ?></a>
+    </form>
+
+    <template id="rr-author-template">
+        <li class="review-report-box review-report-author">
+            <fieldset>
+                <legend class="h5" data-part="legend"></legend>
+                <div class="row">
+                    <div class="form-group col-sm-6">
+                        <label data-for="given"><?= $t('Prénom') ?></label>
+                        <input type="text" class="form-control" data-field="given" maxlength="200" autocomplete="off">
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label data-for="family"><?= $t('Nom de famille') ?> <span aria-hidden="true">*</span></label>
+                        <input type="text" class="form-control" data-field="family" maxlength="200" autocomplete="off" required>
+                        <p class="review-report-error" data-error="family" hidden></p>
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label data-for="role"><?= $t('Rôle') ?></label>
+                        <select class="form-control" data-field="role">
+                            <?php foreach (AuthorRole::cases() as $role) : ?>
+                                <option value="<?= $this->escape($role->value) ?>"><?= $t($role->label()) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label data-for="orcid"><?= $t('ORCID (facultatif, 0000-0000-0000-0000)') ?></label>
+                        <input type="text" class="form-control" data-field="orcid" maxlength="40" autocomplete="off" spellcheck="false">
+                    </div>
+                </div>
+                <div data-part="consent" hidden>
+                    <div class="checkbox">
+                        <label data-for="consent">
+                            <input type="checkbox" data-field="consent">
+                            <?= $t('Cette personne accepte la publication de son nom comme relecteur.') ?> <span aria-hidden="true">*</span>
+                        </label>
+                    </div>
+                    <p class="review-report-error" data-error="consent" hidden></p>
+                </div>
+                <p class="review-report-label"><?= $t('Affiliations') ?></p>
+                <ul class="review-report-values" data-part="affiliations"></ul>
+                <label data-for="affiliation"><?= $t('Rechercher une affiliation ou saisir son nom') ?></label>
+                <div class="review-report-inline review-report-combobox">
+                    <input type="text" class="form-control" data-field="affiliation" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" maxlength="500">
+                    <ul role="listbox" aria-label="<?= $t('Affiliations trouvées') ?>" data-part="options" hidden></ul>
+                    <button type="button" class="btn btn-default" data-action="add-affiliation"><?= $t("Ajouter l'affiliation") ?></button>
+                </div>
+                <p class="help-block" data-part="search-status" role="status"></p>
+                <div class="review-report-actions">
+                    <button type="button" class="btn btn-default btn-sm" data-action="up"><?= $t('Monter') ?></button>
+                    <button type="button" class="btn btn-default btn-sm" data-action="down"><?= $t('Descendre') ?></button>
+                    <button type="button" class="btn btn-default btn-sm" data-action="remove"><?= $t('Retirer') ?></button>
+                </div>
+            </fieldset>
+        </li>
+    </template>
+
+    <dialog id="rr-confirm" class="review-report-confirm" aria-labelledby="rr-confirm-title">
+        <h2 id="rr-confirm-title" class="h3"><?= $t('Vérifiez avant l’envoi à HAL') ?></h2>
+        <dl>
+            <dt><?= $t('Titre du rapport') ?></dt>
+            <dd lang="<?= $this->escape($metadata->paperTitleLanguage) ?>"><?= $this->escape($metadata->title()) ?></dd>
+            <dt><?= $t('Auteurs du rapport') ?></dt>
+            <dd id="rr-confirm-authors"></dd>
+            <dt><?= $t('Licence') ?></dt>
+            <dd id="rr-confirm-licence"></dd>
+            <dt><?= $t('Relecteurs dont le nom devient public') ?></dt>
+            <dd id="rr-confirm-reviewers"></dd>
+        </dl>
+        <p><?= $t("L'équipe de HAL vérifie le rapport avant sa mise en ligne. Un document en ligne dans HAL ne peut pas être supprimé librement.") ?></p>
+        <div class="review-report-actions">
+            <button type="button" class="btn btn-default" id="rr-confirm-cancel"><?= $t('Revenir au formulaire') ?></button>
+            <button type="button" class="btn btn-primary" id="rr-confirm-send"><?= $t('Envoyer à HAL') ?></button>
+        </div>
+    </dialog>
+</div>

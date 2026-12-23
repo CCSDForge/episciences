@@ -45,6 +45,7 @@ final class AclGuestActionsTest extends TestCase
         'partial-modal',
         'reviewer-invitation',
         'reviewer-invitationfile',
+        'reviewreport-view',
         'robots-index',
         'rss-atom',
         'rss-index',

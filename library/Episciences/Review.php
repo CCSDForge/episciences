@@ -1,5 +1,8 @@
 <?php
 
+use Episciences\ReviewReport\EligibilityPolicy;
+use Episciences\ReviewReport\HalDomain;
+
 /**
  * Class Episciences_Review
  * Journal Settings
@@ -162,6 +165,10 @@ class Episciences_Review
     public const SETTING_START_STATS_AFTER_DATE = 'startStatsAfterDate';
     // Label displayed in place of the review code (RVCODE) in the subject/body of automatic emails
     public const SETTING_MAIL_DISPLAY_CODE = 'mailDisplayCode';
+    // Deposit of the review reports in HAL (see Episciences\ReviewReport), disabled by default
+    public const SETTING_HAL_REVIEW_REPORT_ENABLED = 'halReviewReportEnabled';
+    // HAL domain offered by default for these reports
+    public const SETTING_HAL_REVIEW_REPORT_DOMAIN = 'halReviewReportDomain';
 
     /** @var int */
     public static $_currentReviewId = null;
@@ -268,6 +275,8 @@ class Episciences_Review
             self::SETTING_MAIL_DISPLAY_CODE,
             self::SETTING_LICENSE_DEFAULT,
             self::SETTING_LICENSES_ALLOWED,
+            self::SETTING_HAL_REVIEW_REPORT_ENABLED,
+            self::SETTING_HAL_REVIEW_REPORT_DOMAIN,
         ];
 
 
@@ -1095,6 +1104,8 @@ class Episciences_Review
                 self::SETTING_REVIEWERS_CAN_COMMENT_ARTICLES,
                 self::SETTING_SHOW_RATINGS,
                 self::SETTING_AUTOMATICALLY_REASSIGN_SAME_REVIEWERS_WHEN_NEW_VERSION,
+                self::SETTING_HAL_REVIEW_REPORT_ENABLED,
+                self::SETTING_HAL_REVIEW_REPORT_DOMAIN,
             ],
         ],
         'editors' => [
@@ -1650,7 +1661,9 @@ class Episciences_Review
 
         //Réassigner automatiquement les mêmes relecteurs quand une nouvelle version est soumise"
 
-        return $this->AddAutomaticallyReassignSameReviewersSettingsForm($form);
+        $this->AddAutomaticallyReassignSameReviewersSettingsForm($form);
+
+        return $this->addHalReviewReportSettingsForm($form);
 
     }
 
@@ -1673,6 +1686,46 @@ class Episciences_Review
             'multiOptions' => $multiCheckboxOptions,
             'separator' => '',
             'decorators' => self::settingsMultiCheckboxDecorators(),
+        ]);
+    }
+
+    /**
+     * Deposit of the review reports in HAL. A journal that does not meet the requirements cannot enable it,
+     * but may still disable it.
+     * @throws Zend_Form_Exception
+     */
+    private function addHalReviewReportSettingsForm(Ccsd_Form $form): Ccsd_Form
+    {
+        $refusal = EligibilityPolicy::isEnabled($this) ? null : EligibilityPolicy::create()->checkJournal($this);
+        $translate = static fn(string $text): string => htmlspecialchars((string)Zend_Registry::get('Zend_Translate')->translate($text));
+        $description = $translate("Une fois l'article publié, l'équipe de la revue peut déposer dans HAL le rapport de relecture, qui reçoit un DOI. Chaque DOI est facturé par Crossref. Si vous désactivez cette option, aucun nouveau dépôt n'est possible ; les rapports déjà déposés vont à leur terme et restent en ligne.");
+
+        $form->addElement('checkbox', self::SETTING_HAL_REVIEW_REPORT_ENABLED, [
+            'label' => 'Déposer les rapports de relecture dans HAL',
+            'description' => $refusal === null
+                ? $description
+                : $description . '<br><strong>' . $translate("Activation impossible pour le moment.") . '</strong> ' . $translate($refusal->message()),
+            'options' => ['uncheckedValue' => 0, 'checkedValue' => 1],
+            'decorators' => self::settingsCheckboxDecorators(),
+        ]);
+
+        if ($refusal !== null) {
+            $form->getElement(self::SETTING_HAL_REVIEW_REPORT_ENABLED)
+                ?->setAttrib('disabled', 'disabled')
+                ->addValidator('InArray', true, [['0'], 'messages' => $refusal->message()]);
+        }
+
+        return $form->addElement('text', self::SETTING_HAL_REVIEW_REPORT_DOMAIN, [
+            'label' => 'Domaine HAL des rapports de relecture',
+            'description' => 'Code du domaine proposé par défaut au dépôt, par exemple « math » ou « spi.meca ».',
+            'filters' => ['StringTrim', 'StringToLower'],
+            'maxlength' => 100,
+            'validators' => [['Regex', true, [
+                'pattern' => HalDomain::PATTERN,
+                'messages' => [Zend_Validate_Regex::NOT_MATCH => "Ce code de domaine HAL n'est pas valide."],
+            ]]],
+            'decorators' => self::settingsFieldDecorators(),
+            'data-depends-on' => self::SETTING_HAL_REVIEW_REPORT_ENABLED,
         ]);
     }
 
@@ -2139,7 +2192,8 @@ class Episciences_Review
             self::SETTING_TO_REQUIRE_REVISION_DEADLINE, self::SETTING_START_STATS_AFTER_DATE,
             self::SETTING_ALLOW_EDIT_VOLUME_TITLE_WITH_PUBLISHED_ARTICLES, self::SETTING_DISPLAY_EMPTY_VOLUMES,
             self::SETTING_DISPLAY_SECONDARY_VOLUMES_ON_PUBLIC_PAGE, self::SETTING_DISCLOSE_EDITOR_NAMES_TO_AUTHORS,
-            self::SETTING_AUTHOR_EDITOR_COMMUNICATION,
+            self::SETTING_AUTHOR_EDITOR_COMMUNICATION, self::SETTING_HAL_REVIEW_REPORT_ENABLED,
+            self::SETTING_HAL_REVIEW_REPORT_DOMAIN,
         ];
 
         foreach ($settings as $setting) {

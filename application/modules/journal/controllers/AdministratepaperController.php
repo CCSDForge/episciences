@@ -26,6 +26,7 @@ use Episciences\Mail\RecipientSuggestions;
 use Episciences\Paper\ManagementRefusal;
 use Episciences\Paper\PaperAccess;
 use Episciences\Paper\ReassignmentPolicy;
+use Episciences\ReviewReport\ReportPanel;
 use Episciences\Paper\EditorialDecisionPolicy;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Paper\RepositoryVersionsService;
@@ -750,6 +751,8 @@ class AdministratepaperController extends PaperDefaultController
 
         // A DOI whose metadata update is pending or was rejected is still registered: shown as public
         $doi_status = Episciences_Paper_DoiQueue::getJournalDisplayStatus($doi_status);
+
+        $this->view->reviewReportPanel = ReportPanel::forPaper($paper, $review, (string)$doi_status, Episciences_Auth::isSecretary());
 
         try {
             $journalSetting = Zend_Registry::get('reviewSettingsDoi');

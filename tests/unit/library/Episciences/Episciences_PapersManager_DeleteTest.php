@@ -69,6 +69,7 @@ final class Episciences_PapersManager_DeleteTest extends TestCase
         'volume position',
         'projects',
         'conflicts',
+        'review report',
     ];
 
     private Zend_Db_Adapter_Abstract $db;
@@ -132,6 +133,7 @@ final class Episciences_PapersManager_DeleteTest extends TestCase
         $this->db->delete(T_VOLUME_PAPER_POSITION, ['PAPERID = ?' => self::PAPER_ID]);
         $this->db->delete(T_PAPER_PROJECTS, ['paperid = ?' => self::PAPER_ID]);
         $this->db->delete(T_PAPER_CONFLICTS, ['paper_id = ?' => self::PAPER_ID]);
+        $this->db->delete(T_REVIEW_REPORTS, ['paperid = ?' => self::PAPER_ID]);
         if ($this->tmpUserIds !== []) {
             $this->db->delete(T_TMP_USER, ['ID IN (?)' => array_values($this->tmpUserIds)]);
         }
@@ -347,6 +349,15 @@ final class Episciences_PapersManager_DeleteTest extends TestCase
         $this->db->insert(T_VOLUME_PAPER_POSITION, ['VID' => self::VOLUME_ID, 'PAPERID' => self::PAPER_ID, 'POSITION' => 1]);
         $this->db->insert(T_PAPER_PROJECTS, ['paperid' => self::PAPER_ID, 'funding' => '[]', 'source_id' => $this->sourceId]);
         $this->db->insert(T_PAPER_CONFLICTS, ['paper_id' => self::PAPER_ID, 'by' => 1, 'answer' => 'no']);
+        $this->db->insert(T_REVIEW_REPORTS, [
+            'paperid' => self::PAPER_ID,
+            'docid' => 1,
+            'rvid' => RVID,
+            'doi' => '10.12345/delete-paper-test.review',
+            'metadata' => '{}',
+            'consents' => '[]',
+            'report_date' => '2020-01-02',
+        ]);
     }
 
     /**
@@ -385,6 +396,7 @@ final class Episciences_PapersManager_DeleteTest extends TestCase
             'volume position' => $this->countWhere(T_VOLUME_PAPER_POSITION, 'PAPERID = ?', self::PAPER_ID),
             'projects' => $this->countWhere(T_PAPER_PROJECTS, 'paperid = ?', self::PAPER_ID),
             'conflicts' => $this->countWhere(T_PAPER_CONFLICTS, 'paper_id = ?', self::PAPER_ID),
+            'review report' => $this->countWhere(T_REVIEW_REPORTS, 'paperid = ?', self::PAPER_ID),
         ];
     }
 
