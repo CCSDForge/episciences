@@ -65,6 +65,13 @@ final class ReviewReportViewsTest extends ControllerTestCase
         yield 'failed' => [HalStatus::Failed, 'Recommencer le dépôt'];
     }
 
+    public function testTheHalDocumentIsLinkedToItsPageAndNotToItsPdf(): void
+    {
+        $xpath = $this->panel(new ReportPanel(true, $this->report(HalStatus::Online), Ineligibility::ReportInProgress, true));
+
+        self::assertSame('https://hal.science/hal-01234567v1', $xpath->evaluate('string(//dd/a/@href)'));
+    }
+
     public function testAnImpossibleDepositIsExplained(): void
     {
         $xpath = $this->panel(new ReportPanel(true, null, Ineligibility::PaperNotPublished, true));

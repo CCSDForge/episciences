@@ -83,8 +83,11 @@ final readonly class ReportPanel
             : null;
     }
 
+    /**
+     * Page of the document in HAL, not its PDF
+     */
     public static function halUrl(HalId $document): string
     {
-        return Episciences_Repositories::getPaperUrl(Episciences_Repositories::HAL_REPO_ID, $document->identifier, $document->version ?? 1);
+        return Episciences_Repositories::getDocUrl(Episciences_Repositories::HAL_REPO_ID, $document->identifier, $document->version ?? 1) ?? '';
     }
 }
