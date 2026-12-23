@@ -352,4 +352,28 @@ final class AdminViewsOutputEscapingTest extends TestCase
         self::assertStringNotContainsString('<img', (string)$layout->description);
         self::assertStringEndsWith('#12 - &lt;img src=x onerror=alert(1)&gt;', (string)$layout->description);
     }
+
+    public function testKnownReviewersListEscapesTheNamesAndLoginOfTheAccounts(): void
+    {
+        $reviewer = $this->createMock(\Episciences_Reviewer::class);
+        $reviewer->method('getUid')->willReturn(7);
+        $reviewer->method('getFirstname')->willReturn(self::PAYLOAD . ' first');
+        $reviewer->method('getLastname')->willReturn(self::PAYLOAD . ' last');
+        $reviewer->method('getEmail')->willReturn(self::PAYLOAD . ' email');
+        $reviewer->method('getUsername')->willReturn(self::PAYLOAD . ' login');
+        $reviewer->method('getLangueid')->willReturn('en');
+
+        $view = $this->view();
+        $view->paper = $this->paperWithTitle('Title');
+        $view->isExistingCriterionGrid = true;
+        $view->reviewers = [7 => $reviewer];
+        $view->referer = '/administratepaper/list';
+
+        $html = $this->renderWithRequest($view, 'partials/invitereviewer.phtml', 'administratepaper');
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        foreach (['first', 'last', 'email', 'login'] as $field) {
+            self::assertStringContainsString('<td>&lt;img src=x onerror=alert(1)&gt; ' . $field . '</td>', $html);
+        }
+    }
 }
