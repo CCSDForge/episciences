@@ -8,6 +8,7 @@ use Episciences\ReviewReport\Affiliation;
 use Episciences\ReviewReport\PaperMetadataProvider;
 use Episciences_Hal_TeiCacheManager;
 use Episciences_Paper;
+use Episciences_Paper_Authors_Repository;
 use Episciences_Repositories;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -20,6 +21,8 @@ use Zend_Db_Table_Abstract;
 
 final class PaperMetadataProviderTest extends TestCase
 {
+    use WithHalRepository;
+
     private const PAPER_ID = 999302;
 
     private Zend_Db_Adapter_Abstract $db;
@@ -31,6 +34,7 @@ final class PaperMetadataProviderTest extends TestCase
         $this->db = $db;
         $this->db->beginTransaction();
         Episciences_Hal_TeiCacheManager::setCachePool(new ArrayAdapter());
+        Episciences_Paper_Authors_Repository::setCachePool(new ArrayAdapter());
     }
 
     protected function tearDown(): void
