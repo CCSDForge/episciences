@@ -459,6 +459,23 @@ describe('invitereviewer-modal.js Test Suite', () => {
             expect($('.form-errors .errors').text()).toContain('Veuillez entrer un nom');
         });
 
+        test.each(['<b>Doe</b>', 'Doe &lt;', 'Doe\u0007x'])('should refuse the name %j', name => {
+            $('#email').val('alice@example.com');
+            $('#lastname').val(name);
+            global.isEmail.mockReturnValue(true);
+
+            expect(moduleUnderTest.validateTmpFormInvitation()).toBe(false);
+            expect($('.form-errors .errors').text()).toContain('les signes < et >');
+        });
+
+        test.each(["O'Brien", 'Smith & Sons', 'Jean-François', '赵'])('should accept the name %s', name => {
+            $('#email').val('alice@example.com');
+            $('#lastname').val(name);
+            global.isEmail.mockReturnValue(true);
+
+            expect(moduleUnderTest.validateTmpFormInvitation()).toBe(true);
+        });
+
         test('should aggregate errors when both are invalid', () => {
             $('#email').val('');
             $('#lastname').val('');

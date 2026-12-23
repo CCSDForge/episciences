@@ -82,6 +82,15 @@ class Episciences_Reviewer_AccountResolverTest extends TestCase
         self::assertSame('fzanasi', $login);
     }
 
+    public function testShortOrLongLoginBaseIsAValidLogin(): void
+    {
+        self::assertSame('joreviewer', Episciences_Reviewer_AccountResolver::generateLoginBase('John', 'O', 'j@example.org'));
+        self::assertSame('abreviewer', Episciences_Reviewer_AccountResolver::generateLoginBase('', 'Doe', 'ab@example.org'));
+
+        $long = Episciences_Reviewer_AccountResolver::generateLoginBase('John', str_repeat('a', 100), 'j@example.org');
+        self::assertTrue((new \Episciences\User\Validate\Username())->isValid($long . PHP_INT_MAX), 'room is left for a suffix');
+    }
+
     public function testResolveAvailableLoginIncrementsUntilFree(): void
     {
         $taken = ['fzanasi', 'fzanasi1', 'fzanasi2'];

@@ -505,6 +505,32 @@ final class ReviewerControllerInvitationAnswerTest extends ControllerTestCase
         self::assertNull($this->controller->view->invalid_form);
     }
 
+    public function testAccountIsStoredWithTheNamesAndLoginCheckedByTheForm(): void
+    {
+        // no account uses the login nor the address
+        $casAdapter = new \ReflectionProperty(\Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
+        $previous = $casAdapter->getValue();
+        $casAdapter->setValue(null, new \unit\modules\support\RecordingDbAdapter());
+
+        try {
+            $this->answer($this->postRequest([
+                'submitaccept' => '',
+                'USERNAME' => ' jdoe ',
+                'PASSWORD' => 'correct horse battery',
+                'FIRSTNAME' => ' Jane ',
+                'LASTNAME' => " O'Brien\n",
+                'LANGUEID' => 'fr',
+            ], true), $this->tmpUser());
+        } finally {
+            $casAdapter->setValue(null, $previous);
+        }
+
+        self::assertCount(1, $this->controller->saved, json_encode($this->controller->view->user_form?->getMessages(), JSON_THROW_ON_ERROR));
+        self::assertSame('jdoe', $this->controller->saved[0]['USERNAME']);
+        self::assertSame('Jane', $this->controller->saved[0]['FIRSTNAME']);
+        self::assertSame("O'Brien", $this->controller->saved[0]['LASTNAME']);
+    }
+
     public function testInvalidAccountFormMarksItsInvalidFieldsForAssistiveTechnologies(): void
     {
         // ORCID is validated without hitting the database, whereas FIRSTNAME and LASTNAME are missing

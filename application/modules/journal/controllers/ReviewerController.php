@@ -879,7 +879,8 @@ class ReviewerController extends PaperDefaultController
     }
 
     /**
-     * Keeps only the fields of the account form (keys are matched case-insensitively)
+     * Keeps only the fields of the account form, under their exact names: the model ignores the case of the keys,
+     * so "username" would replace the USERNAME checked by the form with a value that was not
      *
      * @param array<array-key, mixed> $data
      * @return array<array-key, mixed>
@@ -890,7 +891,7 @@ class ReviewerController extends PaperDefaultController
 
         return array_filter(
             $data,
-            static fn($key): bool => isset($allowedFields[strtoupper((string)$key)]),
+            static fn($key): bool => isset($allowedFields[$key]),
             ARRAY_FILTER_USE_KEY
         );
     }
@@ -1089,6 +1090,11 @@ class ReviewerController extends PaperDefaultController
 
                     if ($refusedFormIsValid) {
                         $data = array_merge($data, $refuse_form->getValues());
+                    } elseif (isset($user_form)) {
+                        // stored as they were validated (trimmed), not as they were posted
+                        foreach (['USERNAME', 'FIRSTNAME', 'LASTNAME'] as $field) {
+                            $data[$field] = $user_form->getValue($field);
+                        }
                     }
 
                     $this->saveanswer($invitation, $assignment, $paper, $data);

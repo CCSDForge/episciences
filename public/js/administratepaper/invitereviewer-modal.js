@@ -670,7 +670,7 @@ function show_errors(errors) {
     for (let i in errors) {
         html +=
             '<div style="margin-left: 10px; color: red"> * ' +
-            errors[i] +
+            htmlEntities(errors[i]) +
             '</div>';
     }
     html += '</div>';
@@ -834,6 +834,15 @@ function checkHomonyms(values) {
 }
 
 /**
+ * Whether a typed name is plain text; same rule as Episciences\User\Validate\PersonName, which decides
+ * @param {string} name
+ * @returns {boolean}
+ */
+function isPlainTextName(name) {
+    return !/[<>\p{Cc}]|&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/iu.test(name);
+}
+
+/**
  * Valide le formulaire : inviter un nouveau relecteur
  * @returns {boolean}
  */
@@ -850,6 +859,12 @@ function validateTmpFormInvitation() {
         } else {
             errors.push(translate('Veuillez entrer un nom'));
         }
+    } else if (!isPlainTextName($lastName.val().trim())) {
+        errors.push(
+            translate(
+                'Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle.'
+            )
+        );
     }
 
     if (errors.length) {

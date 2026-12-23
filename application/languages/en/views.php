@@ -3047,6 +3047,9 @@ return array(
     "Veuillez corriger les erreurs suivantes :" => "Please correct the following errors:",
     "Veuillez cocher la case de vérification anti-robot avant de soumettre le formulaire." => "Please check the anti-robot verification box before submitting the form.",
     "'%value%' n'est pas une URL valide (doit commencer par http:// ou https://)." => "'%value%' is not a valid URL (must start with http:// or https://).",
+    "Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle." => "A name cannot contain the < and > signs, HTML code or control characters.",
+    "Le nom d'utilisateur doit contenir entre 3 et 100 caractères." => "The username must have between 3 and 100 characters.",
+    "Le nom d'utilisateur ne peut contenir que des lettres, des chiffres, des espaces et les caractères _ - . @ +" => "The username can only contain letters, digits, spaces and the characters _ - . @ +",
     "Nom affiché publiquement sur la plateforme. S'il est laissé vide, vos prénom et nom seront utilisés." => "Name displayed publicly on the platform. If left empty, your first and last name will be used.",
     "Valider la modification" => "Confirm the change",
 

@@ -33,6 +33,7 @@ use Episciences\Paper\VolumePositionsViewer;
 use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\User\EmailPolicy;
+use Episciences\User\Validate\PersonName;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 
 /**
@@ -1765,6 +1766,12 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
+        // the names of an existing account are not checked: they are not typed here
+        if ($reviewerId === 0 && !self::hasValidNames($reviewer)) {
+            $this->refuseInvitation(400, PersonName::MESSAGE, $referer);
+            return false;
+        }
+
         // save temporary user in USER_TMP table
         if ($reviewerId === 0 && $isTmpReviewer) {
             $tmp_user = new Episciences_User_Tmp([
@@ -1953,6 +1960,23 @@ class AdministratepaperController extends PaperDefaultController
             'user_name' => $userName !== '' ? $userName : null,
             'screen_name' => $account->getScreenName(),
         ];
+    }
+
+    /**
+     * Whether the posted names of a new temporary account are plain text; a missing name is not an error here
+     *
+     * @param array<string, mixed> $reviewer posted reviewer
+     */
+    private static function hasValidNames(array $reviewer): bool
+    {
+        $validator = new PersonName();
+        foreach (['firstname', 'lastname', 'full_name'] as $field) {
+            if (isset($reviewer[$field]) && !$validator->isValid($reviewer[$field])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
