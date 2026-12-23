@@ -84,6 +84,14 @@ final readonly class ReportPanel
     }
 
     /**
+     * Whether the user may have the DOI refused by Crossref sent again
+     */
+    public function canRetryDoi(): bool
+    {
+        return $this->canDeposit && $this->isEnabled && $this->report?->doiStatus === DoiStatus::Failed;
+    }
+
+    /**
      * Page of the document in HAL, not its PDF
      */
     public static function halUrl(HalId $document): string

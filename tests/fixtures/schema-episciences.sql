@@ -841,7 +841,7 @@ CREATE TABLE `review_reports` (
   `file_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `report_date` date NOT NULL,
   `origin` enum('deposit','existing') CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL DEFAULT 'deposit',
-  `claimed_at` datetime DEFAULT NULL COMMENT 'start of the deposit in progress',
+  `claimed_at` datetime DEFAULT NULL COMMENT 'start of the deposit or of the DOI registration in progress',
   `date_deposited` datetime DEFAULT NULL,
   `date_online` datetime DEFAULT NULL,
   `date_created` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,

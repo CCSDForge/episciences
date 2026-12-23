@@ -21,6 +21,9 @@ final readonly class ReviewReportRepository
 {
     private const int MAX_ERROR_LENGTH = 2000;
 
+    /** Seconds after which a report still held by a request, whose process has stopped, is released */
+    private const int CLAIM_DURATION = 3600;
+
     private Zend_Db_Adapter_Abstract $db;
 
     public function __construct(?Zend_Db_Adapter_Abstract $db = null)
@@ -130,6 +133,159 @@ final readonly class ReviewReportRepository
     }
 
     /**
+     * Journals (RVID) with reports that still have something to wait for
+     *
+     * @return list<int>
+     */
+    public function findJournalIdsInProgress(): array
+    {
+        $select = $this->db->select()->distinct()->from(T_REVIEW_REPORTS, ['rvid'])
+            ->where('hal_status IN (?)', [HalStatus::Depositing->value, HalStatus::Submitted->value, HalStatus::ChangesRequested->value])
+            ->orWhere(sprintf("hal_status = '%s' AND doi_status = '%s'", HalStatus::Online->value, DoiStatus::Assigned->value))
+            ->orWhere('doi_status = ?', DoiStatus::Requested->value)
+            ->orWhere(sprintf("doi_status = '%s' AND relation_status = '%s'", DoiStatus::Public->value, RelationStatus::Pending->value));
+
+        return array_map(static fn(mixed $rvid): int => is_numeric($rvid) ? (int)$rvid : 0, array_values($this->db->fetchCol($select)));
+    }
+
+    /**
+     * Reports whose status in HAL may change: waiting for the moderation or for a correction
+     *
+     * @return list<ReviewReport>
+     */
+    public function findModerated(int $rvid): array
+    {
+        return $this->findAll($rvid, ['hal_status IN (?)' => [HalStatus::Submitted->value, HalStatus::ChangesRequested->value]]);
+    }
+
+    /**
+     * Reports whose deposit started long ago and never ended
+     *
+     * @return list<ReviewReport>
+     */
+    public function findInterruptedDeposits(int $rvid): array
+    {
+        return $this->findAll($rvid, ['hal_status = ?' => HalStatus::Depositing->value, self::expiredClaim() => null]);
+    }
+
+    /**
+     * @return list<ReviewReport> online in HAL, with a DOI unknown to Crossref
+     */
+    public function findToRegister(int $rvid): array
+    {
+        return $this->findAll($rvid, ['hal_status = ?' => HalStatus::Online->value, 'doi_status = ?' => DoiStatus::Assigned->value]);
+    }
+
+    /**
+     * @return list<ReviewReport> whose DOI waits for the answer of Crossref
+     */
+    public function findRegistering(int $rvid): array
+    {
+        return $this->findAll($rvid, ['doi_status = ?' => DoiStatus::Requested->value]);
+    }
+
+    /**
+     * @return list<ReviewReport> with a registered DOI that the paper does not mention yet
+     */
+    public function findWithoutRelation(int $rvid): array
+    {
+        return $this->findAll($rvid, [
+            'doi_status = ?' => DoiStatus::Public->value,
+            'relation_status = ?' => RelationStatus::Pending->value,
+        ]);
+    }
+
+    /**
+     * Whether a HAL document is the review report of the paper, with a registered DOI
+     *
+     * @param int $docId any version of the paper
+     */
+    public function isRegisteredReport(int $docId, string $halId): bool
+    {
+        $select = $this->db->select()
+            ->from(['r' => T_REVIEW_REPORTS], ['id'])
+            ->join(['p' => T_PAPERS], 'p.PAPERID = r.paperid', [])
+            ->where('p.DOCID = ?', $docId)
+            ->where('r.hal_id = ?', $halId)
+            ->where('r.doi_status = ?', DoiStatus::Public->value);
+
+        return $this->db->fetchOne($select) !== false;
+    }
+
+    /**
+     * Record the decision of the HAL moderators
+     *
+     * @return bool false when another request changed the report meanwhile
+     */
+    public function recordModeration(ReviewReport $report, HalStatus $status, string $comment): bool
+    {
+        return $this->transition($report->id, $report->halStatus, [
+            'hal_status' => $status->value,
+            'hal_comment' => $comment === '' ? null : $comment,
+            'last_error' => null,
+        ] + ($status === HalStatus::Online ? ['date_online' => new Zend_Db_Expr('NOW()')] : []));
+    }
+
+    /**
+     * Hold the DOI for its registration, so that it is sent to Crossref once
+     */
+    public function claimDoi(int $id): bool
+    {
+        return $this->doiTransition($id, DoiStatus::Assigned, DoiStatus::Requested, ['claimed_at' => new Zend_Db_Expr('NOW()')]);
+    }
+
+    /**
+     * Whether the registration started long enough ago for Crossref to know it
+     */
+    public function isDoiClaimExpired(int $id): bool
+    {
+        return $this->db->fetchOne(
+            $this->db->select()->from(T_REVIEW_REPORTS, ['id'])->where('id = ?', $id)->where(self::expiredClaim())
+        ) !== false;
+    }
+
+    /**
+     * Give back a DOI that did not reach Crossref: it is sent again
+     */
+    public function releaseDoi(int $id): bool
+    {
+        return $this->doiTransition($id, DoiStatus::Requested, DoiStatus::Assigned, ['claimed_at' => null]);
+    }
+
+    public function markDoiPublic(int $id): bool
+    {
+        return $this->doiTransition($id, DoiStatus::Requested, DoiStatus::Public, ['claimed_at' => null, 'last_error' => null]);
+    }
+
+    /**
+     * The DOI is not sent again until a user asks for it: see retryDoi()
+     */
+    public function markDoiFailed(int $id, string $error): bool
+    {
+        return $this->doiTransition($id, DoiStatus::Requested, DoiStatus::Failed, [
+            'claimed_at' => null,
+            'last_error' => mb_substr($error, 0, self::MAX_ERROR_LENGTH),
+        ]);
+    }
+
+    /**
+     * Have a refused DOI sent again
+     */
+    public function retryDoi(int $id): bool
+    {
+        return $this->doiTransition($id, DoiStatus::Failed, DoiStatus::Assigned, ['last_error' => null]);
+    }
+
+    public function markRelationDone(int $id): bool
+    {
+        return $this->db->update(
+            T_REVIEW_REPORTS,
+            ['relation_status' => RelationStatus::Done->value],
+            ['id = ?' => $id, 'relation_status = ?' => RelationStatus::Pending->value]
+        ) === 1;
+    }
+
+    /**
      * Give the reports of a merged account to the kept one
      *
      * @return int number of reports changed
@@ -141,6 +297,44 @@ final readonly class ReviewReportRepository
         }
 
         return $this->db->update(T_REVIEW_REPORTS, ['uid' => $newUid], ['uid = ?' => $oldUid]);
+    }
+
+    /**
+     * @param array<string, mixed> $conditions values by condition, null for a condition without value
+     * @return list<ReviewReport>
+     */
+    private function findAll(int $rvid, array $conditions): array
+    {
+        $select = $this->db->select()->from(T_REVIEW_REPORTS)->where('rvid = ?', $rvid)->order('id ASC');
+
+        foreach ($conditions as $condition => $value) {
+            $select->where($condition, $value);
+        }
+
+        return array_map(
+            static fn(mixed $row): ReviewReport => ReviewReport::fromRow(is_array($row) ? $row : []),
+            array_values($this->db->fetchAll($select))
+        );
+    }
+
+    /**
+     * Compared by the database, whose time zone may differ from the one of PHP
+     */
+    private static function expiredClaim(): string
+    {
+        return sprintf('(claimed_at IS NULL OR claimed_at <= NOW() - INTERVAL %d SECOND)', self::CLAIM_DURATION);
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     */
+    private function doiTransition(int $id, DoiStatus $from, DoiStatus $to, array $values): bool
+    {
+        return $this->db->update(
+            T_REVIEW_REPORTS,
+            ['doi_status' => $to->value] + $values,
+            ['id = ?' => $id, 'doi_status = ?' => $from->value]
+        ) === 1;
     }
 
     /**

@@ -54,7 +54,7 @@ $icon = match ($report?->halStatus) {
                 <?php endif; ?>
                 <?php if ($panel->canDeposit && $report->lastError !== '') : ?>
                     <dt><?= $this->escape($this->translate('Cause du dernier échec')) ?></dt>
-                    <dd><?= nl2br($this->escape($report->lastError)) ?></dd>
+                    <dd><?= nl2br($this->escape($this->translate($report->lastError))) ?></dd>
                 <?php endif; ?>
             </dl>
 
@@ -66,6 +66,13 @@ $icon = match ($report?->halStatus) {
                     </a>
                 </p>
             <?php endif; ?>
+        <?php endif; ?>
+
+        <?php if ($panel->canRetryDoi()) : ?>
+            <form method="post" action="<?= $this->escape($this->url($params + ['action' => 'retrydoi'], null, true)) ?>">
+                <input type="hidden" name="csrf_token" value="<?= $this->escape(Episciences_Csrf_Helper::getSessionToken()) ?>">
+                <button type="submit" class="btn btn-primary btn-sm"><?= $this->escape($this->translate("Relancer l'enregistrement du DOI")) ?></button>
+            </form>
         <?php endif; ?>
 
         <?php if ($duplicate !== null) : ?>

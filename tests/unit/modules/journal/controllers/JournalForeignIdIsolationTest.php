@@ -135,6 +135,7 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'administratereviewreport-attach' => AdministratereviewreportControllerTest::class,
         'administratereviewreport-file' => AdministratereviewreportControllerTest::class,
         'administratereviewreport-form' => AdministratereviewreportControllerTest::class,
+        'administratereviewreport-retrydoi' => AdministratereviewreportControllerTest::class,
         'administratereviewreport-save' => AdministratereviewreportControllerTest::class,
         'activity-view' => ActivityControllerViewTest::class,
         'administrategraphabstract-addgraphabs' => AdministrategraphabstractControllerAccessTest::class,

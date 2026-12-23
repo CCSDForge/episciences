@@ -13,6 +13,7 @@ use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Paper\RelationshipMapper;
 use Episciences\Repositories\HAL\TeiLinkedDataParser;
 use Episciences\Repositories\OaiAccess;
+use Episciences\ReviewReport\ReviewReportRepository;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Submit\Checklist\ChecklistFormBuilder;
 use Episciences\Submit\Checklist\ChecklistProvider;
@@ -3293,6 +3294,11 @@ class Episciences_Submit
         }
 
         [$halId, $halIdWithoutVersion, $version] = $parsedHalId;
+
+        // The paper is linked to the DOI of its review report, which replaced this document
+        if ((new ReviewReportRepository())->isRegisteredReport($docId, $halIdWithoutVersion)) {
+            return 0;
+        }
 
         // The same HAL document may already be linked with or without a version suffix
         if (Episciences_Paper_DatasetsManager::hasHalDocument($docId, $halIdWithoutVersion)) {

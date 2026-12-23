@@ -19,7 +19,8 @@ use InvalidArgumentException;
  */
 final readonly class EligibilityPolicy
 {
-    private const array REGISTERED_DOI_STATUSES = [
+    /** Statuses (doi_queue) of a paper whose DOI is registered at Crossref */
+    public const array REGISTERED_DOI_STATUSES = [
         Episciences_Paper_DoiQueue::STATUS_PUBLIC,
         Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING,
         Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED,

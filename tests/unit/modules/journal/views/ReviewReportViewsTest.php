@@ -72,6 +72,25 @@ final class ReviewReportViewsTest extends ControllerTestCase
         self::assertSame('https://hal.science/hal-01234567v1', $xpath->evaluate('string(//dd/a/@href)'));
     }
 
+    #[DataProvider('failedDois')]
+    public function testAFailedDoiCanBeSentAgain(DoiStatus $status, bool $canDeposit, bool $isEnabled, bool $isOffered): void
+    {
+        $xpath = $this->panel(new ReportPanel($isEnabled, $this->report(HalStatus::Online, [], $status), Ineligibility::ReportInProgress, $canDeposit));
+
+        self::assertSame($isOffered ? 1.0 : 0.0, $xpath->evaluate('count(//form[contains(@action, "/retrydoi")][input[@name="csrf_token"]]/button)'));
+    }
+
+    /**
+     * @return iterable<string, array{DoiStatus, bool, bool, bool}>
+     */
+    public static function failedDois(): iterable
+    {
+        yield 'failed' => [DoiStatus::Failed, true, true, true];
+        yield 'in progress' => [DoiStatus::Requested, true, true, false];
+        yield 'other role' => [DoiStatus::Failed, false, true, false];
+        yield 'deposits disabled' => [DoiStatus::Failed, true, false, false];
+    }
+
     public function testAnImpossibleDepositIsExplained(): void
     {
         $xpath = $this->panel(new ReportPanel(true, null, Ineligibility::PaperNotPublished, true));
@@ -179,11 +198,11 @@ final class ReviewReportViewsTest extends ControllerTestCase
     /**
      * @param array<string, mixed> $metadata
      */
-    private function report(HalStatus $status, array $metadata = []): ReviewReport
+    private function report(HalStatus $status, array $metadata = [], DoiStatus $doiStatus = DoiStatus::Assigned): ReviewReport
     {
         return new ReviewReport(
             1, 1, 5, RVID, 42, new HalId('hal-01234567', 1), $status, self::SCRIPT, '10.12345/test.1.review',
-            DoiStatus::Assigned, '', $metadata, [], 'report.pdf', '2026-01-02'
+            $doiStatus, '', $metadata, [], 'report.pdf', '2026-01-02'
         );
     }
 }

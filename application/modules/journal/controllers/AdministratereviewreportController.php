@@ -20,6 +20,7 @@ use Episciences\ReviewReport\DepositResult;
 use Episciences\ReviewReport\DepositService;
 use Episciences\ReviewReport\EligibilityPolicy;
 use Episciences\ReviewReport\Hal\Language;
+use Episciences\ReviewReport\Ineligibility;
 use Episciences\ReviewReport\Licence;
 use Episciences\ReviewReport\PaperMetadataProvider;
 use Episciences\ReviewReport\PaperReviewers;
@@ -50,6 +51,8 @@ class AdministratereviewreportController extends DefaultController
     private const string MSG_IMPERSONATING = "Vous êtes connecté avec le compte d'une autre personne : revenez à votre compte pour déposer un rapport.";
     private const string MSG_NOT_ALLOWED = "Vous n'avez pas les droits suffisants pour déposer un rapport de relecture.";
     private const string MSG_NOT_ATTACHED = "Le document n'a pas pu être rattaché : HAL n'a pas confirmé son état. Réessayez plus tard.";
+    private const string MSG_DOI_RETRY_PLANNED = "L'enregistrement du DOI va être relancé automatiquement.";
+    private const string MSG_DOI_NOT_FAILED = "L'enregistrement de ce DOI n'est pas en échec : rien n'a été relancé.";
     private const string MSG_FILE_REQUIRED = 'Choisissez le PDF du rapport.';
     private const string MSG_FILE_TOO_BIG = 'Le fichier dépasse la taille maximale autorisée.';
 
@@ -159,6 +162,47 @@ class AdministratereviewreportController extends DefaultController
             'attached' => true,
         ]);
         $this->redirectWithMessage(self::paperUrl($paper), Ccsd_View_Helper_Message::MSG_SUCCESS, 'Le document HAL a été rattaché à cet article.');
+    }
+
+    /**
+     * Have the DOI refused by Crossref sent again by the automatic processing
+     */
+    public function retrydoiAction(): void
+    {
+        $this->disableView();
+        $refusal = MutationRequestGuard::checkPostWithToken($this->httpRequest());
+
+        if ($refusal !== null) {
+            $this->redirectWithMessage('/', Ccsd_View_Helper_Message::MSG_ERROR, self::mutationRefusalMessage($refusal));
+            return;
+        }
+
+        if (!Episciences_Auth::isSecretary()) {
+            $this->refuse(self::MSG_NOT_ALLOWED);
+            return;
+        }
+
+        $paper = $this->resolvePaper($this->httpRequest()->getParam('docid'), PaperAccess::MANAGE);
+
+        if ($paper instanceof ManagementRefusal) {
+            $this->denyPaperAccess($paper, PaperAccess::MANAGE);
+            return;
+        }
+
+        if (!EligibilityPolicy::isEnabled($this->journal())) {
+            $this->refuse(Ineligibility::Disabled->message());
+            return;
+        }
+
+        $repository = new ReviewReportRepository();
+        $report = $repository->findByPaperId((int)$paper->getPaperid());
+        $isPlanned = $report !== null && $repository->retryDoi($report->id);
+
+        $this->redirectWithMessage(
+            self::paperUrl($paper),
+            $isPlanned ? Ccsd_View_Helper_Message::MSG_SUCCESS : Ccsd_View_Helper_Message::MSG_ERROR,
+            $isPlanned ? self::MSG_DOI_RETRY_PLANNED : self::MSG_DOI_NOT_FAILED
+        );
     }
 
     /**

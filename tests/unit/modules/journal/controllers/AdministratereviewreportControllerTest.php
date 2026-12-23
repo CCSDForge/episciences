@@ -15,10 +15,13 @@ use Episciences_Review;
 use Episciences_Tools;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
+use unit\library\Episciences\ReviewReport\ReviewReportFixtures;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\DispatchResult;
 use unit\modules\support\TestableReviewReportController;
 use Zend_Controller_Request_HttpTestCase;
+
+require_once __DIR__ . '/../../../library/Episciences/ReviewReport/ReviewReportFixtures.php';
 
 /**
  * Deposit of a review report: who may do it, on which paper, and what is stored and sent.
@@ -201,6 +204,7 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
         yield 'form' => ['form'];
         yield 'save' => ['save'];
         yield 'attach' => ['attach'];
+        yield 'retrydoi' => ['retrydoi'];
         yield 'file' => ['file'];
     }
 
@@ -288,6 +292,32 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
             'report_date' => '2026-01-02',
             'anonymity' => '1',
         ], $withToken, ['docid' => self::DOC_ID]));
+    }
+
+    #[DataProvider('doiRetries')]
+    public function testOnlyAFailedDoiIsSentAgain(string $enabled, bool $withToken, int $updatedRows, bool $isAsked): void
+    {
+        $this->givenPaper([], [Episciences_Review::SETTING_HAL_REVIEW_REPORT_ENABLED => $enabled]);
+        $this->db->insert(T_REVIEW_REPORTS, ReviewReportFixtures::row(['paperid' => self::PAPER_ID, 'docid' => self::DOC_ID, 'doi_status' => 'failed']));
+        $this->db->setAffectedRows($updatedRows);
+        $before = count($this->db->updates());
+
+        $result = $this->runAction('retrydoi', $this->postRequest([], $withToken, ['docid' => self::DOC_ID]));
+        $updates = array_slice($this->db->updates(), $before);
+
+        self::assertSame(302, $result->statusCode());
+        self::assertSame($isAsked ? [['doi_status' => 'assigned', 'last_error' => null]] : [], array_column($updates, 'values'));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, int, bool}>
+     */
+    public static function doiRetries(): iterable
+    {
+        yield 'failed' => ['1', true, 1, true];
+        yield 'no longer failed' => ['1', true, 0, true];
+        yield 'without token' => ['1', false, 1, false];
+        yield 'deposits disabled' => ['0', true, 1, false];
     }
 
     private function runAction(string $action, Zend_Controller_Request_HttpTestCase $request): DispatchResult

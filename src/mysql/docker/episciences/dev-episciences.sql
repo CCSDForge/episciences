@@ -7836,7 +7836,8 @@ INSERT INTO `MAIL_TEMPLATE` (`ID`, `PARENTID`, `RVID`, `RVCODE`, `KEY`, `TYPE`, 
 (111, NULL, NULL, NULL, 'user_password_changed', 'user', 9),
 (112, NULL, NULL, NULL, 'inbox_anticipated_version_author_copy', 'paper_submission', 9),
 (113, NULL, NULL, NULL, 'inbox_anticipated_version_editor_copy', 'paper_submission', 10),
-(114, NULL, NULL, NULL, 'reminder_expired_reviewer_invitation_editor_version', 'paper_review_reminder', 7);
+(114, NULL, NULL, NULL, 'reminder_expired_reviewer_invitation_editor_version', 'paper_review_reminder', 7),
+(115, NULL, NULL, NULL, 'review_report_hal_action_required', 'paper_review', NULL);
 
 -- --------------------------------------------------------
 
@@ -8316,7 +8317,7 @@ CREATE TABLE `review_reports` (
   `file_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `report_date` date NOT NULL,
   `origin` enum('deposit','existing') CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL DEFAULT 'deposit',
-  `claimed_at` datetime DEFAULT NULL COMMENT 'start of the deposit in progress',
+  `claimed_at` datetime DEFAULT NULL COMMENT 'start of the deposit or of the DOI registration in progress',
   `date_deposited` datetime DEFAULT NULL,
   `date_online` datetime DEFAULT NULL,
   `date_created` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
