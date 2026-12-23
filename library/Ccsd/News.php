@@ -172,7 +172,8 @@ class Ccsd_News
         }
 
         if (!$isInsert) {
-            $this->updateTranslation($id, $lang);
+            // The form only shows the active languages: the texts of the other ones are kept
+            $this->updateTranslation($id, $lang, $this->_languages);
         } else {
             $writer = new Ccsd_Lang_Writer($lang);
             $writer->add($this->_dirLangFiles, self::PREFIX_FILENAME);
@@ -207,10 +208,22 @@ class Ccsd_News
         return $clean;
     }
 
-    private function updateTranslation(int $newsId, array $data = []): bool
+    /**
+     * Replace the texts of a news in the translation files
+     * @param int $newsId
+     * @param array<string, array<string, string>> $data new texts, by key then language
+     * @param array<int|string, mixed>|null $languages languages whose previous texts are removed, null: all of them
+     * @return bool
+     */
+    private function updateTranslation(int $newsId, array $data = [], ?array $languages = null): bool
     {
-        $translations = Episciences_Tools::getOtherTranslations($this->_dirLangFiles, self::PREFIX_FILENAME, '#^(title|content)_' . $newsId . '$#');
+        $translations = Episciences_Tools::getTranslations($this->_dirLangFiles, self::PREFIX_FILENAME . '.php');
 
+        foreach (array_keys($translations) as $lang) {
+            if ($languages === null || in_array($lang, $languages, true)) {
+                unset($translations[$lang]['title_' . $newsId], $translations[$lang]['content_' . $newsId]);
+            }
+        }
 
         if (!empty($data)) {
 

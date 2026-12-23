@@ -28,6 +28,7 @@ final class AdministratemailTemplateListTest extends ControllerTestCase
     /** @var list<string> SQL of the lists of templates */
     private array $queries = [];
 
+    #[\Override]
     public static function setUpBeforeClass(): void
     {
         self::loadController('journal', 'AdministratemailController');
@@ -38,6 +39,7 @@ final class AdministratemailTemplateListTest extends ControllerTestCase
         }
     }
 
+    #[\Override]
     protected function setUp(): void
     {
         Zend_Registry::set('Zend_Locale', new Zend_Locale('en'));

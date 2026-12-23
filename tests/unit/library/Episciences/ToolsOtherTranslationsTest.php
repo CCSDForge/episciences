@@ -14,6 +14,7 @@ final class ToolsOtherTranslationsTest extends TestCase
 {
     private string $path = '';
 
+    #[\Override]
     protected function setUp(): void
     {
         // build/ of the project: ignored by git, and writable by the test user (see make test-php)
@@ -21,6 +22,7 @@ final class ToolsOtherTranslationsTest extends TestCase
         self::assertTrue(mkdir($this->path, 0777, true), 'temporary folder created');
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         foreach (glob($this->path . '*/*') ?: [] as $file) {

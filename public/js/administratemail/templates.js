@@ -161,7 +161,10 @@ function initFilters(container, search) {
     const links = container.querySelectorAll('a[data-keep-filters]');
     let statusTimer;
 
-    function update() {
+    /**
+     * @param {string} hash fragment kept in the URL
+     */
+    function update(hash = '') {
         const filters = {
             q: q.value,
             recipient: recipient.value,
@@ -201,7 +204,7 @@ function initFilters(container, search) {
         window.history.replaceState(
             window.history.state,
             '',
-            window.location.pathname + search + window.location.hash
+            window.location.pathname + search + hash
         );
     }
 
@@ -215,6 +218,7 @@ function initFilters(container, search) {
         }, STATUS_DELAY_MS);
     }
 
+    // The template asked by the URL is dropped: a reload would clear the filters to show it
     function onChange() {
         update();
         announce();
@@ -239,15 +243,18 @@ function initFilters(container, search) {
     });
 
     form.hidden = false;
-    update();
+    update(window.location.hash);
 
     // Template asked by the URL: shown even if the filters of the other page leave it out here
     const target = findRow(container, window.location.hash.slice(1));
 
     if (target) {
         if (target.hidden) {
-            form.reset();
-            update();
+            // Not form.reset(): its handler moves the focus to the search field
+            q.value = '';
+            recipient.value = '';
+            custom.checked = false;
+            update(window.location.hash);
         }
         target.scrollIntoView();
     }
@@ -337,8 +344,14 @@ function initTemplates() {
 
     if (previous) {
         const row = findRow(container, previous.key);
-        row?.querySelector('[data-edit-url]')?.focus();
-        row?.scrollIntoView({ block: 'center' });
+
+        if (row && !row.hidden) {
+            row.querySelector('[data-edit-url]')?.focus();
+            row.scrollIntoView({ block: 'center' });
+        } else {
+            // Left out by the filters, e.g. no longer customised after a revert
+            container.querySelector('#templates-query').focus();
+        }
     }
 }
 

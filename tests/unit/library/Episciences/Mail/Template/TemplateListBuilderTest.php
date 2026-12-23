@@ -25,6 +25,7 @@ use Zend_Translate;
  */
 final class TemplateListBuilderTest extends TestCase
 {
+    #[\Override]
     protected function setUp(): void
     {
         // The template constructor sets a locale, which reads the registry

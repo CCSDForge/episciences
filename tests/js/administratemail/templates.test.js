@@ -200,6 +200,20 @@ describe('list', () => {
             document.querySelector('[data-key="refused"]')
         );
         expect(window.location.hash).toBe('#refused');
+
+        jest.runAllTimers();
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    it('keeps a new search after a reload, whatever the template asked before', () => {
+        window.history.replaceState(null, '', '#refused');
+        initTemplates();
+        type('accepte');
+        expect(window.location.hash).toBe('');
+
+        initTemplates();
+        expect(visibleKeys()).toEqual(['accepted']);
+        expect(window.location.search).toBe('?q=accepte');
     });
 
     it('announces the result once the user stops typing', () => {
@@ -269,6 +283,23 @@ describe('list', () => {
         );
         expect(sessionStorage).toHaveLength(0);
     });
+
+    it.each([
+        ['hidden by the filters', 'refused'],
+        ['no longer listed', 'unknown'],
+    ])(
+        'gives the focus to the search field when the template is %s',
+        (_label, key) => {
+            sessionStorage.setItem(
+                'mailTemplates.return',
+                JSON.stringify({ search: '?custom=1', key })
+            );
+            initTemplates();
+
+            expect(visibleKeys()).toEqual(['accepted']);
+            expect(document.activeElement.id).toBe('templates-query');
+        }
+    );
 
     it('asks for a confirmation showing the name as text before a revert', () => {
         initTemplates();
