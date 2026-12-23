@@ -1,0 +1,95 @@
+<?php
+
+use Episciences\ReviewReport\DoiStatus;
+use Episciences\ReviewReport\HalStatus;
+use Episciences\ReviewReport\ReportPanel;
+
+/** @var ReportPanel $panel */
+$panel = $this->panel;
+$report = $panel->report;
+$docId = (int)$this->docid;
+$actionLabel = $panel->actionLabel();
+$explanation = $panel->explanation();
+$duplicate = $panel->duplicate();
+$params = ['controller' => 'administratereviewreport', 'docid' => $docId];
+
+$icon = match ($report?->halStatus) {
+    null => '',
+    HalStatus::Online => 'fa-circle-check',
+    HalStatus::Depositing, HalStatus::Submitted => 'fa-clock',
+    HalStatus::ChangesRequested, HalStatus::Refused, HalStatus::Failed => 'fa-triangle-exclamation',
+};
+?>
+<section id="review-report-panel" class="panel panel-default collapsable" aria-labelledby="review-report-panel-title">
+    <div class="panel-heading">
+        <h2 class="panel-title" id="review-report-panel-title"><?= $this->escape($this->translate('Rapport de relecture')) ?></h2>
+    </div>
+    <div class="panel-body in">
+        <?php if ($report === null) : ?>
+            <p><?= $this->escape($this->translate("Aucun rapport de relecture n'est déposé dans HAL pour cet article.")) ?></p>
+        <?php else : ?>
+            <p>
+                <span class="fas <?= $icon ?>" aria-hidden="true"></span>
+                <strong><?= $this->escape($this->translate($report->halStatus->label())) ?></strong><br>
+                <?= $this->escape($this->translate($report->halStatus->nextStep())) ?>
+            </p>
+
+            <dl>
+                <?php if ($report->halDocument !== null) : ?>
+                    <dt><?= $this->escape($this->translate('Document HAL')) ?></dt>
+                    <dd><a href="<?= $this->escape(ReportPanel::halUrl($report->halDocument)) ?>"><?= $this->escape($report->halDocument->toString()) ?></a></dd>
+                <?php endif; ?>
+                <dt><?= $this->escape($this->translate('DOI du rapport')) ?></dt>
+                <dd>
+                    <?php if ($report->doiStatus === DoiStatus::Public) : ?>
+                        <?= $this->DoiAsLink($report->doi) ?>
+                    <?php else : ?>
+                        <?= $this->escape($report->doi) ?>
+                    <?php endif; ?>
+                    (<?= $this->escape($this->translate($report->doiStatus->label())) ?>)
+                </dd>
+                <?php if ($panel->canDeposit && $report->halComment !== '') : ?>
+                    <dt><?= $this->escape($this->translate('Commentaire de HAL')) ?></dt>
+                    <dd><?= nl2br($this->escape($report->halComment)) ?></dd>
+                <?php endif; ?>
+                <?php if ($panel->canDeposit && $report->lastError !== '') : ?>
+                    <dt><?= $this->escape($this->translate('Cause du dernier échec')) ?></dt>
+                    <dd><?= nl2br($this->escape($this->translate($report->lastError))) ?></dd>
+                <?php endif; ?>
+            </dl>
+
+            <?php if ($panel->canDeposit && $report->fileName !== '') : ?>
+                <p>
+                    <a href="<?= $this->escape($this->url($params + ['action' => 'file'], null, true)) ?>">
+                        <span class="fas fa-file-pdf" aria-hidden="true"></span>
+                        <?= $this->escape($this->translate('Lire le PDF du rapport déposé')) ?>
+                    </a>
+                </p>
+            <?php endif; ?>
+        <?php endif; ?>
+
+        <?php if ($panel->canRetryDoi()) : ?>
+            <form method="post" action="<?= $this->escape($this->url($params + ['action' => 'retrydoi'], null, true)) ?>">
+                <input type="hidden" name="csrf_token" value="<?= $this->escape(Episciences_Csrf_Helper::getSessionToken()) ?>">
+                <button type="submit" class="btn btn-primary btn-sm"><?= $this->escape($this->translate("Relancer l'enregistrement du DOI")) ?></button>
+            </form>
+        <?php endif; ?>
+
+        <?php if ($duplicate !== null) : ?>
+            <form method="post" action="<?= $this->escape($this->url($params + ['action' => 'attach'], null, true)) ?>">
+                <input type="hidden" name="csrf_token" value="<?= $this->escape(Episciences_Csrf_Helper::getSessionToken()) ?>">
+                <p>
+                    <?= $this->escape($this->translate('HAL contient déjà un document portant ce titre :')) ?>
+                    <a href="<?= $this->escape(ReportPanel::halUrl($duplicate)) ?>"><?= $this->escape($duplicate->toString()) ?></a>.
+                    <?= $this->escape($this->translate("Ouvrez-le pour vérifier s'il s'agit du rapport de cet article.")) ?>
+                </p>
+                <button type="submit" class="btn btn-primary btn-sm"><?= $this->escape($this->translate("C'est ce rapport : le rattacher")) ?></button>
+                <a class="btn btn-default btn-sm" href="<?= $this->escape($this->url($params + ['action' => 'form'], null, true)) ?>"><?= $this->escape($this->translate((string)$actionLabel)) ?></a>
+            </form>
+        <?php elseif ($actionLabel !== null) : ?>
+            <a class="btn btn-primary btn-sm" href="<?= $this->escape($this->url($params + ['action' => 'form'], null, true)) ?>"><?= $this->escape($this->translate($actionLabel)) ?></a>
+        <?php elseif ($explanation !== null) : ?>
+            <p class="help-block"><?= $this->escape($this->translate('Dépôt impossible pour le moment :')) ?> <?= $this->escape($this->translate($explanation)) ?></p>
+        <?php endif; ?>
+    </div>
+</section>

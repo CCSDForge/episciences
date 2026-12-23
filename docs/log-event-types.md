@@ -70,6 +70,10 @@ This document lists the various log event types used in the Episciences platform
 | `dd_uploaded` | `CODE_DD_UPLOADED` | Data descriptor uploaded | Descripteur de données chargé | info |
 | `swd_uploaded` | `CODE_SWD_UPLOADED` | Software descriptor uploaded | Descripteur de logiciel chargé | info |
 | `revision_deadline_updated` | `CODE_REVISION_DEADLINE_UPDATED` | New revision deadline | - | warning |
+| `review_report_deposited` | `CODE_REVIEW_REPORT_DEPOSITED` | Review report deposited in HAL | Rapport de relecture déposé dans HAL | info |
+| `review_report_online` | `CODE_REVIEW_REPORT_ONLINE` | Review report online in HAL | Rapport de relecture en ligne dans HAL | success |
+| `review_report_refused` | `CODE_REVIEW_REPORT_REFUSED` | Review report refused by HAL | Rapport de relecture refusé par HAL | danger |
+| `review_report_doi_registered` | `CODE_REVIEW_REPORT_DOI_REGISTERED` | DOI of the review report registered with Crossref | DOI du rapport de relecture déclaré chez Crossref | success |
 
 ## Technical Details
 

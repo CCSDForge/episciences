@@ -99,6 +99,12 @@ class Episciences_Paper_Logger
     public const CODE_REVISION_DEADLINE_UPDATED = 'revision_deadline_updated';
     public const CODE_LICENSE_UPDATED = "paper_license_updated";
 
+    // Review report deposited in HAL, see Episciences\ReviewReport
+    public const CODE_REVIEW_REPORT_DEPOSITED = 'review_report_deposited';
+    public const CODE_REVIEW_REPORT_DOI_REGISTERED = 'review_report_doi_registered';
+    public const CODE_REVIEW_REPORT_ONLINE = 'review_report_online';
+    public const CODE_REVIEW_REPORT_REFUSED = 'review_report_refused';
+
 
     // log type css class — sorted alphabetically by key (constant value)
     public static array $_css = [
@@ -153,6 +159,10 @@ class Episciences_Paper_Logger
         self::CODE_REVISION_REQUEST_ANSWER              => self::VIOLET,
         self::CODE_REVISION_REQUEST_NEW_VERSION         => self::VIOLET,
         self::CODE_REVISION_REQUEST_TMP_VERSION         => self::VIOLET,
+        self::CODE_REVIEW_REPORT_DEPOSITED                   => self::INFO,
+        self::CODE_REVIEW_REPORT_DOI_REGISTERED              => self::SUCCESS,
+        self::CODE_REVIEW_REPORT_ONLINE                      => self::SUCCESS,
+        self::CODE_REVIEW_REPORT_REFUSED                     => self::DANGER,
         self::CODE_REVIEWER_ASSIGNMENT                  => self::WARNING,
         self::CODE_REVIEWER_INVITATION                  => self::WARNING,
         self::CODE_REVIEWER_INVITATION_ACCEPTED         => self::WARNING,
@@ -221,6 +231,10 @@ class Episciences_Paper_Logger
         self::CODE_REVISION_REQUEST_ANSWER              => 'Réponse à une demande de modifications',
         self::CODE_REVISION_REQUEST_NEW_VERSION         => 'Réponse à une demande de modifications (nouvelle version)',
         self::CODE_REVISION_REQUEST_TMP_VERSION         => 'Réponse à une demande de modifications (version temporaire)',
+        self::CODE_REVIEW_REPORT_DEPOSITED                   => 'Rapport de relecture déposé dans HAL',
+        self::CODE_REVIEW_REPORT_DOI_REGISTERED              => 'DOI du rapport de relecture déclaré chez Crossref',
+        self::CODE_REVIEW_REPORT_ONLINE                      => 'Rapport de relecture en ligne dans HAL',
+        self::CODE_REVIEW_REPORT_REFUSED                     => 'Rapport de relecture refusé par HAL',
         self::CODE_REVIEWER_ASSIGNMENT                  => "Assignation d'un relecteur",
         self::CODE_REVIEWER_INVITATION                  => "Invitation d'un relecteur",
         self::CODE_REVIEWER_INVITATION_ACCEPTED         => "Invitation de relecture acceptée",
@@ -296,6 +310,10 @@ class Episciences_Paper_Logger
         self::CODE_REVISION_REQUEST_ANSWER              => self::CATEGORY_COMMUNICATION,
         self::CODE_REVISION_REQUEST_NEW_VERSION         => self::CATEGORY_SUBMISSION,
         self::CODE_REVISION_REQUEST_TMP_VERSION         => self::CATEGORY_SUBMISSION,
+        self::CODE_REVIEW_REPORT_DEPOSITED                   => self::CATEGORY_REVIEW,
+        self::CODE_REVIEW_REPORT_DOI_REGISTERED              => self::CATEGORY_REVIEW,
+        self::CODE_REVIEW_REPORT_ONLINE                      => self::CATEGORY_REVIEW,
+        self::CODE_REVIEW_REPORT_REFUSED                     => self::CATEGORY_REVIEW,
         self::CODE_REVIEWER_ASSIGNMENT                  => self::CATEGORY_REVIEW,
         self::CODE_REVIEWER_INVITATION                  => self::CATEGORY_REVIEW,
         self::CODE_REVIEWER_INVITATION_ACCEPTED         => self::CATEGORY_REVIEW,

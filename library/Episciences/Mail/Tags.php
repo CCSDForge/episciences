@@ -47,6 +47,10 @@ class Episciences_Mail_Tags
     public const TAG_PAPER_SUBMISSION_DATE_ISO = '%%PAPER_SUBMISSION_DATE_ISO%%';
     public const TAG_NEW_VERSION_URL = '%%NEW_VERSION_URL%%';
     public const TAG_REFUSED_PAPER_URL = '%%REFUSED_PAPER_URL%%';
+    public const string TAG_REVIEW_REPORT_STATUS = '%%REVIEW_REPORT_STATUS%%';
+    public const string TAG_REVIEW_REPORT_NEXT_STEP = '%%REVIEW_REPORT_NEXT_STEP%%';
+    public const string TAG_REVIEW_REPORT_HAL_URL = '%%REVIEW_REPORT_HAL_URL%%';
+    public const string TAG_REVIEW_REPORT_HAL_COMMENT = '%%REVIEW_REPORT_HAL_COMMENT%%';
     public const TAG_TMP_PAPER_URL = '%%TMP_PAPER_URL%%';
     public const TAG_PAPER_URL = '%%PAPER_URL%%';
     public const TAG_ARTICLE_LINK = '%%ARTICLE_LINK%%'; // identique à "TAG_PAPER_URL", dans le ca où vous le supprimeriez pour en garder un seul, penssez bien a son remplacement dans les templates de mails par default et personnalisés.
@@ -251,6 +255,10 @@ class Episciences_Mail_Tags
         self::TAG_REVIEW_CE_RESOURCES_URL => "lien vers les fichiers de style et les règles de préparation d'un document",
         self::TAG_REVIEW_CODE => 'code de la revue (e.g. : JDMDH)',
         self::TAG_REVIEW_NAME => 'nom de la revue (e.g. : Journal of Data Mining and Digital Humanities)',
+        self::TAG_REVIEW_REPORT_STATUS => 'état du rapport de relecture dans HAL',
+        self::TAG_REVIEW_REPORT_NEXT_STEP => 'ce que le déposant du rapport de relecture doit faire',
+        self::TAG_REVIEW_REPORT_HAL_URL => 'lien vers le rapport de relecture dans HAL',
+        self::TAG_REVIEW_REPORT_HAL_COMMENT => 'commentaire de HAL sur le rapport de relecture',
         self::TAG_REVISION_DATES => 'dates de révision',
         self::TAG_REVISION_DATES_ISO => 'dates de révision au format ISO',
         self::TAG_REVISION_DEADLINE => 'date limite de révision',

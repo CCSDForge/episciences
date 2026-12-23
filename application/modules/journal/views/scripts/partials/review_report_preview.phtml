@@ -1,0 +1,11 @@
+<section class="review-report-preview" aria-labelledby="review-report-preview-title">
+    <h3 id="review-report-preview-title"><?= $this->escape($this->translate('Texte du rapport')) ?></h3>
+    <?php // Before the preview: phones and screen readers may not be able to use it ?>
+    <p>
+        <a class="btn btn-primary" href="<?= $this->escape($this->pdfUrl) ?>" rel="noopener">
+            <span class="fas fa-file-pdf" aria-hidden="true"></span>
+            <?= $this->escape($this->translate('Ouvrir le PDF du rapport')) ?>
+        </a>
+    </p>
+    <embed type="application/pdf" src="<?= $this->escape($this->pdfUrl) ?>" width="100%" height="600" title="<?= $this->escape($this->translate('Aperçu du PDF du rapport')) ?>">
+</section>

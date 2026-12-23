@@ -101,6 +101,8 @@ Used in the footer of the website, the exports and the published metadata (OAI-P
 | Reviewers: send messages to the author | The reviewer can write to the author. | — |
 | Show the reports on the public page | The reports are visible on the page of the **published** articles, including those published before it was enabled. | Tell the reviewers. |
 | Reassign the same reviewers (major / minor revisions) | Box checked by default when the editor requests revisions. | The editor can change it for each request. |
+| Deposit review reports in HAL | Once the article is published and its DOI registered, the secretaries, administrators and chief editors can deposit its review report in HAL, from the page of the article. The report receives a DOI and a public page. | Crossref bills each DOI. Get the consent of the reviewers before publishing their name. If you disable the option, the reports already deposited go to their end and stay online. If the box is greyed out, the reason is given below it. |
+| HAL domain of the review reports | Domain offered by default for the deposit, when the article has none (e.g. `math`, `spi.meca`). | Optional; can be changed for each deposit. |
 
 ### Editors
 

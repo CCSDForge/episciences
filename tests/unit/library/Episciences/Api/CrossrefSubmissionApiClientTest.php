@@ -11,6 +11,8 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -166,5 +168,20 @@ class CrossrefSubmissionApiClientTest extends TestCase
         $result = $apiClient->fetchStatus('epiga-42.xml', false);
 
         $this->assertNull($result);
+    }
+
+    public function testFetchStatus_ErrorIsLoggedWithoutTheParametersOfTheAccount(): void
+    {
+        $logs = new TestHandler();
+        $apiClient = new CrossrefSubmissionApiClient(
+            $this->makeClient([new Response(503)]), new Logger('test', [$logs]),
+            self::DEPOSIT_URL, self::DEPOSIT_TEST_URL, self::QUERY_URL, self::QUERY_TEST_URL, self::LOGIN, 'p&ss w%rd'
+        );
+
+        self::assertNull($apiClient->fetchStatus('epiga-42.xml', false));
+
+        $message = $logs->getRecords()[0]->message;
+        self::assertStringContainsString('503', $message);
+        self::assertStringContainsString('usr=***&pwd=***&file_name=epiga-42.xml', $message);
     }
 }

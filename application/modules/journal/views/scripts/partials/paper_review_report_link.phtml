@@ -1,0 +1,15 @@
+<?php
+
+use Episciences\ReviewReport\PublicReport;
+
+/** @var PublicReport $report */
+$report = $this->report;
+?>
+<section class="panel panel-default collapsable" id="paper-review-report" aria-labelledby="paper-review-report-title">
+    <div class="panel-heading">
+        <h2 class="panel-title" id="paper-review-report-title"><?= $this->escape($this->translate('Rapport de relecture')) ?></h2>
+    </div>
+    <div class="panel-body in">
+        <a href="<?= $this->escape($this->url) ?>"<?= $report->titleLanguage === '' ? '' : ' lang="' . $this->escape($report->titleLanguage) . '"' ?>><?= $this->escape($report->title) ?></a>
+    </div>
+</section>

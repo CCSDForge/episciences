@@ -85,6 +85,12 @@
     "API": "https://doi.crossref.org/servlet/deposit",
     "EMAIL_CONTACT": "feedback@example.org"
   },
+  "HAL_SWORD": {
+    "URL": "https://api-preprod.archives-ouvertes.fr/sword",
+    "PORTAL": "hal",
+    "LOGIN": "",
+    "PASSWORD": ""
+  },
   "NOTIFY_TARGET_HAL": {
     "INBOX": "https://inbox.example.org/",
     "URL": "https://hal.example.org/",

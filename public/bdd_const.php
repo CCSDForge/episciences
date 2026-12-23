@@ -51,6 +51,12 @@ defined('REVIEWER_INVITATION_HMAC_SECRET') || define('REVIEWER_INVITATION_HMAC_S
 // Uploaded file token secret (see Episciences\Files\UploadedFileToken): left empty, uploads are refused (fail closed)
 defined('UPLOADED_FILE_HMAC_SECRET') || define('UPLOADED_FILE_HMAC_SECRET', '');
 
+// HAL SWORD API (see Episciences\ReviewReport\SwordClientFactory): left empty, nothing is deposited in HAL
+defined('HAL_SWORD_URL') || define('HAL_SWORD_URL', '');
+defined('HAL_SWORD_PORTAL') || define('HAL_SWORD_PORTAL', 'hal');
+defined('HAL_SWORD_LOGIN') || define('HAL_SWORD_LOGIN', '');
+defined('HAL_SWORD_PASSWORD') || define('HAL_SWORD_PASSWORD', '');
+
 // Read-only maintenance mode (no database write from the web application), disabled unless set in pwd.json
 defined('EPISCIENCES_READ_ONLY_MODE') || define('EPISCIENCES_READ_ONLY_MODE', false);
 // Planned start/end of the read-only maintenance, displayed to visitors (ISO 8601, e.g. 2026-10-20T08:00:00+02:00)

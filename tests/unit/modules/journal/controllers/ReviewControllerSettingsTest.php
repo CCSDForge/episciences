@@ -179,6 +179,36 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
         self::assertNull($form->getElement(Episciences_Review_DoiSettings::SETTING_DOI_FORMAT));
     }
 
+    public function testAJournalThatCannotRegisterDoisCannotEnableTheDepositOfReviewReports(): void
+    {
+        $element = $this->settingsForm()->getElement(Episciences_Review::SETTING_HAL_REVIEW_REPORT_ENABLED);
+
+        self::assertSame('disabled', $element->getAttrib('disabled'));
+        self::assertStringContainsString('<strong>', (string)$element->getDescription());
+        self::assertTrue($element->isValid('0'));
+        self::assertFalse($element->isValid('1'), 'a forged request is refused too');
+    }
+
+    public function testTheDepositOfReviewReportsCanAlwaysBeDisabled(): void
+    {
+        $this->givenJournal();
+        $journal = $this->journal();
+        $journal->setSetting(Episciences_Review::SETTING_HAL_REVIEW_REPORT_ENABLED, '1');
+        $element = $journal->settingsForm()->getElement(Episciences_Review::SETTING_HAL_REVIEW_REPORT_ENABLED);
+
+        self::assertNull($element->getAttrib('disabled'));
+        self::assertTrue($element->isValid('0'));
+    }
+
+    public function testTheHalDomainOfTheReviewReportsIsChecked(): void
+    {
+        $element = $this->settingsForm()->getElement(Episciences_Review::SETTING_HAL_REVIEW_REPORT_DOMAIN);
+
+        self::assertTrue($element->isValid(''));
+        self::assertTrue($element->isValid('spi.meca'));
+        self::assertFalse($element->isValid('<b>'));
+    }
+
     public function testTheCodeShownInTheEmailsIsAContactSetting(): void
     {
         $form = $this->settingsForm();
