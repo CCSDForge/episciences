@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences;
 
+use Ccsd_DOMDocument;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use Episciences_Csrf_Helper;
+use Episciences_Paper;
+use Episciences_User;
 use PHPUnit\Framework\TestCase;
 use XSLTProcessor;
+use Zend_Auth;
+use Zend_Auth_Storage_Interface;
+use Zend_Auth_Storage_NonPersistent;
 use Zend_Registry;
 use Zend_Translate;
 
@@ -20,7 +26,14 @@ use Zend_Translate;
  */
 final class PaperXslRemoveSubmissionTest extends TestCase
 {
-    private const OWN_SUBMISSION = '<status>0</status><uid>0</uid><hasOtherVersions>0</hasOtherVersions>';
+    private const AUTHOR_UID = 100;
+    private const OTHER_UID = 7;
+
+    private const OWN_SUBMISSION = [
+        'status' => Episciences_Paper::STATUS_SUBMITTED,
+        'uid' => self::AUTHOR_UID,
+        'hasOtherVersions' => 0,
+    ];
 
     /** French source strings of the dialog, which need an English translation */
     private const DIALOG_STRINGS = [
@@ -36,8 +49,15 @@ final class PaperXslRemoveSubmissionTest extends TestCase
     /** @var array<string, mixed> registry entries present before the test */
     private array $previousRegistry = [];
 
+    private ?Zend_Auth_Storage_Interface $previousAuthStorage = null;
+
     protected function setUp(): void
     {
+        $auth = Zend_Auth::getInstance();
+        $this->previousAuthStorage = $auth->getStorage();
+        $auth->setStorage(new Zend_Auth_Storage_NonPersistent());
+        $auth->getStorage()->write(new Episciences_User(['UID' => self::AUTHOR_UID]));
+
         $this->previousRegistry = [];
 
         foreach (['Zend_Translate', 'lang'] as $key) {
@@ -57,6 +77,10 @@ final class PaperXslRemoveSubmissionTest extends TestCase
 
     protected function tearDown(): void
     {
+        if ($this->previousAuthStorage !== null) {
+            Zend_Auth::getInstance()->setStorage($this->previousAuthStorage);
+        }
+
         foreach (['Zend_Translate', 'lang'] as $key) {
             if (array_key_exists($key, $this->previousRegistry)) {
                 Zend_Registry::set($key, $this->previousRegistry[$key]);
@@ -68,7 +92,6 @@ final class PaperXslRemoveSubmissionTest extends TestCase
 
     public function testButtonOpensTheConfirmationDialog(): void
     {
-        // Nobody is logged in during the tests: the current uid is 0, so the record belongs to the current user
         $xpath = $this->xpath($this->render(self::OWN_SUBMISSION));
 
         $button = $xpath->query('//button[@id="remove-submission-button"]')->item(0);
@@ -79,6 +102,14 @@ final class PaperXslRemoveSubmissionTest extends TestCase
         self::assertStringContainsString('Delete the submission', $button->textContent);
 
         self::assertSame(1, $xpath->query('//div[@id="remove-submission-modal"][contains(@class, "modal")]')->length);
+    }
+
+    public function testButtonIsShownWhenZerosAreWrittenInTheXml(): void
+    {
+        $episciences = '<status>0</status><uid>' . self::AUTHOR_UID . '</uid><hasOtherVersions>0</hasOtherVersions>';
+        $xpath = $this->xpath($this->transform($this->record($episciences)));
+
+        self::assertSame(1, $xpath->query('//button[@id="remove-submission-button"]')->length);
     }
 
     public function testDialogNamesThePaperAndTheConsequences(): void
@@ -129,21 +160,22 @@ final class PaperXslRemoveSubmissionTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{array<string, int>}>
      */
     public static function otherRecordsProvider(): array
     {
         return [
-            'paper with other versions' => ['<status>0</status><uid>0</uid><hasOtherVersions>1</hasOtherVersions>'],
-            'paper of another user' => ['<status>0</status><uid>7</uid><hasOtherVersions>0</hasOtherVersions>'],
-            'paper already handled' => ['<status>4</status><uid>0</uid><hasOtherVersions>0</hasOtherVersions>'],
+            'paper with other versions' => [['hasOtherVersions' => 1] + self::OWN_SUBMISSION],
+            'paper of another user' => [['uid' => self::OTHER_UID] + self::OWN_SUBMISSION],
+            'paper already handled' => [['status' => Episciences_Paper::STATUS_ACCEPTED] + self::OWN_SUBMISSION],
         ];
     }
 
     /**
+     * @param array<string, int> $episciences
      * @dataProvider otherRecordsProvider
      */
-    public function testNeitherButtonNorDialogForOtherRecords(string $episciences): void
+    public function testNeitherButtonNorDialogForOtherRecords(array $episciences): void
     {
         $xpath = $this->xpath($this->render($episciences));
 
@@ -151,7 +183,28 @@ final class PaperXslRemoveSubmissionTest extends TestCase
         self::assertSame(0, $xpath->query('//*[@id="remove-submission-modal"]')->length);
     }
 
-    private function render(string $episciences): string
+    /**
+     * Render the page with the values written as Episciences_Paper::updateXml() does: by Ccsd_DOMDocument,
+     * which writes 0 as an empty element
+     * @param array<string, int> $episciences
+     */
+    private function render(array $episciences): string
+    {
+        $record = new Ccsd_DOMDocument();
+        $record->loadXML((string)$this->record('')->saveXML());
+        $node = $record->getElementsByTagName('episciences')->item(0);
+        self::assertInstanceOf(DOMElement::class, $node);
+
+        foreach ($episciences as $name => $value) {
+            $element = $record->createElement($name, (string)$value);
+            self::assertInstanceOf(DOMElement::class, $element);
+            $node->appendChild($element);
+        }
+
+        return $this->transform($record);
+    }
+
+    private function record(string $episciences): DOMDocument
     {
         $record = new DOMDocument();
         $record->loadXML(
@@ -161,6 +214,11 @@ final class PaperXslRemoveSubmissionTest extends TestCase
             . '</oai_dc:dc></metadata></record>'
         );
 
+        return $record;
+    }
+
+    private function transform(DOMDocument $record): string
+    {
         $xsl = new DOMDocument();
         $xsl->load(APPLICATION_PATH . '/../public/xsl/full_paper.xsl');
 
