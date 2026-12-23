@@ -450,6 +450,6 @@ return [
     "%total% template(s)" => "%total% template(s)",
     "%shown% template(s) sur %total%" => "%shown% of %total% template(s)",
     "Rétablir le template par défaut « %name% » ? Votre version personnalisée sera supprimée dans toutes les langues." => "Revert “%name%” to the default template? Your customised version will be deleted in all languages.",
-    "Supprimer la variante « %name% » ? Ses textes seront supprimés dans toutes les langues." => "Delete the variant “%name%”? Its texts will be deleted in all languages.",
+    "Supprimer la variante « %name% » ? Ses textes seront supprimés dans toutes les langues." => "Remove the variant “%name%”? Its texts will be deleted in all languages.",
     "Ce champ est obligatoire" => "This field is required",
 ];

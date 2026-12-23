@@ -73,15 +73,18 @@ $isTagsPage = $this->page === 'tagslist';
                                 <div class="mail-template-texts">
                                     <h3><?= $this->escape($item->name) ?></h3>
                                     <?php if ($item->isCustom && !$item->isVariant) : ?>
-                                        <span class="badge text-bg-light"><?= $this->escape($this->translate('Personnalisé')) ?></span>
+                                        <span class="badge rounded-pill text-bg-light"><span class="fa-solid fa-pen" aria-hidden="true"></span> <?= $this->escape($this->translate('Personnalisé')) ?></span>
                                     <?php endif; ?>
                                     <?php if ($item->refusalType !== null) : ?>
-                                        <span class="badge text-bg-light">
+                                        <span class="badge text-bg-secondary">
                                             <span class="sr-only"><?= $this->escape($this->translate('Type de refus')) ?> - </span><?= $this->escape($this->translate($item->refusalType->labelKey())) ?>
                                         </span>
                                     <?php endif; ?>
                                     <?php if ($item->description !== '') : ?>
                                         <div class="mail-template-description"><?= $this->escape(ucfirst($item->description)) ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!$isTagsPage && $this->canEdit && $item->variantParentId !== null) : ?>
+                                        <?= $this->partial('administratemail/template_add_variant.phtml', ['item' => $item]) ?>
                                     <?php endif; ?>
                                 </div>
                                 <?php if ($item->audiences !== []) : ?>

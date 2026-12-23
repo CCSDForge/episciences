@@ -410,7 +410,11 @@ final class AdministratemailVariantsTest extends ControllerTestCase
         self::assertSame('<b>Name</b>', trim((string)$page->evaluate('string(' . $variant . '//h3)')), 'the name typed by the journal is escaped');
         self::assertCount(0, $page->query('//b'));
         self::assertStringContainsString('Rejet sans évaluation (desk reject)', (string)$page->evaluate('string(' . $variant . ')'));
-        self::assertSame('Supprimer la variante', trim((string)$page->evaluate('string(' . $variant . '//form//button)')));
+        self::assertCount(1, $page->query($variant . '//span[@class="badge text-bg-secondary"]'));
+        self::assertCount(0, $page->query($variant . '//span[contains(@class, "rounded-pill")]'), 'only a customised template has this badge');
+        self::assertCount(1, $page->query('//li[@id="paper_refused"]//span[@class="badge rounded-pill text-bg-light"]'));
+        self::assertSame('Supprimer', trim((string)$page->evaluate('string(' . $variant . '//form//button)')));
+        self::assertCount(1, $page->query($variant . '//form//button[starts-with(@aria-label, "Supprimer la variante - ")]'));
         self::assertCount(1, $page->query($variant . '//form[@data-variant="1"]/input[@name="id" and @value="81"]'));
         self::assertCount(0, $page->query($variant . '//*[contains(@data-edit-url, "addvariant")]'));
         self::assertCount(1, $page->query($variant . '//a[@href="/administratemail/tagslist#paper_refused"]'));

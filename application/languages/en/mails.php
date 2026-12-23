@@ -489,7 +489,7 @@ return [
 
     // variants of the refusal template
     "Ajouter une variante" => "Add a variant",
-    "Supprimer la variante" => "Delete the variant",
+    "Supprimer la variante" => "Remove the variant",
     "La variante a été ajoutée" => "The variant has been added",
     "La variante a été supprimée" => "The variant has been deleted",
     "Nombre maximal de variantes atteint :" => "Maximum number of variants reached:",

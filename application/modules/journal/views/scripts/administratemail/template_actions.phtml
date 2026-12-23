@@ -5,12 +5,9 @@
  * @var bool $this->canEdit
  * @var string $this->csrfToken
  */
-
-use Episciences\Mail\TemplateVariantManager;
-
 $item = $this->item;
+$deleteText = $this->translate($item->isVariant ? 'Supprimer' : 'Rétablir');
 $deleteLabel = $this->translate($item->isVariant ? 'Supprimer la variante' : 'Rétablir');
-$addLabel = $this->translate('Ajouter une variante');
 $tagsLabel = $this->translate('Tags disponibles');
 ?>
 <?php // "Edit" last: it stays aligned from one row to the next ?>
@@ -21,17 +18,8 @@ $tagsLabel = $this->translate('Tags disponibles');
             <input type="hidden" name="id" value="<?= $item->id ?>">
             <input type="hidden" name="csrf_token" value="<?= $this->escape($this->csrfToken) ?>">
             <button type="submit" class="btn btn-link btn-sm"
-                    aria-label="<?= $this->escape($deleteLabel . ' - ' . $item->name) ?>"><?= $this->escape($deleteLabel) ?></button>
+                    aria-label="<?= $this->escape($deleteLabel . ' - ' . $item->name) ?>"><?= $this->escape($deleteText) ?></button>
         </form>
-    <?php endif; ?>
-    <?php if ($this->canEdit && $item->variantParentId !== null) : ?>
-        <?php if ($item->isVariantLimitReached) : ?>
-            <span class="mail-template-description"><?= $this->escape($this->translate('Nombre maximal de variantes atteint :') . ' ' . TemplateVariantManager::MAX_VARIANTS) ?></span>
-        <?php else : ?>
-            <button type="button" class="btn btn-link btn-sm" data-edit-url="/administratemail/addvariant?id=<?= $item->variantParentId ?>"
-                    aria-haspopup="dialog"
-                    aria-label="<?= $this->escape($addLabel . ' - ' . $item->name) ?>"><?= $this->escape($addLabel) ?></button>
-        <?php endif; ?>
     <?php endif; ?>
     <a class="btn btn-link btn-sm" href="/administratemail/tagslist#<?= $this->escape($item->key) ?>" data-keep-filters
        aria-label="<?= $this->escape($tagsLabel . ' - ' . $item->name) ?>"><?= $this->escape($tagsLabel) ?></a>
