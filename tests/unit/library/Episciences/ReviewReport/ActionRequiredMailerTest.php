@@ -20,6 +20,8 @@ require_once __DIR__ . '/ReviewReportFixtures.php';
 
 final class ActionRequiredMailerTest extends TestCase
 {
+    use WithHalRepository;
+
     /** @var list<array{tags: array<string, string|int>, journal: array{rvCode: string, rvId: int}}> */
     private array $sent = [];
 
