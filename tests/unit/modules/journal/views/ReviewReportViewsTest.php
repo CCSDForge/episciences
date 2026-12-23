@@ -168,7 +168,7 @@ final class ReviewReportViewsTest extends ControllerTestCase
         $record = ReportRecord::fromTei(ReportTei::xml('Open Review of ' . self::SCRIPT));
         self::assertNotNull($record);
         $view->assign([
-            'paper' => new Episciences_Paper(['docid' => 5]), 'report' => null, 'record' => $record, 'halId' => self::SCRIPT, 'consenting' => [1],
+            'paper' => new Episciences_Paper(['docid' => 5]), 'report' => null, 'record' => $record, 'halId' => self::SCRIPT, 'seen' => 'abc', 'consenting' => [1],
             'authors' => [new ReportAuthor('Ada', self::SCRIPT), new ReportAuthor('Grace', 'Hopper', AuthorRole::Reviewer)],
             'issues' => [ExistingReportIssue::OtherTitle],
             'errors' => ['author-0-consent' => 'Consent', 'confirm' => 'Confirm'],

@@ -3144,6 +3144,7 @@ return array(
     "Ce document ne peut pas être enregistré comme nouvelle version de cet article." => "This document cannot be saved as a new version of this article.",
     "Veuillez sélectionner une archive." => "Please select a repository.",
     // Review report deposited in HAL (AdministratereviewreportController)
+    "Le document a changé depuis son affichage : vérifiez-le de nouveau, ainsi que les rôles." => "The document has changed since it was displayed: check it again, as well as the roles.",
     "Rattacher un rapport déjà dans HAL" => "Link a report that is already in HAL",
     "Modifier les rôles des auteurs" => "Change the roles of the authors",
     "Relancer l'ajout du DOI dans HAL" => "Add the DOI to HAL again",

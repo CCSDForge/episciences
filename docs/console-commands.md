@@ -767,7 +767,7 @@ php scripts/console.php review-reports:import-existing --rvcode=<code> [--paperi
 | `--paperid <id>` | Only this paper |
 | `--apply` | Import the reports found. Without it, they are only listed, with the number of DOIs to be billed |
 
-- The doubtful cases (other title or type, no file, several reports) are listed as set aside, and never imported.
+- The doubtful cases (other title or type, no file, several reports, a reviewer of the paper named) are listed as set aside, and never imported.
 - Exit code `1`: invalid options, unknown journal, deposits not available, or a HAL document that could not be read.
 
 ---

@@ -61,7 +61,7 @@ $this->jQuery()->addStylesheet('/css/review/report-form.css');
     <?php endif; ?>
 
     <?php if ($document !== null && $authors !== []) : ?>
-        <h2 class="h3"><?= $t($report === null ? 'Document trouvé dans HAL' : 'Document HAL') ?></h2>
+        <h2 class="h3" id="rr-changed"><?= $t($report === null ? 'Document trouvé dans HAL' : 'Document HAL') ?></h2>
         <dl>
             <dt><?= $t('Titre du rapport') ?></dt>
             <dd lang="<?= $this->escape($record->titleLanguage ?? $report->metadata['titleLanguage'] ?? '') ?>"><?= $this->escape($title) ?></dd>
@@ -73,6 +73,7 @@ $this->jQuery()->addStylesheet('/css/review/report-form.css');
 
         <form method="post" action="<?= $this->escape($url) ?>">
             <input type="hidden" name="csrf_token" value="<?= $this->escape(Episciences_Csrf_Helper::getSessionToken()) ?>">
+            <input type="hidden" name="seen" value="<?= $this->escape($this->seen) ?>">
             <?php if ($report === null) : ?>
                 <input type="hidden" name="halid" value="<?= $this->escape($document->toString()) ?>">
             <?php endif; ?>

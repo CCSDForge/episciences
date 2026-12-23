@@ -23,6 +23,7 @@ use Episciences\ReviewReport\DepositService;
 use Episciences\ReviewReport\EligibilityPolicy;
 use Episciences\ReviewReport\ExistingReportCheck;
 use Episciences\ReviewReport\ExistingReportImporter;
+use Episciences\ReviewReport\ExistingReportIssue;
 use Episciences\ReviewReport\Hal\HalRecords;
 use Episciences\ReviewReport\Hal\Language;
 use Episciences\ReviewReport\Hal\ReportRecord;
@@ -59,6 +60,7 @@ class AdministratereviewreportController extends DefaultController
     private const string MSG_NOT_ATTACHED = "Le document n'a pas pu être rattaché : HAL n'a pas confirmé son état. Réessayez plus tard.";
     private const string MSG_ATTACHED = 'Le document HAL a été rattaché à cet article.';
     private const string MSG_NOT_IN_HAL = "HAL ne donne pas ce document. Vérifiez son identifiant et qu'il est en ligne, puis réessayez.";
+    private const string MSG_CHANGED = 'Le document a changé depuis son affichage : vérifiez-le de nouveau, ainsi que les rôles.';
     private const string MSG_CONFIRM = "Confirmez que ce document est le rapport de relecture de l'article.";
     private const string MSG_NOT_SAVED = "Rien n'a été enregistré : cet article ou ce document a déjà un rapport, ou son DOI est déjà envoyé à Crossref.";
     private const string MSG_DOI_RETRY_PLANNED = "L'enregistrement du DOI va être relancé automatiquement.";
@@ -201,7 +203,12 @@ class AdministratereviewreportController extends DefaultController
         $issues = $record === null ? [] : ExistingReportCheck::issues($record, ExistingReportImporter::titles($paper));
         $errors = $report === null && $input !== '' && $record === null ? ['halid' => self::MSG_NOT_IN_HAL] : [];
 
-        if ($request->isPost() && $authors !== []) {
+        $digest = self::digest($report->halDocument ?? $record?->document, $record->title ?? '', $authors, $issues);
+        $isUnchanged = $request->getPost('seen') === $digest;
+
+        if ($request->isPost() && $authors !== [] && !$isUnchanged) {
+            $errors = ['changed' => self::MSG_CHANGED];
+        } elseif ($request->isPost() && $authors !== []) {
             $form = (new DepositFormValidator($this->reviewerNames($paper), new DateTimeImmutable('today')))->validateAuthors($this->submittedRoles($authors));
             $errors = $form['errors'] + ($issues === [] || $request->getPost('confirm') === '1' ? [] : ['confirm' => self::MSG_CONFIRM]);
 
@@ -224,7 +231,8 @@ class AdministratereviewreportController extends DefaultController
             'halId' => $input,
             'authors' => $authors,
             'issues' => $issues,
-            'consenting' => $this->consenting($report, $authors),
+            'seen' => $digest,
+            'consenting' => $request->isPost() && !$isUnchanged ? [] : $this->consenting($report, $authors),
             'errors' => $errors,
         ]);
     }
@@ -346,6 +354,22 @@ class AdministratereviewreportController extends DefaultController
             $isPlanned ? Ccsd_View_Helper_Message::MSG_SUCCESS : Ccsd_View_Helper_Message::MSG_ERROR,
             $isPlanned ? self::MSG_DOI_RETRY_PLANNED : self::MSG_DOI_NOT_FAILED
         );
+    }
+
+    /**
+     * Identifies what the user is shown: the answers are given by position
+     *
+     * @param list<ReportAuthor> $authors
+     * @param list<ExistingReportIssue> $issues
+     */
+    private static function digest(?HalId $document, string $title, array $authors, array $issues): string
+    {
+        return hash('sha256', json_encode([
+            $document?->toString(),
+            $title,
+            array_map(static fn(ReportAuthor $author): string => $author->fullName(), $authors),
+            array_column($issues, 'name'),
+        ], JSON_THROW_ON_ERROR));
     }
 
     /**

@@ -130,7 +130,8 @@ Last step of the command, once the DOI is `public`. Nothing else depends on it.
 - The record is read from HAL again just before, never from the cache, so that no recent correction is lost. When it
   cannot be read, nothing is sent and the next run tries again.
 - The DOI is added in the name of the depositor. For a report that was already in HAL, the account of the platform acts
-  alone: HAL may refuse it on the documents of other accounts.
+  alone: HAL may refuse it on the documents of other accounts. It only changes a document recognized as the report of the
+  paper: when a user confirmed another title or type, the DOI has to be added in HAL by hand.
 - A DOI already in the record is never replaced. If it is another one, the status is `failed`: correct the record in
   HAL, then use the button "Add the DOI to HAL again" on the page of the paper.
 - `failed` is never retried by the cron. The DOI of the report and its relation remain valid.
@@ -147,7 +148,7 @@ bills each DOI. The paper must meet the same rules as for a deposit.
 
 A document is recognized when its type is `OTHER`, its title is "Open Review of" or "Review of" followed by the title of
 the paper (whatever the quotes, the case and the spaces), and it has a file. The command sets the other cases aside, as
-well as the papers with several reports. The page of the paper accepts them once the user has confirmed.
+well as the papers with several reports and the documents that name a reviewer of the paper. The page of the paper accepts them once the user has confirmed.
 
 HAL does not tell who is an editor or a reviewer: everyone is an `author` by default. The roles are chosen when the report
 is linked from the page of the paper. After the command, they can be changed from the same page until the DOI is sent to

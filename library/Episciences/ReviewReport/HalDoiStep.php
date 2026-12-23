@@ -70,6 +70,11 @@ final readonly class HalDoiStep implements ProcessingStep
                     : $this->refuse($report, sprintf('HAL already holds another DOI: %s', $current), $dryRun);
             }
 
+            // The account of the platform must not change any document a user names
+            if ($report->origin === ReportOrigin::Existing && ($report->metadata[ExistingReportImporter::RECOGNIZED_KEY] ?? null) !== true) {
+                return $this->refuse($report, 'this document was linked in spite of its title or type: add the DOI in HAL', $dryRun);
+            }
+
             return $this->send($report, $document, TeiDoi::add($tei, $report->doi), $dryRun);
         } catch (InvalidArgumentException $e) {
             return $this->refuse($report, $e->getMessage(), $dryRun);

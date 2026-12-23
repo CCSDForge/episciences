@@ -7,6 +7,7 @@ require_once __DIR__ . '/Crossref/BootstrapsCrossrefEnvironment.php';
 use Episciences\Crossref\DbDoiDepositRepository;
 use Episciences\Crossref\DoiDepositRepository;
 use Episciences\Hal\Sword\HalId;
+use Episciences\ReviewReport\DepositFormValidator;
 use Episciences\ReviewReport\EligibilityPolicy;
 use Episciences\ReviewReport\ExistingReportCandidates;
 use Episciences\ReviewReport\ExistingReportCheck;
@@ -15,6 +16,8 @@ use Episciences\ReviewReport\ExistingReportIssue;
 use Episciences\ReviewReport\Hal\HalRecords;
 use Episciences\ReviewReport\Hal\ReportRecord;
 use Episciences\ReviewReport\Ineligibility;
+use Episciences\ReviewReport\PaperReviewers;
+use Episciences\ReviewReport\ReportAuthor;
 use Episciences\ReviewReport\ReviewReportRepository;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -116,6 +119,19 @@ class ImportReviewReportsCommand extends Command
         return HalRecords::read($document);
     }
 
+    /**
+     * @return list<string> full names
+     */
+    protected function reviewerNames(int $paperId): array
+    {
+        return array_map(static function (int $uid): string {
+            $user = new Episciences_User();
+            $user->findWithCAS($uid);
+
+            return trim($user->getFirstname() . ' ' . $user->getLastname());
+        }, (new PaperReviewers())->uids($paperId));
+    }
+
     private function importAll(SymfonyStyle $io, Episciences_Review $journal, ?int $paperId, bool $apply): int
     {
         $rows = [];
@@ -175,6 +191,13 @@ class ImportReviewReportsCommand extends Command
 
         if ($issues !== []) {
             return sprintf('set aside: %s', implode(', ', array_map(static fn(ExistingReportIssue $issue): string => $issue->reason(), $issues)));
+        }
+
+        // Their consent is asked on the page of the paper
+        $people = array_map(static fn(ReportAuthor $author): array => $author->toArray(), $record->authors());
+
+        if ((new DepositFormValidator($this->reviewerNames($paperId), new DateTimeImmutable('today')))->validateAuthors($people)['errors'] !== []) {
+            return 'set aside: a reviewer of the paper is named';
         }
 
         if (!$apply) {

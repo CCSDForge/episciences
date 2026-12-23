@@ -329,7 +329,7 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
     {
         $this->givenPaper();
         TestableReviewReportController::$tei = ReportTei::xml('Open Review of "Another"');
-        $result = $this->runAction('existing', $this->postRequest($answers + ['halid' => 'hal-01234567v2'], $withToken, ['docid' => self::DOC_ID]));
+        $result = $this->runAction('existing', $this->postRequest($answers + ['halid' => 'hal-01234567v2', 'seen' => $this->seen(['halid' => 'hal-01234567v2'])], $withToken, ['docid' => self::DOC_ID]));
         $this->reportRows();
 
         self::assertSame($errors === [] ? 302 : 422, $result->statusCode());
@@ -358,6 +358,33 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
         yield 'without token' => [['role' => $roles, 'consent' => [1 => '1'], 'confirm' => '1'], false, [], false];
     }
 
+    public function testTheAnswersAreRefusedWhenTheDocumentChangedMeanwhile(): void
+    {
+        $this->givenPaper();
+        TestableReviewReportController::$tei = ReportTei::xml('Open Review of "Another"');
+        $seen = $this->seen(['halid' => 'hal-01234567v2']);
+        TestableReviewReportController::$tei = str_replace(['Grace', 'Hopper'], ['Charles', 'Babbage'], (string)TestableReviewReportController::$tei);
+        $result = $this->runAction('existing', $this->postRequest([
+            'halid' => 'hal-01234567v2', 'seen' => $seen, 'role' => ['editor', 'reviewer'], 'consent' => [1 => '1'], 'confirm' => '1',
+        ], true, ['docid' => self::DOC_ID]));
+        $this->reportRows();
+
+        self::assertSame(422, $result->statusCode());
+        self::assertSame(['changed'], array_keys($result->view->errors ?? []));
+        self::assertSame([], $result->view->consenting ?? null);
+        self::assertNull($this->report);
+    }
+
+    /**
+     * What the page showed before the answers
+     *
+     * @param array<string, string> $query
+     */
+    private function seen(array $query = []): string
+    {
+        return (string)($this->runAction('existing', $this->getRequest($query, ['docid' => self::DOC_ID]))->view->seen ?? '');
+    }
+
     #[DataProvider('roleChanges')]
     public function testTheRolesAreChangedUntilCrossrefKnowsThem(string $origin, string $doiStatus, bool $isChanged): void
     {
@@ -366,7 +393,7 @@ final class AdministratereviewreportControllerTest extends ControllerTestCase
             'paperid' => self::PAPER_ID, 'docid' => self::DOC_ID, 'origin' => $origin, 'doi_status' => $doiStatus,
         ]));
         $before = count($this->db->updates());
-        $result = $this->runAction('existing', $this->postRequest(['role' => ['editor', 'author', 'author', 'author']], true, ['docid' => self::DOC_ID]));
+        $result = $this->runAction('existing', $this->postRequest(['role' => ['editor', 'author', 'author', 'author'], 'seen' => $this->seen()], true, ['docid' => self::DOC_ID]));
         $updates = array_column(array_slice($this->db->updates(), $before), 'values');
 
         self::assertSame(302, $result->statusCode());

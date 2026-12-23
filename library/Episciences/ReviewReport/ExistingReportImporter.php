@@ -17,6 +17,9 @@ use InvalidArgumentException;
  */
 final readonly class ExistingReportImporter
 {
+    /** Key of review_reports.metadata: false when only a user tells that the document is the report of the paper */
+    public const string RECOGNIZED_KEY = 'isRecognized';
+
     public function __construct(private ReviewReportRepository $repository)
     {
     }
@@ -43,7 +46,7 @@ final readonly class ExistingReportImporter
             $journal->getRvid(),
             $doi,
             $record,
-            $record->toArray($authors),
+            [self::RECOGNIZED_KEY => self::isRecognized($record, $paper)] + $record->toArray($authors),
             $consents
         );
 
@@ -54,6 +57,13 @@ final readonly class ExistingReportImporter
         ReportLog::add($report, Episciences_Paper_Logger::CODE_REVIEW_REPORT_DEPOSITED, ['attached' => true, 'consents' => $consents], null, $uid);
 
         return true;
+    }
+
+    private static function isRecognized(ReportRecord $record, Episciences_Paper $paper): bool
+    {
+        $issues = ExistingReportCheck::issues($record, self::titles($paper));
+
+        return array_intersect(array_column($issues, 'name'), [ExistingReportIssue::OtherTitle->name, ExistingReportIssue::OtherType->name]) === [];
     }
 
     /**

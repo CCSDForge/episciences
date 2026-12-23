@@ -43,6 +43,9 @@ final class ImportReviewReportsCommandTest extends TestCase
     private int $currentReviewId = 0;
     private int $paperId = self::PAPER_ID;
 
+    /** @var list<string> */
+    private array $reviewers = [];
+
     protected function setUp(): void
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
@@ -114,6 +117,16 @@ final class ImportReviewReportsCommandTest extends TestCase
         yield 'paper without registered DOI' => [$one, ReportTei::xml(), Episciences_Paper_DoiQueue::STATUS_ASSIGNED, 'PaperDoiNotRegistered', Command::SUCCESS];
         yield 'HAL does not answer' => [$one, null, $public, 'failed: HAL does not give', Command::FAILURE];
         yield 'relation to another platform' => [['10.12345/zb'], ReportTei::xml(), $public, '0 report(s) imported', Command::SUCCESS];
+    }
+
+    public function testADocumentNamingAReviewerIsLeftToAPerson(): void
+    {
+        $this->givenPaper(['hal-01234567']);
+        $this->reviewers = ['Hopper Grace'];
+        [, $display] = $this->runCommand(['--apply' => true]);
+
+        self::assertStringContainsString('a reviewer of the paper is named', $display);
+        self::assertNull($this->report());
     }
 
     public function testADocumentIsTheReportOfOnePaperOnly(): void
@@ -192,11 +205,12 @@ final class ImportReviewReportsCommandTest extends TestCase
         $papers = new InMemoryDoiDepositRepository(CrossrefTestFixtures::doiQueue($doiStatus), $paper);
         $readTei = static fn(): ?string => $tei === 'default' ? ReportTei::xml() : $tei;
 
-        $tester = new CommandTester(new class ($journal, $papers, $readTei) extends ImportReviewReportsCommand {
+        $tester = new CommandTester(new class ($journal, $papers, $readTei, $this->reviewers) extends ImportReviewReportsCommand {
             public function __construct(
                 private readonly Episciences_Review $journal,
                 private readonly DoiDepositRepository $papers,
                 private readonly Closure $readTei,
+                private readonly array $reviewers,
             ) {
                 parent::__construct();
             }
@@ -218,6 +232,11 @@ final class ImportReviewReportsCommandTest extends TestCase
             protected function papers(): DoiDepositRepository
             {
                 return $this->papers;
+            }
+
+            protected function reviewerNames(int $paperId): array
+            {
+                return $this->reviewers;
             }
 
             protected function readTei(HalId $document): ?string

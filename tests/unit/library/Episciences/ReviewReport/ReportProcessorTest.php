@@ -15,6 +15,7 @@ use Episciences\ReviewReport\DoiRegistrationStep;
 use Episciences\ReviewReport\HalStatus;
 use Episciences\ReviewReport\ModerationStep;
 use Episciences\ReviewReport\RelationStep;
+use Episciences\ReviewReport\ReportAuthor;
 use Episciences\ReviewReport\ReportProcessor;
 use Episciences\ReviewReport\ReviewReport;
 use Episciences\ReviewReport\ReviewReportRepository;
@@ -169,6 +170,26 @@ final class ReportProcessorTest extends TestCase
         $body = (string)$this->crossrefRequests[0]['request']->getBody();
         self::assertStringContainsString('filename="jtest-review-999310.xml"', $body);
         self::assertStringContainsString('<doi>' . self::DOI . '</doi>', $body);
+    }
+
+    public function testTheRolesChangedJustBeforeTheDoiIsTakenAreTheOnesSent(): void
+    {
+        $this->givenReport(['origin' => 'existing']);
+        $repository = new ReviewReportRepository($this->db);
+        $stale = $this->report();
+        self::assertTrue($repository->updateAuthors($stale, [new ReportAuthor('Charles', 'Babbage')], []));
+        $published = CrossrefTestFixtures::publishedPaper();
+        $papers = new InMemoryDoiDepositRepository(CrossrefTestFixtures::doiQueue(Episciences_Paper_DoiQueue::STATUS_PUBLIC), $published);
+        $logger = new Logger('test', [$this->logs]);
+        $crossref = new CrossrefSubmissionApiClient(self::http([new Response(200)], $this->crossrefRequests), $logger, 'https://crossref.test/d', 'https://crossref.test/t', 'https://crossref.test/q', 'https://crossref.test/qt', 'login', 'password');
+
+        (new DoiRegistrationStep($repository, $papers, new CrossrefExporter('depositor@example.org'), $crossref, new DoiDepositGuard(), true, $logger))
+            ->process($stale, CrossrefTestFixtures::journal(), false);
+
+        $body = (string)$this->crossrefRequests[0]['request']->getBody();
+        self::assertStringContainsString('Babbage', $body);
+        self::assertStringNotContainsString('Hopper', $body);
+        self::assertFalse($repository->updateAuthors($stale, [new ReportAuthor('Ada', 'Lovelace')], []));
     }
 
     public function testADoiNotSentIsGivenBack(): void

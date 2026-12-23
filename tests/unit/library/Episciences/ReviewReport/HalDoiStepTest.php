@@ -80,7 +80,7 @@ final class HalDoiStepTest extends TestCase
     public function testOnlyTheDepositorIsNamedToHal(): void
     {
         $this->givenReport();
-        $this->givenReport(['paperid' => 999320, 'doi' => '10.12345/b.review', 'uid' => null, 'origin' => 'existing']);
+        $this->givenReport(['paperid' => 999320, 'doi' => '10.12345/b.review', 'uid' => null, 'origin' => 'existing', 'metadata' => '{"isRecognized":true}']);
         $this->process(ReportTei::xml(), 200);
 
         self::assertCount(2, $this->requests);
@@ -89,6 +89,19 @@ final class HalDoiStepTest extends TestCase
         self::assertSame('PUT', $this->requests[0]['request']->getMethod());
         self::assertStringEndsWith('/hal-01234567v1', $this->requests[0]['request']->getUri()->getPath());
         self::assertStringContainsString('<idno type="doi">' . self::DOI . '</idno>', (string)$this->requests[0]['request']->getBody());
+    }
+
+    public function testADocumentOnlyAUserRecognizedIsNotChanged(): void
+    {
+        $this->givenReport(['uid' => null, 'origin' => 'existing', 'metadata' => '{"isRecognized":false}']);
+
+        self::assertSame(1, $this->process(ReportTei::xml(), 200));
+        self::assertSame([], $this->requests);
+        self::assertSame('failed', $this->row()['hal_doi_status']);
+
+        (new ReviewReportRepository($this->db))->retryHalDoi((int)$this->row()['id']);
+        self::assertSame(0, $this->process(ReportTei::xml(doi: self::DOI), 200));
+        self::assertSame('present', $this->row()['hal_doi_status']);
     }
 
     public function testAFailureIsTriedAgainOnRequestOnly(): void

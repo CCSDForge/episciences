@@ -58,6 +58,8 @@ final readonly class DoiRegistrationStep implements ProcessingStep
         }
 
         try {
+            // The roles and the consents may have changed until the DOI was taken
+            $report = $this->repository->findByPaperId($report->paperId) ?? $report;
             $refusal = $this->guard->checkReviewReportDoi($journal, $report->doi, true);
             $xml = $refusal === null ? $this->exporter->export($report, $journal, trim($paperDoi)) : '';
         } catch (InvalidArgumentException $e) {
