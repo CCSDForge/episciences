@@ -101,13 +101,13 @@ export function createDeepNavigationActions(
   return weighted(entries);
 }
 
+// The other /browse/ pages (volumes, sections, special issues) only exist when
+// the menu of the journal has them, and answer 404 otherwise: they are reached
+// by following the links of the menu.
 export const ANONYMOUS_DEEP_PATHS = [
   "/",
   "/browse/latest",
   "/browse/regularissues",
-  "/browse/specialissues",
-  "/browse/volumes",
-  "/browse/sections",
   "/search/index",
   "/accessibility",
   "/user/create",
