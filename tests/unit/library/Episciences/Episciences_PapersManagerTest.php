@@ -906,6 +906,81 @@ final class Episciences_PapersManagerTest extends TestCase
         self::assertStringContainsString('st.RVID = ' . RVID, $sql);
     }
 
+    private function searchSql(string $word): string
+    {
+        return $this->invokePrivateDataTableSearchQuery([$this->newPapersSelect(), $word, [], []])->assemble();
+    }
+
+    /**
+     * @return array<string, array{string, string}> searched word, LIKE pattern
+     */
+    public static function searchedWordProvider(): array
+    {
+        return [
+            'question mark'       => ['Is P equal to NP?', '%Is P equal to NP?%'],
+            'inner question mark' => ['why? because', '%why? because%'],
+            'apostrophe'          => ["d'Alembert", "%d'Alembert%"],
+            'double quote'        => ['the "best" proof', '%the "best" proof%'],
+            'percent sign'        => ['about 100%', '%about 100\\%%'],
+            'underscore'          => ['snake_case', '%snake\\_case%'],
+            'backslash'           => ['set\\minus', '%set\\\\minus%'],
+            'colon'               => ['Proofs:a survey', '%Proofs:a survey%'],
+            'slash'               => ['TCP/IP', '%TCP/IP%'],
+            'accents'             => ['théorème', '%théorème%'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('searchedWordProvider')]
+    public function testDataTableSearchQueryLooksForTheWordAsTyped(string $word, string $pattern): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $title = static fn(string $like): string => $db->quote('%<dc:title' . $like . '</dc:title>%');
+
+        // Same query as for a plain word, apart from the patterns
+        $expected = str_replace(
+            [$title('%plainword%'), $db->quote('%plainword%')],
+            [$title($pattern), $db->quote($pattern)],
+            $this->searchSql('plainword')
+        );
+
+        self::assertSame($expected, $this->searchSql($word));
+    }
+
+    public function testDataTableSearchQueryLooksForANumberInTheIdsAndDates(): void
+    {
+        $sql = $this->searchSql('2026?');
+
+        foreach (['PAPERID', 'DOCID', 'SUBMISSION_DATE', 'PUBLICATION_DATE'] as $column) {
+            self::assertStringContainsString("CONVERT($column, CHAR) LIKE '%2026?%'", $sql);
+        }
+        self::assertStringNotContainsString('RECORD', $sql);
+    }
+
+    /**
+     * The titles and the names cannot contain an emoji, the name of a volume can
+     */
+    public function testDataTableSearchQueryLooksForAnEmojiInTheVolumesOnly(): void
+    {
+        self::assertStringContainsString('WHERE (0 = 1)', $this->searchSql('proof 🔬'));
+
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), 'proof 🔬', [5 => 'Proof 🔬'], []]
+        )->assemble();
+
+        self::assertStringContainsString('VID IN (5)', $sql);
+        self::assertStringNotContainsString('LIKE', $sql);
+    }
+
+    public function testDataTableSearchQueryFindsAVolumeWhoseNameHasPunctuation(): void
+    {
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), 'tcp/ip (v4)?', [5 => 'TCP/IP (v4)?', 6 => 'Other'], []]
+        )->assemble();
+
+        self::assertStringContainsString('VID IN (5)', $sql);
+    }
+
     // -----------------------------------------------------------------------
     // applySuggestionFilter() / getPapersWithPendingSuggestionQuery()
     // -----------------------------------------------------------------------

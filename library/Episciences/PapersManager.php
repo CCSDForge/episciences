@@ -588,19 +588,28 @@ class Episciences_PapersManager
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
+        // The word is searched as typed: % and _ are not wildcards
+        $pattern = '%' . addcslashes($word, '%_\\') . '%';
+
+        // Conditions of each column, joined with OR
+        $conditions = [];
+
         if ((int)$word !== 0) {
 
-            // Colonne Id permanent et Id document
-            $where = 'CONVERT(PAPERID, CHAR) LIKE ? OR CONVERT(DOCID, CHAR) LIKE ? ';
-            // Colonne Date de proposition
-            $where .= "OR CONVERT(SUBMISSION_DATE, CHAR) LIKE ? ";
-            // Colonne Date de publication
-            $where .= "OR  CONVERT(PUBLICATION_DATE, CHAR) LIKE ? ";
+            // Colonnes Id permanent, Id document, Date de proposition et Date de publication
+            foreach (['PAPERID', 'DOCID', 'SUBMISSION_DATE', 'PUBLICATION_DATE'] as $column) {
+                $conditions[] = $db->quoteInto("CONVERT($column, CHAR) LIKE ?", $pattern);
+            }
 
         } else {
 
+            // The titles and the names are stored in utf8mb3: they have no 4-byte character (e.g. emoji) to find
+            $isStorable = preg_match('/[\x{10000}-\x{10FFFF}]/u', $word) !== 1;
+
             // Colonne titre
-            $where = "RECORD LIKE '%<dc:title' ? '</dc:title>%' ";
+            if ($isStorable) {
+                $conditions[] = $db->quoteInto('RECORD LIKE ?', '%<dc:title' . $pattern . '</dc:title>%');
+            }
 
             // Colonne statut
             $paperStatus = [];
@@ -613,65 +622,78 @@ class Episciences_PapersManager
             $statusCondition = self::makeCondition($paperStatus, $word);
 
             if ($statusCondition !== '') {
-                $where .= "OR STATUS IN ($statusCondition) ";
+                $conditions[] = "STATUS IN ($statusCondition)";
             }
 
             // Colonne Volume
             $volumeCondition = self::makeCondition($volumes, $word, 'getNameKey');
             if ($volumeCondition !== '') {
                 //Volume primaire
-                $where .= "OR VID IN ($volumeCondition) ";
+                $conditions[] = "VID IN ($volumeCondition)";
                 //Inclure les documents qui ont un volume secondaire
                 $papersWithSecondaryVolume = self::getVolumesQuery(['DOCID'], $rvid)->where("vpt.VID IN ($volumeCondition) ");
-                $where .= "OR DOCID IN ($papersWithSecondaryVolume) ";
+                $conditions[] = "DOCID IN ($papersWithSecondaryVolume)";
             }
 
             // Colonne Section
             $sectionCondition = self::makeCondition($sections, $word, 'getNameKey');
             if ($sectionCondition !== '') {
-                $where .= "OR SID IN ($sectionCondition) ";
+                $conditions[] = "SID IN ($sectionCondition)";
             }
 
 
             //Colonnes Contributeurs, Relecteurs et Rédacteurs
-
-            $assignedTo = ['editor'];
-
-            if (!Zend_Registry::get('isCoiEnabled')) {
-                $assignedTo[] = 'reviewer';
+            if ($isStorable) {
+                $conditions[] = self::contributorsCondition($pattern);
             }
-
-
-            $query1 = $db
-                ->select()
-                ->from(['u' => T_USERS], ['USER_ID' => 'UID', 'SCREEN_NAME'])
-                ->joinLeft(['p' => T_PAPERS], 'u.UID = p.UID')
-                ->joinLeft(
-                    ['a' => self::fetchLastPaperAssignmentForSelectedRoleQuery([], $assignedTo)],
-                    'u.UID = a.UID_ROLE',
-                    ['ITEMID' => 'DOCID']
-                );
-
-            $query2 = $db
-                ->select()
-                ->from(['q2' => $query1], ['DOCID'])
-                ->where('SCREEN_NAME LIKE ? ', "%$word%");
-
-            $query3 = $db
-                ->select()
-                ->from(['q2' => $query1], ['ITEMID'])
-                ->where('SCREEN_NAME LIKE ? ', "%$word%")
-                ->where('ITEMID NOT IN (?)', Episciences_UserManager::getSubmittedPapersQuery(Episciences_Auth::getUid()));
-
-            $query4 = $db->select()->union([$query2, $query3]);
-
-            $where .= "OR DOCID IN ($query4)";
 
         }
 
-        $select->where($where, '%' . $word . '%');
+        $select->where($conditions === [] ? '0 = 1' : implode(' OR ', $conditions));
 
         return $select;
+    }
+
+    /**
+     * Papers whose contributor, editors or reviewers have a name matching the pattern
+     *
+     * @throws Zend_Db_Select_Exception
+     */
+    private static function contributorsCondition(string $pattern): string
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        $assignedTo = ['editor'];
+
+        if (!Zend_Registry::get('isCoiEnabled')) {
+            $assignedTo[] = 'reviewer';
+        }
+
+
+        $query1 = $db
+            ->select()
+            ->from(['u' => T_USERS], ['USER_ID' => 'UID', 'SCREEN_NAME'])
+            ->joinLeft(['p' => T_PAPERS], 'u.UID = p.UID')
+            ->joinLeft(
+                ['a' => self::fetchLastPaperAssignmentForSelectedRoleQuery([], $assignedTo)],
+                'u.UID = a.UID_ROLE',
+                ['ITEMID' => 'DOCID']
+            );
+
+        $query2 = $db
+            ->select()
+            ->from(['q2' => $query1], ['DOCID'])
+            ->where('SCREEN_NAME LIKE ?', $pattern);
+
+        $query3 = $db
+            ->select()
+            ->from(['q2' => $query1], ['ITEMID'])
+            ->where('SCREEN_NAME LIKE ?', $pattern)
+            ->where('ITEMID NOT IN (?)', Episciences_UserManager::getSubmittedPapersQuery(Episciences_Auth::getUid()));
+
+        $query4 = $db->select()->union([$query2, $query3]);
+
+        return "DOCID IN ($query4)";
     }
 
     /**
@@ -693,8 +715,7 @@ class Episciences_PapersManager
     private static function makeCondition(array $array, string $word = '', string $method_name = ''): string
     {
         //Echapper les métacaractères dans les Expressions Régulières
-        $metacharacters = '^ \. [ ] $ ( ) * + ? | { } \\';
-        $word = addcslashes($word, $metacharacters);
+        $word = preg_quote($word, '/');
         if (!empty($array)) {
 
             $valuesName = [];
