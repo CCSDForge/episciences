@@ -1340,5 +1340,6 @@ if (typeof module !== 'undefined' && module.exports) {
         getLoadingErrorAlert,
         openModal,
         htmlEntities,
+        stripAccents,
     };
 }

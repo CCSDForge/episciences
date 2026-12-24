@@ -63,7 +63,6 @@ global.review = { invitation_deadline: '7 days', rating_deadline: '2026-07-22', 
 global.allAuthors = 'Author A, Author B';
 global.editor = { full_name: 'Editor Name', email: 'editor@example.com' };
 global.contributor = { full_name: 'Contributor Name', email: 'contributor@example.com', user_name: 'contrib_user', screen_name: 'ContribScreen' };
-global.ignore_list = [];
 
 // ---------------------------------------------------------------------------
 // JQuery Mock linked to real JSDOM tree
@@ -391,40 +390,6 @@ describe('invitereviewer-modal.js Test Suite', () => {
         jest.clearAllMocks();
     });
 
-    describe('createUser', () => {
-        test('should successfully map backend CAS user to frontend reviewer structure', () => {
-            const oUser = {
-                FIRSTNAME: 'Alice',
-                LASTNAME: 'Bob',
-                EMAIL: 'alice.bob@example.com',
-                USERNAME: 'abob',
-                UID: '4242'
-            };
-            $('#user_lang').val('en');
-            const user = moduleUnderTest.createUser(oUser);
-
-            expect(user).toEqual({
-                email: 'alice.bob@example.com',
-                full_name: 'Alice Bob',
-                locale: 'en',
-                firstname: 'Alice',
-                lastname: 'Bob',
-                user_name: 'abob',
-                id: '4242'
-            });
-        });
-
-        test('should fallback to empty string for full_name when firstname and lastname are missing', () => {
-            const oUser = {
-                EMAIL: 'no.name@example.com',
-                USERNAME: 'noname',
-                UID: '0'
-            };
-            const user = moduleUnderTest.createUser(oUser);
-            expect(user.full_name).toBe('');
-        });
-    });
-
     describe('translateInvitationDeadline', () => {
         test('should format and translate the deadline string correctly', () => {
             global.translate.mockImplementation((str) => `[${str}]`);
@@ -461,6 +426,47 @@ describe('invitereviewer-modal.js Test Suite', () => {
             expect($('.form-errors .errors').text()).toContain('Veuillez entrer un nom');
         });
 
+        test.each(['<b>Doe</b>', 'Doe &lt;', 'Doe\u0007x', '&#60b&#62Doe', '&#x3cb', '&ltb', '&LTb', 'Smith &amp Sons', 'Smith &copy Sons', 'Ren&eacutee'])('should refuse the name %j', name => {
+            $('#email').val('alice@example.com');
+            $('#lastname').val(name);
+            global.isEmail.mockReturnValue(true);
+
+            expect(moduleUnderTest.validateTmpFormInvitation()).toBe(false);
+            expect($('.form-errors .errors').text()).toContain('les signes < et >');
+        });
+
+        test.each(["O'Brien", 'Smith & Sons', 'Q&A', 'Smith &Regan', 'Jean-François', '赵'])('should accept the name %s', name => {
+            $('#email').val('alice@example.com');
+            $('#lastname').val(name);
+            global.isEmail.mockReturnValue(true);
+
+            expect(moduleUnderTest.validateTmpFormInvitation()).toBe(true);
+        });
+
+        test('should refuse a first name that is not plain text', () => {
+            $('#email').val('alice@example.com');
+            $('#firstname').val('<b>Ada</b>');
+            $('#lastname').val('Doe');
+            global.isEmail.mockReturnValue(true);
+
+            expect(moduleUnderTest.validateTmpFormInvitation()).toBe(false);
+            expect($('.form-errors .errors').text()).toContain('les signes < et >');
+        });
+
+        test.each([
+            ['empty', () => $('#firstname').val('')],
+            ['absent from the form', () => document.getElementById('firstname').remove()],
+        ])('should accept a first name that is %s', (_label, prepare) => {
+            prepare();
+            jest.resetModules();
+            moduleUnderTest = require('../../../public/js/administratepaper/invitereviewer-modal');
+            $('#email').val('alice@example.com');
+            $('#lastname').val('Doe');
+            global.isEmail.mockReturnValue(true);
+
+            expect(moduleUnderTest.validateTmpFormInvitation()).toBe(true);
+        });
+
         test('should aggregate errors when both are invalid', () => {
             $('#email').val('');
             $('#lastname').val('');
@@ -468,6 +474,24 @@ describe('invitereviewer-modal.js Test Suite', () => {
 
             expect(moduleUnderTest.validateTmpFormInvitation()).toBe(false);
             expect($('.form-errors .errors').text()).toContain('Veuillez entrer une adresse e-mail valide et un nom');
+        });
+    });
+
+    describe('validate_step1', () => {
+        test.each([
+            [' John ', 'Doe\t', 'John', 'Doe', 'John Doe'],
+            ['', '\tDoe ', '', 'Doe', 'Doe'],
+        ])('posts the names %j and %j trimmed', (first, last, firstname, lastname, fullName) => {
+            $('#firstname').val(first);
+            $('#lastname').val(last);
+
+            moduleUnderTest.validate_step1();
+
+            expect(JSON.parse($('#reviewer').val())).toMatchObject({
+                firstname,
+                lastname,
+                full_name: fullName,
+            });
         });
     });
 
@@ -775,43 +799,362 @@ describe('invitereviewer-modal.js Test Suite', () => {
         });
     });
 
-    describe('findUserByMail', () => {
-        test('should make a POST request with the email', () => {
-            moduleUnderTest.findUserByMail('test@example.com');
+    describe('account search', () => {
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-            expect(jQueryMock.ajax).toHaveBeenCalledWith({
-                url: '/user/ajaxfindusersbymail',
-                type: 'POST',
-                dataType: 'json',
-                data: { email: 'test@example.com' }
+        const answer = (body, status = 200) =>
+            Promise.resolve({
+                ok: status >= 200 && status < 300,
+                status,
+                json: () => Promise.resolve(body),
+            });
+
+        beforeEach(() => {
+            global.fetch = jest.fn();
+            global.alert = jest.fn();
+        });
+
+        afterEach(() => {
+            delete global.fetch;
+            delete global.alert;
+        });
+
+        test('searchCcsdUsers posts the criterion, the paper and the language to the server', async () => {
+            global.fetch.mockReturnValue(answer({ found: false, html: '' }));
+            $('#user_lang').val('en');
+
+            const result = await moduleUnderTest.searchCcsdUsers({
+                email: 'ada@example.org',
+            });
+
+            expect(result).toEqual({ found: false, html: '' });
+            const [url, options] = global.fetch.mock.calls[0];
+            expect(url).toBe('/administratepaper/displayccsdusers');
+            expect(options.method).toBe('POST');
+            expect(options.headers['X-Requested-With']).toBe('XMLHttpRequest');
+            expect(Object.fromEntries(options.body)).toEqual({
+                email: 'ada@example.org',
+                paper_id: '42',
+                user_lang: 'en',
             });
         });
-    });
 
-    describe('findUsers', () => {
-        test('should make a POST request with the lastname', () => {
-            moduleUnderTest.findUsers('Smith');
+        test('a new search cancels the running one', () => {
+            global.fetch.mockReturnValue(new Promise(() => {}));
 
-            expect(jQueryMock.ajax).toHaveBeenCalledWith({
-                url: '/user/findusersbyfirstnameandname',
-                type: 'POST',
-                dataType: 'json',
-                data: { lastName: 'Smith' }
-            });
+            moduleUnderTest.searchCcsdUsers({ lastname: 'Lovelace' });
+            moduleUnderTest.searchCcsdUsers({ lastname: 'Byron' });
+
+            expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+            expect(global.fetch.mock.calls[1][1].signal.aborted).toBe(false);
         });
-    });
 
-    describe('checkDuplicateUser', () => {
-        test('should call displayCcsdUsers and displayDuplicateUsers when keys found', () => {
-            const data = [{ UID: '1', USERNAME: 'user1' }];
-            const keys = ['1'];
-            ajaxSuccessPayload = '<div>duplicate list</div>';
+        test('a refused search rejects', async () => {
+            global.fetch.mockReturnValue(answer({}, 403));
 
-            moduleUnderTest.checkDuplicateUser(data, keys);
+            await expect(
+                moduleUnderTest.searchCcsdUsers({ email: 'ada@example.org' })
+            ).rejects.toThrow('403');
+        });
 
-            expect(jQueryMock.ajax).toHaveBeenCalled();
-            expect($('#alert_exist_login').html()).toBe('<div>duplicate list</div>');
+        test('a refused search is announced in the form, which keeps what was typed', () => {
+            moduleUnderTest.searchCcsdUsersFailed(
+                new Error('DISPLAY_CCSD_USERS: 404')
+            );
+
+            const message = document.querySelector(
+                '#loading_container [role="alert"]'
+            );
+            expect(message).not.toBeNull();
+            expect(message.textContent).toBe(
+                "Une erreur interne s'est produite, veuillez recommencer."
+            );
+            expect(global.alert).not.toHaveBeenCalled();
+            expect($('#email').val()).toBe('test@example.com');
+            expect($('#next').prop('disabled')).toBe(false);
+        });
+
+        test('a cancelled search is ignored', () => {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+
+            moduleUnderTest.searchCcsdUsersFailed(error);
+
+            expect(
+                document.querySelector('#loading_container [role="alert"]')
+            ).toBeNull();
+        });
+
+        test('checkDuplicateUser lists the accounts of a known address and hides the new account fields', () => {
+            moduleUnderTest.checkDuplicateUser({
+                found: true,
+                html: '<div>duplicate list</div>',
+            });
+
+            expect($('#alert_exist_login').html()).toBe(
+                '<div>duplicate list</div>'
+            );
             expect($('#next').is(':visible')).toBe(false);
+            expect($('#lastname-element').is(':visible')).toBe(false);
+        });
+
+        test('checkDuplicateUser keeps the new account form for an unknown address', () => {
+            moduleUnderTest.checkDuplicateUser({ found: false, html: '' });
+
+            expect($('#alert_exist_login').html()).toBe('');
+            expect($('#next').is(':visible')).toBe(true);
+            expect($('#lastname-element').is(':visible')).toBe(true);
+        });
+
+        test('checkHomonyms lists the homonyms found', async () => {
+            global.fetch.mockReturnValue(
+                answer({ found: true, html: '<div>homonyms</div>' })
+            );
+            $('#lastname').val(' Lovelace ');
+
+            moduleUnderTest.checkHomonyms();
+            await flush();
+
+            expect(
+                Object.fromEntries(global.fetch.mock.calls[0][1].body).lastname
+            ).toBe('Lovelace');
+            expect($('#homonym_users').html()).toBe('<div>homonyms</div>');
+            expect($('#step-2').is(':visible')).toBe(false);
+            expect($('#next').prop('disabled')).toBe(false);
+        });
+
+        test('checkHomonyms goes on with a new temporary account without homonym', async () => {
+            global.fetch.mockReturnValue(answer({ found: false, html: '' }));
+
+            moduleUnderTest.checkHomonyms();
+            await flush();
+
+            expect($('#homonym_users').html()).toBe('');
+            expect($('#recipient').val()).toBe('John Doe <test@example.com>');
+            expect($('#next').prop('disabled')).toBe(false);
+        });
+
+        test('checkHomonyms resets the form when the search is refused', async () => {
+            global.fetch.mockReturnValue(answer({}, 400));
+
+            moduleUnderTest.checkHomonyms();
+            await flush();
+
+            expect(
+                document.querySelector('#loading_container [role="alert"]')
+            ).not.toBeNull();
+            expect($('#next').prop('disabled')).toBe(false);
+        });
+    });
+
+    describe('new reviewer form', () => {
+        let searches;
+
+        // Longer than the delay of the click handler
+        const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+        const type = (id, value) => {
+            const field = document.getElementById(id);
+            field.value = value;
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+
+        const clickInvite = async () => {
+            document.getElementById('next').click();
+            await settle();
+        };
+
+        const reply = async (index, body, status = 200) => {
+            searches[index].resolve({
+                ok: status === 200,
+                status,
+                json: () => Promise.resolve(body),
+            });
+            await settle();
+        };
+
+        const unknown = { found: false, html: '' };
+        const recipient = () => document.getElementById('recipient').value;
+
+        beforeEach(() => {
+            global.isEmail.mockReturnValue(true);
+            searches = [];
+            // As the browser does, a cancelled request rejects
+            global.fetch = jest.fn(
+                (url, { body, signal }) =>
+                    new Promise((resolve, reject) => {
+                        searches.push({
+                            criterion: Object.fromEntries(body),
+                            signal,
+                            resolve,
+                        });
+                        signal.addEventListener('abort', () => {
+                            const error = new Error('aborted');
+                            error.name = 'AbortError';
+                            reject(error);
+                        });
+                    })
+            );
+        });
+
+        afterEach(() => {
+            delete global.fetch;
+        });
+
+        test('searches the homonyms once the address has no account', async () => {
+            type('email', 'ada@example.org');
+            await reply(0, unknown);
+            await clickInvite();
+
+            expect(searches).toHaveLength(2);
+            expect(searches[1].criterion.lastname).toBe('Doe');
+
+            await reply(1, unknown);
+            expect(recipient()).toBe('John Doe <ada@example.org>');
+        });
+
+        test('a name changed during the search of its homonyms cancels the search', async () => {
+            type('email', 'ada@example.org');
+            await reply(0, unknown);
+            await clickInvite();
+
+            type('lastname', 'Byron');
+            expect(searches[1].signal.aborted).toBe(true);
+            await reply(1, unknown);
+
+            expect(recipient()).toBe('');
+            expect(document.getElementById('next').disabled).toBe(false);
+
+            await clickInvite();
+            expect(searches[2].criterion.lastname).toBe('Byron');
+        });
+
+        test('a name typed during the search of the address does not skip that search', async () => {
+            type('email', 'ada@example.org');
+            type('lastname', 'Lovelace');
+            await clickInvite();
+
+            expect(searches).toHaveLength(2);
+            expect(searches[1].criterion.email).toBe('ada@example.org');
+
+            await reply(1, { found: true, html: '<div>known account</div>' });
+            expect(searches).toHaveLength(2);
+            expect(recipient()).toBe('');
+            expect(document.getElementById('alert_exist_login').innerHTML).toBe(
+                '<div>known account</div>'
+            );
+        });
+
+        test('the address is searched again after a failed search', async () => {
+            const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+            type('email', 'ada@example.org');
+            await reply(0, {}, 500);
+            log.mockRestore();
+
+            await clickInvite();
+            expect(searches[1].criterion.email).toBe('ada@example.org');
+
+            await reply(1, unknown);
+            expect(searches[2].criterion.lastname).toBe('Doe');
+        });
+
+        test('a reviewer chosen during the search of the homonyms is kept', async () => {
+            type('email', 'ada@example.org');
+            await reply(0, unknown);
+            await clickInvite();
+
+            moduleUnderTest.setInvitationValues(
+                {
+                    id: 7,
+                    email: 'grace@example.org',
+                    full_name: 'Chosen Reviewer',
+                    locale: 'fr',
+                },
+                1
+            );
+            moduleUnderTest.step2();
+            expect(searches[1].signal.aborted).toBe(true);
+            await reply(1, unknown);
+
+            expect(recipient()).toBe('Chosen Reviewer <grace@example.org>');
+        });
+
+        test('a second click goes on in spite of the homonyms, after an address searched again', async () => {
+            await clickInvite();
+            await reply(0, unknown);
+            await reply(1, { found: true, html: '<div>homonyms</div>' });
+            expect(recipient()).toBe('');
+
+            await clickInvite();
+            expect(searches).toHaveLength(2);
+            expect(recipient()).toBe('John Doe <test@example.com>');
+        });
+    });
+
+    describe('reviewers_init', () => {
+        const listOf = (tableId, uid) => {
+            const table = document.createElement('table');
+            table.id = tableId;
+            table.innerHTML = `<thead><tr><th>Name</th></tr></thead><tbody><tr id="ccsduser_${uid}"><td>Ada</td></tr></tbody>`;
+            document.body.appendChild(table);
+            return table.querySelector('tbody tr');
+        };
+        const accounts = {
+            7: {
+                full_name: 'Ada Lovelace',
+                email: 'ada@example.org',
+                locale: 'fr',
+            },
+        };
+
+        test('a row is reachable with the keyboard and selects its reviewer with Enter', () => {
+            const row = listOf('ccsd_user_invitation', 7);
+
+            moduleUnderTest.reviewers_init(accounts, 'ccsd_user_invitation');
+            row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+            expect(row.tabIndex).toBe(0);
+            expect($('#recipient').val()).toBe(
+                'Ada Lovelace <ada@example.org>'
+            );
+        });
+
+        test('a row selects its reviewer with Space or a click', () => {
+            const row = listOf('ccsd_user_invitation', 7);
+            moduleUnderTest.reviewers_init(accounts, 'ccsd_user_invitation');
+
+            row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+            expect($('#recipient').val()).toBe(
+                'Ada Lovelace <ada@example.org>'
+            );
+
+            $('#recipient').val('');
+            row.click();
+            expect($('#recipient').val()).toBe(
+                'Ada Lovelace <ada@example.org>'
+            );
+        });
+
+        test('the rows of another list keep their own reviewers', () => {
+            const knownRow = listOf('known-reviewers-list', 8);
+            moduleUnderTest.reviewers_init(
+                {
+                    8: {
+                        full_name: 'Known Reviewer',
+                        email: 'known@example.org',
+                        locale: 'fr',
+                    },
+                },
+                'known-reviewers-list'
+            );
+            listOf('ccsd_user_invitation', 7);
+
+            moduleUnderTest.reviewers_init(accounts, 'ccsd_user_invitation');
+            knownRow.click();
+
+            expect($('#recipient').val()).toBe(
+                'Known Reviewer <known@example.org>'
+            );
         });
     });
 

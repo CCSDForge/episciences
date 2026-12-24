@@ -13,6 +13,7 @@ use Episciences\Mail\RecipientSearchAudit;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\Mail\RecipientSuggestions;
 use Episciences\Mail\SenderRoles;
+use Episciences\Mail\Template\TemplateListBuilder;
 use Episciences\Security\AccessLog;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 
@@ -57,8 +58,7 @@ class AdministratemailController extends Zend_Controller_Action
      */
     public function templatesAction(): void
     {
-        $this->view->templates = Episciences_Mail_TemplatesManager::getList([], RVID);
-        $this->view->editorsCanEditTmplates = $this->isAllowedToEdit();
+        $this->assignTemplateList();
         $this->view->csrfToken = Episciences_Csrf_Helper::getSessionToken();
     }
 
@@ -147,10 +147,12 @@ class AdministratemailController extends Zend_Controller_Action
 
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
+        // the page the form was opened from
+        $listUrl = '/administratemail/' . ($request->getQuery('page') === 'tagslist' ? 'tagslist' : 'templates');
 
         if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
-            $this->_helper->redirector->gotoUrl('/administratemail/templates');
+            $this->_helper->redirector->gotoUrl($listUrl);
             return;
         }
 
@@ -168,7 +170,7 @@ class AdministratemailController extends Zend_Controller_Action
         // only a default template or a custom template of the current journal can be saved
         if ($id === null || $options === null || !$template->findForJournal($id, RVID)) {
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
-            $this->_helper->redirector->gotoUrl('/administratemail/templates');
+            $this->_helper->redirector->gotoUrl($listUrl);
             return;
         }
 
@@ -182,7 +184,7 @@ class AdministratemailController extends Zend_Controller_Action
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
         }
 
-        $this->_helper->redirector->gotoUrl('/administratemail/templates');
+        $this->_helper->redirector->gotoUrl($listUrl);
     }
 
     /**
@@ -1057,35 +1059,18 @@ class AdministratemailController extends Zend_Controller_Action
      */
     public function tagslistAction(): void
     {
-        $oTemplates = [];
-        $templates = Episciences_Mail_TemplatesManager::getDefaultList();
-        $commonTags = Episciences_Mail_TemplatesManager::COMMON_TAGS;
-        $allTags = $commonTags;
+        $this->assignTemplateList();
+    }
 
-        /**
-         * @var  int $id
-         * @var  array $template
-         */
+    /**
+     * The same templates on both pages: their links and filters lead from one to the other
+     */
+    private function assignTemplateList(): void
+    {
+        $templates = Episciences_Mail_TemplatesManager::getList([], RVID);
 
-        foreach ($templates as $id => $template) {
-
-            try {
-                $oTemplate = new Episciences_Mail_Template();
-                $oTemplate->find($id);
-                $oTemplates[$id] = $oTemplate;
-                $allTags = array_merge($allTags, array_diff($oTemplate->getTags(), $allTags));
-            } catch (Zend_Db_Statement_Exception $e) {
-                trigger_error($e->getMessage());
-            }
-
-            unset($oTemplate);
-
-
-        }
-
-        $this->view->oTemplates = $oTemplates;
-        $this->view->allTags = $allTags;
-
+        $this->view->groups = (new TemplateListBuilder(Zend_Registry::get('Zend_Translate')))->build($templates);
+        $this->view->canEdit = $this->isAllowedToEdit();
     }
 
     /**

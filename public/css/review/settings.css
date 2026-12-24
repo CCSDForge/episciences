@@ -73,60 +73,6 @@ details[open] > summary .journal-settings-chevron {
     color: #555;
 }
 
-/* Tabs linking the general settings, licenses and DOI settings pages */
-/* the tabs stay visible while scrolling, below the fixed top navbar (51px, as the other sticky elements) */
-.journal-settings-tabs {
-    position: sticky;
-    top: 51px;
-    z-index: 3;
-    margin-bottom: 1.2em;
-    padding-top: .5em;
-    background: #fff;
-}
-
-.journal-settings-tabs .fa-solid {
-    margin-right: 0.35em;
-}
-
-/* contrasted tabs: grey for the other pages, filled with the main color for the current one */
-.journal-settings-tabs .nav-tabs {
-    border-bottom: 2px solid #007cba;
-}
-
-.journal-settings-tabs .nav-tabs > li {
-    margin-bottom: 0;
-}
-
-.journal-settings-tabs .nav-tabs > li > a {
-    margin-right: 4px;
-    color: #212529;
-    background: #e9ecef;
-    border: 1px solid #ced4da;
-    border-bottom: 0;
-}
-
-.journal-settings-tabs .nav-tabs > li > a:hover,
-.journal-settings-tabs .nav-tabs > li > a:focus {
-    color: #005a87;
-    background: #d4e9f5;
-    border-color: #007cba;
-}
-
-.journal-settings-tabs .nav-tabs > li > a:focus-visible {
-    outline: 2px solid #005a87;
-    outline-offset: 2px;
-}
-
-.journal-settings-tabs .nav-tabs > li.active > a,
-.journal-settings-tabs .nav-tabs > li.active > a:hover,
-.journal-settings-tabs .nav-tabs > li.active > a:focus {
-    font-weight: bold;
-    color: #fff;
-    background: #007cba;
-    border: 1px solid #007cba;
-    border-bottom: 0;
-}
-
 /* Table of contents */
 .journal-settings-toc {
     position: sticky;
@@ -284,7 +230,6 @@ details[open] > summary .journal-settings-chevron {
 }
 
 @media print {
-    .journal-settings-tabs,
     .journal-settings-toc,
     .journal-settings-unsaved,
     [data-unsaved-warning] .form-actions {
