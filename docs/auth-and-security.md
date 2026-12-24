@@ -194,3 +194,28 @@ title="<?= $this->escape($this->escape($title)) ?>"
 ```
 
 `tests/unit/modules/journal/views/AdminViewsOutputEscapingTest.php` renders the views with markup in these values: add a case there for each new view that displays them.
+
+---
+
+## 8. Escaping in Mails
+
+`Episciences_Mail_Sender::send()` decodes the HTML body once more than it is written. Values are therefore escaped in one place, for the context they are used in; callers always give **raw** values to `addTag()`.
+
+| Context | Escaping | Applied by |
+| :--- | :--- | :--- |
+| HTML body, text tags | `HtmlBody::escapeTextTagsForDecodedHtmlBody()` (twice, one level is decoded by `send()`) | `Episciences_Mail::replaceTags()`, automatic |
+| Subject | None: plain text, raw values | `Episciences_Mail::setSubject()`, automatic |
+| Text prefilled in the mail editor of a window | `HtmlBody::escapeTextTagsForEditor()` (once); in JavaScript, `htmlEntities()` | The code that prefills the window |
+| HTML posted by the mail editor | `HtmlBody::fromEditor()`, given to `setRawBody()` | The controller that sends the mail |
+| Mail history (`administratemail/view`) | Stored body decoded once, like the sent mail, then filtered by `Episciences_HTMLPurifier` | `Episciences_Mail::toArray(true)` and the view |
+
+### Text Tags (`Episciences_Mail_Tags::TEXT_TAGS`)
+List of the tags that hold plain text typed by a user or imported from a repository: names, usernames, e-mail addresses, article title, authors, volume editors, free texts of the refusal form of an invitation. Line breaks are kept.
+
+When adding a mail tag:
+
+- **Plain text:** add it to `TEXT_TAGS` and pass its raw value. Do not escape it in the caller: it would be escaped again. `MailTextTagsTest` covers every tag of the list.
+- **Intended HTML** (e.g. `%%PAPER_RATINGS%%`): keep it out of `TEXT_TAGS`, its markup would be shown as text. The code that builds the value must escape the user data it contains.
+
+### Tag Menu of the Mail Editor (`inserttag` TinyMCE plugin)
+Values are inserted as text. Only a tag declared with `html: true`, whose HTML is rendered by the server, is inserted as markup. Load the plugin with `ES_TAGS_PLUGIN_URL` (`public/js/tinymce/tinymce_patch.js`), which carries the application version, so that browsers do not keep an old copy.
