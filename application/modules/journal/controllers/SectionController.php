@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Editor\OfferedEditors;
+use Episciences\Form\FieldDescriptions;
 use Episciences\Http\PositiveId;
 use Episciences\Section\SectionHasPapersException;
 use Episciences\Security\AccessLog;
@@ -73,11 +74,10 @@ class SectionController extends Episciences_Controller_Action
             } else {
                 $message = '<strong>' . ($isTokenValid ? $this->view->translate("Ce formulaire comporte des erreurs.") : $this->view->translate('Votre session a expiré, veuillez réessayer.')) . '</strong>';
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-                $this->view->form = $form;
-                return;
             }
         }
 
+        FieldDescriptions::link($form);
         $this->view->form = $form;
     }
 
@@ -150,10 +150,10 @@ class SectionController extends Episciences_Controller_Action
             } else {
                 $message = '<strong>' . ($isTokenValid ? $this->view->translate("Ce formulaire comporte des erreurs.") : $this->view->translate('Votre session a expiré, veuillez réessayer.')) . '</strong>';
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-                $this->view->form = $form;
             }
         }
 
+        FieldDescriptions::link($form);
         $this->view->form = $form;
 
     }

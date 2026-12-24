@@ -44,12 +44,12 @@ $alertMsg = "Vous ne souhaitez plus gérer cet article, sa gestion vous sera bie
                 <?= $this->profileLink()->button((int)$editor->getUid(), $editor->getUuid(), (string)$editor->getScreenName()) ?>
 
                 <?php if ($editor->getUid() !== Episciences_Auth::getUid()) : ?>
-                    <a class="modal-opener btn btn-default"
-                       href="<?= $this->url(['controller' => 'administratemail', 'action' => 'send', 'recipient' => $editor->getUid(), 'paper' => $paper->getDocid()]) ?>">
-                    <span data-toggle="tooltip"
+                    <a class="modal-opener btn btn-default" href="<?= $this->url(['controller' => 'administratemail', 'action' => 'send', 'recipient' => $editor->getUid(), 'paper' => $paper->getDocid()]) ?>"
+                       aria-label="<?= $this->escape($this->translate("Contacter ce rédacteur")) ?>">
+                    <span data-toggle="tooltip" aria-hidden="true"
                           class="glyphicon glyphicon-envelope"
                           style="margin: 0.2rem"
-                          title="<?= $this->translate("Contacter ce rédacteur") ?>">
+                          title="<?= $this->escape($this->translate("Contacter ce rédacteur")) ?>">
                     </span>
                     </a>
                 <?php endif; ?>

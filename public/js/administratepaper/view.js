@@ -24,6 +24,8 @@ function getTags() {
         tags.push({
             text: translate('Rapports de relecture'),
             value: paper_ratings,
+            // reports rendered as HTML by the server
+            html: true,
         });
     }
 
@@ -94,7 +96,7 @@ $(document).ready(function () {
         height: 400,
         plugins: 'lists link image code fullscreen table',
         external_plugins: {
-            inserttag: '/js/tinymce/plugins/es_tags/plugin.min.js',
+            inserttag: ES_TAGS_PLUGIN_URL,
         },
         toolbar1:
             'bold italic underline | inserttag | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link image | code ',

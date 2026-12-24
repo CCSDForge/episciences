@@ -121,6 +121,7 @@ return [
     "Le champ Nom du template est obligatoire dans toutes les langues" => "Please fill in the template name for each language",
 
     "Afficher / Masquer" => "Show / Hide",
+    "Afficher / masquer les colonnes" => "Show / hide columns",
 
     "Remplir l'évaluation pour le compte de ce relecteur" => 'Review the article of behalf of this reviewer',
     //"Évaluer pour le compte de ce relecteur" => 'Review on behalf of this reviewer account',
@@ -452,4 +453,10 @@ return [
     "%total% template(s)" => "%total% template(s)",
     "%shown% template(s) sur %total%" => "%shown% of %total% template(s)",
     "Rétablir le template par défaut « %name% » ? Votre version personnalisée sera supprimée dans toutes les langues." => "Revert “%name%” to the default template? Your customised version will be deleted in all languages.",
+    "Supprimer la variante « %name% » ? Ses textes seront supprimés dans toutes les langues." => "Remove the variant “%name%”? Its texts will be deleted in all languages.",
+    "Ce champ est obligatoire" => "This field is required",
+
+    // Choice of the refusal template
+    "Votre texte sera remplacé par celui du modèle choisi. Voulez-vous continuer ?" => "Your text will be replaced with that of the selected template. Do you want to continue?",
+    "Le sujet et le message ont été remplacés par ceux du modèle choisi." => "The subject and the message have been replaced with those of the selected template.",
 ];

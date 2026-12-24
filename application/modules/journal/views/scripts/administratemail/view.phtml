@@ -62,9 +62,8 @@
     </table>
 
 <?php
-    $bodyHtml = quoted_printable_decode($this->mail['bodyHtml']);
     $htmlPurifier = new Episciences_HTMLPurifier();
-    $bodyHtml = $htmlPurifier->purifyHtml($bodyHtml);
+    $bodyHtml = $htmlPurifier->purifyHtml($this->mail['bodyHtml']);
     ?>
     <div><?php
         echo $bodyHtml; ?></div>

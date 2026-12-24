@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Episciences\User;
 
-use Episciences\Mail\HtmlBody;
 use Episciences_User;
 
 /**
- * Copy of an account to send an e-mail to. Sender::send() runs htmlspecialchars_decode() on the HTML body, so the
- * account-controlled display values (screen name, username) are double-escaped: entity-encoded markup stored in them
- * never turns into live HTML in the e-mail.
+ * Copy of an account to send an e-mail to, with a screen name (built from the names when the account has none).
+ * The display values stay raw: Episciences_Mail::replaceTags() escapes them for the HTML body
+ * (@see \Episciences_Mail_Tags::TEXT_TAGS).
  */
 final class MailRecipient
 {
@@ -18,18 +17,8 @@ final class MailRecipient
     {
         $recipient = clone $account;
 
-        $screenName = $recipient->getScreenName();
-        if ($screenName === '') {
+        if ($recipient->getScreenName() === '') {
             $recipient->setScreenName();
-            $screenName = $recipient->getScreenName();
-        }
-        if ($screenName !== '') {
-            $recipient->setScreenName(HtmlBody::escapeForDecodedHtmlBody($screenName));
-        }
-
-        $username = (string)$recipient->getUsername();
-        if ($username !== '') {
-            $recipient->setUsername(HtmlBody::escapeForDecodedHtmlBody($username));
         }
 
         return $recipient;

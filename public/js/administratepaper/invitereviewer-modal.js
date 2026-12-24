@@ -586,8 +586,7 @@ function setInvitationValues(user, type, draft = null) {
             });
         }
     }
-    // The editor inserts the values of the tags as HTML
-    tags = tags.map(tag => ({ ...tag, value: htmlEntities(tag.value) }));
+    // The "inserttag" plugin inserts the values of the tags as text
 
     let options = {
         init_instance_callback: function (editor) {
@@ -597,7 +596,7 @@ function setInvitationValues(user, type, draft = null) {
         height: 400,
         plugins: 'lists link code',
         external_plugins: {
-            inserttag: '/js/tinymce/plugins/es_tags/plugin.min.js',
+            inserttag: ES_TAGS_PLUGIN_URL,
         },
         toolbar1:
             'bold italic underline | inserttag | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link',

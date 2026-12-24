@@ -20,6 +20,8 @@ global.templateBodyToHtml = jest.fn((val) => val);
 const functionsJs = fs.readFileSync(path.join(__dirname, '../../../public/js/functions.js'), 'utf8');
 const htmlEntitiesSource = functionsJs.match(/function htmlEntities\(str\) \{[\s\S]*?\n\}/)[0];
 global.htmlEntities = new Function(`${htmlEntitiesSource} return htmlEntities;`)();
+// The URL of the "inserttag" plugin, defined by public/js/tinymce/tinymce_patch.js, which the page loads before
+global.ES_TAGS_PLUGIN_URL = require('../../../public/js/tinymce/tinymce_patch').ES_TAGS_PLUGIN_URL;
 const {
     loadGetLoadingErrorAlert,
     findLoadingErrorAlert,
@@ -621,7 +623,7 @@ describe('invitereviewer-modal.js Test Suite', () => {
                 expect(result).toBe(payload);
             });
 
-            test('setInvitationValues escapes the title in the mail body and the editor tags only', () => {
+            test('setInvitationValues escapes the title in the mail body only: the tags plugin inserts it as text', () => {
                 const originalTemplates = global.templates;
                 global.templates = { 2: { subject: { fr: '%%ARTICLE_TITLE%%' }, body: { fr: '%%ARTICLE_TITLE%%' } } };
                 global.__initMCE.mockClear();
@@ -635,8 +637,11 @@ describe('invitereviewer-modal.js Test Suite', () => {
 
                     expect(document.getElementById('subject').value).toBe(payload);
                     expect(editor.setContent).toHaveBeenCalledWith('&lt;img src=x onerror=alert(1)&gt;');
+                    // raw value: the "inserttag" plugin encodes it (tests/js/tinymce/es-tags-plugin.test.js)
                     const titleTag = options.tags.find(tag => tag.text === "Titre de l'article");
-                    expect(titleTag.value).toBe('&lt;img src=x onerror=alert(1)&gt;');
+                    expect(titleTag.value).toBe(payload);
+                    expect(titleTag.html).toBeUndefined();
+                    expect(options.external_plugins.inserttag).toBe(global.ES_TAGS_PLUGIN_URL);
                 } finally {
                     global.templates = originalTemplates;
                 }

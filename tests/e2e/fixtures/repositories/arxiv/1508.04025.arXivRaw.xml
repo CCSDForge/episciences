@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-20T04:06:48Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1508.04025" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1508.04025</identifier>
+        <datestamp>2015-09-22</datestamp>
+            <setSpec>cs:cs:CL</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1508.04025</id>
+        <submitter>Minh-Thang Luong</submitter>
+            <version version="v1">
+                <date>Mon, 17 Aug 2015 13:43:19 GMT</date>
+                <size>90kb</size>
+            </version>
+            <version version="v2">
+                <date>Tue, 18 Aug 2015 10:27:26 GMT</date>
+                <size>91kb</size>
+            </version>
+            <version version="v3">
+                <date>Wed, 19 Aug 2015 08:14:59 GMT</date>
+                <size>91kb</size>
+            </version>
+            <version version="v4">
+                <date>Sat, 29 Aug 2015 09:03:04 GMT</date>
+                <size>94kb</size>
+            </version>
+            <version version="v5">
+                <date>Sun, 20 Sep 2015 08:25:52 GMT</date>
+                <size>72kb</size>
+            </version>
+        <title>Effective Approaches to Attention-based Neural Machine Translation</title>
+        <authors>Minh-Thang Luong, Hieu Pham, Christopher D. Manning</authors>
+        <categories>cs.CL</categories>
+            <comments>11 pages, 7 figures, EMNLP 2015 camera-ready version, more training details</comments>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>An attentional mechanism has lately been used to improve neural machine translation (NMT) by selectively focusing on parts of the source sentence during translation. However, there has been little work exploring useful architectures for attention-based NMT. This paper examines two simple and effective classes of attentional mechanism: a global approach which always attends to all source words and a local one that only looks at a subset of source words at a time. We demonstrate the effectiveness of both approaches over the WMT translation tasks between English and German in both directions. With local attention, we achieve a significant gain of 5.0 BLEU points over non-attentional systems which already incorporate known techniques such as dropout. Our ensemble model using different attention architectures has established a new state-of-the-art result in the WMT&#39;15 English to German translation task with 25.9 BLEU points, an improvement of 1.0 BLEU points over the existing best system backed by NMT and an n-gram reranker.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

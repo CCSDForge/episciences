@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Episciences\Mail;
 
 use Ccsd_Tools;
+use Episciences_Mail_Tags;
 
 /**
  * HTML body of a mail built from a template.
@@ -27,13 +28,54 @@ final class HtmlBody
     /**
      * Escapes a tag value typed by a user (name, email…) so that it is displayed as typed in the sent mail:
      * Episciences_Mail_Sender::send() runs htmlspecialchars_decode() on the HTML body, so the value is escaped twice
-     * and entity-encoded markup never turns into live HTML. Not for HTML attributes (quotes are kept).
+     * and entity-encoded markup never turns into live HTML. Quotes are escaped too: a custom template may put the
+     * value in an HTML attribute.
      */
     public static function escapeForDecodedHtmlBody(string $value): string
     {
-        $escaped = htmlspecialchars($value, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        return self::escapeForEditor(self::escapeForEditor($value));
+    }
 
-        return htmlspecialchars($escaped, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    /**
+     * Escapes a tag value once, for the HTML given to the mail editor of a window: the editor shows it as text
+     */
+    public static function escapeForEditor(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /**
+     * The text tags (@see Episciences_Mail_Tags::TEXT_TAGS) escaped for the HTML body of a mail
+     * (@see escapeForDecodedHtmlBody()); the other tags are left as is
+     *
+     * @param array<string, mixed> $tags value of each tag
+     * @return array<string, mixed>
+     */
+    public static function escapeTextTagsForDecodedHtmlBody(array $tags): array
+    {
+        return self::escapeTextTags($tags, self::escapeForDecodedHtmlBody(...));
+    }
+
+    /**
+     * The text tags (@see Episciences_Mail_Tags::TEXT_TAGS) escaped once, for the text prefilled in the mail editor
+     * of a window (@see escapeForEditor()); the other tags are left as is
+     *
+     * @param array<string, mixed> $tags value of each tag
+     * @return array<string, mixed>
+     */
+    public static function escapeTextTagsForEditor(array $tags): array
+    {
+        return self::escapeTextTags($tags, self::escapeForEditor(...));
+    }
+
+    /**
+     * HTML posted by the mail editor of a window, as the raw body of the mail. The editor escapes the text it shows
+     * once (&lt;); Episciences_Mail_Sender::send() decodes the HTML body once more than that: each "&" is escaped
+     * again so that the sent mail shows the text as written in the editor, never as live HTML.
+     */
+    public static function fromEditor(string $html): string
+    {
+        return str_replace('&', '&amp;', self::toOneLine($html));
     }
 
     public static function isHtml(string $text): bool
@@ -76,6 +118,27 @@ final class HtmlBody
         ) ?? $html;
 
         return Ccsd_Tools::clear_nl($html);
+    }
+
+    /**
+     * @param array<string, mixed> $tags
+     * @param \Closure(string): string $escape
+     * @return array<string, mixed>
+     */
+    private static function escapeTextTags(array $tags, \Closure $escape): array
+    {
+        foreach (Episciences_Mail_Tags::TEXT_TAGS as $name) {
+            if (array_key_exists($name, $tags)) {
+                $tags[$name] = $escape(self::toText($tags[$name]));
+            }
+        }
+
+        return $tags;
+    }
+
+    private static function toText(mixed $value): string
+    {
+        return is_scalar($value) || $value instanceof \Stringable ? (string)$value : '';
     }
 
     /**

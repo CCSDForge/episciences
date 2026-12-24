@@ -67,7 +67,7 @@ final class AdministratemailTemplateListTest extends ControllerTestCase
         $page = $this->render('templates');
 
         self::assertCount(2, $page->query('//li[@data-key]'));
-        self::assertCount(2, $page->query('//button[@data-edit-url]'));
+        self::assertCount(2, $page->query('//button[contains(@data-edit-url, "/edittemplate?")]'));
         self::assertCount(1, $page->query('//form[contains(@class, "delete-template-form")]'));
         self::assertCount(1, $page->query('//li[@data-key="paper_refused"]//form/input[@name="csrf_token" and string-length(@value) > 0]'));
         self::assertCount(1, $page->query('//li[@data-key="paper_refused" and @data-custom="1"]//span[contains(@class, "badge")]'));
@@ -94,7 +94,7 @@ final class AdministratemailTemplateListTest extends ControllerTestCase
             self::assertStringStartsWith(trim($action->textContent), $action->getAttribute('aria-label'));
         }
 
-        self::assertCount(5, $names);
+        self::assertCount(6, $names);
         self::assertSame($names, array_unique($names));
     }
 
@@ -130,7 +130,7 @@ final class AdministratemailTemplateListTest extends ControllerTestCase
             self::assertCount(1, $page->query('//a[@aria-current="page" and @href="/administratemail/' . $action . '"]'));
             self::assertCount(1, $page->query('//a[@data-keep-filters and @href="/administratemail/' . $other . '"]'));
             foreach (['paper_accepted', 'paper_refused'] as $key) {
-                self::assertCount(1, $page->query('//li[@id="' . $key . '"]//button[@data-edit-url]'));
+                self::assertCount(1, $page->query('//li[@id="' . $key . '"]//button[contains(@data-edit-url, "/edittemplate?")]'));
             }
         }
         self::assertSame($this->queries[0], $this->queries[1]);

@@ -1,6 +1,5 @@
-<a class="modal-opener btn btn-default"
-   href="<?= sprintf("%sadministratemail/send/recipient/%s/paper/%s", PREFIX_URL, $this->uid, $this->docId) ?>">
+<a class="modal-opener btn btn-default" aria-label="<?= $this->escape($this->translate($this->title)) ?>" href="<?= sprintf("%sadministratemail/send/recipient/%s/paper/%s", PREFIX_URL, $this->uid, $this->docId) ?>">
     <span
-        data-toggle="tooltip" class="glyphicon glyphicon-envelope" style="margin: 0.2rem" title="<?= $this->translate($this->title) ?>">
+        aria-hidden="true" data-toggle="tooltip" class="glyphicon glyphicon-envelope" style="margin: 0.2rem" title="<?= $this->escape($this->translate($this->title)) ?>">
     </span>
 </a>

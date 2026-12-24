@@ -1108,6 +1108,9 @@ return array(
     "Se connecter avec ce compte." => "Sign in with this account",
     "Modifier ce compte." => "Edit this account.",
     "Supprimer ce compte." => "Delete this account.",
+    "Modifier les rôles" => "Edit the roles",
+    "Actions pour %s" => "Actions for %s",
+    "Afficher / masquer : %s" => "Show / hide: %s",
 
     "Avant de créer un compte pour un nouvel utilisateur, veuillez vérifier qu'il/elle n'existe pas déjà dans la base des utilisateurs." =>
         "Before creating an account for a new user, please check that he/she does not already exist in the userbase.",
@@ -2296,6 +2299,8 @@ return array(
     "Exporter" => "Export",
     "Partager" => "Share",
     "Partager et exporter" => 'Share and export',
+    "Partager sur %s" => "Share on %s",
+    "Partager par courriel" => "Share by e-mail",
     "Vous pouvez partager cette publication" => "You can share this publication",
     "ici" => 'here',
     "Statistiques de consultation" => "Consultation statistics",
@@ -2979,6 +2984,7 @@ return array(
     "Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This profile does not exist or you are not allowed to see it.",
     "Voir le comité éditorial" => "See the editorial board",
     "Voir le profil de %s" => "See the profile of %s",
+    "Voir le profil %1\$s de %2\$s" => "See the %1\$s profile of %2\$s",
     // Journal settings page (review/settings), DOI settings and licenses
     "Identité de la revue" => "Journal identity",
     "Informations bibliographiques de la revue : elles sont reprises dans le pied de page du site, les exports et les métadonnées diffusées (OAI-PMH, Crossref, DOAJ…)." => "Bibliographic information of the journal: it is used in the footer of the website, the exports and the published metadata (OAI-PMH, Crossref, DOAJ…).",
@@ -3065,6 +3071,7 @@ return array(
     "Veuillez corriger les erreurs suivantes :" => "Please correct the following errors:",
     "Veuillez cocher la case de vérification anti-robot avant de soumettre le formulaire." => "Please check the anti-robot verification box before submitting the form.",
     "'%value%' n'est pas une URL valide (doit commencer par http:// ou https://)." => "'%value%' is not a valid URL (must start with http:// or https://).",
+    "Cet identifiant n'est pas valide : seuls les lettres, les chiffres et les caractères @ . _ - : / sont acceptés." => "This handle is not valid: only letters, digits and the characters @ . _ - : / are accepted.",
     "Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle." => "A name cannot contain the < and > signs, HTML code or control characters.",
     "Le nom d'utilisateur doit contenir entre 3 et 100 caractères." => "The username must have between 3 and 100 characters.",
     "Le nom d'utilisateur ne peut contenir que des lettres, des chiffres, des espaces et les caractères _ - . @ +" => "The username can only contain letters, digits, spaces and the characters _ - . @ +",
