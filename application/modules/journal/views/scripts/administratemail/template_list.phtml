@@ -18,8 +18,8 @@ $isTagsPage = $this->page === 'tagslist';
     <?= $this->partial('partials/page_tabs.phtml', [
         'label' => 'Templates de mails et tags',
         'tabs' => [
-            'templates' => ['/administratemail/templates', 'Templates', 'fa-envelope'],
-            'tagslist' => ['/administratemail/tagslist', 'Tags disponibles', 'fa-tags'],
+            'templates' => [$this->url(['controller' => 'administratemail', 'action' => 'templates']), 'Templates', 'fa-envelope'],
+            'tagslist' => [$this->url(['controller' => 'administratemail', 'action' => 'tagslist']), 'Tags disponibles', 'fa-tags'],
         ],
         'active' => $this->page,
         'linkAttribute' => 'data-keep-filters',

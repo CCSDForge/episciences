@@ -5,7 +5,7 @@
  */
 $label = $this->translate('Modifier');
 ?>
-<button type="button" class="btn btn-default btn-sm" data-edit-url="/administratemail/edittemplate?id=<?= $this->item->id ?>"
+<button type="button" class="btn btn-default btn-sm" data-edit-url="<?= $this->url(['controller' => 'administratemail', 'action' => 'edittemplate', 'id' => $this->item->id]) ?>"
         aria-haspopup="dialog"
         aria-label="<?= $this->escape($label . ' - ' . $this->item->name) ?>">
     <span class="glyphicon glyphicon-edit" aria-hidden="true"></span>

@@ -12,7 +12,7 @@ $tagsLabel = $this->translate('Tags disponibles');
 <?php // "Edit" last: it stays aligned from one row to the next ?>
 <div class="mail-template-actions">
     <?php if ($this->canEdit && $item->isCustom) : ?>
-        <form class="delete-template-form" method="post" action="/administratemail/deletetemplate"
+        <form class="delete-template-form" method="post" action="<?= $this->url(['controller' => 'administratemail', 'action' => 'deletetemplate']) ?>"
               data-name="<?= $this->escape($item->name) ?>">
             <input type="hidden" name="id" value="<?= $item->id ?>">
             <input type="hidden" name="csrf_token" value="<?= $this->escape($this->csrfToken) ?>">
@@ -20,7 +20,7 @@ $tagsLabel = $this->translate('Tags disponibles');
                     aria-label="<?= $this->escape($revertLabel . ' - ' . $item->name) ?>"><?= $this->escape($revertLabel) ?></button>
         </form>
     <?php endif; ?>
-    <a class="btn btn-link btn-sm" href="/administratemail/tagslist#<?= $this->escape($item->key) ?>" data-keep-filters
+    <a class="btn btn-link btn-sm" href="<?= $this->url(['controller' => 'administratemail', 'action' => 'tagslist']) ?>#<?= $this->escape($item->key) ?>" data-keep-filters
        aria-label="<?= $this->escape($tagsLabel . ' - ' . $item->name) ?>"><?= $this->escape($tagsLabel) ?></a>
     <?php if ($this->canEdit) : ?>
         <?= $this->partial('administratemail/template_edit_button.phtml', ['item' => $item]) ?>

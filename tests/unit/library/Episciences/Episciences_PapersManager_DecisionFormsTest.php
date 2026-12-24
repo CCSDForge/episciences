@@ -88,7 +88,7 @@ final class Episciences_PapersManager_DecisionFormsTest extends ControllerTestCa
 
         self::assertSame($formId, $form->getAttrib('id'));
         self::assertSame('form-horizontal', $form->getAttrib('class'));
-        self::assertSame('/administratepaper/' . $decision . '/id/12', $form->getAction());
+        self::assertSame('/administratepaper/' . $decision . '?id=12', $form->getAction());
         self::assertSame(
             [
                 'csrf_' . $decision . '_12' => 'csrf_' . $decision . '_12',
