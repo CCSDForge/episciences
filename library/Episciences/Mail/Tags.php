@@ -202,6 +202,18 @@ class Episciences_Mail_Tags
     ];
 
     /**
+     * Tags holding the filtered HTML of a comment (Episciences_Comment::getMessage()): in the HTML body,
+     * Episciences_Mail::replaceTags() keeps their markup and escapes their entities once more
+     * (@see \Episciences\Mail\HtmlBody::escapeHtmlForDecodedHtmlBody())
+     */
+    public const array HTML_TAGS = [
+        self::TAG_COMMENT,
+        self::TAG_ANSWER,
+        self::TAG_REQUEST_MESSAGE,
+        self::TAG_REQUEST_ANSWER,
+    ];
+
+    /**
      * Tags that can be overridden even if already set (e.g., for anonymization purposes)
      */
     public const OVERRIDABLE_TAGS = [
