@@ -98,6 +98,8 @@ final class CrossrefDepositProfile implements TransportProfileInterface
         // Export::getCrossref() keeps the journal settings, volumes and sections in Zend_Registry:
         // cleared before every message, so a long-running worker never deposits a stale snapshot.
         $dispatcher->addListener(WorkerMessageReceivedEvent::class, static fn () => Export::clearRegistryCache());
+        // Same for the names of the volume editors, read through the static cache of Episciences_User.
+        $dispatcher->addListener(WorkerMessageReceivedEvent::class, static fn () => Episciences_User::clearStaticCache());
     }
 
     public function failureStore(DbalConnection $connection): AbstractDbalEnqueueFailureStore

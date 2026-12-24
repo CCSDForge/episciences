@@ -5,7 +5,9 @@ namespace unit\scripts\Messenger;
 use Episciences\Crossref\Messenger\CrossrefDepositTransport;
 use Episciences\Crossref\Messenger\Message\UpdateDoiMetadataMessage;
 use Episciences\Next\Messenger\NextRevalidationTransport;
+use Episciences\Solr\Indexing\Messenger\Message\IndexPaperMessage;
 use Episciences\Solr\Indexing\Messenger\SolrIndexTransport;
+use Episciences_User;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -74,7 +76,10 @@ class TransportProfileRegistryTest extends TestCase
         self::assertContains('paperid', $profile->dispatchFailureColumns());
     }
 
-    public function testTheCrossrefDepositProfileClearsTheExportRegistryCacheBeforeEachMessage(): void
+    /**
+     * @dataProvider profilesBuildingExports
+     */
+    public function testTheExportRegistryCacheIsClearedBeforeEachMessage(string $transport, object $message): void
     {
         Zend_Registry::set('reviewSettings-1', 'journal');
         Zend_Registry::set('volume-2', 'volume');
@@ -82,8 +87,8 @@ class TransportProfileRegistryTest extends TestCase
         Zend_Registry::set('unrelated-key', 'kept');
 
         $dispatcher = new EventDispatcher();
-        TransportProfileRegistry::get('crossref_deposit')->registerWorkerListeners($dispatcher);
-        $dispatcher->dispatch(new WorkerMessageReceivedEvent(new Envelope(new UpdateDoiMetadataMessage(1)), 'crossref_deposit'));
+        TransportProfileRegistry::get($transport)->registerWorkerListeners($dispatcher);
+        $dispatcher->dispatch(new WorkerMessageReceivedEvent(new Envelope($message), $transport));
 
         try {
             self::assertFalse(Zend_Registry::isRegistered('reviewSettings-1'));
@@ -93,5 +98,31 @@ class TransportProfileRegistryTest extends TestCase
         } finally {
             Zend_Registry::getInstance()->offsetUnset('unrelated-key');
         }
+    }
+
+    /**
+     * @dataProvider profilesBuildingExports
+     */
+    public function testTheUserCacheIsClearedBeforeEachMessage(string $transport, object $message): void
+    {
+        Episciences_User::setStaticCache(42, ['UID' => 42, 'LASTNAME' => 'Stale']);
+
+        $dispatcher = new EventDispatcher();
+        TransportProfileRegistry::get($transport)->registerWorkerListeners($dispatcher);
+        $dispatcher->dispatch(new WorkerMessageReceivedEvent(new Envelope($message), $transport));
+
+        $cache = new \ReflectionProperty(Episciences_User::class, '_identityMap');
+        self::assertSame([], $cache->getValue());
+    }
+
+    /**
+     * @return array<string, array{string, object}>
+     */
+    public static function profilesBuildingExports(): array
+    {
+        return [
+            'solr_index' => ['solr_index', new IndexPaperMessage(1)],
+            'crossref_deposit' => ['crossref_deposit', new UpdateDoiMetadataMessage(1)],
+        ];
     }
 }

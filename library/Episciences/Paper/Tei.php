@@ -356,14 +356,13 @@ class Episciences_Paper_Tei
     }
 
     /**
+     * Read from the local USER table only: the exports must not depend on the CAS database.
+     *
      * @return Episciences_User
      */
     public function getSubmitter()
     {
-        $submitter = new Episciences_User();
-        $submitter->findWithCAS($this->getPaper()->getUid());
-
-        return $submitter;
+        return $this->getPaper()->getOwner() ?? new Episciences_User();
     }
 
     /**

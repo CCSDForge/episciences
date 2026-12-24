@@ -558,10 +558,9 @@ class Export
             }
         }
 
-        // Contributor
-        $contributor = $paper->getSubmitter();
-        if ($contributor->getFullName() != '') {
-            $contributorFullName = $contributor->getFullName();
+        // Contributor, read from the local USER table only: the exports must not depend on the CAS database
+        $contributorFullName = (string)$paper->getOwner()?->getFullName();
+        if ($contributorFullName !== '') {
             $contributorNode = $xml->createElement('dc:contributor', $contributorFullName);
             $root->appendChild($contributorNode);
         }

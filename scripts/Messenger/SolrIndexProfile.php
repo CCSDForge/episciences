@@ -8,6 +8,7 @@ require_once __DIR__ . '/../Solr/BootstrapsSolrEnvironment.php';
 use Doctrine\DBAL\Connection as DbalConnection;
 use Episciences\Messenger\Enqueue\AbstractDbalEnqueueFailureStore;
 use Episciences\Messenger\Transport\TransportConfig;
+use Episciences\Paper\Export;
 use Episciences\Solr\Indexing\Client\SolariumClientFactory;
 use Episciences\Solr\Indexing\Enqueue\DbalEnqueueFailureStore;
 use Episciences\Solr\Indexing\Messenger\Handler\DeletePaperMessageHandler;
@@ -75,6 +76,14 @@ final class SolrIndexProfile implements TransportProfileInterface
 
     public function registerWorkerListeners(EventDispatcher $dispatcher): void
     {
+        // The exports keep the journal settings, volumes and sections in Zend_Registry:
+        // cleared before every message, so a long-running worker never indexes a stale snapshot.
+        $dispatcher->addListener(WorkerMessageReceivedEvent::class, static fn () => Export::clearRegistryCache());
+
+        // Contributor and editor names are read through the static cache of Episciences_User:
+        // cleared before every message, so a profile update is not missed by a long-running worker.
+        $dispatcher->addListener(WorkerMessageReceivedEvent::class, static fn () => Episciences_User::clearStaticCache());
+
         if ($this->volumeSectionCache === null) {
             return;
         }

@@ -288,7 +288,8 @@ class Episciences_Volume
             foreach ($result as $uid => $user) {
                 $editor = new Episciences_Editor();
                 try {
-                    $editor->findWithCAS($uid);
+                    // Local USER table only, like Episciences_VolumesManager::loadEditorsForVolumes()
+                    $editor->find($uid);
                 } catch (Zend_Db_Statement_Exception $e) {
                     trigger_error($e->getMessage(), E_USER_WARNING);
                     continue;
