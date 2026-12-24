@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Search\Solr\JsonResponse;
 use Psr\Log\LogLevel;
 
 class Episciences_Volume
@@ -49,7 +50,9 @@ class Episciences_Volume
     private $_editors;
     private ?bool $_editorsActiveState = null;
     // Copy Editors
-    private $_copyEditors = [];
+    /** @var array<int, Episciences_CopyEditor>|null null until loaded */
+    private ?array $_copyEditors = null;
+    private ?bool $_copyEditorsActiveState = null;
     private $_bib_reference = null;
 
     private ?string $_vol_type = null;
@@ -240,6 +243,19 @@ class Episciences_Volume
     }
 
     /**
+     * Active editors of the volume who may be assigned to a paper: only the valid accounts, like the editors of the
+     * journal. getEditors() keeps the other accounts: they are still editors of the volume (pages, exports).
+     * @return array<int, Episciences_Editor>
+     */
+    public function getAssignableEditors(): array
+    {
+        return array_filter(
+            $this->getEditors(),
+            static fn(Episciences_Editor $editor): bool => $editor->getIs_valid() === Episciences_UsersManager::VALID_USER
+        );
+    }
+
+    /**
      * Assigne des rédacteurs au volume
      * @param $editors
      * @return $this
@@ -421,13 +437,13 @@ class Episciences_Volume
 
         $numFound = 0;
         $query = 'q=*%3A*';
-        $query .= '&wt=phps&omitHeader=true';
+        $query .= '&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
         $query .= '&fq=revue_id_i:' . RVID;
         $query .= '&fq=(volume_id_i:' . $this->getVid() . '+OR+secondary_volume_id_i:' . $this->getVid() . ')';
         $query .= '&rows=0';
 
         $result = Episciences_Tools::solrCurl($query);
-        $result = unserialize($result, ['allowed_classes' => false]);
+        $result = JsonResponse::decode($result);
 
         if ($result && array_key_exists('response', $result)) {
             $response = $result['response'];
@@ -445,13 +461,13 @@ class Episciences_Volume
     public function loadIndexedPapers(): void
     {
         $query = 'q=*%3A*';
-        $query .= '&sort=publication_date_tdate+asc&wt=phps&omitHeader=true';
+        $query .= '&sort=publication_date_tdate+asc&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
         $query .= '&fq=revue_id_i:' . RVID;
         $query .= '&fq=(volume_id_i:' . $this->getVid() . '+OR+secondary_volume_id_i:' . $this->getVid() . ')';
         $query .= '&rows=1000';
 
         $result = Episciences_Tools::solrCurl($query);
-        $result = unserialize($result, ['allowed_classes' => false]);
+        $result = JsonResponse::decode($result);
 
 
         if ($result && array_key_exists('response', $result)) {
@@ -1270,15 +1286,14 @@ class Episciences_Volume
 
     /**
      * Renvoie les préparateurs de copie assignés au volume
-     * @param bool $active
-     * @return array
+     * @return array<int, Episciences_CopyEditor>
      */
-    public function getCopyEditors($active = true)
+    public function getCopyEditors(bool $active = true): array
     {
-        if (!isset($this->_copyEditors)) {
+        if (!isset($this->_copyEditors) || $this->_copyEditorsActiveState !== $active) {
             $this->loadCopyEditors($active);
         }
-        return $this->_copyEditors;
+        return $this->_copyEditors ?? [];
     }
 
     /**
@@ -1293,14 +1308,12 @@ class Episciences_Volume
     }
 
     /**
-     * Charge les préparateurs de copie assignés à un volume
-     * @param bool $active
+     * Load the copy editors assigned to the volume; like the copy editors of the journal, only the valid accounts
      */
-
-    public function loadCopyEditors($active = true)
+    public function loadCopyEditors(bool $active = true): void
     {
-
-        $select = $this->loadVolumeAssignmentsForRoleQuery(Episciences_User_Assignment::ROLE_COPY_EDITOR);
+        $select = $this->loadVolumeAssignmentsForRoleQuery(Episciences_User_Assignment::ROLE_COPY_EDITOR)
+            ->where('IS_VALID = ?', Episciences_UsersManager::VALID_USER);
         $result = $this->_db->fetchAssoc($select);
 
         $copyEditors = [];
@@ -1315,7 +1328,12 @@ class Episciences_Volume
 
             foreach ($result as $uid => $user) {
                 $ce = new Episciences_CopyEditor();
-                $ce->findWithCAS($uid);
+                try {
+                    $ce->findWithCAS($uid);
+                } catch (Zend_Db_Statement_Exception $e) {
+                    trigger_error($e->getMessage(), E_USER_WARNING);
+                    continue;
+                }
                 $ce->setWhen($user['WHEN']);
                 $ce->setStatus($user['STATUS']);
                 $copyEditors[$uid] = $ce;
@@ -1323,7 +1341,7 @@ class Episciences_Volume
         }
 
         $this->setCopyEditors($copyEditors);
-
+        $this->_copyEditorsActiveState = $active;
     }
 
     /**
