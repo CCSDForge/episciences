@@ -56,6 +56,9 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
     /** A temporary account has already been invited as a reviewer by the journal */
     private bool $tmpReviewerOfTheJournal = false;
 
+    /** The account of the reviewer is activated (VALID = 1) */
+    private bool $reviewerAccountActivated = true;
+
     /** @var array<string, mixed> settings of the volume of the current journal */
     private array $volumeSettings = [];
 
@@ -135,8 +138,9 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
             ['UID', 'USERNAME', 'EMAIL', 'CIV', 'FIRSTNAME', 'MIDDLENAME', 'LASTNAME', 'TIME_REGISTERED', 'TIME_MODIFIED', 'VALID']
         ));
         // Search by address: the account of the reviewer only, whatever the case as in the database
-        $casDb->respondTo('/EMAIL = /', static fn(string $sql): array => stripos($sql, "'user" . self::REVIEWER_UID . "@example.org'") !== false
-            ? [['UID' => self::REVIEWER_UID]]
+        $casDb->respondTo('/EMAIL = /', fn(string $sql): array => stripos($sql, "'user" . self::REVIEWER_UID . "@example.org'") !== false
+            && ($this->reviewerAccountActivated || preg_match('/VALID = \'?1/', $sql) !== 1)
+            ? [['UID' => self::REVIEWER_UID, 'USERNAME' => 'user77', 'EMAIL' => 'user77@example.org', 'CIV' => '', 'FIRSTNAME' => 'Ada', 'LASTNAME' => 'Lovelace']]
             : []);
         $property = new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
         $previous = $property->getValue();
@@ -489,6 +493,17 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
 
         $this->assertAnsweredWith($result, 403);
         self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'reviewer_has_account']], $this->loggedEvents());
+    }
+
+    public function testAddressOfAnAccountNotActivatedYetIsInvitedWithATemporaryAccount(): void
+    {
+        $this->reviewerAccountActivated = false;
+
+        $this->inviteNewReviewer('user77@example.org', false);
+
+        self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
+        self::assertContains('USER_TMP', array_column($this->db->inserts(), 'table'));
+        self::assertSame([], $this->loggedEvents());
     }
 
     public function testFormInvitingTheAddressOfAnAccountGoesBackWithAMessage(): void
