@@ -2986,7 +2986,8 @@ class Episciences_PapersManager
 
             if ($template['body']) {
                 // a template customised by the journal is already HTML: its line breaks are not converted
-                $template['body'] = HtmlBody::render($template['body'], $tags);
+                // HTML of the mail editor: the names and the title are shown as text
+                $template['body'] = HtmlBody::render($template['body'], HtmlBody::escapeTextTagsForEditor($tags));
             }
 
         }

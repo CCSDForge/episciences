@@ -2824,27 +2824,10 @@ class UserDefaultController extends Zend_Controller_Action
 
 
         if ($isNotAllowedToChangeEmail) {
-
-
-            $infoMsg = $this->view->translate('Plusieurs comptes ont été créés avec cette adresse de courriel.');
-
-            $infoMsg .= '<blockquote>';
-            $infoMsg .= $this->view->translate('Dans un premier temps, vous devriez procéder à la fusion de tous vos comptes.');
-            $infoMsg .= '<br>';
-            $infoMsg .= $this->view->translate('Merci de contacter');
-            $infoMsg .= ' ';
-            $infoMsg .= sprintf("<a href='mailto:%s'>%s", EPISCIENCES_SUPPORT, $this->view->translate('le support technique'));
-            $infoMsg .= '</a>';
-            $infoMsg .= ' ';
-            $infoMsg .= $this->view->translate("en spécifiant le compte que vous souhaitez conserver et l'identifiant auteur IdHAL à conserver (si vous en avez plusieurs)");
-            $infoMsg .= '</blockquote>';
-            $infoMsg .= $this->view->translate("Voici la liste des noms d'utilisateur trouvés pour votre compte :");
-
-
-            $this->view->userloginsStr = $this->foundLoginsAndIsValidatedMentionAccount($userLogins->toArray());
-
-            $this->view->infoMsg = $infoMsg;
-
+            // raw values: the view escapes them (the usernames of the shared CAS table were not all
+            // created through the Episciences forms)
+            $this->view->foundLogins = self::foundLogins($userLogins->toArray());
+            $this->view->supportEmail = EPISCIENCES_SUPPORT;
         }
 
         $this->view->isNotAllowedToChangeEmail = $isNotAllowedToChangeEmail;
@@ -3110,39 +3093,22 @@ class UserDefaultController extends Zend_Controller_Action
     }
 
     /**
-     * @param array $userLogins
-     * @return string
+     * Usernames sharing an e-mail address, listed by user/change-account-email.phtml
+     *
+     * @param array<int, array<string, mixed>> $rows rows of Ccsd_User_Models_UserMapper::findLoginByEmail()
+     * @return list<array{username: string, validated: bool}>
      */
-    private function foundLoginsAndIsValidatedMentionAccount(array $userLogins = []): string
+    private static function foundLogins(array $rows): array
     {
-
-        try {
-            $unValidatedAccount = Zend_Registry::get('Zend_Translate')->translate(" (Vous n'avez pas encore validé ce compte par le courriel de validation)");
-        } catch (Zend_Exception $e) {
-            $unValidatedAccount = " (You haven't yet validated this account with the validation e-mail)";
+        $logins = [];
+        foreach ($rows as $row) {
+            $logins[] = [
+                'username' => (string)($row['USERNAME'] ?? ''),
+                'validated' => (int)($row['VALID'] ?? 0) !== 0,
+            ];
         }
 
-        $count = count($userLogins);
-
-        $loginsListStr = $count > 0 ? '<ul>' : '';
-
-        foreach ($userLogins as $login) {
-
-
-            $loginsListStr .= '<li>';
-            $loginsListStr .= $login['USERNAME'];
-
-            if ($login['VALID'] === 0) {
-                $loginsListStr .= $unValidatedAccount;
-            }
-
-            $loginsListStr .= '</li>';
-        }
-
-        $loginsListStr .= $count > 0 ? '</ul>' : '';
-
-        return $loginsListStr;
-
+        return $logins;
     }
 
     /**

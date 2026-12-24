@@ -160,6 +160,48 @@ class Episciences_Mail_Tags
     ];
 
     /**
+     * Tags holding a plain text typed by a user or imported from a repository (names, usernames, e-mail addresses,
+     * article title, authors, free texts of a form): escaped for the HTML body by Episciences_Mail::replaceTags(),
+     * raw in the subject (@see \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody())
+     */
+    public const array TEXT_TAGS = [
+        self::TAG_SENDER_FULL_NAME,
+        self::TAG_SENDER_SCREEN_NAME,
+        self::TAG_SENDER_EMAIL,
+        self::TAG_SENDER_FIRST_NAME,
+        self::TAG_SENDER_LAST_NAME,
+        self::TAG_RECIPIENT_FULL_NAME,
+        self::TAG_RECIPIENT_SCREEN_NAME,
+        self::TAG_RECIPIENT_USERNAME,
+        self::TAG_RECIPIENT_EMAIL,
+        self::TAG_RECIPIENT_FIRST_NAME,
+        self::TAG_RECIPIENT_LAST_NAME,
+        self::TAG_REVIEWER_FULLNAME,
+        self::TAG_REVIEWER_SCREEN_NAME,
+        self::TAG_REVIEWER_MAIL,
+        self::TAG_AUTHOR_FULL_NAME,
+        self::TAG_AUTHOR_SCREEN_NAME,
+        self::TAG_AUTHOR_EMAIL,
+        self::TAG_AUTHORS_NAMES,
+        self::TAG_CONTRIBUTOR_FULL_NAME,
+        self::TAG_EDITOR_FULL_NAME,
+        self::TAG_EDITOR_SCREEN_NAME,
+        self::TAG_COI_EDITOR_FULL_NAME,
+        self::TAG_REQUESTER_SCREEN_NAME,
+        self::TAG_NEW_EMAIL,
+        self::TAG_FORMER_EMAIL,
+        self::TAG_ARTICLE_TITLE,
+        // screen names of the volume editors, separated by ", " (Episciences_Volume::formatEditors())
+        self::TAG_VOLUME_EDITORS,
+        // usernames, one per line (UserDefaultController::sendLostLoginEmail()): the line breaks are kept
+        self::TAG_MAIL_ACCOUNT_USERNAME_LIST,
+        // free texts of the refusal form of an invitation (ReviewersManager::refuseInvitationForm()): the line breaks
+        // are kept
+        self::TAG_REVIEWER_SUGGESTION,
+        self::TAG_REFUSAL_REASON,
+    ];
+
+    /**
      * Tags that can be overridden even if already set (e.g., for anonymization purposes)
      */
     public const OVERRIDABLE_TAGS = [

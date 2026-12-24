@@ -1347,6 +1347,7 @@ if (typeof module !== 'undefined' && module.exports) {
         addToggleButton,
         getLoadingErrorAlert,
         openModal,
+        htmlEntities,
         stripAccents,
     };
 }
