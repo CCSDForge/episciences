@@ -125,6 +125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1532](https://github.com/CCSDForge/episciences/pull/1532): HAL TEI enrichment: read the TEI of the exact paper version from the repository OAI-PMH server (`GetRecord`, `metadataPrefix=xml-tei`) instead of the HAL search API, so authors, licence, fundings, linked data and import publication dates are enriched for papers published from older HAL versions as well (`Episciences\Hal\HalTeiSource`, `OaiTeiResponse`).
 - [#1533](https://github.com/CCSDForge/episciences/pull/1533): Author enrichment (`enrichment:creators`): update all author rows for a `paperid` when duplicate rows exist, instead of updating only the first row.
 - Document files of a paper (comments, copy-editing, data descriptor, temporary versions): reading follows the paper pages for deleted or removed papers and for the papers submitted by members of the editorial staff.
+- Temporary versions: the repository link leads to the repository version they were made from (e.g. 2.01 to version 2), with its own identifier and repository. In the JSON document of the paper, read by the API, `repository.doc_url` is this link and `repository.paper_url` is `null`; both held a malformed URL. Run `papers:update-document` to refresh the stored documents.
 
 ### Removed
 
