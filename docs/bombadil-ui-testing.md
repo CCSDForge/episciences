@@ -186,6 +186,7 @@ Properties exported today:
   - `noPhpFatalOrWarningInDom`: rejects PHP fatal/parse/warning/notice, `PDOException`, `SQLSTATE[`, `Zend_Db_Statement_Exception`, `Solarium\Exception`, `TypeError:`, or ZF1 `Application error` text in `document.body.innerText`.
   - `noPhpDeprecationInDom`: isolates PHP `Deprecated:` messages rendered in the DOM for clean triage.
   - `hasNonEmptyTitle`: verifies every loaded page has a non-empty `<title>` (WCAG 2.4.2).
+  - `titleHasNoMarkup`: detects HTML markup in the `<title>`, which browsers show as is.
   - `noBrokenImages`: rejects visible loaded `<img>` elements with `naturalWidth === 0`.
   - `noBrokenSameOriginSubresources`: inspects `performance.getEntriesByType("resource")` and rejects same-origin subresources returning HTTP 5xx, 404, or 4xx on static assets (`script`, `link`, `img`, `css`) and AJAX calls (`xmlhttprequest`, `fetch`), skipping `/stats` endpoints where the external API is absent locally/CI.
   - `noDuplicateForwardParams`: rejects URLs carrying duplicate `forward-controller` or `forward-action` query parameters.

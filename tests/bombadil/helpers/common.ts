@@ -195,6 +195,13 @@ export const hasNonEmptyTitle = always(
   () => !pageTitle.current.ready || pageTitle.current.title.length > 0,
 );
 
+// The HTML <title> is plain text: browsers show its markup as is. The values typed by form-injection.ts are left out.
+export const titleHasNoMarkup = always(
+  () =>
+    pageTitle.current.title.includes("data-bombadil-probe") ||
+    !/<\/[a-z][a-z0-9]*>/i.test(pageTitle.current.title),
+);
+
 // Visible loaded images should have a non-zero intrinsic width.
 export const noBrokenImages = always(() => brokenImages.current.length === 0);
 
