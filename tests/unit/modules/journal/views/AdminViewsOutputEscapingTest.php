@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\views;
 
 use PHPUnit\Framework\TestCase;
+use unit\modules\support\RecordingDbAdapter;
 use Zend_View;
 
 /**
@@ -16,6 +17,13 @@ final class AdminViewsOutputEscapingTest extends TestCase
     private const SCRIPTS = '/modules/journal/views/scripts/';
 
     private const PAYLOAD = '<img src=x onerror=alert(1)>';
+
+    #[\Override]
+    public static function setUpBeforeClass(): void
+    {
+        // the list of papers calls DefaultController::isConflictDetected()
+        require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.php';
+    }
 
     private function view(): Zend_View
     {
@@ -466,5 +474,72 @@ final class AdminViewsOutputEscapingTest extends TestCase
         $tooltip = html_entity_decode($matches[1]);
         self::assertStringNotContainsString('<img', $tooltip);
         self::assertStringContainsString('&lt;img', $tooltip);
+    }
+
+    public function testListOfPapersEscapesTheNamesOfTheReviewers(): void
+    {
+        $named = $this->createMock(\Episciences_User_Tmp::class);
+        $named->method('getScreenName')->willReturn(self::PAYLOAD . ' screen name');
+        // without screen name, the full name of the account is displayed
+        $unnamed = $this->createMock(\Episciences_User_Tmp::class);
+        $unnamed->method('getScreenName')->willReturn('');
+        $unnamed->method('getFullName')->willReturn(self::PAYLOAD . ' full name');
+
+        $paper = $this->paperWithTitle('Title');
+        $paper->method('getUid')->willReturn(5);
+        $paper->method('getReviewers')->willReturn([7 => $named, 8 => $unnamed]);
+
+        $view = $this->view();
+        $view->list = [$paper];
+        $view->review = $this->createMock(\Episciences_Review::class);
+        $view->volumes = [];
+        $view->sections = [];
+
+        // the reviewers are hidden from a visitor who is not logged in
+        $auth = \Zend_Auth::getInstance();
+        $previousStorage = $auth->getStorage();
+        $auth->setStorage(new \Zend_Auth_Storage_NonPersistent());
+        $auth->getStorage()->write(new \Episciences_User(['UID' => 100, 'SCREEN_NAME' => 'Editor']));
+        try {
+            $html = $this->renderWithRequest($view, 'administratepaper/datatable_list.phtml', 'administratepaper');
+        } finally {
+            $auth->setStorage($previousStorage);
+        }
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; screen name', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; full name', $html);
+    }
+
+    public function testRatingReportsEscapeTheNamesOfTheReviewerAndOfTheirSubstitute(): void
+    {
+        // the model removes the tags of a screen name, not its other special characters
+        \Episciences_User::setStaticCache(7, ['UID' => 7, 'LANGUEID' => 'en', 'uuid' => null, 'SCREEN_NAME' => 'Reviewer R&D']);
+        \Episciences_User::setStaticCache(8, ['UID' => 8, 'LANGUEID' => 'en', 'uuid' => null, 'SCREEN_NAME' => 'Substitute R&D']);
+        $previousAdapter = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        \Zend_Db_Table_Abstract::setDefaultAdapter(new RecordingDbAdapter());
+
+        $paper = $this->paperWithTitle('Title');
+        $paper->method('getRatings')->willReturn([]);
+        $report = $this->createMock(\Episciences_Rating_Report::class);
+        $report->method('getUid')->willReturn(7);
+        $report->method('getOnbehalf_uid')->willReturn(8);
+        $report->method('getStatus')->willReturn(\Episciences_Rating_Report::STATUS_COMPLETED);
+        $report->method('getCriteria')->willReturn([]);
+
+        $view = $this->view();
+        $view->paper = $paper;
+        $view->reports = [7 => $report];
+        $view->isAllowedToSeeReportDetails = true;
+
+        try {
+            $html = $this->renderWithRequest($view, 'partials/paper_reports.phtml', 'administratepaper');
+        } finally {
+            \Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+            \Episciences_User::clearStaticCache();
+        }
+
+        self::assertStringContainsString('[ Reviewer R&amp;D ]', $html);
+        self::assertStringContainsString('[ Substitute R&amp;D ]', $html);
     }
 }
