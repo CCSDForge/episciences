@@ -81,6 +81,38 @@ final class Episciences_VolumeSectionEditorsRvidTest extends TestCase
         self::assertStringContainsString('ur.RVID = ' . self::OWN_RVID, $this->adapter->fetchAssocCalls[0]);
     }
 
+    public function testOnlyTheValidAccountsOfTheVolumeCopyEditorsAreLoaded(): void
+    {
+        $volume = new Episciences_Volume();
+        $volume->setVid(7);
+
+        $volume->getCopyEditors();
+
+        self::assertStringContainsString('IS_VALID = 1', $this->adapter->fetchAssocCalls[0]);
+    }
+
+    public function testVolumeCopyEditorWhoseAccountCannotBeReadIsSkipped(): void
+    {
+        $uid = 987654;
+        $this->adapter->assignments = [$uid => ['UID' => $uid, 'STATUS' => 'active', 'WHEN' => '2026-01-01 00:00:00']];
+        $volume = new Episciences_Volume();
+        $volume->setVid(7);
+
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+            return true;
+        }, E_USER_WARNING);
+        try {
+            $copyEditors = $volume->getCopyEditors();
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([], $copyEditors);
+        self::assertSame([EditorsRvidTestAdapter::STATEMENT_ERROR], $warnings);
+    }
+
     public function testVolumeCopyEditorsAreLoadedOncePerActiveState(): void
     {
         $volume = new Episciences_Volume();
@@ -122,12 +154,18 @@ final class Episciences_VolumeSectionEditorsRvidTest extends TestCase
 
 /**
  * Minimal Zend_Db adapter stub recording the assembled SQL of every
- * fetchAssoc() call and returning no rows, so no editor is looked up in CAS.
+ * fetchAssoc() call and returning $assignments (none by default, so no editor
+ * is looked up in CAS); any other query fails.
  */
 final class EditorsRvidTestAdapter extends Zend_Db_Adapter_Abstract
 {
+    public const STATEMENT_ERROR = 'Statement refused by the test adapter';
+
     /** @var string[] */
     public array $fetchAssocCalls = [];
+
+    /** @var array<int, array<string, mixed>> */
+    public array $assignments = [];
 
     public function __construct()
     {
@@ -140,7 +178,7 @@ final class EditorsRvidTestAdapter extends Zend_Db_Adapter_Abstract
     public function fetchAssoc($sql, $bind = [])
     {
         $this->fetchAssocCalls[] = $sql instanceof Zend_Db_Select ? $sql->assemble() : (string)$sql;
-        return [];
+        return $this->assignments;
     }
 
     /**
@@ -170,7 +208,7 @@ final class EditorsRvidTestAdapter extends Zend_Db_Adapter_Abstract
 
     public function prepare($sql): never
     {
-        throw new \RuntimeException('Not used: fetchAssoc() is stubbed directly.');
+        throw new \Zend_Db_Statement_Exception(self::STATEMENT_ERROR);
     }
 
     public function lastInsertId($tableName = null, $primaryKey = null): string

@@ -351,12 +351,21 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
         self::assertSame($expected, $this->offeredUsers($action, $viewVariable));
     }
 
-    public function testCopyEditorsFormOffersTheCopyEditorsOfTheVolume(): void
+    /**
+     * The copy editors of a volume hold the role in the journal: they only differ from the copy editors of the
+     * journal once assigned to the paper, when they declared a conflict of interest
+     */
+    public function testCopyEditorsFormKeepsTheAssignedCopyEditorOfTheVolumeWhoDeclaredAConflict(): void
     {
-        Zend_Registry::set('reviewSettings', []);
-        $this->volumeCopyEditors = [self::VOLUME_EDITOR_UID];
+        $this->journalSettings[Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED] = '1';
+        Zend_Registry::set('reviewSettings', $this->journalSettings);
+        $this->currentAssignees = [self::CONFLICTED_UID];
+        $this->volumeCopyEditors = [self::CONFLICTED_UID];
 
-        self::assertContains(self::VOLUME_EDITOR_UID, $this->offeredUsers('copyeditorsform', 'copyEditors'));
+        self::assertSame(
+            [self::EDITOR_UID, self::CONFLICTED_UID, self::DECLINING_UID],
+            $this->offeredUsers('copyeditorsform', 'copyEditors')
+        );
     }
 
     public function testEditorsFormOffersUsersWhoDeclaredAConflictWhenTheJournalDoesNotHandleConflicts(): void
