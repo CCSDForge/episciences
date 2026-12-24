@@ -69,8 +69,9 @@ final class IndexPaperMessageHandler
         $client = $this->clientFactory->getIndexingClient();
         $update = $client->createUpdate();
         $update->addDocument($solrDocument->toSolariumDocument($this->createEmptyDocument($update)));
-        $update->addCommit();
 
+        // No explicit commit: it is slow, and the autoCommit/autoSoftCommit of solrconfig.xml
+        // make the document durable and searchable shortly after.
         $client->update($update);
     }
 

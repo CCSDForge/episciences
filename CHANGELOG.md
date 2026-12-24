@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Exports (TEI, Dublin Core, Crossref) and volume pages: the names of the contributor and of the volume editors are read from the local `USER` table, no longer from the CAS database. A contributor without a local account is no longer named in the exports.
+- zbJATS export: the references follow the `BIBLIOREF` `ENABLE` setting and the PDF URL of the new front-end, like the Crossref export; they are only requested for a paper published or ready to publish.
 - [#1664](https://github.com/CCSDForge/episciences/pull/1664): Reviewer invitation: the account search (by e-mail address or by name) and the account suggestions list the accounts that can be invited to review the paper; the search field has a label, results are announced to screen readers, the rows of the account lists can be selected with the keyboard, and a failed search shows a translated message in the form. An account not activated yet is not offered, and does not prevent the invitation of its owner as a new reviewer. A new reviewer is only invited once the search of the e-mail address has found no active account, and a late answer to a search no longer applies to values changed since.
 - [#1695](https://github.com/CCSDForge/episciences/pull/1695): Email templates and available tags (`administratemail/templates`, `administratemail/tagslist`): both pages show the same templates of the journal, grouped by step of the workflow, with a table of contents, a search, filters (recipient, customised templates) kept in the URL, and tabs leading from one to the other without losing the filters. A template can also be edited from the tags page. The tabs of the journal settings are now a shared component: the front-end assets must be rebuilt.
 - [#1660](https://github.com/CCSDForge/episciences/pull/1660): Mail attachments open for the user writing the mail, for the editorial team members who see the mail in the mail history, and for the users who manage the paper the mail was sent from.
@@ -81,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Solr indexing and Crossref deposit workers: the journal settings, volumes, sections and user names kept in memory are cleared before each message, so that a change is not missed until the worker restarts.
 - [#1662](https://github.com/CCSDForge/episciences/pull/1662): The copy editors assigned to a volume are loaded again (the list was never read): in the copy editors form of a paper of the volume, a copy editor of the volume already assigned to the paper stays displayed after declaring a conflict of interest. The editors of a volume whose account is not valid can no longer be assigned to a paper (assignment and reassignment forms, automatic assignment, editors suggested at submission); they are still displayed as editors of the volume and kept in the exports.
 - [#1695](https://github.com/CCSDForge/episciences/pull/1695): Email templates: reverting a template removes its customised texts from the translations of the journal; the customised versions of the templates disabled by the journal settings are no longer listed; customised automatic templates no longer offer the sender tags.
 - Paper page: the "Delete the submission" button is shown again to the author of a submission that has not been handled yet; the icons, the title and the warning of its confirmation dialog are better rendered by screen readers.
@@ -152,6 +155,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `guzzlehttp/guzzle` from 7.17.5 to 7.19.1 and `guzzlehttp/psr7` from 2.13.7 to 2.13.8 (security release, [GHSA-jxpx-53gf-mvvw](https://github.com/guzzle/guzzle/security/advisories/GHSA-jxpx-53gf-mvvw)).
 - Upgrade `league/commonmark` from 2.10.15 to 2.11.1 ([GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p)) and `laravolt/avatar` from 6.5.1 to 8.0.2 ([GHSA-q3qh-pxmh-5p4v](https://github.com/laravolt/avatar/security/advisories/GHSA-q3qh-pxmh-5p4v), [GHSA-qr94-7vpr-qjm9](https://github.com/laravolt/avatar/security/advisories/GHSA-qr94-7vpr-qjm9)) (security releases).
 - [#1636](https://github.com/CCSDForge/episciences/issues/1636): Automatic reminders: harden the escaping of the recipient's name and username in the mail body
+
+### Performances
+
+- Solr indexing: no more query to the CAS database, a single call to the bibliographic reference API per paper (10 seconds at most), and no explicit commit after each paper. An indexed paper becomes searchable at the next automatic commit: the `solrconfig.xml` in production must define `autoSoftCommit`, or `autoCommit` with `openSearcher=true`. Restart the `solr_index` and `crossref_deposit` workers after deploying.
+
 
 ## v1.0.59 - 2026-11-25
 
