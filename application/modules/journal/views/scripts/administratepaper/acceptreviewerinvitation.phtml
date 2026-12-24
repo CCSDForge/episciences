@@ -2,7 +2,7 @@
 /** @var Zend_View $this */
 
 if ($this->errorMessage !== null) {
-    echo '<p class="text-danger">' . $this->escape($this->translate((string)$this->errorMessage)) . '</p>';
+    echo '<p class="text-danger" role="alert" data-modal-hide-submit>' . $this->escape($this->translate((string)$this->errorMessage)) . '</p>';
     return;
 }
 

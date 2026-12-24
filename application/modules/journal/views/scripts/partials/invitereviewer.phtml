@@ -53,13 +53,13 @@ $invitation_panel_title = '';
                             <?php if ($this->paper->getSetting(Episciences_Paper::SETTING_SUGGESTED_REVIEWER)) : ?>
                                 <div>
                                     <?php echo $this->translate("L'auteur aimerait être relu par :"); ?>
-                                    <?php echo $this->paper->getSetting(Episciences_Paper::SETTING_SUGGESTED_REVIEWER); ?>
+                                    <?php echo $this->escape((string)$this->paper->getSetting(Episciences_Paper::SETTING_SUGGESTED_REVIEWER)); ?>
                                 </div>
                             <?php endif; ?>
                             <?php if ($this->paper->getSetting(Episciences_Paper::SETTING_UNWANTED_REVIEWER)) : ?>
                                 <div>
                                     <?php echo $this->translate("L'auteur ne souhaite pas être relu par :"); ?>
-                                    <?php echo $this->paper->getSetting(Episciences_Paper::SETTING_UNWANTED_REVIEWER); ?>
+                                    <?php echo $this->escape((string)$this->paper->getSetting(Episciences_Paper::SETTING_UNWANTED_REVIEWER)); ?>
                                 </div>
                             <?php endif; ?>
                         </div>
@@ -94,10 +94,10 @@ $invitation_panel_title = '';
                                         data-toggle="tooltip" title="<?php echo $this->translate('Inviter ce relecteur') ?>&hellip;"
                                         data-placement="top"
                                 >
-                                    <td><?php echo $reviewer->getFirstname() ?></td>
-                                    <td><?php echo $reviewer->getLastname() ?></td>
-                                    <td><?php echo $reviewer->getEmail() ?></td>
-                                    <td><?php echo $reviewer->getUsername() ?></td>
+                                    <td><?= $this->escape((string)$reviewer->getFirstname()) ?></td>
+                                    <td><?= $this->escape((string)$reviewer->getLastname()) ?></td>
+                                    <td><?= $this->escape((string)$reviewer->getEmail()) ?></td>
+                                    <td><?= $this->escape((string)$reviewer->getUsername()) ?></td>
                                     <td><?php echo ucfirst(Zend_Locale::getTranslation($reviewer->getLangueid(), 'language', Episciences_Tools::getLocale())); ?></td>
                                 </tr>
                             <?php endforeach; ?>

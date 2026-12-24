@@ -27,6 +27,9 @@ make test-js
 
 # End-to-end tests (Playwright), see tests/e2e/README.md
 make test-e2e   # or: yarn test:e2e
+
+# Property-based UI tests (Bombadil), see docs/bombadil-ui-testing.md
+make test-bombadil ROLE=anonymous DURATION=2m
 ```
 
 ## PHP tests (PHPUnit)
@@ -151,6 +154,7 @@ JS test files live alongside the source files and follow the `*.test.js` convent
 
 ```
 tests/
+├── bombadil/                     # Bombadil property-based UI specs & runners
 ├── config/                       # Test configuration templates
 ├── e2e/                          # Playwright end-to-end tests
 ├── fixtures/                     # SQL schemas, seeds, and sample data
@@ -163,6 +167,12 @@ tests/
     ├── modules/                  # Controller & module tests (ControllerTestCase)
     └── scripts/                  # CLI/worker script tests
 ```
+
+## Property-based UI tests (Bombadil)
+
+Autonomous UI fuzzing complementing Playwright E2E workflows. Runs inside the shared `bombadil` Docker service of `episciences-infrastructure` and checks global invariants across anonymous and authenticated sessions (PHP/ZF1 DOM errors, deprecations, empty `<title>`, broken images, duplicate forward parameters, manager URL prefixes, role isolation, and WCAG 2.1 AA metrics).
+
+See [docs/bombadil-ui-testing.md](../docs/bombadil-ui-testing.md) for the full developer guide (usage, trace inspection, authoring new specs/properties, and CI workflow) and [tests/bombadil/README.md](./bombadil/README.md) for the quick command reference.
 
 ## Writing new tests
 

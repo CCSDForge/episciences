@@ -37,6 +37,7 @@ See the [Developer Setup Guide](./docs/dev-setup.md) for the full onboarding wal
 | Document | Description |
 |----------|-------------|
 | [Developer Setup](./docs/dev-setup.md) | Docker-based local environment setup, services, credentials, and troubleshooting |
+| [Property-Based UI Testing (Bombadil)](./docs/bombadil-ui-testing.md) | Exploratory UI fuzzing with Bombadil: local usage, trace inspection, writing new specs, and async CI workflow |
 | [Console Commands](./docs/console-commands.md) | Full reference for all `scripts/console.php` CLI commands |
 | [Multi-Tenancy & Journal Storage](./docs/multi-tenancy-and-storage.md) | Virtual host resolution, database scoping, filesystem layout in `data/<rvcode>/`, and role isolation |
 | [Journal Provisioning](./docs/journal-provisioning.md) | Procedure and CLI tooling for creating and provisioning new journals |

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:08:23Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1704.04861" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1704.04861</identifier>
+        <datestamp>2017-04-18</datestamp>
+            <setSpec>cs:cs:CV</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>MobileNets: Efficient Convolutional Neural Networks for Mobile Vision Applications</dc:title>
+            <dc:creator>Howard, Andrew G.</dc:creator>
+            <dc:creator>Zhu, Menglong</dc:creator>
+            <dc:creator>Chen, Bo</dc:creator>
+            <dc:creator>Kalenichenko, Dmitry</dc:creator>
+            <dc:creator>Wang, Weijun</dc:creator>
+            <dc:creator>Weyand, Tobias</dc:creator>
+            <dc:creator>Andreetto, Marco</dc:creator>
+            <dc:creator>Adam, Hartwig</dc:creator>
+            <dc:subject>Computer Vision and Pattern Recognition</dc:subject>
+            <dc:description>We present a class of efficient models called MobileNets for mobile and embedded vision applications. MobileNets are based on a streamlined architecture that uses depth-wise separable convolutions to build light weight deep neural networks. We introduce two simple global hyper-parameters that efficiently trade off between latency and accuracy. These hyper-parameters allow the model builder to choose the right sized model for their application based on the constraints of the problem. We present extensive experiments on resource and accuracy tradeoffs and show strong performance compared to other popular models on ImageNet classification. We then demonstrate the effectiveness of MobileNets across a wide range of applications and use cases including object detection, finegrain classification, face attributes and large scale geo-localization. </dc:description>
+        <dc:date>2017-04-17</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1704.04861</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1704.04861</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

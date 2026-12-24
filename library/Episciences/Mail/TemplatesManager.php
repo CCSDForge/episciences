@@ -68,6 +68,8 @@ class Episciences_Mail_TemplatesManager
     public const TYPE_PAPER_SUBMISSION_AUTHOR_COPY = 'paper_submission_author_copy';
     public const TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION = 'reminder_unanswered_reviewer_invitation_reviewer_version';
     public const TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION = 'reminder_unanswered_reviewer_invitation_editor_version';
+    // shared by the chief editor and secretary copies, @see Episciences_Mail_Reminder::getTemplateConstantName()
+    public const string TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION = 'reminder_expired_reviewer_invitation_editor_version';
     public const TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION = 'reminder_before_deadline_reviewer_version';
     public const TYPE_REMINDER_BEFORE_RATING_DEADLINE_EDITOR_VERSION = 'reminder_before_deadline_editor_version';
     public const TYPE_REMINDER_AFTER_RATING_DEADLINE_REVIEWER_VERSION = 'reminder_after_deadline_reviewer_version';
@@ -188,6 +190,7 @@ class Episciences_Mail_TemplatesManager
     public const EDITORS_RECEP_EXP = "tous les rédacteurs assignés à l'article";
     public const MANAGERS_COPY_EDITORS_EXCEPTED_EXP = "tous les rédacteurs assignés à l'article et selon le paramétrage de la revue, les rédacteurs en chef, administrateurs et secrétaires de rédaction";
     public const REVIEWER_RECEP_EXP = "tous les relecteurs assignés à l'article dont la relecture n'est pas encore achevée";
+    public const string EDITORIAL_TEAM_REMINDER_RECEP_EXP = "selon le destinataire de la relance : les rédacteurs assignés à l'article, les rédacteurs en chef ou les secrétaires de rédaction";
 
     public const AUTHORS_CO_AUTHORS = "Authors and co authors (if exist)";
 
@@ -833,6 +836,7 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_AUTHORS_NAMES,
         Episciences_Mail_Tags::TAG_PAPER_URL,
         Episciences_Mail_Tags::TAG_PAPER_REPO_URL,
+        Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL,
     ];
 
     public const paper_submission_editor_copy_tags = [
@@ -1225,6 +1229,23 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_INVITATION_DATE,
         Episciences_Mail_Tags::TAG_EXPIRATION_DATE,
         Episciences_Mail_Tags::TAG_INVITATION_LINK,
+        Episciences_Mail_Tags::TAG_REMINDER_DELAY
+    ];
+
+    public const array reminder_expired_reviewer_invitation_editor_version_tags = [
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME,
+        Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL,
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME_LOST_LOGIN,
+        Episciences_Mail_Tags::TAG_ARTICLE_ID,
+        Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID,
+        Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
+        Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME,
+        Episciences_Mail_Tags::TAG_REVIEWER_MAIL,
+        Episciences_Mail_Tags::TAG_INVITATION_DATE,
+        Episciences_Mail_Tags::TAG_EXPIRATION_DATE,
+        Episciences_Mail_Tags::TAG_PAPER_URL,
         Episciences_Mail_Tags::TAG_REMINDER_DELAY
     ];
 
@@ -1740,6 +1761,8 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_PAPER_ASK_OTHER_EDITORS => [self::DESCRIPTION => "demande d'avis d'un rédacteur sur l'article", self::RECIPIENT => 'rédacteurs'],
         self::TYPE_PAPER_COMMENT_ANSWER_REVIEWER_COPY => [self::DESCRIPTION => "notification informant le relecteur de la réponse de l'auteur suite à son commentaire", self::RECIPIENT => "relecteur (demandeur)"],
         self::TYPE_PAPER_COMMENT_FROM_EDITOR_TO_AUTHOR_AUTHOR_COPY => [self::DESCRIPTION => "notification informant l'auteur d'un message de l'éditeur", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
+        self::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_EDITOR_COPY => [self::DESCRIPTION => "notification informant les rédacteurs d'un message de l'auteur", self::RECIPIENT => self::EDITORS_RECEP_EXP],
+        self::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_COAUTHOR_COPY => [self::DESCRIPTION => "notification informant les co-auteurs d'un message envoyé aux rédacteurs", self::RECIPIENT => "les co-auteurs de l'article"],
         self::TYPE_PAPER_COMMENT_ANSWER_EDITOR_COPY => [self::DESCRIPTION => "notification informant le comité éditorial quand un rédacteur commente un article", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
         self::TYPE_PAPER_COMMENT_FROM_REVIEWER_TO_CONTRIBUTOR_AUTHOR_COPY => [self::DESCRIPTION => "notification informant l'auteur quand un relecteur poste un commentaire sur la page de son article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
         self::TYPE_PAPER_COMMENT_FROM_REVIEWER_TO_CONTRIBUTOR_EDITOR_COPY => [self::DESCRIPTION => "notification informant le comité éditorial quand un relecteur poste un commentaire sur la page de l'article", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
@@ -1747,7 +1770,7 @@ class Episciences_Mail_TemplatesManager
                 self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l'auteur ne veut pas apporter de modifications",
                 self::RECIPIENT => self::MANAGERS_RECEP_EXP
         ],
-        self::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la nouvelle version de l'article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
+        self::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la nouvelle version de l'article", self::RECIPIENT => 'relecteur'],
         self::TYPE_PAPER_TMP_VERSION_REVIEWER_REASSIGN => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la version temporaire de l'article", self::RECIPIENT => "tous les relecteurs assignés à l'article si l'option 'Réassigner automatiquement les mêmes relecteurs quand une nouvelle version est soumise' est activée"],
         self::TYPE_PAPER_TMP_VERSION_SUBMITTED => [self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l’auteur propose une version temporaire", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
         self::TYPE_PAPER_NEW_VERSION_SUBMITTED => [self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l'auteur propose une nouvelle version", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
@@ -1770,6 +1793,7 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_PAPER_NEW_VERSION_TEMPORARY_SUBMISSION_AUTHOR => [self::DESCRIPTION => "confirmation de soumission de la nouvelle version (temporaire) de l'article", self::RECIPIENT => self::AUTHORS_CO_AUTHORS],
         self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION => [self::DESCRIPTION => "notification de rappel du relecteur ne répondant pas à l'invitation", self::RECIPIENT => 'relecteur'],
         self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION => [self::DESCRIPTION => "notification informant les rédacteurs de la non-réponse du relecture à une invitation", self::RECIPIENT => self::EDITORS_RECEP_EXP],
+        self::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION => [self::DESCRIPTION => "notification informant le comité éditorial de l'expiration d'une invitation de relecture restée sans réponse", self::RECIPIENT => self::EDITORIAL_TEAM_REMINDER_RECEP_EXP],
         self::TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION => [self::DESCRIPTION => "notification de rappel de l'approche de la date de livraison de la relecture", self::RECIPIENT => 'relecteur'],
         self::TYPE_REMINDER_BEFORE_RATING_DEADLINE_EDITOR_VERSION => [self::DESCRIPTION => "notification informant les rédacteurs de l'approche de la date de livraison de la relecture", self::RECIPIENT => self::EDITORS_RECEP_EXP],
         self::TYPE_REMINDER_AFTER_RATING_DEADLINE_REVIEWER_VERSION => [self::DESCRIPTION => "notification de rappel de dépassement de la date de livraison de la relecture", self::RECIPIENT => 'relecteur'],
@@ -1906,6 +1930,7 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_REMINDER_NOT_ENOUGH_REVIEWERS_EDITOR_VERSION,
         self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION,
         self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION,
+        self::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION,
         self::TYPE_USER_LOST_LOGIN,
         self::TYPE_USER_LOST_PASSWORD,
         self::TYPE_USER_REGISTRATION,
@@ -2111,13 +2136,8 @@ class Episciences_Mail_TemplatesManager
         return $result;
     }
 
-    public static function getDefaultList(): array
-    {
-        return self::getList();
-    }
-
     /**
-     * @param array $withoutKeys
+     * @param list<string> $withoutKeys base keys of the templates to leave out, customised versions included
      * @param int|null $rvId
      * @return array
      */
@@ -2136,10 +2156,8 @@ class Episciences_Mail_TemplatesManager
                     !isset($journalSettings[Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION]) ||
                     (int)$journalSettings[Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION] === 0) {
 
-                    $withoutKeys = [
-                        self::TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION,
-                        self::TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION
-                    ];
+                    $withoutKeys[] = self::TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION;
+                    $withoutKeys[] = self::TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION;
 
                 }
             } catch (Exception $e) {
@@ -2154,9 +2172,9 @@ class Episciences_Mail_TemplatesManager
 
 
         if (!empty($withoutKeys)) {
-            foreach ($withoutKeys as $key) {
-                $select->where($db->quoteIdentifier('KEY') . ' !=  ?', $key);
-            }
+            // Neither the default templates nor their customised versions
+            $customKeys = array_map(static fn(string $key): string => self::CUSTOM_KEY_PREFIX . $key, $withoutKeys);
+            $select->where($db->quoteIdentifier('KEY') . ' NOT IN (?)', array_merge($withoutKeys, $customKeys));
         }
 
         $select->order('TYPE');
@@ -2205,7 +2223,7 @@ class Episciences_Mail_TemplatesManager
      */
     public static function getAvailableTagsByKey(string $key, bool $withoutCommunTags = false): array
     {
-        $key = str_replace('custom_', '', $key); // Custom key = 'custom_' . $this->getKey();
+        $key = self::baseKey($key);
 
         if (!$withoutCommunTags) {
             $tags = self::COMMON_TAGS;
@@ -2281,6 +2299,7 @@ class Episciences_Mail_TemplatesManager
             self::TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION => self::reminder_before_deadline_reviewer_version_tags,
             self::TYPE_REMINDER_NOT_ENOUGH_REVIEWERS_EDITOR_VERSION => self::reminder_not_enough_reviewers_tags,
             self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION => self::reminder_unanswered_reviewer_invitation_editor_version_tags,
+            self::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION => self::reminder_expired_reviewer_invitation_editor_version_tags,
             self::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION => self::reminder_unanswered_reviewer_invitation_reviewer_version_tags,
             self::TYPE_USER_LOST_LOGIN => self::user_lost_login_tags,
             self::TYPE_USER_LOST_PASSWORD => self::user_lost_password_tags,
@@ -2336,6 +2355,14 @@ class Episciences_Mail_TemplatesManager
         }
 
         return $tags;
+    }
+
+    /**
+     * Key of the default template, from the key of a default or customised template
+     */
+    public static function baseKey(string $key): string
+    {
+        return str_starts_with($key, self::CUSTOM_KEY_PREFIX) ? substr($key, strlen(self::CUSTOM_KEY_PREFIX)) : $key;
     }
 
     /**

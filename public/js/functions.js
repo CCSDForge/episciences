@@ -19,6 +19,8 @@ var $modal_body;
 var $modal_footer;
 var $modal_button;
 var $modal_form;
+// Number of the last opening of the modal: the answers to the previous ones are ignored
+let lastModalOpening = 0;
 
 var openedPopover;
 
@@ -834,7 +836,11 @@ function openModal(url, title, params, source) {
         return false;
     }
 
+    const opening = ++lastModalOpening;
+
     params.hidesubmit ? $modal_button.hide() : $modal_button.show();
+    // Nothing to submit until the content is loaded
+    $modal_button.prop('disabled', Boolean(url));
 
     // run callback method (if there is one)
     if (params['callback']) {
@@ -887,10 +893,22 @@ function openModal(url, title, params, source) {
 
         let displayContactsRequest = ajaxRequest(oUrl.attr('path'), urlParams);
         displayContactsRequest.done(function (content) {
+            if (opening !== lastModalOpening) {
+                return;
+            }
+            // Before the content is inserted: its scripts may disable the button again
+            $modal_button.prop('disabled', false);
             $modal_body.html(content);
             $modal_form = $modal_box.find('form');
+            // Content without action (e.g. a message explaining why the form is not available)
+            if ($modal_body.find('[data-modal-hide-submit]').length) {
+                $modal_button.hide();
+            }
         });
         displayContactsRequest.fail(function (jqXHR) {
+            if (opening !== lastModalOpening) {
+                return;
+            }
             $modal_body.html(getLoadingErrorAlert(jqXHR.status));
             $modal_button.hide();
         });
@@ -1321,5 +1339,6 @@ if (typeof module !== 'undefined' && module.exports) {
         submitPostWithCsrf,
         getLoadingErrorAlert,
         openModal,
+        stripAccents,
     };
 }

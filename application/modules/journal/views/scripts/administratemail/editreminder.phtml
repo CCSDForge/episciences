@@ -1,5 +1,7 @@
 <script>
     let js_recipient_options = <?= $this->js_recipient_options?>;
+    // help text of the delay field of the expired invitation reminder
+    var expiredInvitationReminderMaxDays = <?= (int)Episciences_Mail_Reminder::EXPIRED_INVITATION_REMINDER_MAX_DAYS ?>;
     <?php if ($this->js_reminder) : ?>
     var reminder = <?php echo $this->js_reminder ?>;
     var edit = true;
@@ -22,7 +24,7 @@
             $(this).find('img').attr('class', currentClass + '_selected');
         });
 
-        let description = buildReminderMessage($reminderType.val());
+        let description = buildReminderMessage($reminderType.val(), expiredInvitationReminderMaxDays);
         $delayInfo.attr('title', description);
         $('#delay-element').find('.help-block').text(description);
 
@@ -31,7 +33,7 @@
             let selectedType = $(this).val();
             clearErrors();
             setReminderType(selectedType, null);
-            description = buildReminderMessage($reminderType.val());
+            description = buildReminderMessage($reminderType.val(), expiredInvitationReminderMaxDays);
             $delayInfo.attr('title', description);
             $('#delay-element').find('.help-block').text(description);
             $recipient.empty(); // remove old options

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:07:07Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1606.06565" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1606.06565</identifier>
+        <datestamp>2016-07-26</datestamp>
+            <setSpec>cs:cs:AI</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>Concrete Problems in AI Safety</dc:title>
+            <dc:creator>Amodei, Dario</dc:creator>
+            <dc:creator>Olah, Chris</dc:creator>
+            <dc:creator>Steinhardt, Jacob</dc:creator>
+            <dc:creator>Christiano, Paul</dc:creator>
+            <dc:creator>Schulman, John</dc:creator>
+            <dc:creator>Mané, Dan</dc:creator>
+            <dc:subject>Artificial Intelligence</dc:subject>
+            <dc:subject>Machine Learning</dc:subject>
+            <dc:description>Rapid progress in machine learning and artificial intelligence (AI) has brought increasing attention to the potential impacts of AI technologies on society. In this paper we discuss one such potential impact: the problem of accidents in machine learning systems, defined as unintended and harmful behavior that may emerge from poor design of real-world AI systems. We present a list of five practical research problems related to accident risk, categorized according to whether the problem originates from having the wrong objective function (&#34;avoiding side effects&#34; and &#34;avoiding reward hacking&#34;), an objective function that is too expensive to evaluate frequently (&#34;scalable supervision&#34;), or undesirable behavior during the learning process (&#34;safe exploration&#34; and &#34;distributional shift&#34;). We review previous work in these areas as well as suggesting research directions with a focus on relevance to cutting-edge AI systems. Finally, we consider the high-level question of how to think most productively about the safety of forward-looking applications of AI. </dc:description>
+            <dc:description>29 pages</dc:description>
+        <dc:date>2016-06-21</dc:date>
+            <dc:date>2016-07-25</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1606.06565</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1606.06565</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

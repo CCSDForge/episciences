@@ -1,0 +1,28 @@
+<?php
+/**
+ * Actions on a mail template (administratemail/templates)
+ * @var \Episciences\Mail\Template\TemplateListItem $this->item
+ * @var bool $this->canEdit
+ * @var string $this->csrfToken
+ */
+$item = $this->item;
+$revertLabel = $this->translate('Rétablir');
+$tagsLabel = $this->translate('Tags disponibles');
+?>
+<?php // "Edit" last: it stays aligned from one row to the next ?>
+<div class="mail-template-actions">
+    <?php if ($this->canEdit && $item->isCustom) : ?>
+        <form class="delete-template-form" method="post" action="/administratemail/deletetemplate"
+              data-name="<?= $this->escape($item->name) ?>">
+            <input type="hidden" name="id" value="<?= $item->id ?>">
+            <input type="hidden" name="csrf_token" value="<?= $this->escape($this->csrfToken) ?>">
+            <button type="submit" class="btn btn-link btn-sm"
+                    aria-label="<?= $this->escape($revertLabel . ' - ' . $item->name) ?>"><?= $this->escape($revertLabel) ?></button>
+        </form>
+    <?php endif; ?>
+    <a class="btn btn-link btn-sm" href="/administratemail/tagslist#<?= $this->escape($item->key) ?>" data-keep-filters
+       aria-label="<?= $this->escape($tagsLabel . ' - ' . $item->name) ?>"><?= $this->escape($tagsLabel) ?></a>
+    <?php if ($this->canEdit) : ?>
+        <?= $this->partial('administratemail/template_edit_button.phtml', ['item' => $item]) ?>
+    <?php endif; ?>
+</div>

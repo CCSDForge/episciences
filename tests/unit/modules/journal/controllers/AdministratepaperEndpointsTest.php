@@ -637,6 +637,9 @@ final class AdministratepaperEndpointsTest extends ControllerTestCase
     public function testRemovalFormOfAnAssignment(): void
     {
         $this->logInAsSecretary();
+        // the reviewer has not been invited again (Episciences_User_AssignmentsManager::hasNewerReviewerAssignment()):
+        // registered first, as the rule of givenAssignment() answers every query on USER_ASSIGNMENT
+        $this->db->respondTo('/INNER JOIN `USER_ASSIGNMENT` AS `later`/', []);
         $this->givenAssignment(RVID);
         $this->givenPaper();
 
