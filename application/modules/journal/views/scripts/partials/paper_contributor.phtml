@@ -16,21 +16,7 @@ $rvid = RVID;
     <div class="panel-body in">
         <div id="<?= $this->id; ?>">
             <div class="contributor" style="margin-bottom: 5px">
-                <?php if ($this->escape($this->socialMedia) !== '' && substr_count($this->socialMedia, "@") > 1) : ?>
-                    <a class="btn btn-default" href="<?= Episciences_Tools::getMastodonUrl($this->socialMedia) ?>" target="_blank">
-                            <span data-toggle="tooltip"
-                                  class="fa-brands fa-mastodon"
-                                  style="margin: 0.2rem">
-                            </span>
-                    </a>
-                <?php elseif ($this->escape($this->socialMedia) !== '' && substr_count($this->socialMedia, "@") === 1): ?>
-                    <a class="btn btn-default" href="https://x.com/<?= $this->socialMedia ?>" target="_blank">
-                            <span data-toggle="tooltip"
-                                  class="fa-brands fa-x-twitter"
-                                  style="margin: 0.2rem">
-                            </span>
-                    </a>
-                <?php endif; ?>
+                <?= $this->socialMediaLink()->button($this->socialMedia, (string)$paper->getSubmitter()->getScreenName()) ?>
 
                 <?= $this->profileLink()->button((int)$paper->getUid(), $paper->getSubmitter()->getUuid(), (string)$paper->getSubmitter()->getScreenName()) ?>
 
@@ -65,25 +51,7 @@ $rvid = RVID;
                     <?php foreach ($coAuthorList as $authorUid => $coAuthorInfo): /** @var Episciences_User $coAuthorInfo */ ?>
                         <div id="co-author-<?= $authorUid ?>" data-screen-name="<?= $this->escape($coAuthorInfo->getScreenName()) ?>" class="contributor row" style="margin-bottom: 5px";>
                             <div class="col-lg-3">
-                                <?php if ($this->escape($coAuthorInfo->getSocialMedias()) !== '' && substr_count($coAuthorInfo->getSocialMedias(), "@") > 1) : ?>
-                                    <a class="btn btn-default"
-                                       href="<?= Episciences_Tools::getMastodonUrl($coAuthorInfo->getSocialMedias()) ?>"
-                                       target="_blank">
-                                        <span data-toggle="tooltip"
-                                              class="fa-brands fa-mastodon"
-                                              style="margin: 0.2rem">
-                                        </span>
-                                    </a>
-                                <?php elseif ($this->escape($coAuthorInfo->getSocialMedias()) !== '' && substr_count($coAuthorInfo->getSocialMedias(), "@") === 1): ?>
-                                    <a class="btn btn-default"
-                                       href="https://x.com/<?= $coAuthorInfo->getSocialMedias() ?>"
-                                       target="_blank">
-                                        <span data-toggle="tooltip"
-                                              class="fa-brands fa-x-twitter"
-                                              style="margin: 0.2rem">
-                                        </span>
-                                    </a>
-                                <?php endif; ?>
+                                <?= $this->socialMediaLink()->button($coAuthorInfo->getSocialMedias(), (string)$coAuthorInfo->getScreenName()) ?>
                                 <?= $this->profileLink()->button((int)$coAuthorInfo->getUid(), $coAuthorInfo->getUuid(), (string)$coAuthorInfo->getScreenName()) ?>
                                 <a class="modal-opener btn btn-default"
                                    href="/administratemail/send/recipient/<?= $coAuthorInfo->getUid() ?>/paper/<?= $paper->getDocid() ?>">

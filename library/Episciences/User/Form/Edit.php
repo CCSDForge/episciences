@@ -2,6 +2,7 @@
 
 use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Validate\HttpUrl;
+use Episciences\User\Validate\SocialMediaHandle;
 
 class Episciences_User_Form_Edit extends Ccsd_User_Form_Accountedit
 {
@@ -26,6 +27,7 @@ class Episciences_User_Form_Edit extends Ccsd_User_Form_Accountedit
             if ($webSites instanceof Zend_Form_Element) {
                 $webSites->addValidator(new HttpUrl());
             }
+            $episciences_sub_form->getElement('SOCIAL_MEDIAS')?->addValidator(new SocialMediaHandle());
             $episciences_sub_form->setLegend('Profil public (facultatif)');
             AccountFieldsAccessibility::configure($episciences_sub_form);
             $episciences_sub_form->setDecorators([['ViewScript', ['viewScript' => 'user/form_edit.phtml', 'name' => 'episciences']]]);
