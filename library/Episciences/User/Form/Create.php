@@ -2,6 +2,7 @@
 
 use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Validate\HttpUrl;
+use Episciences\User\Validate\SocialMediaHandle;
 use Episciences\User\Validate\SupportedCharacters;
 
 class Episciences_User_Form_Create extends Ccsd_User_Form_Accountcreate
@@ -25,6 +26,7 @@ class Episciences_User_Form_Create extends Ccsd_User_Form_Accountcreate
         if ($webSites instanceof Zend_Form_Element) {
             $webSites->addValidator(new HttpUrl());
         }
+        $this->getElement('SOCIAL_MEDIAS')?->addValidator(new SocialMediaHandle());
 
         AccountFieldsAccessibility::configure($this);
 
