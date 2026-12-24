@@ -615,7 +615,8 @@ class SubmitController extends DefaultController
         // Apply XSLT transformation
         $response['xslt'] = Ccsd_Tools::xslt(
             $response['record'],
-            APPLICATION_PUBLIC_PATH . '/xsl/full_paper.xsl'
+            APPLICATION_PUBLIC_PATH . '/xsl/full_paper.xsl',
+            ['titleTag' => 'h2'] // shown inside the submission page
         );
 
         return $response;

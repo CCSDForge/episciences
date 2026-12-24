@@ -14,6 +14,9 @@
 
     <xsl:output method="html" encoding="utf-8" indent="yes"/>
 
+    <!-- Tag of the paper title: the main heading of the page, or h2 in a page which already has one -->
+    <xsl:param name="titleTag" select="'h1'"/>
+
     <xsl:template match="record">
         <xsl:variable name="rightOrcid" select="episciences/rightOrcid/text()"/>
         <xsl:if test="$rightOrcid = '1'">
@@ -74,7 +77,9 @@
         <div class="panel panel-default collapsable" style="margin-top: 20px">
 
             <div class="panel-heading">
-                <h2 class="panel-title" style="margin-bottom: 5px">
+                <xsl:element name="{$titleTag}">
+                    <xsl:attribute name="class">panel-title</xsl:attribute>
+                    <xsl:attribute name="style">margin-bottom: 5px</xsl:attribute>
 
                     <span class="darkgrey">
                         <!-- Show first 5 authors, or all 6 if exactly 6 -->
@@ -103,7 +108,7 @@
                     <xsl:value-of select="php:function('Episciences_Tools::decodeLatex', string($title))"/>
 
 
-                </h2>
+                </xsl:element>
 
                 <xsl:if test="episciences/paperId and episciences/paperId != ''">
                     <xsl:value-of select="episciences/review_code"/>:<xsl:value-of select="episciences/paperId"/> -
