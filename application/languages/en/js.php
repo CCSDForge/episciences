@@ -120,6 +120,7 @@ return [
     "Le champ Nom du template est obligatoire dans toutes les langues" => "Please fill in the template name for each language",
 
     "Afficher / Masquer" => "Show / Hide",
+    "Afficher / masquer les colonnes" => "Show / hide columns",
 
     "Remplir l'évaluation pour le compte de ce relecteur" => 'Review the article of behalf of this reviewer',
     //"Évaluer pour le compte de ce relecteur" => 'Review on behalf of this reviewer account',

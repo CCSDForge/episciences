@@ -25,8 +25,9 @@ $docId = $this->article->getDocid();
                         data-vid="<?= (int) $vid ?>"
                         data-partial="true"
                         data-toggle="tooltip"
-                        title="<?= $this->translate('Assigner au volume principal') ?>">
-                    <i class="fa-solid fa-pen-to-square"></i>
+                        title="<?= $this->escape($this->translate('Assigner au volume principal')) ?>"
+                        aria-label="<?= $this->escape($this->translate('Assigner au volume principal')) ?>">
+                    <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                 </button>
             <?php else: ?>
                 <button class="btn btn-default btn-sm" role="button" <?= $this->disabled ?>
@@ -40,8 +41,9 @@ $docId = $this->article->getDocid();
                 </button>
             <?php endif; ?>
         <?php else: ?>
-            <button class="btn btn-default btn-xs disabled" style="margin-right: 5px">
-                <i class="fa-solid fa-pen-to-square"></i>
+            <button class="btn btn-default btn-xs disabled" style="margin-right: 5px"
+                    aria-label="<?= $this->escape($this->translate('Assigner au volume principal')) ?>">
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
             </button>
         <?php endif; ?>
         <?php if (!$this->isPartial): ?>
