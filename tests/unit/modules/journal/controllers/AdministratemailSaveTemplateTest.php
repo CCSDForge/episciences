@@ -129,6 +129,30 @@ final class AdministratemailSaveTemplateTest extends ControllerTestCase
     }
 
     /**
+     * @return iterable<string, array{string|list<string>, string}>
+     */
+    public static function returnPageProvider(): iterable
+    {
+        yield 'list' => ['templates', '/administratemail/templates'];
+        yield 'tags' => ['tagslist', '/administratemail/tagslist'];
+        yield 'other page' => ['//example.org', '/administratemail/templates'];
+        yield 'array' => [['tagslist'], '/administratemail/templates'];
+    }
+
+    /**
+     * @param string|list<string> $page
+     */
+    #[DataProvider('returnPageProvider')]
+    public function testSaveLeadsBackToThePageOfTheForm(string|array $page, string $expected): void
+    {
+        $this->givenDefaultTemplate();
+
+        $url = (string)$this->save(self::validPost(), ['id' => '7', 'page' => $page])->redirectUrl();
+
+        self::assertSame($expected, substr($url, (int)strpos($url, '/administratemail')));
+    }
+
+    /**
      * @return array<string, array{array<string, mixed>}>
      */
     public static function invalidIdProvider(): array

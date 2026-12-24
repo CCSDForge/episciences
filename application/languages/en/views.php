@@ -2582,7 +2582,6 @@ return array(
 
     // tags list
     "Liste de Tags" => "Tags list",
-    "TAGS disponibles" => "Available TAGS",
     "Retour en haut" => "Back to top",
     'Destinataire(s) :' => "Recipient(s):",
     'Description :' => "Description:",
@@ -3132,4 +3131,26 @@ return array(
     "Cette personne ne peut pas être ajoutée aux co-auteurs de cet article." => "This person cannot be added to the co-authors of this article.",
     "Ce document ne peut pas être enregistré comme nouvelle version de cet article." => "This document cannot be saved as a new version of this article.",
     "Veuillez sélectionner une archive." => "Please select a repository.",
+
+    // List of the mail templates
+    "Décision et publication" => "Decision and publication",
+    "Messages et commentaires" => "Messages and comments",
+    "Suppression et abandon" => "Deletion and abandonment",
+    "Comptes utilisateurs" => "User accounts",
+    "Autres templates" => "Other templates",
+    "Titulaire du compte" => "Account owner",
+    "Vous pouvez consulter cette liste, mais pas modifier les templates." => "You can view this list, but not edit the templates.",
+    "Rechercher un template" => "Search for a template",
+    "Nom, sujet, destinataire ou description" => "Name, subject, recipient or description",
+    "Rechercher un tag ou un template" => "Search for a tag or a template",
+    "Tag, description du tag ou nom du template" => "Tag, tag description or template name",
+    "Templates" => "Email templates",
+    "Templates de mails et tags" => "Email templates and tags",
+    "Tous les destinataires" => "All recipients",
+    "Personnalisés seulement" => "Customised only",
+    "Effacer les filtres" => "Clear filters",
+    "Aucun template ne correspond à votre recherche." => "No template matches your search.",
+    "Catégories de templates" => "Template categories",
+    "Personnalisé" => "Customised",
+    "Tags disponibles" => "Available tags",
 );

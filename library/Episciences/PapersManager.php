@@ -1886,22 +1886,60 @@ class Episciences_PapersManager
     }
 
     /**
-     * @param $default
+     * @param array<string, mixed> $default mail template and paper data (see getStatusFormsTemplates())
      * @return Ccsd_Form
      * @throws Zend_Form_Exception
      */
-    public static function getAcceptanceForm($default): \Ccsd_Form
+    public static function getAcceptanceForm(array $default): \Ccsd_Form
     {
-        $formId = 'acceptance-form';
+        return self::getDecisionForm($default, 'accept', 'acceptance-form', 'acceptance');
+    }
+
+    /**
+     * @param array<string, mixed> $default mail template and paper data (see getStatusFormsTemplates())
+     * @return Ccsd_Form
+     * @throws Zend_Form_Exception
+     */
+    public static function getPublicationForm(array $default): \Ccsd_Form
+    {
+        return self::getDecisionForm($default, 'publish', 'publish-form', 'publication');
+    }
+
+    /**
+     * @param array<string, mixed> $default mail template and paper data (see getStatusFormsTemplates())
+     * @return Ccsd_Form
+     * @throws Zend_Form_Exception
+     */
+    public static function getRefusalForm(array $default): \Ccsd_Form
+    {
+        $isCopiedToReviewers = (int)($default[Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS] ?? 0) === 1;
+        $bcc = $isCopiedToReviewers
+            ? (string)Episciences_Review::forYourInformation($default['id'], Episciences_Acl::ROLE_REVIEWER)
+            : '';
+
+        return self::getDecisionForm($default, 'refuse', 'refusal-form', 'refusal', $bcc);
+    }
+
+    /**
+     * Form of an editorial decision (acceptance, publication, refusal): the mail sent to the author.
+     *
+     * @param array<string, mixed> $default mail template and paper data (see getStatusFormsTemplates())
+     * @param string $action action of the administratepaper controller; also names the form token
+     * @param string $fieldPrefix prefix of the subject and message fields
+     * @param string $bcc default Bcc recipients, separated by semicolons
+     * @throws Zend_Form_Exception
+     */
+    private static function getDecisionForm(array $default, string $action, string $formId, string $fieldPrefix, string $bcc = ''): \Ccsd_Form
+    {
+        $docId = (int)$default['id'];
         $form = new Ccsd_Form([
             'class' => 'form-horizontal',
-            'action' => '/administratepaper/accept/id/' . $default['id'],
+            'action' => '/administratepaper/' . $action . '/id/' . $docId,
             'id' => $formId
         ]);
 
-        $csrfName = 'csrf_accept_' . (int)$default['id'];
-        $form->addElement('hash', $csrfName, ['salt' => 'unique']);
-        $form->getElement($csrfName)->setTimeout(3600);
+        $csrfName = 'csrf_' . $action . '_' . $docId;
+        $form->addElement('hash', $csrfName, ['salt' => 'unique', 'timeout' => 3600]);
 
         $form->setDecorators([[
             'ViewScript', [
@@ -1913,256 +1951,46 @@ class Episciences_PapersManager
             'FormJavascript',
             'FormRequired'
         ]);
-        // $form->setDefault();
 
-        // to
         $form->addElement('text', 'to', [
             'id' => $formId . '-to',
             'label' => 'À',
             'disabled' => true,
-            'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
-
-        // cc
-        $form->addElement('text', 'cc', [
-            'label' => 'Cc',
-            'id' => $formId . '-cc',
+            'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>'
         ]);
 
-        // bcc
-        $form->addElement('text', 'bcc', [
-            'label' => 'Bcc',
-            'id' => $formId . '-bcc',
-        ]);
+        $form->addElement('text', 'cc', ['label' => 'Cc', 'id' => $formId . '-cc']);
+        $form->addElement('text', 'bcc', ['label' => 'Bcc', 'id' => $formId . '-bcc']);
+        self::addMailModalCcBccWithTags($form, $formId, '', $bcc);
 
-        self::addMailModalCcBccWithTags($form, $formId, '', '');
-
-        // from
-        $form->addElement('text', 'from', [
-            'id' => $formId . '-from',
-            'label' => 'De',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
-
-        // reply-to
-        $form->addElement('text', 'reply-to', [
-            'id' => $formId . '-reply-to',
-            'label' => 'Répondre à',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
+        foreach (['from' => 'De', 'reply-to' => 'Répondre à'] as $field => $label) {
+            $form->addElement('text', $field, [
+                'id' => $formId . '-' . $field,
+                'label' => $label,
+                'disabled' => true,
+                'placeholder' => RVCODE . '@' . DOMAIN,
+                'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>'
+            ]);
+        }
 
         $form->addElement(new Ccsd_Form_Element_Text([
-            'name' => 'acceptance-subject',
+            'name' => $fieldPrefix . '-subject',
             'label' => 'Sujet',
             'value' => $default['subject']
         ]));
 
         $form->addElement(new Ccsd_Form_Element_Textarea([
-            'name' => 'acceptance-message',
+            'name' => $fieldPrefix . '-message',
             'class' => 'full_mce',
             'label' => 'Message',
             'value' => $default['body']
         ]));
 
-
-        self::addHiddenDocIdElement($form, $formId, $default['id']);
-
-        if (!empty($default['coAuthor'])) {
-            self::getCoAuthorsForm($default['coAuthor'], $form);
-        }
-
-        return $form;
-
-    }
-
-    /**
-     * @param $default
-     * @return Ccsd_Form
-     * @throws Zend_Form_Exception
-     */
-    public static function getPublicationForm($default): \Ccsd_Form
-    {
-        $formId = 'publish-form';
-        $form = new Ccsd_Form([
-            'class' => 'form-horizontal',
-            'action' => '/administratepaper/publish/id/' . $default['id'],
-            'id' => $formId
-        ]);
-
-        $csrfName = 'csrf_publish_' . (int)$default['id'];
-        $form->addElement('hash', $csrfName, ['salt' => 'unique']);
-        $form->getElement($csrfName)->setTimeout(3600);
-
-        $form->setDecorators([[
-            'ViewScript', [
-                'viewScript' => '/administratemail/form.phtml'
-            ]],
-            'FormActions',
-            'Form',
-            'FormCss',
-            'FormJavascript',
-            'FormRequired'
-        ]);
-
-        // to
-        $form->addElement('text', 'to', [
-            'id' => $formId . '-to',
-            'label' => 'À',
-            'disabled' => true,
-            'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
-
-        // cc
-        $form->addElement('text', 'cc', [
-            'label' => 'Cc',
-            'id' => $formId . '-cc',
-        ]);
-
-        // bcc
-        $form->addElement('text', 'bcc', [
-            'label' => 'Bcc',
-            'id' => $formId . '-bcc',
-        ]);
-
-        self::addMailModalCcBccWithTags($form, $formId, '', '');
-
-        // from
-        $form->addElement('text', 'from', [
-            'id' => $formId . '-from',
-            'label' => 'De',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
-
-        // reply-to
-        $form->addElement('text', 'reply-to', [
-            'id' => $formId . 'reply-to',
-            'label' => 'Répondre à',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
-
-        $form->addElement(new Ccsd_Form_Element_Text([
-            'name' => 'publication-subject',
-            'label' => 'Sujet',
-            'value' => $default['subject']
-        ]));
-
-        $form->addElement(new Ccsd_Form_Element_Textarea([
-            'name' => 'publication-message',
-            'class' => 'full_mce',
-            'label' => 'Message',
-            'value' => $default['body']
-        ]));
-
-
-        self::addHiddenDocIdElement($form, $formId, $default['id']);
+        self::addHiddenDocIdElement($form, $formId, $docId);
 
         if (!empty($default['coAuthor'])) {
             self::getCoAuthorsForm($default['coAuthor'], $form);
         }
-
-
-        return $form;
-    }
-
-    /**
-     * @param $default
-     * @return Ccsd_Form
-     * @throws Zend_Form_Exception
-     */
-    public static function getRefusalForm($default): \Ccsd_Form
-    {
-        $formId = 'refusal-form';
-        $form = new Ccsd_Form([
-            'class' => 'form-horizontal',
-            'action' => '/administratepaper/refuse/id/' . $default['id'],
-            'id' => $formId
-        ]);
-
-        $csrfName = 'csrf_refuse_' . (int)$default['id'];
-        $form->addElement('hash', $csrfName, ['salt' => 'unique']);
-        $form->getElement($csrfName)->setTimeout(3600);
-
-        $form->setDecorators([[
-            'ViewScript', [
-                'viewScript' => '/administratemail/form.phtml'
-            ]],
-            'FormActions',
-            'Form',
-            'FormCss',
-            'FormJavascript',
-            'FormRequired'
-        ]);
-
-        // to
-        $form->addElement('text', 'to', [
-            'id' => $formId . '-to',
-            'label' => 'À',
-            'disabled' => true,
-            'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
-
-        // cc
-        $form->addElement('text', 'cc', [
-            'label' => 'Cc',
-            'id' => $formId . '-cc',
-        ]);
-
-        $bccVal = '';
-
-        if (
-            isset($default[Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS]) &&
-            ((int)$default[Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS] === 1)
-        ) {
-            $bccVal = Episciences_Review::forYourInformation($default['id'], Episciences_Acl::ROLE_REVIEWER);
-        }
-
-        // bcc
-        $form->addElement('text', 'bcc', [
-            'label' => 'Bcc',
-            'id' => $formId . '-bcc',
-            'value' => $bccVal,
-        ]);
-
-        self::addMailModalCcBccWithTags($form, $formId, '', $bccVal);
-
-        // from
-        $form->addElement('text', 'from', [
-            'id' => $formId . '-from',
-            'label' => 'De',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
-
-        // reply-to
-        $form->addElement('text', 'reply-to', [
-            'id' => $formId . '-reply-to',
-            'label' => 'Répondre à',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>'
-        ]);
-
-        $form->addElement(new Ccsd_Form_Element_Text([
-            'name' => 'refusal-subject',
-            'label' => 'Sujet',
-            'value' => $default['subject']
-        ]));
-
-        $form->addElement(new Ccsd_Form_Element_Textarea([
-            'name' => 'refusal-message',
-            'label' => "Message",
-            'class' => 'full_mce',
-            'value' => $default['body']
-        ]));
-
-
-        self::addHiddenDocIdElement($form, $formId, $default['id']);
-
-        if (!empty($default['coAuthor'])) {
-            self::getCoAuthorsForm($default['coAuthor'], $form);
-        }
-
 
         return $form;
     }
