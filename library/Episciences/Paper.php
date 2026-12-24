@@ -1100,6 +1100,8 @@ class Episciences_Paper
     }
 
     /**
+     * URL of the document page in its repository. A temporary version has no page of its own: the link leads
+     * to the repository version it was made from (e.g. 2.01 => version 2).
      * @return mixed
      * @throws Zend_Db_Statement_Exception
      */
@@ -1107,28 +1109,43 @@ class Episciences_Paper
     {
         if (!$this->_docUrl) {
 
-            if (!$this->isTmp()) {
-                $this->setDocUrl(Episciences_Repositories::getDocUrl($this->getRepoid(), $this->getIdentifier(), $this->getVersion()));
+            $paper = $this->isTmp() ? $this->findLatestRepositoryVersion() : $this;
+
+            if ($paper) {
+                $this->setDocUrl(Episciences_Repositories::getDocUrl($paper->getRepoid(), $paper->getIdentifier(), $paper->getVersion()));
             } else {
-
-                $paper = Episciences_PapersManager::get($this->getPaperid(), false);
-
-                if ($paper) {
-                    $this->setDocUrl(Episciences_Repositories::getDocUrl(
-                        $paper->getRepoid(),
-                        $paper->getIdentifier(),
-                        (int)$this->getVersion()
-                    ));
-
-                } else {
-                    trigger_error('The original version no longer exists!?');
-                }
-
+                trigger_error('The original version no longer exists!?');
             }
 
         }
 
         return $this->_docUrl;
+    }
+
+    /**
+     * Latest version of this paper submitted from a repository, up to this version.
+     * Not based on getPreviousVersions(), which keeps its first result whatever its parameters.
+     * @return Episciences_Paper|null
+     * @throws Zend_Db_Statement_Exception
+     */
+    protected function findLatestRepositoryVersion(): ?Episciences_Paper
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_PAPERS)
+            ->where('PAPERID = ?', $this->getPaperid())
+            ->where('REPOID != 0')
+            ->order(['WHEN DESC', 'DOCID DESC'])
+            ->limit(1);
+
+        // Inclusive: a temporary version not saved yet still has the date of the version it was copied from
+        if ($this->getWhen()) {
+            $select->where('`WHEN` <= ?', $this->getWhen());
+        }
+
+        $row = $db->fetchRow($select);
+
+        return $row ? new Episciences_Paper($row) : null;
     }
 
     /**
@@ -1576,7 +1593,7 @@ class Episciences_Paper
                         'url' => $journal->getUrl(),
                     ],
 
-                    'repository' => Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null,
+                    'repository' => $this->getRepositoryToJson(),
                     'cited_by' => $citedBy,
                     'classifications' => $classifications,
                     'graphical_abstract_file' => $this->getGraphicalAbstractFileToJson(),
@@ -1636,6 +1653,26 @@ class Episciences_Paper
         $identifier = str_replace('"', '\"', $this->getIdentifier());
         $xmlToArray = null;
         return str_replace(array('"#"', '%%ID', '%%VERSION'), array('"value"', $identifier, $this->getVersion()), $result);
+    }
+
+    /**
+     * Repository of the paper, exposed under database.current.repository. The "%%ID" and "%%VERSION" placeholders
+     * of its URLs are replaced by toJson(). The identifier of a temporary version holds the names of its files, it
+     * cannot be part of a URL: the document link is the one of the repository version, and there is no PDF link
+     * (see database.current.files).
+     * @return array<string, mixed>|null
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function getRepositoryToJson(): ?array
+    {
+        $repository = Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null;
+
+        if ($repository !== null && $this->isTmp()) {
+            $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+            $repository[Episciences_Repositories::REPO_PAPERURL] = null;
+        }
+
+        return $repository;
     }
 
     /**
