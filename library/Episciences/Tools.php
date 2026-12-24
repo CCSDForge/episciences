@@ -389,6 +389,11 @@ class Episciences_Tools
             $bytesWritten = fwrite($target, $result);
             $totalBytesWritten += $bytesWritten;
             fclose($target);
+
+            // The file is read again by the next request: opcache would answer its former content for a while
+            if (function_exists('opcache_invalidate')) {
+                opcache_invalidate($filePath, true);
+            }
         }
 
         return $totalBytesWritten;

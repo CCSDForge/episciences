@@ -1165,7 +1165,7 @@ class Episciences_Mail extends Zend_Mail
         $this->_templatePath = $templatePath;
         $this->_templateName = $templateName;
 
-        $templateKey = str_replace([Episciences_Mail_Send::TEMPLATE_EXTENSION, 'custom_'], '', $templateName);
+        $templateKey = Episciences_Mail_TemplatesManager::baseKey(str_replace(Episciences_Mail_Send::TEMPLATE_EXTENSION, '', $templateName));
 
         if (in_array($templateKey, Episciences_Mail_TemplatesManager::AUTOMATIC_TEMPLATES, true)) {
 
