@@ -942,6 +942,150 @@ describe('invitereviewer-modal.js Test Suite', () => {
         });
     });
 
+    describe('new reviewer form', () => {
+        let searches;
+
+        // Longer than the delay of the click handler
+        const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+        const type = (id, value) => {
+            const field = document.getElementById(id);
+            field.value = value;
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+
+        const clickInvite = async () => {
+            document.getElementById('next').click();
+            await settle();
+        };
+
+        const reply = async (index, body, status = 200) => {
+            searches[index].resolve({
+                ok: status === 200,
+                status,
+                json: () => Promise.resolve(body),
+            });
+            await settle();
+        };
+
+        const unknown = { found: false, html: '' };
+        const recipient = () => document.getElementById('recipient').value;
+
+        beforeEach(() => {
+            global.isEmail.mockReturnValue(true);
+            searches = [];
+            // As the browser does, a cancelled request rejects
+            global.fetch = jest.fn(
+                (url, { body, signal }) =>
+                    new Promise((resolve, reject) => {
+                        searches.push({
+                            criterion: Object.fromEntries(body),
+                            signal,
+                            resolve,
+                        });
+                        signal.addEventListener('abort', () => {
+                            const error = new Error('aborted');
+                            error.name = 'AbortError';
+                            reject(error);
+                        });
+                    })
+            );
+        });
+
+        afterEach(() => {
+            delete global.fetch;
+        });
+
+        test('searches the homonyms once the address has no account', async () => {
+            type('email', 'ada@example.org');
+            await reply(0, unknown);
+            await clickInvite();
+
+            expect(searches).toHaveLength(2);
+            expect(searches[1].criterion.lastname).toBe('Doe');
+
+            await reply(1, unknown);
+            expect(recipient()).toBe('John Doe <ada@example.org>');
+        });
+
+        test('a name changed during the search of its homonyms cancels the search', async () => {
+            type('email', 'ada@example.org');
+            await reply(0, unknown);
+            await clickInvite();
+
+            type('lastname', 'Byron');
+            expect(searches[1].signal.aborted).toBe(true);
+            await reply(1, unknown);
+
+            expect(recipient()).toBe('');
+            expect(document.getElementById('next').disabled).toBe(false);
+
+            await clickInvite();
+            expect(searches[2].criterion.lastname).toBe('Byron');
+        });
+
+        test('a name typed during the search of the address does not skip that search', async () => {
+            type('email', 'ada@example.org');
+            type('lastname', 'Lovelace');
+            await clickInvite();
+
+            expect(searches).toHaveLength(2);
+            expect(searches[1].criterion.email).toBe('ada@example.org');
+
+            await reply(1, { found: true, html: '<div>known account</div>' });
+            expect(searches).toHaveLength(2);
+            expect(recipient()).toBe('');
+            expect(document.getElementById('alert_exist_login').innerHTML).toBe(
+                '<div>known account</div>'
+            );
+        });
+
+        test('the address is searched again after a failed search', async () => {
+            const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+            type('email', 'ada@example.org');
+            await reply(0, {}, 500);
+            log.mockRestore();
+
+            await clickInvite();
+            expect(searches[1].criterion.email).toBe('ada@example.org');
+
+            await reply(1, unknown);
+            expect(searches[2].criterion.lastname).toBe('Doe');
+        });
+
+        test('a reviewer chosen during the search of the homonyms is kept', async () => {
+            type('email', 'ada@example.org');
+            await reply(0, unknown);
+            await clickInvite();
+
+            moduleUnderTest.setInvitationValues(
+                {
+                    id: 7,
+                    email: 'grace@example.org',
+                    full_name: 'Chosen Reviewer',
+                    locale: 'fr',
+                },
+                1
+            );
+            moduleUnderTest.step2();
+            expect(searches[1].signal.aborted).toBe(true);
+            await reply(1, unknown);
+
+            expect(recipient()).toBe('Chosen Reviewer <grace@example.org>');
+        });
+
+        test('a second click goes on in spite of the homonyms, after an address searched again', async () => {
+            await clickInvite();
+            await reply(0, unknown);
+            await reply(1, { found: true, html: '<div>homonyms</div>' });
+            expect(recipient()).toBe('');
+
+            await clickInvite();
+            expect(searches).toHaveLength(2);
+            expect(recipient()).toBe('John Doe <test@example.com>');
+        });
+    });
+
     describe('reviewers_init', () => {
         const listOf = (tableId, uid) => {
             const table = document.createElement('table');

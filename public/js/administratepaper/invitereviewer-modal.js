@@ -23,6 +23,8 @@ let canReplaceClass = false; // Le retour au choix des relecteurs n'impacte pas 
 let $loading_container;
 // Account search running (AbortController): a new search replaces it
 let ccsdUsersSearch = null;
+// E-mail address searched without finding an account: the only one a new temporary account may be created for
+let unknownEmail = null;
 
 $(document).ready(function () {
     $('[data-toggle="tooltip"]').tooltip();
@@ -111,18 +113,8 @@ $(document).ready(function () {
         $invite_this_reviewer_btn.show();
 
         if (isEmail($email.val())) {
-            $loading_container.html(getLoader());
-            $loading_container.show();
-
             // Vérifier si un utilisateur est déjà associé à ce mail
-            $invite_this_reviewer_btn.prop('disabled', true);
-            searchCcsdUsers({ email: $email.val() })
-                .then(function (result) {
-                    checkDuplicateUser(result);
-                    $invite_this_reviewer_btn.prop('disabled', false);
-                    $loading_container.hide();
-                })
-                .catch(searchCcsdUsersFailed);
+            checkEmail();
         } else {
             $alert_existlogin.hide();
         }
@@ -151,12 +143,7 @@ $(document).ready(function () {
                 clicks++;
                 if (validateTmpFormInvitation()) {
                     if (clicks === 1) {
-                        checkHomonyms();
-                        replaceClass(
-                            $invite_this_reviewer_btn,
-                            'btn-default',
-                            'btn-success'
-                        );
+                        inviteNewReviewer();
                     } else if (clicks === 2) {
                         validate_step1();
                     }
@@ -262,7 +249,18 @@ function submit() {
     }
 }
 
+/**
+ * Cancels the running account search: its answer no longer applies to the form
+ */
+function cancelCcsdUsersSearch() {
+    if (ccsdUsersSearch) {
+        ccsdUsersSearch.abort();
+        ccsdUsersSearch = null;
+    }
+}
+
 function resetStep1() {
+    cancelCcsdUsersSearch();
     $('#step-2 .panel-title').html(translate('Inviter ce relecteur'));
     clearErrors();
     clicks = 0;
@@ -288,9 +286,7 @@ function resetStep1() {
  * html: the offered accounts
  */
 function searchCcsdUsers(criterion) {
-    if (ccsdUsersSearch) {
-        ccsdUsersSearch.abort();
-    }
+    cancelCcsdUsersSearch();
     ccsdUsersSearch = new AbortController();
 
     const userLang = document.getElementById('user_lang');
@@ -378,6 +374,8 @@ function validate_step1() {
 
 // step 2: invitation e-mail
 function step2() {
+    // The reviewer is chosen: a late answer must not replace them
+    cancelCcsdUsersSearch();
     // Erreurs step1
     clearErrors();
     $reviewerGuideline.hide();
@@ -810,6 +808,47 @@ function displayDuplicateUsers(html) {
 }
 
 /**
+ * Searches the accounts with the e-mail address of the new reviewer
+ * @param {function(): void} [onUnknown] called when no account has this address
+ */
+function checkEmail(onUnknown) {
+    const email = $email.val();
+
+    unknownEmail = null;
+    $loading_container.html(getLoader());
+    $loading_container.show();
+    $invite_this_reviewer_btn.prop('disabled', true);
+
+    searchCcsdUsers({ email: email })
+        .then(function (result) {
+            checkDuplicateUser(result);
+            if (result.found) {
+                return;
+            }
+            unknownEmail = email;
+            if (onUnknown) {
+                onUnknown();
+            }
+        })
+        .catch(searchCcsdUsersFailed);
+}
+
+/**
+ * First click on "invite this reviewer": the homonyms are searched once the e-mail address is known to have no
+ * account. The address is searched again when its search failed or was cancelled.
+ */
+function inviteNewReviewer() {
+    if (unknownEmail !== $email.val()) {
+        checkEmail(inviteNewReviewer);
+        return;
+    }
+
+    clicks = 1;
+    checkHomonyms();
+    replaceClass($invite_this_reviewer_btn, 'btn-default', 'btn-success');
+}
+
+/**
  * Vérification et affichage des homonymes
  */
 
@@ -957,6 +996,8 @@ if (typeof module !== 'undefined' && module.exports) {
         dt_init,
         displayHomonymUsers,
         displayDuplicateUsers,
+        checkEmail,
+        inviteNewReviewer,
         checkHomonyms,
         validateTmpFormInvitation,
         replaceClass,

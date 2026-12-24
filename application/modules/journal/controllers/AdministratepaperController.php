@@ -5144,6 +5144,8 @@ class AdministratepaperController extends PaperDefaultController
 
         $suggestions = [];
         if (mb_strlen(trim($term)) >= self::MIN_SUGGESTED_TERM_LENGTH) {
+            // The limit applies before the accounts that cannot be invited are left out: with a very common term,
+            // accounts beyond the first ones are only suggested once the term is more specific
             $accounts = (new Ccsd_User_Models_DbTable_User())->search(trim($term), AccountSuggestions::MAX_RESULTS, true);
             $offered = (new ReviewerCandidateSearch())->select($paper, $accounts, $this->conflictsOfInterestEnabled())->accounts;
             $suggestions = AccountSuggestions::fromAccounts($offered);
