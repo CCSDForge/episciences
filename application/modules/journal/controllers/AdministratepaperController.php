@@ -1778,6 +1778,12 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
+        // No new temporary account for the address of an existing account: this account is to be invited
+        if ($reviewerId === 0 && EmailPolicy::findConflictingUid($recipient['email'], 0) !== null) {
+            $this->refuseInvitedReviewer($paper, $reviewerId, $isTmpReviewer, 'reviewer_has_account', 'Un compte existe déjà avec cette adresse de courriel : veuillez choisir ce compte pour inviter cette personne.', $referer);
+            return false;
+        }
+
         // save temporary user in USER_TMP table
         if ($reviewerId === 0 && $isTmpReviewer) {
             $tmp_user = new Episciences_User_Tmp([

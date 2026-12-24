@@ -46,6 +46,8 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
     private const string REFERER = '/administratepaper/view?id=12';
     private const string NOT_ELIGIBLE_MESSAGE = 'Cette personne ne peut pas être invitée à relire cet article.';
 
+    private const string HAS_ACCOUNT_MESSAGE = 'Un compte existe déjà avec cette adresse de courriel : veuillez choisir ce compte pour inviter cette personne.';
+
     private ?Zend_Db_Adapter_Abstract $previousCasAdapter = null;
 
     /** @var array<string, mixed> */
@@ -132,6 +134,10 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
             static fn(string $column): array => ['Field' => $column, 'Type' => 'varchar(255)', 'Null' => 'YES', 'Key' => $column === 'UID' ? 'PRI' : '', 'Default' => null, 'Extra' => ''],
             ['UID', 'USERNAME', 'EMAIL', 'CIV', 'FIRSTNAME', 'MIDDLENAME', 'LASTNAME', 'TIME_REGISTERED', 'TIME_MODIFIED', 'VALID']
         ));
+        // Search by address: the account of the reviewer only, whatever the case as in the database
+        $casDb->respondTo('/EMAIL = /', static fn(string $sql): array => stripos($sql, "'user" . self::REVIEWER_UID . "@example.org'") !== false
+            ? [['UID' => self::REVIEWER_UID]]
+            : []);
         $property = new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
         $previous = $property->getValue();
         $this->previousCasAdapter = $previous instanceof Zend_Db_Adapter_Abstract ? $previous : null;
@@ -457,6 +463,42 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
         self::assertSame([self::NOT_ELIGIBLE_MESSAGE], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
         $this->assertNothingWritten();
         self::assertSame([[AccessLog::ACCESS_REDIRECTED, 'reviewer_not_eligible']], $this->loggedEvents());
+    }
+
+    private function inviteNewReviewer(string $email, bool $xhr): DispatchResult
+    {
+        return $this->invite($this->invitationRequest($xhr, [
+            'reviewer' => self::reviewerField(['id' => null, 'invitation_type' => 3, 'email' => $email, 'full_name' => 'Ada Lovelace', 'firstname' => 'Ada', 'lastname' => 'Lovelace', 'locale' => 'en']),
+        ]));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function addressesOfAnAccount(): iterable
+    {
+        yield 'same address' => ['user77@example.org'];
+        yield 'other case' => ['User77@Example.org'];
+        yield 'spaces around' => [' user77@example.org '];
+    }
+
+    #[DataProvider('addressesOfAnAccount')]
+    public function testNoTemporaryAccountIsCreatedForTheAddressOfAnAccount(string $email): void
+    {
+        $result = $this->inviteNewReviewer($email, true);
+
+        $this->assertAnsweredWith($result, 403);
+        self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'reviewer_has_account']], $this->loggedEvents());
+    }
+
+    public function testFormInvitingTheAddressOfAnAccountGoesBackWithAMessage(): void
+    {
+        $result = $this->inviteNewReviewer('user77@example.org', false);
+
+        self::assertSame(self::REFERER, $result->redirectUrl());
+        self::assertSame([self::HAS_ACCOUNT_MESSAGE], self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR));
+        $this->assertNothingWritten();
+        self::assertSame([[AccessLog::ACCESS_REDIRECTED, 'reviewer_has_account']], $this->loggedEvents());
     }
 
     // ------------------------------------------------------------------
