@@ -80,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Accessibility: in the section form and the API password form, the help texts and the error messages are tied to their field (WCAG 1.3.1, 3.3.1).
 - [#1695](https://github.com/CCSDForge/episciences/pull/1695): Email templates: reverting a template removes its customised texts from the translations of the journal; the customised versions of the templates disabled by the journal settings are no longer listed; customised automatic templates no longer offer the sender tags.
 - Paper page: the "Delete the submission" button is shown again to the author of a submission that has not been handled yet; the icons, the title and the warning of its confirmation dialog are better rendered by screen readers.
 - [#1672](https://github.com/CCSDForge/episciences/pull/1672): Modal windows: a late answer to a previous opening no longer replaces the content of the last opening, and the OK button is disabled until the content is loaded.

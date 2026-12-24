@@ -3,6 +3,7 @@
 use Ccsd\Auth\AdapterFactory;
 use Episciences\Altcha\ChallengeHelper;
 use Episciences\AppRegistry;
+use Episciences\Form\FieldDescriptions;
 use Episciences\Http\PositiveId;
 use Episciences\Maintenance\ReadOnlyMode;
 use Episciences\Security\AccessLog;
@@ -3353,6 +3354,7 @@ class UserDefaultController extends Zend_Controller_Action
             }
         }
 
+        FieldDescriptions::link($form);
         $this->view->form = $form;
     }
 
