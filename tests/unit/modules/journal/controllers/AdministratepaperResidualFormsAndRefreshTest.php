@@ -540,6 +540,17 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
         self::assertStringNotContainsString('ccsduser_', $answer['html']);
     }
 
+    public function testDisplayCcsdUsersFindsNoAccountForTheAddressOfAnAccountNotActivatedYet(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->directoryAccounts[self::EDITOR_UID]['VALID'] = 0;
+
+        $answer = $this->searchAccounts(['email' => 'user' . self::EDITOR_UID . '@example.org']);
+
+        self::assertFalse($answer['found'], 'a new temporary account can be invited');
+        self::assertStringNotContainsString('ccsduser_', $answer['html']);
+    }
+
     public function testDisplayCcsdUsersDoesNotSendTheAuthorOfThePaper(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
@@ -1571,6 +1582,7 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
         $casDb->respondTo("/FROM `T_UTILISATEURS` WHERE \\(USERNAME = /", fn(string $sql): array => array_values(array_filter(
             $this->directoryAccounts,
             static fn(array $account): bool => str_contains($sql, "USERNAME = '" . $account['USERNAME'] . "'")
+                && ($account['VALID'] === 1 || preg_match("/VALID = '?1/", $sql) !== 1)
         )));
         $casDb->respondTo("/FROM `T_UTILISATEURS` WHERE \\(LASTNAME = /", fn(string $sql): array => array_values(array_filter(
             $this->directoryAccounts,

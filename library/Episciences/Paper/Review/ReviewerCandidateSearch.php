@@ -105,7 +105,8 @@ final class ReviewerCandidateSearch
     }
 
     /**
-     * Accounts with this e-mail address, valid or not
+     * Active accounts with this e-mail address. An account not activated yet does not prevent the invitation of a new
+     * temporary account: the invitation page offers its owner a new activation link.
      * @return list<array<string, mixed>>
      */
     private static function accountsByEmail(string $email): array
@@ -113,7 +114,7 @@ final class ReviewerCandidateSearch
         $mapper = new Ccsd_User_Models_UserMapper();
         $accounts = [];
         foreach (self::rows($mapper->findLoginByEmail($email)) as $login) {
-            $details = self::rows($mapper->findByUsernameOrUID($login['USERNAME'] ?? '', false));
+            $details = self::rows($mapper->findByUsernameOrUID($login['USERNAME'] ?? ''));
             if ($details !== []) {
                 $accounts[] = $details[0];
             }
