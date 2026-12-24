@@ -331,12 +331,12 @@ function step1() {
 // step 1 validation (new user)
 function validate_step1() {
     let email = $email.val();
-    let firstname = $('#firstname').val();
-    let lastname = $('#lastname').val();
+    // trimmed as in validateTmpFormInvitation(): the server refuses a pasted tab or line break
+    let firstname = ($('#firstname').val() || '').trim();
+    let lastname = ($('#lastname').val() || '').trim();
     let lang = $('#user_lang').val();
 
-    let full_name = firstname ? firstname : '';
-    full_name += lastname ? ' ' + lastname : '';
+    let full_name = `${firstname} ${lastname}`.trim();
 
     let user = {
         id: null,
@@ -839,7 +839,7 @@ function checkHomonyms(values) {
  * @returns {boolean}
  */
 function isPlainTextName(name) {
-    return !/[<>\p{Cc}]|&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/iu.test(name);
+    return !/[<>\p{Cc}]|&(?:#\d|#x[0-9a-f]|[lg]t|[a-z][a-z0-9]*;)/iu.test(name);
 }
 
 /**

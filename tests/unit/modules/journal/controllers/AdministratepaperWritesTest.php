@@ -567,6 +567,25 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertContains(['New Reviewer <new@example.org>'], $this->loggedMailRecipients(), 'a new temporary account is invited at the posted address');
     }
 
+    public function testNamesOfANewTemporaryAccountAreTrimmed(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+
+        $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
+            'reviewer' => json_encode(['id' => 0, 'invitation_type' => 3, 'email' => 'new@example.org', 'full_name' => " New Reviewer\t", 'firstname' => ' New', 'lastname' => "Reviewer\t", 'locale' => 'en'], JSON_THROW_ON_ERROR),
+        ]));
+
+        self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
+        self::assertContains(['New Reviewer <new@example.org>'], $this->loggedMailRecipients());
+        $accounts = array_values(array_filter(
+            array_column($this->db->inserts(), 'values'),
+            static fn(array $values): bool => isset($values['LASTNAME'])
+        ));
+        self::assertCount(1, $accounts);
+        self::assertSame(['New', 'Reviewer'], [$accounts[0]['FIRSTNAME'], $accounts[0]['LASTNAME']]);
+    }
+
     // ------------------------------------------------------------------
     // Reviewer assignments
     // ------------------------------------------------------------------

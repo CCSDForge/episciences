@@ -18,8 +18,11 @@ final class PersonName extends Zend_Validate_Abstract
 
     public const string MESSAGE = 'Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle.';
 
-    /** An angle bracket, a control character or an HTML character reference; a lone "&" is allowed */
-    private const string FORBIDDEN = '/[<>\p{Cc}]|&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/iu';
+    /**
+     * An angle bracket, a control character or an HTML character reference; a lone "&" is allowed.
+     * Browsers also decode the numeric references, &lt and &gt without their final semicolon.
+     */
+    private const string FORBIDDEN = '/[<>\p{Cc}]|&(?:#\d|#x[0-9a-f]|[lg]t|[a-z][a-z0-9]*;)/iu';
 
     /** @var array<string, string> */
     protected $_messageTemplates = [

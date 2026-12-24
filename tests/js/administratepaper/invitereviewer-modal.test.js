@@ -459,7 +459,7 @@ describe('invitereviewer-modal.js Test Suite', () => {
             expect($('.form-errors .errors').text()).toContain('Veuillez entrer un nom');
         });
 
-        test.each(['<b>Doe</b>', 'Doe &lt;', 'Doe\u0007x'])('should refuse the name %j', name => {
+        test.each(['<b>Doe</b>', 'Doe &lt;', 'Doe\u0007x', '&#60b&#62Doe', '&#x3cb', '&ltb'])('should refuse the name %j', name => {
             $('#email').val('alice@example.com');
             $('#lastname').val(name);
             global.isEmail.mockReturnValue(true);
@@ -483,6 +483,24 @@ describe('invitereviewer-modal.js Test Suite', () => {
 
             expect(moduleUnderTest.validateTmpFormInvitation()).toBe(false);
             expect($('.form-errors .errors').text()).toContain('Veuillez entrer une adresse e-mail valide et un nom');
+        });
+    });
+
+    describe('validate_step1', () => {
+        test.each([
+            [' John ', 'Doe\t', 'John', 'Doe', 'John Doe'],
+            ['', '\tDoe ', '', 'Doe', 'Doe'],
+        ])('posts the names %j and %j trimmed', (first, last, firstname, lastname, fullName) => {
+            $('#firstname').val(first);
+            $('#lastname').val(last);
+
+            moduleUnderTest.validate_step1();
+
+            expect(JSON.parse($('#reviewer').val())).toMatchObject({
+                firstname,
+                lastname,
+                full_name: fullName,
+            });
         });
     });
 

@@ -376,4 +376,25 @@ final class AdminViewsOutputEscapingTest extends TestCase
             self::assertStringContainsString('<td>&lt;img src=x onerror=alert(1)&gt; ' . $field . '</td>', $html);
         }
     }
+
+    public function testReviewersSuggestedByTheAuthorAreEscaped(): void
+    {
+        $paper = $this->paperWithTitle('Title');
+        $paper->method('getSetting')->willReturnMap([
+            [\Episciences_Paper::SETTING_SUGGESTED_REVIEWER, self::PAYLOAD . ' suggested'],
+            [\Episciences_Paper::SETTING_UNWANTED_REVIEWER, self::PAYLOAD . ' unwanted'],
+        ]);
+
+        $view = $this->view();
+        $view->paper = $paper;
+        $view->isExistingCriterionGrid = true;
+        $view->reviewers = [];
+        $view->referer = '/administratepaper/list';
+
+        $html = $this->renderWithRequest($view, 'partials/invitereviewer.phtml', 'administratepaper');
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; suggested', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; unwanted', $html);
+    }
 }

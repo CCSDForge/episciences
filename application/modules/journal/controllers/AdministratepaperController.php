@@ -45,6 +45,8 @@ class AdministratepaperController extends PaperDefaultController
     use Episciences_Paper_AccessControlControllerTrait;
     /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
     private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
+    /** Names of a posted reviewer */
+    private const array REVIEWER_NAME_FIELDS = ['firstname', 'lastname', 'full_name'];
     private const INVITATION_TYPE_NEW_USER = 3;
     /** Untranslated message of a reviewer invitation rejected for its expired token, displayed with the invitation kept */
     private const string INVITATION_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier, de joindre à nouveau vos fichiers, le cas échéant, puis de l'envoyer à nouveau.";
@@ -1732,6 +1734,7 @@ class AdministratepaperController extends PaperDefaultController
         if (!isset($reviewer['firstname'])) {
             $reviewer['firstname'] = '';
         }
+        $reviewer = self::trimNames($reviewer);
 
         // One reading of the posted reviewer for every step below: a value that is not an id nor an invitation type
         // is refused, not converted
@@ -1963,6 +1966,23 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
+     * Posted reviewer without the spaces, tabs and line breaks around the names (pasted with them)
+     *
+     * @param array<string, mixed> $reviewer posted reviewer
+     * @return array<string, mixed>
+     */
+    private static function trimNames(array $reviewer): array
+    {
+        foreach (self::REVIEWER_NAME_FIELDS as $field) {
+            if (is_string($reviewer[$field] ?? null)) {
+                $reviewer[$field] = trim($reviewer[$field]);
+            }
+        }
+
+        return $reviewer;
+    }
+
+    /**
      * Whether the posted names of a new temporary account are plain text; a missing name is not an error here
      *
      * @param array<string, mixed> $reviewer posted reviewer
@@ -1970,7 +1990,7 @@ class AdministratepaperController extends PaperDefaultController
     private static function hasValidNames(array $reviewer): bool
     {
         $validator = new PersonName();
-        foreach (['firstname', 'lastname', 'full_name'] as $field) {
+        foreach (self::REVIEWER_NAME_FIELDS as $field) {
             if (isset($reviewer[$field]) && !$validator->isValid($reviewer[$field])) {
                 return false;
             }

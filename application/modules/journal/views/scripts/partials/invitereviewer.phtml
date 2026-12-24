@@ -53,13 +53,13 @@ $invitation_panel_title = '';
                             <?php if ($this->paper->getSetting(Episciences_Paper::SETTING_SUGGESTED_REVIEWER)) : ?>
                                 <div>
                                     <?php echo $this->translate("L'auteur aimerait être relu par :"); ?>
-                                    <?php echo $this->paper->getSetting(Episciences_Paper::SETTING_SUGGESTED_REVIEWER); ?>
+                                    <?php echo $this->escape((string)$this->paper->getSetting(Episciences_Paper::SETTING_SUGGESTED_REVIEWER)); ?>
                                 </div>
                             <?php endif; ?>
                             <?php if ($this->paper->getSetting(Episciences_Paper::SETTING_UNWANTED_REVIEWER)) : ?>
                                 <div>
                                     <?php echo $this->translate("L'auteur ne souhaite pas être relu par :"); ?>
-                                    <?php echo $this->paper->getSetting(Episciences_Paper::SETTING_UNWANTED_REVIEWER); ?>
+                                    <?php echo $this->escape((string)$this->paper->getSetting(Episciences_Paper::SETTING_UNWANTED_REVIEWER)); ?>
                                 </div>
                             <?php endif; ?>
                         </div>
