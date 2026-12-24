@@ -48,6 +48,8 @@ final class AccessibleNamesTest extends ControllerTestCase
             'content' => [
                 'Assigner au volume principal' => 'Assign "main" volume',
                 'Actions pour %s' => 'Actions for %s',
+                'Auteurs' => '<b>"Authors"</b>',
+                'Filtrer' => '"Filter"',
             ],
             'locale' => 'en',
         ]));
@@ -183,11 +185,11 @@ final class AccessibleNamesTest extends ControllerTestCase
         $coAuthor = new Episciences_User(['UID' => 9, 'SCREEN_NAME' => 'Charles Babbage']);
         $coAuthor->setSocialMedias('@charles@social.example.org');
 
-        $html = $this->render('partials/paper_contributor.phtml', ['article' => $this->paper(), 'coAuthorsList' => [9 => $coAuthor], 'socialMedia' => '@ada']);
+        $html = $this->render('partials/paper_contributor.phtml', ['article' => $this->paper(), 'coAuthorsList' => [9 => $coAuthor], 'socialMedia' => '@ada.bsky.social']);
         $names = self::names($html);
 
-        self::assertContains('Compte X de Ada Lovelace', $names);
-        self::assertContains('Compte Mastodon de Charles Babbage', $names);
+        self::assertContains('Voir le profil Bluesky de Ada Lovelace (nouvelle fenêtre)', $names);
+        self::assertContains('Voir le profil Mastodon de Charles Babbage (nouvelle fenêtre)', $names);
         self::assertCount(2, array_keys($names, 'Contacter ce contributeur', true));
         self::assertContains('Changer le contributeur', $names);
         // reachable with the keyboard
@@ -202,7 +204,14 @@ final class AccessibleNamesTest extends ControllerTestCase
         $names = self::names($this->render('partials/paper_share.phtml', ['paper' => $this->paper(), 'coAuthorsList' => []]));
 
         self::assertSame(
-            ['Partager par courriel', 'Partager sur X', 'Partager sur Mastodon', 'Partager sur LinkedIn', 'Partager sur Reddit', 'Partager sur Facebook'],
+            [
+                'Partager par courriel',
+                'Partager sur X (nouvelle fenêtre)',
+                'Partager sur Mastodon (nouvelle fenêtre)',
+                'Partager sur LinkedIn (nouvelle fenêtre)',
+                'Partager sur Reddit (nouvelle fenêtre)',
+                'Partager sur Facebook (nouvelle fenêtre)',
+            ],
             array_slice($names, 0, 6)
         );
     }
@@ -214,12 +223,20 @@ final class AccessibleNamesTest extends ControllerTestCase
             'parsedSearchParams' => ['q' => 'notes'],
             'facets' => [[
                 'fieldName' => 'author', 'displayName' => 'Auteurs', 'searchMapping' => 'author', 'hasSepInValue' => false,
-                'translated' => false, 'translationPrefix' => '', 'values' => ['Ada Lovelace' => 1],
+                'translated' => false, 'translationPrefix' => '', 'values' => array_fill_keys(array_map(static fn(int $i): string => '<i>Ada ' . $i, range(1, 11)), 1),
             ]],
         ]);
 
-        self::assertSame('Afficher / masquer : Auteurs', self::names($html)[0]);
+        self::assertSame('Afficher / masquer : <b>"Authors"</b>', self::names($html)[0]);
+        // the translations and the values of the filter are escaped
+        self::assertStringContainsString('<h3 class="widget-header">&lt;b&gt;&quot;Authors&quot;&lt;/b&gt;', $html);
+        self::assertStringContainsString('placeholder="&quot;Filter&quot;"', $html);
+        self::assertStringNotContainsString('<i>Ada', $html);
         self::assertStringContainsString('aria-controls="author-facet-content"', $html);
+        // unfolded at first, then updated by the script of the view when the filter is folded and unfolded
+        self::assertStringContainsString('aria-expanded="true"', $html);
+        self::assertMatchesRegularExpression("#hide\.bs\.collapse[^}]*'aria-expanded', 'false'#", $html);
+        self::assertMatchesRegularExpression("#show\.bs\.collapse[^}]*'aria-expanded', 'true'#", $html);
     }
 
     public function testTheMenuOfAReviewerIsNamedAfterTheReviewer(): void
