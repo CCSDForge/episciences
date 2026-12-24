@@ -11,6 +11,7 @@ use Episciences_Acl;
 use Episciences_CommentsManager;
 use Episciences_Paper_Logger;
 use Episciences_Review;
+use Episciences_User;
 use Episciences_User_Assignment;
 use Episciences_User_AssignmentsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -71,6 +72,8 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
     private array $volumeUsers = [self::VOLUME_EDITOR_UID];
     /** @var list<int> copy editors of the volume of the paper */
     private array $volumeCopyEditors = [];
+    /** @var list<int> users whose account is not valid */
+    private array $invalidAccounts = [];
 
     #[\Override]
     public static function setUpBeforeClass(): void
@@ -81,6 +84,8 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
     #[\Override]
     protected function setUp(): void
     {
+        // The accounts read by a test are kept in memory
+        Episciences_User::clearStaticCache();
         $registry = Zend_Registry::getInstance();
         $this->previousLocale = $registry->isRegistered('Zend_Locale') ? $registry->get('Zend_Locale') : null;
         $registry->set('Zend_Locale', new Zend_Locale('en_US'));
@@ -136,7 +141,7 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
         $this->db->respondTo('/FROM `' . preg_quote(T_PAPER_COMMENTS, '/') . '`/', fn(string $sql): array => str_contains($sql, (string)Episciences_CommentsManager::TYPE_EDITOR_MONITORING_REFUSED)
             ? [['PCID' => 1, 'DOCID' => self::DOCID, 'UID' => self::DECLINING_UID, 'TYPE' => Episciences_CommentsManager::TYPE_EDITOR_MONITORING_REFUSED, 'MESSAGE' => 'No', 'WHEN' => '2026-01-02 00:00:00', 'PARENTID' => null, 'FILE' => null, 'OPTIONS' => null, 'DEADLINE' => null]]
             : []);
-        $this->db->respondTo('/FROM `' . preg_quote(T_USERS, '/') . '`/', static fn(string $sql): array => self::userRows($sql));
+        $this->db->respondTo('/FROM `' . preg_quote(T_USERS, '/') . '`/', fn(string $sql): array => $this->userRows($sql));
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
 
         // Accounts are only found in the account cache, never in a real CAS database
@@ -170,6 +175,8 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
     #[\Override]
     protected function tearDown(): void
     {
+        // The accounts read by a test are kept in memory
+        Episciences_User::clearStaticCache();
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
         self::accountCache([]);
         (new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter'))->setValue(null, $this->previousCasAdapter);
@@ -283,6 +290,17 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
         $this->assertNothingWritten();
     }
 
+    public function testVolumeEditorWhoseAccountIsNotValidIsNotAssigned(): void
+    {
+        $this->paperVid = self::VID;
+        $this->invalidAccounts = [self::VOLUME_EDITOR_UID];
+
+        $result = $this->save('saveeditors', 'editors', [(string)self::VOLUME_EDITOR_UID]);
+
+        self::assertSame(403, $result->statusCode());
+        $this->assertNothingWritten();
+    }
+
     #[DataProvider('assignmentSaves')]
     public function testRemovalIsNotSavedWithARefusedAssignment(string $action, string $field): void
     {
@@ -374,6 +392,23 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
         $this->volumeUsers = [self::VOLUME_EDITOR_UID, self::CONFLICTED_UID];
 
         self::assertSame([self::EDITOR_UID, self::CONFLICTED_UID, self::VOLUME_EDITOR_UID], $this->offeredUsers('editorsform', 'editors'));
+    }
+
+    public function testEditorsFormDoesNotOfferTheVolumeEditorWhoseAccountIsNotValid(): void
+    {
+        Zend_Registry::set('reviewSettings', []);
+        $this->invalidAccounts = [self::VOLUME_EDITOR_UID];
+
+        self::assertSame([self::EDITOR_UID, self::CONFLICTED_UID], $this->offeredUsers('editorsform', 'editors'));
+    }
+
+    public function testEditorsFormKeepsTheAssignedVolumeEditorWhoseAccountIsNotValid(): void
+    {
+        Zend_Registry::set('reviewSettings', []);
+        $this->invalidAccounts = [self::VOLUME_EDITOR_UID];
+        $this->currentAssignees = [self::VOLUME_EDITOR_UID];
+
+        self::assertContains(self::VOLUME_EDITOR_UID, $this->offeredUsers('editorsform', 'editors'));
     }
 
     public function testEditorsFormKeepsTheCurrentEditors(): void
@@ -535,19 +570,19 @@ final class AdministratepaperAssignmentTargetsTest extends ControllerTestCase
      *
      * @return list<array<string, mixed>>
      */
-    private static function userRows(string $sql): array
+    private function userRows(string $sql): array
     {
         if (preg_match("/UID (?:= (\\d+)|IN \\(([\\d, ']+)\\))/", $sql, $matches) !== 1) {
             return [];
         }
         $uids = preg_split('/\\D+/', ($matches[2] ?? '') !== '' ? $matches[2] : $matches[1], -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        return array_map(static fn(string $uid): array => [
+        return array_map(fn(string $uid): array => [
             'UID' => (int)$uid,
             'uuid' => sprintf('00000000-0000-4000-8000-%012d', (int)$uid),
             'LANGUEID' => 'en',
             'SCREEN_NAME' => 'Ada Lovelace',
-            'IS_VALID' => 1,
+            'IS_VALID' => in_array((int)$uid, $this->invalidAccounts, true) ? 0 : 1,
         ], $uids);
     }
 

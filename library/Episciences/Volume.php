@@ -242,6 +242,19 @@ class Episciences_Volume
     }
 
     /**
+     * Active editors of the volume who may be assigned to a paper: only the valid accounts, like the editors of the
+     * journal. getEditors() keeps the other accounts: they are still editors of the volume (pages, exports).
+     * @return array<int, Episciences_Editor>
+     */
+    public function getAssignableEditors(): array
+    {
+        return array_filter(
+            $this->getEditors(),
+            static fn(Episciences_Editor $editor): bool => $editor->getIs_valid() === Episciences_UsersManager::VALID_USER
+        );
+    }
+
+    /**
      * Assigne des rédacteurs au volume
      * @param $editors
      * @return $this

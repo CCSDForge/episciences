@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences;
 
+use Episciences_Editor;
 use Episciences_Section;
 use Episciences_Volume;
 use PHPUnit\Framework\TestCase;
@@ -20,6 +21,7 @@ use Zend_Db_Table_Abstract;
  * to tell the two sources apart.
  *
  * @covers Episciences_Volume::loadEditors
+ * @covers Episciences_Volume::getAssignableEditors
  * @covers Episciences_Volume::getCopyEditors
  * @covers Episciences_Section::loadEditors
  */
@@ -65,6 +67,19 @@ final class Episciences_VolumeSectionEditorsRvidTest extends TestCase
 
         self::assertCount(1, $this->adapter->fetchAssocCalls);
         self::assertStringContainsString('ur.RVID = ' . RVID, $this->adapter->fetchAssocCalls[0]);
+    }
+
+    public function testOnlyTheValidAccountsOfTheVolumeEditorsAreAssignable(): void
+    {
+        $valid = new Episciences_Editor();
+        $invalid = new Episciences_Editor();
+        $invalid->setIs_valid(0);
+        $volume = new Episciences_Volume();
+        $volume->setEditors([12 => $valid, 13 => $invalid]);
+        $volume->markEditorsLoaded();
+
+        self::assertSame([12 => $valid], $volume->getAssignableEditors());
+        self::assertSame([12 => $valid, 13 => $invalid], $volume->getEditors(), 'still an editor of the volume');
     }
 
     public function testVolumeCopyEditorsAreLoadedOnFirstRead(): void

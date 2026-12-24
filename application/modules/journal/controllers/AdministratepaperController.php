@@ -2889,7 +2889,10 @@ class AdministratepaperController extends PaperDefaultController
 
         $editors = $this->getEditors($paper);
         if ($volume instanceof Episciences_Volume) {
-            $editors = array_replace($editors, $volume->getEditors());
+            // An editor of the volume already assigned stays in the form, whatever the account: saving it without
+            // them would remove their assignment
+            $assigned = array_intersect_key($volume->getEditors(), $paper->getEditors());
+            $editors = array_replace($editors, $volume->getAssignableEditors(), $assigned);
         }
 
         // Exclure l'auteur de l'article
@@ -3829,7 +3832,7 @@ class AdministratepaperController extends PaperDefaultController
         $vid = (int)$paper->getVid();
         $volume = $vid > 0 ? Episciences_VolumesManager::find($vid, RVID) : false;
         if ($volume instanceof Episciences_Volume) {
-            $volumeUsers = $isEditorAssignment ? $volume->getEditors() : $volume->getCopyEditors();
+            $volumeUsers = $isEditorAssignment ? $volume->getAssignableEditors() : $volume->getCopyEditors();
             $uids = array_merge($uids, array_map('intval', array_keys($volumeUsers)));
         }
 
@@ -4846,7 +4849,7 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         // Récupération des rédacteurs du volume
-        $volume_editors = $oVolume->getEditors();
+        $volume_editors = $oVolume->getAssignableEditors();
         $paper_editors = $oPaper->getEditors();
         $eligibleUids = ReassignmentPolicy::filterEligibleEditorUids(
             array_keys($volume_editors),
@@ -4937,7 +4940,7 @@ class AdministratepaperController extends PaperDefaultController
             $oVolume->loadSettings();
             $isSpecialIssue = (bool)$oVolume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE);
             // Editors are keyed by UID, which getUid() only holds once the account is found
-            $volumeEditorUids = array_keys($oVolume->getEditors());
+            $volumeEditorUids = array_keys($oVolume->getAssignableEditors());
         }
 
         $actingUid = (int)Episciences_Auth::getUid();

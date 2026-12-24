@@ -80,7 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- [#1662](https://github.com/CCSDForge/episciences/pull/1662): The copy editors assigned to a volume are loaded again (the list was never read): in the copy editors form of a paper of the volume, a copy editor of the volume already assigned to the paper stays displayed after declaring a conflict of interest.
+- [#1662](https://github.com/CCSDForge/episciences/pull/1662): The copy editors assigned to a volume are loaded again (the list was never read): in the copy editors form of a paper of the volume, a copy editor of the volume already assigned to the paper stays displayed after declaring a conflict of interest. The editors of a volume whose account is not valid can no longer be assigned to a paper (assignment and reassignment forms, automatic assignment, editors suggested at submission); they are still displayed as editors of the volume and kept in the exports.
 - [#1695](https://github.com/CCSDForge/episciences/pull/1695): Email templates: reverting a template removes its customised texts from the translations of the journal; the customised versions of the templates disabled by the journal settings are no longer listed; customised automatic templates no longer offer the sender tags.
 - Paper page: the "Delete the submission" button is shown again to the author of a submission that has not been handled yet; the icons, the title and the warning of its confirmation dialog are better rendered by screen readers.
 - [#1672](https://github.com/CCSDForge/episciences/pull/1672): Modal windows: a late answer to a previous opening no longer replaces the content of the last opening, and the OK button is disabled until the content is loaded.
