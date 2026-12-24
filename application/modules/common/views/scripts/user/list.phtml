@@ -90,8 +90,9 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
                     <?php if (Episciences_Auth::isSecretary() || Episciences_Auth::isEditor()) : ?>
                         <button onclick="getRoles(this, <?php echo $user['uid'] ?>)"
                                 class="btn btn-sm btn-default popover-link"
-                                style="float: right; font-size: 10px; margin-left: 10px;"><span
-                                    class="darkgrey caret"></span></button>
+                                style="float: right; font-size: 10px; margin-left: 10px;"
+                                aria-label="<?= $this->escape($this->translate('Modifier les rôles')) ?>"><span
+                                    class="darkgrey caret" aria-hidden="true"></span></button>
                     <?php endif; ?>
 
                     <div class="tags"
@@ -121,13 +122,13 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
                         <?php endif; ?>
                     <?php endif; ?>
                     <?php if ($user['uid'] == Episciences_Auth::getUid() && !Episciences_Auth::isImpersonating()) : ?>
-                        <a href="/user/edit"> <span data-toggle="tooltip"
-                                                    title="<?php echo $this->translate("Modifier mon compte."); ?>"
+                        <a href="/user/edit" aria-label="<?= $this->escape($this->translate("Modifier mon compte.")) ?>"> <span data-toggle="tooltip" aria-hidden="true"
+                                                    title="<?= $this->escape($this->translate("Modifier mon compte.")) ?>"
                                                     class="darkgrey glyphicon glyphicon-edit"></span>
                         </a>&nbsp;
                     <?php elseif (Episciences_Auth::isRoot() && !Episciences_Auth::isImpersonating()) : ?>
-                        <a href="/user/edit?userid=<?php echo $user['uid']; ?>"> <span data-toggle="tooltip"
-                                                                                        title="<?php echo $this->translate("Modifier ce compte."); ?>"
+                        <a href="/user/edit?userid=<?php echo $user['uid']; ?>" aria-label="<?= $this->escape($this->translate("Modifier ce compte.")) ?>"> <span data-toggle="tooltip" aria-hidden="true"
+                                                                                        title="<?= $this->escape($this->translate("Modifier ce compte.")) ?>"
                                                                                         class="darkgrey glyphicon glyphicon-edit"></span>
                         </a>&nbsp;
                     <?php endif; ?>
@@ -142,9 +143,10 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
                             $deleteToken = Episciences_Csrf_Helper::generateToken('user_delete_' . (int)$user['uid']);
                             ?>
                             <a id="delete_localUsers_<?php echo $user['uid']; ?>" href="#"
+                               aria-label="<?= $this->escape($this->translate("Supprimer ce compte.")) ?>"
                                data-csrf-name="<?php echo htmlspecialchars((string)$deleteToken['name'], ENT_QUOTES, 'UTF-8'); ?>"
-                               data-csrf-value="<?php echo htmlspecialchars((string)$deleteToken['value'], ENT_QUOTES, 'UTF-8'); ?>"> <span data-toggle="tooltip"
-                                                                                                  title="<?php echo $this->translate("Supprimer ce compte."); ?>"
+                               data-csrf-value="<?php echo htmlspecialchars((string)$deleteToken['value'], ENT_QUOTES, 'UTF-8'); ?>"> <span data-toggle="tooltip" aria-hidden="true"
+                                                                                                  title="<?= $this->escape($this->translate("Supprimer ce compte.")) ?>"
                                                                                                   class="darkgrey glyphicon glyphicon-trash"></span>
                             </a>
                         <?php endif; ?>

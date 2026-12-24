@@ -37,7 +37,9 @@ if ((isset($this->parsedSearchParams['rpp'])) and ($this->parsedSearchParams['rp
 		
 		<div class="facet widget" id="<?php echo $facet['fieldName']; ?>-facet" >
 			<h3 class="widget-header"><?php echo $this->translate($this->escape($facet['displayName'])); ?>
-				<a data-toggle="collapse" data-parent="<?php echo $facet['fieldName']; ?>-facet" href="#<?php echo $facet['fieldName']; ?>-facet-content" style="float:right"><i class="glyphicon glyphicon-chevron-up gray"></i></a>
+				<a data-toggle="collapse" data-parent="<?php echo $facet['fieldName']; ?>-facet" href="#<?php echo $facet['fieldName']; ?>-facet-content" style="float:right"
+				   aria-expanded="true" aria-controls="<?php echo $facet['fieldName']; ?>-facet-content"
+				   aria-label="<?= $this->escape(sprintf($this->translate('Afficher / masquer : %s'), $this->translate($facet['displayName']))) ?>"><i class="glyphicon glyphicon-chevron-up gray" aria-hidden="true"></i></a>
 			</h3>
 			<div class="widget-content collapse in" id="<?php echo $facet['fieldName']; ?>-facet-content">
 				

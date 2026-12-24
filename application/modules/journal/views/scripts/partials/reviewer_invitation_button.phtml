@@ -29,14 +29,15 @@ $paper = $this->paper;
             <button id="invite_reviewer_<?php echo $paper->getDocid(); ?>"
                     class="btn btn-default btn-xs pull-right"
                     data-toggle="tooltip"
-                    title="<?php echo $this->translate('Inviter un relecteur'); ?>">
-                <span class="glyphicon glyphicon-send"></span>
+                    title="<?= $this->escape($this->translate('Inviter un relecteur')) ?>"
+                    aria-label="<?= $this->escape($this->translate('Inviter un relecteur')) ?>">
+                <span class="glyphicon glyphicon-send" aria-hidden="true"></span>
             </button>
         <?php elseif ($this->action === 'view' || $this->action === 'displayinvitations') : ?>
             <input type="hidden" name="referer" value="<?php echo $referer . '?id=' . $paper->getDocid(); ?>">
             <button id="invite_reviewer_<?php echo $paper->getDocid(); ?>" class="btn btn-default btn-sm"
                     title="<?php echo $this->translate('Inviter un relecteur'); ?>">
-                <span class="glyphicon glyphicon-send"></span>
+                <span class="glyphicon glyphicon-send" aria-hidden="true"></span>
                 <?php echo $this->translate('Inviter un relecteur'); ?>
             </button>
         <?php endif; ?>

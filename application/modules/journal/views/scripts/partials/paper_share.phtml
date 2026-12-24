@@ -51,7 +51,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
             <!-- Sharingbutton E-Mail -->
             <a class="resp-sharing-button__link"
                href="mailto:?subject=<?= $title ?>&amp;body=<?= $doi ?>"
-               target="_self" rel="noopener" aria-label="">
+               target="_self" rel="noopener" aria-label="<?= $this->escape($this->translate('Partager par courriel')) ?>">
                 <div class="resp-sharing-button resp-sharing-button--email resp-sharing-button--small">
                     <div aria-hidden="true" class="resp-sharing-button__icon resp-sharing-button__icon--solidcircle">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -65,7 +65,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
             <!-- Sharingbutton Twitter/X -->
             <a class="resp-sharing-button__link"
                href="<?= $url ?>"
-               target="_blank" rel="noopener" aria-label="">
+               target="_blank" rel="noopener" aria-label="<?= $this->escape(sprintf($this->translate('Partager sur %s'), 'X')) ?>">
                 <div class="resp-sharing-button resp-sharing-button--twitter resp-sharing-button--small">
                     <div aria-hidden="true" class="resp-sharing-button__icon resp-sharing-button__icon--solidcircle">
                         <svg xmlns="http://www.w3.org/2000/svg" x="0px" y="0px" width="100" height="100" viewBox="0,0,256,256">
@@ -80,7 +80,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
                 <!-- Sharingbutton Mastodon -->
                 <a class="resp-sharing-button__link"
                    href="<?= "https://" . $loggedUserInfo[2] . "/share?text=" . $title . '&url=' . $doi ?>"
-                   target="_blank" rel="noopener" aria-label="">
+                   target="_blank" rel="noopener" aria-label="<?= $this->escape(sprintf($this->translate('Partager sur %s'), 'Mastodon')) ?>">
                     <div class="resp-sharing-button resp-sharing-button--mastodon resp-sharing-button--small">
                         <div aria-hidden="true"
                              class="resp-sharing-button__icon resp-sharing-button__icon--solidcircle">
@@ -96,7 +96,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
             <!-- Sharingbutton LinkedIn -->
             <a class="resp-sharing-button__link"
                href="https://www.linkedin.com/shareArticle?mini=true&amp;url=<?= $doi ?>&amp;title=<?= $title ?>&amp;summary=<?= $title ?>&amp;source=<?= $doi ?>"
-               target="_blank" rel="noopener" aria-label="">
+               target="_blank" rel="noopener" aria-label="<?= $this->escape(sprintf($this->translate('Partager sur %s'), 'LinkedIn')) ?>">
                 <div class="resp-sharing-button resp-sharing-button--linkedin resp-sharing-button--small">
                     <div aria-hidden="true" class="resp-sharing-button__icon resp-sharing-button__icon--solidcircle">
                         <svg version="1.1" x="0px" y="0px" width="24px" height="24px" viewBox="0 0 24 24"
@@ -110,7 +110,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
             <!-- Sharingbutton Reddit -->
             <a class="resp-sharing-button__link"
                href="https://reddit.com/submit/?url=<?= $doi ?>&amp;resubmit=true&amp;title=<?= $title ?>"
-               target="_blank" rel="noopener" aria-label="">
+               target="_blank" rel="noopener" aria-label="<?= $this->escape(sprintf($this->translate('Partager sur %s'), 'Reddit')) ?>">
                 <div class="resp-sharing-button resp-sharing-button--reddit resp-sharing-button--small">
                     <div aria-hidden="true" class="resp-sharing-button__icon resp-sharing-button__icon--solidcircle">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -127,7 +127,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
             <!-- Sharingbutton Facebook -->
             <a class="resp-sharing-button__link"
                href="https://facebook.com/sharer/sharer.php?u=<?= $doi ?>" target="_blank" rel="noopener"
-               aria-label="">
+               aria-label="<?= $this->escape(sprintf($this->translate('Partager sur %s'), 'Facebook')) ?>">
                 <div class="resp-sharing-button resp-sharing-button--facebook resp-sharing-button--small">
                     <div aria-hidden="true" class="resp-sharing-button__icon resp-sharing-button__icon--solidcircle">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">

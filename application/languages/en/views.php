@@ -1099,6 +1099,9 @@ return array(
     "Se connecter avec ce compte." => "Sign in with this account",
     "Modifier ce compte." => "Edit this account.",
     "Supprimer ce compte." => "Delete this account.",
+    "Modifier les rôles" => "Edit the roles",
+    "Actions pour %s" => "Actions for %s",
+    "Afficher / masquer : %s" => "Show / hide: %s",
 
     "Avant de créer un compte pour un nouvel utilisateur, veuillez vérifier qu'il/elle n'existe pas déjà dans la base des utilisateurs." =>
         "Before creating an account for a new user, please check that he/she does not already exist in the userbase.",
@@ -2279,6 +2282,9 @@ return array(
 
     "Exporter" => "Export",
     "Partager" => "Share",
+    "Partager par courriel" => "Share by email",
+    "Partager sur %s" => "Share on %s",
+    'Compte %1$s de %2$s' => '%1$s account of %2$s',
     "Partager et exporter" => 'Share and export',
     "Vous pouvez partager cette publication" => "You can share this publication",
     "ici" => 'here',
