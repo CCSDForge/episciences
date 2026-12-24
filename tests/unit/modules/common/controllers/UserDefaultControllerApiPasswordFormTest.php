@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace unit\modules\common\controllers;
 
 use Episciences_Acl;
+use Episciences_User;
 use unit\modules\ControllerTestCase;
 use UserDefaultController;
+use Zend_Auth;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Router_Rewrite;
 use Zend_Form;
+use Zend_Form_Element_Hash;
 
 /**
  * The fields of the API password form refer to their help text and to their error messages (WCAG 1.3.1, 3.3.1).
@@ -48,6 +51,31 @@ final class UserDefaultControllerApiPasswordFormTest extends ControllerTestCase
 
         self::assertMatchesRegularExpression('#<input[^>]*aria-describedby="API_PASSWORD-help"#', $html);
         self::assertStringNotContainsString('aria-invalid', $html);
+    }
+
+    public function testTheFormIsShownAgainWithAMessageWhenThePasswordIsNotSaved(): void
+    {
+        $token = $this->form($this->getRequest())->getElement('csrf_token');
+        self::assertInstanceOf(Zend_Form_Element_Hash::class, $token);
+        $token->initCsrfToken();
+
+        $user = $this->getMockBuilder(Episciences_User::class)
+            ->setConstructorArgs([['UID' => self::UID]])
+            ->onlyMethods(['save'])
+            ->getMock();
+        $user->expects(self::once())->method('save')->willReturn(false);
+        Zend_Auth::getInstance()->getStorage()->write($user);
+
+        $result = $this->dispatch(UserDefaultController::class, 'resetapipassword', $this->postRequest([
+            'submit' => '1',
+            'API_PASSWORD' => 'long-enough',
+            'API_PASSWORD_VERIFY' => 'long-enough',
+            'csrf_token' => $token->getHash(),
+        ]));
+
+        self::assertFalse($result->stopped);
+        self::assertStringContainsString('alert-danger', (string)$result->view?->resultMessage);
+        self::assertInstanceOf(Zend_Form::class, $result->view?->form);
     }
 
     private function form(Zend_Controller_Request_HttpTestCase $request): Zend_Form

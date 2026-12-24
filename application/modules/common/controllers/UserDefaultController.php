@@ -3197,9 +3197,6 @@ class UserDefaultController extends Zend_Controller_Action
                     );
 
                 }
-
-                $this->render('change_api_password');
-
             }
         }
 
