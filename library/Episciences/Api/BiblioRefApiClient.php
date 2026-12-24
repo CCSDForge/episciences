@@ -21,6 +21,9 @@ class BiblioRefApiClient extends AbstractApiClient
 {
     private const ENDPOINT = '/visualize-citations';
 
+    /** Seconds, connection included: a stuck API must not block a worker or a page. */
+    private const TIMEOUT = 10;
+
     private string $baseUrl;
     private bool $sslVerify;
 
@@ -60,7 +63,7 @@ class BiblioRefApiClient extends AbstractApiClient
         $apiUrl = $this->baseUrl . self::ENDPOINT . '?url=' . rawurlencode($pdfUrl);
 
         try {
-            $body = $this->client->get($apiUrl, ['verify' => $this->sslVerify])->getBody()->getContents();
+            $body = $this->client->get($apiUrl, ['verify' => $this->sslVerify, 'timeout' => self::TIMEOUT])->getBody()->getContents();
         } catch (GuzzleException $e) {
             $this->logger->error(sprintf(
                 'BiblioRef API error for PDF "%s" — code %s: %s',

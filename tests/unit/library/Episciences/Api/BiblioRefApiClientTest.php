@@ -412,4 +412,15 @@ class BiblioRefApiClientTest extends TestCase
         $this->assertCount(3, $result);
         $this->assertSame('Citation with order 5', $result[0]['unstructured_citation']);
     }
+
+    public function testFetchBibRef_LimitsTheDurationOfTheRequest(): void
+    {
+        $mock = new MockHandler([new Response(200, [], '[]')]);
+        $guzzle = new Client(['handler' => HandlerStack::create($mock)]);
+        $client = new BiblioRefApiClient($guzzle, new NullAdapter(), new NullLogger(), 'https://biblioref.example.com');
+
+        $client->fetchBibRef('https://journal.example.org/1/pdf');
+
+        $this->assertSame(10, $mock->getLastOptions()['timeout'] ?? null);
+    }
 }

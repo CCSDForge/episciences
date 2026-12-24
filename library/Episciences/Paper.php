@@ -516,6 +516,9 @@ class Episciences_Paper
     private $_licence;
     /** @var Episciences_Paper_Projects $_fundings */
     private $_fundings;
+
+    /** @var array<string, array<int, array<string, mixed>>> references returned by the API, by PDF URL */
+    private array $bibRefByUrl = [];
     /** @var list<FundingReference>|null normalized fundings, valid while the paper_projects rows ($_fundingReferencesSource) are unchanged */
     private ?array $_fundingReferences = null;
     private ?array $_fundingReferencesSource = null;
@@ -5666,7 +5669,8 @@ class Episciences_Paper
                 ? '/articles/' . $this->getDocid() . '/download'
                 : '/' . $this->getDocid() . '/pdf';
             $urlPdf = SERVER_PROTOCOL . '://' . $rvCode . '.' . DOMAIN . $path;
-            return Episciences_BibliographicalsReferencesTools::getBibRefFromApi($urlPdf);
+            // Several exports of the same paper need the references: call the API only once
+            return $this->bibRefByUrl[$urlPdf] ??= Episciences_BibliographicalsReferencesTools::getBibRefFromApi($urlPdf);
         }
         return [];
     }

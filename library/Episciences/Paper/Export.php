@@ -9,7 +9,6 @@ use DateTime;
 use DateTimeInterface;
 use DOMDocument;
 use DOMException;
-use Episciences_BibliographicalsReferencesTools;
 use Episciences_Paper;
 use Episciences_Paper_DocumentBackup;
 use Episciences_Paper_Tei;
@@ -416,13 +415,7 @@ class Export
 
         $nbPages = self::getDocumentBackupNbOfPages($paper);
 
-
-        $url = SERVER_PROTOCOL . '://' . $journal->getCode() . '.' . DOMAIN;
-        $url .= '/' . $paper->getDocid();
-
-
-        $pdf = $url . '/pdf';
-        $refBibJson = Episciences_BibliographicalsReferencesTools::getBibRefFromApi($pdf);
+        $refBibJson = $paper->getBibRef($journal->getCode());
         if (!empty($refBibJson)) {
             $bibRef = Episciences_ZbjatsTools::jsonToZbjatBibRef($refBibJson);
         }
