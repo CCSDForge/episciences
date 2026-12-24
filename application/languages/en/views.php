@@ -3045,6 +3045,7 @@ return array(
     "Les champs marqués d'un astérisque (*) sont obligatoires." => "Fields marked with an asterisk (*) are required.",
     "Veuillez corriger les erreurs suivantes :" => "Please correct the following errors:",
     "Veuillez cocher la case de vérification anti-robot avant de soumettre le formulaire." => "Please check the anti-robot verification box before submitting the form.",
+    "Ce champ contient des caractères non pris en charge (un emoji, par exemple)." => "This field contains unsupported characters (an emoji, for example).",
     "'%value%' n'est pas une URL valide (doit commencer par http:// ou https://)." => "'%value%' is not a valid URL (must start with http:// or https://).",
     "Nom affiché publiquement sur la plateforme. S'il est laissé vide, vos prénom et nom seront utilisés." => "Name displayed publicly on the platform. If left empty, your first and last name will be used.",
     "Valider la modification" => "Confirm the change",
