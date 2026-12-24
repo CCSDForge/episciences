@@ -833,13 +833,30 @@ function checkHomonyms(values) {
     }
 }
 
+// Named character references decoded by browsers without their final semicolon (case-sensitive);
+// same list as Episciences\User\Validate\PersonName
+const LEGACY_REFERENCES = new RegExp(
+    `&(?:${[
+        'Aacute|aacute|Acirc|acirc|acute|AElig|aelig|Agrave|agrave|AMP|amp|Aring|aring|Atilde|atilde',
+        'Auml|auml|brvbar|Ccedil|ccedil|cedil|cent|COPY|copy|curren|deg|divide|Eacute|eacute|Ecirc|ecirc',
+        'Egrave|egrave|ETH|eth|Euml|euml|frac12|frac14|frac34|GT|gt|Iacute|iacute|Icirc|icirc|iexcl',
+        'Igrave|igrave|iquest|Iuml|iuml|laquo|LT|lt|macr|micro|middot|nbsp|not|Ntilde|ntilde|Oacute',
+        'oacute|Ocirc|ocirc|Ograve|ograve|ordf|ordm|Oslash|oslash|Otilde|otilde|Ouml|ouml|para|plusmn',
+        'pound|QUOT|quot|raquo|REG|reg|sect|shy|sup1|sup2|sup3|szlig|THORN|thorn|times|Uacute|uacute',
+        'Ucirc|ucirc|Ugrave|ugrave|uml|Uuml|uuml|Yacute|yacute|yen|yuml',
+    ].join('|')})`
+);
+
 /**
  * Whether a typed name is plain text; same rule as Episciences\User\Validate\PersonName, which decides
  * @param {string} name
  * @returns {boolean}
  */
 function isPlainTextName(name) {
-    return !/[<>\p{Cc}]|&(?:#\d|#x[0-9a-f]|[lg]t|[a-z][a-z0-9]*;)/iu.test(name);
+    return (
+        !/[<>\p{Cc}]|&(?:#\d|#x[0-9a-f]|[a-z][a-z0-9]*;)/iu.test(name) &&
+        !LEGACY_REFERENCES.test(name)
+    );
 }
 
 /**
@@ -849,17 +866,22 @@ function isPlainTextName(name) {
 
 function validateTmpFormInvitation() {
     let errors = [];
+    const lastName = $lastName.val().trim();
+    // optional, and absent from the current form
+    const firstName = ($firstName.val() || '').trim();
     if (!$email.val() || !isEmail($email.val())) {
         errors.push(translate('Veuillez entrer une adresse e-mail valide'));
     }
 
-    if (!$lastName.val().trim()) {
+    if (!lastName) {
         if (errors.length > 0) {
             errors[0] = errors[0] + ' ' + translate('et un nom');
         } else {
             errors.push(translate('Veuillez entrer un nom'));
         }
-    } else if (!isPlainTextName($lastName.val().trim())) {
+    }
+
+    if (!isPlainTextName(lastName) || !isPlainTextName(firstName)) {
         errors.push(
             translate(
                 'Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle.'

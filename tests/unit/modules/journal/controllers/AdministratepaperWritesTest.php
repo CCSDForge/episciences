@@ -867,6 +867,22 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame([], $this->loggedEvents());
     }
 
+    public function testAcceptanceForATemporaryReviewerWhoseNameIsNotPlainTextCreatesNoAccount(): void
+    {
+        $this->logInAsSecretary();
+        // the first matching answer is used: before the cancelled invitation of the assignment
+        $this->db->respondTo('/FROM `USER_INVITATION`/', [['ID' => 3, 'AID' => 5, 'STATUS' => 'pending', 'SENDER_UID' => 1, 'SENDING_DATE' => '2026-01-01 00:00:00', 'EXPIRATION_DATE' => '2099-02-01 00:00:00']]);
+        $this->givenReviewerAssignment(RVID, 1);
+        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => 77, 'EMAIL' => 'tmp-account@example.org', 'FIRSTNAME' => 'Tem', 'LASTNAME' => '<b>Porary</b>', 'LANG' => 'en']]);
+        $this->givenPaper(RVID, ['STATUS' => Episciences_Paper::STATUS_SUBMITTED]);
+
+        $result = $this->dispatchInvitationAcceptance();
+
+        self::assertSame(0, $result->json()['status']);
+        self::assertStringStartsWith('Le nom ou le prénom de ce relecteur contient des caractères non autorisés', $result->json()['message']);
+        $this->assertNothingWritten();
+    }
+
     public function testInvitationAcceptanceFormOfAnAssignmentOfAnotherJournal(): void
     {
         $this->logInAsSecretary();

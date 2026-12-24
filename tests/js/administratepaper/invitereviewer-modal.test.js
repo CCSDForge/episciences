@@ -459,7 +459,7 @@ describe('invitereviewer-modal.js Test Suite', () => {
             expect($('.form-errors .errors').text()).toContain('Veuillez entrer un nom');
         });
 
-        test.each(['<b>Doe</b>', 'Doe &lt;', 'Doe\u0007x', '&#60b&#62Doe', '&#x3cb', '&ltb'])('should refuse the name %j', name => {
+        test.each(['<b>Doe</b>', 'Doe &lt;', 'Doe\u0007x', '&#60b&#62Doe', '&#x3cb', '&ltb', '&LTb', 'Smith &amp Sons', 'Smith &copy Sons', 'Ren&eacutee'])('should refuse the name %j', name => {
             $('#email').val('alice@example.com');
             $('#lastname').val(name);
             global.isEmail.mockReturnValue(true);
@@ -468,9 +468,33 @@ describe('invitereviewer-modal.js Test Suite', () => {
             expect($('.form-errors .errors').text()).toContain('les signes < et >');
         });
 
-        test.each(["O'Brien", 'Smith & Sons', 'Jean-François', '赵'])('should accept the name %s', name => {
+        test.each(["O'Brien", 'Smith & Sons', 'Q&A', 'Smith &Regan', 'Jean-François', '赵'])('should accept the name %s', name => {
             $('#email').val('alice@example.com');
             $('#lastname').val(name);
+            global.isEmail.mockReturnValue(true);
+
+            expect(moduleUnderTest.validateTmpFormInvitation()).toBe(true);
+        });
+
+        test('should refuse a first name that is not plain text', () => {
+            $('#email').val('alice@example.com');
+            $('#firstname').val('<b>Ada</b>');
+            $('#lastname').val('Doe');
+            global.isEmail.mockReturnValue(true);
+
+            expect(moduleUnderTest.validateTmpFormInvitation()).toBe(false);
+            expect($('.form-errors .errors').text()).toContain('les signes < et >');
+        });
+
+        test.each([
+            ['empty', () => $('#firstname').val('')],
+            ['absent from the form', () => document.getElementById('firstname').remove()],
+        ])('should accept a first name that is %s', (_label, prepare) => {
+            prepare();
+            jest.resetModules();
+            moduleUnderTest = require('../../../public/js/administratepaper/invitereviewer-modal');
+            $('#email').val('alice@example.com');
+            $('#lastname').val('Doe');
             global.isEmail.mockReturnValue(true);
 
             expect(moduleUnderTest.validateTmpFormInvitation()).toBe(true);

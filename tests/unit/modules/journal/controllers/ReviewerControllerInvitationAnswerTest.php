@@ -519,6 +519,7 @@ final class ReviewerControllerInvitationAnswerTest extends ControllerTestCase
                 'PASSWORD' => 'correct horse battery',
                 'FIRSTNAME' => ' Jane ',
                 'LASTNAME' => " O'Brien\n",
+                'BIOGRAPHY' => " <script>alert(1)</script><b>Logician</b>\r\nin Paris ",
                 'LANGUEID' => 'fr',
             ], true), $this->tmpUser());
         } finally {
@@ -529,6 +530,9 @@ final class ReviewerControllerInvitationAnswerTest extends ControllerTestCase
         self::assertSame('jdoe', $this->controller->saved[0]['USERNAME']);
         self::assertSame('Jane', $this->controller->saved[0]['FIRSTNAME']);
         self::assertSame("O'Brien", $this->controller->saved[0]['LASTNAME']);
+        self::assertSame("alert(1)Logician\nin Paris", $this->controller->saved[0]['BIOGRAPHY'], 'without its tags');
+        self::assertSame('correct horse battery', $this->controller->saved[0]['PASSWORD'], 'the password is not changed');
+        self::assertArrayNotHasKey('ORCID', $this->controller->saved[0], 'a field that is not posted is not added');
     }
 
     public function testInvalidAccountFormMarksItsInvalidFieldsForAssistiveTechnologies(): void

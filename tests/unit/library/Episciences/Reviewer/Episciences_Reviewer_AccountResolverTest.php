@@ -181,6 +181,33 @@ class Episciences_Reviewer_AccountResolverTest extends TestCase
         }
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function refusedNamesProvider(): array
+    {
+        return [
+            'first name' => ['<b>Fabio</b>', 'Zanasi'],
+            'last name' => ['Fabio', '&lt;b&gt;Zanasi'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedNamesProvider')]
+    public function testCreateReviewerAccountRefusesNamesThatAreNotPlainText(string $firstname, string $lastname): void
+    {
+        $this->expectException(\Episciences\User\InvalidPersonNameException::class);
+
+        Episciences_Reviewer_AccountResolver::createReviewerAccount(
+            $firstname,
+            $lastname,
+            'fabio@example.org',
+            'en',
+            'fzanasi',
+            'irrelevant-password',
+            static fn(string $email): array => []
+        );
+    }
+
     public function testCreateReviewerAccountPassesNormalizedEmailToConflictFinder(): void
     {
         $rawEmail = ' Fabio<>@Example.org ';

@@ -36,6 +36,11 @@ class ReviewerController extends PaperDefaultController
         'AFFILIATIONS', 'SOCIAL_MEDIAS', 'WEB_SITES', 'BIOGRAPHY', 'LANGUEID',
     ];
 
+    /** Single-value text fields of the account form, stored as the form filtered them (never the password) */
+    private const array ACCOUNT_CREATION_TEXT_FIELDS = [
+        'USERNAME', 'FIRSTNAME', 'LASTNAME', 'SCREEN_NAME', 'ORCID', 'SOCIAL_MEDIAS', 'BIOGRAPHY',
+    ];
+
     /**
      * Set on the return from the login page, when the invitee clicked "accept" while logged out.
      * It only displays a message: the acceptance itself always takes a POST with the CSRF token.
@@ -1091,8 +1096,8 @@ class ReviewerController extends PaperDefaultController
                     if ($refusedFormIsValid) {
                         $data = array_merge($data, $refuse_form->getValues());
                     } elseif (isset($user_form)) {
-                        // stored as they were validated (trimmed), not as they were posted
-                        foreach (['USERNAME', 'FIRSTNAME', 'LASTNAME'] as $field) {
+                        // stored as they were validated (trimmed, tags stripped), not as they were posted
+                        foreach (array_intersect(self::ACCOUNT_CREATION_TEXT_FIELDS, array_keys($data)) as $field) {
                             $data[$field] = $user_form->getValue($field);
                         }
                     }

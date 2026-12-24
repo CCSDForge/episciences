@@ -397,4 +397,74 @@ final class AdminViewsOutputEscapingTest extends TestCase
         self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; suggested', $html);
         self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; unwanted', $html);
     }
+
+    public function testListOfPapersEscapesTheNameOfTheContributor(): void
+    {
+        $view = $this->view();
+        $view->list = [$this->paperWithTitle('Title')];
+        $view->review = $this->createMock(\Episciences_Review::class);
+        $view->volumes = [];
+        $view->sections = [];
+
+        $html = $this->renderWithRequest($view, 'administratepaper/datatable_list.phtml', 'administratepaper');
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+    }
+
+    public function testTooltipOfThePaperTitleHoldsItAsText(): void
+    {
+        $view = $this->view();
+        $view->list = [$this->paperWithTitle(self::PAYLOAD . ' R&D')];
+        $view->review = $this->createMock(\Episciences_Review::class);
+        $view->volumes = [];
+        $view->sections = [];
+
+        $html = $this->renderWithRequest($view, 'administratepaper/datatable_list.phtml', 'administratepaper');
+
+        self::assertSame(1, preg_match('/view\?id=12"\s+data-toggle="tooltip"\s+title="([^"]*)"/', $html, $matches));
+        // the tooltip displays the decoded attribute as HTML
+        $tooltip = html_entity_decode($matches[1]);
+        self::assertStringNotContainsString('<img', $tooltip);
+        self::assertSame(self::PAYLOAD . ' R&D', html_entity_decode($tooltip));
+    }
+
+    public function testEditorsAskedForTheirOpinionAreEscaped(): void
+    {
+        $editor = $this->createMock(\Episciences_Editor::class);
+        $editor->method('getUid')->willReturn(7);
+        $editor->method('getFullname')->willReturn(self::PAYLOAD . ' name');
+        $editor->method('getEmail')->willReturn(self::PAYLOAD . ' email');
+        $form = new \Zend_Form();
+        $form->setDecorators([['ViewScript', ['viewScript' => 'administratepaper/askothereditors_form.phtml', 'editors' => [$editor]]]]);
+
+        $view = $this->view();
+        $view->paper = $this->paperWithTitle('Title');
+        $view->element = $form;
+
+        $html = $view->render('administratepaper/askothereditors_form.phtml');
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; name', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; email', $html);
+    }
+
+    public function testTooltipOfTheAssignedEditorsHoldsTheirNamesAsText(): void
+    {
+        $editor = $this->createMock(\Episciences_Editor::class);
+        $editor->method('getScreenName')->willReturn(self::PAYLOAD);
+
+        $view = $this->view();
+        $view->paper = $this->paperWithTitle('Title');
+        $view->users = [$editor, $editor];
+        $view->userRole = \Episciences_User_Assignment::ROLE_EDITOR;
+
+        $html = $view->render('partials/paper_assigned_editors_copyeditors.phtml');
+
+        self::assertSame(1, preg_match('/title="([^"]*)"/', $html, $matches));
+        // the tooltip displays the decoded attribute as HTML
+        $tooltip = html_entity_decode($matches[1]);
+        self::assertStringNotContainsString('<img', $tooltip);
+        self::assertStringContainsString('&lt;img', $tooltip);
+    }
 }

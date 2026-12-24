@@ -20,6 +20,8 @@ final class PersonNameTest extends TestCase
         yield 'lone ampersand' => ['Smith & Sons'];
         yield 'ampersand without spaces' => ['R&D'];
         yield 'ampersand and number sign' => ['Smith &# Sons'];
+        yield 'ampersand between letters' => ['Q&A'];
+        yield 'ampersand before a name starting like a reference' => ['Smith &Regan'];
         yield 'accents and hyphen' => ['Jean-François'];
         yield 'initials' => ['J. R. R.'];
         yield 'nickname' => ['John "Jack"'];
@@ -52,6 +54,10 @@ final class PersonNameTest extends TestCase
         yield 'decimal character reference without semicolon' => ['&#60b&#62Jane'];
         yield 'hexadecimal character reference without semicolon' => ['&#x3cb'];
         yield 'named angle bracket without semicolon' => ['&ltb&gtJane'];
+        yield 'ampersand reference without semicolon' => ['Smith &amp Sons'];
+        yield 'named reference without semicolon' => ['Smith &copy Sons'];
+        yield 'named reference without semicolon before letters' => ['Ren&eacutee'];
+        yield 'uppercase named reference without semicolon' => ['&LTb&GTJane'];
         yield 'line break' => ["Jane\nDoe"];
         yield 'trailing line break' => ["Jane\n"];
         yield 'null byte' => ["Jane\0"];

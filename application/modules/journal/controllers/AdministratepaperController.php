@@ -33,6 +33,7 @@ use Episciences\Paper\VolumePositionsViewer;
 use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\User\EmailPolicy;
+use Episciences\User\InvalidPersonNameException;
 use Episciences\User\Validate\PersonName;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 
@@ -45,6 +46,8 @@ class AdministratepaperController extends PaperDefaultController
     use Episciences_Paper_AccessControlControllerTrait;
     /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
     private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
+    /** Untranslated message of an acceptance on behalf of a temporary reviewer whose names are refused for a new account */
+    private const string REVIEWER_NAME_REFUSED_MESSAGE = "Le nom ou le prénom de ce relecteur contient des caractères non autorisés : son compte ne peut pas être créé à sa place. Le relecteur peut accepter lui-même l'invitation avec le lien reçu par e-mail.";
     /** Names of a posted reviewer */
     private const array REVIEWER_NAME_FIELDS = ['firstname', 'lastname', 'full_name'];
     private const INVITATION_TYPE_NEW_USER = 3;
@@ -4649,6 +4652,10 @@ class AdministratepaperController extends PaperDefaultController
             if ($resolved['created']) {
                 Episciences_Reviewer_AccountResolver::sendNewAccountPasswordEmail($user);
             }
+        } catch (InvalidPersonNameException) {
+            $result['message'] = $translator->translate(self::REVIEWER_NAME_REFUSED_MESSAGE);
+            echo json_encode($result, JSON_THROW_ON_ERROR);
+            return;
         } catch (Exception $e) {
             trigger_error($e->getMessage(), E_USER_WARNING);
             $result['message'] = $translator->translate("Une erreur s'est produite lors de l'acceptation de l'invitation");

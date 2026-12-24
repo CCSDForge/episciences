@@ -2253,6 +2253,7 @@ return array(
     "Cette invitation a déjà reçu une réponse ou a été annulée" => "This invitation has already been answered or cancelled",
     "Cet article ne peut plus être relu" => "This article can no longer be reviewed",
     "Impossible de retrouver ou créer le compte du relecteur" => "Unable to find or create the reviewer's account",
+    "Le nom ou le prénom de ce relecteur contient des caractères non autorisés : son compte ne peut pas être créé à sa place. Le relecteur peut accepter lui-même l'invitation avec le lien reçu par e-mail." => "The first or last name of this reviewer contains characters that are not allowed: their account cannot be created on their behalf. The reviewer can accept the invitation themselves with the link received by e-mail.",
     "Une erreur s'est produite lors de l'acceptation de l'invitation" => "An error occurred while accepting the invitation",
     "Acceptée pour le compte du relecteur par" => "Accepted on behalf of the reviewer by",
     "Lorsqu'un article est obsolète, les relecteurs sont désactivés" => 'When a paper is obsolete, reviewers are disabled',
