@@ -505,6 +505,36 @@ final class ReviewerControllerInvitationAnswerTest extends ControllerTestCase
         self::assertNull($this->controller->view->invalid_form);
     }
 
+    public function testAccountIsStoredWithTheNamesAndLoginCheckedByTheForm(): void
+    {
+        // no account uses the login nor the address
+        $casAdapter = new \ReflectionProperty(\Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
+        $previous = $casAdapter->getValue();
+        $casAdapter->setValue(null, new \unit\modules\support\RecordingDbAdapter());
+
+        try {
+            $this->answer($this->postRequest([
+                'submitaccept' => '',
+                'USERNAME' => ' jdoe ',
+                'PASSWORD' => 'correct horse battery',
+                'FIRSTNAME' => ' Jane ',
+                'LASTNAME' => " O'Brien\n",
+                'BIOGRAPHY' => " <script>alert(1)</script><b>Logician</b>\r\nin Paris ",
+                'LANGUEID' => 'fr',
+            ], true), $this->tmpUser());
+        } finally {
+            $casAdapter->setValue(null, $previous);
+        }
+
+        self::assertCount(1, $this->controller->saved, json_encode($this->controller->view->user_form?->getMessages(), JSON_THROW_ON_ERROR));
+        self::assertSame('jdoe', $this->controller->saved[0]['USERNAME']);
+        self::assertSame('Jane', $this->controller->saved[0]['FIRSTNAME']);
+        self::assertSame("O'Brien", $this->controller->saved[0]['LASTNAME']);
+        self::assertSame("alert(1)Logician\nin Paris", $this->controller->saved[0]['BIOGRAPHY'], 'without its tags');
+        self::assertSame('correct horse battery', $this->controller->saved[0]['PASSWORD'], 'the password is not changed');
+        self::assertArrayNotHasKey('ORCID', $this->controller->saved[0], 'a field that is not posted is not added');
+    }
+
     public function testInvalidAccountFormMarksItsInvalidFieldsForAssistiveTechnologies(): void
     {
         // ORCID is validated without hitting the database, whereas FIRSTNAME and LASTNAME are missing

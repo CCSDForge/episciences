@@ -35,6 +35,8 @@ final class ReviewerControllerAccountCreationTest extends TestCase
             'key containing an allowed name' => ['EMAIL_VERIFIED'],
             'allowed name with a prefix' => ['XEMAIL'],
             'allowed name with a trailing space' => ['EMAIL '],
+            'lower case username, not checked by the form' => ['username'],
+            'mixed case LastName, not checked by the form' => ['LastName'],
         ];
     }
 
@@ -51,13 +53,13 @@ final class ReviewerControllerAccountCreationTest extends TestCase
         self::assertSame(['EMAIL' => 'a@example.org'], $filtered);
     }
 
-    public function testLegitimateFieldsAreKeptWhateverTheirCase(): void
+    public function testFieldsOfTheAccountFormAreKept(): void
     {
         $data = [
             'USERNAME' => 'jdoe',
             'PASSWORD' => 'secret',
-            'firstname' => 'Jane',
-            'LastName' => 'Doe',
+            'FIRSTNAME' => 'Jane',
+            'LASTNAME' => 'Doe',
             'EMAIL' => 'jane@example.org',
             'SCREEN_NAME' => 'Jane Doe',
             'ORCID' => '0000-0000-0000-0000',

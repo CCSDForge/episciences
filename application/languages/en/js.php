@@ -201,6 +201,7 @@ return [
     "Erreurs :" => 'Errors: ',
     'Veuillez entrer une adresse e-mail valide' => 'Please use a valid email address',
     'Veuillez entrer un nom' => 'Please enter a name',
+    'Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle.' => 'A name cannot contain the < and > signs, HTML code or control characters.',
     'et un nom' => 'and a name',
     'Veuillez choisir un relecteur' => 'Please select a reviewer',
     'Veuillez saisir une date limite de relecture au format : AAAA-mm-jj' => 'Please select a reviewing deadline date with the following format: YYYY-mm-dd',
