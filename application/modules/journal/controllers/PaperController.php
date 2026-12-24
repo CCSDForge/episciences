@@ -1844,13 +1844,7 @@ class PaperController extends PaperDefaultController
         $tmpPaper = $this->initializeTmpPaper($paper, $status, (string)$answerComment->getFile());
 
         // save tmp version
-        if ($tmpPaper->save()) {
-
-            GraphicalAbstractRepository::copyToVersion($paperDocId, (int)$tmpPaper->getDocid());
-
-            if ($tmpPaper->getOtherVolumes()) {
-                $tmpPaper->saveOtherVolumes();
-            }
+        if ($this->saveTmpPaper($tmpPaper, $paperDocId)) {
 
             $tmpPaperStatusDetails = [self::STATUS => $status];
 
@@ -2066,6 +2060,44 @@ class PaperController extends PaperDefaultController
     }
 
     /**
+     * Save a temporary version with the data of the version it was copied from, then rebuild its JSON document
+     * (nothing else does: a temporary version has no repository processing, see Episciences_Submit::processSavedPaper())
+     * @throws Zend_Db_Adapter_Exception
+     */
+    private function saveTmpPaper(Episciences_Paper $tmpPaper, int $previousDocId): bool
+    {
+        if (!$tmpPaper->save()) {
+            return false;
+        }
+
+        GraphicalAbstractRepository::copyToVersion($previousDocId, (int)$tmpPaper->getDocid());
+
+        if ($tmpPaper->getOtherVolumes()) {
+            $tmpPaper->saveOtherVolumes();
+        }
+
+        Episciences_Submit::refreshJsonDocument($tmpPaper);
+
+        return true;
+    }
+
+    /**
+     * Mail tags describing the article in the reinvitation of a reviewer.
+     * The submission date is the one of the article, common to all its versions, as in the other mails.
+     * @return array<string, mixed>
+     */
+    private function reinvitationArticleTags(Episciences_Paper $previousVersion, Episciences_Paper $newVersion, ?string $locale): array
+    {
+        return [
+            Episciences_Mail_Tags::TAG_ARTICLE_ID => $newVersion->getDocid(),
+            Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID => $newVersion->getPaperid(),
+            Episciences_Mail_Tags::TAG_ARTICLE_TITLE => $previousVersion->getTitle($locale, true),
+            Episciences_Mail_Tags::TAG_AUTHORS_NAMES => $previousVersion->formatAuthorsMetadata(),
+            Episciences_Mail_Tags::TAG_PAPER_SUBMISSION_DATE => $this->view->Date($previousVersion->getSubmission_date(), $locale),
+        ];
+    }
+
+    /**
      * reinvite reviewers from a paper to another
      * @param $reviewers array of Episciences_Reviewer
      * @param Episciences_Paper $paper1
@@ -2145,11 +2177,9 @@ class PaperController extends PaperDefaultController
 
             $mail = new Episciences_Mail(self::ENCODING_TYPE);
             $mail->setDocid($paper2->getDocid());
-            $mail->addTag(Episciences_Mail_Tags::TAG_ARTICLE_ID, $paper2->getDocid());
-            $mail->addTag(Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID, $paper2->getPaperid());
-            $mail->addTag(Episciences_Mail_Tags::TAG_ARTICLE_TITLE, $paper1->getTitle($locale, true));
-            $mail->addTag(Episciences_Mail_Tags::TAG_AUTHORS_NAMES, $paper1->formatAuthorsMetadata());
-            $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_SUBMISSION_DATE, $this->view->Date($paper1->getWhen(), $locale));
+            foreach ($this->reinvitationArticleTags($paper1, $paper2, $locale) as $tag => $value) {
+                $mail->addTag($tag, $value);
+            }
             $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, $paper1_url);
             $mail->addTag(Episciences_Mail_Tags::TAG_INVITATION_URL, $invitation_url);
             $mail->addTag(Episciences_Mail_Tags::TAG_INVITATION_DEADLINE, $this->view->Date($invitation_deadline, $locale));

@@ -1976,11 +1976,13 @@ class Episciences_Submit
     /**
      * PAPERS.DOCUMENT is built when the paper is inserted, before the data stored since then
      * (files, linked data, authors, enrichment, license): rebuilt so that the API serves them.
+     * A new version also gets its own docid, date and previous versions: until its insertion, it is a clone of
+     * the previous version.
      * A failure is only reported: the author cannot act on it, and the next save of the paper rebuilds the document.
      *
      * @param Episciences_Paper|DataSet $paper
      */
-    private static function refreshJsonDocument(Episciences_Paper|DataSet $paper): void
+    public static function refreshJsonDocument(Episciences_Paper|DataSet $paper): void
     {
         $refresher = self::$jsonDocumentRefresher ?? Episciences_PapersManager::updateJsonDocumentData(...);
 
