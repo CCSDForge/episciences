@@ -10,10 +10,12 @@ use Ccsd_View_Helper_Message;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_CommentsManager;
+use Episciences_Mail_Template;
 use Episciences_Paper;
 use Episciences_Paper_Logger;
 use Episciences_PapersManager;
 use Episciences_Review;
+use Episciences_User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
@@ -741,5 +743,63 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
         self::assertStringNotContainsString('%%', $content, 'every tag has its value');
         // Neither the message sent to the author nor the type of refusal, kept in the history only
         self::assertDoesNotMatchRegularExpression('/Sorry|desk.reject|after.review|évaluation/iu', $content);
+    }
+
+    /**
+     * The names and the title are shown as text by the mail editor, whether the editor keeps the main template or
+     * chooses a variant; the subject is plain text.
+     */
+    public function testNamesAndTitleAreTextInTheMainTemplateAndItsVariants(): void
+    {
+        $title = 'Sets where a < b & c > d';
+        $name = "Ada O'Brien & Co";
+        $shownTitle = 'Sets where a &lt; b &amp; c &gt; d';
+        $this->givenRefusablePaper();
+        $this->paperRow['RECORD'] = str_replace('Notes on the Analytical Engine', htmlspecialchars($title), (string)$this->paperRow['RECORD']);
+        Zend_Registry::get('Zend_Translate')->addTranslation(['content' => ['custom_paper_refused_v42_mail_subject' => '%%ARTICLE_TITLE%% is out of scope'], 'locale' => 'en']);
+        $row = ['TYPE' => 'paper_final_decision', 'REFUSAL_TYPE' => null];
+        $this->db->respondTo('/variant\.IS_VARIANT = 1/', [$row + ['ID' => 42, 'PARENTID' => 60, 'IS_VARIANT' => 1, 'RVID' => RVID, 'RVCODE' => RVCODE, 'KEY' => 'custom_paper_refused_v42']]);
+        $this->db->respondTo("/`KEY` IN \\('.*'paper_refused'/", [$row + ['ID' => 60, 'PARENTID' => null, 'IS_VARIANT' => 0, 'RVID' => null, 'RVCODE' => null, 'KEY' => 'paper_refused']]);
+        $paper = Episciences_PapersManager::get(self::DOCID, false, RVID);
+        self::assertInstanceOf(Episciences_Paper::class, $paper);
+        $contributor = new Episciences_User(['UID' => self::AUTHOR_UID]);
+        $contributor->setLangueid('en');
+        $contributor->setScreenName('Ada');
+        $contributor->setFirstname('Ada');
+        $contributor->setLastname("O'Brien & Co");
+
+        $templates = self::withVariantText(
+            '<p>Dear %%RECIPIENT_FULL_NAME%%, %%ARTICLE_TITLE%% is out of scope</p>',
+            static fn(): array => Episciences_PapersManager::getStatusFormsTemplates($paper, $contributor, [])
+        );
+
+        self::assertStringContainsString($shownTitle, $templates['refuse']['body']);
+        self::assertStringNotContainsString($title, $templates['refuse']['body']);
+        self::assertCount(1, $templates['refuse']['variants']);
+        [$variant] = $templates['refuse']['variants'];
+        self::assertSame('<p>Dear ' . htmlspecialchars($name, ENT_QUOTES) . ", $shownTitle is out of scope</p>", $variant['body']);
+        self::assertSame("$title is out of scope", $variant['subject']);
+    }
+
+    /**
+     * Runs the callback while the journal has a text, in English, for the variant 42
+     *
+     * @param callable(): array<string, array<string, mixed>> $callback
+     * @return array<string, array<string, mixed>>
+     */
+    private static function withVariantText(string $body, callable $callback): array
+    {
+        $root = rtrim((new Episciences_Mail_Template())->getReviewTranslationsFolder(), '/');
+        $file = $root . '/en/emails/custom_paper_refused_v42.phtml';
+        self::assertFileDoesNotExist($file);
+        $createdFolders = array_filter([$root, "$root/en", "$root/en/emails"], static fn(string $folder): bool => !is_dir($folder));
+        array_map(mkdir(...), $createdFolders);
+        file_put_contents($file, $body);
+        try {
+            return $callback();
+        } finally {
+            unlink($file);
+            array_map(rmdir(...), array_reverse($createdFolders));
+        }
     }
 }

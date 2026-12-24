@@ -1455,7 +1455,9 @@ class AdministratepaperController extends PaperDefaultController
             Episciences_Mail_Tags::TAG_REVIEW_CODE => $oReview->getMailDisplayCode(),
         ];
         $subject = str_replace(array_keys($tags), array_values($tags), $template->getSubject());
-        $body = str_replace(array_keys($tags), array_values($tags), $template->getBody());
+        // HTML of the mail editor: the names and the title are shown as text
+        $bodyTags = HtmlBody::escapeTextTagsForEditor($tags);
+        $body = str_replace(array_keys($bodyTags), array_values($bodyTags), $template->getBody());
         if ($oAssignment->isTmp_user()) {
             $body = Episciences_Tools::cleanBody($body);
         }
@@ -1851,7 +1853,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail = new Episciences_Mail('UTF-8');
         $mail->setDocid($docId, $paper->getPaperid());
         $mail->setSubject($post['subject']);
-        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
+        $mail->setRawBody(HtmlBody::fromEditor((string)($post['body'] ?? '')));
         $mail->addTag(Episciences_Mail_Tags::TAG_INVITATION_URL, $invitation_url);
         $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, $paper_url);
         $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_REPO_URL, $paperRepoUrl);
@@ -4242,7 +4244,9 @@ class AdministratepaperController extends PaperDefaultController
             ];
 
             $subject = str_replace(array_keys($tags), array_values($tags), $template->getSubject());
-            $body = str_replace(array_keys($tags), array_values($tags), $template->getBody());
+            // HTML of the mail editor: the names and the title are shown as text
+            $bodyTags = HtmlBody::escapeTextTagsForEditor($tags);
+            $body = str_replace(array_keys($bodyTags), array_values($bodyTags), $template->getBody());
             if ($oAssignment->isTmp_user()) {
                 $body = Episciences_Tools::cleanBody($body);
             }
@@ -4474,7 +4478,7 @@ class AdministratepaperController extends PaperDefaultController
             $mail->setDocid($oAssignment->getItemid());
             $mail->setTo($reviewer);
             $mail->setSubject($post['subject']);
-            $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
+            $mail->setRawBody(HtmlBody::fromEditor((string)($post['body'] ?? '')));
 
             // Other reciptients
             $cc = (!empty($post['cc'])) ? explode(';', $post['cc']) : [];
@@ -5007,7 +5011,7 @@ class AdministratepaperController extends PaperDefaultController
         $mail->setFromReview();
         $mail->setTo($editor);
         $mail->setSubject((string)($post['subject'] ?? ''));
-        $mail->setRawBody(HtmlBody::toOneLine((string)($post['body'] ?? '')));
+        $mail->setRawBody(HtmlBody::fromEditor((string)($post['body'] ?? '')));
         $mail->writeMail();
 
         $this->replyJson(1);

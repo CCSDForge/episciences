@@ -133,6 +133,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1532](https://github.com/CCSDForge/episciences/pull/1532): HAL TEI enrichment: read the TEI of the exact paper version from the repository OAI-PMH server (`GetRecord`, `metadataPrefix=xml-tei`) instead of the HAL search API, so authors, licence, fundings, linked data and import publication dates are enriched for papers published from older HAL versions as well (`Episciences\Hal\HalTeiSource`, `OaiTeiResponse`).
 - [#1533](https://github.com/CCSDForge/episciences/pull/1533): Author enrichment (`enrichment:creators`): update all author rows for a `paperid` when duplicate rows exist, instead of updating only the first row.
 - Document files of a paper (comments, copy-editing, data descriptor, temporary versions): reading follows the paper pages for deleted or removed papers and for the papers submitted by members of the editorial staff.
+- [#1671](https://github.com/CCSDForge/episciences/issues/1671): Mail history: the detail of a mail no longer shows some accented letters and special characters as HTML entities (e.g. `&eacute;`); the mails sent were correct.
 
 ### Removed
 
@@ -159,6 +160,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade `guzzlehttp/guzzle` from 7.17.5 to 7.19.1 and `guzzlehttp/psr7` from 2.13.7 to 2.13.8 (security release, [GHSA-jxpx-53gf-mvvw](https://github.com/guzzle/guzzle/security/advisories/GHSA-jxpx-53gf-mvvw)).
 - Upgrade `league/commonmark` from 2.10.15 to 2.11.1 ([GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p)) and `laravolt/avatar` from 6.5.1 to 8.0.2 ([GHSA-q3qh-pxmh-5p4v](https://github.com/laravolt/avatar/security/advisories/GHSA-q3qh-pxmh-5p4v), [GHSA-qr94-7vpr-qjm9](https://github.com/laravolt/avatar/security/advisories/GHSA-qr94-7vpr-qjm9)) (security releases).
 - [#1636](https://github.com/CCSDForge/episciences/issues/1636): Automatic reminders: harden the escaping of the recipient's name and username in the mail body
+- [#1671](https://github.com/CCSDForge/episciences/issues/1671): Mails: harden the escaping of the names, usernames, e-mail addresses, article titles and free texts in the body of every mail, in the text prefilled in the mail editor of the paper management windows and in the text sent from these windows
+- [#1671](https://github.com/CCSDForge/episciences/issues/1671): Account: harden the escaping of the usernames listed on the e-mail address change page
 
 ## v1.0.59 - 2026-11-25
 
