@@ -77,6 +77,7 @@ describe('user autocomplete search URL', () => {
 
 describe('user autocomplete errors', () => {
     beforeEach(() => {
+        global.JS_PREFIX_URL = '/';
         renderInput();
         global.translate = jest.fn(text =>
             text === "Une erreur interne s'est produite, veuillez recommencer."
@@ -88,6 +89,7 @@ describe('user autocomplete errors', () => {
 
     afterEach(() => {
         delete global.translate;
+        delete global.JS_PREFIX_URL;
         jest.restoreAllMocks();
     });
 
