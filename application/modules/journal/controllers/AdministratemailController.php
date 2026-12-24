@@ -11,8 +11,10 @@ use Episciences\Mail\RecipientScope;
 use Episciences\Mail\RecipientSearchAudit;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\Mail\RecipientSuggestions;
+use Episciences\Mail\RefusalType;
 use Episciences\Mail\SenderRoles;
 use Episciences\Mail\Template\TemplateListBuilder;
+use Episciences\Mail\TemplateVariantManager;
 use Episciences\Security\AccessLog;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 
@@ -20,6 +22,8 @@ require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.p
 
 class AdministratemailController extends Zend_Controller_Action
 {
+    private const string INCOMPLETE_VARIANT = 'Le type de refus, le nom, le sujet et le message sont obligatoires dans toutes les langues de la revue.';
+    private const string INCOMPLETE_TEMPLATE = 'Le nom, le sujet et le message sont obligatoires dans toutes les langues de la revue.';
 
     /**
      * @var boolean
@@ -85,26 +89,9 @@ class AdministratemailController extends Zend_Controller_Action
      */
     public function edittemplateAction(): void
     {
-        $this->_helper->layout->disableLayout();
+        $request = $this->templateFormRequest();
 
-        if (!$this->isAllowedToEdit()) {
-            AccessLog::denied(AccessLog::ACL_DENIED, 'role_check');
-            $this->answerWithoutContent(403);
-            return;
-        }
-
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-
-        if (!$request->isXmlHttpRequest()) {
-            AccessLog::denied(AccessLog::ACL_DENIED, 'not_xhr');
-            $this->answerWithoutContent(403);
-            return;
-        }
-
-        if (!$request->isPost()) {
-            AccessLog::denied(AccessLog::ACL_DENIED, 'not_post');
-            $this->answerWithoutContent(403);
+        if ($request === null) {
             return;
         }
 
@@ -127,6 +114,47 @@ class AdministratemailController extends Zend_Controller_Action
     }
 
     /**
+     * form to add a variant to a default template (shown in modal), filled in with the texts the journal uses today
+     * @throws Zend_Exception
+     * @throws Zend_Form_Exception
+     */
+    public function addvariantAction(): void
+    {
+        $request = $this->templateFormRequest();
+
+        if ($request === null) {
+            return;
+        }
+
+        $parent = $this->variantParent($request->getPost('id'));
+
+        if ($parent === null) {
+            $this->answerWithoutContent(404);
+            return;
+        }
+
+        $baseKey = (string)$parent->getKey();
+        $variant = new Episciences_Mail_Template();
+        $variant->setRvcode(RVCODE);
+        $variant->findByKey($baseKey); // the customised version of the journal, if there is one
+        // The type is not filled in: chosen by default, it could be saved without having been read
+        $variant->setIsVariant(true)->setRefusalType(null);
+
+        $langs = Episciences_Tools::getLanguages();
+        $form = Episciences_Mail_TemplatesManager::getTemplateForm($variant, $langs, '/administratemail/savevariant?id=' . (int)$parent->getId());
+
+        // Neither is the name: two templates with the same name could not be told apart when refusing an article
+        foreach ($form->getSubForms() as $subForm) {
+            $subForm->getElement('name')?->setValue('');
+        }
+
+        $this->view->langs = $langs;
+        $this->view->form = $form;
+        $this->view->isLimitReached = count($this->variantManager()->findForJournal($baseKey, (int)RVID)) >= TemplateVariantManager::MAX_VARIANTS;
+        $this->_helper->viewRenderer->setScriptAction('edittemplate');
+    }
+
+    /**
      * save custom template
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -134,42 +162,29 @@ class AdministratemailController extends Zend_Controller_Action
      */
     public function savetemplateAction()
     {
-        $this->_helper->layout->disableLayout();
+        $request = $this->templateWriteRequest("Les modifications n'ont pas abouti !");
 
-        if (!$this->isAllowedToEdit()) {
-            AccessLog::denied(AccessLog::ACL_DENIED, 'role_check');
-            $this->_helper->redirector->gotoUrl('/error/deny');
-            return;
-        }
-
-        $this->_helper->viewRenderer->setNoRender();
-
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-        // the page the form was opened from
-        $listUrl = '/administratemail/' . ($request->getQuery('page') === 'tagslist' ? 'tagslist' : 'templates');
-
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
-            $this->_helper->redirector->gotoUrl($listUrl);
+        if ($request === null) {
             return;
         }
 
         $id = PositiveId::from($request->getQuery('id'));
-        $post = $request->getPost();
-        unset($post['csrf_token']);
-        $options = self::templateFormOptions($post, Episciences_Tools::getLanguages());
-
-        if ($options === null) {
-            AccessLog::denied(AccessLog::UNSAFE_PATH, 'template_form_mismatch');
-        }
-
+        [$options, $refusalType] = self::postedTemplate($request);
         $template = new Episciences_Mail_Template();
 
         // only a default template or a custom template of the current journal can be saved
-        if ($id === null || $options === null || !$template->findForJournal($id, RVID)) {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
-            $this->_helper->redirector->gotoUrl($listUrl);
+        if (
+            $id === null
+            || $options === null
+            || !$template->findForJournal($id, RVID)
+            || !self::applyRefusalType($template, $refusalType)
+        ) {
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, "Les modifications n'ont pas abouti !");
+            return;
+        }
+
+        if (!self::hasEveryText($options, Episciences_Tools::getLanguages())) {
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, $template->isVariant() ? self::INCOMPLETE_VARIANT : self::INCOMPLETE_TEMPLATE);
             return;
         }
 
@@ -178,12 +193,237 @@ class AdministratemailController extends Zend_Controller_Action
         $template->setOptions($options);
 
         if ($template->save()) {
-            $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Vos modifications ont bien été prises en compte');
+            $this->endTemplateWrite('success', 'Vos modifications ont bien été prises en compte');
         } else {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage("Les modifications n'ont pas abouti !");
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, "Les modifications n'ont pas abouti !");
+        }
+    }
+
+    /**
+     * add a variant to a default template, for the current journal
+     * @throws Zend_Exception
+     */
+    public function savevariantAction(): void
+    {
+        $request = $this->templateWriteRequest("Les modifications n'ont pas abouti !");
+
+        if ($request === null) {
+            return;
         }
 
-        $this->_helper->redirector->gotoUrl($listUrl);
+        [$options, $rawRefusalType] = self::postedTemplate($request);
+        $parent = $options === null ? null : $this->variantParent($request->getQuery('id'));
+
+        if ($options === null || $parent === null) {
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, "Les modifications n'ont pas abouti !");
+            return;
+        }
+
+        $refusalType = is_string($rawRefusalType) ? RefusalType::tryFrom($rawRefusalType) : null;
+
+        if ($refusalType === null || !self::hasEveryText($options, Episciences_Tools::getLanguages())) {
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, self::INCOMPLETE_VARIANT);
+            return;
+        }
+
+        try {
+            $this->variantManager()->create($parent, (int)RVID, (string)RVCODE, $refusalType, [
+                'name' => $options['name'],
+                'subject' => $options['subject'],
+                'body' => $options['body'],
+            ]);
+            $this->endTemplateWrite('success', 'La variante a été ajoutée');
+        } catch (OverflowException) {
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, 'Le nombre maximal de variantes est atteint : supprimez une variante pour en ajouter une autre.');
+        } catch (RuntimeException $e) {
+            AppRegistry::getMonoLogger()?->error('Mail template variant not created', ['rvid' => RVID, 'error' => $e->getMessage()]);
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, "Les modifications n'ont pas abouti !");
+        }
+    }
+
+    /**
+     * delete a custom template: the default template is restored, or the variant is removed
+     */
+    public function deletetemplateAction()
+    {
+        $request = $this->templateWriteRequest('Votre session a expiré, veuillez réessayer.');
+
+        if ($request === null) {
+            return;
+        }
+
+        $rawId = $request->getPost('id');
+        $id = PositiveId::from($rawId);
+        $template = new Episciences_Mail_Template();
+
+        // only a custom template of the current journal can be deleted
+        if ($id === null || !$template->findCustom($id, RVID)) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'template_not_in_journal', ['template_id' => self::loggableId($rawId)]);
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, 'La suppression du template personnalisé a échoué');
+            return;
+        }
+
+        if ($template->delete()) {
+            $this->endTemplateWrite('success', $template->isVariant() ? 'La variante a été supprimée' : 'Le template par défaut a été restauré');
+        } else {
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, 'La suppression du template personnalisé a échoué');
+        }
+    }
+
+    /**
+     * Request for a template form shown in a modal: a POST sent by a script, by a user allowed to edit the templates.
+     * Null when it is refused: it is then already answered.
+     */
+    private function templateFormRequest(): ?Zend_Controller_Request_Http
+    {
+        $this->_helper->layout->disableLayout();
+
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+
+        $refusal = match (true) {
+            !$this->isAllowedToEdit() => 'role_check',
+            !$request->isXmlHttpRequest() => 'not_xhr',
+            !$request->isPost() => 'not_post',
+            default => null,
+        };
+
+        if ($refusal === null) {
+            return $request;
+        }
+
+        AccessLog::denied(AccessLog::ACL_DENIED, $refusal);
+        $this->answerWithoutContent(403);
+
+        return null;
+    }
+
+    /**
+     * Request that changes the templates: a POST carrying the session token, by a user allowed to edit them.
+     * Null when it is refused: the user is then already redirected.
+     *
+     * @param string $tokenMessage message shown when the token is missing or expired
+     */
+    private function templateWriteRequest(string $tokenMessage): ?Zend_Controller_Request_Http
+    {
+        $this->_helper->layout->disableLayout();
+
+        if (!$this->isAllowedToEdit()) {
+            AccessLog::denied(AccessLog::ACL_DENIED, 'role_check');
+            $this->_helper->redirector->gotoUrl('/error/deny');
+            return null;
+        }
+
+        $this->_helper->viewRenderer->setNoRender();
+
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+
+        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->endTemplateWrite(Ccsd_View_Helper_Message::MSG_ERROR, $tokenMessage);
+            return null;
+        }
+
+        return $request;
+    }
+
+    /**
+     * Back to the page the form was opened from, with a message
+     */
+    private function endTemplateWrite(string $namespace, string $message): void
+    {
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+        $page = $request->getQuery('page') === 'tagslist' ? 'tagslist' : 'templates';
+
+        $this->_helper->FlashMessenger->setNamespace($namespace)->addMessage($message);
+        $this->_helper->redirector->gotoUrl('/administratemail/' . $page);
+    }
+
+    private function variantManager(): TemplateVariantManager
+    {
+        return new TemplateVariantManager(Zend_Db_Table_Abstract::getDefaultAdapter());
+    }
+
+    /**
+     * Default template a variant is added to. Null, with the same answer, for an unknown template, a template of
+     * another journal and a template that cannot have variants.
+     */
+    private function variantParent(mixed $rawId): ?Episciences_Mail_Template
+    {
+        $id = PositiveId::from($rawId);
+        $parent = new Episciences_Mail_Template();
+
+        if ($id !== null && $parent->findForJournal($id, (int)RVID) && TemplateVariantManager::acceptsVariants($parent)) {
+            return $parent;
+        }
+
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'template_not_in_journal', ['template_id' => self::loggableId($rawId)]);
+
+        return null;
+    }
+
+    /**
+     * Texts (see templateFormOptions()) and type of refusal of the posted template form
+     *
+     * @return array{array<string, array<string, string>>|null, mixed} the texts are null when the form is not the expected one
+     */
+    private static function postedTemplate(Zend_Controller_Request_Http $request): array
+    {
+        $post = $request->getPost();
+        $refusalType = $post['refusal_type'] ?? null;
+        unset($post['csrf_token'], $post['refusal_type']);
+        $options = self::templateFormOptions($post, Episciences_Tools::getLanguages());
+
+        if ($options === null) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'template_form_mismatch');
+        }
+
+        return [$options, $refusalType];
+    }
+
+    /**
+     * Give the posted type of refusal to a template. An empty one is "unspecified", which a variant cannot be; without
+     * any, the template keeps its own.
+     *
+     * @return bool false when the type is unknown, missing on a variant, or posted for a template that has none
+     */
+    private static function applyRefusalType(Episciences_Mail_Template $template, mixed $posted): bool
+    {
+        if ($posted === null) {
+            return true;
+        }
+
+        $refusalType = is_string($posted) ? RefusalType::tryFrom($posted) : null;
+
+        if (!$template->hasRefusalType() || ($refusalType === null && ($posted !== '' || $template->isVariant()))) {
+            return false;
+        }
+
+        $template->setRefusalType($refusalType);
+
+        return true;
+    }
+
+    /**
+     * Whether the name, subject and body are filled in, in each language of the journal
+     *
+     * @param array<string, array<string, string>> $options field => language => text
+     * @param array<string, string> $journalLanguages language names, keyed by language code
+     */
+    private static function hasEveryText(array $options, array $journalLanguages): bool
+    {
+        foreach (array_keys($journalLanguages) as $lang) {
+            foreach (['name', 'subject', 'body'] as $field) {
+                // An emptied editor still sends tags or non-breaking spaces
+                $text = html_entity_decode(strip_tags($options[$field][$lang] ?? '', ['img']), ENT_QUOTES | ENT_HTML5);
+                if (preg_match('/[^\s\x{00A0}]/u', $text) !== 1) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -213,47 +453,6 @@ class AdministratemailController extends Zend_Controller_Action
 
         return $options === [] ? null : $options;
     }
-
-    /**
-     * delete a custom template and restore default template
-     * @throws Zend_Db_Statement_Exception
-     */
-    public function deletetemplateAction()
-    {
-        $this->_helper->layout->disableLayout();
-
-        if (!$this->isAllowedToEdit()) {
-            AccessLog::denied(AccessLog::ACL_DENIED, 'role_check');
-            $this->_helper->redirector->gotoUrl('/error/deny');
-            return;
-        }
-
-        $this->_helper->viewRenderer->setNoRender();
-
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-
-        if (!$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('Votre session a expiré, veuillez réessayer.');
-            $this->_helper->redirector->gotoUrl('/administratemail/templates');
-            return;
-        }
-
-        $id = (int)$request->getPost('id');
-
-        $template = new Episciences_Mail_Template();
-
-        // only a custom template of the current journal can be deleted
-        if ($template->findCustom($id, RVID) && $template->delete()) {
-            $this->_helper->FlashMessenger->setNamespace('success')->addMessage('Le template par défaut a été restauré');
-        } else {
-            $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage('La suppression du template personnalisé a échoué');
-        }
-
-        $this->_helper->redirector->gotoUrl('/administratemail/templates');
-
-    }
-
 
     /**
      * mail history
@@ -1057,15 +1256,20 @@ class AdministratemailController extends Zend_Controller_Action
      */
     public function tagslistAction(): void
     {
-        $this->assignTemplateList();
+        $this->assignTemplateList(false);
     }
 
     /**
-     * The same templates on both pages: their links and filters lead from one to the other
+     * The same templates on both pages: their links and filters lead from one to the other. Only the variants are
+     * left out of the tags page, as they have the tags of their template.
      */
-    private function assignTemplateList(): void
+    private function assignTemplateList(bool $withVariants = true): void
     {
         $templates = Episciences_Mail_TemplatesManager::getList([], RVID);
+
+        if (!$withVariants) {
+            $templates = array_filter($templates, static fn(array $template): bool => (int)($template['IS_VARIANT'] ?? 0) !== 1);
+        }
 
         $this->view->groups = (new TemplateListBuilder(Zend_Registry::get('Zend_Translate')))->build($templates);
         $this->view->canEdit = $this->isAllowedToEdit();

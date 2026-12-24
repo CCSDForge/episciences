@@ -1967,25 +1967,18 @@ class Episciences_Mail_TemplatesManager
         $form = new Zend_Form();
         $form->setAttrib('id', 'template-' . $id);
         $form->setAction($action ?? '/administratemail/savetemplate?id=' . $id);
-        $form->setDecorators(array(
-            'FormElements',
-            array('HtmlTag', array('tag' => 'div', 'class' => 'tab-content')),
-            'Form',
-        ));
+        // The language tabs are added by the view (see edittemplate.phtml)
+        $form->setDecorators(['FormElements', 'Form']);
 
         if (!$langs) {
             $langs = Episciences_Tools::getLanguages();
         }
         $translator = Zend_Registry::get("Zend_Translate");
-        $locale = $translator->getLocale();
-        $defaultLang = (array_key_exists($locale, $langs)) ? $locale : 'fr';
-        $tags = $template->getTags();
-        $tagList = '<div style="width:auto">';
-        foreach ($tags as $tag) {
-            $tagList .= sprintf('<span style="display: inline-block" class="label label-dark">%s</span>&nbsp;', $tag);
-        }
-        $tagList.= '</div>';
-        $description = $translator->translate('Tags disponibles : ', $locale) . $tagList;
+        $shownLanguage = self::shownLanguage($langs);
+        $description = self::availableTags($template);
+
+        // Checked before the form is sent (see template-required-fields.js)
+        $form->setAttrib('data-required-fields', 'true');
 
         if ($template->hasRefusalType()) {
             $form->addElement(self::refusalTypeElement($template));
@@ -1995,42 +1988,34 @@ class Episciences_Mail_TemplatesManager
 
             $subform = new Zend_Form_SubForm();
 
-            $class = 'tab-pane fade';
-
-            if (
-                $code === $defaultLang ||
-                count($langs) === 1
-            ) {
-                $class .= ' in active';
+            $pane = ['tag' => 'div', 'id' => $code . '_form', 'class' => (string)$code === $shownLanguage ? 'tab-pane active' : 'tab-pane'];
+            if (count($langs) > 1) {
+                $pane += ['role' => 'tabpanel', 'aria-labelledby' => $code . '_tab'];
             }
-
-            $subform->setDecorators(array(
-                'FormElements',
-                array('HtmlTag', array('tag' => 'div', 'class' => $class, 'id' => $code . '_form')),
-            ));
+            $subform->setDecorators(['FormElements', ['HtmlTag', $pane]]);
 
             // Template name
             $name = new Zend_Form_Element_Text('name');
-            $name->setLabel(Zend_Registry::get("Zend_Translate")->translate('Nom du template'));
-            $name->setAttribs(array('style' => 'width:538px'));
+            $name->setLabel($translator->translate('Nom du template'));
+            $name->setAttribs(['class' => 'form-control', 'lang' => $code]);
+            $name->setDecorators(self::fieldDecorators());
             $subform->addElement($name);
 
             // Mail subject
             $subject = new Zend_Form_Element_Text('subject');
-            $subject->setLabel(Zend_Registry::get("Zend_Translate")->translate('Sujet du mail'));
-            $subject->setAttribs(array('style' => 'width:538px'));
+            $subject->setLabel($translator->translate('Sujet du mail'));
+            $subject->setAttribs(['class' => 'form-control', 'lang' => $code]);
+            $subject->setDecorators(self::fieldDecorators());
             $subform->addElement($subject);
 
             $body = new Zend_Form_Element_Textarea('body');
-            $body->setLabel(Zend_Registry::get("Zend_Translate")->translate('Corps du message'));
+            $body->setLabel($translator->translate('Corps du message'));
             $body->setDescription($description);
-            $body->getDecorator('Description')->setOption('escape', false);
-            $body->setAttribs(array('rows' => 10, 'style' => 'width:auto'));
+            $body->setAttribs(['class' => 'form-control', 'rows' => 10, 'lang' => $code]);
+            $body->setDecorators(self::fieldDecorators(['tag' => 'div', 'class' => 'template-tags', 'style' => 'margin-top: 15px', 'escape' => false]));
             $subform->addElement($body);
 
-            if ($template->isVariant()) {
-                self::markAsRequired($name, $subject, $body);
-            }
+            self::markAsRequired($name, $subject, $body);
 
             $form->addSubForm($subform, $code);
         }
@@ -2040,6 +2025,57 @@ class Episciences_Mail_TemplatesManager
         $defaults = self::getTemplateFormDefaults($template, $langs);
         $form->setDefaults($defaults);
         return $form;
+    }
+
+    /**
+     * Language shown first in the form of a template: that of the interface if the journal has it, else its first one
+     *
+     * @param array<string, string> $langs names of the languages of the journal, by code
+     * @throws Zend_Exception
+     */
+    public static function shownLanguage(array $langs): string
+    {
+        $locale = (string)Zend_Registry::get('Zend_Translate')->getLocale();
+
+        return array_key_exists($locale, $langs) ? $locale : (string)array_key_first($langs);
+    }
+
+    /**
+     * @throws Zend_Exception
+     */
+    private static function availableTags(Episciences_Mail_Template $template): string
+    {
+        $translator = Zend_Registry::get('Zend_Translate');
+        $copy = htmlspecialchars($translator->translate('Copier'), ENT_QUOTES);
+        $copied = htmlspecialchars($translator->translate('Copié !'), ENT_QUOTES);
+        $items = '';
+        foreach ((array)$template->getTags() as $tag) {
+            $tag = htmlspecialchars((string)$tag, ENT_QUOTES);
+            // Copied by episciences.copy-to-clipboard.js; the feedback covers the button, so that the list does not move
+            $items .= '<li style="position: relative">'
+                . '<button type="button" class="btn btn-default btn-sm copy-btn" style="font-size: 14px" data-copy-value="' . $tag . '" aria-label="' . $copy . ' ' . $tag . '">'
+                . $tag . ' <span class="fa-regular fa-copy" aria-hidden="true"></span></button>'
+                . '<span class="copy-feedback text-bg-success" style="display: none; position: absolute; inset: 0; border-radius: 3px; line-height: 30px; text-align: center" aria-hidden="true">' . $copied . '</span>'
+                . '</li>';
+        }
+
+        return '<p>' . $translator->translate('Tags disponibles : ') . '</p><ul class="list-unstyled" style="display: flex; flex-wrap: wrap; gap: 8px 12px">' . $items . '</ul>';
+    }
+
+    /**
+     * Decorators of a field of the template form: label, field, then help text
+     *
+     * @param array<string, mixed>|null $description options of the help text, if the field has one
+     * @return list<string|array{string, array<string, mixed>}>
+     */
+    private static function fieldDecorators(?array $description = null): array
+    {
+        return [
+            'ViewHelper',
+            ...($description === null ? [] : [['Description', $description]]),
+            'Label',
+            ['HtmlTag', ['tag' => 'div', 'class' => 'form-group']],
+        ];
     }
 
     /**
@@ -2063,12 +2099,7 @@ class Episciences_Mail_TemplatesManager
             ->setMultiOptions($options)
             ->setValue($template->getRefusalType()->value ?? '')
             ->setAttribs(['class' => 'form-control', 'style' => 'width: auto', 'aria-describedby' => 'refusal_type-help'])
-            ->setDecorators([
-                'ViewHelper',
-                ['Description', ['tag' => 'p', 'class' => 'help-block', 'id' => 'refusal_type-help']],
-                'Label',
-                ['HtmlTag', ['tag' => 'div', 'class' => 'form-group']],
-            ]);
+            ->setDecorators(self::fieldDecorators(['tag' => 'p', 'class' => 'help-block', 'id' => 'refusal_type-help']));
 
         // Already translated: the view helper would look the labels up again
         $element->setDisableTranslator(true);
@@ -2088,10 +2119,6 @@ class Episciences_Mail_TemplatesManager
     {
         foreach ($elements as $element) {
             $element->setRequired(true)->setAttrib('aria-required', 'true');
-            $label = $element->getDecorator('Label');
-            if ($label instanceof Zend_Form_Decorator_Label) {
-                $label->setOption('requiredSuffix', ' *');
-            }
         }
     }
 

@@ -135,6 +135,6 @@ final class TemplatesManagerVariantsTest extends ControllerTestCase
         $form = Episciences_Mail_TemplatesManager::getTemplateForm(self::template('paper_accepted'), ['en' => 'English']);
 
         self::assertNull($form->getElement('refusal_type'));
-        self::assertNull($form->getSubForm('en')?->getElement('name')?->getAttrib('aria-required'));
+        self::assertSame('true', $form->getSubForm('en')?->getElement('name')?->getAttrib('aria-required'), 'its texts are required too');
     }
 }
