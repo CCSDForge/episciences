@@ -10,11 +10,14 @@ use Episciences\Mail\HtmlBody;
 use Episciences_Comment;
 use Episciences_Mail;
 use Episciences_Mail_Tags;
+use Episciences_Rating_Criterion;
+use Episciences_Rating_Report;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Zend_View;
 
 /**
- * Tags holding the filtered HTML of a comment (Episciences_Mail_Tags::HTML_TAGS): in the sent mail, their markup is
+ * Tags holding the filtered HTML of a comment or of a review report (Episciences_Mail_Tags::HTML_TAGS): in the sent mail, their markup is
  * kept and their text is shown as in the comment. Episciences_Mail_Sender::send() decodes the HTML body once more than
  * it is written.
  */
@@ -90,6 +93,35 @@ final class MailHtmlTagsTest extends TestCase
         $mail->setRawBody("<p>Comment:</p>\n<div>%%COMMENT%%</div>");
 
         self::assertMatchesRegularExpression('~<div>n &lt; 3<br ?/?>R&amp;D</div>~', self::sentHtmlBody($mail));
+    }
+
+    /**
+     * Report as rendered for the mail sent to the editors when a review is completed
+     */
+    public function testTheReviewReportIsTheSameInTheSentMail(): void
+    {
+        $criterion = new Episciences_Rating_Criterion([
+            'id' => 1,
+            'type' => Episciences_Rating_Criterion::TYPE_CRITERION,
+            'labels' => ['en' => 'Opinion'],
+            'comment_setting' => true,
+        ]);
+        $report = new Episciences_Rating_Report();
+        $report->setCriteria([$criterion]);
+        // values of the rating form: the comment is filtered
+        $report->populate(['comment_1' => '<p>n &lt; 3 &amp; <strong>R&amp;D</strong></p>']);
+
+        $view = new Zend_View();
+        $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts');
+        $view->assign(['report' => $report, 'locale' => 'en']);
+        $rendered = $view->render('partials/paper_report_mail_version.phtml');
+        self::assertStringContainsString('<p>n &lt; 3 &amp; <strong>R&amp;D</strong></p>', $rendered);
+
+        $mail = new Episciences_Mail('UTF-8');
+        $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_RATING, $rendered);
+        $mail->setTemplate(dirname(__DIR__, 5) . '/application/languages/en/emails', 'paper_reviewed_editor_copy.phtml');
+
+        self::assertStringContainsString('<p>n &lt; 3 &amp; <strong>R&amp;D</strong></p>', self::sentHtmlBody($mail));
     }
 
     public function testTheSubjectGetsTheRawValue(): void

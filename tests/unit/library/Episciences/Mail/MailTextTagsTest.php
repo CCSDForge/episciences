@@ -99,10 +99,10 @@ final class MailTextTagsTest extends TestCase
     public function testTheOtherTagsAreNotEscaped(): void
     {
         $mail = new Episciences_Mail('UTF-8');
-        $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_RATINGS, '<p><b>report</b></p>');
-        $mail->setRawBody('<div>%%PAPER_RATINGS%%</div>');
+        $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, 'https://example.org/paper?id=1&lang=en');
+        $mail->setRawBody('<div>%%PAPER_URL%%</div>');
 
-        self::assertStringContainsString('<p><b>report</b></p>', self::sentHtmlBody($mail));
+        self::assertSame('<div>https://example.org/paper?id=1&lang=en</div>', self::sentHtmlBody($mail));
     }
 
     /**

@@ -155,7 +155,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1636](https://github.com/CCSDForge/episciences/issues/1636): Automatic reminders: harden the escaping of the recipient's name and username in the mail body
 - [#1671](https://github.com/CCSDForge/episciences/issues/1671): Mails: harden the escaping of the names, usernames, e-mail addresses, article titles and free texts in the body of every mail, in the text prefilled in the mail editor of the paper management windows and in the text sent from these windows
 - [#1671](https://github.com/CCSDForge/episciences/issues/1671): Account: harden the escaping of the usernames listed on the e-mail address change page
-- [#1717](https://github.com/CCSDForge/episciences/issues/1717): Mails: harden the escaping of the comments in the mail body; their formatting is kept and their special characters are shown as in the comment
+- [#1717](https://github.com/CCSDForge/episciences/issues/1717): Mails: harden the escaping of the comments and the review reports in the mail body; their formatting is kept and their special characters are shown as typed
 
 ## v1.0.59 - 2026-11-25
 
