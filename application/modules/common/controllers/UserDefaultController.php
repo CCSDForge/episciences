@@ -3,6 +3,7 @@
 use Ccsd\Auth\AdapterFactory;
 use Episciences\Altcha\ChallengeHelper;
 use Episciences\AppRegistry;
+use Episciences\Form\FieldDescriptions;
 use Episciences\Http\PositiveId;
 use Episciences\Maintenance\ReadOnlyMode;
 use Episciences\Security\AccessLog;
@@ -3196,12 +3197,10 @@ class UserDefaultController extends Zend_Controller_Action
                     );
 
                 }
-
-                $this->render('change_api_password');
-
             }
         }
 
+        FieldDescriptions::link($form);
         $this->view->form = $form;
     }
 
