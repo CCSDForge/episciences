@@ -142,7 +142,7 @@ class AdministratemailController extends Episciences_Controller_Action
         $variant->setIsVariant(true)->setRefusalType(null);
 
         $langs = Episciences_Tools::getLanguages();
-        $form = Episciences_Mail_TemplatesManager::getTemplateForm($variant, $langs, '/administratemail/savevariant?id=' . (int)$parent->getId());
+        $form = Episciences_Mail_TemplatesManager::getTemplateForm($variant, $langs, $this->url(['controller' => 'administratemail', 'action' => 'savevariant', 'id' => (int)$parent->getId()]));
 
         // Neither is the name: two templates with the same name could not be told apart when refusing an article
         foreach ($form->getSubForms() as $subForm) {
@@ -311,7 +311,7 @@ class AdministratemailController extends Episciences_Controller_Action
 
         if (!$this->isAllowedToEdit()) {
             AccessLog::denied(AccessLog::ACL_DENIED, 'role_check');
-            $this->_helper->redirector->gotoUrl('/error/deny');
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'error', 'action' => 'deny']));
             return null;
         }
 
@@ -338,7 +338,7 @@ class AdministratemailController extends Episciences_Controller_Action
         $page = $request->getQuery('page') === 'tagslist' ? 'tagslist' : 'templates';
 
         $this->_helper->FlashMessenger->setNamespace($namespace)->addMessage($message);
-        $this->_helper->redirector->gotoUrl('/administratemail/' . $page);
+        $this->_helper->redirector->gotoUrl($this->url(['controller' => 'administratemail', 'action' => $page]));
     }
 
     private function variantManager(): TemplateVariantManager

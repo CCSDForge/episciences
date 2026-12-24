@@ -392,6 +392,7 @@ final class AdministratemailVariantsTest extends ControllerTestCase
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts');
         $view->addHelperPath('ZendX/JQuery/View/Helper', 'ZendX_JQuery_View_Helper');
+        $view->addHelperPath(dirname(APPLICATION_PATH) . '/library/Episciences/View/Helper', 'Episciences_View_Helper_');
         $view->getHelper('layout')->setLayout(new Zend_Layout());
         $view->assign($this->send($action, $this->getRequest())->view?->getVars() ?? []);
 

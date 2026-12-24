@@ -12,7 +12,7 @@ $label = $this->translate('Ajouter une variante');
     <div class="mail-template-description"><?= $this->escape($this->translate('Nombre maximal de variantes atteint :') . ' ' . TemplateVariantManager::MAX_VARIANTS) ?></div>
 <?php else : ?>
     <button type="button" class="btn btn-link btn-sm mail-template-add-variant"
-            data-edit-url="/administratemail/addvariant?id=<?= (int)$this->item->variantParentId ?>"
+            data-edit-url="<?= $this->url(['controller' => 'administratemail', 'action' => 'addvariant', 'id' => (int)$this->item->variantParentId]) ?>"
             aria-haspopup="dialog"
             aria-label="<?= $this->escape($label . ' - ' . $this->item->name) ?>">
         <span class="fa-solid fa-plus" aria-hidden="true"></span>
