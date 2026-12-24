@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Search\Solr\JsonResponse;
 use Psr\Log\LogLevel;
 
 class Episciences_Volume
@@ -421,13 +422,13 @@ class Episciences_Volume
 
         $numFound = 0;
         $query = 'q=*%3A*';
-        $query .= '&wt=phps&omitHeader=true';
+        $query .= '&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
         $query .= '&fq=revue_id_i:' . RVID;
         $query .= '&fq=(volume_id_i:' . $this->getVid() . '+OR+secondary_volume_id_i:' . $this->getVid() . ')';
         $query .= '&rows=0';
 
         $result = Episciences_Tools::solrCurl($query);
-        $result = unserialize($result, ['allowed_classes' => false]);
+        $result = JsonResponse::decode($result);
 
         if ($result && array_key_exists('response', $result)) {
             $response = $result['response'];
@@ -445,13 +446,13 @@ class Episciences_Volume
     public function loadIndexedPapers(): void
     {
         $query = 'q=*%3A*';
-        $query .= '&sort=publication_date_tdate+asc&wt=phps&omitHeader=true';
+        $query .= '&sort=publication_date_tdate+asc&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
         $query .= '&fq=revue_id_i:' . RVID;
         $query .= '&fq=(volume_id_i:' . $this->getVid() . '+OR+secondary_volume_id_i:' . $this->getVid() . ')';
         $query .= '&rows=1000';
 
         $result = Episciences_Tools::solrCurl($query);
-        $result = unserialize($result, ['allowed_classes' => false]);
+        $result = JsonResponse::decode($result);
 
 
         if ($result && array_key_exists('response', $result)) {

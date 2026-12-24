@@ -17,6 +17,7 @@ use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Episciences\Paper\Spdx\NewVersionLicense;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
+use Episciences\Search\Solr\JsonResponse;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 use Psr\Log\LogLevel;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
@@ -3828,11 +3829,11 @@ class Episciences_Paper
             return false;
         }
 
-        $query = 'q=*%3A*&wt=phps&omitHeader=true&fq=docid:' . $this->getDocid();
+        $query = 'q=*%3A*&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true&fq=docid:' . $this->getDocid();
         $res = Episciences_Tools::solrCurl($query);
         if ($res) {
-            $solrData = unserialize($res, ['allowed_classes' => false]);
-            $solrData = array_shift($solrData['response']['docs']);
+            $docs = JsonResponse::decode($res)['response']['docs'] ?? [];
+            $solrData = array_shift($docs);
             $this->setSolrData($solrData);
             return true;
         }
