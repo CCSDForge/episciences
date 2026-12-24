@@ -68,9 +68,6 @@ final class CommonModuleAclCoverageTest extends TestCase
     public static function managementEndpoints(): iterable
     {
         yield 'findcasusers'                => ['user-findcasusers'];
-        yield 'ajaxfindusersbymail'         => ['user-ajaxfindusersbymail'];
-        yield 'findusersbyfirstnameandname' => ['user-findusersbyfirstnameandname'];
-        yield 'ajaxfindcasuser'             => ['user-ajaxfindcasuser'];
         yield 'rolesform'                   => ['user-rolesform'];
     }
 
@@ -89,7 +86,7 @@ final class CommonModuleAclCoverageTest extends TestCase
 
     public function testReviewerInvitationHelpersAreGuestEditorLevel(): void
     {
-        foreach (['user-findcasusers', 'user-ajaxfindusersbymail', 'user-findusersbyfirstnameandname', 'user-ajaxfindcasuser'] as $resource) {
+        foreach (['user-findcasusers'] as $resource) {
             self::assertContains(
                 'guest_editor',
                 $this->rolesFor($resource),

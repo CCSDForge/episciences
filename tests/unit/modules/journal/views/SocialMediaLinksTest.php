@@ -34,8 +34,11 @@ final class SocialMediaLinksTest extends ControllerTestCase
         return [
             'X' => ['@ada', 'https://x.com/ada'],
             'X, other characters' => ['@a"b c', 'https://x.com/a%22b%20c'],
+            'X, without @' => ['ada', 'https://x.com/ada'],
+            'Bluesky' => ['@ada.bsky.social', 'https://bsky.app/profile/ada.bsky.social'],
             'Mastodon' => ['@ada@social.example.org', 'https://social.example.org/@ada'],
-            'Mastodon, other characters' => ['@a"b@social.example.org"c', 'https://social.example.org"c/@a"b'],
+            'Mastodon, other characters' => ['@a"b@social.example.org', 'https://social.example.org/@a%22b'],
+            'Mastodon, profile URL' => ['https://social.example.org/@ada', 'https://social.example.org/@ada'],
         ];
     }
 
@@ -49,7 +52,54 @@ final class SocialMediaLinksTest extends ControllerTestCase
         self::assertCount(2, $links);
         foreach ($links as $link) {
             self::assertSame($url, $link->getAttribute('href'));
-            self::assertSame(['class', 'href', 'target'], self::attributes($link));
+            self::assertSame(['aria-label', 'class', 'href', 'rel', 'target', 'title'], self::attributes($link));
+            self::assertMatchesRegularExpression('/(Ada Lovelace|Charles Babbage) \(/', $link->getAttribute('aria-label'));
+        }
+    }
+
+    public function testAHandleWithoutProfileHasNoLink(): void
+    {
+        $html = $this->render('paper_contributor', ['article' => $this->paper(), 'socialMedia' => '@ada@social.example.org"c', 'coAuthorsList' => []]);
+
+        self::assertStringNotContainsString('social.example.org', $html);
+    }
+
+    public function testOnlyTheXAccountsAreMentionedInTheXPost(): void
+    {
+        $coAuthors = [$this->user('@charles.bsky.social'), $this->user('@charles@social.example.org'), $this->user('charles')];
+
+        $html = $this->render('paper_share', ['paper' => $this->paper(), 'contributorSocialMedia' => 'ada', 'coAuthorsList' => $coAuthors]);
+        self::assertStringContainsString('?text=Notes%20%40ada%20%40charles&amp;url=', $html);
+
+        $html = $this->render('paper_share', ['paper' => $this->paper(), 'contributorSocialMedia' => '@ada.bsky.social', 'coAuthorsList' => []]);
+        self::assertStringContainsString('?text=Notes&amp;url=', $html);
+    }
+
+    public function testTheWholeTitleAndTheDoiAreInEverySharingLink(): void
+    {
+        $title = 'Notes & "queries" #1 <b>100%</b> é';
+        $links = self::sharingLinks($this->render('paper_share', ['paper' => $this->paper($title, '10.0000/a&b#c')]));
+
+        self::assertCount(6, $links);
+        foreach ($links as $link) {
+            $url = $link->getAttribute('href');
+            self::assertNull(parse_url($url, PHP_URL_FRAGMENT));
+            parse_str((string)parse_url($url, PHP_URL_QUERY), $parameters);
+
+            self::assertContains('https://doi.org/10.0000/a&b#c', $parameters);
+            if (!str_contains($url, 'facebook.com')) {
+                self::assertContains($title, $parameters);
+            }
+        }
+    }
+
+    public function testTheSharingLinksHaveAnAccessibleName(): void
+    {
+        $links = self::sharingLinks($this->render('paper_share', ['paper' => $this->paper()]));
+
+        self::assertCount(6, $links);
+        foreach ($links as $link) {
+            self::assertNotSame('', $link->getAttribute('aria-label'));
         }
     }
 
@@ -57,17 +107,17 @@ final class SocialMediaLinksTest extends ControllerTestCase
     {
         $html = $this->render('paper_share', ['paper' => $this->paper(), 'contributorSocialMedia' => '@a"b', 'coAuthorsList' => [$this->user('@c&d')]]);
 
-        self::assertStringContainsString('https://x.com/intent/tweet/?text=Notes%20%40a%22b%20%40c%26d&url=https://doi.org/10.0000/notes', $html);
+        self::assertStringContainsString('https://x.com/intent/tweet/?text=Notes%20%40a%22b%20%40c%26d&amp;url=https%3A%2F%2Fdoi.org%2F10.0000%2Fnotes', $html);
         self::assertStringContainsString('href="https://social.example.org/share?text=Notes', $html);
     }
 
-    public function testTheMastodonServerIsEscapedInTheSharingLink(): void
+    public function testThereIsNoMastodonSharingLinkForAnInvalidServer(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_MEMBER])->setSocialMedias('@me@social.example.org"b');
 
         $html = $this->render('paper_share', ['paper' => $this->paper(), 'coAuthorsList' => []]);
 
-        self::assertStringContainsString('href="https://social.example.org&quot;b/share?text=Notes', $html);
+        self::assertStringNotContainsString('social.example.org', $html);
     }
 
     private function user(string $handle): Episciences_User
@@ -75,13 +125,13 @@ final class SocialMediaLinksTest extends ControllerTestCase
         return (new Episciences_User(['UID' => 9, 'SCREEN_NAME' => 'Charles Babbage']))->setSocialMedias($handle);
     }
 
-    private function paper(): Episciences_Paper
+    private function paper(string $title = 'Notes', string $doi = '10.0000/notes'): Episciences_Paper
     {
         $paper = $this->createStub(Episciences_Paper::class);
         $paper->method('getUid')->willReturn(7);
         $paper->method('getSubmitter')->willReturn(new Episciences_User(['UID' => 7, 'SCREEN_NAME' => 'Ada Lovelace']));
-        $paper->method('getTitle')->willReturn('Notes');
-        $paper->method('getDoi')->willReturn('10.0000/notes');
+        $paper->method('getTitle')->willReturn($title);
+        $paper->method('getDoi')->willReturn($doi);
 
         return $paper;
     }
@@ -111,16 +161,24 @@ final class SocialMediaLinksTest extends ControllerTestCase
     }
 
     /**
+     * @return list<DOMElement>
+     */
+    private static function sharingLinks(string $html): array
+    {
+        return array_values(array_filter(
+            self::links($html),
+            static fn(DOMElement $link): bool => $link->getAttribute('class') === 'resp-sharing-button__link'
+        ));
+    }
+
+    /**
      * @return list<string>
      */
     private static function attributes(DOMElement $element): array
     {
         $names = [];
         foreach ($element->attributes ?? [] as $attribute) {
-            // name given to the links that only show an icon
-            if ($attribute->nodeName !== 'aria-label') {
-                $names[] = $attribute->nodeName;
-            }
+            $names[] = $attribute->nodeName;
         }
         sort($names);
 
