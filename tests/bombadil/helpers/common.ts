@@ -41,24 +41,22 @@ const brokenImages = extract((state) => {
 const staticAssetTypes = new Set(["script", "link", "img", "css"]);
 const ajaxResourceTypes = new Set(["xmlhttprequest", "fetch"]);
 
-const brokenSameOriginSubresources = extract((state) => {
-  const originPrefix = `${state.window.location.origin}/`;
-  const entries = state.window.performance.getEntriesByType(
-    "resource",
-  ) as Array<{
+/** Failed same-origin subresources of the page: server errors (5xx), or the other failures. */
+function failedSubresources(win: Window, serverErrors: boolean): string[] {
+  const originPrefix = `${win.location.origin}/`;
+  const entries = win.performance.getEntriesByType("resource") as Array<{
     name?: string;
     initiatorType?: string;
     responseStatus?: number;
   }>;
-  const issues: string[] = [];
-  const seen = new Set<string>();
+  const issues = new Set<string>();
   for (const entry of entries) {
     const name = entry.name ?? "";
     const status = entry.responseStatus;
     if (!name.startsWith(originPrefix) || typeof status !== "number") {
       continue;
     }
-    const pathname = name.slice(state.window.location.origin.length);
+    const pathname = name.slice(win.location.origin.length);
     const normalizedPath = pathname
       .replace(/^\/dev(?=\/|$)/, "")
       .toLowerCase();
@@ -67,25 +65,30 @@ const brokenSameOriginSubresources = extract((state) => {
       continue;
     }
     const initiator = (entry.initiatorType ?? "").toLowerCase();
-    const isBroken =
-      status >= 500 ||
-      status === 404 ||
-      (status >= 400 &&
-        (staticAssetTypes.has(initiator) || ajaxResourceTypes.has(initiator)));
-    if (!isBroken) {
-      continue;
+    const isFailed = serverErrors
+      ? status >= 500
+      : status === 404 ||
+        (status >= 400 &&
+          status < 500 &&
+          (staticAssetTypes.has(initiator) ||
+            ajaxResourceTypes.has(initiator)));
+    if (isFailed) {
+      issues.add(`${status} ${initiator} ${pathname}`);
     }
-    const label = `${status} ${initiator} ${pathname}`;
-    if (!seen.has(label)) {
-      seen.add(label);
-      issues.push(label);
-      if (issues.length >= 10) {
-        break;
-      }
+    if (issues.size >= 10) {
+      break;
     }
   }
-  return issues;
-});
+  return Array.from(issues);
+}
+
+const serverErrorSubresources = extract((state) =>
+  failedSubresources(state.window, true),
+);
+
+const brokenSameOriginSubresources = extract((state) =>
+  failedSubresources(state.window, false),
+);
 
 const duplicateForwardUrl = extract((state) => {
   const params = new URLSearchParams(state.window.location.search);
@@ -205,7 +208,13 @@ export const titleHasNoMarkup = always(
 // Visible loaded images should have a non-zero intrinsic width.
 export const noBrokenImages = always(() => brokenImages.current.length === 0);
 
-// Same-origin subresources must not fail with 5xx, 404, or asset 4xx statuses.
+// AJAX calls and other same-origin subresources must not answer with a server error (5xx).
+// Apart from the missing files below, which would hide it in the reports.
+export const noServerErrorOnXhr = always(
+  () => serverErrorSubresources.current.length === 0,
+);
+
+// Same-origin subresources must not fail with 404 or asset 4xx statuses.
 export const noBrokenSameOriginSubresources = always(
   () => brokenSameOriginSubresources.current.length === 0,
 );

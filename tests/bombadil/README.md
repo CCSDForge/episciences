@@ -102,6 +102,7 @@ tests/bombadil/
 │   ├── secretary-isolation.ts         Secretary deep exploration + active ACL probes on epiadmin-only routes
 │   └── manager-secretary-isolation.ts
 ├── run.mjs                            Orchestrator (cookie acquisition, profile routing, Docker invocation)
+├── violation-items.cjs                What a violation is about: the distinct items listed in the summaries
 ├── summarize.mjs                      Reads binary traces and outputs Markdown summaries
 └── README.md
 ```

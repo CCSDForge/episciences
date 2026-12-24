@@ -3,6 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import violationItemsModule from "./violation-items.cjs";
+
+const { violationItems } = violationItemsModule;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../..");
@@ -17,11 +20,14 @@ const infraDir = path.resolve(
 );
 const infraCompose = path.join(infraDir, "infra-system/docker-compose.yml");
 
+const MAX_LISTED_ITEMS = 30;
+
 const detailSnapshotKeys = [
   "phpFatalOrWarningSnippet",
   "phpDeprecationSnippet",
   "duplicateForwardUrl",
   "brokenImages",
+  "serverErrorSubresources",
   "brokenSameOriginSubresources",
   "pathnameOutsidePrefix",
   "doublePrefixIssues",
@@ -133,6 +139,38 @@ function formatDetails(snaps) {
   return parts.join("; ");
 }
 
+/** Count each distinct item of a violation, with the first state showing it. */
+function addItems(items, found, occurrence) {
+  for (const item of found) {
+    const existing = items.get(item);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      items.set(item, { count: 1, ...occurrence });
+    }
+  }
+}
+
+function itemLines(items) {
+  if (items.size < 2) {
+    // a single item is already in the details of the violation
+    return [];
+  }
+  const sorted = Array.from(items.entries()).sort(
+    (a, b) => b[1].count - a[1].count,
+  );
+  const lines = [`  - Distinct items (${items.size}):`];
+  for (const [item, info] of sorted.slice(0, MAX_LISTED_ITEMS)) {
+    lines.push(
+      `    - \`${item}\` (x${info.count}) - first in \`${info.file}\` state #${info.state}, ${info.url}`,
+    );
+  }
+  if (sorted.length > MAX_LISTED_ITEMS) {
+    lines.push(`    - ... and ${sorted.length - MAX_LISTED_ITEMS} more`);
+  }
+  return lines;
+}
+
 async function summarizeTraceFile(fileName, stats) {
   const child = spawn("docker", traceArgs(fileName), {
     stdio: ["ignore", "pipe", "pipe"],
@@ -203,19 +241,25 @@ async function summarizeTraceFile(fileName, stats) {
 
     for (const v of meta.violations || []) {
       const name = typeof v === "object" && v !== null ? v.name || JSON.stringify(v) : String(v);
-      const existing = stats.violations.get(name);
-      if (!existing) {
-        stats.violations.set(name, {
-          count: 1,
+      let violation = stats.violations.get(name);
+      if (!violation) {
+        violation = {
+          count: 0,
+          items: new Map(),
           file: fileName,
           state: obj.index,
           status,
           url,
           details: formatDetails(snaps),
-        });
-      } else {
-        existing.count += 1;
+        };
+        stats.violations.set(name, violation);
       }
+      violation.count += 1;
+      addItems(violation.items, violationItems(name, snaps), {
+        file: fileName,
+        state: obj.index,
+        url,
+      });
     }
   }
 
@@ -326,6 +370,7 @@ async function main() {
       if (item.details) {
         lines.push(`  - Details: ${item.details}`);
       }
+      lines.push(...itemLines(item.items));
       lines.push(
         `  - Inspect: \`make test-bombadil-inspect TRACE=/work/${item.file}\``,
       );
