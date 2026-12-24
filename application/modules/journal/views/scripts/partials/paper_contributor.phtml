@@ -49,7 +49,7 @@ $rvid = RVID;
 
                 <span style="margin-left: 0.5em;"><strong><?php echo $this->escape($paper->getSubmitter()->getScreenName()) ?></strong></span>
                 <?php if (!empty($coAuthorList)) : ?>
-                    <h1 style="font-size: 18px; color: black;"><?php echo $this->translate('Co-auteur'); ?></h1>
+                    <h3 style="font-size: 18px; color: black;"><?php echo $this->translate('Co-auteur'); ?></h3>
                     <?php foreach ($coAuthorList as $authorUid => $coAuthorInfo): /** @var Episciences_User $coAuthorInfo */ ?>
                         <div id="co-author-<?= $authorUid ?>" data-screen-name="<?= $this->escape($coAuthorInfo->getScreenName()) ?>" class="contributor row" style="margin-bottom: 5px";>
                             <div class="col-lg-3">
