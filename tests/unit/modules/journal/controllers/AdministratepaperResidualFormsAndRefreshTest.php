@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use AdministratepaperController;
+use UserDefaultController;
 use Ccsd_Db_Adapter_Cas;
 use Ccsd_User_Models_UserMapper;
 use Ccsd_View_Helper_Message;
@@ -36,7 +37,7 @@ require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCap
 /**
  * Residual paper management forms and position refresh endpoints:
  * refreshallmastervolumes, editorsform, copyeditorsform, displayccsdusers,
- * askothereditors, and saverefusedmonitoring.
+ * askothereditors, saverefusedmonitoring and findreviewercandidates.
  */
 final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestCase
 {
@@ -64,6 +65,14 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
     private ?array $previousReviewSettings = null;
 
     private ?Zend_Db_Adapter_Abstract $previousCasAdapter = null;
+
+    private ?RecordingDbAdapter $casDb = null;
+
+    /** @var array<int, array<string, mixed>> accounts of the directory, by uid */
+    private array $directoryAccounts = [];
+
+    /** @var array{uid: int, status: string}|null invitation to review the paper */
+    private ?array $invitation = null;
 
     /** @var array<string, string> */
     private array $journalSettings = [];
@@ -96,6 +105,7 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
     public static function setUpBeforeClass(): void
     {
         self::loadController('journal', 'AdministratepaperController');
+        self::loadController('common', 'UserDefaultController');
     }
 
     #[\Override]
@@ -449,131 +459,184 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */
-    public static function nonScalarDisplayCcsdUsersPayloads(): iterable
+    public static function malformedAccountSearches(): iterable
     {
-        yield 'array post' => [[
-            'paper_id' => (string)self::DOCID,
-            'post' => [['UID' => 7]],
-            'user_lang' => 'en',
-        ]];
-        yield 'array ignore_list' => [[
-            'paper_id' => (string)self::DOCID,
-            'post' => '[]',
-            'ignore_list' => [7],
-            'user_lang' => 'en',
-        ]];
-        yield 'array user_lang' => [[
-            'paper_id' => (string)self::DOCID,
-            'post' => '[]',
-            'user_lang' => ['en'],
-        ]];
-        yield 'array is_search_with_mail' => [[
-            'paper_id' => (string)self::DOCID,
-            'post' => '[]',
-            'is_search_with_mail' => ['1'],
-            'user_lang' => 'en',
-        ]];
+        yield 'array email' => [['email' => ['user12@example.org'], 'user_lang' => 'en']];
+        yield 'array lastname' => [['lastname' => ['Lovelace'], 'user_lang' => 'en']];
+        yield 'array user_lang' => [['lastname' => 'Lovelace', 'user_lang' => ['en']]];
+        yield 'no criterion' => [['user_lang' => 'en']];
+        yield 'blank criteria' => [['email' => ' ', 'lastname' => ' ', 'user_lang' => 'en']];
+        yield 'not an e-mail address' => [['email' => 'lovelace', 'user_lang' => 'en']];
+        yield 'too long last name' => [['lastname' => str_repeat('a', 255), 'user_lang' => 'en']];
     }
 
     /**
      * @param array<string, mixed> $post
      */
-    #[DataProvider('nonScalarDisplayCcsdUsersPayloads')]
-    public function testDisplayCcsdUsersRejectsNonStringOrNonScalarPayloadsWithBadRequest(array $post): void
+    #[DataProvider('malformedAccountSearches')]
+    public function testDisplayCcsdUsersRejectsMalformedSearchesWithBadRequest(array $post): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
 
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $this->xhrPostRequest($post));
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            'displayccsdusers',
+            $this->xhrPostRequest(['paper_id' => (string)self::DOCID] + $post)
+        );
 
         self::assertSame(400, $result->statusCode());
         self::assertSame('', $result->body());
+        self::assertSame([], $this->directoryQueries());
         $this->assertNothingWritten();
     }
 
-    public function testDisplayCcsdUsersIgnoresNonPositiveUidEntriesAndNonArrayIgnoreList(): void
+    public function testDisplayCcsdUsersAnswersNothingOutsideAScript(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
 
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            'post' => json_encode([
-                ['UID' => -1, 'LASTNAME' => 'Negative', 'EMAIL' => 'negative@example.org'],
-                ['UID' => 0, 'LASTNAME' => 'Zero', 'EMAIL' => 'zero@example.org'],
-                ['UID' => self::EDITOR_UID, 'LASTNAME' => 'Valid', 'EMAIL' => 'valid@example.org'],
-            ], JSON_THROW_ON_ERROR),
-            'ignore_list' => '42',
-            'user_lang' => 'en',
-        ]);
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            'displayccsdusers',
+            $this->postRequest(['paper_id' => (string)self::DOCID, 'email' => 'user12@example.org'])
+        );
 
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-
-        self::assertSame(200, $result->statusCode());
-        self::assertStringContainsString('valid@example.org', $result->body());
-        self::assertStringNotContainsString('negative@example.org', $result->body());
-        self::assertStringNotContainsString('zero@example.org', $result->body());
+        self::assertSame('', $result->body());
+        self::assertSame([], $this->directoryQueries());
     }
 
-    public function testDisplayCcsdUsersExcludesCoAuthorOfThePaper(): void
+    public function testDisplayCcsdUsersOffersTheAccountsOfAnEmailAddressWithTheirDisplayedDetailsOnly(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $answer = $this->searchAccounts(['email' => 'user' . self::EDITOR_UID . '@example.org']);
+
+        self::assertSame(['found', 'html'], array_keys($answer));
+        self::assertTrue($answer['found']);
+        self::assertStringContainsString('ccsduser_' . self::EDITOR_UID, $answer['html']);
+        self::assertStringContainsString('user' . self::EDITOR_UID . '@example.org', $answer['html']);
+        self::assertStringNotContainsString('2026-01-01', $answer['html'], 'account dates are not sent');
+        self::assertStringContainsString('<th scope="col">', $answer['html']);
+        self::assertStringContainsString('tabindex="0"', $answer['html'], 'the rows are reachable with the keyboard');
+    }
+
+    public function testDisplayCcsdUsersEscapesTheNamesOfTheAccounts(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->directoryAccounts[self::EDITOR_UID]['LASTNAME'] = '<b>Doe</b>';
+
+        $answer = $this->searchAccounts(['lastname' => '<b>Doe</b>']);
+
+        self::assertStringNotContainsString('<b>Doe', $answer['html']);
+        self::assertStringContainsString('&lt;b&gt;Doe&lt;/b&gt;', $answer['html']);
+    }
+
+    public function testDisplayCcsdUsersFindsNoAccountForAnUnknownAddress(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $answer = $this->searchAccounts(['email' => 'nobody@example.org']);
+
+        self::assertFalse($answer['found']);
+        self::assertStringNotContainsString('ccsduser_', $answer['html']);
+    }
+
+    public function testDisplayCcsdUsersFindsNoAccountForTheAddressOfAnAccountNotActivatedYet(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->directoryAccounts[self::EDITOR_UID]['VALID'] = 0;
+
+        $answer = $this->searchAccounts(['email' => 'user' . self::EDITOR_UID . '@example.org']);
+
+        self::assertFalse($answer['found'], 'a new temporary account can be invited');
+        self::assertStringNotContainsString('ccsduser_', $answer['html']);
+    }
+
+    public function testDisplayCcsdUsersDoesNotSendTheAuthorOfThePaper(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $response = $this->searchAccountsResponse(['email' => 'user' . self::AUTHOR_UID . '@example.org']);
+        $answer = $this->decodedAnswer($response);
+
+        self::assertTrue($answer['found'], 'an account exists for the address: no new temporary account');
+        self::assertStringContainsString('Cet article ne peut pas être relu par son auteur', $answer['html']);
+        self::assertStringNotContainsString('user' . self::AUTHOR_UID, $response);
+    }
+
+    public function testDisplayCcsdUsersDoesNotSendACoAuthorOfThePaper(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->withCoAuthorAndConflicts = true;
+        $this->directoryAccounts = [self::CO_AUTHOR_UID => $this->directoryAccounts[self::CO_AUTHOR_UID]];
 
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            'post' => json_encode([
-                ['UID' => self::CO_AUTHOR_UID, 'LASTNAME' => 'CoAuthor', 'EMAIL' => 'coauthor@example.org'],
-            ], JSON_THROW_ON_ERROR),
-            'user_lang' => 'en',
-        ]);
+        $response = $this->searchAccountsResponse(['lastname' => 'Lovelace']);
+        $answer = $this->decodedAnswer($response);
 
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-
-        self::assertSame(200, $result->statusCode());
-        self::assertStringNotContainsString('coauthor@example.org', $result->body());
-        self::assertStringContainsString('Cette personne ne peut pas être invitée à relire cet article.', $result->body());
+        self::assertTrue($answer['found']);
+        self::assertStringContainsString('Cette personne ne peut pas être invitée à relire cet article.', $answer['html']);
+        self::assertStringNotContainsString('user' . self::CO_AUTHOR_UID, $response);
     }
 
-    public function testDisplayCcsdUsersExcludesUserWithDeclaredConflictWhenCoiEnabled(): void
+    public function testDisplayCcsdUsersDoesNotSendAUserWithADeclaredConflictWhenConflictsAreHandled(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->applyJournalSettings([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
         $this->withCoAuthorAndConflicts = true;
 
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            'post' => json_encode([
-                ['UID' => self::CONFLICTED_UID, 'LASTNAME' => 'Conflicted', 'EMAIL' => 'conflicted@example.org'],
-            ], JSON_THROW_ON_ERROR),
-            'user_lang' => 'en',
-        ]);
+        $response = $this->searchAccountsResponse(['email' => 'user' . self::CONFLICTED_UID . '@example.org']);
 
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-
-        self::assertSame(200, $result->statusCode());
-        self::assertStringNotContainsString('conflicted@example.org', $result->body());
-        self::assertStringContainsString('Cette personne ne peut pas être invitée à relire cet article.', $result->body());
+        self::assertStringNotContainsString('user' . self::CONFLICTED_UID, $response);
+        self::assertStringContainsString('Cette personne ne peut pas être invitée à relire cet article.', $this->decodedAnswer($response)['html']);
     }
 
-    public function testDisplayCcsdUsersOffersUserWithDeclaredConflictWhenCoiDisabled(): void
+    public function testDisplayCcsdUsersOffersAUserWithADeclaredConflictWhenConflictsAreNotHandled(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->withCoAuthorAndConflicts = true;
 
-        $request = $this->xhrPostRequest([
-            'paper_id' => (string)self::DOCID,
-            'post' => json_encode([
-                ['UID' => self::CONFLICTED_UID, 'LASTNAME' => 'Conflicted', 'EMAIL' => 'conflicted@example.org'],
-            ], JSON_THROW_ON_ERROR),
-            'user_lang' => 'en',
-        ]);
+        $answer = $this->searchAccounts(['email' => 'user' . self::CONFLICTED_UID . '@example.org']);
 
-        $result = $this->dispatch(AdministratepaperController::class, 'displayccsdusers', $request);
-
-        self::assertSame(200, $result->statusCode());
-        self::assertStringContainsString('conflicted@example.org', $result->body());
+        self::assertStringContainsString('ccsduser_' . self::CONFLICTED_UID, $answer['html']);
     }
 
-    public function testDisplayCcsdUsersRefusesOtherJournalAndConflictedPaper(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function ongoingInvitationStatuses(): iterable
+    {
+        yield 'pending invitation' => [Episciences_User_Assignment::STATUS_PENDING, 'a name search explains the homonym'];
+        yield 'accepted invitation' => [Episciences_User_Assignment::STATUS_ACTIVE, 'a name search explains the homonym'];
+    }
+
+    #[DataProvider('ongoingInvitationStatuses')]
+    public function testDisplayCcsdUsersDoesNotSendAReviewerAlreadyInvited(string $status): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->invitation = ['uid' => self::EDITOR_UID, 'status' => $status];
+        $this->directoryAccounts = [self::EDITOR_UID => $this->directoryAccounts[self::EDITOR_UID]];
+
+        $response = $this->searchAccountsResponse(['lastname' => 'Lovelace']);
+        $answer = $this->decodedAnswer($response);
+
+        self::assertTrue($answer['found']);
+        self::assertStringContainsString('Une invitation de relecture a été envoyée à cet utilisateur', $answer['html']);
+        self::assertStringContainsString('même nom et même prénom', $answer['html']);
+        self::assertStringNotContainsString('user' . self::EDITOR_UID, $response);
+    }
+
+    public function testDisplayCcsdUsersKeepsTheOfferedAccountsOfAMixedSearch(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->withCoAuthorAndConflicts = true;
+
+        $response = $this->searchAccountsResponse(['lastname' => 'Lovelace']);
+
+        self::assertStringContainsString('ccsduser_' . self::EDITOR_UID, $response);
+        self::assertStringNotContainsString('user' . self::AUTHOR_UID . '@', $response);
+        self::assertStringNotContainsString('user' . self::CO_AUTHOR_UID . '@', $response);
+    }
+
+    public function testDisplayCcsdUsersRefusesOtherJournalAndConflictedPaperWithoutReadingTheDirectory(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $this->paperRvid = self::OTHER_RVID;
@@ -581,9 +644,10 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
         $otherJournal = $this->dispatch(
             AdministratepaperController::class,
             'displayccsdusers',
-            $this->xhrPostRequest(['paper_id' => (string)self::DOCID, 'post' => '[]', 'user_lang' => 'en'])
+            $this->xhrPostRequest(['paper_id' => (string)self::DOCID, 'email' => 'user12@example.org', 'user_lang' => 'en'])
         );
         self::assertSame(404, $otherJournal->statusCode());
+        self::assertSame('', $otherJournal->body());
         self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
 
         $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_EDITOR], self::CONFLICTED_UID);
@@ -594,33 +658,220 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
         $conflicted = $this->dispatch(
             AdministratepaperController::class,
             'displayccsdusers',
-            $this->xhrPostRequest(['paper_id' => (string)self::DOCID, 'post' => '[]', 'user_lang' => 'en'])
+            $this->xhrPostRequest(['paper_id' => (string)self::DOCID, 'email' => 'user12@example.org', 'user_lang' => 'en'])
         );
         self::assertSame(403, $conflicted->statusCode());
+        self::assertSame('', $conflicted->body());
+        self::assertSame([], $this->directoryQueries());
     }
 
-    public function testDisplayCcsdUsersAppliesValidIgnoreListAndExcludesAuthor(): void
+    // ------------------------------------------------------------------
+    // findreviewercandidates
+    // ------------------------------------------------------------------
+
+    public function testAccountSuggestionsOfThePaperLeaveOutTheAccountsThatMayNotBeInvited(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->withCoAuthorAndConflicts = true;
+        $this->invitation = ['uid' => self::VOLUME_EDITOR_UID, 'status' => Episciences_User_Assignment::STATUS_PENDING];
+
+        $suggested = $this->suggestedAccounts(['term' => 'Lovelace', 'paper_id' => (string)self::DOCID]);
+
+        self::assertNotContains(self::AUTHOR_UID, $suggested);
+        self::assertNotContains(self::CO_AUTHOR_UID, $suggested);
+        self::assertNotContains(self::VOLUME_EDITOR_UID, $suggested, 'already invited');
+        self::assertContains(self::EDITOR_UID, $suggested);
+    }
+
+    public function testAccountSuggestionsNeedTwoCharacters(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        self::assertSame([], $this->suggestedAccounts(['term' => ' L ', 'paper_id' => (string)self::DOCID]));
+        self::assertSame([], $this->directoryQueries());
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function malformedSuggestionTerms(): iterable
+    {
+        yield 'no term' => [null];
+        yield 'array term' => [['Lovelace']];
+        yield 'too long term' => [str_repeat('a', 255)];
+    }
+
+    #[DataProvider('malformedSuggestionTerms')]
+    public function testAccountSuggestionsOfAMalformedTermAreRefused(mixed $term): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $query = ['paper_id' => (string)self::DOCID];
+        if ($term !== null) {
+            $query['term'] = $term;
+        }
+
+        $result = $this->dispatch(AdministratepaperController::class, 'findreviewercandidates', $this->xhrGetRequest($query));
+
+        self::assertSame(400, $result->statusCode());
+        self::assertSame('', $result->body());
+        self::assertSame([], $this->directoryQueries());
+    }
+
+    public function testAccountSuggestionsOfTheUserFormsAreUnchanged(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $suggested = $this->suggestedAccounts(['term' => 'Lovelace', 'ignore_list' => [(string)self::EDITOR_UID]], UserDefaultController::class, 'findcasusers');
+
+        self::assertContains(self::AUTHOR_UID, $suggested);
+        self::assertNotContains(self::EDITOR_UID, $suggested);
+    }
+
+    public function testAccountSuggestionsKeepTheFieldsOfTheInvitationForm(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
 
         $result = $this->dispatch(
             AdministratepaperController::class,
-            'displayccsdusers',
-            $this->xhrPostRequest([
-                'paper_id' => (string)self::DOCID,
-                'post' => json_encode([
-                    ['UID' => self::AUTHOR_UID, 'LASTNAME' => 'Author', 'EMAIL' => 'author@example.org'],
-                    ['UID' => self::EDITOR_UID, 'LASTNAME' => 'Eligible', 'EMAIL' => 'eligible@example.org'],
-                ], JSON_THROW_ON_ERROR),
-                'ignore_list' => json_encode([self::EDITOR_UID], JSON_THROW_ON_ERROR),
-                'user_lang' => 'en',
-            ])
+            'findreviewercandidates',
+            $this->xhrGetRequest(['term' => 'Lovelace', 'paper_id' => (string)self::DOCID])
         );
 
+        $suggestions = $result->json();
+        self::assertIsArray($suggestions);
+        self::assertNotSame([], $suggestions);
+        foreach ($suggestions as $suggestion) {
+            self::assertIsArray($suggestion);
+            self::assertSame(['id', 'email', 'user_name', 'full_name', 'label', 'locale'], array_keys($suggestion));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function malformedSuggestionPaperIds(): iterable
+    {
+        yield 'negative id' => ['-1'];
+        yield 'text' => ['abc'];
+        yield 'array' => [[(string)self::DOCID]];
+    }
+
+    #[DataProvider('malformedSuggestionPaperIds')]
+    public function testAccountSuggestionsOfAMalformedPaperIdAreRefused(mixed $paperId): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            'findreviewercandidates',
+            $this->xhrGetRequest(['term' => 'Lovelace', 'paper_id' => $paperId])
+        );
+
+        self::assertSame(404, $result->statusCode());
+        self::assertSame('', $result->body());
+        self::assertSame([], $this->directoryQueries());
+    }
+
+    public function testAccountSuggestionsOfAPaperOfAnotherJournalOrInConflictAreRefused(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->paperRvid = self::OTHER_RVID;
+
+        $otherJournal = $this->dispatch(
+            AdministratepaperController::class,
+            'findreviewercandidates',
+            $this->xhrGetRequest(['term' => 'Lovelace', 'paper_id' => (string)self::DOCID])
+        );
+        self::assertSame(404, $otherJournal->statusCode());
+        self::assertSame('', $otherJournal->body());
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', self::DOCID]], $this->loggedEvents('reason', 'docid'));
+
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_EDITOR], self::CONFLICTED_UID);
+        $this->applyJournalSettings([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->paperRvid = RVID;
+        $this->withCoAuthorAndConflicts = true;
+
+        $conflicted = $this->dispatch(
+            AdministratepaperController::class,
+            'findreviewercandidates',
+            $this->xhrGetRequest(['term' => 'Lovelace', 'paper_id' => (string)self::DOCID])
+        );
+        self::assertSame(403, $conflicted->statusCode());
+        self::assertSame('', $conflicted->body());
+        self::assertSame([], $this->directoryQueries());
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     */
+    private function xhrGetRequest(array $query): \Zend_Controller_Request_HttpTestCase
+    {
+        $request = $this->getRequest($query);
+        $request->setHeader('X-Requested-With', 'XMLHttpRequest');
+
+        return $request;
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     * @return list<int> suggested account ids
+     */
+    private function suggestedAccounts(array $query, string $controller = AdministratepaperController::class, string $action = 'findreviewercandidates'): array
+    {
+        $result = $this->dispatch($controller, $action, $this->xhrGetRequest($query));
         self::assertSame(200, $result->statusCode());
-        self::assertStringNotContainsString('author@example.org', $result->body());
-        self::assertStringNotContainsString('eligible@example.org', $result->body());
-        self::assertStringContainsString('Cet article ne peut pas être relu par son auteur', $result->body());
+        $suggestions = $result->json();
+        self::assertIsArray($suggestions);
+
+        return array_map(static fn(array $suggestion): int => $suggestion['id'], $suggestions);
+    }
+
+    /**
+     * @param array<string, string> $criterion
+     * @return array{found: bool, html: string}
+     */
+    private function searchAccounts(array $criterion): array
+    {
+        return $this->decodedAnswer($this->searchAccountsResponse($criterion));
+    }
+
+    /**
+     * @param array<string, string> $criterion
+     */
+    private function searchAccountsResponse(array $criterion): string
+    {
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            'displayccsdusers',
+            $this->xhrPostRequest(['paper_id' => (string)self::DOCID, 'user_lang' => 'en'] + $criterion)
+        );
+        self::assertSame(200, $result->statusCode());
+
+        return $result->body();
+    }
+
+    /**
+     * @return array{found: bool, html: string}
+     */
+    private function decodedAnswer(string $response): array
+    {
+        $answer = json_decode($response, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($answer);
+        self::assertIsBool($answer['found'] ?? null);
+        self::assertIsString($answer['html'] ?? null);
+
+        return $answer;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function directoryQueries(): array
+    {
+        return array_values(array_filter(
+            $this->casDb?->selects() ?? [],
+            static fn(string $sql): bool => str_contains($sql, 'T_UTILISATEURS') && !str_starts_with($sql, 'DESCRIBE')
+        ));
     }
 
     // ------------------------------------------------------------------
@@ -1116,6 +1367,37 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
             ];
         });
 
+        $this->db->respondTo('/`USER_INVITATION`/', fn(): array => $this->invitation === null ? [] : [[
+            'ASSIGNMENT_ID' => 90,
+            'INVITATION_ID' => 91,
+            'RVID' => RVID,
+            'DOCID' => self::DOCID,
+            'TMP_USER' => 0,
+            'UID' => $this->invitation['uid'],
+            'ASSIGNMENT_STATUS' => $this->invitation['status'],
+            'ASSIGNMENT_DATE' => '2026-01-02 00:00:00',
+            'ASSIGNMENT_DEADLINE' => '2099-01-01 00:00:00',
+            'INVITATION_AID' => 90,
+            'INVITATION_STATUS' => $this->invitation['status'],
+            'SENDER_UID' => self::UID,
+            'INVITATION_DATE' => '2026-01-02 00:00:00',
+            'EXPIRATION_DATE' => '2099-01-01 00:00:00',
+        ]]);
+
+        $this->db->respondTo("/FROM `" . preg_quote(T_ASSIGNMENTS, '/') . "` WHERE \\(ID = '?90'?\\)/", fn(): array => $this->invitation === null ? [] : [[
+            'ID' => 90,
+            'INVITATION_ID' => 91,
+            'RVID' => RVID,
+            'ITEMID' => self::DOCID,
+            'ITEM' => Episciences_User_Assignment::ITEM_PAPER,
+            'UID' => $this->invitation['uid'],
+            'TMP_USER' => 0,
+            'ROLEID' => Episciences_User_Assignment::ROLE_REVIEWER,
+            'STATUS' => Episciences_User_Assignment::STATUS_PENDING,
+            'WHEN' => '2026-01-02 00:00:00',
+            'DEADLINE' => '2099-01-01 00:00:00',
+        ]]);
+
         $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '` AS `a`/', function (string $sql): array {
             if ($this->withVolumeRefresh && str_contains($sql, 'INNER JOIN `' . T_PAPERS . '`')) {
                 return array_map(
@@ -1290,7 +1572,26 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
             return array_values(array_intersect_key($rows, array_flip(array_map('intval', $ids))));
         });
 
+        $this->directoryAccounts = $accounts;
         $casDb = new RecordingDbAdapter();
+        $this->casDb = $casDb;
+        $casDb->respondTo("/FROM `T_UTILISATEURS` WHERE \\(EMAIL = '([^']*)'\\)/", fn(string $sql): array => array_values(array_filter(
+            $this->directoryAccounts,
+            static fn(array $account): bool => str_contains($sql, "EMAIL = '" . $account['EMAIL'] . "'")
+        )));
+        $casDb->respondTo("/FROM `T_UTILISATEURS` WHERE \\(USERNAME = /", fn(string $sql): array => array_values(array_filter(
+            $this->directoryAccounts,
+            static fn(array $account): bool => str_contains($sql, "USERNAME = '" . $account['USERNAME'] . "'")
+                && ($account['VALID'] === 1 || preg_match("/VALID = '?1/", $sql) !== 1)
+        )));
+        $casDb->respondTo("/FROM `T_UTILISATEURS` WHERE \\(LASTNAME = /", fn(string $sql): array => array_values(array_filter(
+            $this->directoryAccounts,
+            static fn(array $account): bool => str_contains($sql, "LASTNAME = '" . addslashes((string)$account['LASTNAME']) . "'")
+        )));
+        $casDb->respondTo('/FROM `T_UTILISATEURS` AS `U`/', fn(): array => array_values(array_filter(
+            $this->directoryAccounts,
+            static fn(array $account): bool => $account['LASTNAME'] === 'Lovelace'
+        )));
         $casDb->respondTo('/^DESCRIBE `T_UTILISATEURS`/', array_map(
             static fn(string $column): array => ['Field' => $column, 'Type' => 'varchar(255)', 'Null' => 'YES', 'Key' => $column === 'UID' ? 'PRI' : '', 'Default' => null, 'Extra' => ''],
             ['UID', 'USERNAME', 'EMAIL', 'CIV', 'FIRSTNAME', 'MIDDLENAME', 'LASTNAME', 'TIME_REGISTERED', 'TIME_MODIFIED', 'VALID']

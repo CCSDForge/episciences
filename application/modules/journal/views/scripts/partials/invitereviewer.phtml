@@ -123,12 +123,13 @@ $invitation_panel_title = '';
                             <div class="panel-body in">
                                 <div class="col-md-offset-2 col-md-8">
                                     <input id="autocomplete"
-                                           placeholder="<?php echo $this->translate('Rechercher par courriel, nom, prénom, ou identifiant'); ?>"
+                                           placeholder="<?php echo $this->escape($this->translate('Rechercher par courriel, nom, prénom, ou identifiant')); ?>"
+                                           aria-label="<?php echo $this->escape($this->translate('Rechercher par courriel, nom, prénom, ou identifiant')); ?>"
                                            type="text"
                                            class="form-control input-sm"
                                            style="border-radius: 5px; text-align: center"
                                     />
-                                    <span class="glyphicon glyphicon-search"
+                                    <span class="glyphicon glyphicon-search" aria-hidden="true"
                                           style="position: absolute;padding: 8px; margin-right: 8px; pointer-events: none; left: 20px;">
                                     </span>
                                 </div>
@@ -141,14 +142,14 @@ $invitation_panel_title = '';
                             </div>
                             <div class="panel-body in">
                                 <?php // alerts présences de comptes déjàs associés à un email?>
-                                <div id="alert_exist_login" style="display: none;"></div>
+                                <div id="alert_exist_login" aria-live="polite" style="display: none;"></div>
                                 <div id="user_form">
                                     <div class="form-errors"></div>
-                                    <div id='loading_container' style="display:none"></div>
+                                    <div id='loading_container' role="status" aria-live="polite" style="display:none"></div>
                                     <br>
                                     <?php echo $this->user_form; ?>
                                 </div>
-                                <div id="homonym_users" style="display: none;"></div>
+                                <div id="homonym_users" aria-live="polite" style="display: none;"></div>
                             </div>
                         </div>
                     </div> <?php // fin panel-group 2?>
