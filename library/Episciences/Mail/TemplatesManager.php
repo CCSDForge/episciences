@@ -1761,6 +1761,8 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_PAPER_ASK_OTHER_EDITORS => [self::DESCRIPTION => "demande d'avis d'un rédacteur sur l'article", self::RECIPIENT => 'rédacteurs'],
         self::TYPE_PAPER_COMMENT_ANSWER_REVIEWER_COPY => [self::DESCRIPTION => "notification informant le relecteur de la réponse de l'auteur suite à son commentaire", self::RECIPIENT => "relecteur (demandeur)"],
         self::TYPE_PAPER_COMMENT_FROM_EDITOR_TO_AUTHOR_AUTHOR_COPY => [self::DESCRIPTION => "notification informant l'auteur d'un message de l'éditeur", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
+        self::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_EDITOR_COPY => [self::DESCRIPTION => "notification informant les rédacteurs d'un message de l'auteur", self::RECIPIENT => self::EDITORS_RECEP_EXP],
+        self::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_COAUTHOR_COPY => [self::DESCRIPTION => "notification informant les co-auteurs d'un message envoyé aux rédacteurs", self::RECIPIENT => "les co-auteurs de l'article"],
         self::TYPE_PAPER_COMMENT_ANSWER_EDITOR_COPY => [self::DESCRIPTION => "notification informant le comité éditorial quand un rédacteur commente un article", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
         self::TYPE_PAPER_COMMENT_FROM_REVIEWER_TO_CONTRIBUTOR_AUTHOR_COPY => [self::DESCRIPTION => "notification informant l'auteur quand un relecteur poste un commentaire sur la page de son article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
         self::TYPE_PAPER_COMMENT_FROM_REVIEWER_TO_CONTRIBUTOR_EDITOR_COPY => [self::DESCRIPTION => "notification informant le comité éditorial quand un relecteur poste un commentaire sur la page de l'article", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
@@ -1768,7 +1770,7 @@ class Episciences_Mail_TemplatesManager
                 self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l'auteur ne veut pas apporter de modifications",
                 self::RECIPIENT => self::MANAGERS_RECEP_EXP
         ],
-        self::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la nouvelle version de l'article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
+        self::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la nouvelle version de l'article", self::RECIPIENT => 'relecteur'],
         self::TYPE_PAPER_TMP_VERSION_REVIEWER_REASSIGN => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la version temporaire de l'article", self::RECIPIENT => "tous les relecteurs assignés à l'article si l'option 'Réassigner automatiquement les mêmes relecteurs quand une nouvelle version est soumise' est activée"],
         self::TYPE_PAPER_TMP_VERSION_SUBMITTED => [self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l’auteur propose une version temporaire", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
         self::TYPE_PAPER_NEW_VERSION_SUBMITTED => [self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l'auteur propose une nouvelle version", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
@@ -2134,13 +2136,8 @@ class Episciences_Mail_TemplatesManager
         return $result;
     }
 
-    public static function getDefaultList(): array
-    {
-        return self::getList();
-    }
-
     /**
-     * @param array $withoutKeys
+     * @param list<string> $withoutKeys base keys of the templates to leave out, customised versions included
      * @param int|null $rvId
      * @return array
      */
@@ -2159,10 +2156,8 @@ class Episciences_Mail_TemplatesManager
                     !isset($journalSettings[Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION]) ||
                     (int)$journalSettings[Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION] === 0) {
 
-                    $withoutKeys = [
-                        self::TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION,
-                        self::TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION
-                    ];
+                    $withoutKeys[] = self::TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION;
+                    $withoutKeys[] = self::TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION;
 
                 }
             } catch (Exception $e) {
@@ -2177,9 +2172,9 @@ class Episciences_Mail_TemplatesManager
 
 
         if (!empty($withoutKeys)) {
-            foreach ($withoutKeys as $key) {
-                $select->where($db->quoteIdentifier('KEY') . ' !=  ?', $key);
-            }
+            // Neither the default templates nor their customised versions
+            $customKeys = array_map(static fn(string $key): string => self::CUSTOM_KEY_PREFIX . $key, $withoutKeys);
+            $select->where($db->quoteIdentifier('KEY') . ' NOT IN (?)', array_merge($withoutKeys, $customKeys));
         }
 
         $select->order('TYPE');
@@ -2228,7 +2223,7 @@ class Episciences_Mail_TemplatesManager
      */
     public static function getAvailableTagsByKey(string $key, bool $withoutCommunTags = false): array
     {
-        $key = str_replace('custom_', '', $key); // Custom key = 'custom_' . $this->getKey();
+        $key = self::baseKey($key);
 
         if (!$withoutCommunTags) {
             $tags = self::COMMON_TAGS;
@@ -2360,6 +2355,14 @@ class Episciences_Mail_TemplatesManager
         }
 
         return $tags;
+    }
+
+    /**
+     * Key of the default template, from the key of a default or customised template
+     */
+    public static function baseKey(string $key): string
+    {
+        return str_starts_with($key, self::CUSTOM_KEY_PREFIX) ? substr($key, strlen(self::CUSTOM_KEY_PREFIX)) : $key;
     }
 
     /**

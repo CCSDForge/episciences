@@ -321,7 +321,7 @@ class Episciences_Mail_Reminder
         $key = 'reminder_' . $this->getId();
 
         // fetch translation file
-        $translations = Episciences_Tools::getOtherTranslations(REVIEW_LANG_PATH, Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME, '#^' . $key . '#');
+        $translations = Episciences_Tools::getTranslations(REVIEW_LANG_PATH, Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME);
 
         foreach ($this->getCustom() as $lang => $custom) {
             $custom = (int)$custom;
@@ -336,8 +336,13 @@ class Episciences_Mail_Reminder
 
                 // subject translations
                 $translations[$lang][$key . Episciences_Mail_TemplatesManager::SUFFIX_TPL_SUBJECT] = $this->getSubject($lang);
-            } elseif ($edit && file_exists($path . $filename)) {
-                unlink($path . $filename);
+            } else {
+                // back to the default text: neither the body nor the subject is kept
+                unset($translations[$lang][$key . Episciences_Mail_TemplatesManager::SUFFIX_TPL_SUBJECT]);
+
+                if ($edit && file_exists($path . $filename)) {
+                    unlink($path . $filename);
+                }
             }
         }
 
