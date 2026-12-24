@@ -3744,7 +3744,7 @@ class Episciences_Paper
         ) {
 
             // nombre de rédacteurs du volume spécial qui ne sont pas déjà assignés à l'article
-            $volume_editors = $oVolume->getEditors();
+            $volume_editors = $oVolume->getAssignableEditors();
             $paper_editors = $this->getEditors();
             $available_editors = 0;
             /** @var Episciences_Editor $editor */
@@ -4840,7 +4840,7 @@ class Episciences_Paper
 
     /**
      * fetch reviewer invitations
-     * @param null $status
+     * @param string|string[]|null $status
      * @param bool $sorted
      * @param int $rvId
      * @return array
