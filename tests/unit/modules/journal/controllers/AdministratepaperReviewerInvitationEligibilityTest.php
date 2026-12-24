@@ -56,8 +56,8 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
     /** A temporary account has already been invited as a reviewer by the journal */
     private bool $tmpReviewerOfTheJournal = false;
 
-    /** The account of the reviewer is activated (VALID = 1) */
-    private bool $reviewerAccountActivated = true;
+    /** The accounts found by their address are activated (VALID = 1) */
+    private bool $accountsActivated = true;
 
     /** @var array<string, mixed> settings of the volume of the current journal */
     private array $volumeSettings = [];
@@ -137,10 +137,10 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
             static fn(string $column): array => ['Field' => $column, 'Type' => 'varchar(255)', 'Null' => 'YES', 'Key' => $column === 'UID' ? 'PRI' : '', 'Default' => null, 'Extra' => ''],
             ['UID', 'USERNAME', 'EMAIL', 'CIV', 'FIRSTNAME', 'MIDDLENAME', 'LASTNAME', 'TIME_REGISTERED', 'TIME_MODIFIED', 'VALID']
         ));
-        // Search by address: the account of the reviewer only, whatever the case as in the database
-        $casDb->respondTo('/EMAIL = /', fn(string $sql): array => stripos($sql, "'user" . self::REVIEWER_UID . "@example.org'") !== false
-            && ($this->reviewerAccountActivated || preg_match('/VALID = \'?1/', $sql) !== 1)
-            ? [['UID' => self::REVIEWER_UID, 'USERNAME' => 'user77', 'EMAIL' => 'user77@example.org', 'CIV' => '', 'FIRSTNAME' => 'Ada', 'LASTNAME' => 'Lovelace']]
+        // Search by address: user<uid>@example.org, whatever the case as in the database
+        $casDb->respondTo('/EMAIL = /', fn(string $sql): array => preg_match("/EMAIL = 'user(\\d+)@example\.org'/i", $sql, $match) === 1
+            && ($this->accountsActivated || preg_match('/VALID = \'?1/', $sql) !== 1)
+            ? [['UID' => (int)$match[1], 'USERNAME' => 'user' . $match[1], 'EMAIL' => 'user' . $match[1] . '@example.org', 'CIV' => '', 'FIRSTNAME' => 'Ada', 'LASTNAME' => 'Lovelace']]
             : []);
         $property = new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
         $previous = $property->getValue();
@@ -497,13 +497,29 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
 
     public function testAddressOfAnAccountNotActivatedYetIsInvitedWithATemporaryAccount(): void
     {
-        $this->reviewerAccountActivated = false;
+        $this->accountsActivated = false;
 
         $this->inviteNewReviewer('user77@example.org', false);
 
         self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
         self::assertContains('USER_TMP', array_column($this->db->inserts(), 'table'));
         self::assertSame([], $this->loggedEvents());
+    }
+
+    /**
+     * @param array<string, string> $journalSettings
+     */
+    #[DataProvider('reviewersTiedToThePaper')]
+    public function testAddressOfAReviewerTiedToThePaperIsNotInvitedEvenWhenTheAccountIsNotActivated(int $uid, array $journalSettings): void
+    {
+        $this->journalSettings = $journalSettings;
+
+        foreach ([true, false] as $activated) {
+            $this->accountsActivated = $activated;
+
+            $this->assertAnsweredWith($this->inviteNewReviewer('user' . $uid . '@example.org', true), 403);
+        }
+        self::assertSame(array_fill(0, 2, [AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible']), $this->loggedEvents());
     }
 
     public function testFormInvitingTheAddressOfAnAccountGoesBackWithAMessage(): void

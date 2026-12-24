@@ -1778,6 +1778,12 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
+        // The address of an account that may not review the paper, activated or not, is not invited either
+        if ($reviewerId === 0 && $this->isAddressOfIneligibleReviewer($paper, $recipient['email'])) {
+            $this->refuseInvitedReviewer($paper, $reviewerId, $isTmpReviewer, 'reviewer_not_eligible', 'Cette personne ne peut pas être invitée à relire cet article.', $referer);
+            return false;
+        }
+
         // No new temporary account for the address of an active account: this account is to be invited. An account not
         // activated yet does not count: the invitation page offers its owner a new activation link
         if ($reviewerId === 0 && Episciences_Reviewer_AccountResolver::findValidAccountUidByEmail(EmailPolicy::normalize($recipient['email'])) !== null) {
@@ -2204,6 +2210,18 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         return $kept;
+    }
+
+    /**
+     * Whether an account with this address, activated or not, may not review the paper (contributor, co-author,
+     * declared conflict of interest)
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function isAddressOfIneligibleReviewer(Episciences_Paper $paper, string $email): bool
+    {
+        $uids = array_values((new Ccsd_User_Models_UserMapper())->findUidsByEmail(EmailPolicy::normalize($email)));
+
+        return $this->findIneligibleUids($paper, $uids, $uids, Episciences_User_Assignment::ROLE_REVIEWER) !== [];
     }
 
     /**
