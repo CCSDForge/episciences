@@ -2281,6 +2281,8 @@ return array(
     "Exporter" => "Export",
     "Partager" => "Share",
     "Partager et exporter" => 'Share and export',
+    "Partager sur %s" => "Share on %s",
+    "Partager par courriel" => "Share by e-mail",
     "Vous pouvez partager cette publication" => "You can share this publication",
     "ici" => 'here',
     "Statistiques de consultation" => "Consultation statistics",
@@ -2961,6 +2963,7 @@ return array(
     "Ce profil n'existe pas ou vous n'avez pas l'autorisation de le consulter." => "This profile does not exist or you are not allowed to see it.",
     "Voir le comité éditorial" => "See the editorial board",
     "Voir le profil de %s" => "See the profile of %s",
+    "Voir le profil %1\$s de %2\$s" => "See the %1\$s profile of %2\$s",
     // Journal settings page (review/settings), DOI settings and licenses
     "Identité de la revue" => "Journal identity",
     "Informations bibliographiques de la revue : elles sont reprises dans le pied de page du site, les exports et les métadonnées diffusées (OAI-PMH, Crossref, DOAJ…)." => "Bibliographic information of the journal: it is used in the footer of the website, the exports and the published metadata (OAI-PMH, Crossref, DOAJ…).",
