@@ -30,12 +30,10 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
                 $socialCoAuthorList[] = $socialCoAuthor;
             }
         }
-        $url .= (strpos($contributorSocialMedia, "@") === 0) ? " ".$contributorSocialMedia
-            : " @".$contributorSocialMedia;
+        $url .= rawurlencode(' @' . ltrim($contributorSocialMedia, '@'));
         if (!empty($socialCoAuthorList)) {
             foreach ($socialCoAuthorList as $socialCo) {
-                $url .= (strpos($contributorSocialMedia, "@") === 0) ? " ".$socialCo
-                    : " @".$socialCo;
+                $url .= rawurlencode(' @' . ltrim($socialCo, '@'));
             }
         }
     }
@@ -79,7 +77,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
                 ?>
                 <!-- Sharingbutton Mastodon -->
                 <a class="resp-sharing-button__link"
-                   href="<?= "https://" . $loggedUserInfo[2] . "/share?text=" . $title . '&url=' . $doi ?>"
+                   href="<?= "https://" . $this->escape($loggedUserInfo[2]) . "/share?text=" . $title . '&url=' . $doi ?>"
                    target="_blank" rel="noopener" aria-label="<?= $this->escape(sprintf($this->translate('Partager sur %s'), 'Mastodon')) ?>">
                     <div class="resp-sharing-button resp-sharing-button--mastodon resp-sharing-button--small">
                         <div aria-hidden="true"

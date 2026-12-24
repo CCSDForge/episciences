@@ -3052,6 +3052,7 @@ return array(
     "Veuillez corriger les erreurs suivantes :" => "Please correct the following errors:",
     "Veuillez cocher la case de vérification anti-robot avant de soumettre le formulaire." => "Please check the anti-robot verification box before submitting the form.",
     "'%value%' n'est pas une URL valide (doit commencer par http:// ou https://)." => "'%value%' is not a valid URL (must start with http:// or https://).",
+    "Cet identifiant n'est pas valide : seuls les lettres, les chiffres et les caractères @ . _ - : / sont acceptés." => "This handle is not valid: only letters, digits and the characters @ . _ - : / are accepted.",
     "Nom affiché publiquement sur la plateforme. S'il est laissé vide, vos prénom et nom seront utilisés." => "Name displayed publicly on the platform. If left empty, your first and last name will be used.",
     "Valider la modification" => "Confirm the change",
 

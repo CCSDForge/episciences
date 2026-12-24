@@ -17,7 +17,7 @@ $rvid = RVID;
         <div id="<?= $this->id; ?>">
             <div class="contributor" style="margin-bottom: 5px">
                 <?php if ($this->escape($this->socialMedia) !== '' && substr_count($this->socialMedia, "@") > 1) : ?>
-                    <a class="btn btn-default" href="<?= Episciences_Tools::getMastodonUrl($this->socialMedia) ?>" target="_blank"
+                    <a class="btn btn-default" href="<?= $this->escape(Episciences_Tools::getMastodonUrl($this->socialMedia)) ?>" target="_blank"
                        aria-label="<?= $this->escape(sprintf($this->translate('Compte %1$s de %2$s'), 'Mastodon', (string)$paper->getSubmitter()->getScreenName())) ?>">
                             <span data-toggle="tooltip" aria-hidden="true"
                                   class="fa-brands fa-mastodon"
@@ -25,7 +25,7 @@ $rvid = RVID;
                             </span>
                     </a>
                 <?php elseif ($this->escape($this->socialMedia) !== '' && substr_count($this->socialMedia, "@") === 1): ?>
-                    <a class="btn btn-default" href="https://x.com/<?= $this->socialMedia ?>" target="_blank"
+                    <a class="btn btn-default" href="https://x.com/<?= rawurlencode(ltrim($this->socialMedia, '@')) ?>" target="_blank"
                        aria-label="<?= $this->escape(sprintf($this->translate('Compte %1$s de %2$s'), 'X', (string)$paper->getSubmitter()->getScreenName())) ?>">
                             <span data-toggle="tooltip" aria-hidden="true"
                                   class="fa-brands fa-x-twitter"
@@ -71,7 +71,7 @@ $rvid = RVID;
                             <div class="col-lg-3">
                                 <?php if ($this->escape($coAuthorInfo->getSocialMedias()) !== '' && substr_count($coAuthorInfo->getSocialMedias(), "@") > 1) : ?>
                                     <a class="btn btn-default"
-                                       href="<?= Episciences_Tools::getMastodonUrl($coAuthorInfo->getSocialMedias()) ?>"
+                                       href="<?= $this->escape(Episciences_Tools::getMastodonUrl($coAuthorInfo->getSocialMedias())) ?>"
                                        target="_blank"
                                        aria-label="<?= $this->escape(sprintf($this->translate('Compte %1$s de %2$s'), 'Mastodon', (string)$coAuthorInfo->getScreenName())) ?>">
                                         <span data-toggle="tooltip" aria-hidden="true"
@@ -81,7 +81,7 @@ $rvid = RVID;
                                     </a>
                                 <?php elseif ($this->escape($coAuthorInfo->getSocialMedias()) !== '' && substr_count($coAuthorInfo->getSocialMedias(), "@") === 1): ?>
                                     <a class="btn btn-default"
-                                       href="https://x.com/<?= $coAuthorInfo->getSocialMedias() ?>"
+                                       href="https://x.com/<?= rawurlencode(ltrim($coAuthorInfo->getSocialMedias(), '@')) ?>"
                                        target="_blank"
                                        aria-label="<?= $this->escape(sprintf($this->translate('Compte %1$s de %2$s'), 'X', (string)$coAuthorInfo->getScreenName())) ?>">
                                         <span data-toggle="tooltip" aria-hidden="true"
