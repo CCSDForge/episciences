@@ -522,6 +522,25 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
         self::assertSame(array_fill(0, 2, [AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible']), $this->loggedEvents());
     }
 
+    /**
+     * @param array<string, string> $journalSettings
+     */
+    #[DataProvider('reviewersTiedToThePaper')]
+    public function testExistingTemporaryAccountWithTheAddressOfAReviewerTiedToThePaperIsNotInvited(int $uid, array $journalSettings): void
+    {
+        $this->journalSettings = $journalSettings;
+        $this->tmpReviewerOfTheJournal = true;
+        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => 501, 'EMAIL' => 'user' . $uid . '@example.org', 'FIRSTNAME' => 'Ada', 'LASTNAME' => 'Lovelace', 'LANG' => 'en']]);
+
+        // The posted address is not trusted: the one of the temporary account counts
+        $result = $this->invite($this->invitationRequest(true, [
+            'reviewer' => self::reviewerField(['id' => 501, 'invitation_type' => 3, 'email' => 'other@example.org', 'full_name' => 'Ada Lovelace', 'locale' => 'en']),
+        ]));
+
+        $this->assertAnsweredWith($result, 403);
+        self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible']], $this->loggedEvents());
+    }
+
     public function testFormInvitingTheAddressOfAnAccountGoesBackWithAMessage(): void
     {
         $result = $this->inviteNewReviewer('user77@example.org', false);

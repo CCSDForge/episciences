@@ -1778,8 +1778,9 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
-        // The address of an account that may not review the paper, activated or not, is not invited either
-        if ($reviewerId === 0 && $this->isAddressOfIneligibleReviewer($paper, $recipient['email'])) {
+        // The address of an account that may not review the paper, activated or not, is not invited either, with a new
+        // temporary account or an existing one
+        if ($isTmpReviewer && $this->isAddressOfIneligibleReviewer($paper, $recipient['email'])) {
             $this->refuseInvitedReviewer($paper, $reviewerId, $isTmpReviewer, 'reviewer_not_eligible', 'Cette personne ne peut pas être invitée à relire cet article.', $referer);
             return false;
         }
