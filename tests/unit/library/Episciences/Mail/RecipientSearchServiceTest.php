@@ -96,6 +96,22 @@ final class RecipientSearchServiceTest extends TestCase
         self::assertSame([], $this->queries);
     }
 
+    /**
+     * The user tables cannot store these characters, and MySQL refuses the comparison
+     */
+    public function testAnEmojiDoesNotReachTheDatabase(): void
+    {
+        self::assertSame([], $this->service()->search(self::RVID, self::allUsers(), "ada \u{1F52C}"));
+        self::assertSame([], $this->queries);
+    }
+
+    public function testOtherAlphabetsAreSearched(): void
+    {
+        $this->service()->search(self::RVID, self::allUsers(), 'тест');
+
+        self::assertStringContainsString("u.LASTNAME LIKE 'тест%'", $this->lastQuery());
+    }
+
     public function testWildcardsAreSearchedLiterally(): void
     {
         $this->service()->search(self::RVID, self::allUsers(), '%%');

@@ -63,6 +63,12 @@ final class RecipientSearchService implements RecipientDirectory
             return [];
         }
 
+        // The user tables are in utf8mb3: no name nor email has a 4-byte character (e.g. emoji), and MySQL
+        // refuses to compare them with one
+        if (preg_match('/[\x{10000}-\x{10FFFF}]/u', $query) === 1) {
+            return [];
+        }
+
         $participants = $this->contextParticipants($rvid, $scope);
         $select = $this->searchQuery($rvid, $scope, $query, $staffRole, array_keys($participants), self::boundLimit($limit));
 
