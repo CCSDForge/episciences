@@ -31,6 +31,20 @@ const editorContent = (page, fieldId) =>
         fieldId
     );
 
+/**
+ * Confirmation message: its text is also in the region announced to screen readers.
+ */
+const toast = (page, text) => page.locator('#toast-container').getByText(text);
+
+/**
+ * Shows the fields of a language: a journal with one language has no tab.
+ */
+async function showLanguage(modal, language, languages) {
+    if (languages.length > 1) {
+        await modal.locator(`#${language}_tab`).click();
+    }
+}
+
 test.describe('Variants of the refusal template', () => {
     test('a paper is rejected with a variant, whose type is kept in the history', async ({
         authorPage,
@@ -71,10 +85,7 @@ test.describe('Variants of the refusal template', () => {
                     panes.map(pane => pane.id.replace(/_form$/, ''))
                 );
             for (const language of languages) {
-                // A journal with one language has no tab
-                if (languages.length > 1) {
-                    await modal.locator(`#${language}_tab`).click();
-                }
+                await showLanguage(modal, language, languages);
                 await modal.locator(`#${language}-name`).fill(name);
                 await modal
                     .locator(`#${language}-subject`)
@@ -88,7 +99,7 @@ test.describe('Variants of the refusal template', () => {
             await modal.locator('#submit-modal').click();
 
             await expect(
-                adminPage.getByText('The variant has been added')
+                toast(adminPage, 'The variant has been added')
             ).toBeVisible();
             await expect(variantRow).toContainText('Desk reject');
         });
@@ -170,7 +181,7 @@ test.describe('Variants of the refusal template', () => {
                     .getByRole('button', { name: 'OK' })
                     .click();
                 await expect(
-                    adminPage.getByText('The variant has been deleted')
+                    toast(adminPage, 'The variant has been deleted')
                 ).toBeVisible();
                 await expect(variantRow).toHaveCount(0);
             });

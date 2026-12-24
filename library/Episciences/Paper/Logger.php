@@ -1,6 +1,5 @@
 <?php
 
-use Closure;
 use Episciences\Mail\RefusalType;
 
 class Episciences_Paper_Logger
