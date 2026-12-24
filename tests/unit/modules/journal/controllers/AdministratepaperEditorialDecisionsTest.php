@@ -739,7 +739,8 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
         $content = (string)$teamMail['CONTENT'];
         self::assertStringContainsString($text, strip_tags($content));
         self::assertStringContainsString('Grace Hopper', $content);
-        self::assertMatchesRegularExpression('~href="[^"]+' . preg_quote(self::VIEW_URL, '~') . '"~', $content);
+        // From the command line, UrlBuilder gives this path, without a host as it has no journal options here
+        self::assertStringContainsString('href="/administratepaper/view/id/' . self::DOCID . '"', $content);
         self::assertStringNotContainsString('%%', $content, 'every tag has its value');
         // Neither the message sent to the author nor the type of refusal, kept in the history only
         self::assertDoesNotMatchRegularExpression('/Sorry|desk.reject|after.review|évaluation/iu', $content);
