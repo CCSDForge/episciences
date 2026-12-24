@@ -1844,13 +1844,7 @@ class PaperController extends PaperDefaultController
         $tmpPaper = $this->initializeTmpPaper($paper, $status, (string)$answerComment->getFile());
 
         // save tmp version
-        if ($tmpPaper->save()) {
-
-            GraphicalAbstractRepository::copyToVersion($paperDocId, (int)$tmpPaper->getDocid());
-
-            if ($tmpPaper->getOtherVolumes()) {
-                $tmpPaper->saveOtherVolumes();
-            }
+        if ($this->saveTmpPaper($tmpPaper, $paperDocId)) {
 
             $tmpPaperStatusDetails = [self::STATUS => $status];
 
@@ -2063,6 +2057,28 @@ class PaperController extends PaperDefaultController
         }
 
         return $message . ' ' . $this->view->translate('Veuillez joindre à nouveau vos fichiers et recommencer.');
+    }
+
+    /**
+     * Save a temporary version with the data of the version it was copied from, then rebuild its JSON document
+     * (nothing else does: a temporary version has no repository processing, see Episciences_Submit::processSavedPaper())
+     * @throws Zend_Db_Adapter_Exception
+     */
+    private function saveTmpPaper(Episciences_Paper $tmpPaper, int $previousDocId): bool
+    {
+        if (!$tmpPaper->save()) {
+            return false;
+        }
+
+        GraphicalAbstractRepository::copyToVersion($previousDocId, (int)$tmpPaper->getDocid());
+
+        if ($tmpPaper->getOtherVolumes()) {
+            $tmpPaper->saveOtherVolumes();
+        }
+
+        Episciences_Submit::refreshJsonDocument($tmpPaper);
+
+        return true;
     }
 
     /**
