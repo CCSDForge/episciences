@@ -81,6 +81,8 @@
         $(document).ready(function () {
             $('#grid_<?php echo $this->grid->getId(); ?> tbody').sortable({
                 handle: $('.handle'),
+                // a search kept from the last visit already hides some criteria (see js/grid/list.js)
+                disabled: $('#grid_<?php echo $this->grid->getId(); ?> span.handle').hasClass('disabled'),
                 helper: function (e, ui) {
                     ui.children().each(function () {
                         $(this).width($(this).width());
