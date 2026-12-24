@@ -166,3 +166,31 @@ Sensitive query parameters (passwords, auth tokens, session cookies, API secrets
 
 - **CSRF Tokens:** All state-changing POST requests (`user/*`, `paper/*`, `review/*`) validate a session-scoped token via `Episciences\Csrf\Helper`.
 - **ALTCHA Proof-of-Work:** Account creation and login endpoints integrate ALTCHA challenges (`user/altcha-challenge`) to mitigate automated brute-force attacks without user-tracking cookies.
+
+---
+
+## 7. Names, Logins & Output Escaping
+
+### Typed Names and Logins
+
+| Rule | Class | Where it applies |
+| :--- | :--- | :--- |
+| First, middle and last names are plain text: no `<` or `>`, no control character, no HTML character reference, with or without its final semicolon. A lone `&` is allowed (`Smith & Sons`). | `Episciences\User\Validate\PersonName` | Account creation and edition forms, invitation of a new reviewer, account created when an invitation is accepted on behalf of a reviewer |
+| A login has 3 to 100 letters, digits, spaces and `_ - . @ +` | `Episciences\User\Validate\Username` | Account creation, account created on behalf of a reviewer |
+
+- **Existing accounts are not checked.** Some were created before these rules or by other applications, and they must keep working: validate a name where it is typed, never in the setters of the user models.
+- **Invitation of a new reviewer:** `public/js/administratepaper/invitereviewer-modal.js` applies the same rule before the e-mail is written, so that nothing is lost; the server decides. A change of `PersonName` must be made in both files.
+- **Acceptance on behalf of a reviewer:** when the names of the temporary account are refused, no account is created (`InvalidPersonNameException`). The editor is told that the reviewer can accept the invitation with the link received by e-mail, and type their names themselves.
+- **Account created from an invitation:** the text fields are stored as the form filtered them (trimmed, tags of the biography removed), not as they were posted.
+
+### Displaying Names and Titles
+
+As stored values may contain markup, views always escape them with `$this->escape()`.
+
+Tooltips (`data-toggle="tooltip"`) display their `title` attribute as HTML (`activateTooltips()` in `public/js/functions.js`). A stored value is therefore escaped **twice**: once for the tooltip, once for the attribute.
+
+```php
+title="<?= $this->escape($this->escape($title)) ?>"
+```
+
+`tests/unit/modules/journal/views/AdminViewsOutputEscapingTest.php` renders the views with markup in these values: add a case there for each new view that displays them.

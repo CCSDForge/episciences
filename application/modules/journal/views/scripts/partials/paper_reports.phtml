@@ -9,7 +9,7 @@ $loggedUid = Episciences_Auth::getUid();
         $reviewer = new Episciences_Reviewer();
         $reviewer->find($uid);
         $reviewerScreenName = ($uid === $loggedUid) ?
-            ucfirst($this->translate('vous')) : $reviewer->getScreenName();
+            ucfirst($this->translate('vous')) : $this->escape((string)$reviewer->getScreenName());
 
         $byUid = $report->getOnbehalf_uid();
         $viaViceMessage = '';
@@ -18,7 +18,7 @@ $loggedUid = Episciences_Auth::getUid();
             $byUidUser = new Episciences_User();
             $byUidUser->find($byUid);
             $userScreenName = ($byUid === $loggedUid) ?
-                ucfirst($this->translate('vous')) : $byUidUser->getScreenName();
+                ucfirst($this->translate('vous')) : $this->escape((string)$byUidUser->getScreenName());
 
             $viaViceMessage .= '<span class="badge alert-info" style="margin-right: 5px;">' . ucfirst($this->translate('via')) . '</span>';
             $viaViceMessage .= ' [ ' . $userScreenName . ' ] ' . ' ';
