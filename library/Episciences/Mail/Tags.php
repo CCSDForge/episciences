@@ -159,8 +159,8 @@ class Episciences_Mail_Tags
 
     /**
      * Tags holding a plain text typed by a user or imported from a repository (names, usernames, e-mail addresses,
-     * article title, authors): escaped for the HTML body by Episciences_Mail::replaceTags(), raw in the subject
-     * (@see \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody())
+     * article title, authors, free texts of a form): escaped for the HTML body by Episciences_Mail::replaceTags(),
+     * raw in the subject (@see \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody())
      */
     public const array TEXT_TAGS = [
         self::TAG_SENDER_FULL_NAME,
@@ -193,6 +193,10 @@ class Episciences_Mail_Tags
         self::TAG_VOLUME_EDITORS,
         // usernames, one per line (UserDefaultController::sendLostLoginEmail()): the line breaks are kept
         self::TAG_MAIL_ACCOUNT_USERNAME_LIST,
+        // free texts of the refusal form of an invitation (ReviewersManager::refuseInvitationForm()): the line breaks
+        // are kept
+        self::TAG_REVIEWER_SUGGESTION,
+        self::TAG_REFUSAL_REASON,
     ];
 
     /**

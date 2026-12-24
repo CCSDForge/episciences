@@ -71,7 +71,7 @@ class Episciences_Mail extends Zend_Mail
 
     /**
      * Episciences_Mail constructor.
-     * @param null $charset
+     * @param string|null $charset
      * @throws Zend_Mail_Exception
      */
     public function __construct($charset = null, $rvCode = RVCODE)
@@ -829,7 +829,9 @@ class Episciences_Mail extends Zend_Mail
 
         $result['bodyText'] = $html->getText();
         if ($viewOnly) {
-            $result['bodyHtml'] = htmlspecialchars_decode($this->getBodyHtml(true));
+            // raw content: the quoted-printable encoding may split an entity between two lines, which is then not decoded
+            $part = $this->getBodyHtml();
+            $result['bodyHtml'] = $part instanceof Zend_Mime_Part ? htmlspecialchars_decode((string)$part->getRawContent()) : '';
         } else {
             $result['bodyHtml'] = htmlspecialchars_decode($this->getBody());
         }

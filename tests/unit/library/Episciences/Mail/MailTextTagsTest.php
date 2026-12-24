@@ -147,6 +147,33 @@ final class MailTextTagsTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function templatesWithARefusalReason(): array
+    {
+        return [
+            'default template, plain text' => ["Reason:\n%%REFUSAL_REASON%%\n--"],
+            'template customised by a journal, HTML' => ['Reason:<br>%%REFUSAL_REASON%%<br>--'],
+        ];
+    }
+
+    /**
+     * Reason typed on several lines in the refusal form of an invitation: each line is shown as typed
+     */
+    #[DataProvider('templatesWithARefusalReason')]
+    public function testTheRefusalReasonStaysTextAndKeepsItsLineBreaks(string $template): void
+    {
+        $mail = new Episciences_Mail('UTF-8');
+        $mail->addTag(Episciences_Mail_Tags::TAG_REFUSAL_REASON, "I'm away & busy\r\n\r\nn < 3 &lt;b&gt;");
+        $mail->setRawBody($template);
+
+        self::assertSame(
+            ['Reason:', "I'm away & busy", '', 'n < 3 &lt;b&gt;', '--'],
+            self::linesOfPlainTextBody(self::sentHtmlBody($mail))
+        );
+    }
+
+    /**
      * Screen names of the volume editors (Episciences_Volume::formatEditors()) in the copy editing mail
      */
     #[DataProvider('valuesTypedByAUser')]
