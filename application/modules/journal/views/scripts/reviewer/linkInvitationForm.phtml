@@ -10,7 +10,7 @@
 
 
         <p>
-            <?= sprintf($this->translate("Voulez-vous l’associer à votre compte %s %s < %s > %s pour continuer ?"), '<a>', $loggedScreenName, $loggedEmail, '</a>') ?>
+            <?= sprintf($this->translate("Voulez-vous l’associer à votre compte %s %s < %s > %s pour continuer ?"), '<a>', $this->escape((string)$loggedScreenName), $this->escape((string)$loggedEmail), '</a>') ?>
         </p>
 
         <div class="form-actions text-center">

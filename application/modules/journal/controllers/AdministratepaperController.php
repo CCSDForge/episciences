@@ -33,6 +33,8 @@ use Episciences\Paper\VolumePositionsViewer;
 use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\User\EmailPolicy;
+use Episciences\User\InvalidPersonNameException;
+use Episciences\User\Validate\PersonName;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 
 /**
@@ -44,6 +46,10 @@ class AdministratepaperController extends PaperDefaultController
     use Episciences_Paper_AccessControlControllerTrait;
     /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
     private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
+    /** Untranslated message of an acceptance on behalf of a temporary reviewer whose names are refused for a new account */
+    private const string REVIEWER_NAME_REFUSED_MESSAGE = "Le nom ou le prénom de ce relecteur contient des caractères non autorisés : son compte ne peut pas être créé à sa place. Le relecteur peut accepter lui-même l'invitation avec le lien reçu par e-mail.";
+    /** Names of a posted reviewer */
+    private const array REVIEWER_NAME_FIELDS = ['firstname', 'lastname', 'full_name'];
     private const INVITATION_TYPE_NEW_USER = 3;
     /** Untranslated message of a reviewer invitation rejected for its expired token, displayed with the invitation kept */
     private const string INVITATION_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier, de joindre à nouveau vos fichiers, le cas échéant, puis de l'envoyer à nouveau.";
@@ -1731,6 +1737,7 @@ class AdministratepaperController extends PaperDefaultController
         if (!isset($reviewer['firstname'])) {
             $reviewer['firstname'] = '';
         }
+        $reviewer = self::trimNames($reviewer);
 
         // One reading of the posted reviewer for every step below: a value that is not an id nor an invitation type
         // is refused, not converted
@@ -1762,6 +1769,12 @@ class AdministratepaperController extends PaperDefaultController
         $recipient = $this->invitationRecipient($reviewerId, $reviewer, $isTmpReviewer);
         if ($recipient === null) {
             $this->refuseReviewerInvitation($referer);
+            return false;
+        }
+
+        // the names of an existing account are not checked: they are not typed here
+        if ($reviewerId === 0 && !self::hasValidNames($reviewer)) {
+            $this->refuseInvitation(400, PersonName::MESSAGE, $referer);
             return false;
         }
 
@@ -1953,6 +1966,40 @@ class AdministratepaperController extends PaperDefaultController
             'user_name' => $userName !== '' ? $userName : null,
             'screen_name' => $account->getScreenName(),
         ];
+    }
+
+    /**
+     * Posted reviewer without the spaces, tabs and line breaks around the names (pasted with them)
+     *
+     * @param array<string, mixed> $reviewer posted reviewer
+     * @return array<string, mixed>
+     */
+    private static function trimNames(array $reviewer): array
+    {
+        foreach (self::REVIEWER_NAME_FIELDS as $field) {
+            if (is_string($reviewer[$field] ?? null)) {
+                $reviewer[$field] = trim($reviewer[$field]);
+            }
+        }
+
+        return $reviewer;
+    }
+
+    /**
+     * Whether the posted names of a new temporary account are plain text; a missing name is not an error here
+     *
+     * @param array<string, mixed> $reviewer posted reviewer
+     */
+    private static function hasValidNames(array $reviewer): bool
+    {
+        $validator = new PersonName();
+        foreach (self::REVIEWER_NAME_FIELDS as $field) {
+            if (isset($reviewer[$field]) && !$validator->isValid($reviewer[$field])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -4605,6 +4652,10 @@ class AdministratepaperController extends PaperDefaultController
             if ($resolved['created']) {
                 Episciences_Reviewer_AccountResolver::sendNewAccountPasswordEmail($user);
             }
+        } catch (InvalidPersonNameException) {
+            $result['message'] = $translator->translate(self::REVIEWER_NAME_REFUSED_MESSAGE);
+            echo json_encode($result, JSON_THROW_ON_ERROR);
+            return;
         } catch (Exception $e) {
             trigger_error($e->getMessage(), E_USER_WARNING);
             $result['message'] = $translator->translate("Une erreur s'est produite lors de l'acceptation de l'invitation");
