@@ -92,6 +92,7 @@ return [
     'Veuillez renseigner le champ "Modifications à apporter"' => 'Please fill in the "Revision request" field',
 
     "Invitation de relecteur sans réponse" => "Unanswered reviewer invitation",
+    "Invitation de relecteur expirée" => "Expired reviewer invitation",
     "Rappel avant date de livraison de relecture" => "Reminder before reviewing deadline",
     "Relance après date de livraison de relecture" => "Reminder after reviewing deadline",
     "Rappel avant date limite de modification" => "Reminder before revision deadline",
@@ -107,6 +108,7 @@ return [
 
     "la relance sera envoyée x jours après la date d'acceptation de l'article" => "the reminder will be sent x days after the date of acceptance of the article",
     "Saisir un nombre de jours (la relance sera envoyée x jours après l’expiration du délai paramétré dans la revue)." => "Enter a number of days (the reminder will be sent x days after the expiry of the time limit set in the review).",
+    'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour et au plus %d jours : la relance s’arrête %d jours après l’expiration)' => 'an automatic reminder can be sent x days after the expiration date of an unanswered review invitation (at least 1 day and at most %d days: the reminder stops %d days after the expiration)',
     "Saisir un nombre de jours (un rappel automatique pour une absence de réponse à une invitation de relecture peut être envoyé x jours après l’invitation)." => "Enter a number of days (an automatic reminder for an unanswered review invitation can be send x days after the invitation).",
 
 
@@ -198,6 +200,7 @@ return [
     "Erreurs :" => 'Errors: ',
     'Veuillez entrer une adresse e-mail valide' => 'Please use a valid email address',
     'Veuillez entrer un nom' => 'Please enter a name',
+    'Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle.' => 'A name cannot contain the < and > signs, HTML code or control characters.',
     'et un nom' => 'and a name',
     'Veuillez choisir un relecteur' => 'Please select a reviewer',
     'Veuillez saisir une date limite de relecture au format : AAAA-mm-jj' => 'Please select a reviewing deadline date with the following format: YYYY-mm-dd',
@@ -443,4 +446,9 @@ return [
     "affiliation(s) disponible(s)." => "affiliation(s) available.",
     "Erreur lors de la recherche des affiliations." => "Error while searching for affiliations.",
     "caractères restants" => "characters remaining",
+
+    // List of the mail templates
+    "%total% template(s)" => "%total% template(s)",
+    "%shown% template(s) sur %total%" => "%shown% of %total% template(s)",
+    "Rétablir le template par défaut « %name% » ? Votre version personnalisée sera supprimée dans toutes les langues." => "Revert “%name%” to the default template? Your customised version will be deleted in all languages.",
 ];

@@ -33,6 +33,8 @@ use Episciences\Paper\VolumePositionsViewer;
 use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\User\EmailPolicy;
+use Episciences\User\InvalidPersonNameException;
+use Episciences\User\Validate\PersonName;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 
 /**
@@ -44,6 +46,10 @@ class AdministratepaperController extends PaperDefaultController
     use Episciences_Paper_AccessControlControllerTrait;
     /** Invitation types posted by the reviewer invitation page: known reviewer, known account, new temporary account */
     private const REVIEWER_INVITATION_TYPES = [1, 2, self::INVITATION_TYPE_NEW_USER];
+    /** Untranslated message of an acceptance on behalf of a temporary reviewer whose names are refused for a new account */
+    private const string REVIEWER_NAME_REFUSED_MESSAGE = "Le nom ou le prénom de ce relecteur contient des caractères non autorisés : son compte ne peut pas être créé à sa place. Le relecteur peut accepter lui-même l'invitation avec le lien reçu par e-mail.";
+    /** Names of a posted reviewer */
+    private const array REVIEWER_NAME_FIELDS = ['firstname', 'lastname', 'full_name'];
     private const INVITATION_TYPE_NEW_USER = 3;
     /** Untranslated message of a reviewer invitation rejected for its expired token, displayed with the invitation kept */
     private const string INVITATION_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, l'invitation n'a pas été envoyée. Votre message a été conservé : merci de le vérifier, de joindre à nouveau vos fichiers, le cas échéant, puis de l'envoyer à nouveau.";
@@ -53,6 +59,10 @@ class AdministratepaperController extends PaperDefaultController
     private const array INVITATION_DRAFT_REVIEWER_KEYS = ['id', 'invitation_type', 'type', 'email', 'full_name', 'firstname', 'lastname', 'locale', 'user_name', 'screen_name'];
     /** Untranslated message of a paper status form (author sources, final version...) rejected for its request token */
     private const STATUS_FORM_EXPIRED_TOKEN_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre demande n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de recommencer.";
+    /** The reviewer of an expired invitation was invited again: removing them would cancel the new invitation */
+    private const string REVIEWER_REINVITED_MESSAGE = "Ce relecteur a été invité de nouveau depuis cette invitation : la retirer annulerait sa nouvelle invitation ou sa relecture.";
+    /** The reviewer of an expired invitation was invited again: accepting the old invitation would bypass the new one */
+    private const string REVIEWER_REINVITED_ACCEPTANCE_MESSAGE = "Ce relecteur a été invité de nouveau depuis cette invitation : acceptez plutôt sa nouvelle invitation.";
     public const ACTION_ASSIGNED = 'assigned';
     public const DATATABLE_COLUMNS = [
         '0' => 'paperid',
@@ -1727,6 +1737,7 @@ class AdministratepaperController extends PaperDefaultController
         if (!isset($reviewer['firstname'])) {
             $reviewer['firstname'] = '';
         }
+        $reviewer = self::trimNames($reviewer);
 
         // One reading of the posted reviewer for every step below: a value that is not an id nor an invitation type
         // is refused, not converted
@@ -1758,6 +1769,12 @@ class AdministratepaperController extends PaperDefaultController
         $recipient = $this->invitationRecipient($reviewerId, $reviewer, $isTmpReviewer);
         if ($recipient === null) {
             $this->refuseReviewerInvitation($referer);
+            return false;
+        }
+
+        // the names of an existing account are not checked: they are not typed here
+        if ($reviewerId === 0 && !self::hasValidNames($reviewer)) {
+            $this->refuseInvitation(400, PersonName::MESSAGE, $referer);
             return false;
         }
 
@@ -1949,6 +1966,40 @@ class AdministratepaperController extends PaperDefaultController
             'user_name' => $userName !== '' ? $userName : null,
             'screen_name' => $account->getScreenName(),
         ];
+    }
+
+    /**
+     * Posted reviewer without the spaces, tabs and line breaks around the names (pasted with them)
+     *
+     * @param array<string, mixed> $reviewer posted reviewer
+     * @return array<string, mixed>
+     */
+    private static function trimNames(array $reviewer): array
+    {
+        foreach (self::REVIEWER_NAME_FIELDS as $field) {
+            if (is_string($reviewer[$field] ?? null)) {
+                $reviewer[$field] = trim($reviewer[$field]);
+            }
+        }
+
+        return $reviewer;
+    }
+
+    /**
+     * Whether the posted names of a new temporary account are plain text; a missing name is not an error here
+     *
+     * @param array<string, mixed> $reviewer posted reviewer
+     */
+    private static function hasValidNames(array $reviewer): bool
+    {
+        $validator = new PersonName();
+        foreach (self::REVIEWER_NAME_FIELDS as $field) {
+            if (isset($reviewer[$field]) && !$validator->isValid($reviewer[$field])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -4052,6 +4103,27 @@ class AdministratepaperController extends PaperDefaultController
     }
 
     /**
+     * The reviewer of the assignment: their account, or their temporary account (with its screen name);
+     * null when they no longer exist
+     */
+    private static function findRemovedReviewer(Episciences_User_Assignment $assignment): Episciences_Reviewer|Episciences_User_Tmp|null
+    {
+        if ($assignment->isTmp_user()) {
+            $tmpReviewer = Episciences_TmpUsersManager::findById($assignment->getUid());
+            if (!$tmpReviewer instanceof Episciences_User_Tmp) {
+                return null;
+            }
+            $tmpReviewer->generateScreen_name();
+
+            return $tmpReviewer;
+        }
+
+        $reviewer = new Episciences_Reviewer();
+
+        return $reviewer->findWithCAS($assignment->getUid()) ? $reviewer : null;
+    }
+
+    /**
      * unassign a reviewer
      * @return bool
      * @throws Zend_Db_Statement_Exception
@@ -4076,6 +4148,16 @@ class AdministratepaperController extends PaperDefaultController
         ['assignment' => $oAssignment, 'paper' => $oPaper] = $resolved;
         $aid = (int)$oAssignment->getId();
 
+        if (!$isUninvited && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            // Status 200: the modal loader replaces an error response with a generic message.
+            // The OK button is hidden (data-modal-hide-submit); savereviewerremoval answers 409.
+            $this->_helper->viewRenderer->setNoRender();
+            echo '<div class="alert alert-warning" role="alert" data-modal-hide-submit>'
+                . $this->view->escape(Zend_Registry::get('Zend_Translate')->translate(self::REVIEWER_REINVITED_MESSAGE))
+                . '</div>';
+            return false;
+        }
+
         if (!$isUninvited) {
             //invitation object
             $oInvitation = Episciences_User_InvitationsManager::findById($oAssignment->getInvitation_id());
@@ -4088,17 +4170,25 @@ class AdministratepaperController extends PaperDefaultController
             $review = ['rvid' => RVID, 'code' => $oReview->getMailDisplayCode(), 'name' => $oReview->getName()];
 
             //user object
-            if ($oAssignment->isTmp_user()) {
-                $oReviewer = Episciences_TmpUsersManager::findById($oAssignment->getUid());
-                $oReviewer->generateScreen_name();
-                if ('' === $oReviewer->getScreenName()) {
-                    return false;
-                }
-            } else {
-                $oReviewer = new Episciences_Reviewer;
-                if (!$oReviewer->findWithCAS($oAssignment->getUid())) {
-                    return false;
-                }
+            $oReviewer = self::findRemovedReviewer($oAssignment);
+            if ($oReviewer === null) {
+                // a reviewer who no longer exists: answer instead of failing on a missing user
+                AppRegistry::getMonoLogger()?->warning(sprintf(
+                    'Reviewer removal form: reviewer %s%d of assignment #%d not found',
+                    $oAssignment->isTmp_user() ? 'tmp_' : '',
+                    (int)$oAssignment->getUid(),
+                    $aid
+                ));
+                $this->getResponse()->setHttpResponseCode(404);
+                $this->_helper->viewRenderer->setNoRender();
+                echo '<div class="alert alert-danger" role="alert">'
+                    . $this->view->escape(Zend_Registry::get('Zend_Translate')->translate('Impossible de trouver le relecteur'))
+                    . '</div>';
+                return false;
+            }
+
+            if ($oAssignment->isTmp_user() && '' === $oReviewer->getScreenName()) {
+                return false;
             }
 
             $locale = $oReviewer->getLangueid(true);
@@ -4263,6 +4353,13 @@ class AdministratepaperController extends PaperDefaultController
         $paper = $resolved['paper'];
         $id = (int)$oAssignment->getId();
 
+        if (!$isUninvited && Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($id)) {
+            $this->getResponse()->setHttpResponseCode(409);
+            $result['message'] = $translator->translate(self::REVIEWER_REINVITED_MESSAGE);
+            echo Zend_Json::encode($result);
+            return;
+        }
+
         if (!$isUninvited) {
             $post = $request->getPost(); //subject, body
             //invitation object
@@ -4414,6 +4511,12 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        if (Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            // Shown in the modal (status 200), like the other invitation states; the save action answers 409
+            $this->view->errorMessage = self::REVIEWER_REINVITED_ACCEPTANCE_MESSAGE;
+            return;
+        }
+
         if (!$paper->canBeReviewed()) {
             $this->view->errorMessage = 'Cet article ne peut plus être relu';
             return;
@@ -4512,6 +4615,13 @@ class AdministratepaperController extends PaperDefaultController
             return;
         }
 
+        if (Episciences_User_AssignmentsManager::hasNewerReviewerAssignment($aid)) {
+            $this->getResponse()->setHttpResponseCode(409);
+            $result['message'] = $translator->translate(self::REVIEWER_REINVITED_ACCEPTANCE_MESSAGE);
+            echo json_encode($result, JSON_THROW_ON_ERROR);
+            return;
+        }
+
         if (!$paper->canBeReviewed()) {
             $result['message'] = $translator->translate('Cet article ne peut plus être relu');
             echo json_encode($result, JSON_THROW_ON_ERROR);
@@ -4542,6 +4652,10 @@ class AdministratepaperController extends PaperDefaultController
             if ($resolved['created']) {
                 Episciences_Reviewer_AccountResolver::sendNewAccountPasswordEmail($user);
             }
+        } catch (InvalidPersonNameException) {
+            $result['message'] = $translator->translate(self::REVIEWER_NAME_REFUSED_MESSAGE);
+            echo json_encode($result, JSON_THROW_ON_ERROR);
+            return;
         } catch (Exception $e) {
             trigger_error($e->getMessage(), E_USER_WARNING);
             $result['message'] = $translator->translate("Une erreur s'est produite lors de l'acceptation de l'invitation");

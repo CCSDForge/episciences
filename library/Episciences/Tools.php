@@ -521,8 +521,8 @@ class Episciences_Tools
 
     /** return requested translations, in every language
      * @param $path
-     * @param null $file
-     * @param bool $pattern
+     * @param string|null $file
+     * @param string|bool $pattern
      * @return array
      */
     public static function getTranslations($path, $file = null, $pattern = false): array
@@ -575,8 +575,8 @@ class Episciences_Tools
         $translations = static::getTranslations($path, $file);
         // Filtre les traductions en fonction du pattern
         if (!empty($translations)) {
-            foreach ($translations as $lang => $currentTranslations) {
-                self::processTranslations($currentTranslations, $lang, $file, $pattern);
+            foreach (array_keys($translations) as $lang) {
+                self::processTranslations($translations[$lang], $lang, $file, $pattern);
             }
         }
 

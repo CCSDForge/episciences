@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:07:33Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1608.06993" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1608.06993</identifier>
+        <datestamp>2018-01-30</datestamp>
+            <setSpec>cs:cs:CV</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>Densely Connected Convolutional Networks</dc:title>
+            <dc:creator>Huang, Gao</dc:creator>
+            <dc:creator>Liu, Zhuang</dc:creator>
+            <dc:creator>van der Maaten, Laurens</dc:creator>
+            <dc:creator>Weinberger, Kilian Q.</dc:creator>
+            <dc:subject>Computer Vision and Pattern Recognition</dc:subject>
+            <dc:subject>Machine Learning</dc:subject>
+            <dc:description>Recent work has shown that convolutional networks can be substantially deeper, more accurate, and efficient to train if they contain shorter connections between layers close to the input and those close to the output. In this paper, we embrace this observation and introduce the Dense Convolutional Network (DenseNet), which connects each layer to every other layer in a feed-forward fashion. Whereas traditional convolutional networks with L layers have L connections - one between each layer and its subsequent layer - our network has L(L+1)/2 direct connections. For each layer, the feature-maps of all preceding layers are used as inputs, and its own feature-maps are used as inputs into all subsequent layers. DenseNets have several compelling advantages: they alleviate the vanishing-gradient problem, strengthen feature propagation, encourage feature reuse, and substantially reduce the number of parameters. We evaluate our proposed architecture on four highly competitive object recognition benchmark tasks (CIFAR-10, CIFAR-100, SVHN, and ImageNet). DenseNets obtain significant improvements over the state-of-the-art on most of them, whilst requiring less computation to achieve high performance. Code and pre-trained models are available at https://github.com/liuzhuang13/DenseNet . </dc:description>
+            <dc:description>CVPR 2017</dc:description>
+        <dc:date>2016-08-25</dc:date>
+            <dc:date>2018-01-28</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1608.06993</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1608.06993</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

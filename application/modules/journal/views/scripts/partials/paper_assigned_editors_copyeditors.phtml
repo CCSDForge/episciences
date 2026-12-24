@@ -11,7 +11,7 @@ $userRole = $this->userRole;
                             $msg = "";
                             foreach ($users as $user) {
                                 echo $this->escape($user->getScreenName()) . PHP_EOL;
-                                $msg .= $user->getScreenName() . '<br>';
+                                $msg .= $this->escape((string)$user->getScreenName()) . '<br>'; // the tooltip displays HTML
                             }
                             ?>
                             </span>

@@ -72,6 +72,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
             Episciences_Mail_Reminder::TYPE_ARTICLE_BLOCKED_IN_ACCEPTED_STATE  => 6,
             Episciences_Mail_Reminder::TYPE_ARTICLE_BLOCKED_IN_SUBMITTED_STATE => 7,
             Episciences_Mail_Reminder::TYPE_ARTICLE_BLOCKED_IN_REVIEWED_STATE  => 8,
+            Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION                 => 9,
         ];
 
         foreach ($expected as $const => $value) {
@@ -230,6 +231,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
             Episciences_Mail_Reminder::TYPE_UNANSWERED_INVITATION => Episciences_Mail_TemplatesManager::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION,
             Episciences_Mail_Reminder::TYPE_BEFORE_REVIEWING_DEADLINE => Episciences_Mail_TemplatesManager::TYPE_REMINDER_BEFORE_RATING_DEADLINE_EDITOR_VERSION,
             Episciences_Mail_Reminder::TYPE_AFTER_REVIEWING_DEADLINE => Episciences_Mail_TemplatesManager::TYPE_REMINDER_AFTER_RATING_DEADLINE_EDITOR_VERSION,
+            Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION => Episciences_Mail_TemplatesManager::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION,
         ];
 
         foreach ($editorTemplates as $type => $template) {
@@ -239,6 +241,29 @@ final class Episciences_Mail_ReminderTest extends TestCase
         }
 
         return $cases;
+    }
+
+    public function testExpiredInvitationIsSentToTheEditorialTeamOnly(): void
+    {
+        self::assertSame(
+            [\Episciences_Acl::ROLE_EDITOR, \Episciences_Acl::ROLE_CHIEF_EDITOR, \Episciences_Acl::ROLE_SECRETARY],
+            array_values(Episciences_Mail_Reminder::MAPPING_REMINDER_RECIPIENTS[Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION])
+        );
+    }
+
+    public function testExpiredInvitationEditorCopyUsesItsTemplate(): void
+    {
+        self::assertSame(
+            'reminder_expired_reviewer_invitation_editor_version',
+            constant(Episciences_Mail_Reminder::getTemplateConstantName(
+                Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION, \Episciences_Acl::ROLE_EDITOR
+            ))
+        );
+    }
+
+    public function testExpiredInvitationIsDeduplicatedAcrossRoles(): void
+    {
+        self::assertContains(Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION, Episciences_Mail_Reminder::DEDUPLICATED_TYPES);
     }
 
     public function testChiefEditorKeepsItsOwnTemplateWhenDefined(): void
@@ -1248,6 +1273,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
             'secretary copy: same key as the editor copy' => [$after, \Episciences_Acl::ROLE_SECRETARY, $recipient, '2|123|7|reviewer.x@example.org'],
             'another reviewer: different key' => [$after, \Episciences_Acl::ROLE_EDITOR, self::buildDeduplicationRecipient(7, 123, 'reviewer.y@example.org'), '2|123|7|reviewer.y@example.org'],
             'another reminder type: different key' => [Episciences_Mail_Reminder::TYPE_UNANSWERED_INVITATION, \Episciences_Acl::ROLE_EDITOR, $recipient, '0|123|7|reviewer.x@example.org'],
+            'expired invitation, chief editor copy' => [Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION, \Episciences_Acl::ROLE_CHIEF_EDITOR, $recipient, '9|123|7|reviewer.x@example.org'],
             'type outside the deduplicated ones' => [Episciences_Mail_Reminder::TYPE_ARTICLE_BLOCKED_IN_ACCEPTED_STATE, \Episciences_Acl::ROLE_EDITOR, $recipient, null],
             'reviewer role' => [$after, \Episciences_Acl::ROLE_REVIEWER, $recipient, null],
             'author role' => [$after, \Episciences_Acl::ROLE_AUTHOR, $recipient, null],
@@ -1268,6 +1294,630 @@ final class Episciences_Mail_ReminderTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // addDelayAndRepetitionConditions() — delay / repetition of the reminders based on a start date
+    // -------------------------------------------------------------------------
+
+    /**
+     * @dataProvider delayAndRepetitionConditionsProvider
+     */
+    public function testAddDelayAndRepetitionConditions(string $column, int $delay, int $repetition, array $expectedWhere): void
+    {
+        $reminder = new Episciences_Mail_Reminder();
+        $reminder->setRepetition($repetition);
+        $sql = new \Zend_Db_Select($this->createMock(\Zend_Db_Adapter_Abstract::class));
+
+        $this->invokePrivateMethod($reminder, 'addDelayAndRepetitionConditions', [$sql, "'2026-12-08'", $column, $delay]);
+
+        $this->assertSame($expectedWhere, $sql->getPart(\Zend_Db_Select::WHERE));
+    }
+
+    public static function delayAndRepetitionConditionsProvider(): array
+    {
+        $date = "'2026-12-08'";
+
+        return [
+            // same SQL as before the extraction from getUnansweredInvitationRecipients()
+            'unanswered invitation, once' => ['SENDING_DATE', 7, 0, [
+                "($date = DATE_ADD(DATE(SENDING_DATE), INTERVAL 7 DAY))",
+            ]],
+            'unanswered invitation, repeated' => ['SENDING_DATE', 7, 3, [
+                "(SENDING_DATE < $date)",
+                "AND (TIMESTAMPDIFF(DAY, DATE_ADD(DATE(SENDING_DATE), INTERVAL 7 DAY), DATE($date)) = 0"
+                . " OR ( DATEDIFF(DATE($date), DATE(SENDING_DATE)) > 7"
+                . " AND MOD(TIMESTAMPDIFF(DAY, $date, DATE_ADD(DATE(SENDING_DATE), INTERVAL 7 DAY)), 3) = 0))",
+            ]],
+            'expired invitation, once' => ['EXPIRATION_DATE', 2, 0, [
+                "($date = DATE_ADD(DATE(EXPIRATION_DATE), INTERVAL 2 DAY))",
+            ]],
+            'expired invitation, repeated' => ['EXPIRATION_DATE', 2, 7, [
+                "(EXPIRATION_DATE < $date)",
+                "AND (TIMESTAMPDIFF(DAY, DATE_ADD(DATE(EXPIRATION_DATE), INTERVAL 2 DAY), DATE($date)) = 0"
+                . " OR ( DATEDIFF(DATE($date), DATE(EXPIRATION_DATE)) > 2"
+                . " AND MOD(TIMESTAMPDIFF(DAY, $date, DATE_ADD(DATE(EXPIRATION_DATE), INTERVAL 2 DAY)), 7) = 0))",
+            ]],
+        ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Expired invitation reminder — recipients
+    // -------------------------------------------------------------------------
+
+    private const array EXPIRED_INVITATION_ROW = [
+        'INVITATION_ID' => 41,
+        'INVITATION_DATE' => '2024-01-01 10:00:00',
+        'EXPIRATION_DATE' => '2024-02-01 10:00:00',
+    ];
+    private const string PAPER_MANAGEMENT_URL = 'https://journal.example.org/administratepaper/view/id/7';
+
+    public function testExpiredInvitationRecipientGetsTheReviewerAndThePaperManagementPage(): void
+    {
+        $recipient = Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+            $this->createSupervisorMock(1, 'chief@example.com'),
+            $this->createPaperMock(),
+            ['uid' => 200, 'email' => 'reviewer@example.com', 'fullname' => 'Reviewer Name'],
+            self::EXPIRED_INVITATION_ROW,
+            self::PAPER_MANAGEMENT_URL
+        );
+
+        $this->assertSame(1, $recipient['uid']);
+        $this->assertSame('chief@example.com', $recipient['email']);
+        $this->assertSame('en', $recipient['lang']);
+        // %%REMINDER_DELAY%% counts the days since the expiration
+        $this->assertSame('2024-02-01 10:00:00', $recipient['deadline']);
+
+        $tags = $recipient['tags'];
+        $this->assertSame(7, $tags[\Episciences_Mail_Tags::TAG_ARTICLE_ID]);
+        $this->assertSame(3, $tags[\Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID]);
+        $this->assertSame('Title', $tags[\Episciences_Mail_Tags::TAG_ARTICLE_TITLE]);
+        $this->assertSame('Reviewer Name', $tags[\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
+        $this->assertSame('reviewer@example.com', $tags[\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
+        $this->assertSame(self::PAPER_MANAGEMENT_URL, $tags[\Episciences_Mail_Tags::TAG_PAPER_URL]);
+        $this->assertNotEmpty($tags[\Episciences_Mail_Tags::TAG_INVITATION_DATE]);
+        $this->assertNotEmpty($tags[\Episciences_Mail_Tags::TAG_EXPIRATION_DATE]);
+        $this->assertNotSame($tags[\Episciences_Mail_Tags::TAG_INVITATION_DATE], $tags[\Episciences_Mail_Tags::TAG_EXPIRATION_DATE]);
+        // the expired invitation link is not sent
+        $this->assertArrayNotHasKey(\Episciences_Mail_Tags::TAG_INVITATION_LINK, $tags);
+    }
+
+    public function testExpiredInvitationOfAReviewerWhoNoLongerExistsIsStillNotified(): void
+    {
+        $recipient = Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+            $this->createSupervisorMock(1, 'editor@example.com'),
+            $this->createPaperMock(),
+            ['uid' => null, 'email' => null, 'fullname' => null],
+            self::EXPIRED_INVITATION_ROW,
+            self::PAPER_MANAGEMENT_URL
+        );
+
+        // translation keys (the test translator has no translation)
+        $this->assertSame('Relecteur inconnu', $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
+        $this->assertSame('adresse inconnue', $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
+    }
+
+    /**
+     * Two deleted reviewers both have the "unknown address": the invitation id tells their reminders apart, while the
+     * copies of one invitation sent through several roles keep the same key
+     */
+    public function testExpiredInvitationsOfTwoDeletedReviewersHaveDifferentDeduplicationKeys(): void
+    {
+        $deletedReviewer = ['uid' => null, 'email' => null, 'fullname' => null];
+        $build = fn(int $invitationId): array => Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+            $this->createSupervisorMock(1, 'editor@example.com'),
+            $this->createPaperMock(),
+            $deletedReviewer,
+            ['INVITATION_ID' => $invitationId] + self::EXPIRED_INVITATION_ROW,
+            self::PAPER_MANAGEMENT_URL
+        );
+        $type = Episciences_Mail_Reminder::TYPE_EXPIRED_INVITATION;
+
+        $editorCopy = Episciences_Mail_Reminder::getDeduplicationKey($type, \Episciences_Acl::ROLE_EDITOR, $build(41));
+        $chiefEditorCopy = Episciences_Mail_Reminder::getDeduplicationKey($type, \Episciences_Acl::ROLE_CHIEF_EDITOR, $build(41));
+        $otherInvitation = Episciences_Mail_Reminder::getDeduplicationKey($type, \Episciences_Acl::ROLE_CHIEF_EDITOR, $build(42));
+
+        $this->assertSame('9|7|1|invitation:41', $editorCopy);
+        $this->assertSame($editorCopy, $chiefEditorCopy);
+        $this->assertSame('9|7|1|invitation:42', $otherInvitation);
+    }
+
+    /**
+     * The tags are inserted as is in the HTML body: a reviewer name or email, or a paper title, is displayed as typed
+     * in the sent mail; the mail history shows it escaped once, as the account values
+     * (@see \Episciences\User\MailRecipient)
+     *
+     * @return array<string, array{0: string, 1: string}> (reviewer name or email, history text)
+     */
+    public static function reviewerValuesToEscape(): array
+    {
+        return [
+            'tag' => ['<a href="https://example.org">Name</a>', '&lt;a href="https://example.org"&gt;Name&lt;/a&gt;'],
+            'entity-encoded tag' => ['&lt;img src=x onerror=alert(1)&gt;', '&amp;lt;img src=x onerror=alert(1)&amp;gt;'],
+            'entity-like sequence in an address' => ['a&amp@example.org', 'a&amp;amp@example.org'],
+            'apostrophe and ampersand' => ["O'Brien & Co", "O'Brien &amp; Co"],
+            'accented name' => ['Élodie Durand', 'Élodie Durand'],
+        ];
+    }
+
+    /**
+     * @dataProvider reviewerValuesToEscape
+     */
+    public function testExpiredInvitationReviewerNameAndEmailAndPaperTitleStayTextInTheSentMail(string $value, string $historyText): void
+    {
+        $recipient = $this->escapedExpiredInvitationRecipient($value);
+
+        $mail = new \Episciences_Mail('UTF-8');
+        $mail->addTag(\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
+        $mail->addTag(\Episciences_Mail_Tags::TAG_REVIEWER_MAIL, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
+        $mail->addTag(\Episciences_Mail_Tags::TAG_ARTICLE_TITLE, $recipient['tags'][\Episciences_Mail_Tags::TAG_ARTICLE_TITLE]);
+        $mail->setRawBody('<p>%%REVIEWER_FULLNAME%%</p><p>%%REVIEWER_EMAIL%%</p><p>' . \Episciences_Mail_Tags::TAG_ARTICLE_TITLE . '</p>');
+
+        // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
+        $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
+        $this->assertNotFalse($xml);
+        $sentHtml = htmlspecialchars_decode((string)$xml->bodyHtml);
+        // the mail history (Episciences_Mail::toArray())
+        $historyHtml = htmlspecialchars_decode($mail->getBody());
+
+        $this->assertSame([$value, $value, $value], $this->paragraphTexts($sentHtml));
+        $this->assertSame([$historyText, $historyText, $historyText], $this->paragraphTexts($historyHtml));
+    }
+
+    /**
+     * @return array<string, array{0: string}> reviewer name, email and paper title
+     */
+    public static function subjectValues(): array
+    {
+        return [
+            'ampersand and apostrophe' => ["O'Brien & Co"],
+            'tag' => ['<a href="https://example.org">Name</a>'],
+            'accented name' => ['Élodie Durand'],
+        ];
+    }
+
+    /**
+     * The subject is plain text, escaped once in the mail file and decoded once by Episciences_Mail_Sender::send():
+     * it gets the raw values, not those escaped for the HTML body
+     *
+     * @dataProvider subjectValues
+     */
+    public function testExpiredInvitationSubjectShowsTheValuesAsTyped(string $value): void
+    {
+        $recipient = $this->escapedExpiredInvitationRecipient($value);
+
+        $mail = new \Episciences_Mail('UTF-8');
+        foreach ($recipient['tags'] as $name => $tagValue) {
+            $mail->addTag($name, $tagValue);
+        }
+        foreach ($recipient['subject_tags'] as $name => $tagValue) {
+            $mail->addSubjectTag($name, $tagValue);
+        }
+        $mail->setSubject(implode(' | ', [
+            \Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME,
+            \Episciences_Mail_Tags::TAG_REVIEWER_MAIL,
+            \Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
+        ]));
+        $expected = "$value | $value | $value";
+
+        // the mail history (Episciences_Mail::toArray())
+        $this->assertSame($expected, $mail->getDecodedSubject());
+        // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
+        $xml = simplexml_load_string('<mail><subject>' . htmlspecialchars($mail->getDecodedSubject()) . '</subject></mail>');
+        $this->assertNotFalse($xml);
+        $this->assertSame($expected, htmlspecialchars_decode((string)$xml->subject));
+        // the body keeps the value escaped for the HTML body
+        $this->assertSame(
+            \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody($value),
+            $mail->getTags()[\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]
+        );
+    }
+
+    /**
+     * Names, username and addresses typed by a user, or a paper title imported from a repository
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function recipientValuesToEscape(): array
+    {
+        return [
+            // a screen name goes through strip_tags() and loses its slashes (Episciences_User::cleanScreenName()):
+            // markup survives as entities, and the entity of the slash keeps the link URL
+            'entity-encoded link, as kept in a screen name' => ['&lt;a href="https:&#47;&#47;example.org"&gt;Click here'],
+            // first name and last name are not filtered on input
+            'tag' => ['<a href="https://example.org">Name</a>'],
+            'apostrophe and ampersand' => ["O'Brien & Co"],
+            'accented name' => ['Élodie Durand'],
+        ];
+    }
+
+    /**
+     * Episciences_Mail_Sender::send() decodes the HTML body once: the text tags (names, username, addresses, title)
+     * must be displayed as typed, never as live HTML
+     *
+     * @dataProvider recipientValuesToEscape
+     */
+    public function testTextTagsStayTextInTheSentReminder(string $value): void
+    {
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
+            'tags' => array_fill_keys(Episciences_Mail_Reminder::HTML_TEXT_TAGS, $value),
+        ]);
+
+        $mail = $this->reminderMail($recipient);
+        $mail->setRawBody(implode('', array_map(
+            static fn(string $tag): string => "<p>$tag</p>",
+            Episciences_Mail_Reminder::HTML_TEXT_TAGS
+        )));
+
+        // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
+        $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
+        $this->assertNotFalse($xml);
+        $sentHtml = htmlspecialchars_decode((string)$xml->bodyHtml);
+
+        $this->assertSame(
+            array_fill(0, count(Episciences_Mail_Reminder::HTML_TEXT_TAGS), $value),
+            $this->paragraphTexts($sentHtml)
+        );
+    }
+
+    /**
+     * The subject is plain text: it gets the raw values, not those escaped for the HTML body
+     *
+     * @dataProvider recipientValuesToEscape
+     */
+    public function testTextTagsAreRawInTheReminderSubject(string $value): void
+    {
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
+            'tags' => array_fill_keys(Episciences_Mail_Reminder::HTML_TEXT_TAGS, $value),
+        ]);
+
+        $mail = $this->reminderMail($recipient);
+        $mail->setSubject(implode(' | ', Episciences_Mail_Reminder::HTML_TEXT_TAGS));
+
+        $this->assertSame(
+            implode(' | ', array_fill(0, count(Episciences_Mail_Reminder::HTML_TEXT_TAGS), $value)),
+            $mail->getDecodedSubject()
+        );
+    }
+
+    /**
+     * Tags of the reminders about another person than the recipient: the reviewer (unanswered invitation, reviewing
+     * deadlines), the author (revision deadlines) and the paper title (every reminder)
+     *
+     * @dataProvider recipientValuesToEscape
+     */
+    public function testReviewerAuthorAndTitleTagsStayTextInTheSentReminder(string $value): void
+    {
+        $tagNames = [
+            \Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME,
+            \Episciences_Mail_Tags::TAG_REVIEWER_MAIL,
+            \Episciences_Mail_Tags::TAG_AUTHOR_FULL_NAME,
+            \Episciences_Mail_Tags::TAG_AUTHOR_EMAIL,
+            \Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
+        ];
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags(['tags' => array_fill_keys($tagNames, $value)]);
+
+        $mail = $this->reminderMail($recipient);
+        $mail->setRawBody(implode('', array_map(static fn(string $tag): string => "<p>$tag</p>", $tagNames)));
+        $mail->setSubject(implode(' | ', $tagNames));
+
+        $this->assertSame(array_fill(0, count($tagNames), $value), $this->paragraphTexts($this->sentHtmlBody($mail)));
+        $this->assertSame(implode(' | ', array_fill(0, count($tagNames), $value)), $mail->getDecodedSubject());
+    }
+
+    /**
+     * Reminders whose text tags are filled by another person than the recipient, or imported
+     *
+     * @return array<string, array{0: string, 1: string, 2: string}> (reminder type, tag, raw value)
+     */
+    public static function reminderTextTagCases(): array
+    {
+        return [
+            'expired invitation, title with an ampersand' => ['expired', \Episciences_Mail_Tags::TAG_ARTICLE_TITLE, 'A & B'],
+            'unanswered invitation, markup in the reviewer name' => [
+                'unanswered', \Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME, '<a href="https://example.org">Click</a>',
+            ],
+        ];
+    }
+
+    /**
+     * The recipient holds raw values and escapeRecipientTags() escapes them once: the sent body shows the value as
+     * typed, as text, and the subject gets the raw value
+     *
+     * @dataProvider reminderTextTagCases
+     */
+    public function testReminderTextTagIsEscapedOnceAndStaysText(string $type, string $tag, string $value): void
+    {
+        $recipient = match ($type) {
+            'expired' => $this->escapedExpiredInvitationRecipient($value),
+            // tags of an editor built by getUnansweredInvitationRecipients()
+            'unanswered' => Episciences_Mail_Reminder::escapeRecipientTags(['tags' => [
+                \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
+                \Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'Title',
+                \Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => $value,
+                \Episciences_Mail_Tags::TAG_REVIEWER_MAIL => 'reviewer@example.org',
+                \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'Editor',
+            ]]),
+        };
+
+        $this->assertSame(\Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody($value), $recipient['tags'][$tag]);
+        $this->assertSame($value, $recipient['subject_tags'][$tag]);
+
+        $mail = $this->reminderMail($recipient);
+        $mail->setRawBody("<p>$tag</p>");
+        $mail->setSubject($tag);
+
+        $this->assertSame([$value], $this->paragraphTexts($this->sentHtmlBody($mail)));
+        $this->assertSame($value, $mail->getDecodedSubject());
+    }
+
+    public function testExpiredInvitationRecipientHoldsRawValues(): void
+    {
+        $recipient = Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+            $this->createSupervisorMock(1, 'editor@example.com'),
+            $this->createPaperMock('A & B'),
+            ['uid' => 200, 'email' => 'a&b@example.org', 'fullname' => '<b>Name</b>'],
+            self::EXPIRED_INVITATION_ROW,
+            self::PAPER_MANAGEMENT_URL
+        );
+
+        $this->assertSame('A & B', $recipient['tags'][\Episciences_Mail_Tags::TAG_ARTICLE_TITLE]);
+        $this->assertSame('a&b@example.org', $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_MAIL]);
+        $this->assertSame('<b>Name</b>', $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
+        $this->assertArrayNotHasKey('subject_tags', $recipient);
+    }
+
+    public function testEscapeRecipientTagsLeavesTheOtherTagsAndKeepsTheSubjectTags(): void
+    {
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
+            'uid' => 1,
+            'fullname' => 'A & B',
+            'tags' => [
+                \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'A & B',
+                \Episciences_Mail_Tags::TAG_PAPER_URL => 'https://example.org/a?b=1&c=2',
+                \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
+            ],
+            'subject_tags' => [\Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'Title & co'],
+        ]);
+
+        $this->assertSame('A &amp;amp; B', $recipient['tags'][\Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME]);
+        // tags holding no text (link, id), and the fields used for the address, are not changed
+        $this->assertSame('https://example.org/a?b=1&c=2', $recipient['tags'][\Episciences_Mail_Tags::TAG_PAPER_URL]);
+        $this->assertSame(12, $recipient['tags'][\Episciences_Mail_Tags::TAG_ARTICLE_ID]);
+        $this->assertSame('A & B', $recipient['fullname']);
+        // a recipient tag the reminder does not fill is not added
+        $this->assertArrayNotHasKey(\Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME, $recipient['tags']);
+        $this->assertSame([
+            \Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'Title & co',
+            \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'A & B',
+        ], $recipient['subject_tags']);
+    }
+
+    public function testEscapeRecipientTagsAcceptsARecipientWithoutTags(): void
+    {
+        $recipient = Episciences_Mail_Reminder::escapeRecipientTags(['uid' => 1]);
+
+        $this->assertSame([], $recipient['tags']);
+        $this->assertSame([], $recipient['subject_tags']);
+    }
+
+    /**
+     * Mail filled as scripts/reminders.php does: body tags, then subject tags
+     *
+     * @param array<string, mixed> $recipient
+     */
+    private function reminderMail(array $recipient): \Episciences_Mail
+    {
+        $mail = new \Episciences_Mail('UTF-8');
+        foreach ($recipient['tags'] as $name => $tagValue) {
+            $mail->addTag($name, $tagValue);
+        }
+        foreach ($recipient['subject_tags'] as $name => $tagValue) {
+            $mail->addSubjectTag($name, $tagValue);
+        }
+
+        return $mail;
+    }
+
+    /**
+     * Expired invitation recipient as scripts/reminders.php sends it: built, then escaped by escapeRecipientTags()
+     * (reviewer name and email, paper title: $value)
+     *
+     * @return array<string, mixed>
+     */
+    private function escapedExpiredInvitationRecipient(string $value): array
+    {
+        return Episciences_Mail_Reminder::escapeRecipientTags(Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+            $this->createSupervisorMock(1, 'editor@example.com'),
+            $this->createPaperMock($value),
+            ['uid' => 200, 'email' => $value, 'fullname' => $value],
+            self::EXPIRED_INVITATION_ROW,
+            self::PAPER_MANAGEMENT_URL
+        ));
+    }
+
+    /**
+     * HTML body as sent: the mail file written by Episciences_Mail::write(), decoded by Episciences_Mail_Sender::send()
+     */
+    private function sentHtmlBody(\Episciences_Mail $mail): string
+    {
+        $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
+        $this->assertNotFalse($xml);
+
+        return htmlspecialchars_decode((string)$xml->bodyHtml);
+    }
+
+    /**
+     * The text of each paragraph of $html, which must hold only paragraphs of text (no injected element)
+     *
+     * @return string[]
+     */
+    private function paragraphTexts(string $html): array
+    {
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8"><body>' . $html . '</body>', LIBXML_NOERROR);
+        $body = $dom->getElementsByTagName('body')->item(0);
+        $this->assertNotNull($body);
+
+        $texts = [];
+        foreach ($body->childNodes as $paragraph) {
+            $this->assertSame('p', $paragraph->nodeName);
+            $this->assertCount(1, $paragraph->childNodes);
+            $this->assertSame(XML_TEXT_NODE, $paragraph->firstChild->nodeType, 'the reviewer value became HTML');
+            $texts[] = $paragraph->textContent;
+        }
+
+        return $texts;
+    }
+
+    /**
+     * Only papers that may still need reviewers are reminded (submitted, waiting for reviewing, being reviewed);
+     * a reviewed paper has enough reports: only the first reminder tells the editorial team the invitation expired
+     *
+     * @return array<string, array{0: int, 1: bool, 2: bool}> (paper status, first reminder, due)
+     */
+    public static function expiredInvitationReminderDueCases(): array
+    {
+        $cases = [
+            'reviewed, first reminder' => [\Episciences_Paper::STATUS_REVIEWED, true, true],
+            'reviewed, repeated reminder' => [\Episciences_Paper::STATUS_REVIEWED, false, false],
+        ];
+
+        foreach ([
+            'submitted' => \Episciences_Paper::STATUS_SUBMITTED,
+            'waiting for reviewing' => \Episciences_Paper::STATUS_OK_FOR_REVIEWING,
+            'being reviewed' => \Episciences_Paper::STATUS_BEING_REVIEWED,
+        ] as $label => $status) {
+            $cases["$label, first reminder"] = [$status, true, true];
+            $cases["$label, repeated reminder"] = [$status, false, true];
+        }
+
+        // no reviewer to look for: the editor decides, the author revises, or the review is over
+        foreach ([
+            'answer without modifications' => \Episciences_Paper::STATUS_NO_REVISION,
+            'waiting for minor revision' => \Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION,
+            'pending clarification' => \Episciences_Paper::STATUS_WAITING_FOR_COMMENTS,
+            'temporary version' => \Episciences_Paper::STATUS_TMP_VERSION,
+            'accepted' => \Episciences_Paper::STATUS_ACCEPTED,
+            'accepted, waiting for the author validation' => \Episciences_Paper::STATUS_ACCEPTED_WAITING_FOR_AUTHOR_VALIDATION,
+            'approved by the author, waiting for publication' => \Episciences_Paper::STATUS_APPROVED_BY_AUTHOR_WAITING_FOR_FINAL_PUBLICATION,
+            'published' => \Episciences_Paper::STATUS_PUBLISHED,
+        ] as $label => $status) {
+            $cases["$label, first reminder"] = [$status, true, false];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @dataProvider expiredInvitationReminderDueCases
+     */
+    public function testExpiredInvitationIsRemindedOnlyForPapersThatMayNeedReviewers(int $paperStatus, bool $isFirstReminder, bool $due): void
+    {
+        $this->assertSame($due, Episciences_Mail_Reminder::isExpiredInvitationReminderDue($paperStatus, $isFirstReminder));
+    }
+
+    /**
+     * End of the name of an expired invitation reminder in the reminders list
+     *
+     * @return array<string, array{0: int, 1: int, 2: string, 3: string}> (delay, repetition, French, English)
+     */
+    public static function expiredInvitationNameNotes(): array
+    {
+        return [
+            'single reminder: always within the 90 days' => [5, 0, '', ''],
+            'repeated reminders: stop after 90 days' => [5, 7, ', 90 jours au plus après l’expiration', ', at most 90 days after the expiration'],
+            'last delay that sends a reminder, on the 90th day' => [90, 0, '', ''],
+            'last delay that sends a reminder, with a repetition' => [90, 7, ', 90 jours au plus après l’expiration', ', at most 90 days after the expiration'],
+            'delay of 91 days: never sent' => [91, 0, ' | aucune relance envoyée : délai de plus de 90 jours', ' | no reminder sent: delay of more than 90 days'],
+            'longer delay with a repetition: never sent' => [120, 7, ' | aucune relance envoyée : délai de plus de 90 jours', ' | no reminder sent: delay of more than 90 days'],
+        ];
+    }
+
+    /**
+     * @dataProvider expiredInvitationNameNotes
+     */
+    public function testExpiredInvitationNameTellsTheReminderWindow(int $delay, int $repetition, string $french, string $english): void
+    {
+        $translator = new \Zend_Translate([
+            'adapter' => \Zend_Translate::AN_ARRAY,
+            'content' => require APPLICATION_PATH . '/languages/en/views.php',
+            'locale' => 'en',
+        ]);
+
+        $this->assertSame($french, Episciences_Mail_Reminder::expiredInvitationNameNote($delay, $repetition, $translator, 'fr'));
+        $this->assertSame($english, Episciences_Mail_Reminder::expiredInvitationNameNote($delay, $repetition, $translator, 'en'));
+    }
+
+    public function testExpiredInvitationEditorCopyGoesToTheAssignedEditors(): void
+    {
+        $reminder = new Episciences_Mail_Reminder();
+        $reminder->setRecipient(\Episciences_Acl::ROLE_EDITOR);
+        $editors = [5 => $this->createSupervisorMock(5, 'editor@example.com')];
+
+        $paper = $this->createPaperMock();
+        $paper->expects($this->once())->method('getEditors')->with(true, true)->willReturn($editors);
+
+        $this->assertSame($editors, $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper]));
+    }
+
+    /**
+     * The invited reviewer who is also a chief editor or a secretary gets the reminder in that role too:
+     * only the author and the co-authors are left out
+     */
+    public function testExpiredInvitationSupervisorsKeepTheInvitedReviewer(): void
+    {
+        $reminder = new Episciences_Mail_Reminder();
+        $reminder->setRecipient(\Episciences_Acl::ROLE_SECRETARY);
+        $this->setPrivateProperty($reminder, '_supervisorFilterContextCache', [7 => [
+            'authorUid' => 100,
+            'coAuthorUids' => [50],
+            'supervisors' => [
+                1 => $this->createSupervisorMock(1, 'kept@example.com'),
+                100 => $this->createSupervisorMock(100, 'author@example.com'),
+                50 => $this->createSupervisorMock(50, 'coauthor@example.com'),
+                200 => $this->createSupervisorMock(200, 'reviewer@example.com'),
+            ],
+        ]]);
+
+        $addressees = $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$this->createPaperMock()]);
+
+        $this->assertSame([1, 200], array_keys($addressees));
+    }
+
+    public function testExpiredInvitationOfADeletedTemporaryReviewerIsSentToTheSupervisors(): void
+    {
+        $reminder = new Episciences_Mail_Reminder();
+        $reminder->setRecipient(\Episciences_Acl::ROLE_CHIEF_EDITOR);
+        $this->setPrivateProperty($reminder, '_supervisorFilterContextCache', [7 => [
+            'authorUid' => 100,
+            'coAuthorUids' => [],
+            'supervisors' => [1 => $this->createSupervisorMock(1, 'chief@example.com')],
+        ]]);
+
+        $this->assertSame([1], array_keys($this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$this->createPaperMock()])));
+    }
+
+    public function testExpiredInvitationOfADeletedTemporaryReviewerIsStillSentToTheAssignedEditors(): void
+    {
+        $reminder = new Episciences_Mail_Reminder();
+        $reminder->setRecipient(\Episciences_Acl::ROLE_EDITOR);
+        $editors = [1 => $this->createSupervisorMock(1, 'editor@example.com')];
+        $paper = $this->createPaperMock();
+        $paper->method('getEditors')->willReturn($editors);
+
+        $this->assertSame($editors, $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper]));
+    }
+
+    public function testExpiredInvitationHasNoAddresseeOutsideTheEditorialRoles(): void
+    {
+        $reminder = new Episciences_Mail_Reminder();
+        $reminder->setRecipient(\Episciences_Acl::ROLE_REVIEWER);
+
+        $paper = $this->createPaperMock();
+        $paper->expects($this->never())->method('getEditors');
+
+        $this->assertSame([], $this->invokePrivateMethod($reminder, 'getEditorialAddressees', [$paper]));
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
@@ -1279,6 +1929,16 @@ final class Episciences_Mail_ReminderTest extends TestCase
         // getLangueid(true) always returns a language (journal default as fallback)
         $supervisor->method('getLangueid')->willReturn('en');
         return $supervisor;
+    }
+
+    /** Paper 7 (permanent id 3) titled "Title". */
+    private function createPaperMock(string $title = 'Title'): \Episciences_Paper&\PHPUnit\Framework\MockObject\MockObject
+    {
+        $paper = $this->createMock(\Episciences_Paper::class);
+        $paper->method('getDocid')->willReturn(7);
+        $paper->method('getPaperid')->willReturn(3);
+        $paper->method('getTitle')->willReturn($title);
+        return $paper;
     }
 
     /**
@@ -1344,9 +2004,11 @@ final class Episciences_Mail_ReminderTest extends TestCase
     private function getAllTypeConstants(): array
     {
         $rc = new ReflectionClass(Episciences_Mail_Reminder::class);
+        // reminder types only: the class has other int constants (DEFAULT_WAITING_TIME, EXPIRED_INVITATION_REMINDER_MAX_DAYS)
         return array_filter(
             $rc->getConstants(),
-            static fn ($v) => is_int($v)
+            static fn ($v, string $name) => is_int($v) && str_starts_with($name, 'TYPE_'),
+            ARRAY_FILTER_USE_BOTH
         );
     }
 

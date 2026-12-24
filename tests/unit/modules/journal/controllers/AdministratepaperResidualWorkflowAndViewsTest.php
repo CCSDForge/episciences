@@ -76,6 +76,9 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
 
     private bool $withInvitation = false;
 
+    /** The reviewer was invited again since the invitation (Episciences_User_AssignmentsManager::hasNewerReviewerAssignment()) */
+    private bool $reviewerReinvited = false;
+
     private bool $withCoAuthorAndConflicts = false;
 
     private bool $casOnlyInactiveMatch = false;
@@ -170,6 +173,21 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
         self::assertSame('Id invalide', $result->view?->errorMessage);
         self::assertSame([], $this->db->selects());
         $this->assertNothingWritten();
+    }
+
+    public function testAcceptInvitationMessageLeavesNothingToSubmit(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $result = $this->dispatch(
+            AdministratepaperController::class,
+            'acceptreviewerinvitation',
+            $this->xhrPostRequest([], false, ['aid' => '0'])
+        );
+        $html = (string)$result->view?->render('administratepaper/acceptreviewerinvitation.phtml');
+
+        self::assertStringContainsString('data-modal-hide-submit', $html);
+        self::assertStringNotContainsString('<form', $html);
     }
 
     #[DataProvider('malformedAssignmentIds')]
@@ -324,6 +342,11 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
         self::assertSame(200, $preview->statusCode());
         self::assertSame('Cette personne ne peut pas être invitée à relire cet article.', $preview->view?->errorMessage);
         self::assertFalse(isset($preview->view->csrfInput));
+        // Status 200: only the marker of the message tells the modal to hide its OK button
+        self::assertStringContainsString(
+            'data-modal-hide-submit',
+            (string)$preview->view?->render('administratepaper/acceptreviewerinvitation.phtml')
+        );
         self::assertSame(
             [[AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible', self::DOCID, $targetUid]],
             $this->loggedEvents('reason', 'docid', 'reviewer_uid')
@@ -347,6 +370,34 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
             ],
             $this->loggedEvents('reason', 'docid', 'reviewer_uid')
         );
+        $this->assertNothingWritten();
+    }
+
+    public function testAcceptInvitationRefusesInvitationOfReviewerInvitedAgain(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->withInvitation = true;
+        $this->reviewerReinvited = true;
+        $message = 'Ce relecteur a été invité de nouveau depuis cette invitation : acceptez plutôt sa nouvelle invitation.';
+
+        $preview = $this->dispatch(
+            AdministratepaperController::class,
+            'acceptreviewerinvitation',
+            $this->xhrPostRequest([], false, ['aid' => (string)self::AID])
+        );
+
+        self::assertSame(200, $preview->statusCode());
+        self::assertSame($message, $preview->view?->errorMessage);
+        self::assertFalse(isset($preview->view->csrfInput));
+
+        $save = $this->dispatch(
+            AdministratepaperController::class,
+            'saveacceptreviewerinvitation',
+            $this->xhrPostRequest($this->formToken('accept_invitation_' . self::AID), false, ['aid' => (string)self::AID])
+        );
+
+        self::assertSame(409, $save->statusCode());
+        self::assertSame(['status' => 0, 'message' => $message], $save->json());
         $this->assertNothingWritten();
     }
 
@@ -1038,6 +1089,9 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
         });
 
         $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`/', function (string $sql): array {
+            if (str_contains($sql, 'AS `later`')) {
+                return $this->reviewerReinvited ? [['1' => '1']] : [];
+            }
             if (str_contains($sql, 'WHERE (ID = ')) {
                 if ($this->assignmentRvid === null) {
                     return [];

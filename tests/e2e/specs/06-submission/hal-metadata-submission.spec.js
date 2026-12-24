@@ -96,7 +96,8 @@ test.describe('HAL submission metadata enrichment', () => {
                 const body = adminPage.locator('body');
                 await expect(body).toContainText(/zenodo\.22869346/i);
                 await expect(body).toContainText('Is supplemented by');
-                await expect(body).toContainText('hal-05758441');
+                // A regular expression: a HAL identifier between quotes is a submitted document (record-fixtures.js --check)
+                await expect(body).toContainText(/hal-05758441/);
             });
         } finally {
             await restoreRepositories(adminPage, initialRepos);

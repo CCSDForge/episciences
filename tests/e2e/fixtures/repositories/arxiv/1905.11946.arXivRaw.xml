@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:09:43Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1905.11946" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1905.11946</identifier>
+        <datestamp>2020-09-14</datestamp>
+            <setSpec>cs:cs:LG</setSpec>
+            <setSpec>cs:cs:CV</setSpec>
+            <setSpec>stat:stat:ML</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1905.11946</id>
+        <submitter>Mingxing Tan</submitter>
+            <version version="v1">
+                <date>Tue, 28 May 2019 17:05:32 GMT</date>
+                <size>1105kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Mon, 10 Jun 2019 04:48:48 GMT</date>
+                <size>1138kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v3">
+                <date>Sat, 23 Nov 2019 03:13:25 GMT</date>
+                <size>1138kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v4">
+                <date>Fri, 04 Sep 2020 05:43:46 GMT</date>
+                <size>1138kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v5">
+                <date>Fri, 11 Sep 2020 05:08:01 GMT</date>
+                <size>1138kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks</title>
+        <authors>Mingxing Tan and Quoc V. Le</authors>
+        <categories>cs.LG cs.CV stat.ML</categories>
+            <comments>ICML 2019</comments>
+            <journal-ref>International Conference on Machine Learning, 2019</journal-ref>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>Convolutional Neural Networks (ConvNets) are commonly developed at a fixed resource budget, and then scaled up for better accuracy if more resources are available. In this paper, we systematically study model scaling and identify that carefully balancing network depth, width, and resolution can lead to better performance. Based on this observation, we propose a new scaling method that uniformly scales all dimensions of depth/width/resolution using a simple yet highly effective compound coefficient. We demonstrate the effectiveness of this method on scaling up MobileNets and ResNet.
+  To go even further, we use neural architecture search to design a new baseline network and scale it up to obtain a family of models, called EfficientNets, which achieve much better accuracy and efficiency than previous ConvNets. In particular, our EfficientNet-B7 achieves state-of-the-art 84.3% top-1 accuracy on ImageNet, while being 8.4x smaller and 6.1x faster on inference than the best existing ConvNet. Our EfficientNets also transfer well and achieve state-of-the-art accuracy on CIFAR-100 (91.7%), Flowers (98.8%), and 3 other transfer learning datasets, with an order of magnitude fewer parameters. Source code is at https://github.com/tensorflow/tpu/tree/master/models/official/efficientnet.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

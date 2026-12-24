@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Mail\Template\TemplateLabels;
+
 class Episciences_Mail_Template
 {
     protected $_id;
@@ -282,7 +284,7 @@ class Episciences_Mail_Template
             $this->setRvcode($data['RVCODE']);
             $this->setKey($data['KEY']);
             $this->setType($data['TYPE']);
-            $this->setIsAutomatic(in_array($this->getKey(), Episciences_Mail_TemplatesManager::AUTOMATIC_TEMPLATES, true));
+            $this->setIsAutomatic(in_array(Episciences_Mail_TemplatesManager::baseKey((string)$this->getKey()), Episciences_Mail_TemplatesManager::AUTOMATIC_TEMPLATES, true));
             $this->setTags(Episciences_Mail_TemplatesManager::getAvailableTagsByKey($data['KEY']));
             // $this->loadTranslations();
             return true;
@@ -350,8 +352,8 @@ class Episciences_Mail_Template
 
         // Ecriture des traductions ********************************
 
-        // Récupération du fichier de traduction
-        $translations = Episciences_Tools::getOtherTranslations($this->getTranslationsFolder(), Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME, '#^' . $key . '#');
+        // Récupération du fichier de traduction : les textes enregistrés remplacent les précédents, langue par langue
+        $translations = Episciences_Tools::getTranslations($this->getTranslationsFolder(), Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME);
 
         // Traductions du nom du template
         $name = $this->getNameTranslations();
@@ -502,10 +504,11 @@ class Episciences_Mail_Template
     public function loadName($langs): array
     {
         $name = [];
-        $translator = Zend_Registry::get('Zend_Translate');
+        $labels = new TemplateLabels(Zend_Registry::get('Zend_Translate'));
         foreach ($langs as $code => $lang) {
-            if ($translator->isTranslated($this->getKey() . Episciences_Mail_TemplatesManager::SUFFIX_TPL_NAME, false, $code)) {
-                $name[$code] = $translator->translate($this->getKey() . Episciences_Mail_TemplatesManager::SUFFIX_TPL_NAME, $code);
+            $label = $labels->name((string)$this->getKey(), $code);
+            if ($label !== null) {
+                $name[$code] = $label;
             }
         }
         if (!empty($name)) {

@@ -12,11 +12,12 @@ return array(
     Episciences_Paper::$_statusLabel[Episciences_Paper::STATUS_APPROVED_BY_AUTHOR_WAITING_FOR_FINAL_PUBLICATION] => 'Accepted - waiting for final publication',
 
 
-    Episciences_Mail_TemplatesManager::AUTHOR_RECEP_EXP => 'Article’s tenderer',
+    Episciences_Mail_TemplatesManager::AUTHOR_RECEP_EXP => 'Article’s contributor',
     Episciences_Mail_TemplatesManager::MANAGERS_RECEP_EXP => "all editors and copy editors assigned to the article and, depending on the journal's settings, editors, administrators and editorial secretaries",
     Episciences_Mail_TemplatesManager::EDITORS_RECEP_EXP => "all editors assigned to the article",
     Episciences_Mail_TemplatesManager::MANAGERS_COPY_EDITORS_EXCEPTED_EXP => "all editors assigned to the article and, depending on the journal's settings, editors, administrators and editorial secretaries",
     Episciences_Mail_TemplatesManager::REVIEWER_RECEP_EXP => "all reviewers assigned to the article whose review has not yet been completed",
+    Episciences_Mail_TemplatesManager::EDITORIAL_TEAM_REMINDER_RECEP_EXP => "depending on the recipient of the reminder: the editors assigned to the article, the editors-in-chief or the editorial secretaries",
 
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_ACCEPTANCE_DATE] => "date of acceptance of an article",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_ACCEPTANCE_DATE_ISO] => "date d'acceptation d'un article in ISO format",
@@ -26,6 +27,7 @@ return array(
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_FORMER_EMAIL] => "former e-mail address of the account",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_REQUEST_IP] => "IP address the request was made from",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_SUPPORT_EMAIL] => "technical support e-mail of the journal (otherwise, the platform one)",
+    Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL] => "e-mail of the Episciences support team",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_LINK_VALIDITY] => "validity of the link (e.g. 24 hours)",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_CANCEL_LINK] => "link to cancel the request",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_LOST_PASSWORD_LINK] => "link to the password reset page",
@@ -38,7 +40,7 @@ return array(
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_AUTHORS_NAMES] => "the authors of the article (e.g. Rodney, Hartman ;  Bryan, Daniel and John, Walls)",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_COMMENT] => 'reviewer comment',
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_COMMENT_DATE] => 'reviewer comments date',
-    Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_CONTRIBUTOR_FULL_NAME] => "tenderer First Name and Last Name",
+    Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_CONTRIBUTOR_FULL_NAME] => "contributor First Name and Last Name",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_CURRENT_YEAR] => "current year (e.g. 2022)",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_DOI] => "article's DOI: DOI_prefix/DOI_format (e.g. 10.46298/jdmdh.9251)",
     Episciences_Mail_Tags::TAG_DESCRIPTION[Episciences_Mail_Tags::TAG_EDITOR_SCREEN_NAME] => "editor's Screen Name at the origin of the action (add a comment / suggestion)",
@@ -163,6 +165,26 @@ return array(
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_COMMENT_ANSWER_REVIEWER_COPY][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the reviewer of the author's response to his/her comment",
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_COMMENT_ANSWER_REVIEWER_COPY][Episciences_Mail_TemplatesManager::RECIPIENT] => "reviewer (applicant)",
 
+    Episciences_Mail_TemplatesManager::AUTHORS_CO_AUTHORS => "the author and the co-authors (if any)",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGE_CONFIRMATION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "confirmation link of a new e-mail address",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGE_CONFIRMATION][Episciences_Mail_TemplatesManager::RECIPIENT] => "the new e-mail address of the account",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGE_REQUESTED][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notice of an e-mail address change request",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGE_REQUESTED][Episciences_Mail_TemplatesManager::RECIPIENT] => "the current e-mail address of the account",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGED][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notice of a confirmed e-mail address change",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGED][Episciences_Mail_TemplatesManager::RECIPIENT] => "the former e-mail address of the account",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_EMAIL_CHANGED_BY_ADMINISTRATOR][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notice of an e-mail address change by an administrator",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_PASSWORD_CHANGED][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notice of a password change",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_USER_PASSWORD_CHANGED][Episciences_Mail_TemplatesManager::RECIPIENT] => "the e-mail address of the account",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_COMMENT_FROM_EDITOR_TO_AUTHOR_AUTHOR_COPY][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the author of a message from the editor",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_REVIEWED_ARTICLE_EDITOR_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the editors that the reviewers have completed their reviews",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_SUBMITTED_ARTICLE_EDITOR_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the editors of the articles blocked in the submitted state",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_NEW_CONTRIBUTOR_NOTIFICATION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the new contributor that they are now responsible for the article",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_NEW_CONTRIBUTOR_NOTIFICATION][Episciences_Mail_TemplatesManager::RECIPIENT] => "the new contributor of the article",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_FORMER_CONTRIBUTOR_NOTIFICATION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the former contributor that they are no longer responsible for the article",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_FORMER_CONTRIBUTOR_NOTIFICATION][Episciences_Mail_TemplatesManager::RECIPIENT] => "the former contributor of the article",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_EDITOR_COPY][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the editors of a message from the author",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_COAUTHOR_COPY][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the co-authors of a message sent to the editors",
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_COAUTHOR_COPY][Episciences_Mail_TemplatesManager::RECIPIENT] => "the co-authors of the article",
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_COMMENT_ANSWER_EDITOR_COPY][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the editorial committee when an editor comments on an article",
 
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_PAPER_COMMENT_FROM_REVIEWER_TO_CONTRIBUTOR_AUTHOR_COPY][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the author when a reviewer posts a comment on their article page",
@@ -218,6 +240,8 @@ return array(
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_REVIEWER_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "reminder notification of reviewer not responding to invitation",
 
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_UNANSWERED_REVIEWER_INVITATION_EDITOR_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing editors of the non-response of the reviewer to an invitation",
+
+    Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_EXPIRED_REVIEWER_INVITATION_EDITOR_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "notification informing the editorial team that a review invitation expired without an answer",
 
     Episciences_Mail_TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[Episciences_Mail_TemplatesManager::TYPE_REMINDER_BEFORE_RATING_DEADLINE_REVIEWER_VERSION][Episciences_Mail_TemplatesManager::DESCRIPTION] => "reminder notification of approaching reviewing deadline",
 

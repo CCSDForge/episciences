@@ -1230,6 +1230,9 @@ return array(
     "Hebdomadaire" => "Weekly",
     "Toutes les deux semaines" => "Every two weeks",
     "Mensuelle" => "Monthly",
+    // expired reviewer invitation reminder: end of its name in the reminders list
+    'aucune relance envoyée : délai de plus de %d jours' => 'no reminder sent: delay of more than %d days',
+    '%d jours au plus après l’expiration' => 'at most %d days after the expiration',
     "Saisir un nombre de jours (un rappel automatique pour une absence de réponse à une invitation de relecture peut être envoyé x jours après l’invitation)." => "Enter a number of days (an automatic reminder for an unanswered review invitation can be send x days after the invitation).",
 
     // article versions
@@ -1337,6 +1340,8 @@ return array(
     "La date limite saisie est invalide." => "The entered deadline is invalid.",
     "La date limite de rendu de relecture est obligatoire" => "The review deadline is mandatory",
     "Impossible de trouver le relecteur" => "Reviewer not found",
+    "Ce relecteur a été invité de nouveau depuis cette invitation : la retirer annulerait sa nouvelle invitation ou sa relecture." => "This reviewer was invited again since this invitation: removing it would cancel their new invitation or their review.",
+    "Ce relecteur a été invité de nouveau depuis cette invitation : acceptez plutôt sa nouvelle invitation." => "This reviewer was invited again since this invitation: accept their new invitation instead.",
     "Impossible de retrouver l'assignation" => "Assignment not found",
     "Id invalide" => "Id is invalid",
 
@@ -1734,7 +1739,6 @@ return array(
     "Mail personnalisé" => 'Customized e-mail',
     "Prévisualiser le message" => 'Preview this e-mail',
     "Quitter la prévisualisation" => 'Cancel preview',
-    'Envoyer un message au relecteur' => 'Send a message to the reviewer',
     "Votre invitation a bien été envoyée." => "Your invitation has been sent.",
     "Ce relecteur a déjà une invitation en attente ou acceptée pour cet article." => "This reviewer already has a pending or accepted invitation for this article.",
     "Le log de l'invitation de relecteur n'a pas pu être enregistré" => "The log of the reviewer invitation could not be saved",
@@ -2249,6 +2253,7 @@ return array(
     "Cette invitation a déjà reçu une réponse ou a été annulée" => "This invitation has already been answered or cancelled",
     "Cet article ne peut plus être relu" => "This article can no longer be reviewed",
     "Impossible de retrouver ou créer le compte du relecteur" => "Unable to find or create the reviewer's account",
+    "Le nom ou le prénom de ce relecteur contient des caractères non autorisés : son compte ne peut pas être créé à sa place. Le relecteur peut accepter lui-même l'invitation avec le lien reçu par e-mail." => "The first or last name of this reviewer contains characters that are not allowed: their account cannot be created on their behalf. The reviewer can accept the invitation themselves with the link received by e-mail.",
     "Une erreur s'est produite lors de l'acceptation de l'invitation" => "An error occurred while accepting the invitation",
     "Acceptée pour le compte du relecteur par" => "Accepted on behalf of the reviewer by",
     "Lorsqu'un article est obsolète, les relecteurs sont désactivés" => 'When a paper is obsolete, reviewers are disabled',
@@ -2578,7 +2583,6 @@ return array(
 
     // tags list
     "Liste de Tags" => "Tags list",
-    "TAGS disponibles" => "Available TAGS",
     "Retour en haut" => "Back to top",
     'Destinataire(s) :' => "Recipient(s):",
     'Description :' => "Description:",
@@ -3043,6 +3047,9 @@ return array(
     "Veuillez corriger les erreurs suivantes :" => "Please correct the following errors:",
     "Veuillez cocher la case de vérification anti-robot avant de soumettre le formulaire." => "Please check the anti-robot verification box before submitting the form.",
     "'%value%' n'est pas une URL valide (doit commencer par http:// ou https://)." => "'%value%' is not a valid URL (must start with http:// or https://).",
+    "Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle." => "A name cannot contain the < and > signs, HTML code or control characters.",
+    "Le nom d'utilisateur doit contenir entre 3 et 100 caractères." => "The username must have between 3 and 100 characters.",
+    "Le nom d'utilisateur ne peut contenir que des lettres, des chiffres, des espaces et les caractères _ - . @ +" => "The username can only contain letters, digits, spaces and the characters _ - . @ +",
     "Nom affiché publiquement sur la plateforme. S'il est laissé vide, vos prénom et nom seront utilisés." => "Name displayed publicly on the platform. If left empty, your first and last name will be used.",
     "Valider la modification" => "Confirm the change",
 
@@ -3125,4 +3132,26 @@ return array(
     "Cette personne ne peut pas être ajoutée aux co-auteurs de cet article." => "This person cannot be added to the co-authors of this article.",
     "Ce document ne peut pas être enregistré comme nouvelle version de cet article." => "This document cannot be saved as a new version of this article.",
     "Veuillez sélectionner une archive." => "Please select a repository.",
+
+    // List of the mail templates
+    "Décision et publication" => "Decision and publication",
+    "Messages et commentaires" => "Messages and comments",
+    "Suppression et abandon" => "Deletion and abandonment",
+    "Comptes utilisateurs" => "User accounts",
+    "Autres templates" => "Other templates",
+    "Titulaire du compte" => "Account owner",
+    "Vous pouvez consulter cette liste, mais pas modifier les templates." => "You can view this list, but not edit the templates.",
+    "Rechercher un template" => "Search for a template",
+    "Nom, sujet, destinataire ou description" => "Name, subject, recipient or description",
+    "Rechercher un tag ou un template" => "Search for a tag or a template",
+    "Tag, description du tag ou nom du template" => "Tag, tag description or template name",
+    "Templates" => "Email templates",
+    "Templates de mails et tags" => "Email templates and tags",
+    "Tous les destinataires" => "All recipients",
+    "Personnalisés seulement" => "Customised only",
+    "Effacer les filtres" => "Clear filters",
+    "Aucun template ne correspond à votre recherche." => "No template matches your search.",
+    "Catégories de templates" => "Template categories",
+    "Personnalisé" => "Customised",
+    "Tags disponibles" => "Available tags",
 );

@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/oai/xsl"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+  <responseDate>2026-12-18T15:36:56Z</responseDate>
+  <request verb="GetRecord" identifier="oai:HAL:hal-05428815v4" metadataPrefix="xml-tei">http://api.archives-ouvertes.fr/oai/hal/</request>
+  <GetRecord xmlns:tei="http://www.tei-c.org/ns/1.0">
+    <record><header>
+   <identifier>oai:HAL:hal-05428815v4</identifier>
+   <datestamp>2026-10-28</datestamp><setSpec>type:ART</setSpec>
+</header>
+<metadata xmlns:tei="http://www.tei-c.org/ns/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><tei:TEI xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:hal="http://hal.archives-ouvertes.fr/" xmlns:gml="http://www.opengis.net/gml/3.3/" xmlns:gmlce="http://www.opengis.net/gml/3.3/ce" version="1.1" xsi:schemaLocation="http://www.tei-c.org/ns/1.0 http://api.archives-ouvertes.fr/documents/aofr-sword.xsd">
+  <tei:teiHeader>
+    <tei:fileDesc>
+      <tei:titleStmt>
+        <tei:title>HAL TEI export of hal-05428815v4</tei:title>
+      </tei:titleStmt>
+      <tei:publicationStmt>
+        <tei:distributor>CCSD</tei:distributor>
+        <tei:availability status="restricted">
+          <tei:licence target="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0 - Universal</tei:licence>
+        </tei:availability>
+        <tei:date when="2026-12-12T08:34:10+01:00"/>
+      </tei:publicationStmt>
+      <tei:sourceDesc>
+        <tei:p part="N">HAL API Platform</tei:p>
+      </tei:sourceDesc>
+    </tei:fileDesc>
+  </tei:teiHeader>
+  <tei:text>
+    <tei:body>
+      <tei:listBibl>
+        <tei:biblFull>
+          <tei:titleStmt>
+            <tei:title xml:lang="en">One-dimensional elastoplastic models with isotropic hardening as differential inclusions in primal form</tei:title>
+            <tei:author role="aut">
+              <tei:persName>
+                <tei:forename type="first">Lisa</tei:forename>
+                <tei:surname>Eberhardt</tei:surname>
+              </tei:persName>
+              <tei:idno type="idhal" notation="numeric">1626728</tei:idno>
+              <tei:idno type="halauthorid" notation="string">3957163-1626728</tei:idno>
+              <tei:idno type="ORCID">https://orcid.org/0000-0002-9857-7080</tei:idno>
+              <tei:affiliation ref="#struct-1081884"/>
+            </tei:author>
+            <tei:author role="aut">
+              <tei:persName>
+                <tei:forename type="first">Jonas</tei:forename>
+                <tei:surname>Breuling</tei:surname>
+              </tei:persName>
+              <tei:idno type="idhal" notation="numeric">1626729</tei:idno>
+              <tei:idno type="halauthorid" notation="string">3957164-1626729</tei:idno>
+              <tei:idno type="ORCID">https://orcid.org/0000-0003-1065-2216</tei:idno>
+              <tei:affiliation ref="#struct-1081884"/>
+            </tei:author>
+            <tei:author role="aut">
+              <tei:persName>
+                <tei:forename type="first">Simon</tei:forename>
+                <tei:forename type="middle">R</tei:forename>
+                <tei:surname>Eugster</tei:surname>
+              </tei:persName>
+              <tei:idno type="idhal" notation="numeric">1626730</tei:idno>
+              <tei:idno type="halauthorid" notation="string">1603985-1626730</tei:idno>
+              <tei:idno type="ORCID">https://orcid.org/0000-0002-4562-1287</tei:idno>
+              <tei:affiliation ref="#struct-32881"/>
+            </tei:author>
+            <tei:author role="aut">
+              <tei:persName>
+                <tei:forename type="first">Remco</tei:forename>
+                <tei:forename type="middle">I</tei:forename>
+                <tei:surname>Leine</tei:surname>
+              </tei:persName>
+              <tei:idno type="idhal" notation="numeric">1626731</tei:idno>
+              <tei:idno type="halauthorid" notation="string">3957165-1626731</tei:idno>
+              <tei:idno type="ORCID">https://orcid.org/0000-0001-9859-7519</tei:idno>
+              <tei:affiliation ref="#struct-1081884"/>
+            </tei:author>
+            <tei:editor role="depositor">
+              <tei:persName>
+                <tei:forename>Lisa</tei:forename>
+                <tei:surname>Eberhardt</tei:surname>
+              </tei:persName>
+              <tei:email type="md5">7b209af2961432e1d88ca751f8ed66f9</tei:email>
+              <tei:email type="domain">inm.uni-stuttgart.de</tei:email>
+            </tei:editor>
+          </tei:titleStmt>
+          <tei:editionStmt>
+            <tei:edition n="v1">
+              <tei:date type="whenSubmitted">2025-12-22 11:39:20</tei:date>
+            </tei:edition>
+            <tei:edition n="v2">
+              <tei:date type="whenSubmitted">2026-05-18 16:20:55</tei:date>
+            </tei:edition>
+            <tei:edition n="v3">
+              <tei:date type="whenSubmitted">2026-09-29 09:38:32</tei:date>
+            </tei:edition>
+            <tei:edition n="v4" type="current">
+              <tei:date type="whenSubmitted">2026-10-14 11:40:29</tei:date>
+              <tei:date type="whenModified">2026-10-28 22:21:34</tei:date>
+              <tei:date type="whenReleased">2026-10-19 15:51:47</tei:date>
+              <tei:date type="whenProduced">2026-09-28</tei:date>
+              <tei:date type="whenEndEmbargoed">2026-10-14</tei:date>
+              <tei:ref type="file" target="https://hal.science/hal-05428815v4/document">
+                <tei:date notBefore="2026-10-14"/>
+              </tei:ref>
+              <tei:ref type="file" subtype="greenPublisher" n="1" target="https://hal.science/hal-05428815v4/file/jtcam_17355.pdf" id="file-5799340-5004377">
+                <tei:date notBefore="2026-10-14"/>
+              </tei:ref>
+            </tei:edition>
+            <tei:respStmt>
+              <tei:resp>contributor</tei:resp>
+              <tei:name key="1722540">
+                <tei:persName>
+                  <tei:forename>Lisa</tei:forename>
+                  <tei:surname>Eberhardt</tei:surname>
+                </tei:persName>
+                <tei:email type="md5">7b209af2961432e1d88ca751f8ed66f9</tei:email>
+                <tei:email type="domain">inm.uni-stuttgart.de</tei:email>
+              </tei:name>
+            </tei:respStmt>
+          </tei:editionStmt>
+          <tei:publicationStmt>
+            <tei:distributor>CCSD</tei:distributor>
+            <tei:idno type="halId">hal-05428815</tei:idno>
+            <tei:idno type="halUri">https://hal.science/hal-05428815</tei:idno>
+            <tei:idno type="halBibtex">eberhardt:hal-05428815</tei:idno>
+            <tei:idno type="halRefHtml">&lt;i&gt;Journal of Theoretical, Computational and Applied Mechanics&lt;/i&gt;, 2026, &lt;a target="_blank" href="https://dx.doi.org/10.46298/jtcam.17355"&gt;&amp;#x27E8;10.46298/jtcam.17355&amp;#x27E9;&lt;/a&gt;</tei:idno>
+            <tei:idno type="halRef">Journal of Theoretical, Computational and Applied Mechanics, 2026, &amp;#x27E8;10.46298/jtcam.17355&amp;#x27E9;</tei:idno>
+            <tei:availability status="restricted">
+              <tei:licence target="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0 - Attribution<tei:ref corresp="#file-5799340-5004377"/></tei:licence>
+            </tei:availability>
+          </tei:publicationStmt>
+          <tei:seriesStmt>
+            <tei:idno type="stamp" n="LINKED_RESEARCH_OUTPUTS">Publications linked to dataset and software</tei:idno>
+          </tei:seriesStmt>
+          <tei:notesStmt>
+            <tei:note type="audience" n="2">International</tei:note>
+            <tei:note type="popular" n="0">No</tei:note>
+            <tei:note type="peer" n="1">Yes</tei:note>
+          </tei:notesStmt>
+          <tei:sourceDesc>
+            <tei:biblStruct>
+              <tei:analytic>
+                <tei:title xml:lang="en">One-dimensional elastoplastic models with isotropic hardening as differential inclusions in primal form</tei:title>
+                <tei:author role="aut">
+                  <tei:persName>
+                    <tei:forename type="first">Lisa</tei:forename>
+                    <tei:surname>Eberhardt</tei:surname>
+                  </tei:persName>
+                  <tei:idno type="idhal" notation="numeric">1626728</tei:idno>
+                  <tei:idno type="halauthorid" notation="string">3957163-1626728</tei:idno>
+                  <tei:idno type="ORCID">https://orcid.org/0000-0002-9857-7080</tei:idno>
+                  <tei:affiliation ref="#struct-1081884"/>
+                </tei:author>
+                <tei:author role="aut">
+                  <tei:persName>
+                    <tei:forename type="first">Jonas</tei:forename>
+                    <tei:surname>Breuling</tei:surname>
+                  </tei:persName>
+                  <tei:idno type="idhal" notation="numeric">1626729</tei:idno>
+                  <tei:idno type="halauthorid" notation="string">3957164-1626729</tei:idno>
+                  <tei:idno type="ORCID">https://orcid.org/0000-0003-1065-2216</tei:idno>
+                  <tei:affiliation ref="#struct-1081884"/>
+                </tei:author>
+                <tei:author role="aut">
+                  <tei:persName>
+                    <tei:forename type="first">Simon</tei:forename>
+                    <tei:forename type="middle">R</tei:forename>
+                    <tei:surname>Eugster</tei:surname>
+                  </tei:persName>
+                  <tei:idno type="idhal" notation="numeric">1626730</tei:idno>
+                  <tei:idno type="halauthorid" notation="string">1603985-1626730</tei:idno>
+                  <tei:idno type="ORCID">https://orcid.org/0000-0002-4562-1287</tei:idno>
+                  <tei:affiliation ref="#struct-32881"/>
+                </tei:author>
+                <tei:author role="aut">
+                  <tei:persName>
+                    <tei:forename type="first">Remco</tei:forename>
+                    <tei:forename type="middle">I</tei:forename>
+                    <tei:surname>Leine</tei:surname>
+                  </tei:persName>
+                  <tei:idno type="idhal" notation="numeric">1626731</tei:idno>
+                  <tei:idno type="halauthorid" notation="string">3957165-1626731</tei:idno>
+                  <tei:idno type="ORCID">https://orcid.org/0000-0001-9859-7519</tei:idno>
+                  <tei:affiliation ref="#struct-1081884"/>
+                </tei:author>
+              </tei:analytic>
+              <tei:monogr>
+                <tei:idno type="halJournalId" status="VALID">154448</tei:idno>
+                <tei:idno type="eissn">2726-6141</tei:idno>
+                <tei:title level="j">Journal of Theoretical, Computational and Applied Mechanics</tei:title>
+                <tei:imprint>
+                  <tei:publisher>INRIA</tei:publisher>
+                  <tei:date type="datePub">2026-09-28</tei:date>
+                </tei:imprint>
+              </tei:monogr>
+              <tei:idno type="doi">10.46298/jtcam.17355</tei:idno>
+              <tei:relatedItem target="https://doi.org/10.5281/zenodo.22869346" type="IsSupplementedBy" subtype="http://purl.org/coar/resource_type/c_ddb1"/>
+              <tei:relatedItem target="https://hal.science/hal-05758441" type="IsReviewedBy" subtype="http://purl.org/coar/resource_type/c_1843"/>
+            </tei:biblStruct>
+          </tei:sourceDesc>
+          <tei:profileDesc>
+            <tei:langUsage>
+              <tei:language ident="en">English</tei:language>
+            </tei:langUsage>
+            <tei:textClass>
+              <tei:keywords scheme="author">
+                <tei:term xml:lang="en">Isotropic hardening</tei:term>
+                <tei:term xml:lang="en">Jenkins element</tei:term>
+                <tei:term xml:lang="en">Nonsmooth Mechanics</tei:term>
+                <tei:term xml:lang="en">Moreau timestepping</tei:term>
+                <tei:term xml:lang="en">set-valued force laws</tei:term>
+                <tei:term xml:lang="en">plasticity</tei:term>
+                <tei:term xml:lang="en">friction element</tei:term>
+              </tei:keywords>
+              <tei:classCode scheme="halDomain" n="spi.meca">Engineering Sciences [physics]/Mechanics [physics.med-ph]</tei:classCode>
+              <tei:classCode scheme="halDomain" n="spi.meca.stru">Engineering Sciences [physics]/Mechanics [physics.med-ph]/Structural mechanics [physics.class-ph]</tei:classCode>
+              <tei:classCode scheme="halTypology" n="ART">Journal articles</tei:classCode>
+              <tei:classCode scheme="halOldTypology" n="ART">Journal articles</tei:classCode>
+              <tei:classCode scheme="halTreeTypology" n="ART">Journal articles</tei:classCode>
+            </tei:textClass>
+            <tei:abstract xml:lang="en">
+              <tei:p>To improve the numerical simulation of rockfall protection barriers, this work addresses an extension of a one-dimensional model for elastoplasticity using a friction element and a spring in series, to include isotropic hardening and unilateral behavior. We reformulate the resulting system of differential inclusions in primal form and develop a timestepping scheme via an extended version of Moreau's midpoint rule. The scheme handles nonsmooth dynamics consistently, allowing to include frictional contact and impacts. The results provide a rigorous and implementable framework for simulating coupled elastoplastic frictional contact systems, contributing to the analysis and computation of nonsmooth rate-independent processes.</tei:p>
+            </tei:abstract>
+          </tei:profileDesc>
+        </tei:biblFull>
+      </tei:listBibl>
+    </tei:body>
+    <tei:back>
+      <tei:listOrg type="structures">
+        <tei:org type="laboratory" xml:id="struct-1081884" status="INCOMING">
+          <tei:orgName>Institute for Nonlinear Mechanics</tei:orgName>
+          <tei:desc>
+            <tei:address>
+              <tei:country key="DE"/>
+            </tei:address>
+          </tei:desc>
+          <tei:listRelation>
+            <tei:relation active="#struct-63008" type="direct"/>
+          </tei:listRelation>
+        </tei:org>
+        <tei:org type="regrouplaboratory" xml:id="struct-32881" status="VALID">
+          <tei:orgName>Department of Mechanical Engineering [Eindhoven]</tei:orgName>
+          <tei:orgName type="acronym">TU/e</tei:orgName>
+          <tei:desc>
+            <tei:address>
+              <tei:addrLine>Eindhoven University of Technology - 5600 MB Eindhoven</tei:addrLine>
+              <tei:country key="NL"/>
+            </tei:address>
+            <tei:ref type="url">https://www.tue.nl/en/our-university/departments/mechanical-engineering</tei:ref>
+          </tei:desc>
+          <tei:listRelation>
+            <tei:relation active="#struct-4629" type="direct"/>
+          </tei:listRelation>
+        </tei:org>
+        <tei:org type="institution" xml:id="struct-63008" status="VALID">
+          <tei:idno type="ISNI">0000 0004 1936 9713</tei:idno>
+          <tei:idno type="ROR">https://ror.org/04vnq7t77</tei:idno>
+          <tei:idno type="Wikidata">Q122453</tei:idno>
+          <tei:orgName>University of Stuttgart = Universität Stuttgart</tei:orgName>
+          <tei:date type="start">1829-01-01</tei:date>
+          <tei:desc>
+            <tei:address>
+              <tei:addrLine>P.O. Box 106037, Keplerstrasse 7, Stuttgart, Baden-Württemberg, 70049</tei:addrLine>
+              <tei:country key="DE"/>
+            </tei:address>
+            <tei:ref type="url">http://www.uni-stuttgart.de/home/</tei:ref>
+          </tei:desc>
+        </tei:org>
+        <tei:org type="institution" xml:id="struct-4629" status="VALID">
+          <tei:idno type="IdRef">03247508X</tei:idno>
+          <tei:idno type="ISNI">0000 0004 0398 8763</tei:idno>
+          <tei:idno type="ROR">https://ror.org/02c2kyt77</tei:idno>
+          <tei:idno type="Wikidata">Q280824</tei:idno>
+          <tei:orgName>Eindhoven University of Technology [Eindhoven]</tei:orgName>
+          <tei:orgName type="acronym">TU/e</tei:orgName>
+          <tei:desc>
+            <tei:address>
+              <tei:addrLine>Technische Universiteit Eindhoven - Den Dolech 2 5612 AZ Eindhoven</tei:addrLine>
+              <tei:country key="NL"/>
+            </tei:address>
+            <tei:ref type="url">https://www.tue.nl/</tei:ref>
+          </tei:desc>
+        </tei:org>
+      </tei:listOrg>
+    </tei:back>
+  </tei:text>
+</tei:TEI></metadata></record>
+  </GetRecord>
+</OAI-PMH>

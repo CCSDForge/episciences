@@ -238,22 +238,27 @@ final class FileControllerJournalFilesTest extends ControllerTestCase
     // mail attachments (attachments)
 
     /**
-     * @return iterable<string, array{array<string, mixed>, string}>
+     * @return iterable<string, array{array<string, mixed>, string, string}>
      */
     public static function attachmentRequests(): iterable
     {
-        yield 'mailing' => [['sub_directories' => 'mailing/0a/1b/2c/3d/4e/5f/'], '/mailing/0a/1b/2c/3d/4e/5f/letter.pdf'];
-        yield 'paper' => [['sub_directories' => self::DOCID . '/0a/1b/2c/3d/4e/5f/'], '/' . self::DOCID . '/0a/1b/2c/3d/4e/5f/letter.pdf'];
-        yield 'no sub-directory' => [[], '//letter.pdf'];
+        yield 'mailing' => [['sub_directories' => 'mailing/0a/1b/2c/3d/4e/5f/'], '/mailing/0a/1b/2c/3d/4e/5f/letter.pdf', 'attachments/mailing/0a/1b/2c/3d/4e/5f/letter.pdf'];
+        yield 'paper' => [['sub_directories' => self::DOCID . '/0a/1b/2c/3d/4e/5f/'], '/' . self::DOCID . '/0a/1b/2c/3d/4e/5f/letter.pdf', 'attachments/' . self::DOCID . '/0a/1b/2c/3d/4e/5f/letter.pdf'];
+        yield 'no sub-directory' => [[], '//letter.pdf', 'attachments/letter.pdf'];
     }
 
     /**
      * @param array<string, mixed> $params
+     * @param string $loggedPath path of the file in the mail log
      */
     #[DataProvider('attachmentRequests')]
-    public function testAttachmentIsReadFromTheAttachmentsDirectory(array $params, string $relativePath): void
+    public function testAttachmentIsReadFromTheAttachmentsDirectory(array $params, string $relativePath, string $loggedPath): void
     {
-        $this->logInAs([Episciences_Acl::ROLE_MEMBER]);
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        // A mail of the journal history carries the file
+        $this->db
+            ->respondTo('/FROM `MAIL_LOG` WHERE \\(RVID = ' . RVID . '\\) AND \\(FILES LIKE /', [['ID' => '5', 'DOCID' => null, 'FILES' => json_encode([$loggedPath])]])
+            ->respondTo('/^SELECT COUNT\\(\\*\\) FROM `MAIL_LOG`/', [['COUNT(*)' => '1']]);
 
         $this->dispatchFile('attachments', $params + ['filename' => 'letter', 'extension' => 'pdf']);
 

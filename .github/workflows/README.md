@@ -45,6 +45,17 @@ This directory contains automated CI/CD workflows for the Episciences project.
 
 ---
 
+### 🎲 `bombadil.yml` - Property-Based UI Testing (Asynchronous)
+**Triggers:**
+- Pull requests targeting `preprod-epi-manager` or `main-epi-manager` (automatically runs in `manager` mode, `2m` per role, `PARALLELISM=2`, warning-only; ignores docs, drafts, and dependency bots)
+- Weekly (Mondays at 03:00 UTC, `5m` per role, `PARALLELISM=2`) & manual dispatch (`workflow_dispatch`)
+- Non-blocking exploratory UI fuzzing complementing the scripted Playwright suite (`e2e.yml`).
+- Reuses the same isolated stack (PHP 8.3, MySQL 8.4, Mailpit, Solr, simulated arXiv/HAL repositories, and blocked external hosts).
+- Supports `app_mode` (`journal` / `manager`), `roles` (`anonymous,author,reviewer,editor,guestEditor,copyEditor,secretary,admin`), `duration` per role, and optional `fail_on_violation` (defaults to `false`).
+- Publishes a Markdown summary in the GitHub Job Summary (`tests/bombadil/summarize.mjs`) and uploads binary `.bin` traces as workflow artifacts (14 days retention) for local inspection with `make test-bombadil-inspect`.
+
+---
+
 ## Code Coverage Reports
 
 ### Viewing Coverage Online (Codecov)

@@ -567,6 +567,25 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertContains(['New Reviewer <new@example.org>'], $this->loggedMailRecipients(), 'a new temporary account is invited at the posted address');
     }
 
+    public function testNamesOfANewTemporaryAccountAreTrimmed(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+
+        $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
+            'reviewer' => json_encode(['id' => 0, 'invitation_type' => 3, 'email' => 'new@example.org', 'full_name' => " New Reviewer\t", 'firstname' => ' New', 'lastname' => "Reviewer\t", 'locale' => 'en'], JSON_THROW_ON_ERROR),
+        ]));
+
+        self::assertSame(['Votre invitation a bien été envoyée.'], self::takeFlashMessages('success'));
+        self::assertContains(['New Reviewer <new@example.org>'], $this->loggedMailRecipients());
+        $accounts = array_values(array_filter(
+            array_column($this->db->inserts(), 'values'),
+            static fn(array $values): bool => isset($values['LASTNAME'])
+        ));
+        self::assertCount(1, $accounts);
+        self::assertSame(['New', 'Reviewer'], [$accounts[0]['FIRSTNAME'], $accounts[0]['LASTNAME']]);
+    }
+
     // ------------------------------------------------------------------
     // Reviewer assignments
     // ------------------------------------------------------------------
@@ -767,6 +786,73 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame([], $this->loggedEvents());
     }
 
+    /**
+     * The reviewer of an expired invitation was invited again since (newer assignment of the same reviewer)
+     */
+    private function givenReviewerInvitedAgain(): void
+    {
+        $this->db->respondTo('/FROM `USER_ASSIGNMENT` AS `a`\s+INNER JOIN `USER_ASSIGNMENT` AS `later`/', [['1' => '1']]);
+    }
+
+    /**
+     * The status of a reviewer is read from their latest assignment: removing them from an older invitation would
+     * cancel the new invitation or the review
+     */
+    public function testReviewerRemovalOfAnInvitationOfAReviewerInvitedAgainIsRefused(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+        $this->givenReviewerInvitedAgain();
+
+        $request = $this->xhrPostRequest(['subject' => 'Removal', 'body' => 'Body'], true, ['aid' => '5']);
+        $result = $this->dispatch(AdministratepaperController::class, 'savereviewerremoval', $request);
+
+        $this->assertReviewerChangeRefused($result, 409);
+    }
+
+    public function testReviewerRemovalFormOfAnInvitationOfAReviewerInvitedAgainIsRefused(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID);
+        $this->givenPaper();
+        $this->givenReviewerInvitedAgain();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'removereviewer', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertStringContainsString('role="alert" data-modal-hide-submit', $result->body());
+        self::assertStringContainsString('invité de nouveau', $result->body());
+        $this->assertNothingWritten();
+    }
+
+    /**
+     * A reviewer who no longer exists (temporary account or account): the removal form answers 404 instead of failing
+     *
+     * @return iterable<string, array{0: int}> (TMP_USER of the assignment)
+     */
+    public static function missingReviewers(): iterable
+    {
+        yield 'temporary reviewer' => [1];
+        yield 'reviewer with an account' => [0];
+    }
+
+    #[DataProvider('missingReviewers')]
+    public function testReviewerRemovalFormOfAReviewerWhoNoLongerExistsAnswersNotFound(int $tmpUser): void
+    {
+        $this->logInAsSecretary();
+        $this->givenReviewerAssignment(RVID, $tmpUser);
+        $this->givenPaper();
+
+        $result = $this->dispatch(AdministratepaperController::class, 'removereviewer', $this->xhrPostRequest([], false, ['aid' => '5']));
+
+        self::assertSame(404, $result->statusCode());
+        self::assertStringContainsString('role="alert"', $result->body());
+        self::assertStringContainsString('Impossible de trouver le relecteur', $result->body());
+        self::assertNull($result->redirectUrl());
+        $this->assertNothingWritten();
+    }
+
     public function testCancelledInvitationAcceptedBySecretary(): void
     {
         $this->logInAsSecretary();
@@ -779,6 +865,22 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame(['status' => 0, 'message' => 'Cette invitation a déjà reçu une réponse ou a été annulée'], $result->json());
         $this->assertNothingWritten();
         self::assertSame([], $this->loggedEvents());
+    }
+
+    public function testAcceptanceForATemporaryReviewerWhoseNameIsNotPlainTextCreatesNoAccount(): void
+    {
+        $this->logInAsSecretary();
+        // the first matching answer is used: before the cancelled invitation of the assignment
+        $this->db->respondTo('/FROM `USER_INVITATION`/', [['ID' => 3, 'AID' => 5, 'STATUS' => 'pending', 'SENDER_UID' => 1, 'SENDING_DATE' => '2026-01-01 00:00:00', 'EXPIRATION_DATE' => '2099-02-01 00:00:00']]);
+        $this->givenReviewerAssignment(RVID, 1);
+        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => 77, 'EMAIL' => 'tmp-account@example.org', 'FIRSTNAME' => 'Tem', 'LASTNAME' => '<b>Porary</b>', 'LANG' => 'en']]);
+        $this->givenPaper(RVID, ['STATUS' => Episciences_Paper::STATUS_SUBMITTED]);
+
+        $result = $this->dispatchInvitationAcceptance();
+
+        self::assertSame(0, $result->json()['status']);
+        self::assertStringStartsWith('Le nom ou le prénom de ce relecteur contient des caractères non autorisés', $result->json()['message']);
+        $this->assertNothingWritten();
     }
 
     public function testInvitationAcceptanceFormOfAnAssignmentOfAnotherJournal(): void

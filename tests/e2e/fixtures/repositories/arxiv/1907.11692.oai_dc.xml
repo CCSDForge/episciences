@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-19T18:09:48Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1907.11692" metadataPrefix="oai_dc">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1907.11692</identifier>
+        <datestamp>2019-07-29</datestamp>
+            <setSpec>cs:cs:CL</setSpec>
+    </header>
+
+            <metadata>
+                        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ https://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+        <dc:title>RoBERTa: A Robustly Optimized BERT Pretraining Approach</dc:title>
+            <dc:creator>Liu, Yinhan</dc:creator>
+            <dc:creator>Ott, Myle</dc:creator>
+            <dc:creator>Goyal, Naman</dc:creator>
+            <dc:creator>Du, Jingfei</dc:creator>
+            <dc:creator>Joshi, Mandar</dc:creator>
+            <dc:creator>Chen, Danqi</dc:creator>
+            <dc:creator>Levy, Omer</dc:creator>
+            <dc:creator>Lewis, Mike</dc:creator>
+            <dc:creator>Zettlemoyer, Luke</dc:creator>
+            <dc:creator>Stoyanov, Veselin</dc:creator>
+            <dc:subject>Computation and Language</dc:subject>
+            <dc:description>Language model pretraining has led to significant performance gains but careful comparison between different approaches is challenging. Training is computationally expensive, often done on private datasets of different sizes, and, as we will show, hyperparameter choices have significant impact on the final results. We present a replication study of BERT pretraining (Devlin et al., 2019) that carefully measures the impact of many key hyperparameters and training data size. We find that BERT was significantly undertrained, and can match or exceed the performance of every model published after it. Our best model achieves state-of-the-art results on GLUE, RACE and SQuAD. These results highlight the importance of previously overlooked design choices, and raise questions about the source of recently reported improvements. We release our models and code. </dc:description>
+        <dc:date>2019-07-26</dc:date>
+        <dc:type>text</dc:type>
+        <dc:identifier>https://arxiv.org/abs/1907.11692</dc:identifier>
+        <dc:identifier>http://arxiv.org/abs/1907.11692</dc:identifier>
+    </oai_dc:dc>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>
