@@ -3,9 +3,10 @@ $docid = $this->paper->getDocid();
 $doi = $this->escape('https://doi.org/'.$this->paper->getDoi());
 $title = $this->escape($this->paper->getTitle());
 $controller = Zend_Controller_Front::getInstance()->getRequest()->getControllerName();
-// twitter
-
-$url = "https://x.com/intent/tweet/?text=".$title."&url=".$doi;
+// Raw values: encoded in the URLs, which are escaped once on output
+$rawDoiUrl = 'https://doi.org/' . $this->paper->getDoi();
+$rawTitle = (string)$this->paper->getTitle();
+$tweetText = $rawTitle;
 $contributorSocialMedia = $this->contributorSocialMedia;
 
 $coAuthors = $this->coAuthorsList;
@@ -19,28 +20,18 @@ if (Episciences_Auth::isLogged()) {
     $loggedUserSocialMedia = null;
 }
 
-$socialCoAuthorList = [];
+// twitter: the contributor and the co-authors are mentioned after the title
 if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1) {
-    $url = "https://x.com/intent/tweet/?text=".$title;
-    if (!is_null($contributorSocialMedia)) {
-        foreach ($coAuthors as $coAuthorInfo) {
-            /** @var Episciences_User $coAuthorInfo */
-            $socialCoAuthor = $coAuthorInfo->getSocialMedias();
-            if (!is_null($socialCoAuthor) && substr_count($socialCoAuthor, "@") === 1) {
-                $socialCoAuthorList[] = $socialCoAuthor;
-            }
-        }
-        $url .= (strpos($contributorSocialMedia, "@") === 0) ? " ".$contributorSocialMedia
-            : " @".$contributorSocialMedia;
-        if (!empty($socialCoAuthorList)) {
-            foreach ($socialCoAuthorList as $socialCo) {
-                $url .= (strpos($contributorSocialMedia, "@") === 0) ? " ".$socialCo
-                    : " @".$socialCo;
-            }
+    $tweetText .= ' @' . ltrim($contributorSocialMedia, '@');
+    foreach ($coAuthors ?? [] as $coAuthorInfo) {
+        /** @var Episciences_User $coAuthorInfo */
+        $socialCoAuthor = $coAuthorInfo->getSocialMedias();
+        if (!is_null($socialCoAuthor) && substr_count($socialCoAuthor, "@") === 1) {
+            $tweetText .= ' @' . ltrim($socialCoAuthor, '@');
         }
     }
-    $url.="&url=".$doi;
 }
+$url = 'https://x.com/intent/tweet/?text=' . rawurlencode($tweetText) . '&url=' . rawurlencode($rawDoiUrl);
 ?>
 <div class="panel-body in">
 
@@ -64,7 +55,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
 
             <!-- Sharingbutton Twitter/X -->
             <a class="resp-sharing-button__link"
-               href="<?= $url ?>"
+               href="<?= $this->escape($url) ?>"
                target="_blank" rel="noopener" aria-label="">
                 <div class="resp-sharing-button resp-sharing-button--twitter resp-sharing-button--small">
                     <div aria-hidden="true" class="resp-sharing-button__icon resp-sharing-button__icon--solidcircle">
@@ -79,7 +70,7 @@ if ($contributorSocialMedia && substr_count($contributorSocialMedia, "@") === 1)
                 ?>
                 <!-- Sharingbutton Mastodon -->
                 <a class="resp-sharing-button__link"
-                   href="<?= "https://" . $loggedUserInfo[2] . "/share?text=" . $title . '&url=' . $doi ?>"
+                   href="<?= $this->escape('https://' . $loggedUserInfo[2] . '/share?text=' . rawurlencode($rawTitle) . '&url=' . rawurlencode($rawDoiUrl)) ?>"
                    target="_blank" rel="noopener" aria-label="">
                     <div class="resp-sharing-button resp-sharing-button--mastodon resp-sharing-button--small">
                         <div aria-hidden="true"
