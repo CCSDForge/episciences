@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Search\Solr\JsonResponse;
+
 // Méthodes spécifiques à Episciences pour la recherche avec solr
 class Episciences_Search_Solr_Search extends Ccsd_Search_Solr_Search
 {
@@ -48,7 +50,7 @@ class Episciences_Search_Solr_Search extends Ccsd_Search_Solr_Search
         }
 
 
-        $baseQueryString = 'q=*:*&rows=0&wt=phps&indent=false&facet=true&omitHeader=true&facet.limit=' . $facetLimit . '&facet.mincount=1&facet.field={!key=list}' . urlencode($facetFieldName);
+        $baseQueryString = 'q=*:*&rows=0&' . JsonResponse::QUERY_PARAMETERS . '&indent=false&facet=true&omitHeader=true&facet.limit=' . $facetLimit . '&facet.mincount=1&facet.field={!key=list}' . urlencode($facetFieldName);
         $baseQueryString .= '&fq=revue_id_i:' . RVID;
 
         if ($facetPrefix !== 'all') {
@@ -65,13 +67,13 @@ class Episciences_Search_Solr_Search extends Ccsd_Search_Solr_Search
 
         try {
             $solrResponse = Ccsd_Tools::solrCurl($baseQueryString, 'episciences');
-            $solrResponse = unserialize($solrResponse, ['allowed_classes' => false]);
+            $solrResponse = JsonResponse::decode($solrResponse);
         } catch (Exception $e) {
             return [];
         }
 
 
-        $list = $solrResponse['facet_counts']['facet_fields']['list'];
+        $list = $solrResponse['facet_counts']['facet_fields']['list'] ?? null;
 
         if ((!is_array($list)) || (count($list) === 0)) {
             return [];
