@@ -1,0 +1,62 @@
+// Profile card (user/profile_card.phtml): photo on the left, details on its right. The wrapping depends
+// on the width of the card, not of the screen: the details go below the photo when they get too narrow
+.profile-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 15px;
+  overflow-wrap: anywhere;
+
+  .profile-card-name {
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  // Circular crop of any photo, whatever its proportions
+  .profile-card-photo {
+    flex: none;
+    @include circular-avatar(96px);
+  }
+
+  .profile-card-body {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+
+  .profile-card-orcid,
+  .profile-card-roles {
+    margin-bottom: 5px;
+  }
+
+  .profile-card-links {
+    p {
+      margin: 5px 0 0;
+    }
+
+    .fa-brands {
+      margin-left: 0 !important;
+    }
+  }
+
+  .profile-card-sections,
+  .profile-card-biography {
+    margin: 10px 0 0;
+  }
+
+  // label / value pairs
+  .profile-card-details {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 10px 0 0;
+
+    dt {
+      color: $dark-grey;
+      font-weight: normal;
+    }
+
+    dd {
+      margin: 0;
+    }
+  }
+}

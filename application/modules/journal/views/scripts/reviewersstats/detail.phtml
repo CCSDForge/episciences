@@ -60,9 +60,10 @@ $tableTitle = sprintf($this->translate(['Invitations de relecture du dernier moi
                     <h2 class="panel-title" id="reviewer-profile-title"><?= $this->translate('Compte du relecteur') ?></h2>
                 </div>
                 <div class="panel-body">
-                    <?= $this->partial('user/user_profile.phtml', [
+                    <?= $this->partial('user/profile_card.phtml', [
                         'user' => $this->reviewerProfile,
-                        'showName' => false,
+                        'headingLevel' => 0,
+                        'withPrivateDetails' => true,
                     ]) ?>
                 </div>
             </section>

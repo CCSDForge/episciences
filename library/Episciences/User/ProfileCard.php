@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace Episciences\User;
 
+use Episciences_Acl;
+
 /**
- * View model of the shared user profile card (partial `user/user_profile.phtml`).
+ * View model of the shared user profile card (partial `user/profile_card.phtml`).
  *
  * Normalizes the two identity shapes the card is rendered from — a registered account
  * (Episciences_User::toArray()) and an account-less reviewer invited by e-mail
- * (Episciences_User_Tmp::toArray()) — and decides who may see the private details.
+ * (Episciences_User_Tmp::toArray()). PrivateDetailsAccess decides who may read the private details.
  */
 final class ProfileCard
 {
     /**
-     * @param array<int, array<string, mixed>> $affiliations
+     * @param array<int, array<mixed>> $affiliations
      * @param array<int, string> $webSites
      * @param array<int, string> $socialMedias
      * @param array<int, string> $roles role ids in the current journal
@@ -39,8 +41,8 @@ final class ProfileCard
      */
     public static function fromArray(array $identity, int $rvId): self
     {
-        $uid = isset($identity['uid']) ? (int)$identity['uid'] : 0;
-        $roles = $identity['ROLES'][$rvId] ?? [];
+        $uid = (int)self::nonEmptyString($identity['uid'] ?? null);
+        $rolesByJournal = $identity['ROLES'] ?? null;
 
         return new self(
             $uid > 0 ? $uid : null,
@@ -53,7 +55,7 @@ final class ProfileCard
             self::nonEmptyString($identity['biography'] ?? null),
             self::nonEmptyString($identity['langueid'] ?? $identity['lang'] ?? null),
             self::formatDate($identity['time_registered'] ?? null),
-            is_array($roles) ? array_values(array_map('strval', $roles)) : []
+            self::listOfStrings(is_array($rolesByJournal) ? ($rolesByJournal[$rvId] ?? null) : null)
         );
     }
 
@@ -63,14 +65,15 @@ final class ProfileCard
     }
 
     /**
-     * E-mail, language, registration date and biography: for the person themself and the
-     * managers of a journal this person belongs to (the caller checks that membership, the
-     * viewer's role alone is not enough). The public profile (/user/view) is reachable
-     * anonymously for any account.
+     * Roles worth showing: "member" says nothing next to another role.
+     *
+     * @return array<int, string>
      */
-    public function canShowPrivateDetailsTo(int $viewerUid, bool $viewerManagesThisPerson): bool
+    public function displayedRoles(): array
     {
-        return $viewerManagesThisPerson || ($this->uid !== null && $this->uid === $viewerUid);
+        return count($this->roles) > 1
+            ? array_values(array_diff($this->roles, [Episciences_Acl::ROLE_MEMBER]))
+            : $this->roles;
     }
 
     /**
@@ -85,7 +88,7 @@ final class ProfileCard
             }
         }
 
-        return trim(sprintf('%s %s', $identity['firstname'] ?? '', $identity['lastname'] ?? ''));
+        return trim(self::nonEmptyString($identity['firstname'] ?? null) . ' ' . self::nonEmptyString($identity['lastname'] ?? null));
     }
 
     private static function nonEmptyString(mixed $value): ?string
@@ -116,7 +119,7 @@ final class ProfileCard
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return array<int, array<mixed>>
      */
     private static function listOfArrays(mixed $value): array
     {

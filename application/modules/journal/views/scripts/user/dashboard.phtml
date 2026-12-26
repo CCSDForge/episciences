@@ -324,7 +324,7 @@
     </div>
 
     <div class="panel-body in">
-        <?= $this->partial('user/user_profile.phtml', ['user' => $this->user]) ?>
+        <?= $this->partial('user/profile_card.phtml', ['user' => $this->user, 'headingLevel' => 3, 'withPrivateDetails' => true]) ?>
     </div>
 
     <?php if (!Episciences_Auth::isImpersonating()): ?>

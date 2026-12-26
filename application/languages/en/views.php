@@ -2929,9 +2929,9 @@ return array(
     "Relecteurs suggérés" => "Suggested reviewers",
     "Choisissez une suggestion pour ouvrir la fiche du relecteur, ou validez pour filtrer la liste." => "Pick a suggestion to open the reviewer's page, or press Enter to filter the list.",
 
-    // Shared user profile card (user/user_profile.phtml)
+    // Shared user profile card (user/profile_card.phtml)
     "Inscription" => "Registered on",
-    "Aucun compte : invité par e-mail" => "No account: invited by e-mail",
+    "Aucun compte : invité par courriel" => "No account: invited by e-mail",
 
     // Contributor change
     "Effectué(e) par" => "Done by",

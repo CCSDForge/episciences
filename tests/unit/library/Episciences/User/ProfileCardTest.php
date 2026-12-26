@@ -80,21 +80,10 @@ final class ProfileCardTest extends TestCase
         self::assertSame(['@jane@mastodon.social'], $card->socialMedias);
     }
 
-    public function testPrivateDetailsAreForManagersAndTheOwnerOnly(): void
+    public function testMemberRoleIsOnlyDisplayedWhenItIsTheOnlyOne(): void
     {
-        $card = ProfileCard::fromArray(['uid' => 42], 7);
-
-        self::assertTrue($card->canShowPrivateDetailsTo(99, true), 'manager of a journal the person belongs to');
-        self::assertTrue($card->canShowPrivateDetailsTo(42, false), 'the person themself');
-        self::assertFalse($card->canShowPrivateDetailsTo(99, false), 'another member');
-        self::assertFalse($card->canShowPrivateDetailsTo(0, false), 'anonymous visitor');
-    }
-
-    public function testAnonymousVisitorIsNeverTheOwnerOfAnAccountLessProfile(): void
-    {
-        // uid null vs viewer uid 0: must not be treated as "the same person"
-        $card = ProfileCard::fromArray(['email' => 'guest@example.org'], 7);
-
-        self::assertFalse($card->canShowPrivateDetailsTo(0, false));
+        self::assertSame(['editor'], ProfileCard::fromArray(['ROLES' => [7 => ['member', 'editor']]], 7)->displayedRoles());
+        self::assertSame(['member'], ProfileCard::fromArray(['ROLES' => [7 => ['member']]], 7)->displayedRoles());
+        self::assertSame([], ProfileCard::fromArray([], 7)->displayedRoles());
     }
 }

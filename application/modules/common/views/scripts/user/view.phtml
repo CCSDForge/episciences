@@ -1,2 +1,2 @@
 <h1><?php echo $this->escape($this->user['SCREEN_NAME']); ?></h1>
-<?php echo $this->partial('user/user_profile.phtml', ['user' => $this->user, 'showName' => false]); ?>
+<?php echo $this->partial('user/profile_card.phtml', ['user' => $this->user, 'headingLevel' => 0, 'withPrivateDetails' => true]); ?>
