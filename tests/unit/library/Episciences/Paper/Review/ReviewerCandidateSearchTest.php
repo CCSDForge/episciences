@@ -25,8 +25,10 @@ final class ReviewerCandidateSearchTest extends TestCase
      * @param list<array<string, mixed>> $accounts
      * @param list<int> $ineligible
      * @param list<int> $invited
+     * @param list<string> $ignoredEmails
+     * @param list<int> $uidsOfAddress every account with the searched address, activated or not
      */
-    private function search(array $accounts, array $ineligible = [], array $invited = [], array $ignoredEmails = []): ReviewerCandidateSearch
+    private function search(array $accounts, array $ineligible = [], array $invited = [], array $ignoredEmails = [], array $uidsOfAddress = []): ReviewerCandidateSearch
     {
         return new ReviewerCandidateSearch(
             function (string $email) use ($accounts): array {
@@ -45,7 +47,8 @@ final class ReviewerCandidateSearchTest extends TestCase
                 $this->invitationReads++;
                 return $invited;
             },
-            $ignoredEmails
+            $ignoredEmails,
+            static fn(): array => $uidsOfAddress
         );
     }
 
@@ -109,6 +112,31 @@ final class ReviewerCandidateSearchTest extends TestCase
         self::assertSame(EmptyCandidateListReason::None, $result->selection->emptyReason);
         self::assertSame([], $this->checkedUids, 'no eligibility check without account');
         self::assertSame(0, $this->invitationReads);
+    }
+
+    public function testReportsTheAddressOfAnIneligibleAccountNotActivatedYet(): void
+    {
+        $result = $this->search([], [7], [], [], [7])->byEmail($this->paper(), 'ada@example.org', false);
+
+        self::assertTrue($result->selection->found);
+        self::assertSame(EmptyCandidateListReason::Ineligible, $result->selection->emptyReason);
+        self::assertSame([], $result->accounts);
+    }
+
+    public function testDoesNotReportTheAddressOfAnEligibleAccountNotActivatedYet(): void
+    {
+        $result = $this->search([], [], [], [], [7])->byEmail($this->paper(), 'ada@example.org', false);
+
+        self::assertFalse($result->selection->found);
+        self::assertSame(EmptyCandidateListReason::None, $result->selection->emptyReason);
+        self::assertSame([[7]], $this->checkedUids);
+    }
+
+    public function testOffersTheActiveAccountOfAnAddressSharedWithAnIneligibleOne(): void
+    {
+        $result = $this->search([self::account(10, 'ada@example.org')], [7], [], [], [7, 10])->byEmail($this->paper(), 'ada@example.org', false);
+
+        self::assertSame([10], array_keys($result->accounts));
     }
 
     public function testPassesTheConflictOfInterestOption(): void

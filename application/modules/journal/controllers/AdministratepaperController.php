@@ -1769,7 +1769,7 @@ class AdministratepaperController extends PaperDefaultController
 
         // The address of an account that may not review the paper, activated or not, is not invited either, with a new
         // temporary account or an existing one
-        if ($isTmpReviewer && $this->isAddressOfIneligibleReviewer($paper, $recipient['email'])) {
+        if ($isTmpReviewer && (new ReviewerCandidateSearch())->isAddressOfIneligibleAccount($paper, $recipient['email'], $this->conflictsOfInterestEnabled())) {
             $this->refuseInvitedReviewer($paper, $reviewerId, $isTmpReviewer, 'reviewer_not_eligible', 'Cette personne ne peut pas être invitée à relire cet article.', $referer);
             return false;
         }
@@ -2200,18 +2200,6 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         return $kept;
-    }
-
-    /**
-     * Whether an account with this address, activated or not, may not review the paper (contributor, co-author,
-     * declared conflict of interest)
-     * @throws Zend_Db_Statement_Exception
-     */
-    private function isAddressOfIneligibleReviewer(Episciences_Paper $paper, string $email): bool
-    {
-        $uids = array_values((new Ccsd_User_Models_UserMapper())->findUidsByEmail(EmailPolicy::normalize($email)));
-
-        return $this->findIneligibleUids($paper, $uids, $uids, Episciences_User_Assignment::ROLE_REVIEWER) !== [];
     }
 
     /**

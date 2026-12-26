@@ -551,6 +551,21 @@ final class AdministratepaperResidualFormsAndRefreshTest extends ControllerTestC
         self::assertStringNotContainsString('ccsduser_', $answer['html']);
     }
 
+    public function testDisplayCcsdUsersReportsTheAddressOfAnIneligibleAccountNotActivatedYet(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->withCoAuthorAndConflicts = true;
+        $criterion = ['email' => 'user' . self::CO_AUTHOR_UID . '@example.org'];
+        $active = $this->searchAccountsResponse($criterion);
+        $this->directoryAccounts[self::CO_AUTHOR_UID]['VALID'] = 0;
+
+        $notActivated = $this->searchAccountsResponse($criterion);
+
+        self::assertTrue($this->decodedAnswer($notActivated)['found'], 'refused before the mail is written');
+        self::assertStringContainsString('Cette personne ne peut pas être invitée à relire cet article.', $this->decodedAnswer($notActivated)['html']);
+        self::assertSame($active, $notActivated, 'the answer does not tell whether the account is activated');
+    }
+
     public function testDisplayCcsdUsersDoesNotSendTheAuthorOfThePaper(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
