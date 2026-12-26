@@ -25,6 +25,12 @@ class BiblioRefApiClient extends AbstractApiClient
     /** Seconds, connection included: a stuck API must not block a worker or a page. */
     private const TIMEOUT = 10;
 
+    /**
+     * Client errors that say nothing about the references of the paper: access refused (configuration),
+     * timeout, too many requests. The others (e.g. 400) are final: the same request would fail again.
+     */
+    private const array INCONCLUSIVE_CLIENT_ERRORS = [401, 403, 408, 429];
+
     private string $baseUrl;
     private bool $sslVerify;
 
@@ -59,8 +65,9 @@ class BiblioRefApiClient extends AbstractApiClient
     }
 
     /**
-     * Same as fetchBibRef(), but a temporary failure (timeout, connection error, HTTP 5xx) is not
-     * mistaken for a paper without references.
+     * Same as fetchBibRef(), but a failure (timeout, connection error, HTTP 5xx, access refused, unreadable
+     * answer) is not mistaken for a paper without references.
+     * For such a paper, the API answers HTTP 200 with {"status": 200, "message": "No reference found"}.
      *
      * @return array<int, array<string, mixed>>
      * @throws BiblioRefUnavailableException
@@ -88,14 +95,16 @@ class BiblioRefApiClient extends AbstractApiClient
                 $e->getCode(),
                 $e->getMessage()
             ));
-            if ($e instanceof ClientException) {
-                return []; // refused by the API (e.g. host not allowed): the same request would fail again
+            if ($e instanceof ClientException && !in_array($e->getCode(), self::INCONCLUSIVE_CLIENT_ERRORS, true)) {
+                return [];
             }
             throw new BiblioRefUnavailableException($e->getMessage(), 0, $e);
         }
 
-        if ($body === '') {
-            return [];
+        if (!is_array(json_decode($body, true))) {
+            $message = sprintf('BiblioRef: unreadable answer for PDF "%s"', $pdfUrl);
+            $this->logger->error($message);
+            throw new BiblioRefUnavailableException($message);
         }
 
         return $this->parseResponse($body);

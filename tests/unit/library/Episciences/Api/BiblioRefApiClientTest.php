@@ -112,10 +112,49 @@ class BiblioRefApiClientTest extends TestCase
         $client->fetchBibRefOrFail('https://example.com/doc/1/pdf');
     }
 
-    public function testFetchBibRefOrFail_ServerError_Throws(): void
+    /**
+     * @dataProvider inconclusiveAnswers
+     */
+    public function testFetchBibRefOrFail_InconclusiveAnswer_Throws(string $body, int $status): void
     {
         $this->expectException(BiblioRefUnavailableException::class);
-        $this->makeApiClient('', 503)->fetchBibRefOrFail('https://example.com/doc/1/pdf');
+        $this->makeApiClient($body, $status)->fetchBibRefOrFail('https://example.com/doc/1/pdf');
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function inconclusiveAnswers(): array
+    {
+        return [
+            'server error' => ['', 503],
+            'unauthorized' => ['', 401],
+            'forbidden' => ['{"status":403,"message":"Forbidden"}', 403],
+            'request timeout' => ['', 408],
+            'too many requests' => ['', 429],
+            'empty body' => ['', 200],
+            'invalid JSON' => ['<html>', 200],
+            'JSON scalar' => ['"error"', 200],
+        ];
+    }
+
+    /**
+     * @dataProvider answersWithoutReference
+     */
+    public function testFetchBibRefOrFail_PaperWithoutReference_ReturnsEmpty(string $body): void
+    {
+        $this->assertSame([], $this->makeApiClient($body)->fetchBibRefOrFail('https://example.com/doc/1/pdf'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function answersWithoutReference(): array
+    {
+        return [
+            'message of the API' => ['{"status":200,"message":"No reference found"}'],
+            'empty list' => ['[]'],
+        ];
     }
 
     public function testFetchBibRefOrFail_RequestRefusedByTheApi_ReturnsEmpty(): void
