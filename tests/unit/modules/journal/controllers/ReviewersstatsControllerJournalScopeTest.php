@@ -12,15 +12,16 @@ use unit\modules\support\DispatchResult;
 use Zend_View;
 
 /**
- * reviewersstats/detail takes a reviewer (uid or e-mail) from the URL: a reviewer who only works
- * for another journal must look exactly like an unknown one.
+ * reviewersstats/detail takes a reviewer (one of their assignments) from the URL: the assignment of another
+ * journal, or of a reviewer the viewer may not see, must look exactly like an unknown one.
  */
 final class ReviewersstatsControllerJournalScopeTest extends ControllerTestCase
 {
     private const int FOREIGN_RVID = RVID + 1;
-    private const int UNKNOWN_UID = 999991;
-    private const int FOREIGN_UID = 888881;
-    private const string FOREIGN_EMAIL = 'foreign.reviewer@example.org';
+    private const int UNKNOWN_ID = 999991;
+    private const int FOREIGN_ID = 888881;
+    private const int HIDDEN_ID = 888882;
+    private const string EMAIL = 'hidden.reviewer@example.org';
 
     protected function setUp(): void
     {
@@ -28,52 +29,43 @@ final class ReviewersstatsControllerJournalScopeTest extends ControllerTestCase
         $this->givenJournal();
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
 
-        // The assignments of the foreign reviewer, answered only when their own journal is asked for
-        $this->db->respondTo('/AS assignment_status/', static function (string $sql, array $bind): array {
-            $isForeignReviewer = ($bind['uid'] ?? null) === self::FOREIGN_UID
-                || ($bind['email'] ?? null) === self::FOREIGN_EMAIL;
+        // The foreign assignment is found only when its own journal is asked for; the hidden one belongs to this
+        // journal, but no row of the reviewer is visible (period, assigned papers, conflicts of interest)
+        $this->db->respondTo('/AS reviewer_email/', static function (string $sql, array $bind): array {
             $isScopedToThisJournal = str_contains($sql, 'ua.RVID = :rvid') && $bind['rvid'] !== self::FOREIGN_RVID;
+            $isFound = $bind['assignment_id'] === self::HIDDEN_ID
+                || ($bind['assignment_id'] === self::FOREIGN_ID && !$isScopedToThisJournal);
 
-            return $isForeignReviewer && !$isScopedToThisJournal ? [[
-                'docid' => '1', 'uid' => (string)self::FOREIGN_UID, 'tmp_user' => '0',
-                'assignment_status' => 'active', 'assignment_date' => '2026-01-01 00:00:00', 'deadline' => null,
-                'invitation_status' => null, 'sending_date' => null, 'answer' => null, 'answer_date' => null,
-                'review_status' => null, 'review_update_date' => null,
-            ]] : [];
+            return $isFound ? [['uid' => '5', 'tmp_user' => '0', 'reviewer_email' => self::EMAIL]] : [];
         });
     }
 
     /**
-     * @param array<string, string> $identity
+     * @param array<string, string> $query
      */
-    private function detail(array $identity): DispatchResult
+    private function detail(array $query): DispatchResult
     {
-        return $this->dispatch(ReviewersstatsController::class, 'detail', $this->getRequest($identity));
+        return $this->dispatch(ReviewersstatsController::class, 'detail', $this->getRequest($query));
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, array<string, string>}>
+     * @return iterable<string, array{int}>
      */
-    public static function identities(): iterable
+    public static function assignmentsNotToReveal(): iterable
     {
-        yield 'by uid' => [['uid' => (string)self::UNKNOWN_UID], ['uid' => (string)self::FOREIGN_UID]];
-        yield 'by e-mail' => [['email' => 'unknown@example.org'], ['email' => self::FOREIGN_EMAIL]];
+        yield 'another journal' => [self::FOREIGN_ID];
+        yield 'reviewer the viewer may not see' => [self::HIDDEN_ID];
     }
 
-    /**
-     * @param array<string, string> $unknown
-     * @param array<string, string> $foreign
-     */
-    #[DataProvider('identities')]
-    public function testReviewerOfAnotherJournalLooksLikeAnUnknownOne(array $unknown, array $foreign): void
+    #[DataProvider('assignmentsNotToReveal')]
+    public function testAReviewerNotVisibleLooksLikeAnUnknownOne(int $assignmentId): void
     {
-        $unknownResult = $this->detail($unknown);
-        $foreignResult = $this->detail($foreign);
+        $unknownResult = $this->detail(['assignment' => (string)self::UNKNOWN_ID]);
+        $result = $this->detail(['assignment' => (string)$assignmentId]);
 
         self::assertSame(404, $unknownResult->statusCode());
-        self::assertSame(404, $foreignResult->statusCode());
-        self::assertSame($unknownResult->redirectUrl(), $foreignResult->redirectUrl());
-        $view = $foreignResult->view;
+        self::assertSame(404, $result->statusCode());
+        $view = $result->view;
         self::assertInstanceOf(Zend_View::class, $view);
         self::assertSame([], $view->rows);
         self::assertNull($view->reviewerProfile);
@@ -82,17 +74,20 @@ final class ReviewersstatsControllerJournalScopeTest extends ControllerTestCase
         self::assertStringNotContainsString('@', $view->reviewerName);
     }
 
-    public function testDetailQueryIsBoundToTheCurrentJournal(): void
+    public function testDetailQueriesAreBoundToTheCurrentJournal(): void
     {
-        $this->detail(['uid' => (string)self::FOREIGN_UID, 'rvid' => (string)self::FOREIGN_RVID]);
+        $this->detail(['assignment' => (string)self::HIDDEN_ID, 'rvid' => (string)self::FOREIGN_RVID]);
 
-        $detailQueries = array_values(array_filter(
+        $queries = array_values(array_filter(
             $this->db->queries(),
-            static fn(array $query): bool => str_contains($query['sql'], 'AS assignment_status')
+            static fn(array $query): bool => preg_match('/AS (assignment_status|reviewer_email)/', $query['sql']) === 1
         ));
 
-        self::assertCount(1, $detailQueries);
-        self::assertStringContainsString('ua.RVID = :rvid', $detailQueries[0]['sql']);
-        self::assertSame((int)RVID, $detailQueries[0]['bind']['rvid']);
+        self::assertCount(2, $queries);
+        foreach ($queries as $query) {
+            self::assertStringContainsString('ua.RVID = :rvid', $query['sql']);
+            self::assertSame((int)RVID, $query['bind']['rvid']);
+            self::assertSame(self::UID, $query['bind']['viewer_uid'], 'both apply the scope of the viewer');
+        }
     }
 }

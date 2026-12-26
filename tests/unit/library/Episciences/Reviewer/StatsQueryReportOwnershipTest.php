@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\library\Episciences\Reviewer;
 
 use DateTimeImmutable;
+use Episciences\Reviewer\StatsCoiFilter;
 use Episciences\Reviewer\StatsQuery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -254,9 +255,9 @@ final class StatsQueryReportOwnershipTest extends TestCase
     }
 
     /** The paper itself, under review: the figures about what is left to do depend on its status */
-    private function addPaperUnderReview(): void
+    private function addPaperUnderReview(int $docId = self::DOCID, int $authorUid = 1): void
     {
-        $row = ['DOCID' => self::DOCID, 'PAPERID' => self::DOCID, 'RVID' => RVID, 'STATUS' => 1, 'UID' => 1];
+        $row = ['DOCID' => $docId, 'PAPERID' => $docId, 'RVID' => RVID, 'STATUS' => 1, 'UID' => $authorUid];
         foreach ($this->db->describeTable(T_PAPERS) as $name => $column) {
             if (isset($row[$name]) || $column['NULLABLE'] || $column['DEFAULT'] !== null || $column['IDENTITY']) {
                 continue;
@@ -314,6 +315,64 @@ final class StatsQueryReportOwnershipTest extends TestCase
         $this->invitePending(self::monthsAgo(1));
 
         self::assertSame(1, (int)($this->stats()['invitations_pending'] ?? -1));
+    }
+
+    public function testEveryAssignmentOfAPersonLeadsToTheSameReviewer(): void
+    {
+        $this->db->insert(T_TMP_USER, ['EMAIL' => self::EMAIL, 'FIRSTNAME' => 'Ada', 'LASTNAME' => 'Lovelace', 'LANG' => 'en']);
+        $tmpId = (int)$this->db->lastInsertId();
+        $withoutAccount = $this->invitePending(self::monthsAgo(3));
+        $this->db->update(T_ASSIGNMENTS, ['UID' => $tmpId, 'TMP_USER' => 1], ['ID = ?' => $withoutAccount]);
+        $withAccount = $this->invitePending(self::monthsAgo(1));
+        $query = new StatsQuery($this->db);
+
+        self::assertSame($withAccount, (int)($this->stats()['assignment_id'] ?? 0));
+        foreach ([$withoutAccount, $withAccount] as $assignmentId) {
+            $reviewer = $query->findReviewerOfAssignment(RVID, $assignmentId, false, self::EDITOR_UID);
+            self::assertNotNull($reviewer);
+            self::assertCount(2, $query->getReviewerInvitationDetails(
+                RVID, $reviewer['email'], $reviewer['uid'], $reviewer['tmp_user'], false, self::EDITOR_UID
+            ));
+        }
+    }
+
+    public function testOnlyTheReviewerAssignmentsOfTheJournalIdentifyAReviewer(): void
+    {
+        $query = new StatsQuery($this->db);
+        $id = $this->assign('active', self::monthsAgo(1));
+        self::assertNotNull($query->findReviewerOfAssignment(RVID, $id, false, self::EDITOR_UID));
+        self::assertNull($query->findReviewerOfAssignment(RVID + 1, $id, false, self::EDITOR_UID), 'another journal');
+        self::assertNull($query->findReviewerOfAssignment(RVID, PHP_INT_MAX, false, self::EDITOR_UID), 'unknown');
+
+        $this->assignEditor('active', self::monthsAgo(1), 'editor');
+        self::assertNull($query->findReviewerOfAssignment(RVID, (int)$this->db->lastInsertId(), false, self::EDITOR_UID), 'an editor');
+    }
+
+    /**
+     * The same reviewer on a visible paper and on a hidden one: the assignment to the hidden paper must not
+     * open the page of the reviewer, which would tell who reviews it.
+     */
+    public function testAHiddenAssignmentDoesNotTellWhoReviewsThePaper(): void
+    {
+        $hiddenDocId = self::DOCID + 50;
+        $this->addPaperUnderReview();
+        $this->addPaperUnderReview($hiddenDocId, self::EDITOR_UID);
+        $visible = $this->assign('active', self::monthsAgo(1));
+        $hidden = $this->assign('active', self::monthsAgo(1));
+        $this->db->update(T_ASSIGNMENTS, ['ITEMID' => $hiddenDocId], ['ID = ?' => $hidden]);
+        $query = new StatsQuery($this->db);
+
+        self::assertNotNull($query->findReviewerOfAssignment(RVID, $visible, false, self::EDITOR_UID));
+        self::assertNull($query->findReviewerOfAssignment(RVID, $hidden, false, self::EDITOR_UID), 'the viewer is the author');
+        self::assertSame($visible, (int)($this->stats()['assignment_id'] ?? 0), 'the list only links visible assignments');
+
+        // Restricted view: only the assigned papers
+        self::assertNull($query->findReviewerOfAssignment(RVID, $visible, true, self::EDITOR_UID), 'not assigned');
+        $this->assignEditor('active', self::monthsAgo(1), 'editor');
+        self::assertNotNull($query->findReviewerOfAssignment(RVID, $visible, true, self::EDITOR_UID));
+
+        // Conflicts of interest: no answer yet
+        self::assertNull($query->findReviewerOfAssignment(RVID, $visible, false, self::EDITOR_UID, StatsCoiFilter::ConfirmedNoConflictOnly));
     }
 
     public function testAReviewIsLateFromTheDayAfterItsDeadline(): void

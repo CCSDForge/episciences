@@ -438,6 +438,7 @@ class StatsQuery
                     WHEN ua.TMP_USER = 0 THEN CONCAT(\'u:\', ua.UID)
                     ELSE CONCAT(\'t:\', ua.UID)
                 END AS identity_key,
+                MAX(ua.ID) AS assignment_id,
                 MIN(ua.UID) AS UID,
                 MAX(ua.TMP_USER) AS TMP_USER,
                 MAX(TRIM(COALESCE(u.LASTNAME, ut.LASTNAME))) AS LASTNAME,
@@ -639,6 +640,45 @@ class StatsQuery
 
         $params['coi_answer'] = Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes'];
         return $sql . ' AND NOT EXISTS (' . $conflictSql . ')';
+    }
+
+    /**
+     * Reviewer of an assignment of the journal, in the terms getReviewerInvitationDetails() looks them up. The
+     * links identify a reviewer by one of their assignments: no e-mail in the address, and the same
+     * kind of id with or without an account.
+     *
+     * The assignment itself must be visible to the viewer (same scope as the list): the ids can be guessed, and
+     * opening the page of a reviewer from a hidden assignment would tell who reviews the hidden paper.
+     *
+     * @return array{email: string|null, uid: int, tmp_user: int}|null null without such an assignment, or when it is hidden
+     */
+    public function findReviewerOfAssignment(
+        int $rvid,
+        int $assignmentId,
+        bool $isRestricted,
+        int $currentUserId,
+        StatsCoiFilter $coiFilter = StatsCoiFilter::None,
+        ?int $switchedFromUid = null
+    ): ?array {
+        $params = ['assignment_id' => $assignmentId, 'rvid' => $rvid, 'role_reviewer' => Episciences_Acl::ROLE_REVIEWER];
+        $scopeSql = self::appendViewerScope($params, $isRestricted, $currentUserId, $coiFilter, $switchedFromUid);
+        $row = $this->db->fetchRow(
+            'SELECT ua.UID AS uid, ua.TMP_USER AS tmp_user, COALESCE(u.EMAIL, ut.EMAIL) AS reviewer_email
+            FROM `' . T_ASSIGNMENTS . '` ua
+            LEFT JOIN `' . T_USERS . '` u ON ua.TMP_USER = 0 AND ua.UID = u.UID AND u.IS_VALID = 1
+            LEFT JOIN `' . T_TMP_USER . '` ut ON ua.TMP_USER = 1 AND ua.UID = ut.ID
+            LEFT JOIN `' . T_PAPERS . '` p ON ua.ITEMID = p.DOCID
+            WHERE ua.ID = :assignment_id AND ua.ITEM = \'paper\' AND ' . self::JOURNAL_REVIEWERS_SQL . $scopeSql,
+            $params
+        );
+
+        if (!is_array($row)) {
+            return null;
+        }
+
+        $email = (string)$row['reviewer_email'];
+
+        return ['email' => $email !== '' ? $email : null, 'uid' => (int)$row['uid'], 'tmp_user' => (int)$row['tmp_user']];
     }
 
     /**

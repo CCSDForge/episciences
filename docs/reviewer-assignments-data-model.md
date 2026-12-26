@@ -317,6 +317,10 @@ specific attempt, not a paper-status artifact.
 
 ## Visibility rules of the dashboards
 
+The links to a reviewer hold the ID of one of their assignments (`?assignment=`), never their e-mail:
+`StatsQuery::findReviewerOfAssignment()` finds who it is, only from an assignment the viewer
+may see: the ids can be guessed, and a hidden one must not tell who reviews its paper.
+
 The rule "manages every paper of the journal" is `Episciences\User\EditorialScope::managesEveryPaper()`, shared with the
 dashboard and the profile card. A reviewer the viewer may not see gets the same 404 as an unknown one
 (`not_found_masked` in the security log).

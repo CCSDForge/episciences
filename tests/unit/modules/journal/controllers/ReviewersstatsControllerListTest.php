@@ -36,7 +36,7 @@ final class ReviewersstatsControllerListTest extends ControllerTestCase
     private static function row(array $values = []): array
     {
         return $values + [
-            'UID' => '5', 'TMP_USER' => '0', 'no_identity' => '0', 'SCREEN_NAME' => 'Ada Lovelace', 'EMAIL' => 'ada+review@example.org',
+            'assignment_id' => '31', 'UID' => '5', 'TMP_USER' => '0', 'no_identity' => '0', 'SCREEN_NAME' => 'Ada Lovelace', 'EMAIL' => 'ada+review@example.org',
             'invitations_pending' => '0', 'reviews_pending' => '0', 'reviews_completed' => '0', 'reviews_overdue' => '0',
             'max_overdue_days' => null, 'last_invitation_date' => null, 'last_review_completed_date' => null,
             'response_rate' => '0', 'acceptance_rate' => '0', 'total_invitations' => '0', 'total_responses' => '0',
@@ -65,7 +65,8 @@ final class ReviewersstatsControllerListTest extends ControllerTestCase
     {
         $html = $this->render(['stats' => [self::row()], 'search' => 'a/b', 'totalPages' => 2, 'pageRange' => [1, 2]]);
 
-        self::assertStringContainsString('/reviewersstats/detail?period=12&amp;email=ada%2Breview%40example.org"', $html);
+        self::assertStringContainsString('/reviewersstats/detail?period=12&amp;assignment=31"', $html);
+        self::assertDoesNotMatchRegularExpression('#href="[^"]*(@|%40)#', $html, 'no e-mail in an address');
         self::assertStringNotContainsString('name=Ada', $html);
         self::assertStringNotContainsString('/name/', $html);
         self::assertMatchesRegularExpression('#href="[^"?]*\?[^"]*search=a%2Fb[^"]*page=2|href="[^"?]*\?[^"]*page=2[^"]*search=a%2Fb#', $html);
@@ -80,10 +81,10 @@ final class ReviewersstatsControllerListTest extends ControllerTestCase
         self::assertStringNotContainsString('/reviewersstats/detail', $html);
     }
 
-    public function testDetailQueryWithoutEmail(): void
+    public function testAReviewerInvitedWithoutAccountIsLinkedTheSameWay(): void
     {
         self::assertSame(
-            ['period' => 6, 'only_my_responsibility' => 1, 'uid' => 5, 'tmp_user' => 1],
+            ['period' => 6, 'only_my_responsibility' => 1, 'assignment' => 31],
             ReviewersstatsController::detailQuery(self::row(['EMAIL' => null, 'TMP_USER' => '1', 'no_identity' => '1']), 6, true)
         );
     }
@@ -139,7 +140,7 @@ final class ReviewersstatsControllerListTest extends ControllerTestCase
             'name' => 'Ada Lovelace',
             'email' => 'ada+review@example.org',
             'overdue' => 0,
-            'url' => '/reviewersstats/detail?period=12&email=ada%2Breview%40example.org',
+            'url' => '/reviewersstats/detail?period=12&assignment=31',
         ]], $suggestions);
     }
 

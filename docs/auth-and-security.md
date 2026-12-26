@@ -160,7 +160,7 @@ Each scenario uses its own User-Agent, so only the events of the run are read:
 ### Parameter Redaction (`ParamRedactor`)
 Sensitive query parameters (passwords, auth tokens, session cookies, API secrets) are stripped or masked before being written to disk.
 
-The security log also masks the `email` route and query parameters (`AccessLog::PERSONAL_PARAMS`): some pages, such as the reviewer statistics, identify a person by e-mail in their address, which is of no use to analyse a denial. The rest of the event (user, page, reason, other parameters) is kept.
+The security log also masks the `email` route and query parameters (`AccessLog::PERSONAL_PARAMS`): a page address may hold the e-mail of a person, which is of no use to analyse a denial. The rest of the event (user, page, reason, other parameters) is kept.
 
 ---
 

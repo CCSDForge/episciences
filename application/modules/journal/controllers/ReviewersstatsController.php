@@ -139,17 +139,15 @@ class ReviewersstatsController extends Zend_Controller_Action
 
     /**
      * Query string of a reviewer's detail page, shared by the list's links and the search suggestions
-     * so both always open the same page. The e-mail is the identity when known (rows are grouped by
-     * it), UID + TMP_USER otherwise. Query string rather than path segments: Apache refuses an
-     * encoded slash in a path.
+     * so both always open the same page. The reviewer is identified by one of their assignments, never by
+     * their e-mail: an address ends up in the browser history and in the server logs.
      *
      * @param array<string, mixed> $row aggregate row of StatsQuery
-     * @return array<string, int|string>|null null for a deleted or disabled account, which has no detail page
+     * @return array<string, int>|null null for a deleted or disabled account, which has no detail page
      */
     public static function detailQuery(array $row, int $period, bool $onlyMyResponsibility): ?array
     {
-        $isTmpUser = (int)$row['TMP_USER'] === 1;
-        if ((int)$row['no_identity'] === 1 && !$isTmpUser) {
+        if ((int)$row['no_identity'] === 1 && (int)$row['TMP_USER'] !== 1) {
             return null;
         }
 
@@ -158,9 +156,7 @@ class ReviewersstatsController extends Zend_Controller_Action
             $query['only_my_responsibility'] = 1;
         }
 
-        return $query + (empty($row['EMAIL'])
-            ? ['uid' => (int)$row['UID'], 'tmp_user' => (int)$isTmpUser]
-            : ['email' => (string)$row['EMAIL']]);
+        return $query + ['assignment' => (int)$row['assignment_id']];
     }
 
     /**
@@ -173,10 +169,9 @@ class ReviewersstatsController extends Zend_Controller_Action
         header('Cache-Control: no-store');
 
         $rvid = (int)RVID;
-        $email = $this->stringParam('email');
-        $uid = PositiveId::from($this->getRequest()->getParam('uid'));
+        $assignmentId = PositiveId::from($this->getRequest()->getParam('assignment'));
 
-        if ($email === null && $uid === null) {
+        if ($assignmentId === null) {
             $this->_helper->redirector->gotoUrl('/reviewersstats');
             return;
         }
@@ -186,16 +181,21 @@ class ReviewersstatsController extends Zend_Controller_Action
         $onlyMyResponsibility = $this->onlyMyResponsibility($isRoleRestricted);
 
         $queryService = new StatsQuery();
-        $rows = $queryService->getReviewerInvitationDetails(
+        $isRestricted = $isRoleRestricted || $onlyMyResponsibility;
+        $viewerUid = (int)Episciences_Auth::getUid();
+        $coiFilter = $this->coiFilter($rvid);
+        $switchedFromUid = PaperConflictChecker::switchedFromUid();
+        $reviewer = $queryService->findReviewerOfAssignment($rvid, $assignmentId, $isRestricted, $viewerUid, $coiFilter, $switchedFromUid);
+        $rows = $reviewer === null ? [] : $queryService->getReviewerInvitationDetails(
             $rvid,
-            $email,
-            $uid ?? 0,
-            $this->stringParam('tmp_user') === '1' ? 1 : 0,
-            $isRoleRestricted || $onlyMyResponsibility,
-            (int)Episciences_Auth::getUid(),
+            $reviewer['email'],
+            $reviewer['uid'],
+            $reviewer['tmp_user'],
+            $isRestricted,
+            $viewerUid,
             $period,
-            $this->coiFilter($rvid),
-            PaperConflictChecker::switchedFromUid()
+            $coiFilter,
+            $switchedFromUid
         );
 
         if ($rows === []) {
@@ -238,7 +238,7 @@ class ReviewersstatsController extends Zend_Controller_Action
      * as a real account: the registered account wins since it carries the full profile.
      *
      * Only ever resolved from the rows the viewer is allowed to see (restriction, period,
-     * conflicts of interest): never from the URL's uid/email, which would otherwise turn this
+     * conflicts of interest): never from the URL's assignment, which would otherwise turn this
      * page into a lookup of any account's private details.
      *
      * @param array<int, array<string, mixed>> $rows

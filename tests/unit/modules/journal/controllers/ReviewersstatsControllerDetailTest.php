@@ -44,8 +44,9 @@ final class ReviewersstatsControllerDetailTest extends ControllerTestCase
      * @param list<array<string, string|null>> $rows
      * @param array<string, string> $query
      */
-    private function detail(array $rows, array $query = ['email' => self::EMAIL]): DispatchResult
+    private function detail(array $rows, array $query = ['assignment' => '31']): DispatchResult
     {
+        $this->db->respondTo('/AS reviewer_email/', [['uid' => $rows[0]['uid'], 'tmp_user' => $rows[0]['tmp_user'], 'reviewer_email' => self::EMAIL]]);
         $this->db->respondTo('/AS assignment_status/', $rows);
 
         return $this->dispatch(ReviewersstatsController::class, 'detail', $this->getRequest($query));
@@ -85,7 +86,7 @@ final class ReviewersstatsControllerDetailTest extends ControllerTestCase
     {
         $this->givenTemporaryAccount();
 
-        $view = $this->detail([self::row(self::TMP_ID, true)], ['uid' => (string)self::TMP_ID, 'tmp_user' => '1'])->view;
+        $view = $this->detail([self::row(self::TMP_ID, true)])->view;
 
         self::assertInstanceOf(Zend_View::class, $view);
         self::assertSame('Augusta King', $view->reviewerName);
@@ -107,8 +108,10 @@ final class ReviewersstatsControllerDetailTest extends ControllerTestCase
     public static function missingIdentities(): iterable
     {
         yield 'nothing' => [[]];
-        yield 'uid not a positive integer' => [['uid' => '0']];
-        yield 'arrays' => [['uid' => ['5'], 'email' => [self::EMAIL]]];
+        yield 'zero' => [['assignment' => '0']];
+        yield 'negative' => [['assignment' => '-5']];
+        yield 'array' => [['assignment' => ['5']]];
+        yield 'e-mail' => [['email' => self::EMAIL]];
     }
 
     /**

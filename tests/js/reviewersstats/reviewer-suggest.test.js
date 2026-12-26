@@ -27,13 +27,13 @@ const SUGGESTIONS = [
         name: 'Jane Doe',
         email: 'jane@example.org',
         overdue: 2,
-        url: '/reviewersstats/detail/email/jane',
+        url: '/reviewersstats/detail?period=6&assignment=31',
     },
     {
         name: '<img src=x onerror=alert(1)>',
         email: '',
         overdue: 0,
-        url: '/reviewersstats/detail/uid/7',
+        url: '/reviewersstats/detail?period=6&assignment=32',
     },
 ];
 
@@ -149,7 +149,7 @@ describe('reviewer-suggest.js', () => {
         const enter = key(input, 'Enter');
         expect(enter.defaultPrevented).toBe(true);
         expect(assign).toHaveBeenCalledWith(
-            '/reviewersstats/detail/email/jane'
+            '/reviewersstats/detail?period=6&assignment=31'
         );
     });
 
@@ -198,7 +198,9 @@ describe('reviewer-suggest.js', () => {
             new MouseEvent('mousedown', { bubbles: true, cancelable: true })
         );
 
-        expect(assign).toHaveBeenCalledWith('/reviewersstats/detail/uid/7');
+        expect(assign).toHaveBeenCalledWith(
+            '/reviewersstats/detail?period=6&assignment=32'
+        );
     });
 
     test('Escape closes the list', async () => {
