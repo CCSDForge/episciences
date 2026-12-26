@@ -154,6 +154,30 @@ final class StatsQueryTest extends TestCase
         self::assertStringContainsString('WHERE UID = :current_user_uid', $adapter->calls[0]['sql'], 'same scope as the other sorts');
     }
 
+    /**
+     * The statuses are listed in SQL and tested in PHP: both must agree, for the new ones too.
+     */
+    public function testTheQueryAndThePaperAgreeOnTheStatusesThatCanBeReviewed(): void
+    {
+        $adapter = new StatsQueryTestAdapter([0, []]);
+        (new StatsQuery($adapter))->getReviewersGlobalStats(1, false, 42, 12);
+        self::assertSame(1, preg_match('/p\.STATUS NOT IN \(([\d,]+)\)/', $adapter->calls[0]['sql'], $matches));
+        $excluded = array_map('intval', explode(',', $matches[1]));
+
+        $statuses = array_filter(
+            (new \ReflectionClass(\Episciences_Paper::class))->getConstants(),
+            static fn(mixed $value, string $name): bool => is_int($value) && str_starts_with($name, 'STATUS_'),
+            ARRAY_FILTER_USE_BOTH
+        );
+        self::assertNotEmpty($statuses);
+        foreach ($statuses as $name => $status) {
+            // Nobody is logged in: the paper is someone else's
+            $paper = new \Episciences_Paper(['uid' => 999999]);
+            $paper->setStatus($status);
+            self::assertSame($paper->canBeReviewed(), !in_array($status, $excluded, true), $name);
+        }
+    }
+
     public function testSortableKeys(): void
     {
         self::assertTrue(StatsQuery::isSortable('reminders'));
