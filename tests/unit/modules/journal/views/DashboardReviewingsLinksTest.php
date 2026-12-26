@@ -7,6 +7,7 @@ namespace unit\modules\journal\views;
 use Episciences_Acl;
 use Episciences_Review;
 use Episciences_Reviewer_Reviewing;
+use Episciences_User_Assignment;
 use PHPUnit\Framework\Attributes\DataProvider;
 use unit\modules\ControllerTestCase;
 use Zend_Controller_Front;
@@ -42,10 +43,61 @@ final class DashboardReviewingsLinksTest extends ControllerTestCase
     #[DataProvider('cases')]
     public function testLinks(string $role, bool $hasReviews, bool $reviewsLink, bool $statisticsLink): void
     {
-        $this->logInAs([$role]);
+        $html = $this->renderDashboard($role, $hasReviews ? [$this->reviewing(Episciences_Reviewer_Reviewing::STATUS_WIP)] : []);
 
+        self::assertSame($reviewsLink, str_contains($html, 'href="/paper/ratings" class="btn'));
+        self::assertSame($reviewsLink, str_contains($html, 'btn-primary'));
+        self::assertSame($statisticsLink, str_contains($html, 'href="/myreviewstats"'));
+    }
+
+    public function testWhatIsLeftToDoComesFirstWithItsDelay(): void
+    {
+        $html = $this->renderDashboard(Episciences_Acl::ROLE_REVIEWER, [
+            $this->reviewing(Episciences_Reviewer_Reviewing::STATUS_COMPLETE, '2020-01-01 00:00:00'),
+            $this->reviewing(Episciences_Reviewer_Reviewing::STATUS_PENDING, '2020-01-01 00:00:00'),
+            $this->reviewing(Episciences_Reviewer_Reviewing::STATUS_PENDING, '2999-01-01 00:00:00'),
+            $this->reviewing(Episciences_Reviewer_Reviewing::STATUS_UNANSWERED),
+        ]);
+        $text = (string)preg_replace('/\s+/u', ' ', strip_tags($html));
+
+        self::assertStringContainsString('1 invitation en attente 2 relectures en attente 1 en retard 1 relecture terminée Total : 4 relectures', $text);
+        self::assertStringContainsString('À faire 3', $text);
+        self::assertStringContainsString('href="/paper/ratings?ratingStatus%5B0%5D=2"', $html);
+    }
+
+    public function testNothingToDoHasNoMainButton(): void
+    {
+        $html = $this->renderDashboard(Episciences_Acl::ROLE_REVIEWER, [$this->reviewing(Episciences_Reviewer_Reviewing::STATUS_COMPLETE)]);
+
+        self::assertStringNotContainsString('btn-primary', $html);
+    }
+
+    public function testGuestEditorsReachTheReviewerStatisticsFromTheirAssignedPapers(): void
+    {
+        $html = $this->renderDashboard(Episciences_Acl::ROLE_GUEST_EDITOR, []);
+
+        self::assertSame(1, substr_count($html, 'href="/reviewersstats"'));
+        self::assertStringNotContainsString('panel-title">Statistiques des relecteurs', $html);
+        self::assertMatchesRegularExpression('#Articles assignés</h2>.*href="/reviewersstats".*Mes articles</h2>#s', $html);
+    }
+
+    private function reviewing(int $status, ?string $deadline = null): Episciences_Reviewer_Reviewing
+    {
+        $assignment = $this->createMock(Episciences_User_Assignment::class);
+        $assignment->method('getDeadline')->willReturn($deadline);
         $reviewing = new Episciences_Reviewer_Reviewing();
-        $reviewing->setStatus(Episciences_Reviewer_Reviewing::STATUS_WIP);
+        $reviewing->setStatus($status);
+        $reviewing->setAssignment($assignment);
+
+        return $reviewing;
+    }
+
+    /**
+     * @param list<Episciences_Reviewer_Reviewing> $reviewings
+     */
+    private function renderDashboard(string $role, array $reviewings): string
+    {
+        $this->logInAs([$role]);
 
         $view = new Zend_View();
         $view->addScriptPath(APPLICATION_PATH . '/modules/common/views/scripts/');
@@ -54,15 +106,12 @@ final class DashboardReviewingsLinksTest extends ControllerTestCase
         $view->addHelperPath('ZendX/JQuery/View/Helper', 'ZendX_JQuery_View_Helper');
         $view->assign([
             'review' => new Episciences_Review(['rvid' => RVID]),
-            'reviewings' => $hasReviews ? [$reviewing] : [],
+            'reviewings' => $reviewings,
             'allPapers' => [],
             'assignedPapers' => [],
             'user' => ['uid' => self::UID, 'SCREEN_NAME' => 'Ada Lovelace', 'ROLES' => [], 'editorSections' => null],
         ]);
 
-        $html = $view->render('user/dashboard.phtml');
-
-        self::assertSame($reviewsLink, str_contains($html, 'href="/paper/ratings" class="btn'));
-        self::assertSame($statisticsLink, str_contains($html, 'href="/myreviewstats"'));
+        return $view->render('user/dashboard.phtml');
     }
 }

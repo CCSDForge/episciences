@@ -1,0 +1,50 @@
+<?php
+/**
+ * Number of reviews per status for the "my reviews" panel of the dashboard: what is left to do
+ * first, with the labels of the list they link to (paper/ratings).
+ *
+ * @var Episciences_Reviewer_Reviewing[] $this->reviewings
+ */
+
+use Episciences\Reviewer\ReviewingProgress;
+
+$url = $this->url(['controller' => 'paper', 'action' => 'ratings'], null, true);
+
+// [status => [singular label, plural label]], in the order of display
+$labels = [
+    Episciences_Reviewer_Reviewing::STATUS_UNANSWERED => ['invitation en attente', 'invitations en attente'],
+    Episciences_Reviewer_Reviewing::STATUS_PENDING => ['relecture en attente', 'relectures en attente'],
+    Episciences_Reviewer_Reviewing::STATUS_WIP => ['relecture en cours', 'relectures en cours'],
+    Episciences_Reviewer_Reviewing::STATUS_COMPLETE => ['relecture terminée', 'relectures terminées'],
+    Episciences_Reviewer_Reviewing::STATUS_DECLINED => ['invitation déclinée', 'invitations déclinées'],
+    Episciences_Reviewer_Reviewing::STATUS_NOT_NEED_REVIEWING => ['relecture obsolète', 'relectures obsolètes'],
+    Episciences_Reviewer_Reviewing::STATUS_OBSOLETE => ['invitation obsolète', 'invitations obsolètes'],
+];
+
+$counts = array_fill_keys(array_keys($labels), 0);
+$overdue = $counts;
+foreach ($this->reviewings as $reviewing) {
+    $status = (int)$reviewing->getStatus();
+    $counts[$status]++;
+    if (ReviewingProgress::overdueDays($status, $reviewing->getAssignment()?->getDeadline()) !== null) {
+        $overdue[$status]++;
+    }
+}
+$total = count($this->reviewings);
+?>
+<ul class="list-unstyled">
+    <?php foreach (array_filter($counts) as $status => $count) : ?>
+        <li>
+            <a href="<?= $this->escape($url . '?' . http_build_query(['ratingStatus' => [$status]])) ?>"><strong><?= $count ?></strong>
+                <?= $this->translate($labels[$status][$count === 1 ? 0 : 1]) ?></a>
+            <?php if ($overdue[$status] > 0) : ?>
+                <strong class="text-danger"><span class="glyphicon glyphicon-alert" aria-hidden="true"></span> <?= sprintf($this->translate('%d en retard'), $overdue[$status]) ?></strong>
+            <?php endif; ?>
+        </li>
+    <?php endforeach; ?>
+</ul>
+<p>
+    <strong><?= $this->translate('Total') ?> : </strong>
+    <a href="<?= $this->escape($url) ?>"><strong><?= $total ?></strong>
+        <?= $this->translate($total === 1 ? 'relecture' : 'relectures') ?></a>
+</p>
