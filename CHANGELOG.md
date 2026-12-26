@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Journals that encapsulate their editors but not their copy editors: a user with both roles now only accesses the files, the review reports and the pages of the papers assigned to them, as already on the paper management page. To give them access to another paper, assign it to them.
 - [#1207](https://github.com/CCSDForge/episciences/pull/1207): The profile page and the "My account" dashboard panel now use the shared profile card: the ORCID iD is shown in full and users without a photo get their initials instead of a placeholder.
 - [#1207](https://github.com/CCSDForge/episciences/pull/1207): Add an `AID_SENDING_DATE` index on `USER_INVITATION` (`AID`, `SENDING_DATE`), the join column to `USER_ASSIGNMENT`: run `src/mysql/2026-07-12-add-user-invitation-aid-index.sql` when deploying.
 - Exports (TEI, Dublin Core, Crossref) and volume pages: the names of the contributor and of the volume editors are read from the local `USER` table, no longer from the CAS database. A contributor without a local account is no longer named in the exports.

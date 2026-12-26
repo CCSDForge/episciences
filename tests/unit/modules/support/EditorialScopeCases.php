@@ -39,4 +39,35 @@ final class EditorialScopeCases
             yield "member, $journal" => [[Episciences_Acl::ROLE_MEMBER], $setting, false];
         }
     }
+
+    /**
+     * Same question, the copy editors included. An encapsulated editor is restricted to the assigned papers, even if they
+     * are also a copy editor of a journal that does not encapsulate its copy editors.
+     *
+     * @return iterable<string, array{list<string>, string, string, bool}> roles, "encapsulate editors" setting,
+     *         "encapsulate copy editors" setting, handles every paper
+     */
+    public static function rolesWithCopyEditing(): iterable
+    {
+        $both = [Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_COPY_EDITOR];
+
+        foreach (['0', '1'] as $editors) {
+            foreach (['0', '1'] as $copyEditors) {
+                $journal = "editors $editors, copy editors $copyEditors";
+
+                yield "secretary, $journal" => [[Episciences_Acl::ROLE_SECRETARY], $editors, $copyEditors, true];
+                yield "administrator and copy editor, $journal" => [
+                    [Episciences_Acl::ROLE_ADMIN, Episciences_Acl::ROLE_COPY_EDITOR], $editors, $copyEditors, true,
+                ];
+                yield "editor, $journal" => [[Episciences_Acl::ROLE_EDITOR], $editors, $copyEditors, $editors === '0'];
+                yield "copy editor, $journal" => [[Episciences_Acl::ROLE_COPY_EDITOR], $editors, $copyEditors, $copyEditors === '0'];
+                yield "editor and copy editor, $journal" => [$both, $editors, $copyEditors, $editors === '0'];
+                yield "guest editor and copy editor, $journal" => [
+                    [Episciences_Acl::ROLE_GUEST_EDITOR, Episciences_Acl::ROLE_COPY_EDITOR], $editors, $copyEditors, $copyEditors === '0',
+                ];
+                yield "guest editor, $journal" => [[Episciences_Acl::ROLE_GUEST_EDITOR], $editors, $copyEditors, false];
+                yield "member, $journal" => [[Episciences_Acl::ROLE_MEMBER], $editors, $copyEditors, false];
+            }
+        }
+    }
 }

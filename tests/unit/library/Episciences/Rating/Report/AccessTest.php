@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Rating\Report;
 
+use Episciences_Auth;
 use Episciences_Paper;
 use Episciences_Rating_Criterion;
 use Episciences_Rating_Report;
 use Episciences_Rating_Report_Access;
 use Episciences_Review;
+use Episciences_User;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
+use unit\modules\support\EditorialScopeCases;
+use Zend_Auth;
 
 /**
  * Unit tests for Episciences_Rating_Report_Access.
@@ -240,6 +245,43 @@ class AccessTest extends TestCase
             'not assigned, encapsulated' => [false, true, null],
             'not assigned, not encapsulated' => [false, false, null],
         ];
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProviderExternal(EditorialScopeCases::class, 'rolesWithCopyEditing')]
+    public function testUnassignedStaffFollowsTheEncapsulationOfBothRoles(array $roles, string $editors, string $copyEditors, bool $expected): void
+    {
+        $user = new Episciences_User(['UID' => self::UID_UNRELATED]);
+        $user->setRoles([RVID => $roles]);
+        Zend_Auth::getInstance()->getStorage()->write($user);
+        try {
+            // As FileController::reportAction() resolves them
+            $flags = [Episciences_Auth::isSecretary(), Episciences_Auth::isEditor(), Episciences_Auth::isCopyEditor()];
+        } finally {
+            Zend_Auth::getInstance()->clearIdentity();
+        }
+
+        $report = $this->createMock(Episciences_Rating_Report::class);
+        $report->method('getUid')->willReturn(self::UID_REPORT_AUTHOR);
+        $review = $this->createMock(Episciences_Review::class);
+        $review->method('getSetting')->willReturnMap([
+            [Episciences_Review::SETTING_ENCAPSULATE_EDITORS, $editors],
+            [Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS, $copyEditors],
+        ]);
+
+        foreach ([[false, $expected], [true, true]] as [$isAssigned, $isStaff]) {
+            $paper = $this->createMock(Episciences_Paper::class);
+            $paper->method('isAssignedEditorOrCopyEditor')->willReturn($isAssigned);
+            $paper->method('getUid')->willReturn(self::UID_PAPER_AUTHOR);
+
+            self::assertSame(
+                $isStaff ? Episciences_Rating_Report_Access::ROLE_EDITORIAL_STAFF : null,
+                Episciences_Rating_Report_Access::resolveRole($paper, $report, self::UID_UNRELATED, $review, ...$flags),
+                $isAssigned ? 'assigned' : 'not assigned'
+            );
+        }
     }
 
     /**
