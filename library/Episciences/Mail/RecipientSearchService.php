@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Mail;
 
+use Episciences\User\Validate\SupportedCharacters;
 use Episciences_Acl;
 use Episciences_User_Assignment;
 use Zend_Db_Adapter_Abstract;
@@ -63,9 +64,8 @@ final class RecipientSearchService implements RecipientDirectory
             return [];
         }
 
-        // The user tables are in utf8mb3: no name nor email has a 4-byte character (e.g. emoji), and MySQL
-        // refuses to compare them with one
-        if (preg_match('/[\x{10000}-\x{10FFFF}]/u', $query) === 1) {
+        // No name, username nor email has these characters, and MySQL refuses to compare them with one
+        if (!self::isStorable($query)) {
             return [];
         }
 
@@ -189,6 +189,8 @@ final class RecipientSearchService implements RecipientDirectory
     /**
      * Accounts of the journal matching the given addresses (case-insensitive). An address shared by
      * several accounts is ambiguous and is not resolved.
+     * An address that the user tables cannot store has no account: it is left out of the query, as MySQL refuses
+     * the comparison.
      *
      * @param list<string> $emails
      * @return array<string, int> lower-cased email => UID
@@ -198,7 +200,7 @@ final class RecipientSearchService implements RecipientDirectory
         $emails = array_values(array_unique(array_filter(array_map(
             static fn(string $email): string => mb_strtolower(trim($email)),
             $emails
-        ))));
+        ), static fn(string $email): bool => $email !== '' && self::isStorable($email))));
 
         if ($emails === []) {
             return [];
@@ -385,6 +387,14 @@ final class RecipientSearchService implements RecipientDirectory
             [self::LIKE_ESCAPE . self::LIKE_ESCAPE, self::LIKE_ESCAPE . '%', self::LIKE_ESCAPE . '_'],
             $value
         );
+    }
+
+    /**
+     * The user tables can have this value: valid UTF-8, without the characters beyond U+FFFF (e.g. emoji)
+     */
+    private static function isStorable(string $value): bool
+    {
+        return (new SupportedCharacters())->isValid($value);
     }
 
     public static function boundLimit(int $limit): int
