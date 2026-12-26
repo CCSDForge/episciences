@@ -28,6 +28,7 @@ use Episciences\Reviewer\ReviewingProgress;
 use Episciences\Reviewer\StatsQuery;
 use Episciences\Security\AccessLog;
 use Episciences\Submit\SubmittedRecord;
+use Episciences\User\EditorialScope;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 
@@ -4640,12 +4641,6 @@ class PaperController extends PaperDefaultController
         }
 
         $uid = (int)Episciences_Auth::getUid();
-        $isEncapsulated = $review instanceof Episciences_Review
-            && (bool)$review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS);
-
-        $canManageEveryPaper = Episciences_Auth::isSecretary()
-            || (Episciences_Auth::isEditor(RVID, true) && !$isEncapsulated);
-
         $isAssignedToPaper = (bool)$paper->getEditor($uid)
             || (bool)$paper->getCopyEditor($uid)
             || (bool)$lastPaper->getEditor($uid)
@@ -4654,7 +4649,7 @@ class PaperController extends PaperDefaultController
         return new PaperLookupContext(
             origin: $origin,
             isOwnerOrCoAuthor: $paper->isOwnerOrCoAuthor() || $lastPaper->isOwnerOrCoAuthor(),
-            canManageEveryPaper: $canManageEveryPaper,
+            canManageEveryPaper: EditorialScope::managesEveryPaper($review instanceof Episciences_Review ? $review : null),
             isAssignedToPaper: $isAssignedToPaper,
             hasDeclaredConflict: $review instanceof Episciences_Review && self::hasDeclaredPaperConflict($paper, $review),
         );
