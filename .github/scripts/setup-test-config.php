@@ -25,7 +25,8 @@
  * configuration. Pass --force to regenerate them anyway.
  *
  * Environment variables (all optional, defaults match the docker-compose dev stack):
- *   TEST_RVCODE, DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_AUTH_NAME
+ *   TEST_BIBLIOREF_ENABLED (1: switches the references on, without API URL, for PaperBibRefTest;
+ *   not for the browser tests, whose pages would call the API), TEST_RVCODE, DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_AUTH_NAME
  */
 
 $root = dirname(__DIR__, 2);
@@ -120,6 +121,13 @@ $config['EPISCIENCES']['LOG_PATH'] = $logPath;
 $config['EPISCIENCES']['EXCEPTIONS_LOG_PATH'] = $logPath;
 $config['EPISCIENCES']['SOLR_LOG_PATH'] = $logPath;
 $config['EPISCIENCES']['MAIL_PATH'] = $mailPath;
+
+// A constant too: PaperBibRefTest, which injects its own client, is skipped when it is off.
+// Without URL, no other test can reach the API.
+if (getenv('TEST_BIBLIOREF_ENABLED') === '1') {
+    $config['EPISCIENCES']['BIBLIOREF']['ENABLE'] = true;
+    $config['EPISCIENCES']['BIBLIOREF']['URL'] = '';
+}
 
 // EPISCIENCES_ENABLE_NEXT_FRONT is a PHP constant that can never be redefined once set, and the
 // Next.js revalidation unit tests (RevalidationServiceTest, RevalidateTagMessageHandlerTest)

@@ -16,6 +16,8 @@ enum DoiSubmitStatus: string
     case Refused = 'refused';
     /** The Crossref XML could not be built or does not match the paper: nothing was sent. */
     case InvalidXml = 'invalid-xml';
+    /** Update held back: the references could not be read, it would replace the ones already deposited. */
+    case ReferencesUnavailable = 'references-unavailable';
     /** The deposit was sent but the HTTP request failed. */
     case HttpError = 'http-error';
     /**

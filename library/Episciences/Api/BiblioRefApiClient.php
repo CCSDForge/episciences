@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Episciences\Api;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -20,6 +21,15 @@ use Psr\Log\LoggerInterface;
 class BiblioRefApiClient extends AbstractApiClient
 {
     private const ENDPOINT = '/visualize-citations';
+
+    /** Seconds, connection included: a stuck API must not block a worker or a page. */
+    private const TIMEOUT = 10;
+
+    /**
+     * Client errors that say nothing about the references of the paper: access refused (configuration),
+     * timeout, too many requests. The others (e.g. 400) are final: the same request would fail again.
+     */
+    private const array INCONCLUSIVE_CLIENT_ERRORS = [401, 403, 408, 429];
 
     private string $baseUrl;
     private bool $sslVerify;
@@ -47,6 +57,23 @@ class BiblioRefApiClient extends AbstractApiClient
      */
     public function fetchBibRef(string $pdfUrl): array
     {
+        try {
+            return $this->fetchBibRefOrFail($pdfUrl);
+        } catch (BiblioRefUnavailableException) {
+            return []; // already logged
+        }
+    }
+
+    /**
+     * Same as fetchBibRef(), but a failure (timeout, connection error, HTTP 5xx, access refused, unreadable
+     * answer) is not mistaken for a paper without references.
+     * For such a paper, the API answers HTTP 200 with {"status": 200, "message": "No reference found"}.
+     *
+     * @return array<int, array<string, mixed>>
+     * @throws BiblioRefUnavailableException
+     */
+    public function fetchBibRefOrFail(string $pdfUrl): array
+    {
         if (!$this->isValidHttpUrl($pdfUrl)) {
             $this->logger->warning(sprintf('BiblioRef: rejected non-HTTP URL "%s"', $pdfUrl));
             return [];
@@ -60,7 +87,7 @@ class BiblioRefApiClient extends AbstractApiClient
         $apiUrl = $this->baseUrl . self::ENDPOINT . '?url=' . rawurlencode($pdfUrl);
 
         try {
-            $body = $this->client->get($apiUrl, ['verify' => $this->sslVerify])->getBody()->getContents();
+            $body = $this->client->get($apiUrl, ['verify' => $this->sslVerify, 'timeout' => self::TIMEOUT])->getBody()->getContents();
         } catch (GuzzleException $e) {
             $this->logger->error(sprintf(
                 'BiblioRef API error for PDF "%s" — code %s: %s',
@@ -68,11 +95,16 @@ class BiblioRefApiClient extends AbstractApiClient
                 $e->getCode(),
                 $e->getMessage()
             ));
-            return [];
+            if ($e instanceof ClientException && !in_array($e->getCode(), self::INCONCLUSIVE_CLIENT_ERRORS, true)) {
+                return [];
+            }
+            throw new BiblioRefUnavailableException($e->getMessage(), 0, $e);
         }
 
-        if ($body === '') {
-            return [];
+        if (!is_array(json_decode($body, true))) {
+            $message = sprintf('BiblioRef: unreadable answer for PDF "%s"', $pdfUrl);
+            $this->logger->error($message);
+            throw new BiblioRefUnavailableException($message);
         }
 
         return $this->parseResponse($body);
