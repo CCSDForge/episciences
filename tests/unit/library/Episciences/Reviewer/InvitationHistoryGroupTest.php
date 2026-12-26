@@ -2,23 +2,17 @@
 
 declare(strict_types=1);
 
-namespace unit\modules\journal\controllers;
+namespace unit\library\Episciences\Reviewer;
 
+use Episciences\Reviewer\InvitationHistory;
 use Episciences_Reviewer_Reviewing;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
-use ReviewersstatsController;
 
 /**
- * @covers \ReviewersstatsController
+ * @covers \Episciences\Reviewer\InvitationHistory
  */
-final class ReviewersstatsController_EnrichAndGroupRowsTest extends TestCase
+final class InvitationHistoryGroupTest extends TestCase
 {
-    public static function setUpBeforeClass(): void
-    {
-        require_once APPLICATION_PATH . '/modules/journal/controllers/ReviewersstatsController.php';
-    }
-
     /**
      * @param array<int, array<string, mixed>> $rows
      * @param array<int, FakeVersionedPaper> $papers
@@ -26,9 +20,7 @@ final class ReviewersstatsController_EnrichAndGroupRowsTest extends TestCase
      */
     private function enrichAndGroupRows(array $rows, array $papers): array
     {
-        $method = new ReflectionMethod(ReviewersstatsController::class, 'enrichAndGroupRows');
-        $method->setAccessible(true);
-        return $method->invoke(null, $rows, $papers);
+        return InvitationHistory::group($rows, $papers);
     }
 
     /**
@@ -91,7 +83,7 @@ final class ReviewersstatsController_EnrichAndGroupRowsTest extends TestCase
         // completion date is allowed to show it — here that's the 2026-04-07 attempt.
         $completeRows = array_filter($grouped, static fn(array $r) => $r['status_code'] === Episciences_Reviewer_Reviewing::STATUS_COMPLETE);
         self::assertCount(1, $completeRows);
-        self::assertSame('2026-04-07 12:30:32', reset($completeRows)['assignment_date']);
+        self::assertSame(['2026-04-07 12:30:32'], array_column($completeRows, 'assignment_date'));
     }
 
     public function testACompletedReportIsNotAttachedToALaterUnrelatedUnassignment(): void
@@ -118,12 +110,31 @@ final class ReviewersstatsController_EnrichAndGroupRowsTest extends TestCase
         self::assertNotSame(Episciences_Reviewer_Reviewing::STATUS_COMPLETE, $statusByDate['2026-06-18 10:55:02']);
         self::assertNotSame(Episciences_Reviewer_Reviewing::STATUS_COMPLETE, $statusByDate['2026-01-07 10:30:23']);
 
-        // is_superseded (the visual "greyed out" marker) stays purely chronological: the
-        // unassignment row is still the most recent attempt, even though it doesn't own
-        // the report.
+        // Superseded attempts are hidden by default: the one of the completed report is the
+        // one to show, not the unassignment that came after it.
         $supersededByDate = array_column($grouped, 'is_superseded', 'assignment_date');
-        self::assertFalse($supersededByDate['2026-06-18 10:55:02']);
-        self::assertTrue($supersededByDate['2026-04-07 12:30:32']);
+        self::assertTrue($supersededByDate['2026-06-18 10:55:02']);
+        self::assertFalse($supersededByDate['2026-04-07 12:30:32']);
+        self::assertTrue($supersededByDate['2026-01-07 10:30:23']);
+    }
+
+    public function testVersionsWithoutConceptIdentifierAreGroupedByPaper(): void
+    {
+        $rows = [
+            $this->row(['docid' => 11, 'assignment_date' => '2026-01-01 00:00:00']),
+            $this->row(['docid' => 20, 'assignment_date' => '2026-02-01 00:00:00']),
+            $this->row(['docid' => 12, 'assignment_date' => '2026-03-01 00:00:00']),
+        ];
+        $papers = [
+            11 => new FakeVersionedPaper(1.0, null, paperId: 11),
+            12 => new FakeVersionedPaper(2.0, null, paperId: 11),
+            20 => new FakeVersionedPaper(1.0, null, paperId: 20),
+        ];
+
+        $grouped = $this->enrichAndGroupRows($rows, $papers);
+
+        self::assertSame([12, 11, 20], array_column($grouped, 'docid'));
+        self::assertSame([true, false, true], array_column($grouped, 'is_new_paper_group'));
     }
 
     public function testSupersededAttemptWithNoOwnAnswerShowsAsReplacedNotObsolete(): void
@@ -144,7 +155,7 @@ final class ReviewersstatsController_EnrichAndGroupRowsTest extends TestCase
         $grouped = $this->enrichAndGroupRows($rows, $papers);
 
         $statusByDate = array_column($grouped, 'status_code', 'assignment_date');
-        self::assertSame(ReviewersstatsController::STATUS_SUPERSEDED_REPLACED, $statusByDate['2026-01-08 17:06:27']);
+        self::assertSame(InvitationHistory::STATUS_SUPERSEDED_REPLACED, $statusByDate['2026-01-08 17:06:27']);
         self::assertSame(Episciences_Reviewer_Reviewing::STATUS_COMPLETE, $statusByDate['2026-01-10 14:35:55']);
     }
 
@@ -232,15 +243,21 @@ final class ReviewersstatsController_EnrichAndGroupRowsTest extends TestCase
 
 /**
  * Minimal stand-in for Episciences_Paper exercising only the accessors
- * enrichAndGroupRows() reads.
+ * InvitationHistory::group() reads.
  */
 final class FakeVersionedPaper extends \Episciences_Paper
 {
     public function __construct(
         private readonly float $version,
         private readonly ?string $conceptIdentifier,
-        private readonly ?bool $reviewable = null
+        private readonly ?bool $reviewable = null,
+        private readonly int $paperId = 0
     ) {
+    }
+
+    public function getPaperid(): int
+    {
+        return $this->paperId;
     }
 
     public function getVersion(): float

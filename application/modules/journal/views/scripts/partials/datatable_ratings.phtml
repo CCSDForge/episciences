@@ -1,93 +1,80 @@
 <?php
-$request = Zend_Controller_Front::getInstance()->getRequest();
-$controller = $request->getControllerName();
-$action = $request->getActionName();
+/**
+ * Rows of the reviewers' list of reviews (paper/ratings).
+ *
+ * @var Episciences_Paper[] $this->papers
+ * @var Episciences_Reviewer $this->reviewer
+ * @var Episciences_Volume[] $this->volumes indexed by volume id
+ * @var Episciences_Section[] $this->sections indexed by section id
+ * @var string|null $this->review_deadline default time to review, for the assignments without deadline
+ * @var array<int, int>|null $this->publishedDocIds PAPERID => published DOCID
+ */
+
+use Episciences\Reviewer\ReviewingProgress;
+
+$emptyCell = '<span aria-hidden="true">-</span><span class="sr-only">' . $this->translate('Non renseigné') . '</span>';
+
+$deadlineOf = function (?Episciences_User_Assignment $assignment): ?string {
+    if ($assignment === null) {
+        return null;
+    }
+    $deadline = $assignment->getDeadline();
+    if (!$deadline) {
+        $timestamp = strtotime($assignment->getWhen() . ' +' . ltrim((string)$this->review_deadline, '+ '));
+        return $timestamp === false ? null : date('Y-m-d', $timestamp);
+    }
+    return $deadline;
+};
 ?>
-<?php /** @var Episciences_Paper $paper */
-foreach ($this->papers as $paper) : ?>
+<?php foreach ($this->papers as $paper) : ?>
     <?php
-    /* @var Episciences_User_Invitation $invitation */
-    $invitation = $this->reviewer->getInvitation($paper->getDocId());
-    /* @var Episciences_Reviewer_Reviewing $reviewing */
-    $reviewing = $this->reviewer->getReviewing($paper->getDocid());
-    $status = $reviewing->getStatus();
+    $docId = (int)$paper->getDocid();
+    /** @var Episciences_User_Invitation|null $invitation */
+    $invitation = $this->reviewer->getInvitation($docId);
+    /** @var Episciences_Reviewer_Reviewing $reviewing */
+    $reviewing = $this->reviewer->getReviewing($docId);
+    $status = (int)$reviewing->getStatus();
+    $assignment = $reviewing->getAssignment();
+    $isToDo = in_array($status, ReviewingProgress::TO_DO, true);
+    $deadline = $isToDo ? $deadlineOf($assignment) : null;
+    $overdueDays = ReviewingProgress::overdueDays($status, $assignment?->getDeadline());
+    $submissionDate = $status === Episciences_Reviewer_Reviewing::STATUS_COMPLETE ? $reviewing->getUpdateDate() : null;
+    $publishedDocId = $this->publishedDocIds[(int)$paper->getPaperid()] ?? null;
+    $actionLabel = ReviewingProgress::actionLabel($status);
+    $isInvitation = $invitation
+        && in_array($status, [Episciences_Reviewer_Reviewing::STATUS_UNANSWERED, Episciences_Reviewer_Reviewing::STATUS_DECLINED], true);
+    $url = $isInvitation ? '/reviewer/invitation/id/' . $invitation->getId() : '/paper/rating?id=' . $docId;
+
+    $title = $this->escape($paper->getTitle());
+    $volume = $this->volumes[$paper->getVid()] ?? null;
+    $section = $this->sections[$paper->getSid()] ?? null;
+    $details = array_filter([
+        sprintf($this->translate('Tour %d'), count($paper->getPreviousVersions() ?: []) + 1),
+        $volume?->getNameKey(),
+        $section === null ? null : $this->translate($section->getNameKey()),
+    ]);
     ?>
-    <tr id="paper_<?= $paper->getDocid() ?>">
-        <?php // article status ******************************************* ?>
-        <td class="text-center">
-            <?php
-            $paperStatusLabel = ucfirst($this->translate(Episciences_PapersManager::getStatusLabel($paper->getStatus())));
-            ?>
-            <span data-toggle="tooltip"
-                  title="<?php echo $this->escape($paperStatusLabel); ?>">
-                  <img src="<?php echo Episciences_View_Helper_GetAvatar::asPaperStatusSvg($paperStatusLabel, $paper->getStatus()); ?>" alt="<?php echo $this->escape($paperStatusLabel); ?>"/>
-            </span>
-
-        </td>
-        <?php // reviewing status ******************************************* ?>
-        <td<?php // if ($status == Episciences_Reviewer_Reviewing::STATUS_UNANSWERED) echo ' class="darkorange"'; ?>>
-            <?php echo ucfirst($this->translate(Episciences_Reviewer_Reviewing::getStatusLabel($status))); ?>
-        </td>
-
-        <?php // reviewing report submission date ******************************************* ?>
+    <tr id="paper_<?= $docId ?>">
         <td>
-            <?php
-
-            $assignment = $reviewing->getAssignment();
-
-            if ($assignment) {
-
-                if($assignment->getDeadline()){
-                    $date = date_create($reviewing->getAssignment()->getDeadline());
-                }else {
-                    $date = date_create($reviewing->getAssignment()->getWhen());
-                    date_add($date, date_interval_create_from_date_string($this->review_deadline));
-                }
-                echo $this->Date(date_format($date, 'Y-m-d'));
-
-            }
-
-
-            ?>
+            <a href="<?= $this->escape($url) ?>"><strong><?= $title ?></strong></a>
+            <span class="my-reviews-detail"><?= $this->escape(implode(' - ', $details)) ?></span>
+            <?php if ($publishedDocId !== null) : ?>
+                <a class="my-reviews-detail" href="<?= $this->escape($this->url(['controller' => 'paper', 'action' => 'view', 'id' => $publishedDocId], null, true)) ?>"><?= $this->translate('Voir l’article publié') ?><span class="sr-only"> : <?= $title ?></span></a>
+            <?php endif; ?>
         </td>
-
-        <?php // article id ******************************************* ?>
-        <td><?php echo $paper->getDocid(); ?></td>
-
-        <?php // reviewing round **************************************** ?>
         <td>
-            <?php
-            $previousVersions = $paper->getPreviousVersions();
-            echo ($previousVersions) ? count($previousVersions) + 1 : 1;
-            ?>
+            <?= $this->partial('partials/reviewing_status.phtml', ['status' => $status, 'overdueDays' => $overdueDays]) ?>
+            <?php if ($submissionDate) : ?>
+                <span class="my-reviews-detail"><?= sprintf($this->translate('Remise le %s'), $this->escape((string)$this->Date($submissionDate))) ?></span>
+            <?php endif; ?>
         </td>
-
-        <?php // article title ******************************************* ?>
+        <td><?= $deadline === null ? $emptyCell : $this->escape((string)$this->Date($deadline)) ?></td>
         <td>
-            <?php
-            $url = ($invitation && (in_array($status, [Episciences_Reviewer_Reviewing::STATUS_UNANSWERED, Episciences_Reviewer_Reviewing::STATUS_DECLINED], true))) ?
-                ('/reviewer/invitation/id/' . $invitation->getId()) :
-                ('/' . $controller . '/rating?id=' . $paper->getDocid());
-            ?>
-            <a href="<?php echo $url ?>"><strong><?php echo $this->paperTitle($paper); ?></strong></a>
-        </td>
-
-        <?php echo $this->partial('partials/paper_list_volume_section.phtml', [
-            'paper' => $paper,
-            'volumes' => $this->volumes,
-            'sections' => $this->sections,
-        ]); ?>
-
-        <?php // contributor name ************************************************** ?>
-        <?php if ($action !== 'submitted' && $action !== 'ratings' && (Episciences_Auth::isSecretary() || Episciences_Auth::isEditor())) : ?>
-            <td class="text-center">
-                <?php if ($paper->getSubmitter()) echo $this->escape($paper->getSubmitter()->getScreenName()); ?>
-            </td>
-        <?php endif; ?>
-
-        <?php // submission date ************************************************ ?>
-        <td class="text-center">
-            <?php echo $paper->getWhen(); ?>
+            <?php if ($actionLabel !== null) : ?>
+                <a<?= $isToDo ? ' class="btn btn-primary btn-sm"' : '' ?> href="<?= $this->escape($url) ?>"><?= $this->translate($actionLabel) ?><span class="sr-only"> : <?= $title ?></span></a>
+            <?php else : ?>
+                <?= $emptyCell ?>
+            <?php endif; ?>
         </td>
     </tr>
 <?php endforeach; ?>

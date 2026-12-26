@@ -29,7 +29,9 @@ const submittedJs = fs.readFileSync(
 // the same loading pattern as tests/js/collapsible-message.test.js. eval returns the value
 // of its last expression, i.e. the function under test.
 // eslint-disable-next-line no-eval
-const checkFilters = eval(submittedJs + '\n; checkFilterParams');
+const [checkFilters, readUrlParams] = eval(
+    submittedJs + '\n; [checkFilterParams, getUrlParams]'
+);
 
 const ALL_FILTERS = [
     'status',
@@ -88,5 +90,33 @@ describe('checkFilterParams', function () {
 
     it('defaults every filter to an empty list when called without arguments', function () {
         expect(checkFilters()).toBe(false);
+    });
+});
+
+describe('getUrlParams', function () {
+    afterEach(function () {
+        window.history.replaceState(null, '', '/');
+    });
+
+    it.each([
+        ['raw brackets', '?ratingStatus[]=0&ratingStatus[]=1'],
+        ['encoded brackets', '?ratingStatus%5B%5D=0&ratingStatus%5B%5D=1'],
+    ])('keeps every value of a repeated parameter (%s)', function (_, search) {
+        window.history.replaceState(null, '', '/paper/ratings' + search);
+
+        expect(readUrlParams()).toEqual({ 'ratingStatus[]': ['0', '1'] });
+    });
+
+    it('decodes the names of indexed parameters', function () {
+        window.history.replaceState(
+            null,
+            '',
+            '/paper/ratings?ratingStatus%5B0%5D=0&ratingStatus%5B1%5D=1'
+        );
+
+        expect(readUrlParams()).toEqual({
+            'ratingStatus[0]': '0',
+            'ratingStatus[1]': '1',
+        });
     });
 });

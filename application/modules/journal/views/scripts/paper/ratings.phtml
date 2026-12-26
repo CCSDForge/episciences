@@ -1,56 +1,34 @@
-<?php $this->layout()->pageTitle = $this->translate("Mes relectures"); ?>
-<?php $this->layout()->description = $this->translate("Liste des articles pour lesquels je suis relecteur"); ?>
-<?php $controller = Zend_Controller_Front::getInstance()->getRequest()->getControllerName(); ?>
-<?php $action = Zend_Controller_Front::getInstance()->getRequest()->getActionName(); ?>
 <?php
-/** @var Zend_Form $form */
-$form = $this->paperFilter();
-// A gérer en AJAX (dataTable)
-$form->getElement('submit')->setAttrib('type', '');
-$form->setAction('');
-echo $form;
-?>
-<hr/>
-<?php //if ($this->papers) : ?>
-<?php
+/**
+ * The reviewers' own invitations and reviews; the rows are loaded by js/paper/submitted.js, see
+ * partials/datatable_ratings.phtml.
+ *
+ * @var list<int> $this->ratingStatuses statuses the list is limited to, empty for all of them
+ */
+
+$this->layout()->pageTitle = $this->translate('Mes relectures');
+$this->layout()->description = $this->translate('Vos invitations et vos relectures, en cours ou terminées');
+
 $this->jQuery()->addJavascriptFile(VENDOR_JQUERY_DATATABLES);
 $this->jQuery()->addJavascriptFile(VENDOR_DATATABLES_BOOTSTRAP);
 $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
-$this->jQuery()->addStylesheet(VENDOR_TOM_SELECT_CSS);
-$this->jQuery()->addJavascriptFile(VENDOR_TOM_SELECT);
-$this->jQuery()->addJavascriptFile('/js/common/tomselect-filters.js');
+$this->jQuery()->addJavascriptFile('/js/paper/submitted.js');
 ?>
-<table class="table table-bordered dataTable table-responsive-lg" id="papers" style="width: 100%;">
+<?= $this->partial('partials/my_reviews_tabs.phtml', ['statuses' => $this->ratingStatuses ?? []]) ?>
+
+<table class="table table-bordered dataTable my-reviews-table" id="papers" style="width: 100%;">
     <thead>
     <tr>
-        <th><?= $this->translate("Statut de l'article") ?></th>
-        <th><?php echo $this->translate('Statut de ma relecture'); ?></th>
-        <th><?php echo $this->translate('Attendu le'); ?></th>
-        <th><?php echo $this->translate("Id"); ?></th>
-        <th><?php echo $this->translate('Round'); ?></th>
-        <th><?php echo $this->translate('Titre'); ?></th>
-        <th class="text-center"><?php echo $this->translate('Volume'); ?></th>
-        <th class="text-center"><?php echo $this->translate('Rubrique'); ?></th>
-        <?php if ($action !== 'submitted' && $action !== 'ratings' && (Episciences_Auth::isSecretary() || Episciences_Auth::isEditor())) : ?>
-            <th class="text-center"><?php echo $this->translate('Proposé par'); ?></th>
-        <?php endif; ?>
-        <th class="text-center"><?php echo $this->translate('Proposé le'); ?></th>
+        <th scope="col"><?= $this->translate('Article') ?></th>
+        <th scope="col"><?= $this->translate('Ma relecture') ?></th>
+        <th scope="col"><?= $this->translate('Échéance') ?></th>
+        <th scope="col"><?= $this->translate('Action') ?></th>
     </tr>
     </thead>
-
     <tbody></tbody>
 </table>
 
-<?php // see partials/datatable_ratings.phtml ?>
-
 <script type="text/javascript">
-    let selfAction = <?php echo "'$action'"; ?>;
-    let selfController = <?php echo "'$controller'"; ?>;
-
-    bootTomSelectFilters(
-        ['status', 'ratingStatus', 'vid', 'sid', 'editors', 'reviewers', 'doi', 'repositories'],
-        {plugins: ['checkbox_options', 'dropdown_input', 'remove_button']}
-    );
+    let selfAction = 'ratings';
+    let selfController = 'paper';
 </script>
-
-<?php $this->jQuery()->addJavascriptFile('/js/paper/submitted.js'); ?>

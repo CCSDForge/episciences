@@ -88,17 +88,17 @@ class StatsQuery
      * Calculates reviewer invitation/review statistics for a given journal.
      *
      * The GDPR rolling-history cap only applies to the editors' global view:
-     * pass $isPersonal = true to get a reviewer's own, uncapped history.
+     * pass $isPersonal = true and no period to get a reviewer's own, uncapped history.
      *
      * @param int $rvid Current journal ID (RVID)
      * @param bool $isRestricted Applies editor partitioning/encapsulation (ignored when $isPersonal is true)
      * @param int $currentUserId ID of the logged-in user (for partitioning/personal filter)
-     * @param int|null $periodMonths Rolling history limit in months (max 24), ignored when $isPersonal is true
+     * @param int|null $periodMonths Rolling history limit in months (max 24); null means no limit when $isPersonal is true, 24 otherwise
      * @param string|null $search Optional. Text search on name, firstname, or email
      * @param bool $onlyPendingInvitations Filter only reviewers with pending invitations
      * @param bool $onlyPendingReviews Filter only reviewers with pending reviews
      * @param bool $onlyOverdue Filter only reviewers with overdue reviews (deadline passed)
-     * @param bool $isPersonal Filter strictly for the reviewer's own personal stats (no GDPR cap, no restriction)
+     * @param bool $isPersonal Filter strictly for the reviewer's own personal stats (no restriction)
      * @param int $limit Results per page limit
      * @param int $offset Pagination offset
      * @param string $sort Sort key, must be a key of self::SORTABLE_COLUMNS (falls back to 'name' otherwise)
@@ -122,9 +122,9 @@ class StatsQuery
         string $direction = 'asc',
         StatsCoiFilter $coiFilter = StatsCoiFilter::None
     ): array {
-        // GDPR: the rolling-history cap only makes sense for the editors' view of
-        // someone else's data. A reviewer looking at their own stats sees everything.
-        $periodMonths = $isPersonal ? null : min(24, max(1, $periodMonths ?? 24));
+        // GDPR: the rolling-history cap only binds the editors' view of someone else's data. Reviewers
+        // see their whole history (null), or the period the editors see.
+        $periodMonths = $isPersonal && $periodMonths === null ? null : min(24, max(1, $periodMonths ?? 24));
 
         [$coreSql, $params] = $this->buildCoreQuery(
             $rvid,
@@ -367,7 +367,7 @@ class StatsQuery
             // many assignments stay stuck on 'pending' for years (including ones whose invitation was actually accepted and
             // whose review report is already completed), so exempting them from the rolling
             // window used to leak arbitrarily old rows into a page captioned "24 months max".
-            // Personal (uncapped) stats skip this entirely.
+            // Personal stats without period skip this entirely.
             $sql .= ' AND COALESCE(ui.FIRST_SENDING_DATE, ua.WHEN) >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
             $params['period_months'] = $periodMonths;
         }
@@ -536,6 +536,32 @@ class StatsQuery
         $rows = $this->db->fetchAll($sql, $params);
 
         return $rows;
+    }
+
+    /**
+     * Published version of each paper, for the papers having one.
+     *
+     * @param array<int, int> $paperIds
+     * @return array<int, int> PAPERID => DOCID
+     */
+    public function getPublishedDocIds(int $rvid, array $paperIds): array
+    {
+        $paperIds = array_unique(array_filter(array_map('intval', $paperIds)));
+        if ($paperIds === []) {
+            return [];
+        }
+
+        $rows = $this->db->fetchAll(
+            'SELECT PAPERID, MAX(DOCID) AS DOCID FROM `' . T_PAPERS . '` WHERE RVID = :rvid AND STATUS = :status AND PAPERID IN (' . implode(',', $paperIds) . ') GROUP BY PAPERID',
+            ['rvid' => $rvid, 'status' => \Episciences_Paper::STATUS_PUBLISHED]
+        );
+
+        $published = [];
+        foreach ($rows as $row) {
+            $published[(int)$row['PAPERID']] = (int)$row['DOCID'];
+        }
+
+        return $published;
     }
 
     /**

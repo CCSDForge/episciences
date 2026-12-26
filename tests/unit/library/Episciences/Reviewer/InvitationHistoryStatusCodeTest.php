@@ -2,35 +2,27 @@
 
 declare(strict_types=1);
 
-namespace unit\modules\journal\controllers;
+namespace unit\library\Episciences\Reviewer;
 
+use Episciences\Reviewer\InvitationHistory;
 use Episciences_Reviewer_Reviewing;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
-use ReviewersstatsController;
 
 /**
  * Reproduces Episciences_Reviewer_Reviewing::loadStatus() from a raw SQL row instead of a
  * hydrated Reviewing object, so the /reviewersstats detail page uses the same vocabulary as
  * the "Mes relectures" dashboard panel.
  *
- * @covers \ReviewersstatsController
+ * @covers \Episciences\Reviewer\InvitationHistory
  */
-final class ReviewersstatsController_ReviewingStatusCodeTest extends TestCase
+final class InvitationHistoryStatusCodeTest extends TestCase
 {
-    public static function setUpBeforeClass(): void
-    {
-        require_once APPLICATION_PATH . '/modules/journal/controllers/ReviewersstatsController.php';
-    }
-
     /**
      * @param array<string, mixed> $row
      */
     private function statusCode(array $row, ?FakeReviewableStatePaper $paper): int
     {
-        $method = new ReflectionMethod(ReviewersstatsController::class, 'reviewingStatusCode');
-        $method->setAccessible(true);
-        return $method->invoke(null, $row, $paper);
+        return InvitationHistory::statusCode($row, $paper);
     }
 
     /**

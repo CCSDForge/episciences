@@ -1,4 +1,6 @@
 <?php
+use Episciences\Reviewer\ReviewingProgress;
+
 $backParams = array_filter([
     'period' => $this->period,
     'only_my_responsibility' => $this->onlyMyResponsibility ? 1 : null,
@@ -17,25 +19,6 @@ $formatDate = static function (?string $date) use ($emptyCell): string {
     }
     return sprintf('<time datetime="%s">%s</time>', date('Y-m-d', $timestamp), date('Y-m-d', $timestamp));
 };
-
-// Icon + contextual class per status: the label text always carries the meaning,
-// the color and the icon only reinforce it (WCAG 1.4.1)
-$statusDisplay = [
-    Episciences_Reviewer_Reviewing::STATUS_PENDING => ['glyphicon-time', ''],
-    Episciences_Reviewer_Reviewing::STATUS_WIP => ['glyphicon-pencil', 'text-warning'],
-    Episciences_Reviewer_Reviewing::STATUS_COMPLETE => ['glyphicon-ok', 'text-success'],
-    Episciences_Reviewer_Reviewing::STATUS_UNANSWERED => ['glyphicon-envelope', ''],
-    Episciences_Reviewer_Reviewing::STATUS_OBSOLETE => ['glyphicon-ban-circle', 'reviewers-stats-inactive'],
-    Episciences_Reviewer_Reviewing::STATUS_DECLINED => ['glyphicon-remove', 'text-danger'],
-    Episciences_Reviewer_Reviewing::STATUS_NOT_NEED_REVIEWING => ['glyphicon-ban-circle', 'reviewers-stats-inactive'],
-    ReviewersstatsController::STATUS_SUPERSEDED_REPLACED => ['glyphicon-retweet', 'reviewers-stats-inactive'],
-];
-// Not a real Episciences_Reviewer_Reviewing status: a superseded attempt that was never
-// individually resolved (see ReviewersstatsController::STATUS_SUPERSEDED_REPLACED docblock)
-// — showing "obsolete"/"unanswered" there is misleading once a later attempt for the same
-// reviewer/paper did complete a review.
-$statusLabels = Episciences_Reviewer_Reviewing::$_statusLabel;
-$statusLabels[ReviewersstatsController::STATUS_SUPERSEDED_REPLACED] = 'invitation remplacée';
 
 $supersededCount = count(array_filter($this->rows, static fn(array $row): bool => (bool)$row['is_superseded']));
 $period = (int)$this->period;
@@ -110,11 +93,7 @@ $tableTitle = sprintf($this->translate(['Invitations de relecture du dernier moi
                         /** @var Episciences_Paper|null $paper */
                         $paper = $this->papers[$docId] ?? null;
                         $statusCode = $row['status_code'];
-                        [$statusIcon, $statusClass] = $statusDisplay[$statusCode] ?? ['glyphicon-question-sign', ''];
-                        $deadline = !empty($row['deadline']) ? strtotime($row['deadline']) : false;
-                        $isOverdue = in_array($statusCode, [Episciences_Reviewer_Reviewing::STATUS_PENDING, Episciences_Reviewer_Reviewing::STATUS_WIP], true)
-                            && !$row['is_superseded'] && $deadline !== false && $deadline < time();
-                        $overdueDays = $isOverdue ? (int)floor((time() - $deadline) / 86400) : 0;
+                        $overdueDays = $row['is_superseded'] ? null : ReviewingProgress::overdueDays($statusCode, $row['deadline'] ?? null);
                         $completionDate = $statusCode === Episciences_Reviewer_Reviewing::STATUS_COMPLETE ? $row['review_update_date'] : null;
                         ?>
                         <?php if ($row['is_new_paper_group']): ?>
@@ -140,23 +119,14 @@ $tableTitle = sprintf($this->translate(['Invitations de relecture du dernier moi
                                     #<?= $docId ?>
                                 <?php endif; ?>
                                 <?php if ($row['is_superseded']): ?>
-                                    <span class="reviewers-stats-superseded-note"><?= $this->translate('Remplacée par une tentative ultérieure') ?></span>
+                                    <span class="reviewers-stats-superseded-note"><?= $this->translate('Remplacée par une autre tentative') ?></span>
                                 <?php endif; ?>
                             </th>
                             <td><?= $formatDate($row['sending_date'] ?? null) ?></td>
                             <td>
-                                <span class="<?= $statusClass ?>">
-                                    <span class="glyphicon <?= $statusIcon ?>" aria-hidden="true"></span>
-                                    <?= $this->translate($statusLabels[$statusCode] ?? (string)$statusCode) ?>
-                                </span>
-                                <?php if ($isOverdue): ?>
-                                    <strong class="text-danger reviewers-stats-overdue">
-                                        <span class="glyphicon glyphicon-alert" aria-hidden="true"></span>
-                                        <?= sprintf($this->translate(['En retard de %d jour', 'En retard de %d jours', $overdueDays, 'fr']), $overdueDays) ?>
-                                    </strong>
-                                <?php endif; ?>
+                                <?= $this->partial('partials/reviewing_status.phtml', ['status' => $statusCode, 'overdueDays' => $overdueDays]) ?>
                             </td>
-                            <td<?= $isOverdue ? ' class="text-danger"' : '' ?>><?= $formatDate($row['deadline'] ?? null) ?></td>
+                            <td<?= $overdueDays !== null ? ' class="text-danger"' : '' ?>><?= $formatDate($row['deadline'] ?? null) ?></td>
                             <td><?= $formatDate($completionDate) ?></td>
                         </tr>
                     <?php endforeach; ?>

@@ -1,69 +1,145 @@
-<div class="row">
-    <div class="col-md-6 col-md-offset-3">
-        <div class="panel panel-default">
-            <div class="panel-heading">
-                <h2 class="panel-title"><?= $this->translate('Mes statistiques de relecture') ?></h2>
-            </div>
-            <div class="panel-body">
-                <div class="alert alert-info" role="note">
-                    <?= $this->translate("Cette page affiche l'intégralité de votre historique. Les responsables de la revue, eux, n'ont accès qu'aux 24 derniers mois glissants de vos statistiques.") ?>
-                </div>
+<?php
+/**
+ * The reviewers' own statistics.
+ *
+ * @var array<string, mixed>|null $this->stats whole history, null without invitation
+ * @var array<string, mixed>|null $this->recentStats period the journal managers see
+ * @var int $this->managersPeriod that period, in months
+ * @var bool $this->areEditorsRestricted editors only see their own papers
+ * @var bool $this->isCoiEnabled
+ */
 
-                <?php if ($this->stats): ?>
-                    <table class="table">
-                        <caption class="sr-only"><?= $this->translate('Mes statistiques de relecture') ?></caption>
-                        <tbody>
-                            <tr>
-                                <th scope="row"><?= $this->translate('Invitations en attente :') ?></th>
-                                <td><?= (int)$this->stats['invitations_pending'] ?></td>
-                            </tr>
-                            <tr>
-                                <th scope="row"><?= $this->translate('Relectures en cours :') ?></th>
-                                <td><?= (int)$this->stats['reviews_pending'] ?></td>
-                            </tr>
-                            <tr>
-                                <th scope="row"><?= $this->translate('Relectures effectuées :') ?></th>
-                                <td><?= (int)$this->stats['reviews_completed'] ?></td>
-                            </tr>
-                            <tr>
-                                <th scope="row"><?= $this->translate('Relectures en retard :') ?></th>
-                                <td>
-                                    <?php if ($this->stats['reviews_overdue'] > 0): ?>
-                                        <span class="label label-danger"><?= (int)$this->stats['reviews_overdue'] ?></span> (<?= sprintf($this->translate(['%d jour max', '%d jours max', (int)$this->stats['max_overdue_days'], 'fr']), $this->stats['max_overdue_days']) ?>)
-                                    <?php else: ?>
-                                        0
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                            <tr>
-                                <th scope="row"><?= $this->translate('Relances reçues :') ?></th>
-                                <td><?= (int)$this->totalReminders ?></td>
-                            </tr>
-                            <tr>
-                                <th scope="row"><?= $this->translate('Taux d’acceptation :') ?></th>
-                                <td><?= sprintf('%.1f%%', (float)$this->stats['acceptance_rate']) ?></td>
-                            </tr>
-                            <tr>
-                                <th scope="row"><?= $this->translate('Taux de réponse :') ?></th>
-                                <td><?= sprintf('%.1f%%', (float)$this->stats['response_rate']) ?></td>
-                            </tr>
-                            <tr>
-                                <th scope="row"><?= $this->translate('Délai moyen de relecture :') ?></th>
-                                <td>
-                                    <?php if ($this->stats['avg_review_delay_seconds'] !== null): ?>
-                                        <?php $avgDays = (int)round($this->stats['avg_review_delay_seconds'] / 86400); ?>
-                                        <?= sprintf($this->translate(['%d jour', '%d jours', $avgDays, 'fr']), $avgDays) ?>
-                                    <?php else: ?>
-                                        -
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                <?php else: ?>
-                    <p class="text-center"><?= $this->translate('Aucune statistique disponible pour cette revue.') ?></p>
-                <?php endif; ?>
-            </div>
+use Episciences\Reviewer\ReviewingProgress;
+
+$pageTitle = $this->translate('Mes statistiques de relecture');
+$this->layout()->pageTitle = $pageTitle;
+$this->layout()->description = $this->translate('Vos chiffres dans cette revue, leur mode de calcul et qui peut les voir');
+
+$emptyCell = '<span aria-hidden="true">–</span><span class="sr-only">' . $this->translate('Non renseigné') . '</span>';
+$percent = new NumberFormatter(Episciences_Tools::getLocale(), NumberFormatter::PERCENT);
+
+$count = static fn(array $stats, string $key): int => (int)($stats[$key] ?? 0);
+
+// "75 % (3 sur 4)": the figures behind a rate, a dash when there is nothing to compute it from
+$rate = function (array $stats, string $part, string $total) use ($count, $percent, $emptyCell): string {
+    if ($count($stats, $total) === 0) {
+        return $emptyCell;
+    }
+    return sprintf(
+        '%s <span class="reviewers-stats-basis">%s</span>',
+        $this->escape((string)$percent->format($count($stats, $part) / $count($stats, $total))),
+        sprintf($this->translate('(%1$d sur %2$d)'), $count($stats, $part), $count($stats, $total))
+    );
+};
+
+$overdue = function (array $stats) use ($count): string {
+    $reviews = $count($stats, 'reviews_overdue');
+    if ($reviews === 0) {
+        return '0';
+    }
+    $days = $count($stats, 'max_overdue_days');
+    return sprintf(
+        '<strong class="text-danger"><span class="glyphicon glyphicon-alert" aria-hidden="true"></span> %d</strong> <span class="reviewers-stats-basis">(%s)</span>',
+        $reviews,
+        sprintf($this->translate(['%d jour max', '%d jours max', $days, 'fr']), $days)
+    );
+};
+
+$reviewTime = function (array $stats) use ($emptyCell): string {
+    if (($stats['avg_review_delay_seconds'] ?? null) === null) {
+        return $emptyCell;
+    }
+    $days = (int)round((float)$stats['avg_review_delay_seconds'] / 86400);
+    return sprintf($this->translate(['%d jour', '%d jours', $days, 'fr']), $days);
+};
+
+// Lists of paper/ratings behind the figures, for the indicators having one
+$reviewsUrl = $this->url(['controller' => 'paper', 'action' => 'ratings'], null, true);
+$lists = [
+    // The list leaves out the expired invitations, which the figure counts
+    'invitations_pending' => ['Voir les invitations ouvertes', [Episciences_Reviewer_Reviewing::STATUS_UNANSWERED]],
+    'reviews_pending' => ['Voir les relectures en cours', ReviewingProgress::IN_PROGRESS],
+    'reviews_completed' => ['Voir les relectures terminées', [Episciences_Reviewer_Reviewing::STATUS_COMPLETE]],
+];
+
+// label, how it is computed, value for one period, key of its list
+$indicators = [
+    ['Invitations en attente', 'Invitations sans réponse de votre part, pour des articles encore en relecture, même si le délai de réponse est dépassé.', static fn(array $stats): string => (string)$count($stats, 'invitations_pending'), 'invitations_pending'],
+    ['Relectures en cours', 'Relectures à commencer ou à terminer, pour des articles encore en relecture.', static fn(array $stats): string => (string)$count($stats, 'reviews_pending'), 'reviews_pending'],
+    ['Relectures en retard', 'Relectures en cours dont l’échéance est passée, avec le plus long retard.', $overdue],
+    ['Relectures effectuées', 'Rapports de relecture que vous avez validés.', static fn(array $stats): string => (string)$count($stats, 'reviews_completed'), 'reviews_completed'],
+    ['Taux de réponse', 'Part des invitations auxquelles vous avez répondu, que ce soit pour accepter ou décliner.', static fn(array $stats): string => $rate($stats, 'total_responses', 'total_invitations')],
+    ['Taux d’acceptation', 'Part de vos réponses qui acceptent la relecture.', static fn(array $stats): string => $rate($stats, 'total_accepted', 'total_responses')],
+    ['Délai moyen de relecture', 'Temps moyen entre votre réponse à l’invitation et la validation de votre rapport.', $reviewTime],
+    ['Relances reçues', 'Courriels de relance automatiques qui vous ont été envoyés.', static fn(array $stats): string => (string)$count($stats, 'reminders')],
+];
+$recentStats = $this->recentStats ?? [];
+$managersPeriodLabel = sprintf($this->translate('%d derniers mois'), (int)$this->managersPeriod);
+?>
+<?= $this->partial('partials/my_reviews_tabs.phtml', ['statuses' => null]) ?>
+
+<?php if ($this->stats === null) : ?>
+    <p><?= $this->translate('Aucune statistique disponible pour cette revue.') ?></p>
+<?php else : ?>
+    <section aria-labelledby="my-figures">
+        <h2 id="my-figures"><?= $this->translate('Mes chiffres') ?></h2>
+        <div class="table-responsive">
+            <table class="table reviewers-stats-table my-review-stats-table">
+                <caption class="sr-only"><?= $this->escape($pageTitle) ?></caption>
+                <thead>
+                    <tr>
+                        <th scope="col"><?= $this->translate('Indicateur') ?></th>
+                        <th scope="col" class="reviewers-stats-num"><?= $this->translate('Tout l’historique') ?></th>
+                        <th scope="col" class="reviewers-stats-num">
+                            <?= $this->escape($managersPeriodLabel) ?>
+                            <span class="reviewers-stats-help"><?= $this->translate('visible par la revue') ?></span>
+                        </th>
+                        <th scope="col"><?= $this->translate('Action') ?></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($indicators as $indicator) : ?>
+                        <?php
+                        [$label, $explanation, $value] = $indicator;
+                        $listKey = $indicator[3] ?? null;
+                        ?>
+                        <tr>
+                            <th scope="row">
+                                <?= $this->translate($label) ?>
+                                <span class="reviewers-stats-help"><?= $this->translate($explanation) ?></span>
+                            </th>
+                            <td class="reviewers-stats-num"><?= $value($this->stats) ?></td>
+                            <td class="reviewers-stats-num"><?= $value($recentStats) ?></td>
+                            <td>
+                                <?php if ($listKey !== null && $count($this->stats, $listKey) > 0) : ?>
+                                    <?php [$listLabel, $statuses] = $lists[$listKey]; ?>
+                                    <a class="btn btn-default btn-sm" href="<?= $this->escape($reviewsUrl . '?' . http_build_query(['ratingStatus' => $statuses])) ?>"><?= $this->translate($listLabel) ?></a>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
         </div>
-    </div>
-</div>
+    </section>
+<?php endif; ?>
+
+<section aria-labelledby="who-can-see">
+    <h2 id="who-can-see"><?= $this->translate('Qui peut voir mes statistiques ?') ?></h2>
+    <p><?= sprintf($this->translate('Cette page n’est visible que par vous et montre tout votre historique. La revue ne voit que les invitations des %d derniers mois :'), (int)$this->managersPeriod) ?></p>
+    <ul>
+        <li><?= $this->translate('la rédaction en chef, le secrétariat de rédaction et l’administration (de la revue et de la plateforme) : pour tous les articles de la revue ;') ?></li>
+        <?php if ($this->areEditorsRestricted) : ?>
+            <li><?= $this->translate('les autres membres de la rédaction : uniquement pour les articles dont ils ont la charge.') ?></li>
+        <?php else : ?>
+            <li><?= $this->translate('l’équipe de rédaction : pour tous les articles de la revue ;') ?></li>
+            <li><?= $this->translate('les membres invités de la rédaction : uniquement pour les articles dont ils ont la charge.') ?></li>
+        <?php endif; ?>
+    </ul>
+    <p>
+        <?= $this->translate('Une personne ne voit jamais qui relit un article dont elle est auteur ou co-auteur.') ?>
+        <?php if ($this->isCoiEnabled) : ?>
+            <?= $this->translate('Il en va de même pour un article sur lequel elle a déclaré un conflit d’intérêts.') ?>
+        <?php endif; ?>
+    </p>
+</section>

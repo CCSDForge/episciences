@@ -167,11 +167,6 @@
     color: $dark-grey;
   }
 
-  .reviewers-stats-overdue {
-    display: block;
-    margin-top: 2px;
-  }
-
   time {
     white-space: nowrap;
   }
@@ -222,6 +217,52 @@
 
   .reviewers-stats-sort-idle {
     opacity: 0.4;
+  }
+}
+
+.reviewers-stats-overdue {
+  display: block;
+  margin-top: 2px;
+}
+
+// The labels of the buttons wrap on small screens rather than widening the table
+.my-reviews-table .btn,
+.my-review-stats-table .btn {
+  white-space: normal;
+}
+
+// Second line of a cell in the reviewers' list (/paper/ratings)
+.my-reviews-detail {
+  display: block;
+  color: $dark-grey;
+  font-size: 0.9em;
+}
+
+a.my-reviews-detail {
+  color: $blue;
+}
+
+// The reviewers' own statistics (/myreviewstats)
+.my-review-stats-table {
+  max-width: 1100px;
+
+  // Bootstrap forbids wrapping in .table-responsive on small screens, which pushes the figures
+  // out of sight behind the explanations
+  > thead > tr > th,
+  > tbody > tr > th,
+  > tbody > tr > td {
+    white-space: normal !important;
+  }
+
+  // Explanation under the label, figures behind a rate
+  .reviewers-stats-help {
+    display: block;
+    font-weight: normal;
+  }
+
+  .reviewers-stats-basis {
+    color: $dark-grey;
+    font-size: 0.9em;
   }
 }
 

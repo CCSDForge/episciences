@@ -132,7 +132,7 @@ attempt that was current *at the time the report was completed*, not the latest 
 overall. Falls back to "latest attempt" only when the report isn't completed yet (no
 completion date to compare against). Every other attempt for that `(UID, DOCID)` must
 have its report fields nulled out before computing its display status. Implemented in
-`ReviewersstatsController::enrichAndGroupRows()`.
+`InvitationHistory::group()`.
 
 This is a two-step derivation and easy to get half-right — if you're about to attach a
 `REVIEWER_REPORT` row to a specific assignment anywhere else in the codebase, reuse this
@@ -237,18 +237,19 @@ which query shape ends up needing it.
 
 ## Paper versioning: several `DOCID`s can be "the same paper"
 
-A paper's identity across revisions is `PAPERS.CONCEPT_IDENTIFIER` (shared by every
-version); `PAPERS.VERSION` (float) and `PAPERS.DOCID` (unique, one per version) vary.
+A paper's identity across revisions is `PAPERS.PAPERID` (shared by every version;
+`CONCEPT_IDENTIFIER` is empty for many repositories); `PAPERS.VERSION` (float) and `PAPERS.DOCID` (unique, one per version) vary.
 `USER_ASSIGNMENT.ITEMID` points at a specific `DOCID`, i.e. a specific *version*, not at
 the paper concept.
 
 Consequence: a reviewer's history for "one paper" can legitimately span several
 `DOCID`s (one per version they were asked to review) *on top of* the same-`DOCID`
 re-invitation duplicates described above. A UI listing raw rows without grouping by
-`CONCEPT_IDENTIFIER` first will show the same title repeated with no explanation. The
-detail view groups by `CONCEPT_IDENTIFIER`, orders versions newest-first, and within a
-version flags every attempt except the chronologically latest as
-`is_superseded` (purely based on `WHEN`, independent of which one owns the report).
+`PAPERID` first will show the same title repeated with no explanation. The
+history (`InvitationHistory::group()`) groups by `PAPERID`, orders versions newest-first, and
+within a version flags every attempt except the current one as `is_superseded`. The current
+attempt is the one that owns the completed report, else the chronologically latest: superseded
+attempts are hidden by default, and an unassignment following a completed review must not hide it.
 
 ## `PAPER_LOG` as ground truth when the data model itself is ambiguous
 
@@ -281,9 +282,9 @@ is false simply because the process moved to the next phase, not because anythin
 stale. Showing "obsolete review invitation" on the first attempt right next to "completed
 review" on the second reads as a contradiction.
 
-Fix: `ReviewersstatsController::STATUS_SUPERSEDED_REPLACED` (a display-only pseudo status,
+Fix: `InvitationHistory::STATUS_SUPERSEDED_REPLACED` (a display-only pseudo status,
 not one of `Episciences_Reviewer_Reviewing`'s real codes) — applied in
-`enrichAndGroupRows()` whenever a row is `is_superseded` **and** its raw computed status
+`InvitationHistory::group()` whenever a row is `is_superseded` **and** its raw computed status
 would be `STATUS_OBSOLETE`/`STATUS_UNANSWERED` (i.e. it was never individually resolved).
 A superseded row that *was* individually resolved (`STATUS_DECLINED`, or `STATUS_COMPLETE`
 if it happens to be the report owner) keeps that real status — those are facts about that

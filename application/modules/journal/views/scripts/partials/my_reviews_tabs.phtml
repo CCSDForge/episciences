@@ -1,0 +1,37 @@
+<?php
+/**
+ * Tabs linking the reviewers' own pages: the list of their reviews by status (paper/ratings) and
+ * their statistics (myreviewstats).
+ *
+ * @var list<int>|null $this->statuses reviewing statuses the list is limited to, empty for all of
+ *                                     them; null on the statistics page
+ */
+
+use Episciences\Reviewer\ReviewingProgress;
+
+$url = $this->url(['controller' => 'paper', 'action' => 'ratings'], null, true);
+$listUrl = static fn(array $statuses): string => $url . ($statuses === [] ? '' : '?' . http_build_query(['ratingStatus' => $statuses]));
+
+$toDo = ReviewingProgress::TO_DO;
+sort($toDo);
+$lists = [
+    'all' => [[], 'Toutes', 'fa-list'],
+    'todo' => [$toDo, 'À faire', 'fa-list-check'],
+    'completed' => [[Episciences_Reviewer_Reviewing::STATUS_COMPLETE], 'Terminées', 'fa-check'],
+];
+
+$selected = $this->statuses;
+$active = $selected === null ? 'statistics' : array_search($selected, array_map(static fn(array $list): array => $list[0], $lists), true);
+// The menu and the dashboard link to other selections: they get their own tab, to show what is listed
+if ($active === false) {
+    $active = 'other';
+    $label = $selected === ReviewingProgress::IN_PROGRESS
+        ? 'Relectures en cours'
+        : implode(', ', array_map(fn(int $status): string => ucfirst($this->translate(Episciences_Reviewer_Reviewing::getStatusLabel($status))), $selected));
+    $lists[$active] = [$selected, $label, 'fa-filter'];
+}
+
+$tabs = array_map(static fn(array $list): array => [$listUrl($list[0]), $list[1], $list[2]], $lists);
+$tabs['statistics'] = [$this->url(['controller' => 'myreviewstats', 'action' => 'index'], null, true), 'Mes statistiques', 'fa-chart-simple'];
+
+echo $this->partial('partials/page_tabs.phtml', ['label' => 'Mes relectures', 'tabs' => $tabs, 'active' => $active]);

@@ -38,13 +38,35 @@ final class StatsQueryTest extends TestCase
         $adapter = new StatsQueryTestAdapter([0, []]);
         $query = new StatsQuery($adapter);
 
-        // periodMonths passed as 6 but isPersonal = true must still yield no cap at all.
-        $query->getReviewersGlobalStats(1, false, 42, 6, null, false, false, false, true);
+        $query->getReviewersGlobalStats(1, false, 42, null, null, false, false, false, true);
 
         foreach ($adapter->calls as $call) {
             self::assertArrayNotHasKey('period_months', $call['bind']);
             self::assertStringNotContainsString('period_months', $call['sql']);
         }
+    }
+
+    public function testPersonalViewCanBeLimitedToThePeriodTheEditorsSee(): void
+    {
+        $adapter = new StatsQueryTestAdapter([0, []]);
+
+        (new StatsQuery($adapter))->getReviewersGlobalStats(1, false, 42, 24, isPersonal: true);
+
+        foreach ($adapter->calls as $call) {
+            self::assertSame(24, $call['bind']['period_months']);
+            self::assertSame(42, $call['bind']['current_user_uid']);
+        }
+    }
+
+    public function testPublishedVersionsAreLookedUpInTheJournal(): void
+    {
+        $adapter = new StatsQueryTestAdapter([[['PAPERID' => '10', 'DOCID' => '12']]]);
+        $query = new StatsQuery($adapter);
+
+        self::assertSame([10 => 12], $query->getPublishedDocIds(7, [10, 11, 10]));
+        self::assertSame(['rvid' => 7, 'status' => Episciences_Paper::STATUS_PUBLISHED], $adapter->calls[0]['bind']);
+        self::assertStringContainsString('PAPERID IN (10,11)', $adapter->calls[0]['sql']);
+        self::assertSame([], $query->getPublishedDocIds(7, []));
     }
 
     public function testCountQueryReusesTheExactSameFilteredCoreQuery(): void
