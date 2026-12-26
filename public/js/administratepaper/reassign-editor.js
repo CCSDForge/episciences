@@ -118,8 +118,8 @@ function replaceTags(string, reviewer, locale, asHtml = false) {
         paper_title = paper.title;
     }
 
-    // a function as replacement: a "$" of the value is not a replacement pattern
-    const replace = (tag, v) => string.replace(tag, () => value(v));
+    // every occurrence; a function as replacement: a "$" of the value is not a replacement pattern
+    const replace = (tag, v) => string.replaceAll(tag, () => value(v));
 
     string = replace('%%REVIEW_CODE%%', review['code']);
     string = replace('%%REVIEW_NAME%%', review['name']);

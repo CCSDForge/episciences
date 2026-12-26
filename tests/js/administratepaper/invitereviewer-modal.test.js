@@ -600,6 +600,28 @@ describe('invitereviewer-modal.js Test Suite', () => {
             expect(result).toBe('Rev FullName');
         });
 
+        test.each([[false], [true]])('keeps the "$" of the values (HTML template: %s)', asHtml => {
+            const originalPaper = global.paper;
+            // "$$", "$&" and "$`" are replacement patterns of String.replaceAll()
+            const title = 'On $$x^2$$, $& and $`';
+            global.paper = { ...originalPaper, title: { fr: title } };
+
+            try {
+                const result = moduleUnderTest.replaceTags(
+                    'Title: %%ARTICLE_TITLE%% | %%ARTICLE_TITLE%% | %%RECIPIENT_FULL_NAME%%',
+                    { full_name: 'Rev $$ Name' },
+                    'fr',
+                    asHtml
+                );
+                const container = document.createElement('div');
+                container.innerHTML = result;
+
+                expect(asHtml ? container.textContent : result).toBe(`Title: ${title} | ${title} | Rev $$ Name`);
+            } finally {
+                global.paper = originalPaper;
+            }
+        });
+
         describe('with a paper title containing markup', () => {
             const originalPaper = global.paper;
             const payload = '<img src=x onerror=alert(1)>';
