@@ -176,6 +176,7 @@ Sensitive query parameters (passwords, auth tokens, session cookies, API secrets
 | Rule | Class | Where it applies |
 | :--- | :--- | :--- |
 | First, middle and last names are plain text: no `<` or `>`, no control character, no HTML character reference, with or without its final semicolon. A lone `&` is allowed (`Smith & Sons`). | `Episciences\User\Validate\PersonName` | Account creation and edition forms, invitation of a new reviewer, account created when an invitation is accepted on behalf of a reviewer |
+| First, middle, last and displayed names, title and login have no character beyond U+FFFF (e.g. an emoji): the account tables are in `utf8mb3`. To remove once they are in `utf8mb4`. | `Episciences\User\Validate\SupportedCharacters` | Account creation and edition forms, account created when an invitation is accepted on behalf of a reviewer (first and last names) |
 | A login has 3 to 100 letters, digits, spaces and `_ - . @ +` | `Episciences\User\Validate\Username` | Account creation, account created on behalf of a reviewer |
 
 - **Existing accounts are not checked.** Some were created before these rules or by other applications, and they must keep working: validate a name where it is typed, never in the setters of the user models.

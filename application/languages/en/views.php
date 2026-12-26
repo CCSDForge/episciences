@@ -3052,6 +3052,7 @@ return array(
     "Les champs marqués d'un astérisque (*) sont obligatoires." => "Fields marked with an asterisk (*) are required.",
     "Veuillez corriger les erreurs suivantes :" => "Please correct the following errors:",
     "Veuillez cocher la case de vérification anti-robot avant de soumettre le formulaire." => "Please check the anti-robot verification box before submitting the form.",
+    "Ce champ contient des caractères non pris en charge (un emoji, par exemple)." => "This field contains unsupported characters (an emoji, for example).",
     "'%value%' n'est pas une URL valide (doit commencer par http:// ou https://)." => "'%value%' is not a valid URL (must start with http:// or https://).",
     "Cet identifiant n'est pas valide : seuls les lettres, les chiffres et les caractères @ . _ - : / sont acceptés." => "This handle is not valid: only letters, digits and the characters @ . _ - : / are accepted.",
     "Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle." => "A name cannot contain the < and > signs, HTML code or control characters.",
