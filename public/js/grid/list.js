@@ -1,16 +1,17 @@
 /**
- * The criteria of a grid can only be sorted when they are all listed.
+ * The criteria of a grid can only be sorted when they are all displayed:
+ * neither hidden by a search nor on another page.
  * The first draw comes before the initialization of the sorting (partials/grid_criteria.phtml),
  * which reads the state of the handles.
  * @param {jQuery} $table
- * @param {boolean} isFiltered
+ * @param {boolean} isPartial
  */
-function updateGridSorting($table, isFiltered) {
-    $table.find('span.handle').toggleClass('disabled', isFiltered);
+function updateGridSorting($table, isPartial) {
+    $table.find('span.handle').toggleClass('disabled', isPartial);
 
     const $tbody = $table.find('tbody');
     if ($tbody.hasClass('ui-sortable')) {
-        $tbody.sortable(isFiltered ? 'disable' : 'enable');
+        $tbody.sortable(isPartial ? 'disable' : 'enable');
     }
 }
 
@@ -29,9 +30,10 @@ $(document).ready(function () {
 
             fnDrawCallback: function () {
                 const settings = $(this).dataTable().fnSettings();
+                const displayed = $(this).find('tbody span.handle').length;
                 updateGridSorting(
                     $(this),
-                    settings.fnRecordsDisplay() !== settings.fnRecordsTotal()
+                    displayed !== settings.fnRecordsTotal()
                 );
             },
             sDom: "<\'row-fluid\'<\'span6\'l><\'span6\'f>r>t<\'row-fluid\'<\'span6\'i><\'span6\'p>>",

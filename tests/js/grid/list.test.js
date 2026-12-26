@@ -1,5 +1,5 @@
 /**
- * Grids page: the criteria can only be sorted when they are all listed.
+ * Grids page: the criteria can only be sorted when they are all displayed.
  */
 const { createJQueryStub } = require('../helpers/jquery-dom-stub');
 
@@ -9,7 +9,7 @@ const NOT_INITIALIZED =
 describe('grid list', () => {
     const originals = {};
     let drawCallback;
-    let counts;
+    let rows;
     let sortable;
 
     beforeEach(() => {
@@ -22,7 +22,7 @@ describe('grid list', () => {
                 </tbody>
             </table>`;
 
-        counts = { displayed: 2, total: 2 };
+        rows = [...document.querySelectorAll('tbody tr')];
         sortable = jest.fn(function () {
             // as jQuery UI does
             if (!this.hasClass('ui-sortable')) {
@@ -47,8 +47,7 @@ describe('grid list', () => {
                 }
                 return {
                     fnSettings: () => ({
-                        fnRecordsDisplay: () => counts.displayed,
-                        fnRecordsTotal: () => counts.total,
+                        fnRecordsTotal: () => rows.length,
                     }),
                 };
             },
@@ -65,8 +64,11 @@ describe('grid list', () => {
         Object.assign(global, originals);
     });
 
+    // as DataTables does, only the displayed rows are in the document
     const draw = displayed => {
-        counts.displayed = displayed;
+        document
+            .querySelector('tbody')
+            .replaceChildren(...rows.slice(0, displayed));
         drawCallback();
     };
     const initSorting = () =>
@@ -78,15 +80,15 @@ describe('grid list', () => {
         expect(() => draw(1)).not.toThrow();
 
         expect(sortable).not.toHaveBeenCalled();
-        expect(disabledHandles()).toBe(2);
+        expect(disabledHandles()).toBe(1);
     });
 
-    test('filtering disables the sorting, clearing the filter enables it again', () => {
+    test('hiding criteria (search or pagination) disables the sorting, displaying them all enables it again', () => {
         initSorting();
 
         draw(1);
         expect(sortable).toHaveBeenLastCalledWith('disable');
-        expect(disabledHandles()).toBe(2);
+        expect(disabledHandles()).toBe(1);
 
         draw(2);
         expect(sortable).toHaveBeenLastCalledWith('enable');
