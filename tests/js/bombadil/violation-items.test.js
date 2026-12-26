@@ -23,7 +23,7 @@ describe('violationItems', () => {
             brokenSameOriginSubresources: ['404 img /public/a.gif'],
         };
 
-        expect(violationItems('noServerErrorOnXhr', snapshots)).toEqual([
+        expect(violationItems('noServerErrorSubresources', snapshots)).toEqual([
             '500 xmlhttprequest /administratepaper/list',
         ]);
     });
@@ -42,7 +42,7 @@ describe('violationItems', () => {
             'hasMainHeading',
             { currentPathname: '/x' },
         ],
-        ['a missing snapshot', 'noServerErrorOnXhr', {}],
+        ['a missing snapshot', 'noServerErrorSubresources', {}],
         [
             'an empty snapshot',
             'noPhpDeprecationInDom',

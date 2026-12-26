@@ -5,7 +5,7 @@
 
 /** Snapshot (extract cell of the specs) holding the items of a property */
 const snapshotOfProperty = new Map([
-  ["noServerErrorOnXhr", "serverErrorSubresources"],
+  ["noServerErrorSubresources", "serverErrorSubresources"],
   ["noBrokenSameOriginSubresources", "brokenSameOriginSubresources"],
   ["noBrokenImages", "brokenImages"],
   ["noPhpFatalOrWarningInDom", "phpFatalOrWarningSnippet"],

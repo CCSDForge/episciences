@@ -1,6 +1,7 @@
 import { always, eventually, now } from "@antithesishq/bombadil";
 import { extract } from "@antithesishq/bombadil/browser";
 import { a11yStats } from "./a11y-stats.ts";
+import { subresourceFailure } from "./subresource-failure.cjs";
 
 const phpFatalOrWarningPattern =
   /\b(?:Fatal error|Parse error|Uncaught (?:Error|Exception)|Application error|PDOException)\b|SQLSTATE\[|Zend_Db_Statement_Exception|Solarium\\Exception|\bTypeError:|(?:Warning|Notice):[^\n]{0,200}\.php\b|Stack trace:\s*\n\s*#0/;
@@ -38,11 +39,11 @@ const brokenImages = extract((state) => {
   return broken;
 });
 
-const staticAssetTypes = new Set(["script", "link", "img", "css"]);
-const ajaxResourceTypes = new Set(["xmlhttprequest", "fetch"]);
-
-/** Failed same-origin subresources of the page: server errors (5xx), or the other failures. */
-function failedSubresources(win: Window, serverErrors: boolean): string[] {
+/** Same-origin subresources of the page with this kind of failure. */
+function failedSubresources(
+  win: Window,
+  failure: "server-error" | "broken",
+): string[] {
   const originPrefix = `${win.location.origin}/`;
   const entries = win.performance.getEntriesByType("resource") as Array<{
     name?: string;
@@ -65,14 +66,7 @@ function failedSubresources(win: Window, serverErrors: boolean): string[] {
       continue;
     }
     const initiator = (entry.initiatorType ?? "").toLowerCase();
-    const isFailed = serverErrors
-      ? status >= 500
-      : status === 404 ||
-        (status >= 400 &&
-          status < 500 &&
-          (staticAssetTypes.has(initiator) ||
-            ajaxResourceTypes.has(initiator)));
-    if (isFailed) {
+    if (subresourceFailure(status, initiator) === failure) {
       issues.add(`${status} ${initiator} ${pathname}`);
     }
     if (issues.size >= 10) {
@@ -83,11 +77,11 @@ function failedSubresources(win: Window, serverErrors: boolean): string[] {
 }
 
 const serverErrorSubresources = extract((state) =>
-  failedSubresources(state.window, true),
+  failedSubresources(state.window, "server-error"),
 );
 
 const brokenSameOriginSubresources = extract((state) =>
-  failedSubresources(state.window, false),
+  failedSubresources(state.window, "broken"),
 );
 
 const duplicateForwardUrl = extract((state) => {
@@ -210,7 +204,7 @@ export const noBrokenImages = always(() => brokenImages.current.length === 0);
 
 // AJAX calls and other same-origin subresources must not answer with a server error (5xx).
 // Apart from the missing files below, which would hide it in the reports.
-export const noServerErrorOnXhr = always(
+export const noServerErrorSubresources = always(
   () => serverErrorSubresources.current.length === 0,
 );
 

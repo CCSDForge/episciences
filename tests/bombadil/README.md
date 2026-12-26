@@ -79,7 +79,8 @@ tests/bombadil/
 │   ├── form-injection.ts              Safe GET and opt-in mutating POST form value injection generators
 │   ├── manager-urls.ts                Manager-mode URL checks (prefix, no double prefix, internal links/forms, no legacy host leaks)
 │   ├── post-submit-guard.ts           Detects the default actions that would submit a POST form (blocked outside PROFILE=forms)
-│   └── role-isolation.ts              Shared factories for restricted route access, ACL-aware HTTP status, active ACL probes, and hidden identity leak checks
+│   ├── role-isolation.ts              Shared factories for restricted route access, ACL-aware HTTP status, active ACL probes, and hidden identity leak checks
+│   └── subresource-failure.cjs        Tells the server errors (5xx) from the other failures of the subresources
 ├── specs/
 │   ├── anonymous.ts                   Anonymous deep exploration + active ACL probes + safe form injection
 │   ├── anonymous-a11y-strict.ts       Extends anonymous.ts with strict WCAG checks

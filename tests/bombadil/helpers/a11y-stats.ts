@@ -68,10 +68,6 @@ export const a11yStats = extract((state) => {
       '[aria-invalid="true"], .has-error input, .has-error select, .has-error textarea',
     ),
   )) {
-    // The ALTCHA component sets aria-invalid on its own checkbox, which we do not render
-    if (el.closest("altcha-widget") !== null) {
-      continue;
-    }
     const rect = el.getBoundingClientRect();
     if (rect.width > 0 || rect.height > 0) {
       invalidSet.add(el);

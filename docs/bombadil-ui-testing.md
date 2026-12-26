@@ -178,6 +178,7 @@ make test-bombadil-shrink TRACE=/work/out-anonymous-0.bin \
 | `tests/bombadil/specs/secretary-isolation.ts` | Secretary deep exploration + active ACL probes on epiadmin-only routes |
 | `tests/bombadil/specs/manager-secretary-isolation.ts` | Extends `secretary-isolation.ts` with `manager-urls.ts` |
 | `tests/bombadil/run.mjs` | Orchestrator: acquires host cookies for authenticated roles, routes profiles, runs Bombadil via Compose or direct Docker |
+| `tests/bombadil/helpers/subresource-failure.cjs` | Tells the server errors (5xx) from the other failures of the subresources |
 | `tests/bombadil/violation-items.cjs` | Finds what a violation is about in the snapshots of its state (add the properties reporting a list of items there) |
 | `tests/bombadil/summarize.mjs` | Reads `.bin` traces via `bombadil trace --json` and prints Markdown summaries (also used for `$GITHUB_STEP_SUMMARY`) |
 
@@ -190,14 +191,14 @@ Properties exported today:
   - `hasNonEmptyTitle`: verifies every loaded page has a non-empty `<title>` (WCAG 2.4.2).
   - `titleHasNoMarkup`: detects HTML markup in the `<title>`, which browsers show as is.
   - `noBrokenImages`: rejects visible loaded `<img>` elements with `naturalWidth === 0`.
-  - `noServerErrorOnXhr`: inspects `performance.getEntriesByType("resource")` and rejects AJAX calls and other same-origin subresources returning HTTP 5xx, with the same `/stats` exception as below.
+  - `noServerErrorSubresources`: inspects `performance.getEntriesByType("resource")` and rejects AJAX calls and other same-origin subresources returning HTTP 5xx, with the same `/stats` exception as below.
   - `noBrokenSameOriginSubresources`: rejects same-origin subresources returning HTTP 404, or 4xx on static assets (`script`, `link`, `img`, `css`) and AJAX calls (`xmlhttprequest`, `fetch`), skipping `/stats` endpoints where the external API is absent locally/CI.
   - `noDuplicateForwardParams`: rejects URLs carrying duplicate `forward-controller` or `forward-action` query parameters.
   - `ajaxLoadersAlwaysSettle`: temporal property requiring visible DataTables/modal AJAX loaders to clear within `5` seconds.
   - `noOrphanModalBackdrop`: temporal property requiring `.modal-backdrop` overlays to clear within `3` seconds when no modal/dialog is open.
   - `noReflectedXssSignals`: rejects obvious reflected XSS DOM patterns (`img[onerror]`, `svg[onload]`, `body[onload]`, `iframe[src^="javascript:"]`, `a[href^="javascript:alert"]`).
   - `noInjectedProbeRendered`: rejects inert HTML probe markers (`[data-bombadil-probe]`) injected via form fields or search queries.
-  - `noMissingAltImages` / `noInvalidFieldsWithoutDescribedBy`: always-on WCAG checks for missing image `alt` attributes and invalid form fields lacking `aria-describedby` (the checkbox of the ALTCHA component is left out).
+  - `noMissingAltImages` / `noInvalidFieldsWithoutDescribedBy`: always-on WCAG checks for missing image `alt` attributes and invalid form fields lacking `aria-describedby`.
   - `htmlHasLangAttribute`: verifies loaded pages declare a non-empty `lang` attribute on `<html>` (WCAG 3.1.1).
   - `collectA11yMetrics`: observational snapshot recording `unlabeledIconButtons`, `missingAltImages`, `emptyLinks`, `invalidFieldsWithoutDescribedBy`, and `missingMainHeading` without failing states (`PROFILE=a11y` turns `unlabeledIconButtons`, `emptyLinks`, and `missingMainHeading` into strict assertions). Links and buttons kept for the mouse only (`tabindex="-1"` inside `aria-hidden="true"`) are left out.
 - **`helpers/manager-urls.ts` (included by all `manager-*` specs):**
