@@ -102,13 +102,14 @@ foreach ($this->list as $paper) : ?>
         ?>
 
         <td>
+            <?php // escaped twice: for the attribute, then for the tooltip, which displays it as HTML ?>
             <a href="<?= $href ?>"
                data-toggle="tooltip"
-               title="<?= Episciences_Tools::decodeLatex($title) ?>"
+               title="<?= $this->escape($this->escape((string)Episciences_Tools::decodeLatex($title))) ?>"
             >
-                <strong><?= Ccsd_Tools::truncate(Episciences_Tools::decodeLatex($title), 75) ?></strong>
+                <strong><?= htmlspecialchars(Ccsd_Tools::truncate(Episciences_Tools::decodeLatex($title), 75)) ?></strong>
                 <?php if ($paper->getMetadata('version') && (int)$paper->getMetadata('version') !== 1) : ?>
-                    (v<?= $paper->getMetadata('version') ?>)
+                    (v<?= $this->escape($paper->getMetadata('version')) ?>)
                 <?php endif; ?>
             </a>
         </td>
@@ -220,20 +221,6 @@ foreach ($this->list as $paper) : ?>
                                 }
 
                                 ?>
-                                <?php // contact reviewer button *********************************************** ?>
-                                <?php if (($isSecretary) && $reviewer instanceof Episciences_Reviewer) : ?>
-                                    <div class="smaller"
-                                         style="float: left; margin-right: 10px; cursor: pointer">
-                                        <a class="modal-opener"
-                                           title="<?= $this->translate('Envoyer un message au relecteur') ?>"
-                                           href="/administratepaper/contactreviewer?docid=<?= $paper->getDocid() ?>&id=<?= $reviewer->getUid() ?>">
-                                                    <span data-toggle="tooltip"
-                                                          data-original-title="<?= $this->translate('Envoyer un message au relecteur') ?>"
-                                                          class="icon-envelope"></span>
-                                        </a>
-                                    </div>
-                                <?php endif; ?>
-
                                 <?php // reviewer status icon *********************************************** ?>
                                 <a data-toggle="tooltip" title="<?= strip_tags($msg) ?>">
                                     <span class="glyphicon glyphicon glyphicon-info-sign <?= $tipColor ?>"></span></a>
@@ -247,9 +234,9 @@ foreach ($this->list as $paper) : ?>
                                         } catch (Exception $e) {
                                             trigger_error($e->getMessage());
                                         }
-                                        echo $reviewer->getFullName();
+                                        echo $this->escape((string)$reviewer->getFullName());
                                     } else {
-                                        echo $reviewer->getScreenName();
+                                        echo $this->escape((string)$reviewer->getScreenName());
                                     }
                                     ?>
                                 </span>
@@ -283,7 +270,7 @@ foreach ($this->list as $paper) : ?>
                 data-original-title="<?= $this->translate("Vous ne pouvez pas voir les rédacteurs d'un article que vous avez déposé vous-même") ?>">
             </td>
         <?php else : ?>
-            <td>
+            <td id="editors_block_<?= (int) $paper->getDocid() ?>">
                 <?= $this->partial('partials/partial_paper_editors.phtml', ['paper' => $paper, 'users' => $editors]) ?>
             </td>
         <?php endif; // endif (Episciences_Auth::getUid() != $paper->getUid()) ?>
@@ -312,7 +299,7 @@ foreach ($this->list as $paper) : ?>
         <?php // contributor name ************************************************** ?>
         <td>
             <?php if ($paper->getSubmitter()) {
-                echo ($paper->getSubmitter()->getFullname()) ?: $paper->getSubmitter()->getScreenName();
+                echo $this->escape((string)($paper->getSubmitter()->getFullname() ?: $paper->getSubmitter()->getScreenName()));
             }
             ?>
         </td>

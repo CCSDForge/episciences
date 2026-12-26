@@ -121,4 +121,38 @@ class Episciences_Paper_Projects_RepositoryTest extends TestCase
         $this->assertSame($rowsSrc1, Episciences_Paper_Projects_Repository::getByPaperIdAndSourceId($paperId, 1));
         $this->assertSame($rowsSrc2, Episciences_Paper_Projects_Repository::getByPaperIdAndSourceId($paperId, 2));
     }
+
+    // ---------------------------------------------------------------
+    // invalidateFundingExportCaches()
+    // ---------------------------------------------------------------
+
+    public function testInvalidateFundingExportCachesDropsTheCachedFundingExportsOnly(): void
+    {
+        $paperId = 987654321;
+        $cache = new \Symfony\Component\Cache\Adapter\TagAwareAdapter(
+            new \Symfony\Component\Cache\Adapter\FilesystemAdapter(\Episciences_Paper::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA)
+        );
+        $methods = ['getCrossref', 'getOpenaire', 'getDatacite', 'getTei'];
+
+        // Items as written by Episciences_Paper::get() for a version (docid 1) of the paper
+        foreach ($methods as $method) {
+            $item = $cache->getItem($paperId . '-1-' . $method)->set('<xml/>');
+            $item->tag(['paper-' . $paperId, 'paper-' . $paperId . '-' . $method]);
+            $cache->save($item);
+        }
+
+        Episciences_Paper_Projects_Repository::invalidateFundingExportCaches($paperId);
+
+        // A new pool, as another request: a pool keeps the tag versions it knows for a short time
+        $cache = new \Symfony\Component\Cache\Adapter\TagAwareAdapter(
+            new \Symfony\Component\Cache\Adapter\FilesystemAdapter(\Episciences_Paper::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA)
+        );
+
+        $this->assertFalse($cache->getItem($paperId . '-1-getCrossref')->isHit());
+        $this->assertFalse($cache->getItem($paperId . '-1-getOpenaire')->isHit());
+        $this->assertFalse($cache->getItem($paperId . '-1-getDatacite')->isHit());
+        $this->assertTrue($cache->getItem($paperId . '-1-getTei')->isHit(), 'exports without fundings are kept');
+
+        \Episciences_Paper::deleteAllMetadataCache($paperId);
+    }
 }

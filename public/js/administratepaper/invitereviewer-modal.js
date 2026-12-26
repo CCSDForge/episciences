@@ -8,8 +8,6 @@ let $alert_existlogin;
 let $firstName;
 let $lastName;
 let $homonym_users;
-let userIndex;
-let values;
 let $new_user_button;
 let $new_user;
 let $required_tmp_user;
@@ -23,6 +21,10 @@ let $user_lang_element;
 let canReplaceClass = false; // Le retour au choix des relecteurs n'impacte pas l'apparence du botton "inviter ce relecteur"
 
 let $loading_container;
+// Account search running (AbortController): a new search replaces it
+let ccsdUsersSearch = null;
+// E-mail address searched without finding an account: the only one a new temporary account may be created for
+let unknownEmail = null;
 
 $(document).ready(function () {
     $('[data-toggle="tooltip"]').tooltip();
@@ -52,7 +54,9 @@ $(document).ready(function () {
     dt_init('known-reviewers', reviewers);
     set_reviewer_type($reviewer_type.val());
 
-    if (!uid) {
+    if (typeof invitationDraft !== 'undefined' && invitationDraft) {
+        restoreInvitationDraft(invitationDraft);
+    } else if (!uid) {
         step1();
     } else {
         let reviewer = allJsReviewers[uid];
@@ -74,7 +78,10 @@ $(document).ready(function () {
         inputId: 'autocomplete',
         selectedUserIdField: null, // We handle selection differently
         selectButtonId: null,
-        url: '/user/findcasusers',
+        // the accounts that may be invited to review the paper
+        url:
+            '/administratepaper/findreviewercandidates?paper_id=' +
+            encodeURIComponent(paper.id),
         maxResults: 100,
         onSelectCallback: function (user) {
             $('#autocomplete').val('');
@@ -106,23 +113,8 @@ $(document).ready(function () {
         $invite_this_reviewer_btn.show();
 
         if (isEmail($email.val())) {
-            $loading_container.html(getLoader());
-            $loading_container.show();
-
             // Vérifier si un utilisateur est déjà associé à ce mail
-            $invite_this_reviewer_btn.prop('disabled', true);
-            findUserByMail($email.val()).done(function (result) {
-                values = Object.values(result);
-                let keys = Object.keys(result);
-                checkDuplicateUser(values, keys);
-                $invite_this_reviewer_btn.prop('disabled', false);
-                $loading_container.hide();
-            });
-
-            findUserByMail($email.val()).fail(function (jqXHR, textStatus) {
-                ajaxAlertFail();
-                console.log('FIND_USER_BY_MAIL: ' + textStatus);
-            });
+            checkEmail();
         } else {
             $alert_existlogin.hide();
         }
@@ -151,13 +143,7 @@ $(document).ready(function () {
                 clicks++;
                 if (validateTmpFormInvitation()) {
                     if (clicks === 1) {
-                        //if(findUserByMail())
-                        checkHomonyms(values);
-                        replaceClass(
-                            $invite_this_reviewer_btn,
-                            'btn-default',
-                            'btn-success'
-                        );
+                        inviteNewReviewer();
                     } else if (clicks === 2) {
                         validate_step1();
                     }
@@ -231,6 +217,11 @@ function submit() {
                         $(reviewers_container).html(reviewers);
                         $(reviewers_container).fadeIn();
                     },
+                    error: function (xhr) {
+                        $(reviewers_container).html(
+                            getLoadingErrorAlert(xhr.status)
+                        );
+                    },
                 });
 
                 // refresh paper history
@@ -247,13 +238,29 @@ function submit() {
                         $(logs_container).html(logs);
                         $(logs_container).fadeIn();
                     },
+                    error: function (xhr) {
+                        $(logs_container).html(
+                            getLoadingErrorAlert(xhr.status)
+                        );
+                    },
                 });
             },
         });
     }
 }
 
+/**
+ * Cancels the running account search: its answer no longer applies to the form
+ */
+function cancelCcsdUsersSearch() {
+    if (ccsdUsersSearch) {
+        ccsdUsersSearch.abort();
+        ccsdUsersSearch = null;
+    }
+}
+
 function resetStep1() {
+    cancelCcsdUsersSearch();
     $('#step-2 .panel-title').html(translate('Inviter ce relecteur'));
     clearErrors();
     clicks = 0;
@@ -268,33 +275,61 @@ function resetStep1() {
 
     replaceClass($invite_this_reviewer_btn, 'btn-success', 'btn-default');
     $invite_this_reviewer_btn.prop('disabled', false);
+    $loading_container.hide();
 }
 
 /**
- *Retourne les logins associés à une adresse email et les détails de chaque compte
- * @param email
+ * Searches the directory for the accounts that may be invited to review the paper,
+ * by e-mail address or by last name. A new search cancels the running one.
+ * @param {{email: string}|{lastname: string}} criterion
+ * @returns {Promise<{found: boolean, html: string}>} found: an account matches the search, offered or not;
+ * html: the offered accounts
  */
-function findUserByMail(email) {
-    return $.ajax({
-        url: '/user/ajaxfindusersbymail',
-        type: 'POST',
-        dataType: 'json',
-        data: { email: email },
+function searchCcsdUsers(criterion) {
+    cancelCcsdUsersSearch();
+    ccsdUsersSearch = new AbortController();
+
+    const userLang = document.getElementById('user_lang');
+    const body = new URLSearchParams({
+        ...criterion,
+        paper_id: String(paper.id),
+        user_lang: userLang ? userLang.value : '',
+    });
+
+    return fetch('/administratepaper/displayccsdusers', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin',
+        body: body,
+        signal: ccsdUsersSearch.signal,
+    }).then(function (response) {
+        if (!response.ok) {
+            throw new Error('DISPLAY_CCSD_USERS: ' + response.status);
+        }
+        return response.json();
     });
 }
 
 /**
- * Retourne tous les utilisateurs qui ont le même prénom et nom
- * @param lastName
- * @returns {*}
+ * A replaced search is ignored; a refused or failed one is reported in the form, which keeps what was typed
+ * @param {Error} error
  */
-function findUsers(lastName) {
-    return $.ajax({
-        url: '/user/findusersbyfirstnameandname',
-        type: 'POST',
-        dataType: 'json',
-        data: { lastName: lastName },
-    });
+function searchCcsdUsersFailed(error) {
+    if (error && error.name === 'AbortError') {
+        return;
+    }
+    console.log(error);
+    resetStep1();
+
+    const message = document.createElement('div');
+    message.className = 'alert alert-danger';
+    message.setAttribute('role', 'alert');
+    message.textContent = translate(
+        "Une erreur interne s'est produite, veuillez recommencer."
+    );
+    $loading_container.empty();
+    $loading_container.append(message);
+    $loading_container.show();
 }
 
 function set_reviewer_type(type) {
@@ -318,12 +353,12 @@ function step1() {
 // step 1 validation (new user)
 function validate_step1() {
     let email = $email.val();
-    let firstname = $('#firstname').val();
-    let lastname = $('#lastname').val();
+    // trimmed as in validateTmpFormInvitation(): the server refuses a pasted tab or line break
+    let firstname = ($('#firstname').val() || '').trim();
+    let lastname = ($('#lastname').val() || '').trim();
     let lang = $('#user_lang').val();
 
-    let full_name = firstname ? firstname : '';
-    full_name += lastname ? ' ' + lastname : '';
+    let full_name = `${firstname} ${lastname}`.trim();
 
     let user = {
         id: null,
@@ -339,6 +374,8 @@ function validate_step1() {
 
 // step 2: invitation e-mail
 function step2() {
+    // The reviewer is chosen: a late answer must not replace them
+    cancelCcsdUsersSearch();
     // Erreurs step1
     clearErrors();
     $reviewerGuideline.hide();
@@ -408,9 +445,30 @@ function validate_step2() {
     }
 }
 
+// Invitation not sent because the form expired: back to the invitation e-mail, as the editor wrote it
+function restoreInvitationDraft(draft) {
+    setInvitationValues(draft.reviewer, draft.reviewer.invitation_type, draft);
+    step2();
+}
+
+// Subject and HTML body of the invitation: the ones written by the editor (draft), the template otherwise
+function invitationText(user, type, locale, draft) {
+    if (draft) {
+        // The draft body is already the HTML of the editor
+        return { subject: draft.subject, body: draft.body };
+    }
+
+    const tpl = templates[type];
+    return {
+        subject: replaceTags(tpl.subject[locale], user, locale),
+        body: templateBodyToHtml(replaceTags(tpl.body[locale], user, locale, true)),
+    };
+}
+
 // invitation default values
 // type=1: known reviewer, type=2: new user
-function setInvitationValues(user, type) {
+// draft: subject and body written by the editor, used instead of the template
+function setInvitationValues(user, type, draft = null) {
     // Selection de la langue du template
 
     let locale = user.locale !== siteLocale ? defaultLocale : user.locale;
@@ -432,10 +490,8 @@ function setInvitationValues(user, type) {
     user.invitation_type = type;
     $('#reviewer').val(JSON.stringify(user));
 
-    let tpl = templates[type];
     let recipient = user.full_name + ' <' + user.email + '>';
-    let subject = replaceTags(tpl.subject[locale], user, locale);
-    let body = replaceTags(tpl.body[locale], user, locale);
+    const { subject, body } = invitationText(user, type, locale, draft);
 
     $('#recipient').val(recipient);
     $('#subject').val(subject);
@@ -529,16 +585,17 @@ function setInvitationValues(user, type) {
             });
         }
     }
+    // The "inserttag" plugin inserts the values of the tags as text
 
     let options = {
         init_instance_callback: function (editor) {
-            editor.setContent(nl2br(body));
+            editor.setContent(body);
         },
         menubar: false,
         height: 400,
-        plugins: 'link code',
+        plugins: 'lists link code',
         external_plugins: {
-            inserttag: '/js/tinymce/plugins/es_tags/plugin.min.js',
+            inserttag: ES_TAGS_PLUGIN_URL,
         },
         toolbar1:
             'bold italic underline | inserttag | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link',
@@ -555,9 +612,11 @@ function setInvitationValues(user, type) {
  * @param string
  * @param reviewer
  * @param locale
+ * @param asHtml the template is HTML: the values are escaped
  * @returns {string}
  */
-function replaceTags(string, reviewer, locale) {
+function replaceTags(string, reviewer, locale, asHtml = false) {
+    const value = v => (asHtml ? htmlEntities(v) : v);
     let language = locale;
     let country = locale;
     let paper_title;
@@ -576,31 +635,51 @@ function replaceTags(string, reviewer, locale) {
 
     string = string.replaceAll(
         '%%RATING_DEADLINE%%',
-        getLocaleDate(review['rating_deadline'], { language, country })
+        value(getLocaleDate(review['rating_deadline'], { language, country }))
     );
     string = string.replaceAll(
         '%%INVITATION_DEADLINE%%',
-        translateInvitationDeadline(review['invitation_deadline'], locale)
+        value(
+            translateInvitationDeadline(review['invitation_deadline'], locale)
+        )
     );
-    string = string.replaceAll('%%REVIEW_CODE%%', review['code']);
-    string = string.replaceAll('%%REVIEW_NAME%%', review['name']);
+    string = string.replaceAll('%%REVIEW_CODE%%', value(review['code']));
+    string = string.replaceAll('%%REVIEW_NAME%%', value(review['name']));
     // if we don't have a screen_name, we use the full_name
     string = reviewer.screen_name
-        ? string.replaceAll('%%RECIPIENT_SCREEN_NAME%%', reviewer.screen_name)
-        : string.replaceAll('%%RECIPIENT_SCREEN_NAME%%', reviewer.full_name);
-    string = string.replaceAll('%%RECIPIENT_USERNAME%%', reviewer.user_name);
-    string = string.replaceAll('%%RECIPIENT_FULL_NAME%%', reviewer.full_name);
-    string = string.replaceAll('%%SENDER_FULL_NAME%%', editor.full_name);
-    string = string.replaceAll('%%SENDER_EMAIL%%', editor.email);
-    string = string.replaceAll('%%ARTICLE_ID%%', paper.id);
-    string = string.replaceAll('%%PERMANENT_ARTICLE_ID%%', paper.paperId);
-    string = string.replaceAll('%%ARTICLE_TITLE%%', paper_title);
+        ? string.replaceAll(
+              '%%RECIPIENT_SCREEN_NAME%%',
+              value(reviewer.screen_name)
+          )
+        : string.replaceAll(
+              '%%RECIPIENT_SCREEN_NAME%%',
+              value(reviewer.full_name)
+          );
+    string = string.replaceAll(
+        '%%RECIPIENT_USERNAME%%',
+        value(reviewer.user_name)
+    );
+    string = string.replaceAll(
+        '%%RECIPIENT_FULL_NAME%%',
+        value(reviewer.full_name)
+    );
+    string = string.replaceAll('%%SENDER_FULL_NAME%%', value(editor.full_name));
+    string = string.replaceAll('%%SENDER_EMAIL%%', value(editor.email));
+    string = string.replaceAll('%%ARTICLE_ID%%', value(paper.id));
+    string = string.replaceAll(
+        '%%PERMANENT_ARTICLE_ID%%',
+        value(paper.paperId)
+    );
+    string = string.replaceAll('%%ARTICLE_TITLE%%', value(paper_title));
     string = string.replaceAll(
         '%%CONTRIBUTOR_FULL_NAME%%',
-        contributor.full_name
+        value(contributor.full_name)
     );
-    string = string.replaceAll('%%CONTRIBUTOR_EMAIL%%', contributor.email);
-    string = string.replaceAll('%%AUTHORS_NAMES%%', allAuthors);
+    string = string.replaceAll(
+        '%%CONTRIBUTOR_EMAIL%%',
+        value(contributor.email)
+    );
+    string = string.replaceAll('%%AUTHORS_NAMES%%', value(allAuthors));
 
     return string;
 }
@@ -614,7 +693,7 @@ function show_errors(errors) {
     for (let i in errors) {
         html +=
             '<div style="margin-left: 10px; color: red"> * ' +
-            errors[i] +
+            htmlEntities(errors[i]) +
             '</div>';
     }
     html += '</div>';
@@ -626,28 +705,55 @@ function show_errors(errors) {
     }
 }
 
-function reviewers_init(self_users) {
-    $('.dataTable.hover tr').each(function () {
-        $(this).click(function () {
-            let uid = $(this)
-                .attr('id')
-                .match(/(\d+)$/)[1];
-            let reviewer = self_users[uid];
-            reviewer.id = uid;
-            setInvitationValues(reviewer, 1);
-            step2();
-        });
+/**
+ * The rows of a list of reviewers select their reviewer, with the mouse or the keyboard (Enter, Space)
+ * @param self_users reviewers of the list, by uid
+ * @param {string} self_id id of the table of the list
+ */
+function reviewers_init(self_users, self_id) {
+    const table = document.getElementById(self_id);
+    if (!table) {
+        return;
+    }
+
+    table.querySelectorAll('tbody tr[id]').forEach(function (row) {
+        row.tabIndex = 0;
+        // Assigned, not added: the list is initialised again at every drawing
+        row.onclick = function () {
+            inviteListedReviewer(row, self_users);
+        };
+        row.onkeydown = function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                inviteListedReviewer(row, self_users);
+            }
+        };
     });
+}
+
+/**
+ * @param {HTMLElement} row row of a list of reviewers (id ending with the uid)
+ * @param self_users reviewers of the list, by uid
+ */
+function inviteListedReviewer(row, self_users) {
+    const match = row.id.match(/(\d+)$/);
+    const reviewer = match ? self_users[match[1]] : undefined;
+    if (!reviewer) {
+        return;
+    }
+    reviewer.id = match[1];
+    setInvitationValues(reviewer, 1);
+    step2();
 }
 
 function dt_init(self_id, self_reviewers) {
     // initialisation
     $('#' + self_id)
         .on('init.dt', function () {
-            reviewers_init(self_reviewers);
+            reviewers_init(self_reviewers, self_id);
         })
         .on('draw.dt', function () {
-            reviewers_init(self_reviewers);
+            reviewers_init(self_reviewers, self_id);
         })
         .dataTable({
             stateSave: true,
@@ -678,28 +784,6 @@ function dt_init(self_id, self_reviewers) {
 }
 
 /**
- * Crée un objet depuis un autre.
- * @param oUser
- * @returns {{email: *, full_name: string, locale: (*|jQuery), firstname: *, lastname: *, user_name: *}}
- */
-function createUser(oUser) {
-    let firstname = oUser.FIRSTNAME;
-    let lastname = oUser.LASTNAME;
-    let lang = $('#user_lang').val();
-    let full_name = firstname ? firstname : '';
-    full_name += lastname ? ' ' + lastname : '';
-    return {
-        email: oUser.EMAIL,
-        full_name: full_name,
-        locale: lang,
-        firstname: firstname,
-        lastname: lastname,
-        user_name: oUser.USERNAME,
-        id: oUser.UID,
-    };
-}
-
-/**
  * Affiche tous les utilisateurs ayant le même prénom et nom lors de l'invitation d'un nouvel utilisateur
  * @param html
  */
@@ -709,72 +793,108 @@ function displayHomonymUsers(html) {
     $homonym_users.show();
 }
 
-function displayDuplicateUsers(html, keys_length, existe_users) {
+/**
+ * Accounts found with the e-mail address of the new reviewer: one of them is to be chosen
+ * @param html
+ */
+function displayDuplicateUsers(html) {
     $alert_existlogin.empty();
-
-    if (keys_length === 0) {
-        canReplaceClass = true;
-    } else {
-        canReplaceClass = false;
-        $invite_this_reviewer_btn.hide();
-    }
-
+    canReplaceClass = false;
+    $invite_this_reviewer_btn.hide();
     $alert_existlogin.append(html);
+    hideElements();
+    $alert_existlogin.show();
+}
 
-    if (existe_users) {
-        hideElements();
+/**
+ * Searches the accounts with the e-mail address of the new reviewer
+ * @param {function(): void} [onUnknown] called when no account has this address
+ */
+function checkEmail(onUnknown) {
+    const email = $email.val();
+
+    unknownEmail = null;
+    $loading_container.html(getLoader());
+    $loading_container.show();
+    $invite_this_reviewer_btn.prop('disabled', true);
+
+    searchCcsdUsers({ email: email })
+        .then(function (result) {
+            checkDuplicateUser(result);
+            if (result.found) {
+                return;
+            }
+            unknownEmail = email;
+            if (onUnknown) {
+                onUnknown();
+            }
+        })
+        .catch(searchCcsdUsersFailed);
+}
+
+/**
+ * First click on "invite this reviewer": the homonyms are searched once the e-mail address is known to have no
+ * account. The address is searched again when its search failed or was cancelled.
+ */
+function inviteNewReviewer() {
+    if (unknownEmail !== $email.val()) {
+        checkEmail(inviteNewReviewer);
+        return;
     }
 
-    $alert_existlogin.show();
+    clicks = 1;
+    checkHomonyms();
+    replaceClass($invite_this_reviewer_btn, 'btn-default', 'btn-success');
 }
 
 /**
  * Vérification et affichage des homonymes
  */
 
-function checkHomonyms(values) {
-    if (values !== undefined && values.length > 0) {
-        setInvitationValues(createUser(values[userIndex]), 2);
-        step2();
-    } else {
-        $loading_container.html(getLoader());
-        $loading_container.show();
+function checkHomonyms() {
+    $loading_container.html(getLoader());
+    $loading_container.show();
 
-        // Détection d'homonymes(recherche par prénom et nom)
-        $invite_this_reviewer_btn.prop('disabled', true);
-        findUsers($lastName.val().trim()).done(function (result) {
-            if (result.length === 0) {
+    // Détection d'homonymes (recherche par nom)
+    $invite_this_reviewer_btn.prop('disabled', true);
+    searchCcsdUsers({ lastname: $lastName.val().trim() })
+        .then(function (result) {
+            if (result.found) {
+                displayHomonymUsers(result.html);
+            } else {
                 // Nouvel utilisateur (compte temporaire)
                 validate_step1();
-                $loading_container.hide();
-                $invite_this_reviewer_btn.prop('disabled', false);
-            } else {
-                let ajax_data = {
-                    post: JSON.stringify(result),
-                    user_lang: $('#user_lang').val(),
-                    paper_id: paper.id,
-                    ignore_list: JSON.stringify(ignore_list),
-                };
-                let request = displayCcsdUsers(ajax_data);
-
-                request.done(function (response) {
-                    displayHomonymUsers(response);
-                    $loading_container.hide();
-                    $invite_this_reviewer_btn.prop('disabled', false);
-                });
-
-                request.fail(function (jqXHR, textStatus) {
-                    ajaxAlertFail();
-                    console.log('DSIPLAY_CCSD_USERS_FAIL:' + textStatus);
-                });
             }
-        });
+            $loading_container.hide();
+            $invite_this_reviewer_btn.prop('disabled', false);
+        })
+        .catch(searchCcsdUsersFailed);
+}
 
-        findUsers($lastName.val().trim()).fail(function (jqXHR, textStatus) {
-            ajaxAlertFail();
-            console.log('FIND_USERS_FAIL:' + textStatus);
-        });
-    }
+// Named character references decoded by browsers without their final semicolon (case-sensitive);
+// same list as Episciences\User\Validate\PersonName
+const LEGACY_REFERENCES = new RegExp(
+    `&(?:${[
+        'Aacute|aacute|Acirc|acirc|acute|AElig|aelig|Agrave|agrave|AMP|amp|Aring|aring|Atilde|atilde',
+        'Auml|auml|brvbar|Ccedil|ccedil|cedil|cent|COPY|copy|curren|deg|divide|Eacute|eacute|Ecirc|ecirc',
+        'Egrave|egrave|ETH|eth|Euml|euml|frac12|frac14|frac34|GT|gt|Iacute|iacute|Icirc|icirc|iexcl',
+        'Igrave|igrave|iquest|Iuml|iuml|laquo|LT|lt|macr|micro|middot|nbsp|not|Ntilde|ntilde|Oacute',
+        'oacute|Ocirc|ocirc|Ograve|ograve|ordf|ordm|Oslash|oslash|Otilde|otilde|Ouml|ouml|para|plusmn',
+        'pound|QUOT|quot|raquo|REG|reg|sect|shy|sup1|sup2|sup3|szlig|THORN|thorn|times|Uacute|uacute',
+        'Ucirc|ucirc|Ugrave|ugrave|uml|Uuml|uuml|Yacute|yacute|yen|yuml',
+    ].join('|')})`
+);
+
+/**
+ * Whether a typed name is plain text; same rule as Episciences\User\Validate\PersonName, which decides
+ * @param {string} name
+ * @returns {boolean}
+ */
+function isPlainTextName(name) {
+    return (
+        !/[<>\p{Cc}]|&(?:#\d|#x[0-9a-f]|[a-z][a-z0-9]*;)/iu.test(name) &&
+        !LEGACY_REFERENCES.test(name)
+    );
 }
 
 /**
@@ -784,16 +904,27 @@ function checkHomonyms(values) {
 
 function validateTmpFormInvitation() {
     let errors = [];
+    const lastName = $lastName.val().trim();
+    // optional, and absent from the current form
+    const firstName = ($firstName.val() || '').trim();
     if (!$email.val() || !isEmail($email.val())) {
         errors.push(translate('Veuillez entrer une adresse e-mail valide'));
     }
 
-    if (!$lastName.val().trim()) {
+    if (!lastName) {
         if (errors.length > 0) {
             errors[0] = errors[0] + ' ' + translate('et un nom');
         } else {
             errors.push(translate('Veuillez entrer un nom'));
         }
+    }
+
+    if (!isPlainTextName(lastName) || !isPlainTextName(firstName)) {
+        errors.push(
+            translate(
+                'Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle.'
+            )
+        );
     }
 
     if (errors.length) {
@@ -818,67 +949,16 @@ function replaceClass(element, old_name, new_name) {
 
 /**
  * Vérification et affichage des doublons
- * @param data
- * @param keys
+ * @param {{found: boolean, html: string}} result search by e-mail address
  */
-function checkDuplicateUser(data, keys) {
-    let existe_users = false;
-    let html = '';
-    let json_values = JSON.stringify(data);
-    let ajax_data = {
-        post: json_values,
-        user_lang: $('#user_lang').val(),
-        paper_id: paper.id,
-        ignore_list: JSON.stringify(ignore_list),
-        is_search_with_mail: true,
-    };
-
-    // Alert doublon
+function checkDuplicateUser(result) {
     $alert_existlogin.empty();
     resetStep1();
     canReplaceClass = true;
 
-    if (keys.length > 0) {
-        let request = displayCcsdUsers(ajax_data);
-        existe_users = true;
-        request.done(function (response) {
-            html += response;
-            displayDuplicateUsers(html, keys.length, existe_users);
-        });
-
-        request.fail(function (jqXHR, textStatus) {
-            ajaxAlertFail();
-            console.log('DSIPLAY_CCSD_USERS_FAIL:' + textStatus);
-        });
+    if (result.found) {
+        displayDuplicateUsers(result.html);
     }
-}
-
-/**
- *
- * @param data
- * @returns {jqXHR}
- */
-function displayCcsdUsers(data) {
-    return $.ajax({
-        url: '/administratepaper/displayccsdusers',
-        type: 'POST',
-        dataType: 'html',
-        data: data,
-    });
-}
-
-/**
- *
- * @param uid
- * @returns {*}
- */
-function findCasUser(uid) {
-    return $.ajax({
-        url: '/user/ajaxfindcasuser',
-        type: 'POST',
-        dataType: 'json',
-        data: { uid: uid },
-    });
 }
 
 function hideElements() {
@@ -893,18 +973,6 @@ function showElements() {
     $user_lang_element.show();
 }
 
-function ajaxAlertFail() {
-    $email.val('');
-    let error = new Error();
-    alert(
-        translate("Une erreur interne s'est produite, veuillez recommencer.")
-    );
-    console.log(error.stack);
-    $loading_container.hide();
-    resetStep1();
-    return false;
-}
-
 function translateInvitationDeadline(str, locale) {
     let sStr = str.split(' ');
     return sStr[0] + ' ' + translate(sStr[1], locale);
@@ -913,8 +981,8 @@ function translateInvitationDeadline(str, locale) {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         resetStep1,
-        findUserByMail,
-        findUsers,
+        searchCcsdUsers,
+        searchCcsdUsersFailed,
         set_reviewer_type,
         step1,
         validate_step1,
@@ -925,20 +993,19 @@ if (typeof module !== 'undefined' && module.exports) {
         show_errors,
         reviewers_init,
         dt_init,
-        createUser,
         displayHomonymUsers,
         displayDuplicateUsers,
+        checkEmail,
+        inviteNewReviewer,
         checkHomonyms,
         validateTmpFormInvitation,
         replaceClass,
         checkDuplicateUser,
-        displayCcsdUsers,
-        findCasUser,
         hideElements,
         showElements,
-        ajaxAlertFail,
+        inviteListedReviewer,
         translateInvitationDeadline,
-        submit
+        submit,
+        restoreInvitationDraft,
     };
 }
-

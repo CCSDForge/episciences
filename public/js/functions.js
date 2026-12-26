@@ -19,6 +19,8 @@ var $modal_body;
 var $modal_footer;
 var $modal_button;
 var $modal_form;
+// Number of the last opening of the modal: the answers to the previous ones are ignored
+let lastModalOpening = 0;
 
 var openedPopover;
 
@@ -118,8 +120,9 @@ $(document).ready(function ($) {
 
     // close popovers when clicking somewhere in the page
     $(document).on('click', function (e) {
-        let isPopover = $(e.target).is('.popover-link');
-        let inPopover = $(e.target).closest('.popover').length > 0;
+        // closest(): the click target may be a child of the trigger (e.g. its caret icon)
+        let isPopover = e.target.closest('.popover-link') !== null;
+        let inPopover = e.target.closest('.popover') !== null;
         if (!isPopover && !inPopover) {
             openedPopover = null;
             $('.popover-link').popover('destroy');
@@ -223,6 +226,29 @@ function stripAccents(string) {
         // Fallback to the compatible method
         return string.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     }
+}
+
+/**
+ * Alert shown in place of a content that could not be loaded.
+ * An unknown or refused content (404, 403) and a failed load (server or network error) get different
+ * messages, both telling the user what to do.
+ * @param {number} [status] HTTP status of the answer, 0 or none when there was no answer
+ * @returns {string}
+ */
+function getLoadingErrorAlert(status) {
+    const isRefused = status === 403 || status === 404;
+    const alert = document.createElement('div');
+    alert.className = 'alert alert-danger';
+    alert.setAttribute('role', 'alert');
+    alert.textContent =
+        translate(
+            isRefused
+                ? "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+                : "Ce contenu n'a pas pu être chargé."
+        ) +
+        ' ' +
+        translate('Rechargez la page et réessayez.');
+    return alert.outerHTML;
 }
 
 function getLoader() {
@@ -395,6 +421,23 @@ function nl2br(str) {
         /([^\r\n]*)(\r\n|\n\r|\r|\n)/g,
         `$1${breakTag}$2`
     );
+}
+
+/**
+ * Body of a mail template as HTML. A default template is plain text: its line breaks become <br>.
+ * A template customised by the journal is already HTML: converting its line breaks would add empty lines
+ * and split its lists.
+ * @param {?string} str
+ * @returns {string}
+ */
+function templateBodyToHtml(str) {
+    if (str == null) return '';
+    const text = String(str);
+    const isHtml =
+        /<(?:p|div|br|ul|ol|li|table|h[1-6]|blockquote|pre|hr)[\s/>]/i.test(
+            text
+        );
+    return isHtml ? text : nl2br(text);
 }
 
 function isPositiveInteger(s) {
@@ -581,21 +624,18 @@ function permalink(str) {
     return str;
 }
 
+/**
+ * Display a feedback message as a toast; falls back to a native alert
+ * when the toast bundle is not loaded, so the message is never lost.
+ * @param text plain text (escaped before rendering)
+ * @param type Bootstrap alert class, e.g. 'alert-danger'
+ */
 function message(text, type) {
-    $('#flash-messages').html(getMessageHtml(text, type));
-    setTimeout(function () {
-        $('#flash-messages').find('.alert').alert('close');
-    }, 10000);
-}
-
-function getMessageHtml(text, type) {
-    return (
-        '<div class="alert ' +
-        type +
-        '"><button type="button" class="close" data-dismiss="alert">&times;</button>' +
-        htmlEntities(text) +
-        '</div>'
-    );
+    if (window.toast && typeof window.toast.show === 'function') {
+        window.toast.show(htmlEntities(text), type);
+        return;
+    }
+    window.alert(text);
 }
 
 /**
@@ -635,8 +675,15 @@ function addToggleButton(datatable, target) {
     toggle_button +=
         '<button class="dt-toggle-button btn btn-default btn-sm pull-right" ';
     toggle_button += 'style="margin-left: 2px" ';
-    toggle_button += 'title="' + translate('Afficher / Masquer') + '">';
-    toggle_button += '<span class="glyphicon glyphicon-list-alt"></span>';
+    toggle_button +=
+        'title="' + htmlEntities(translate('Afficher / Masquer')) + '" ';
+    // the tooltip and the popover empty the title attribute
+    toggle_button +=
+        'aria-label="' +
+        htmlEntities(translate('Afficher / masquer les colonnes')) +
+        '">';
+    toggle_button +=
+        '<span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>';
     toggle_button += '</button>';
     $(target).prepend(toggle_button);
 
@@ -796,7 +843,11 @@ function openModal(url, title, params, source) {
         return false;
     }
 
+    const opening = ++lastModalOpening;
+
     params.hidesubmit ? $modal_button.hide() : $modal_button.show();
+    // Nothing to submit until the content is loaded
+    $modal_button.prop('disabled', Boolean(url));
 
     // run callback method (if there is one)
     if (params['callback']) {
@@ -849,8 +900,24 @@ function openModal(url, title, params, source) {
 
         let displayContactsRequest = ajaxRequest(oUrl.attr('path'), urlParams);
         displayContactsRequest.done(function (content) {
+            if (opening !== lastModalOpening) {
+                return;
+            }
+            // Before the content is inserted: its scripts may disable the button again
+            $modal_button.prop('disabled', false);
             $modal_body.html(content);
             $modal_form = $modal_box.find('form');
+            // Content without action (e.g. a message explaining why the form is not available)
+            if ($modal_body.find('[data-modal-hide-submit]').length) {
+                $modal_button.hide();
+            }
+        });
+        displayContactsRequest.fail(function (jqXHR) {
+            if (opening !== lastModalOpening) {
+                return;
+            }
+            $modal_body.html(getLoadingErrorAlert(jqXHR.status));
+            $modal_button.hide();
         });
     } else if (params['content']) {
         $modal_body.html(params['content']);
@@ -989,6 +1056,11 @@ function ajaxRequest(url, jData, type = 'POST', dataType = null) {
         type: type,
         data: jData,
     };
+
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    if (csrfMeta) {
+        params.headers = { 'X-CSRF-Token': csrfMeta.content };
+    }
 
     if (dataType) {
         params.dataType = dataType;
@@ -1236,4 +1308,46 @@ function isValidCSSSelector(selector) {
         console.log(e.toString()); // i.e. SyntaxError: Document.querySelectorAll: '#[object%20Object]' is not a valid selector
         return false;
     }
+}
+
+/**
+ * Return the per-session CSRF token from the page meta tag, or empty string.
+ * @returns {string}
+ */
+function getCsrfToken() {
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    return csrfMeta ? csrfMeta.content : '';
+}
+
+/**
+ * Submit a state-changing navigation URL as a POST form carrying csrf_token.
+ * Preserves server-side redirects and FlashMessenger feedback.
+ * @param {string} url
+ */
+function submitPostWithCsrf(url) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    form.style.display = 'none';
+
+    const tokenInput = document.createElement('input');
+    tokenInput.type = 'hidden';
+    tokenInput.name = 'csrf_token';
+    tokenInput.value = getCsrfToken();
+    form.appendChild(tokenInput);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        getCsrfToken,
+        submitPostWithCsrf,
+        addToggleButton,
+        getLoadingErrorAlert,
+        openModal,
+        htmlEntities,
+        stripAccents,
+    };
 }

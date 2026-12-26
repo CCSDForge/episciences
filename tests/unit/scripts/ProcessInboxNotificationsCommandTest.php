@@ -328,41 +328,179 @@ class ProcessInboxNotificationsCommandTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // Outdated notifications (already superseded, not a genuine failure)
+    // Notifications excluded from future runs: outdated or unsolicited (anticipated version)
     // -------------------------------------------------------------------------
 
-    public function testResolveSubmissionApplyFlagsOutdatedWhenVersionCannotBeReplaced(): void
+    public function testResolveSubmissionApplyFlagsOutdatedWhenTheVersionAlreadyExists(): void
     {
-        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'resolveSubmissionApply');
-        $method->setAccessible(true);
-
-        $result = $method->invoke(
-            $this->command,
+        $result = $this->resolveSubmissionApply(
             2,
-            ['message' => 'This version [v2] of the document already exists in journal.', 'canBeReplaced' => false],
-            $this->logger,
-            'urn:uuid:outdated-test'
+            ['message' => 'This version v2 of the document already exists in journal.', 'canBeReplaced' => false, 'oldVersion' => 2.0],
+            2.0
         );
 
         $this->assertFalse($result);
-        $this->assertTrue($this->isOutdatedFlag());
+        $this->assertSame(Notification::STATUS_OUTDATED, $this->excludedStatus());
     }
 
-    public function testResolveSubmissionApplyDoesNotFlagOutdatedOnUnexpectedStatus(): void
+    public function testResolveSubmissionApplyExcludesANewerVersionTheJournalHasNotAskedFor(): void
     {
-        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'resolveSubmissionApply');
-        $method->setAccessible(true);
-
-        $result = $method->invoke($this->command, 99, [], $this->logger, 'urn:uuid:unexpected-status');
+        $result = $this->resolveSubmissionApply(
+            2,
+            ['message' => 'The publication process of this article is in progress.', 'canBeReplaced' => false, 'oldVersion' => 1.0, 'oldDocId' => 19103, 'oldPaperStatus' => 19],
+            2.0
+        );
 
         $this->assertFalse($result);
-        $this->assertFalse($this->isOutdatedFlag());
+        $this->assertSame(Notification::STATUS_UNSOLICITED, $this->excludedStatus());
     }
 
-    private function isOutdatedFlag(): bool
+    public function testResolveSubmissionApplyAppliesANewVersionTheJournalIsWaitingFor(): void
     {
-        $property = new \ReflectionProperty(ProcessInboxNotificationsCommand::class, 'isOutdatedNotification');
-        $property->setAccessible(true);
+        $result = $this->resolveSubmissionApply(
+            2,
+            ['message' => '*** New version ***', 'canBeReplaced' => false, 'oldVersion' => 1.0, ProcessInboxNotificationsCommand::PAPER_CONTEXT => new \Episciences_Paper()],
+            2.0
+        );
+
+        $this->assertTrue($result);
+        $this->assertNull($this->excludedStatus());
+    }
+
+    public function testResolveSubmissionApplyDoesNotExcludeOnUnexpectedStatus(): void
+    {
+        $this->assertFalse($this->resolveSubmissionApply(99, [], 1.0));
+        $this->assertNull($this->excludedStatus());
+    }
+
+    public function testAnticipatedVersionOfAClosedPaperNotifiesNobody(): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->expects($this->never())->method('getRvid');
+
+        $this->handleAnticipatedVersion($journal, ['oldDocId' => 12, 'oldPaperStatus' => \Episciences_Paper::STATUS_PUBLISHED], false);
+
+        $this->assertTrue($this->testHandler->hasInfoThatContains('nobody is notified'));
+    }
+
+    public function testAnticipatedVersionIsOnlyAnnouncedInDryRun(): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->expects($this->never())->method('getRvid');
+
+        $this->handleAnticipatedVersion($journal, ['oldDocId' => 12, 'oldPaperStatus' => \Episciences_Paper::STATUS_CE_AUTHOR_SOURCES_DEPOSED], true);
+
+        $this->assertTrue($this->testHandler->hasInfoThatContains('[Dry-run]'));
+        $this->assertTrue($this->testHandler->hasInfoThatContains('is newer than paper #12 (status 19)'));
+    }
+
+    public function testAnticipatedVersionEditorEmailGivesThePlatformSupportAddress(): void
+    {
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'withPlatformSupportEmail');
+
+        $this->assertSame(
+            [
+                \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
+                \Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL => EPISCIENCES_SUPPORT,
+            ],
+            $method->invoke($this->command, [\Episciences_Mail_Tags::TAG_ARTICLE_ID => 12], $this->logger)
+        );
+        $this->assertContains(
+            \Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL,
+            \Episciences_Mail_TemplatesManager::inbox_anticipated_version_editor_copy_tags
+        );
+        $this->assertArrayHasKey(\Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL, \Episciences_Mail_Tags::TAG_DESCRIPTION);
+    }
+
+    public function testExcludeNotificationStoresTheUnsolicitedStatus(): void
+    {
+        $repository = $this->createMock(\Episciences\Notify\NotificationsRepository::class);
+        $repository->expects($this->once())->method('updateStatus')->with('urn:uuid:unsolicited', Notification::STATUS_UNSOLICITED);
+
+        $this->excludeNotification($repository, 'urn:uuid:unsolicited', Notification::STATUS_UNSOLICITED, false);
+
+        $this->assertTrue($this->testHandler->hasInfoThatContains('unsolicited (version not requested by the journal)'));
+    }
+
+    public function testExcludeNotificationWritesNothingInDryRun(): void
+    {
+        $repository = $this->createMock(\Episciences\Notify\NotificationsRepository::class);
+        $repository->expects($this->never())->method('updateStatus');
+
+        $this->excludeNotification($repository, 'urn:uuid:outdated', Notification::STATUS_OUTDATED, true);
+
+        $this->assertTrue($this->testHandler->hasInfoThatContains('outdated (already superseded)'));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('journalPaperUrlProvider')]
+    public function testJournalPaperUrlIsBuiltFromTheJournalUrl(string $journalUrl, string $controller, string $expected): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->method('getUrl')->willReturn($journalUrl);
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'journalPaperUrl');
+
+        $this->assertSame($expected, $method->invoke($this->command, $journal, $controller, 19103));
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function journalPaperUrlProvider(): array
+    {
+        return [
+            'journal subdomain, admin page'  => ['https://dev.episciences.org', 'administratepaper', 'https://dev.episciences.org/administratepaper/view?id=19103'],
+            'journal subdomain, public page' => ['https://dev.episciences.org', 'paper', 'https://dev.episciences.org/paper/view?id=19103'],
+            'trailing slash is not doubled'  => ['https://dev.episciences.org/', 'paper', 'https://dev.episciences.org/paper/view?id=19103'],
+            'journal path is kept'           => ['https://manager.example.org/dev', 'administratepaper', 'https://manager.example.org/dev/administratepaper/view?id=19103'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('journalReviewerInvitationUrlProvider')]
+    public function testJournalReviewerInvitationUrlIsBuiltFromTheJournalUrl(string $journalUrl, string $expected): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->method('getUrl')->willReturn($journalUrl);
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'journalReviewerInvitationUrl');
+
+        $this->assertSame($expected, $method->invoke($this->command, $journal, 42));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function journalReviewerInvitationUrlProvider(): array
+    {
+        return [
+            'journal subdomain'             => ['https://dev.episciences.org', 'https://dev.episciences.org/reviewer/invitation?id=42'],
+            'trailing slash is not doubled' => ['https://dev.episciences.org/', 'https://dev.episciences.org/reviewer/invitation?id=42'],
+            'journal path is kept'          => ['https://manager.example.org/dev', 'https://manager.example.org/dev/reviewer/invitation?id=42'],
+        ];
+    }
+
+    private function resolveSubmissionApply(int $status, array $newVerErrors, float $requestedVersion): bool
+    {
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'resolveSubmissionApply');
+
+        return $method->invoke($this->command, $status, $newVerErrors, $requestedVersion, $this->logger, 'urn:uuid:test');
+    }
+
+    private function handleAnticipatedVersion(\Episciences_Review $journal, array $newVerErrors, bool $isDryRun): void
+    {
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'handleAnticipatedVersion');
+        $method->invoke($this->command, $journal, $newVerErrors, 'https://hal.science/hal-00000001v2', $this->logger, $isDryRun, 'urn:uuid:test');
+    }
+
+    private function excludeNotification(\Episciences\Notify\NotificationsRepository $repository, string $notifId, int $status, bool $isDryRun): void
+    {
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'excludeNotification');
+        $method->invoke($this->command, $repository, $notifId, $status, $this->logger, $isDryRun);
+    }
+
+    private function excludedStatus(): ?int
+    {
+        $property = new \ReflectionProperty(ProcessInboxNotificationsCommand::class, 'excludedStatus');
 
         return $property->getValue($this->command);
     }
@@ -486,5 +624,149 @@ class ProcessInboxNotificationsCommandTest extends TestCase
         $this->assertNotFalse($httpsPos);
         $this->assertNotFalse($protocolPos);
         $this->assertLessThan($protocolPos, $httpsPos);
+    }
+
+    public function testNewVersionFlagIsResetToSubmittedAfterClone(): void
+    {
+        $source = $this->commandSource();
+        $start = strpos($source, 'private function saveNewVersion(');
+        $this->assertNotFalse($start);
+
+        $end = strpos($source, 'private function ', $start + 1);
+        $method = substr($source, $start, $end === false ? null : $end - $start);
+
+        $clonePos = strpos($method, 'clone $context');
+        $flagPos = strpos($method, "\$newPaper->setFlag('submitted')");
+        $savePos = strpos($method, '$newPaper->save()');
+
+        $this->assertNotFalse($clonePos);
+        $this->assertNotFalse($flagPos, 'saveNewVersion() must reset the FLAG of the new version to submitted.');
+        $this->assertNotFalse($savePos);
+        $this->assertLessThan($flagPos, $clonePos, 'The FLAG must be reset after the previous version is cloned.');
+        $this->assertLessThan($savePos, $flagPos, 'The FLAG must be reset before the new version is saved.');
+    }
+
+    public function testAutoAssignEditorsSkipsJournalsWithoutChiefEditorsAssignment(): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->method('getSetting')
+            ->with(\Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT)
+            ->willReturn([\Episciences_Review::SETTING_SYSTEM_CAN_ASSIGN_SECTION_EDITORS]);
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'autoAssignEditors');
+
+        $this->assertSame([], $method->invoke($this->command, new \Episciences_Paper(), $journal, $this->logger));
+    }
+
+    public function testAutoAssignEditorsLogsAndSkipsWhenTheSettingCannotBeRead(): void
+    {
+        $journal = $this->createMock(\Episciences_Review::class);
+        $journal->method('getSetting')->willThrowException(new \Zend_Db_Statement_Exception('db down'));
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'autoAssignEditors');
+
+        $this->assertSame([], $method->invoke($this->command, new \Episciences_Paper(), $journal, $this->logger));
+        $this->assertTrue($this->testHandler->hasCriticalThatContains('db down'));
+    }
+
+    public function testReassignPaperManagersReturnsOnlyTheManagersActuallyAssigned(): void
+    {
+        $assigned = $this->userWithUid(2);
+        $failed   = $this->userWithUid(3);
+        $rejected = $this->userWithUid(4);
+
+        $paper = $this->createMock(\Episciences_Paper::class);
+        $paper->method('assign')->willReturnCallback(static function ($uid) {
+            return match ($uid) {
+                2 => 10,
+                3 => throw new \Zend_Exception('Failed to save assignment.'),
+                default => false,
+            };
+        });
+        // Only the successful assignment is written to the paper history
+        $paper->expects($this->once())
+            ->method('log')
+            ->with(\Episciences_Paper_Logger::CODE_EDITOR_ASSIGNMENT, null, $this->callback(
+                static fn(array $detail): bool => $detail['aid'] === 10
+            ));
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'reassignPaperManagers');
+        $result = $method->invoke(
+            $this->command,
+            [2 => $assigned, 3 => $failed, 4 => $rejected],
+            $paper,
+            \Episciences_User_Assignment::ROLE_EDITOR,
+            $this->logger
+        );
+
+        $this->assertSame([2 => $assigned], $result);
+        $this->assertTrue($this->testHandler->hasCriticalThatContains('UID 3'));
+        $this->assertTrue($this->testHandler->hasCriticalThatContains('UID 4'));
+    }
+
+    public function testAssignedEditorsGetTheEditorTemplateOnAFirstSubmission(): void
+    {
+        $editor = $this->userWithUid(2);
+        $other  = $this->userWithUid(3);
+        $others = \Episciences_Mail_TemplatesManager::TYPE_PAPER_SUBMISSION_OTHERS_RECIPIENT_COPY;
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'managerTemplateKey');
+
+        $this->assertSame(
+            \Episciences_Mail_TemplatesManager::TYPE_PAPER_SUBMISSION_EDITOR_COPY,
+            $method->invoke($this->command, $others, $editor, [2 => $editor])
+        );
+        $this->assertSame($others, $method->invoke($this->command, $others, $other, [2 => $editor]));
+        // Other notifications keep their template, even for an assigned editor
+        $this->assertSame(
+            \Episciences_Mail_TemplatesManager::TYPE_PAPER_SUBMISSION_UPDATED_EDITOR_COPY,
+            $method->invoke($this->command, \Episciences_Mail_TemplatesManager::TYPE_PAPER_SUBMISSION_UPDATED_EDITOR_COPY, $editor, [2 => $editor])
+        );
+    }
+
+    public function testPaperReplacedInPlaceNotifiesItsEditors(): void
+    {
+        $editor = $this->userWithUid(2);
+        $paper  = $this->createMock(\Episciences_Paper::class);
+        $paper->method('getEditors')->willReturn([2 => $editor]);
+        // As on the web, the copy editors are not notified of a paper replaced in place
+        $paper->expects($this->never())->method('getCopyEditors');
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'initialManagerRecipients');
+
+        $this->assertSame([2 => $editor], $method->invoke($this->command, $paper, true, true, [], $this->logger));
+    }
+
+    public function testNewPaperNotifiesTheEditorsJustAssigned(): void
+    {
+        $assigned = [3 => $this->userWithUid(3)];
+        $paper    = $this->createMock(\Episciences_Paper::class);
+        $paper->expects($this->never())->method('getEditors');
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'initialManagerRecipients');
+
+        $this->assertSame($assigned, $method->invoke($this->command, $paper, true, false, $assigned, $this->logger));
+    }
+
+    public function testOtherNotificationsGoToTheEditorsAndCopyEditors(): void
+    {
+        $editor     = $this->userWithUid(2);
+        $copyEditor = $this->userWithUid(4);
+        $paper      = $this->createMock(\Episciences_Paper::class);
+        $paper->method('getEditors')->willReturn([2 => $editor]);
+        $paper->method('getCopyEditors')->willReturn([4 => $copyEditor]);
+
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'initialManagerRecipients');
+
+        $this->assertSame([2 => $editor, 4 => $copyEditor], $method->invoke($this->command, $paper, false, false, [], $this->logger));
+    }
+
+    private function userWithUid(int $uid): \Episciences_User
+    {
+        $user = $this->createMock(\Episciences_User::class);
+        $user->method('getUid')->willReturn($uid);
+        $user->method('toArray')->willReturn(['uid' => $uid]);
+
+        return $user;
     }
 }

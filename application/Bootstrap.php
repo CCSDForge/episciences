@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Maintenance\ReadOnlyMode;
 use Episciences\MonoLog\MonologFactory;
 
 
@@ -60,19 +61,6 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
                 Zend_Registry::set('reviewSettings', $oReview->getSettings());
                 Zend_Registry::set('reviewSettingsDoi', $oReview->getDoiSettings());
 
-                $reviewSettings = $oReview->getSettings();
-
-                $hideStatistics = ((
-                        !isset($reviewSettings[Episciences_Review::SETTING_DISPLAY_STATISTICS]) ||
-                        !$reviewSettings[Episciences_Review::SETTING_DISPLAY_STATISTICS]
-                    ) ||
-                    (
-                        $reviewSettings[Episciences_Review::SETTING_DISPLAY_STATISTICS] === '2' &&
-                        !Episciences_Auth::isSecretary()
-                    ));
-
-                Zend_Registry::set('hideStatistics', $hideStatistics);
-
 
                 $isCoiEnabled = (boolean)$oReview->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED);
                 Zend_Registry::set('isCoiEnabled', $isCoiEnabled);
@@ -98,7 +86,8 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
         $sessionOptions = [
             'name' => SESSION_NAMESPACE,
             'cookie_httponly' => $options['resources']['session']['cookie_httponly'],
-            'cookie_secure' => $options['resources']['session']['cookie_secure']
+            'cookie_secure' => $options['resources']['session']['cookie_secure'],
+            'cookie_samesite' => $options['resources']['session']['cookie_samesite'] ?? 'Lax'
         ];
         Zend_Session::setOptions($sessionOptions);
         Zend_Session::start();
@@ -133,6 +122,7 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
         $view->addHelperPath('ZendX/JQuery/View/Helper', 'ZendX_JQuery_View_Helper');
         $view->addHelperPath('Ccsd/View/Helper', 'Ccsd_View_Helper');
         $view->addHelperPath('Episciences/View/Helper', 'Episciences_View_Helper');
+        $view->addHelperPath('Episciences/View/Helper', 'Episciences\\View\\Helper\\');
 
 
         $view->addScriptPath(APPLICATION_PATH . '/modules/common/views/scripts');
@@ -186,17 +176,27 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 
         $config = new Zend_Config_Json($localNavigationFile, null, ['ignoreconstants' => true]);
 
+        // Read-only maintenance mode: everyone gets the public navigation (see ReadOnlyGate plugin)
+        $isReadOnly = ReadOnlyMode::isEnabled();
+
         //Chargement de la navigation
-        if (Episciences_Auth::isLogged()) {
+        if (Episciences_Auth::isLogged() && !$isReadOnly) {
             $connectedConfig = new Zend_Config_Json($globalNavigationFile, null, ['ignoreconstants' => true]);
         } else {
             $connectedConfig = new Zend_Config_Json(APPLICATION_PATH . '/configs/' . APPLICATION_MODULE . '.guest.navigation.json', null, ['ignoreconstants' => true]);
         }
         $confToArray = array_merge($config->toArray(), $connectedConfig->toArray());
 
-        if (Zend_Registry::get('hideStatistics')) {
+        // Computed here and not in _initModule(): checking the user's roles reads Zend_Auth,
+        // which would start the session before _initSession() applies the cookie options
+        $hideStatistics = $this->isStatisticsHidden();
+        Zend_Registry::set('hideStatistics', $hideStatistics);
+
+        if ($hideStatistics) {
             $key = array_search('stats-index', array_column($confToArray, 'resource'), true);
-            unset($confToArray[$key]);
+            if ($key !== false) {
+                unset($confToArray[$key]);
+            }
 
         }
 
@@ -208,9 +208,23 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
         //Initialisation du menu
         $viewRenderer->view->nav($navigation)
             ->setAcl($acl)
-            ->setRoles(Episciences_Auth::getRoles());
+            ->setRoles($isReadOnly ? [Episciences_Acl::ROLE_GUEST] : Episciences_Auth::getRoles());
 
         return $acl;
+    }
+
+    /**
+     * @throws Zend_Exception
+     */
+    private function isStatisticsHidden(): bool
+    {
+        $displayStatistics = Zend_Registry::get('reviewSettings')[Episciences_Review::SETTING_DISPLAY_STATISTICS] ?? null;
+
+        if (!$displayStatistics) {
+            return true;
+        }
+
+        return $displayStatistics === '2' && !Episciences_Auth::isSecretary();
     }
 
     /**

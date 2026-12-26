@@ -1,3 +1,8 @@
+-- DEPRECATED: Legacy initial dump kept only for backwards compatibility with docker-compose.override.yml.dist.
+-- Do NOT use this file for new setups or CI:
+--   * Development & E2E CI: use src/mysql/docker/episciences/dev-episciences.sql (via `make load-dev-db`)
+--   * PHPUnit CI:           use tests/fixtures/schema-episciences.sql + tests/fixtures/seed.sql
+--
 -- Generation Time: Jul 12, 2026 at 08:51 PM
 -- Server version: 8.0.*
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
@@ -24,7 +29,9 @@ CREATE TABLE `authors` (
                            `idauthors` int UNSIGNED NOT NULL,
                            `authors` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'json',
                            `paperid` int UNSIGNED NOT NULL,
-                           `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                           `docid` int UNSIGNED NULL DEFAULT NULL COMMENT 'NULL: authors of the latest version; set: authors of a former version',
+                           `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                           `docid_key` int UNSIGNED GENERATED ALWAYS AS (IFNULL(`docid`, 0)) STORED
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -74,7 +81,9 @@ CREATE TABLE `data_descriptor` (
 CREATE TABLE `doi_queue` (
                              `id_doi_queue` int UNSIGNED NOT NULL,
                              `paperid` int UNSIGNED NOT NULL,
-                             `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+                             `doi_status` enum('assigned','requested','public','','update-pending','failed','update-failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+                             `last_error` text COLLATE utf8mb4_unicode_ci,
+                             `last_deposit_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
                              `date_init` datetime NOT NULL,
                              `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -88,7 +97,7 @@ CREATE TABLE `doi_queue` (
 CREATE TABLE `doi_queue_volumes` (
                                      `id` int UNSIGNED NOT NULL,
                                      `vid` int UNSIGNED NOT NULL,
-                                     `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
+                                     `doi_status` enum('assigned','requested','public','','failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
                                      `date_init` datetime NOT NULL,
                                      `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -178,10 +187,12 @@ CREATE TABLE `MAIL_LOG` (
 CREATE TABLE `MAIL_TEMPLATE` (
                                  `ID` int UNSIGNED NOT NULL,
                                  `PARENTID` int UNSIGNED DEFAULT NULL,
+                                 `IS_VARIANT` tinyint UNSIGNED NOT NULL DEFAULT '0',
                                  `RVID` int UNSIGNED DEFAULT NULL,
                                  `RVCODE` varchar(25) DEFAULT NULL,
                                  `KEY` varchar(255) NOT NULL,
                                  `TYPE` varchar(255) NOT NULL,
+                                 `REFUSAL_TYPE` varchar(32) DEFAULT NULL,
                                  `POSITION` int UNSIGNED DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
 
@@ -220,7 +231,7 @@ CREATE TABLE `news` (
                         `title` json NOT NULL COMMENT 'Page title',
                         `content` json DEFAULT NULL,
                         `link` json DEFAULT NULL,
-                        `visibility` json NOT NULL
+                        `visibility_enum` enum('public','private') COLLATE utf8mb4_unicode_ci DEFAULT 'public'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -252,7 +263,7 @@ CREATE TABLE `pages` (
                          `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                          `title` json NOT NULL COMMENT 'Page title',
                          `content` json NOT NULL,
-                         `visibility` json NOT NULL,
+                         `visibility_set` set('public','member','editor','chief_editor','administrator','secretary','webmaster','guest_editor') DEFAULT 'public',
                          `page_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Page code'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
 
@@ -712,7 +723,7 @@ CREATE TABLE `USER_INVITATION` (
                                    `ID` int UNSIGNED NOT NULL,
                                    `AID` int UNSIGNED NOT NULL COMMENT 'Assignment ID',
                                    `STATUS` varchar(50) NOT NULL DEFAULT 'pending',
-                                   `TOKEN` varchar(40) DEFAULT NULL,
+                                   `TOKEN` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT 'Per-invitation random value for the link token; NULL = legacy invitation',
                                    `SENDER_UID` int UNSIGNED DEFAULT NULL,
                                    `SENDING_DATE` datetime NOT NULL,
                                    `EXPIRATION_DATE` datetime NOT NULL
@@ -801,7 +812,7 @@ CREATE TABLE `VOLUME` (
                           `descriptions` json DEFAULT NULL,
                           `vol_year` varchar(9) DEFAULT NULL,
                           `vol_type` set('special_issue','proceedings') CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci DEFAULT NULL,
-                          `vol_num` varchar(6) DEFAULT NULL
+                          `vol_num` varchar(20) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='Journal volumes';
 
 -- --------------------------------------------------------
@@ -957,7 +968,8 @@ CREATE TABLE `WEBSITE_STYLES` (
 --
 ALTER TABLE `authors`
     ADD PRIMARY KEY (`idauthors`),
-    ADD KEY `paperid` (`paperid`);
+    ADD KEY `paperid` (`paperid`),
+    ADD UNIQUE KEY `paperid_docid` (`paperid`, `docid_key`);
 
 --
 -- Indexes for table `classification_jel`

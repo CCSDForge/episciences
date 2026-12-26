@@ -1,12 +1,16 @@
 <?php
 
+use Episciences\Http\PositiveId;
 use Episciences\Paper\Export;
+use Episciences\Security\AccessLog;
+
+require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.php';
 
 /**
  * Class ExportController
  * Export formats of a paper
  */
-class ExportController extends Zend_Controller_Action
+class ExportController extends DefaultController
 {
     const TEXT_XML_CHARSET_UTF_8 = 'text/xml; charset=utf-8';
 
@@ -21,33 +25,29 @@ class ExportController extends Zend_Controller_Action
     }
 
     /**
-     * @return Episciences_Paper|void
+     * @return Episciences_Paper
      * @throws Zend_Db_Statement_Exception
+     * @throws Zend_Exception
      */
-    protected function getPaperToExport()
+    protected function getPaperToExport(): Episciences_Paper
     {
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
         /** @var Zend_Controller_Request_Http $request */
 
         $request = $this->getRequest();
-        $docId = $request->getParam('id');
+        $docId = PositiveId::from($request->getParam('id'));
 
-        if (!is_numeric($docId)) {
-            $this->getResponse()?->setHttpResponseCode(404);
-            $this->renderScript('index/notfound.phtml');
-            echo $this->getResponse()->getBody();
-            exit;
+        $paper = $docId === null ? null : $this->findPaper($docId);
+
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
+            // Unknown paper, or paper of another journal: answered as unknown in both cases
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            $this->notFound();
         }
 
-        /** @var Episciences_Paper $paper */
-        $paper = Episciences_PapersManager::get($docId, false);
-
-        if (!$paper || $paper->getRvid() != RVID || $paper->getRepoid() == 0) {
-            $this->getResponse()?->setHttpResponseCode(404);
-            $this->renderScript('index/notfound.phtml');
-            echo $this->getResponse()->getBody();
-            exit;
+        if ($paper->getRepoid() === 0 || $paper->isDeleted() || $paper->isRemoved()) {
+            $this->notFound();
         }
 
         $this->redirectIfNotPublished($request, $paper);
@@ -55,30 +55,37 @@ class ExportController extends Zend_Controller_Action
     }
 
     /**
-     * redirige vers la page de l'article s'il est publié, sinon vers la page de l'authenfification
-     * @param Zend_Controller_Request_Http $request
-     * @param Episciences_Paper $paper
      * @throws Zend_Db_Statement_Exception
      */
-    private function redirectIfNotPublished(Zend_Controller_Request_Http $request, Episciences_Paper $paper)
+    protected function findPaper(int $docId): ?Episciences_Paper
     {
+        return Episciences_PapersManager::get($docId, false, RVID) ?: null;
+    }
 
-        if (!$paper->isPublished() && !Episciences_Auth::isLogged()) {
-            $paperId = $paper->getPaperid() ?: $paper->getDocid();
-            $id = Episciences_PapersManager::getPublishedPaperId($paperId);
+    /**
+     * Answers 404 and stops the request
+     */
+    protected function notFound(): never
+    {
+        $this->getResponse()->setHttpResponseCode(404);
+        $this->renderScript('index/notfound.phtml');
+        echo $this->getResponse()->getBody();
+        exit;
+    }
 
-            if ($id != 0) {
-                // redirection vers la version publiée
-                $this->redirect('/' . $id . '/' . $request->getActionName());
-                exit;
-
-            }
-
-            // redirection vers la page d'authentification
-            $this->redirect('/user/login/forward-controller/' . $request->getControllerName() . '/id/' . $paper->getDocid() . '/forward-action/' . $request->getActionName());
-            exit;
-        }
-
+    /**
+     * Restricts the export of an unpublished paper to the users allowed to see it (same rule as the paper page,
+     * see redirectFromUnpublishedVersion())
+     * @throws Zend_Db_Statement_Exception
+     * @throws Zend_Exception
+     */
+    private function redirectIfNotPublished(Zend_Controller_Request_Http $request, Episciences_Paper $paper): void
+    {
+        $this->redirectFromUnpublishedVersion(
+            $paper,
+            '/%d/' . $request->getActionName(),
+            '/user/login/forward-controller/' . $request->getControllerName() . '/id/' . $paper->getDocid() . '/forward-action/' . $request->getActionName()
+        );
     }
 
     public function jsonv2Action(): void

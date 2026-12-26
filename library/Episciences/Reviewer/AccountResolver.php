@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 use Episciences\User\EmailAlreadyInUseException;
 use Episciences\User\EmailPolicy;
+use Episciences\User\InvalidPersonNameException;
+use Episciences\User\Token\AccountTokenRepository;
+use Episciences\User\Token\TokenPurpose;
+use Episciences\User\Validate\PersonName;
+use Episciences\User\Validate\SupportedCharacters;
+use Episciences\User\Validate\Username;
 
 /**
  * Resolves (looks up or creates) a real CAS reviewer account from an invitation
@@ -18,6 +24,9 @@ class Episciences_Reviewer_AccountResolver
     /** Fallback login base when neither the name nor the email yields usable characters. */
     public const DEFAULT_LOGIN_BASE = 'reviewer';
 
+    /** Longest login base: leaves room for a numeric suffix within {@see Username::MAX_LENGTH}. */
+    private const MAX_LOGIN_BASE_LENGTH = 80;
+
     /** Hard cap on suffix increments while searching for a free login. */
     private const MAX_LOGIN_ATTEMPTS = 100000;
 
@@ -26,7 +35,8 @@ class Episciences_Reviewer_AccountResolver
      * and transliterated to ASCII, keeping only [a-z0-9].
      *
      * When the first name OR the last name is empty, the local part of the email
-     * (before '@') is used instead.
+     * (before '@') is used instead. A base too short for a login ({@see Username}) is completed with
+     * {@see self::DEFAULT_LOGIN_BASE}, a long one is cut.
      *
      * @param string $firstname
      * @param string $lastname
@@ -45,7 +55,11 @@ class Episciences_Reviewer_AccountResolver
             $base = self::normalize($localPart === false ? $email : $localPart);
         }
 
-        return $base !== '' ? $base : self::DEFAULT_LOGIN_BASE;
+        if (strlen($base) < Username::MIN_LENGTH) {
+            $base .= self::DEFAULT_LOGIN_BASE;
+        }
+
+        return substr($base, 0, self::MAX_LOGIN_BASE_LENGTH);
     }
 
     /**
@@ -218,6 +232,9 @@ class Episciences_Reviewer_AccountResolver
      * @throws EmailAlreadyInUseException When the email is already used by another account
      *         (including a non-validated one: {@see findValidAccountByEmail()} only filters VALID=1,
      *         which is not enough to prevent a duplicate here).
+     * @throws InvalidPersonNameException When a name is not plain text, or has characters that the account
+     *         tables cannot store: the temporary accounts accept more characters, and those created before the
+     *         validation of the names may hold any value.
      * @throws RuntimeException When the new account fails to save.
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -237,6 +254,14 @@ class Episciences_Reviewer_AccountResolver
 
         if ($conflictingUid !== null) {
             throw new EmailAlreadyInUseException($conflictingUid, $normalizedEmail);
+        }
+
+        $firstname = trim($firstname);
+        $lastname = trim($lastname);
+        foreach ([new PersonName(), new SupportedCharacters()] as $nameValidator) {
+            if (!$nameValidator->isValid($firstname) || !$nameValidator->isValid($lastname)) {
+                throw new InvalidPersonNameException();
+            }
         }
 
         $user = new Episciences_Reviewer();
@@ -372,7 +397,7 @@ class Episciences_Reviewer_AccountResolver
 
         // Re-use the login shown in the confirmation modal when it is still free and
         // syntactically valid; recompute otherwise (extremely unlikely race condition).
-        $isValidLogin = $preferredLogin !== '' && (bool) preg_match('/^[a-z0-9]+$/', $preferredLogin);
+        $isValidLogin = (bool) preg_match('/^[a-z0-9]+$/D', $preferredLogin) && (new Username())->isValid($preferredLogin);
         $login = ($isValidLogin && !self::usernameExists($preferredLogin))
             ? $preferredLogin
             : self::resolveAvailableLogin(
@@ -406,19 +431,15 @@ class Episciences_Reviewer_AccountResolver
      * can set their own password and access the review.
      *
      * @param Episciences_Reviewer $user
+     * @param (callable(array<string, string>): string)|null $urlBuilder application path of a route;
+     *        defaults to the view url() helper, available during an MVC dispatch only
      * @return void
      * @throws Zend_Exception
      * @throws Zend_Mail_Exception
      */
-    public static function sendNewAccountPasswordEmail(Episciences_Reviewer $user): void
+    public static function sendNewAccountPasswordEmail(Episciences_Reviewer $user, ?callable $urlBuilder = null): void
     {
-        $userToken = new Ccsd_User_Models_UserTokens([
-            'UID'   => $user->getUid(),
-            'EMAIL' => $user->getEmail(),
-            'USAGE' => 'PASSWORD',
-        ]);
-        $userToken->generateUserToken();
-        (new Ccsd_User_Models_UserTokensMapper())->save($userToken);
+        $token = (new AccountTokenRepository())->issue((int)$user->getUid(), (string)$user->getEmail(), TokenPurpose::ACCOUNT_SETUP);
 
         $locale = $user->getLangueid(true);
 
@@ -427,12 +448,9 @@ class Episciences_Reviewer_AccountResolver
         $template->loadTranslations();
         $template->setLocale($locale);
 
-        $url = APPLICATION_URL . Zend_Controller_Front::getInstance()->getRouter()->assemble([
-            'controller' => 'user',
-            'action'     => 'resetpassword',
-            'lang'       => $locale,
-            'token'      => $userToken->getToken(),
-        ], null, true);
+        $urlBuilder ??= static fn(array $params): string =>
+            Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view->url($params, null, true);
+        $url = self::buildAccountSetupUrl(APPLICATION_URL, $urlBuilder, $locale, $token);
 
         $mail = new Episciences_Mail();
         $mail->addTag(Episciences_Mail_Tags::TAG_TOKEN_VALIDATION_LINK, $url);
@@ -441,6 +459,34 @@ class Episciences_Reviewer_AccountResolver
         $mail->setSubject($template->getSubject());
         $mail->setTemplate($template->getPath(), $template->getKey() . '.phtml');
         $mail->writeMail();
+    }
+
+    /**
+     * Link of the account setup e-mail: origin of the application URL + path returned by the URL builder.
+     *
+     * The path comes from the view url() helper, like the other e-mails: deployments with a journal URL
+     * prefix override it to add the prefix. Only the origin (scheme, host, port) of the application URL is
+     * kept, so the prefix is not doubled; without a scheme or host, the application URL is used as is.
+     *
+     * @param string $applicationUrl APPLICATION_URL
+     * @param callable(array<string, string>): string $urlBuilder application path of a route
+     * @param string $locale
+     * @param string $token
+     * @return string
+     */
+    public static function buildAccountSetupUrl(string $applicationUrl, callable $urlBuilder, string $locale, string $token): string
+    {
+        $parts = parse_url($applicationUrl);
+        $origin = is_array($parts) && isset($parts['scheme'], $parts['host'])
+            ? $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '')
+            : rtrim($applicationUrl, '/');
+
+        return $origin . $urlBuilder([
+            'controller' => 'user',
+            'action'     => 'resetpassword',
+            'lang'       => $locale,
+            'token'      => $token,
+        ]);
     }
 
     /**

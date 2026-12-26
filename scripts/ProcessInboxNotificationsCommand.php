@@ -12,17 +12,20 @@ require_once __DIR__ . '/../library/Episciences/Notify/PreprintUrlParser.php';
 require_once __DIR__ . '/../library/Episciences/Notify/Reader.php';
 
 use Episciences\Notify\Notification;
+use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
 use Episciences\Notify\NotificationsRepository;
 use Episciences\Notify\NotifySourceConfig;
 use Episciences\Notify\NotifySourceRegistry;
 use Episciences\Notify\PayloadValidator;
 use Episciences\Notify\PreprintUrlParser;
 use Episciences\Console\ProgressAwareStreamHandler;
+use Episciences\Reviewer\InvitationToken;
 use Episciences\Translation\TranslatorFactory;
 use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -38,30 +41,31 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * @see https://notify.coar-repositories.org/patterns/request-review/
  * @see https://notify.coar-repositories.org/patterns/request-endorsement/
  */
+#[AsCommand(name: 'notify:process-inbox', description: 'Process inbound COAR Notify notifications from repository inboxes (e.g. HAL)', aliases: ['inbox:process'])]
 class ProcessInboxNotificationsCommand extends Command
 {
-    protected static $defaultName = 'notify:process-inbox';
-
-    public const COAR_NOTIFY_AT_CONTEXT = [
+    public const array COAR_NOTIFY_AT_CONTEXT = [
         'https://www.w3.org/ns/activitystreams',
         'https://purl.org/coar/notify',
     ];
-    public const NOTIFICATION_ID       = 'notificationId';
-    public const INBOX_SERVICE_TYPE     = ['Service'];
-    public const OBJECT_IDENTIFIER_URL  = 'ietf:cite-as';
-    public const FIRST_SUBMISSION       = 'firstSubmission';
-    public const NEW_VERSION            = 'newVersion';
-    public const VERSION_UPDATE         = 'versionUpdate';
-    public const PAPER_CONTEXT          = 'previousPaperObject';
+    public const string NOTIFICATION_ID       = 'notificationId';
+    public const array INBOX_SERVICE_TYPE     = ['Service'];
+    public const string OBJECT_IDENTIFIER_URL  = 'ietf:cite-as';
+    public const string FIRST_SUBMISSION       = 'firstSubmission';
+    public const string NEW_VERSION            = 'newVersion';
+    public const string VERSION_UPDATE         = 'versionUpdate';
+    public const string PAPER_CONTEXT          = 'previousPaperObject';
 
     private PreprintUrlParser $urlParser;
 
     /**
-     * Set when the current notification was rejected because the state it
-     * describes is already superseded (not a genuine processing error).
+     * Set when the current notification is not a genuine processing error and must
+     * never be processed again: Notification::STATUS_OUTDATED (the state it describes
+     * is already superseded) or Notification::STATUS_UNSOLICITED (newer version that the
+     * journal has not asked for).
      * @see notificationsProcess()
      */
-    private bool $isOutdatedNotification = false;
+    private ?int $excludedStatus = null;
 
     public function __construct()
     {
@@ -72,8 +76,6 @@ class ProcessInboxNotificationsCommand extends Command
     protected function configure(): void
     {
         $this
-            ->setDescription('Process inbound COAR Notify notifications from repository inboxes (e.g. HAL)')
-            ->setAliases(['inbox:process'])
             ->addOption('dry-run',          null, InputOption::VALUE_NONE,     'Simulate processing without persisting changes or sending emails')
             ->addOption('delNotifs',        'd',  InputOption::VALUE_NONE,     'Delete successfully processed notifications from the inbox repository')
             ->addOption('limit',            'l',  InputOption::VALUE_REQUIRED, 'Maximum number of inbound notifications to fetch and process', NotificationsRepository::MAX_INBOUND_FETCH)
@@ -105,7 +107,7 @@ class ProcessInboxNotificationsCommand extends Command
         ));
 
         $stdoutHandler = null;
-        if (!$io->isQuiet()) {
+        if (!$io->isQuiet() && !$io->isSilent()) {
             $stdoutHandler = new ProgressAwareStreamHandler('php://stdout', Level::Info);
             $logger->pushHandler($stdoutHandler);
         }
@@ -172,6 +174,7 @@ class ProcessInboxNotificationsCommand extends Command
         $failedCount   = 0;
         $deletedCount  = 0;
         $outdatedCount = 0;
+        $unsolicitedCount = 0;
 
         foreach ($notifications as $index => $notification) {
             $notifId = $notification->getId();
@@ -195,19 +198,14 @@ class ProcessInboxNotificationsCommand extends Command
                             ]);
                         }
                     }
-                } elseif ($this->isOutdatedNotification) {
-                    $outdatedCount++;
-                    $logger->info(sprintf('Notification ID %s is outdated (already superseded); excluding it from future runs.', $notifId));
-
-                    if (!$isDryRun) {
-                        try {
-                            $reader->getRepository()->updateStatus($notifId, Notification::STATUS_OUTDATED);
-                        } catch (\Throwable $statusEx) {
-                            $logger->error(sprintf('Failed to mark notification ID %s as outdated: %s', $notifId, $statusEx->getMessage()), [
-                                'trace' => $statusEx->getTraceAsString(),
-                            ]);
-                        }
+                } elseif ($this->excludedStatus !== null) {
+                    if ($this->excludedStatus === Notification::STATUS_UNSOLICITED) {
+                        $unsolicitedCount++;
+                    } else {
+                        $outdatedCount++;
                     }
+
+                    $this->excludeNotification($reader->getRepository(), $notifId, $this->excludedStatus, $logger, $isDryRun);
                 } else {
                     $failedCount++;
                     $logger->warning(sprintf('Notification ID %s could not be processed.', $notifId));
@@ -230,12 +228,16 @@ class ProcessInboxNotificationsCommand extends Command
         $io->newLine();
 
         $io->table(
-            ['Total', 'Succeeded', 'Outdated', 'Failed', 'Deleted from inbox'],
-            [[$count, $successCount, $outdatedCount, $failedCount, $deletedCount]]
+            ['Total', 'Succeeded', 'Outdated', 'Unsolicited', 'Failed', 'Deleted from inbox'],
+            [[$count, $successCount, $outdatedCount, $unsolicitedCount, $failedCount, $deletedCount]]
         );
 
         if ($outdatedCount > 0) {
             $io->note(sprintf('%d notification(s) were outdated (already superseded) and excluded from future runs.', $outdatedCount));
+        }
+
+        if ($unsolicitedCount > 0) {
+            $io->note(sprintf('%d notification(s) offered a version not requested by the journal: not imported, excluded from future runs.', $unsolicitedCount));
         }
 
         if ($failedCount > 0) {
@@ -247,13 +249,42 @@ class ProcessInboxNotificationsCommand extends Command
         return Command::SUCCESS;
     }
 
+    /**
+     * Excludes a notification from future runs (Notification::STATUS_OUTDATED or Notification::STATUS_UNSOLICITED).
+     */
+    private function excludeNotification(
+        NotificationsRepository $repository,
+        string                  $notifId,
+        int                     $status,
+        LoggerInterface         $logger,
+        bool                    $isDryRun
+    ): void {
+        $label = $status === Notification::STATUS_UNSOLICITED
+            ? 'unsolicited (version not requested by the journal)'
+            : 'outdated (already superseded)';
+
+        $logger->info(sprintf('Notification ID %s is %s; excluding it from future runs.', $notifId, $label));
+
+        if ($isDryRun) {
+            return;
+        }
+
+        try {
+            $repository->updateStatus($notifId, $status);
+        } catch (\Throwable $statusEx) {
+            $logger->error(sprintf('Failed to mark notification ID %s as %s: %s', $notifId, $label, $statusEx->getMessage()), [
+                'trace' => $statusEx->getTraceAsString(),
+            ]);
+        }
+    }
+
     public function notificationsProcess(
         Notification         $notification,
         NotifySourceRegistry $registry,
         LoggerInterface      $logger,
         bool                 $isDryRun = false
     ): bool {
-        $this->isOutdatedNotification = false;
+        $this->excludedStatus = null;
 
         $nOriginal = $notification->getOriginal();
         $notifId   = $notification->getId();
@@ -396,9 +427,7 @@ class ProcessInboxNotificationsCommand extends Command
     public function getRvCodeFromUrl(?string $url = null, ?LoggerInterface $logger = null): string
     {
         if (!$url) {
-            if ($logger !== null) {
-                $logger->warning('Target URL identifier is empty.');
-            }
+            $logger?->warning('Target URL identifier is empty.');
             return '';
         }
 
@@ -440,7 +469,7 @@ class ProcessInboxNotificationsCommand extends Command
             $path        = trim((string) parse_url($actorId, PHP_URL_PATH), '/');
             $lastSegment = basename($path);
             if (is_numeric($lastSegment)) {
-                $actorId = $lastSegment;
+                $actorId = (string)$lastSegment;
             }
         }
 
@@ -501,10 +530,15 @@ class ProcessInboxNotificationsCommand extends Command
             $data[Episciences_Repositories_Common::ENRICHMENT] = $result[Episciences_Repositories_Common::ENRICHMENT];
         }
 
-        $newVerErrors = isset($result['newVerErrors']) ? (array) $result['newVerErrors'] : [];
-        $apply        = $this->resolveSubmissionApply((int) $result['status'], $newVerErrors, $logger, $notifId);
+        $newVerErrors     = isset($result['newVerErrors']) ? (array) $result['newVerErrors'] : [];
+        $requestedVersion = (float) ($result['hookVersion'] ?? $data['version']);
+        $apply            = $this->resolveSubmissionApply((int) $result['status'], $newVerErrors, $requestedVersion, $logger, $notifId);
 
         if (!$apply) {
+            if ($this->excludedStatus === Notification::STATUS_UNSOLICITED) {
+                $this->handleAnticipatedVersion($journal, $newVerErrors, $object, $logger, $isDryRun, $notifId);
+            }
+
             return false;
         }
 
@@ -513,10 +547,13 @@ class ProcessInboxNotificationsCommand extends Command
 
     /**
      * Determines whether the submission can proceed based on the record lookup status.
+     *
+     * @param array<string, mixed> $newVerErrors
      */
     private function resolveSubmissionApply(
         int             $status,
         array           $newVerErrors,
+        float           $requestedVersion,
         LoggerInterface $logger,
         string          $notifId
     ): bool {
@@ -547,8 +584,12 @@ class ProcessInboxNotificationsCommand extends Command
         $canApply = (bool) ($newVerErrors['canBeReplaced'] || isset($newVerErrors[self::PAPER_CONTEXT]));
 
         if (!$canApply) {
-            // Not an error: this version was already applied, there is nothing to do.
-            $this->isOutdatedNotification = true;
+            // Not an error: either this version was already applied (nothing to do), or it is newer but the
+            // journal has not asked for it. Neither may be replayed: an anticipated version is not
+            // necessarily the one the journal will expect.
+            $this->excludedStatus = $requestedVersion > (float) ($newVerErrors['oldVersion'] ?? 0)
+                ? Notification::STATUS_UNSOLICITED
+                : Notification::STATUS_OUTDATED;
         }
 
         return $canApply;
@@ -575,25 +616,19 @@ class ProcessInboxNotificationsCommand extends Command
             $paper->setWhen();
             $alreadyExists = $paper->alreadyExists();
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Failed to instantiate or check Episciences_Paper for %s: %s', $data['identifier'] ?? 'unknown', $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('Failed to instantiate or check Episciences_Paper for %s: %s', $data['identifier'] ?? 'unknown', $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
             return false;
         }
 
         if ($alreadyExists) {
-            if ($logger !== null) {
-                $logger->info(sprintf('This article (identifier = %s) has already been submitted.', $data['identifier']));
-            }
+            $logger?->info(sprintf('This article (identifier = %s) has already been submitted.', $data['identifier']));
 
             if ($context !== null && $context->getVersion() >= $paper->getVersion()) {
                 // Not an error: this version was already applied, there is nothing to do.
-                $this->isOutdatedNotification = true;
-                if ($logger !== null) {
-                    $logger->info(sprintf('Skipping paper %s: identical or older version (%d <= %d).', $data['identifier'], $paper->getVersion(), $context->getVersion()));
-                }
+                $this->excludedStatus = Notification::STATUS_OUTDATED;
+                $logger?->info(sprintf('Skipping paper %s: identical or older version (%d <= %d).', $data['identifier'], $paper->getVersion(), $context->getVersion()));
                 return false;
             }
         } elseif ($this->addLocalUserIfNotExist($data, $logger, $isDryRun) === null) {
@@ -618,9 +653,7 @@ class ProcessInboxNotificationsCommand extends Command
     ): bool {
         try {
             if ($isDryRun) {
-                if ($logger !== null) {
-                    $logger->info(sprintf('[Dry-run] Article (identifier = %s) first submission simulated.', $data['identifier']));
-                }
+                $logger?->info(sprintf('[Dry-run] Article (identifier = %s) first submission simulated.', $data['identifier']));
                 return true;
             }
 
@@ -632,11 +665,9 @@ class ProcessInboxNotificationsCommand extends Command
 
             return $isAdded;
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Exception during first submission of %s: %s', $data['identifier'], $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('Exception during first submission of %s: %s', $data['identifier'], $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
             return false;
         }
     }
@@ -659,17 +690,13 @@ class ProcessInboxNotificationsCommand extends Command
             } elseif (!$isDryRun) {
                 $isAdded = $this->saveNewVersion($context, $data, $journal, $logDetails, $logger);
             } else {
-                if ($logger !== null) {
-                    $logger->info(sprintf('[Dry-run] Subsequent submission of %s v%d simulated.', $paper->getIdentifier(), $paper->getVersion()));
-                }
+                $logger?->info(sprintf('[Dry-run] Subsequent submission of %s v%d simulated.', $paper->getIdentifier(), $paper->getVersion()));
                 $isAdded = true;
             }
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Exception during subsequent submission of %s: %s', $paper->getIdentifier(), $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('Exception during subsequent submission of %s: %s', $paper->getIdentifier(), $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
         }
 
         if ($logger !== null && $isAdded) {
@@ -679,6 +706,11 @@ class ProcessInboxNotificationsCommand extends Command
         return $isAdded;
     }
 
+    /**
+     * @throws DOMException
+     * @throws Zend_Db_Adapter_Exception
+     * @throws \Psr\Cache\InvalidArgumentException
+     */
     private function handleVersionReplacement(
         Episciences_Paper  $paper,
         Episciences_Paper  $context,
@@ -701,42 +733,38 @@ class ProcessInboxNotificationsCommand extends Command
             ],
             'rvid'        => $journal->getRvid(),
             'isEpiNotify' => true,
+            // Dry run: nothing is written, the refused paper keeps its identifier
+            'isDryRun'    => $isDryRun,
         ];
 
         try {
             $uResult = $context->updatePaper($values);
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('updatePaper failed for %s: %s', $paper->getIdentifier(), $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('updatePaper failed for %s: %s', $paper->getIdentifier(), $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
             return false;
         }
 
         if (!isset($uResult['message'])) {
-            if ($logger !== null) {
-                $logger->warning(sprintf('updatePaper for %s returned unexpected result (no message key).', $paper->getIdentifier()));
-            }
+            $logger?->warning(sprintf('updatePaper for %s returned unexpected result (no message key).', $paper->getIdentifier()));
             return false;
         }
 
         if ($uResult['code'] === 0) {
-            if ($logger !== null) {
-                $logger->info('updatePaper: ' . $uResult['message']);
-            }
+            $logger?->info('updatePaper: ' . $uResult['message']);
             return false;
         }
 
-        if ($logger !== null) {
-            $logger->warning('updatePaper warning code: ' . $uResult['message']);
-        }
+        $logger?->warning('updatePaper warning code: ' . $uResult['message']);
+
+        $isRefused = $context->getStatus() === Episciences_Paper::STATUS_REFUSED;
 
         if ($isDryRun) {
             return true;
         }
 
-        if ($context->getStatus() === Episciences_Paper::STATUS_REFUSED) {
+        if ($isRefused) {
             return $this->handleRefusedPaperReplacement($paper, $context, $journal, $data, $logger);
         }
 
@@ -751,14 +779,23 @@ class ProcessInboxNotificationsCommand extends Command
         ?LoggerInterface   $logger
     ): bool {
         $paper->setPaperid($context->getPaperid());
+        // Same paper id: the submission date is shared by all the versions of a paper
+        $paper->setSubmission_date($context->getSubmission_date());
 
-        $isAdded = $this->getFirstSubmissionResult($paper, $journal, $data, [
-            'canBeReplaced' => true,
-            'logDetails'    => [
-                'oldStatus' => Episciences_Paper::STATUS_REFUSED,
-                'oldDocId'  => $context->getDocid(),
-            ],
-        ], $logger);
+        try {
+            $isAdded = $this->getFirstSubmissionResult($paper, $journal, $data, [
+                'canBeReplaced' => true,
+                'logDetails'    => [
+                    'oldStatus' => Episciences_Paper::STATUS_REFUSED,
+                    'oldDocId'  => $context->getDocid(),
+                ],
+            ], $logger);
+        } finally {
+            // The new submission has not been saved: the refused paper keeps its identifier
+            if (!$paper->getDocid()) {
+                $context->restoreRefusedIdentifier();
+            }
+        }
 
         if (!$isAdded && $logger !== null) {
             $logger->critical(sprintf('Failed saving refused replacement paper (identifier = %s)', $data['identifier']));
@@ -767,6 +804,18 @@ class ProcessInboxNotificationsCommand extends Command
         return $isAdded;
     }
 
+    /**
+     * @param Episciences_Paper $paper
+     * @param Episciences_Paper $context
+     * @param Episciences_Review $journal
+     * @param array $data
+     * @param array $logDetails
+     * @param LoggerInterface|null $logger
+     * @return bool
+     * @throws DOMException
+     * @throws Zend_Db_Adapter_Exception
+     * @throws \Psr\Cache\InvalidArgumentException
+     */
     private function performInPlaceVersionUpdate(
         Episciences_Paper  $paper,
         Episciences_Paper  $context,
@@ -779,6 +828,9 @@ class ProcessInboxNotificationsCommand extends Command
         $context->setRecord($paper->getRecord());
         $context->setWhen($paper->getWhen());
         $context->save();
+
+        // The backup copy of the main document is keyed on the DOCID: it holds the previous version
+        Episciences_Paper_DocumentBackup::deleteForPaper((int)$context->getDocid(), (int)$context->getRvid());
 
         $this->logAction($context, $logDetails, self::VERSION_UPDATE, $logger);
 
@@ -807,14 +859,12 @@ class ProcessInboxNotificationsCommand extends Command
         $uid  = (int) ($data['uid'] ?? 0);
 
         if ($uid <= 0) {
-            if ($logger !== null) {
-                $logger->warning(sprintf(
-                    'Cannot add/find user for notification [%s]: invalid CAS UID (%d). Original actor string was: %s',
-                    $data[self::NOTIFICATION_ID] ?? 'undefined',
-                    $uid,
-                    $data['actorId'] ?? 'unknown'
-                ));
-            }
+            $logger?->warning(sprintf(
+                'Cannot add/find user for notification [%s]: invalid CAS UID (%d). Original actor string was: %s',
+                $data[self::NOTIFICATION_ID] ?? 'undefined',
+                $uid,
+                $data['actorId'] ?? 'unknown'
+            ));
             return null;
         }
 
@@ -823,23 +873,19 @@ class ProcessInboxNotificationsCommand extends Command
         try {
             $casUser = $user->findWithCAS($uid);
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Database error in findWithCAS(%d): %s', $uid, $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('Database error in findWithCAS(%d): %s', $uid, $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
             return null;
         }
 
         if (!$casUser) {
-            if ($logger !== null) {
-                $logger->warning(sprintf(
-                    'Notification [%s] not processed: CAS UID %d not found in CAS database (actor: %s)',
-                    $data[self::NOTIFICATION_ID] ?? 'undefined',
-                    $uid,
-                    $data['actorId'] ?? 'unknown'
-                ));
-            }
+            $logger?->warning(sprintf(
+                'Notification [%s] not processed: CAS UID %d not found in CAS database (actor: %s)',
+                $data[self::NOTIFICATION_ID] ?? 'undefined',
+                $uid,
+                $data['actorId'] ?? 'unknown'
+            ));
             return null;
         }
 
@@ -847,19 +893,15 @@ class ProcessInboxNotificationsCommand extends Command
             if (!$user->hasLocalData()) {
                 if (!$isDryRun) {
                     $user->save(false, false, $rvId);
-                    if ($logger !== null) {
-                        $logger->info(sprintf('Local User profile created [UID = %d, RVID = %d]', $uid, $rvId));
-                    }
+                    $logger?->info(sprintf('Local User profile created [UID = %d, RVID = %d]', $uid, $rvId));
                 }
             } elseif ($logger !== null) {
                 $logger->debug(sprintf('Existing profile for UID %d.', $uid));
             }
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Failed to save local user data for UID %d: %s', $uid, $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('Failed to save local user data for UID %d: %s', $uid, $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
             return null;
         }
 
@@ -867,9 +909,7 @@ class ProcessInboxNotificationsCommand extends Command
             try {
                 $user->addRole(Episciences_Acl::ROLE_AUTHOR, $rvId);
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->warning(sprintf('Failed assigning author role to UID %d: %s', $uid, $e->getMessage()));
-                }
+                $logger?->warning(sprintf('Failed assigning author role to UID %d: %s', $uid, $e->getMessage()));
             }
         }
 
@@ -901,33 +941,32 @@ class ProcessInboxNotificationsCommand extends Command
 
         $author              = $paper->getSubmitter();
         $authorTemplateKey   = Episciences_Mail_TemplatesManager::TYPE_INBOX_PAPER_SUBMISSION_AUTHOR_COPY;
-        $managersTemplateKey = $canBeReplaced && !$isPreviousPaperRefused
+        // A paper not reviewed yet is replaced in place and keeps its editors; a refused paper gets a new row
+        $isInPlaceUpdate     = $canBeReplaced && !$isPreviousPaperRefused;
+        $managersTemplateKey = $isInPlaceUpdate
             ? Episciences_Mail_TemplatesManager::TYPE_PAPER_SUBMISSION_UPDATED_EDITOR_COPY
             : Episciences_Mail_TemplatesManager::TYPE_PAPER_SUBMISSION_OTHERS_RECIPIENT_COPY;
 
         $this->setupJournalTranslations($journal, $logger);
 
         $journalOptions = ['rvCode' => $journal->getCode(), 'rvId' => $journal->getRvid()];
-        $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-        $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-
-        $paperUrl = sprintf(
-            "%s://%s.%s/paper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $paperUrl       = $this->journalPaperUrl($journal, 'paper', (int) $paper->getDocid());
 
         $commonTags = $this->buildCommonNotificationTags($journal, $paper, $author);
 
-        if ($logger !== null) {
-            $logger->info(sprintf('Sending notifications for doc ID %s (Journal: %s)...', $paper->getDocid(), $journal->getCode()));
-        }
+        $logger?->info(sprintf('Sending notifications for doc ID %s (Journal: %s)...', $paper->getDocid(), $journal->getCode()));
 
         $this->sendAuthorNotification($author, $authorTemplateKey, $commonTags, $paper, $paperUrl, $journalOptions, $logger);
 
-        [$recipients, $cc] = $this->resolveManagerRecipients($paper, $originalRequest, $isFirstSubmission, $journal, $logger);
+        [$recipients, $cc] = $this->resolveManagerRecipients(
+            $paper,
+            $originalRequest,
+            $isFirstSubmission,
+            $journal,
+            $logger,
+            $options['assignedEditors'] ?? [],
+            $isInPlaceUpdate
+        );
 
         if (!$isFirstSubmission && $originalRequest !== null) {
             $commentType = $originalRequest->getType();
@@ -938,13 +977,7 @@ class ProcessInboxNotificationsCommand extends Command
             }
         }
 
-        $adminPaperUrl = sprintf(
-            "%s://%s.%s/administratepaper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $adminPaperUrl = $this->journalPaperUrl($journal, 'administratepaper', (int) $paper->getDocid());
 
         $this->sendManagerNotifications(
             $recipients,
@@ -961,14 +994,160 @@ class ProcessInboxNotificationsCommand extends Command
         );
     }
 
+    /**
+     * A newer version of a paper is on the repository, but the journal has not asked for it: it is not imported.
+     * While the paper is still processed by the journal, its author and its editors are told about it.
+     *
+     * @param array<string, mixed> $newVerErrors
+     */
+    private function handleAnticipatedVersion(
+        Episciences_Review $journal,
+        array              $newVerErrors,
+        string             $versionUrl,
+        LoggerInterface    $logger,
+        bool               $isDryRun,
+        string             $notifId
+    ): void {
+        $docId       = (int) ($newVerErrors['oldDocId'] ?? 0);
+        $paperStatus = (int) ($newVerErrors['oldPaperStatus'] ?? -1);
+
+        $logger->info(sprintf(
+            'Notification [%s] unsolicited: %s is newer than paper #%d (status %d), but the journal has not asked for a new version; it is not imported.',
+            $notifId,
+            $versionUrl,
+            $docId,
+            $paperStatus
+        ));
+
+        if ($docId <= 0 || $this->isClosedPaperStatus($paperStatus)) {
+            $logger->info(sprintf('Notification [%s]: paper #%d is no longer processed by the journal, nobody is notified.', $notifId, $docId));
+            return;
+        }
+
+        if ($isDryRun) {
+            $logger->info(sprintf('[Dry-run] Notification [%s]: the author and the editors of paper #%d would be told about the anticipated version.', $notifId, $docId));
+            return;
+        }
+
+        try {
+            $paper = Episciences_PapersManager::get($docId, false, $journal->getRvid());
+        } catch (\Throwable $e) {
+            $logger->critical(sprintf('Notification [%s]: failed loading paper #%d: %s', $notifId, $docId, $e->getMessage()));
+            return;
+        }
+
+        if (!$paper instanceof Episciences_Paper) {
+            $logger->warning(sprintf('Notification [%s]: paper #%d not found, nobody is notified about the anticipated version.', $notifId, $docId));
+            return;
+        }
+
+        $this->notifyAnticipatedVersion($journal, $paper, $versionUrl, $logger);
+    }
+
+    /**
+     * A paper no longer processed by the journal: a newer repository version is announced to nobody, the journal will
+     * never ask for it. Not a class constant: application classes are not autoloaded yet when console.php loads
+     * the command.
+     */
+    private function isClosedPaperStatus(int $status): bool
+    {
+        return in_array($status, [
+            Episciences_Paper::STATUS_PUBLISHED,
+            Episciences_Paper::STATUS_ABANDONED,
+            Episciences_Paper::STATUS_REFUSED,
+            Episciences_Paper::STATUS_OBSOLETE,
+            Episciences_Paper::STATUS_DELETED,
+            Episciences_Paper::STATUS_REMOVED,
+        ], true);
+    }
+
+    /**
+     * Tells the author and the editors of a paper that a newer version, not requested by the journal, is on the
+     * repository. The editors are resolved as for any other notification of an existing paper.
+     */
+    private function notifyAnticipatedVersion(
+        Episciences_Review $journal,
+        Episciences_Paper  $paper,
+        string             $versionUrl,
+        ?LoggerInterface   $logger
+    ): void {
+        $this->setupJournalTranslations($journal, $logger);
+
+        $journalOptions = ['rvCode' => $journal->getCode(), 'rvId' => $journal->getRvid()];
+        $author         = $paper->getSubmitter();
+        $tags           = $this->buildCommonNotificationTags($journal, $paper, $author)
+            + [Episciences_Mail_Tags::TAG_PAPER_REPO_URL => $versionUrl];
+
+        $logger?->info(sprintf('Sending anticipated version notifications for doc ID %s (Journal: %s)...', $paper->getDocid(), $journal->getCode()));
+
+        $this->sendAuthorNotification(
+            $author,
+            Episciences_Mail_TemplatesManager::TYPE_INBOX_ANTICIPATED_VERSION_AUTHOR_COPY,
+            $tags,
+            $paper,
+            $this->journalPaperUrl($journal, 'paper', (int) $paper->getDocid()),
+            $journalOptions,
+            $logger
+        );
+
+        [$recipients, $cc] = $this->resolveManagerRecipients($paper, null, false, $journal, $logger);
+
+        $this->sendManagerNotifications(
+            $recipients,
+            $cc,
+            Episciences_Mail_TemplatesManager::TYPE_INBOX_ANTICIPATED_VERSION_EDITOR_COPY,
+            $this->withPlatformSupportEmail($tags, $logger),
+            $paper,
+            $journal,
+            $journalOptions,
+            $this->journalPaperUrl($journal, 'administratepaper', (int) $paper->getDocid()),
+            false,
+            [],
+            $logger
+        );
+    }
+
+    /**
+     * Adds the address of the platform support: only the platform team can have an anticipated version taken into
+     * account, so the support address of the journal is not used here.
+     *
+     * @param array<string, mixed> $tags
+     * @return array<string, mixed>
+     */
+    private function withPlatformSupportEmail(array $tags, ?LoggerInterface $logger): array
+    {
+        $supportEmail = defined('EPISCIENCES_SUPPORT') ? (string) EPISCIENCES_SUPPORT : '';
+
+        if ($supportEmail === '') {
+            $logger?->warning('EPISCIENCES_SUPPORT is not configured: the support address is missing from the email');
+        }
+
+        return $tags + [Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL => $supportEmail];
+    }
+
+    /**
+     * URL of the page of a paper on the journal site, e.g. https://rvcode.episciences.org/paper/view?id=123
+     * Every journal paper link of this command is built here, from the journal's own URL.
+     */
+    private function journalPaperUrl(Episciences_Review $journal, string $controller, int $docId): string
+    {
+        return sprintf('%s/%s/view?id=%d', rtrim($journal->getUrl(), '/'), $controller, $docId);
+    }
+
+    /**
+     * URL of a reviewer invitation on the journal site, e.g. https://rvcode.episciences.org/reviewer/invitation?id=42
+     */
+    private function journalReviewerInvitationUrl(Episciences_Review $journal, int $invitationId): string
+    {
+        return sprintf('%s/reviewer/invitation?id=%d', rtrim($journal->getUrl(), '/'), $invitationId);
+    }
+
     private function setupJournalTranslations(Episciences_Review $journal, ?LoggerInterface $logger): void
     {
         try {
             $translator = Zend_Registry::get('Zend_Translate');
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->warning('Translator not found in registry: ' . $e->getMessage());
-            }
+            $logger?->warning('Translator not found in registry: ' . $e->getMessage());
             return;
         }
 
@@ -979,9 +1158,7 @@ class ProcessInboxNotificationsCommand extends Command
             try {
                 $translator->addTranslation($languagesDir);
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->warning('Failed adding journal translation from ' . $languagesDir . ': ' . $e->getMessage());
-                }
+                $logger?->warning('Failed adding journal translation from ' . $languagesDir . ': ' . $e->getMessage());
             }
         }
     }
@@ -1018,9 +1195,7 @@ class ProcessInboxNotificationsCommand extends Command
                 Episciences_Mail_Tags::TAG_AUTHORS_NAMES  => $paper->formatAuthorsMetadata($aLocale),
             ];
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->warning('Failed formatting author notification metadata: ' . $e->getMessage());
-            }
+            $logger?->warning('Failed formatting author notification metadata: ' . $e->getMessage());
             $authorTags = $commonTags + [Episciences_Mail_Tags::TAG_PAPER_URL => $paperUrl];
         }
 
@@ -1045,11 +1220,37 @@ class ProcessInboxNotificationsCommand extends Command
                 }
             }
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Failed sending notification email to author (%s): %s', $author->getScreenName(), $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('Failed sending notification email to author (%s): %s', $author->getScreenName(), $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
+        }
+    }
+
+    /**
+     * The recipients before the journal notification settings apply, as on the web:
+     * - a paper replaced in place (not reviewed yet): its editors;
+     * - another first submission: the editors just assigned automatically;
+     * - any other notification: the editors and copy editors of the paper.
+     * @return Episciences_User[] indexed by UID
+     */
+    private function initialManagerRecipients(
+        Episciences_Paper $paper,
+        bool              $isFirstSubmission,
+        bool              $isInPlaceUpdate,
+        array             $assignedEditors,
+        ?LoggerInterface  $logger
+    ): array {
+        if ($isFirstSubmission && !$isInPlaceUpdate) {
+            return $assignedEditors;
+        }
+
+        try {
+            return $isFirstSubmission
+                ? $paper->getEditors(true, true)
+                : $paper->getEditors(true, true) + $paper->getCopyEditors(true, true);
+        } catch (\Throwable $e) {
+            $logger?->critical('Failed fetching editors for paper: ' . $e->getMessage());
+            return [];
         }
     }
 
@@ -1063,31 +1264,37 @@ class ProcessInboxNotificationsCommand extends Command
         ?Episciences_Comment $originalRequest,
         bool                 $isFirstSubmission,
         Episciences_Review   $journal,
-        ?LoggerInterface     $logger
+        ?LoggerInterface     $logger,
+        array                $assignedEditors = [],
+        bool                 $isInPlaceUpdate = false
     ): array {
-        $recipients = [];
+        $recipients = $this->initialManagerRecipients($paper, $isFirstSubmission, $isInPlaceUpdate, $assignedEditors, $logger);
         $cc         = [];
 
-        if (!$isFirstSubmission) {
-            try {
-                $recipients = $paper->getEditors(true, true) + $paper->getCopyEditors(true, true);
-            } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->critical('Failed fetching editors for paper: ' . $e->getMessage());
-                }
-            }
-        }
-
         try {
-            Episciences_Review::checkReviewNotifications($recipients, !empty($recipients), $journal->getRvid());
+            // As on the web, a new paper keeps the github#508 fallback even with editors assigned automatically
+            Episciences_Review::checkReviewNotifications(
+                $recipients,
+                Episciences_Submit::isStrictNotification(!$isFirstSubmission || $isInPlaceUpdate, $recipients),
+                $journal->getRvid()
+            );
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical('Failed checking review notifications: ' . $e->getMessage());
-            }
+            $logger?->critical('Failed checking review notifications: ' . $e->getMessage());
         }
 
-        // Pass the RVID explicitly: the RVID constant is not defined in CLI
-        Episciences_PapersManager::keepOnlyUsersWithoutConflict($paper->getPaperid(), $recipients, $journal->getRvid());
+        if ($isFirstSubmission) {
+            // As on the web: only the recipients who declared a conflict are removed. keepOnlyUsersWithoutConflict()
+            // would remove everyone but administrators, as nobody has answered yet on a new paper
+            try {
+                $recipients = Episciences_Submit::filterConflictRecipients($recipients, $paper);
+            } catch (\Throwable $e) {
+                $logger?->critical('Failed filtering conflicting recipients: ' . $e->getMessage());
+            }
+        } else {
+            // Pass the RVID explicitly: the RVID constant is not defined in CLI
+            Episciences_PapersManager::keepOnlyUsersWithoutConflict($paper->getPaperid(), $recipients, $journal->getRvid());
+        }
+
         unset($recipients[$paper->getUid()]);
 
         if (!$isFirstSubmission && $originalRequest !== null) {
@@ -1102,13 +1309,27 @@ class ProcessInboxNotificationsCommand extends Command
                     $recipients = [$principalRecipient];
                 }
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->critical('Failed resolving principal editor recipient: ' . $e->getMessage());
-                }
+                $logger?->critical('Failed resolving principal editor recipient: ' . $e->getMessage());
             }
         }
 
         return [$recipients, $cc];
+    }
+
+    /**
+     * As on the web (git #230), the editors just assigned to a new paper get the editor template, the others a copy.
+     * @param Episciences_User[] $assignedEditors indexed by UID
+     */
+    private function managerTemplateKey(string $managersTemplateKey, Episciences_User $recipient, array $assignedEditors): string
+    {
+        if (
+            $managersTemplateKey === Episciences_Mail_TemplatesManager::TYPE_PAPER_SUBMISSION_OTHERS_RECIPIENT_COPY
+            && isset($assignedEditors[$recipient->getUid()])
+        ) {
+            return Episciences_Mail_TemplatesManager::TYPE_PAPER_SUBMISSION_EDITOR_COPY;
+        }
+
+        return $managersTemplateKey;
     }
 
     private function sendManagerNotifications(
@@ -1130,36 +1351,31 @@ class ProcessInboxNotificationsCommand extends Command
 
         if ($isPreviousPaperRefused && isset($options['oldDocId'])) {
             $refMessage = 'Cet article a été précédemment refusé dans sa première version, pour le consulter, merci de suivre ce lien : ';
-            $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-            $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-            $adminTags[Episciences_Mail_Tags::TAG_REFUSED_PAPER_URL] = sprintf(
-                "%s://%s.%s/administratepaper/view?id=%s",
-                $serverProtocol,
-                $journal->getCode(),
-                $domain,
-                $options['oldDocId']
+            $adminTags[Episciences_Mail_Tags::TAG_REFUSED_PAPER_URL] = $this->journalPaperUrl(
+                $journal,
+                'administratepaper',
+                (int) $options['oldDocId']
             );
         }
 
-        $unsent = [];
+        $unsent          = [];
+        $assignedEditors = $options['assignedEditors'] ?? [];
 
         foreach ($recipients as $recipient) {
             $rLocale = $recipient->getLangueid(true);
 
+            $templateKey = $this->managerTemplateKey($managersTemplateKey, $recipient, $assignedEditors);
+
             try {
                 $adminTags[Episciences_Mail_Tags::TAG_ARTICLE_TITLE] = $paper->getTitle($rLocale, true);
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->warning('Failed getting localized title for editor notification: ' . $e->getMessage());
-                }
+                $logger?->warning('Failed getting localized title for editor notification: ' . $e->getMessage());
             }
 
             try {
                 $adminTags[Episciences_Mail_Tags::TAG_AUTHORS_NAMES] = $paper->formatAuthorsMetadata($rLocale);
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->warning('Failed getting localized authors metadata for editor notification: ' . $e->getMessage());
-                }
+                $logger?->warning('Failed getting localized authors metadata for editor notification: ' . $e->getMessage());
             }
 
             if ($refMessage !== '') {
@@ -1175,7 +1391,7 @@ class ProcessInboxNotificationsCommand extends Command
             try {
                 $isNotified = Episciences_Mail_Send::sendMailFromReview(
                     $recipient,
-                    $managersTemplateKey,
+                    $templateKey,
                     $adminTags,
                     $paper,
                     null,
@@ -1185,11 +1401,9 @@ class ProcessInboxNotificationsCommand extends Command
                     $journalOptions
                 );
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->critical(sprintf('Failed sending notification to editor (UID %d): %s', $recipient->getUid(), $e->getMessage()), [
-                        'trace' => $e->getTraceAsString(),
-                    ]);
-                }
+                $logger?->critical(sprintf('Failed sending notification to editor (UID %d): %s', $recipient->getUid(), $e->getMessage()), [
+                    'trace' => $e->getTraceAsString(),
+                ]);
                 $isNotified = false;
                 $unsent[]   = $recipient->getUid();
             }
@@ -1228,9 +1442,7 @@ class ProcessInboxNotificationsCommand extends Command
         try {
             $paper->log(Episciences_Paper_Logger::CODE_INBOX_COAR_NOTIFY_REVIEW, EPISCIENCES_UID, $details);
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical('Failed logging COAR Notify review action to paper history: ' . $e->getMessage());
-            }
+            $logger?->critical('Failed logging COAR Notify review action to paper history: ' . $e->getMessage());
         }
 
         if ($submissionType === self::VERSION_UPDATE) {
@@ -1255,9 +1467,7 @@ class ProcessInboxNotificationsCommand extends Command
                 ]
             );
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical('Failed logging paper version update: ' . $e->getMessage());
-            }
+            $logger?->critical('Failed logging paper version update: ' . $e->getMessage());
         }
     }
 
@@ -1270,9 +1480,7 @@ class ProcessInboxNotificationsCommand extends Command
                 ['status' => $paper->getStatus()]
             );
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical('Failed logging paper status change: ' . $e->getMessage());
-            }
+            $logger?->critical('Failed logging paper status change: ' . $e->getMessage());
         }
     }
 
@@ -1288,18 +1496,14 @@ class ProcessInboxNotificationsCommand extends Command
         ?LoggerInterface $logger = null,
         bool             $isEpiNotify = true
     ): array {
-        if ($logger !== null) {
-            $logger->debug(sprintf('Fetching document from repository: repoId=%d, identifier=%s, version=%s, rvId=%s', $repoId, $identifier, (string) $version, (string) $rvId));
-        }
+        $logger?->debug(sprintf('Fetching document from repository: repoId=%d, identifier=%s, version=%s, rvId=%s', $repoId, $identifier, (string)$version, (string)$rvId));
 
         try {
             return Episciences_Submit::getDoc($repoId, $identifier, $version, null, true, $rvId, $isEpiNotify);
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Episciences_Submit::getDoc error for paper %s (repoId=%d): %s', $identifier, $repoId, $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('Episciences_Submit::getDoc error for paper %s (repoId=%d): %s', $identifier, $repoId, $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
             return ['error' => $e->getMessage()];
         }
     }
@@ -1321,22 +1525,24 @@ class ProcessInboxNotificationsCommand extends Command
 
         try {
             if ($paper->save()) {
-                if ($logger !== null) {
-                    $logger->info(sprintf('Article (identifier = %s, docId = %s) successfully persisted.', $data['identifier'], $paper->getDocid()));
-                }
+                $logger?->info(sprintf('Article (identifier = %s, docId = %s) successfully persisted.', $data['identifier'], $paper->getDocid()));
 
                 $this->logAction($paper, $logDetails, self::FIRST_SUBMISSION, $logger);
+
+                // As on the web, a refused paper submitted again keeps no editor: only a new paper is assigned
+                if (empty($nOptions['canBeReplaced'])) {
+                    $nOptions['assignedEditors'] = $this->autoAssignEditors($paper, $journal, $logger);
+                }
+
                 $this->notifyAuthorAndEditorialCommittee($journal, $paper, $nOptions, $logger);
                 $this->enrichment($paper, $data, $logger);
 
                 return true;
             }
         } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Paper::save() exception for %s: %s', $data['identifier'], $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
+            $logger?->critical(sprintf('Paper::save() exception for %s: %s', $data['identifier'], $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
         }
 
         return false;
@@ -1345,6 +1551,21 @@ class ProcessInboxNotificationsCommand extends Command
     // -------------------------------------------------------------------------
     // New version processing
     // -------------------------------------------------------------------------
+
+    /**
+     * The latest revision request made on a version: the new version answers it.
+     */
+    private function findLatestRevisionRequest(int $docId): ?Episciences_Comment
+    {
+        $requests = Episciences_CommentsManager::getRevisionRequests(
+            $docId,
+            ['types' => [Episciences_CommentsManager::TYPE_REVISION_REQUEST]]
+        );
+
+        $request = reset($requests);
+
+        return $request === false ? null : new Episciences_Comment($request);
+    }
 
     private function saveNewVersion(
         Episciences_Paper  $context,
@@ -1357,13 +1578,7 @@ class ProcessInboxNotificationsCommand extends Command
         $journal->loadSettings();
 
         $isCopyEditingProcessStarted = $context->isCopyEditingProcessStarted();
-        $comments = Episciences_CommentsManager::getRevisionRequests(
-            $context->getDocid(),
-            [Episciences_CommentsManager::TYPE_REVISION_REQUEST]
-        );
-
-        $commentKey        = !empty($comments) ? array_key_first($comments) : null;
-        $comment           = $commentKey !== null ? new Episciences_Comment($comments[$commentKey]) : null;
+        $comment           = $this->findLatestRevisionRequest((int) $context->getDocid());
         $reassignReviewers = $comment ? $comment->getOption('reassign_reviewers') : false;
         $isAlreadyAccepted = $comment ? $comment->getOption('isAlreadyAccepted') : false;
 
@@ -1376,6 +1591,8 @@ class ProcessInboxNotificationsCommand extends Command
         $newPaper = clone $context;
         $newPaper->setDocid(null);
         $newPaper->setPaperid($paperId);
+        // A new version is always submitted through the application, even if the previous one was imported
+        $newPaper->setFlag('submitted');
         $newPaper->setWhen();
         $newPaper->setVersion($newPaperData['version']);
         $newPaper->setRecord($newPaperData['record']);
@@ -1394,6 +1611,14 @@ class ProcessInboxNotificationsCommand extends Command
 
         $newPaper->setStatus($status);
         $newPaper->save();
+
+        if ($newPaper->getDocid()) {
+            // REVIEW_PATH is not defined from CLI
+            $journalPath = realpath(APPLICATION_PATH . '/../data/' . $journal->getCode());
+            if ($journalPath !== false) {
+                GraphicalAbstractRepository::copyToVersion((int)$context->getDocid(), (int)$newPaper->getDocid(), $journalPath . '/');
+            }
+        }
 
         $newPaperStatusDetails = ['status' => $status];
         if ($isAlreadyAccepted) {
@@ -1466,6 +1691,18 @@ class ProcessInboxNotificationsCommand extends Command
         return $isAssignedReviewers ? Episciences_Paper::STATUS_OK_FOR_REVIEWING : Episciences_Paper::STATUS_SUBMITTED;
     }
 
+    /**
+     * @param Episciences_Paper $context
+     * @param Episciences_Review $journal
+     * @param array $reviewers
+     * @param array $editors
+     * @param array $copyEditors
+     * @param bool $isCopyEditingProcessStarted
+     * @param LoggerInterface|null $logger
+     * @return void
+     * @throws Zend_Db_Adapter_Exception
+     * @throws Zend_Exception
+     */
     private function unassignPaperMembers(
         Episciences_Paper  $context,
         Episciences_Review $journal,
@@ -1516,17 +1753,8 @@ class ProcessInboxNotificationsCommand extends Command
         Episciences_Review $journal,
         ?LoggerInterface   $logger
     ): void {
-        $templateKey    = Episciences_Mail_TemplatesManager::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION;
-        $serverProtocol = defined('SERVER_PROTOCOL') ? SERVER_PROTOCOL : 'https';
-        $domain         = defined('DOMAIN') ? DOMAIN : 'episciences.org';
-
-        $contextUrl = sprintf(
-            "%s://%s.%s/paper/view?id=%s",
-            $serverProtocol,
-            $journal->getCode(),
-            $domain,
-            $paper->getDocid()
-        );
+        $templateKey = Episciences_Mail_TemplatesManager::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION;
+        $contextUrl  = $this->journalPaperUrl($journal, 'paper', (int) $paper->getDocid());
 
         $deadline = Episciences_Tools::addDateInterval(
             date('Y-m-d'),
@@ -1563,13 +1791,12 @@ class ProcessInboxNotificationsCommand extends Command
                     $oInvitation = Episciences_User_InvitationsManager::findById($oInvitation->getId());
                 }
 
-                $invitationUrl = sprintf(
-                    "%s://%s.%s/reviewer/invitation?id=%s",
-                    $serverProtocol,
-                    $journal->getCode(),
-                    $domain,
-                    $oInvitation->getId()
-                );
+                $invitationUrl = $this->journalReviewerInvitationUrl($journal, (int) $oInvitation->getId());
+
+                $linkToken = (new InvitationToken())->forInvitation($oInvitation);
+                if ($linkToken !== null) {
+                    $invitationUrl .= '&' . InvitationToken::URL_PARAM . '=' . $linkToken;
+                }
 
                 $oAssignment->setInvitation_id($oInvitation->getId());
                 $oAssignment->save();
@@ -1590,43 +1817,97 @@ class ProcessInboxNotificationsCommand extends Command
 
                 Episciences_Mail_Send::sendMailFromReview($reviewer, $templateKey, $tags, $paper, null, [], false, [], $journalOptions);
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->critical(sprintf('Failed reinviting reviewer (UID %d): %s', $reviewer->getUid(), $e->getMessage()), [
-                        'trace' => $e->getTraceAsString(),
-                    ]);
-                }
+                $logger?->critical(sprintf('Failed reinviting reviewer (UID %d): %s', $reviewer->getUid(), $e->getMessage()), [
+                    'trace' => $e->getTraceAsString(),
+                ]);
             }
         }
     }
 
+    /**
+     * Assigns the editors of a new paper according to the journal settings, as Episciences_Submit::assignEditors()
+     * does on the web. A notification carries no volume, section nor suggested editor: only the chief editors apply.
+     * @return Episciences_User[] the assigned editors, indexed by UID
+     */
+    private function autoAssignEditors(Episciences_Paper $paper, Episciences_Review $journal, ?LoggerInterface $logger): array
+    {
+        // The paper is already saved: a failure here must not abort its notifications
+        try {
+            $autoAssignment = (array) $journal->getSetting(Episciences_Review::SETTING_SYSTEM_AUTO_EDITORS_ASSIGNMENT);
+        } catch (\Throwable $e) {
+            $logger?->critical('Failed reading the automatic editor assignment setting: ' . $e->getMessage());
+            return [];
+        }
+
+        if (!in_array(Episciences_Review::SETTING_SYSTEM_CAN_ASSIGN_CHIEF_EDITORS, $autoAssignment, true)) {
+            return [];
+        }
+
+        try {
+            // Scoped to the journal set by Episciences_Review::setCurrentReviewId()
+            $editors = Episciences_Review::getChiefEditors();
+        } catch (\Throwable $e) {
+            $logger?->critical('Failed fetching chief editors for automatic assignment: ' . $e->getMessage());
+            return [];
+        }
+
+        // The author of the paper cannot be one of its editors
+        unset($editors[$paper->getUid()]);
+
+        foreach ($editors as $editor) {
+            if (method_exists($editor, 'setTag')) {
+                $editor->setTag(Episciences_Editor::TAG_CHIEF_EDITOR);
+            }
+        }
+
+        // Only the editors actually assigned are notified as such
+        $editors = $this->reassignPaperManagers($editors, $paper, Episciences_User_Assignment::ROLE_EDITOR, $logger);
+
+        if ($logger !== null && $editors) {
+            $logger->info(sprintf('%d editor(s) automatically assigned to doc ID %s.', count($editors), $paper->getDocid()));
+        }
+
+        return $editors;
+    }
+
+    /**
+     * @return Episciences_User[] the managers actually assigned, with the keys of $paperManagers
+     */
     private function reassignPaperManagers(
         array             $paperManagers,
         Episciences_Paper $paper,
         string            $roleId = Episciences_User_Assignment::ROLE_EDITOR,
         ?LoggerInterface  $logger = null
-    ): void {
+    ): array {
         $action = $roleId === Episciences_User_Assignment::ROLE_COPY_EDITOR
             ? Episciences_Paper_Logger::CODE_COPY_EDITOR_ASSIGNMENT
             : Episciences_Paper_Logger::CODE_EDITOR_ASSIGNMENT;
 
-        foreach ($paperManagers as $manager) {
+        $assigned = [];
+
+        foreach ($paperManagers as $key => $manager) {
             try {
                 $aid = $paper->assign($manager->getUid(), $roleId, Episciences_User_Assignment::STATUS_ACTIVE);
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->critical(sprintf('Failed assigning manager role (%s) to UID %d: %s', $roleId, $manager->getUid(), $e->getMessage()));
-                }
-                $aid = 0;
+                $logger?->critical(sprintf('Failed assigning manager role (%s) to UID %d: %s', $roleId, $manager->getUid(), $e->getMessage()));
+                continue;
             }
+
+            if (!$aid) {
+                $logger?->critical(sprintf('Failed assigning manager role (%s) to UID %d.', $roleId, $manager->getUid()));
+                continue;
+            }
+
+            $assigned[$key] = $manager;
 
             try {
                 $paper->log($action, null, ['aid' => $aid, 'user' => $manager->toArray()]);
             } catch (\Throwable $e) {
-                if ($logger !== null) {
-                    $logger->critical(sprintf('Failed logging manager assignment to paper history: %s', $e->getMessage()));
-                }
+                $logger?->critical(sprintf('Failed logging manager assignment to paper history: %s', $e->getMessage()));
             }
         }
+
+        return $assigned;
     }
 
     // -------------------------------------------------------------------------
@@ -1639,11 +1920,16 @@ class ProcessInboxNotificationsCommand extends Command
 
         try {
             if (Episciences_Repositories::getApiUrl($paper->getRepoid())) {
-                Episciences_Submit::datasetsProcessing($paper);
+                try {
+                    Episciences_Submit::datasetsProcessing($paper);
+                } catch (\Throwable $e) {
+                    // The linked data that could be stored are: the authors and the enrichment are still stored
+                    $logger?->error(sprintf('Linked data error for paper %s: %s', $paper->getIdentifier(), $e->getMessage()));
+                }
             }
 
             if (!isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT])) {
-                Episciences_Paper_AuthorsManager::InsertAuthorsFromPapers($paper);
+                Episciences_Paper_Authors_Repository::syncFromPaper($paper);
             }
 
             Episciences_Submit::enrichmentProcess($paper, $enrichment);
@@ -1656,12 +1942,15 @@ class ProcessInboxNotificationsCommand extends Command
                     (int) $paper->getVersion()
                 );
             }
-        } catch (\Throwable $e) {
-            if ($logger !== null) {
-                $logger->critical(sprintf('Enrichment error for paper %s: %s', $paper->getIdentifier(), $e->getMessage()), [
-                    'trace' => $e->getTraceAsString(),
-                ]);
+
+            // PAPERS.DOCUMENT (API, CSL export) was built before the authors and the enrichment were stored
+            if (!Episciences_PapersManager::updateJsonDocumentData((int) $paper->getDocid())) {
+                $logger?->error(sprintf('DOCUMENT update failed for paper %s after the enrichment', $paper->getIdentifier()));
             }
+        } catch (\Throwable $e) {
+            $logger?->critical(sprintf('Enrichment error for paper %s: %s', $paper->getIdentifier(), $e->getMessage()), [
+                'trace' => $e->getTraceAsString(),
+            ]);
         }
     }
 

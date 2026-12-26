@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
+use Episciences\Http\PositiveId;
 use Episciences\MailingList\MailingList;
 use Episciences\MailingList\Manager as MailingListsManager;
+use Episciences\Security\AccessLog;
 
 class AdministratemailinglistController extends Zend_Controller_Action
 {
@@ -14,6 +16,7 @@ class AdministratemailinglistController extends Zend_Controller_Action
                      Episciences_Auth::isRoot();
 
         if (!$isAllowed) {
+            AccessLog::denied(AccessLog::ACL_DENIED, 'role_check');
             $this->_helper->redirector->gotoUrl('/error/deny');
         }
     }
@@ -138,14 +141,15 @@ class AdministratemailinglistController extends Zend_Controller_Action
 
     public function manageAction(): void
     {
-        $id = (int)$this->_getParam('id');
-        $csrfTokenName = 'mailing_list_manage_' . $id;
-        $list = MailingListsManager::getById($id);
+        $list = $this->findJournalList($this->_getParam('id'));
 
-        if (!$list || $list->getRvid() !== (int)RVID) {
+        if ($list === null) {
             $this->_helper->redirector->gotoUrl($this->_helper->url('index', 'administratemailinglist'));
             return;
         }
+
+        $id = (int)$list->getId();
+        $csrfTokenName = 'mailing_list_manage_' . $id;
 
         if ($this->getRequest()->isPost()) {
             $params = $this->getRequest()->getPost();
@@ -158,8 +162,8 @@ class AdministratemailinglistController extends Zend_Controller_Action
             $rawRoles = is_array($params['roles'] ?? null) ? $params['roles'] : [];
             $rawUids  = is_array($params['uids'] ?? null) ? $params['uids'] : [];
             $list->setRoles(array_slice(array_intersect($rawRoles, $this->getAllowedRoleIds()), 0, MailingListsManager::MAX_ROLES));
-            $list->setUsers(array_map('intval', array_slice($rawUids, 0, MailingListsManager::MAX_USERS)));
-            
+            $list->setUsers($this->keepJournalUids(array_slice($rawUids, 0, MailingListsManager::MAX_USERS)));
+
             // Resolve members to check count. If zero, automatically close the list.
             $members = MailingListsManager::resolveMembers($list);
             if (empty($members)) {
@@ -308,6 +312,40 @@ class AdministratemailinglistController extends Zend_Controller_Action
     }
 
     /**
+     * The mailing list of the current journal with this identifier, null when the identifier is invalid,
+     * unknown or belongs to another journal (all three are logged the same way).
+     */
+    private function findJournalList(mixed $rawId): ?MailingList
+    {
+        $id = PositiveId::from($rawId);
+        $list = $id === null ? null : MailingListsManager::getById($id);
+
+        if ($list === null || $list->getRvid() !== (int)RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'mailing_list_not_in_journal', ['list_id' => is_scalar($rawId) ? (string)$rawId : '']);
+            return null;
+        }
+
+        return $list;
+    }
+
+    /**
+     * Strictly positive, distinct uids of the people who hold a role in the current journal.
+     *
+     * @param array<mixed> $rawUids
+     * @return list<int>
+     */
+    private function keepJournalUids(array $rawUids): array
+    {
+        $uids = array_filter(array_map(PositiveId::from(...), $rawUids));
+
+        if ($uids === []) {
+            return [];
+        }
+
+        return array_values(array_unique(array_intersect($uids, MailingListsManager::getJournalUids(RVID))));
+    }
+
+    /**
      * Returns the list of ACL role IDs that may be assigned to a mailing list.
      * Excludes roles that are either too broad (root, member, guest) or managed
      * separately (reviewer, author).
@@ -342,10 +380,10 @@ class AdministratemailinglistController extends Zend_Controller_Action
             return;
         }
 
-        $id = (int)($params['id'] ?? 0);
-        $list = MailingListsManager::getById($id);
+        $list = $this->findJournalList($params['id'] ?? null);
 
-        if ($list && $list->getRvid() === (int)RVID) {
+        if ($list !== null) {
+            $id = (int)$list->getId();
             // Prevent deletion of mandatory list
             $mandatoryName = strtolower((string)RVCODE) . '@' . DOMAIN;
             if ($list->getName() === $mandatoryName) {

@@ -16,35 +16,6 @@ use PHPUnit\Framework\TestCase;
 class Episciences_UserManagerTest extends TestCase
 {
     // -------------------------------------------------------------------------
-    // getCorrespondingUidFromUuid — early returns (no DB needed)
-    // -------------------------------------------------------------------------
-
-    public function testGetCorrespondingUidFromUuidWithEmptyStringReturnsZero(): void
-    {
-        $result = Episciences_UserManager::getCorrespondingUidFromUuid('');
-        $this->assertSame(0, $result);
-    }
-
-    public function testGetCorrespondingUidFromUuidWithDefaultEmptyArgReturnsZero(): void
-    {
-        $result = Episciences_UserManager::getCorrespondingUidFromUuid();
-        $this->assertSame(0, $result);
-    }
-
-    public function testGetCorrespondingUidFromUuidWithNonExistentUuidReturnsZero(): void
-    {
-        // A well-formed UUID that does not exist in the database
-        $result = Episciences_UserManager::getCorrespondingUidFromUuid('00000000-0000-0000-0000-000000000000');
-        $this->assertSame(0, $result);
-    }
-
-    public function testGetCorrespondingUidFromUuidReturnsInt(): void
-    {
-        $result = Episciences_UserManager::getCorrespondingUidFromUuid('non-existent-uuid-value');
-        $this->assertIsInt($result);
-    }
-
-    // -------------------------------------------------------------------------
     // getUuidFromUid — early returns (no DB needed)
     // -------------------------------------------------------------------------
 

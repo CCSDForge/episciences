@@ -1,0 +1,32 @@
+<?php
+/**
+ * Tags of a mail template (administratemail/tagslist)
+ * @var \Episciences\Mail\Template\TemplateListItem $this->item
+ * @var bool $this->canEdit
+ */
+$item = $this->item;
+?>
+<div class="mail-template-actions">
+    <?php if ($this->canEdit) : ?>
+        <?= $this->partial('administratemail/template_edit_button.phtml', ['item' => $item]) ?>
+    <?php endif; ?>
+</div>
+<div class="mail-template-tags">
+    <ul class="list-inline mail-template-description">
+        <?php if ($item->recipient !== '') : ?>
+            <li><?= $this->escape($this->translate('Destinataire(s) :') . ' ' . $item->recipient) ?></li>
+        <?php endif; ?>
+        <?php if ($item->isAutomatic) : ?>
+            <li><?= $this->escape($this->translate('Mail automatique')) ?></li>
+        <?php endif; ?>
+        <li><?= $this->escape($item->key) ?></li>
+    </ul>
+    <dl>
+        <?php foreach ($item->tags as $tag => $description) : ?>
+            <div class="mail-template-tag">
+                <dt><?= $this->escape($tag) ?></dt>
+                <dd><?= $this->escape(ucfirst($description)) ?></dd>
+            </div>
+        <?php endforeach; ?>
+    </dl>
+</div>

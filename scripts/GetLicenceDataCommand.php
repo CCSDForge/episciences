@@ -2,9 +2,11 @@
 declare(strict_types=1);
 
 use Episciences\Console\ProgressAwareStreamHandler;
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -17,16 +19,14 @@ use Symfony\Component\Cache\Adapter\FilesystemAdapter;
  *
  * Replaces: scripts/getLicenceDataEnrichment.php (JournalScript)
  */
+#[AsCommand(name: 'enrichment:licences', description: 'Enrich licence data for all papers from repository APIs')]
 class GetLicenceDataCommand extends Command
 {
-    protected static $defaultName = 'enrichment:licences';
-
     private const ONE_MONTH = 3600 * 24 * 31;
 
     protected function configure(): void
     {
         $this
-            ->setDescription('Enrich licence data for all papers from repository APIs')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Run without writing to the database')
             ->addOption('rvcode', null, InputOption::VALUE_REQUIRED, 'Restrict processing to one journal (RV code)');
     }
@@ -44,7 +44,7 @@ class GetLicenceDataCommand extends Command
         $logger = new Logger('licenceEnrichment');
         $logger->pushHandler(new StreamHandler(EPISCIENCES_LOG_PATH . 'licenceEnrichment_' . date('Y-m-d') . '.log', Level::Info));
         $stdoutHandler = null;
-        if (!$io->isQuiet()) {
+        if (!$io->isQuiet() && !$io->isSilent()) {
             $stdoutHandler = new ProgressAwareStreamHandler('php://stdout', Level::Info);
             $logger->pushHandler($stdoutHandler);
         }
@@ -66,7 +66,7 @@ class GetLicenceDataCommand extends Command
 
         $db     = Zend_Db_Table_Abstract::getDefaultAdapter();
         $select = $db->select()
-            ->from(T_PAPERS, ['IDENTIFIER', 'DOCID', 'REPOID', 'VERSION'])
+            ->from(T_PAPERS, ['IDENTIFIER', 'DOCID', 'PAPERID', 'REPOID', 'VERSION'])
             ->where('REPOID != ?', 0)
             ->where('STATUS = ?', Episciences_Paper::STATUS_PUBLISHED)
             ->order('REPOID DESC');
@@ -82,7 +82,7 @@ class GetLicenceDataCommand extends Command
         $cache = new FilesystemAdapter('enrichmentLicences', self::ONE_MONTH, dirname(APPLICATION_PATH) . '/cache/');
 
         foreach ($rows as $value) {
-            $identifier = $value['IDENTIFIER'];
+            $identifier = Episciences_Paper::stripRefusedSuffix((string) $value['IDENTIFIER']);
             $repoId     = (int) $value['REPOID'];
             $docId      = (int) $value['DOCID'];
             $version    = (float) $value['VERSION'];
@@ -100,8 +100,13 @@ class GetLicenceDataCommand extends Command
                 $logger->info("Fetching licence data for {$identifier}");
                 $callArrayResp = Episciences_Paper_LicenceManager::getApiResponseByRepoId($repoId, $identifier, $version);
 
-                if (!$dryRun) {
-                    Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId((string) $repoId, $callArrayResp, $docId, $identifier);
+                if (
+                    !$dryRun
+                    && Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId((string) $repoId, $callArrayResp, $docId, $identifier) > 0
+                ) {
+                    // The license is part of the Crossref metadata (every row is a published paper). A no-op
+                    // unless automatic updates are on and the DOI of the paper is registered at Crossref.
+                    CrossrefDeposit::enqueueUpdate((int) $value['PAPERID']);
                 }
 
                 $item->set(json_encode($callArrayResp, JSON_THROW_ON_ERROR));

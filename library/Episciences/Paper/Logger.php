@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Mail\RefusalType;
+
 class Episciences_Paper_Logger
 {
     public const CODE_STATUS = 'status';
@@ -9,6 +11,8 @@ class Episciences_Paper_Logger
     public const CODE_REVIEWER_INVITATION = 'reviewer_invitation';
     public const CODE_REVIEWER_INVITATION_ACCEPTED = 'reviewer_invitation_accepted';
     public const CODE_REVIEWER_INVITATION_DECLINED = 'reviewer_invitation_declined';
+    // invitation linked to another account than the invited one
+    public const CODE_REVIEWER_INVITATION_LINKED = 'reviewer_invitation_linked';
     public const CODE_REVIEWER_ASSIGNMENT = 'reviewer_assignment';
     public const CODE_REVIEWER_UNASSIGNMENT = 'reviewer_unassignment';
     public const CODE_REVIEWING_IN_PROGRESS = 'reviewing_in_progress';
@@ -35,6 +39,9 @@ class Episciences_Paper_Logger
     public const CODE_ABANDON_PUBLICATION_PROCESS = 'abandon_publication_process';
     // Continue publication process
     public const CODE_CONTINUE_PUBLICATION_PROCESS = 'continue_publication_process';
+
+    public const CODE_CONTRIBUTOR_CHANGED = 'contributor_changed';
+
     // COPY EDITOR
     public const CODE_COPY_EDITOR_ASSIGNMENT = 'copy_editor_assignment';
     public const CODE_COPY_EDITOR_UNASSIGNMENT = 'copy_editor_unassignment';
@@ -63,6 +70,8 @@ class Episciences_Paper_Logger
     public const CODE_DOI_UPDATED = 'doi_updated';
 
     public const CODE_DOI_CANCELED = 'doi_canceled';
+    // Metadata deposit sent to Crossref (registration or update), see Episciences\Crossref\DoiUpdater
+    public const CODE_DOI_CROSSREF_DEPOSIT = 'doi_crossref_deposit';
 
     public const CODE_COI_REPORTED = "coi_reported";
     public const CODE_COI_REVERTED = "coi_reverted";
@@ -90,6 +99,7 @@ class Episciences_Paper_Logger
 
 
     public const CODE_REVISION_DEADLINE_UPDATED = 'revision_deadline_updated';
+    public const CODE_LICENSE_UPDATED = "paper_license_updated";
 
 
     // log type css class — sorted alphabetically by key (constant value)
@@ -103,6 +113,7 @@ class Episciences_Paper_Logger
         self::CODE_COI_REPORTED                         => self::DANGER,
         self::CODE_COI_REVERTED                         => self::SUCCESS,
         self::CODE_CONTINUE_PUBLICATION_PROCESS         => self::WARNING,
+        self::CODE_CONTRIBUTOR_CHANGED                  => self::WARNING,
         self::CODE_CE_AUTHOR_FINAL_VERSION_SUBMITTED    => self::VIOLET,
         self::CODE_CE_AUTHOR_FINALE_VERSION_DEPOSED     => self::VIOLET,
         self::CODE_CE_AUTHOR_FINALE_VERSION_REQUEST     => self::VIOLET,
@@ -115,6 +126,7 @@ class Episciences_Paper_Logger
         self::CODE_DD_UPLOADED                          => self::INFO,
         self::CODE_DOI_ASSIGNED                         => self::INFO,
         self::CODE_DOI_CANCELED                         => self::INFO,
+        self::CODE_DOI_CROSSREF_DEPOSIT                 => self::INFO,
         self::CODE_DOI_UPDATED                          => self::INFO,
         self::CODE_DOCUMENT_IMPORTED                    => self::INFO,
         self::CODE_EDITOR_ASSIGNMENT                    => self::WARNING,
@@ -123,6 +135,7 @@ class Episciences_Paper_Logger
         self::CODE_LD_ADDED                             => self::INFO,
         self::CODE_LD_CHANGED                           => self::INFO,
         self::CODE_LD_REMOVED                           => self::INFO,
+        self::CODE_LICENSE_UPDATED                      => self::INFO,
         self::CODE_MAIL_SENT                            => self::INFO,
         self::CODE_MAJOR_REVISION_REQUEST               => self::VIOLET,
         self::CODE_MINOR_REVISION_REQUEST               => self::VIOLET,
@@ -146,6 +159,7 @@ class Episciences_Paper_Logger
         self::CODE_REVIEWER_INVITATION                  => self::WARNING,
         self::CODE_REVIEWER_INVITATION_ACCEPTED         => self::WARNING,
         self::CODE_REVIEWER_INVITATION_DECLINED         => self::WARNING,
+        self::CODE_REVIEWER_INVITATION_LINKED           => self::WARNING,
         self::CODE_REVIEWER_UNASSIGNMENT                => self::WARNING,
         self::CODE_REVIEWING_COMPLETED                  => self::WARNING,
         self::CODE_REVIEWING_IN_PROGRESS                => self::WARNING,
@@ -167,6 +181,7 @@ class Episciences_Paper_Logger
         self::CODE_COI_REPORTED                         => "Conflit d'intérêts (CI)",
         self::CODE_COI_REVERTED                         => "Conflit d'intérêts (CI) : annulé",
         self::CODE_CONTINUE_PUBLICATION_PROCESS         => "Reprise du processus de publication",
+        self::CODE_CONTRIBUTOR_CHANGED                  => 'Changement de contributeur',
         self::CODE_CE_AUTHOR_FINAL_VERSION_SUBMITTED    => "Version finale soumise par l'auteur (édition)",
         self::CODE_CE_AUTHOR_FINALE_VERSION_DEPOSED     => "Version finale de l'auteur déposée (édition)",
         self::CODE_CE_AUTHOR_FINALE_VERSION_REQUEST     => "Demande de la version finale à l'auteur (édition)",
@@ -179,6 +194,7 @@ class Episciences_Paper_Logger
         self::CODE_DD_UPLOADED                          => 'Descripteur de données chargé',
         self::CODE_DOI_ASSIGNED                         => 'DOI assigné',
         self::CODE_DOI_CANCELED                         => 'DOI Annulé',
+        self::CODE_DOI_CROSSREF_DEPOSIT                 => 'DOI déposé chez Crossref',
         self::CODE_DOI_UPDATED                          => 'DOI mis à jour',
         self::CODE_DOCUMENT_IMPORTED                    => "Le document a été importé",
         self::CODE_EDITOR_ASSIGNMENT                    => "Assignation d'un rédacteur",
@@ -187,6 +203,7 @@ class Episciences_Paper_Logger
         self::CODE_LD_ADDED                             => "Ajout d'une donnée liée",
         self::CODE_LD_CHANGED                           => "Changement d'une donnée liée",
         self::CODE_LD_REMOVED                           => "Suppression d'une donnée liée",
+        self::CODE_LICENSE_UPDATED                      => "Licence mise à jour",
         self::CODE_MAIL_SENT                            => "Envoi d'un e-mail",
         self::CODE_MAJOR_REVISION_REQUEST               => 'Demande de modifications majeures',
         self::CODE_MINOR_REVISION_REQUEST               => 'Demande de modifications mineures',
@@ -210,6 +227,7 @@ class Episciences_Paper_Logger
         self::CODE_REVIEWER_INVITATION                  => "Invitation d'un relecteur",
         self::CODE_REVIEWER_INVITATION_ACCEPTED         => "Invitation de relecture acceptée",
         self::CODE_REVIEWER_INVITATION_DECLINED         => "Invitation de relecture refusée",
+        self::CODE_REVIEWER_INVITATION_LINKED           => "Invitation de relecture associée à un autre compte",
         self::CODE_REVIEWER_UNASSIGNMENT                => "Suppression d'un relecteur",
         self::CODE_REVIEWING_COMPLETED                  => "Relecture terminée",
         self::CODE_REVIEWING_IN_PROGRESS                => "Relecture en cours",
@@ -238,6 +256,7 @@ class Episciences_Paper_Logger
         self::CODE_COI_REPORTED                         => self::CATEGORY_EDITORIAL,
         self::CODE_COI_REVERTED                         => self::CATEGORY_EDITORIAL,
         self::CODE_CONTINUE_PUBLICATION_PROCESS         => self::CATEGORY_EDITORIAL,
+        self::CODE_CONTRIBUTOR_CHANGED                  => self::CATEGORY_EDITORIAL,
         self::CODE_CE_AUTHOR_FINAL_VERSION_SUBMITTED    => self::CATEGORY_EDITORIAL,
         self::CODE_CE_AUTHOR_FINALE_VERSION_DEPOSED     => self::CATEGORY_EDITORIAL,
         self::CODE_CE_AUTHOR_FINALE_VERSION_REQUEST     => self::CATEGORY_EDITORIAL,
@@ -250,6 +269,7 @@ class Episciences_Paper_Logger
         self::CODE_DD_UPLOADED                          => self::CATEGORY_EDITORIAL,
         self::CODE_DOI_ASSIGNED                         => self::CATEGORY_EDITORIAL,
         self::CODE_DOI_CANCELED                         => self::CATEGORY_EDITORIAL,
+        self::CODE_DOI_CROSSREF_DEPOSIT                 => self::CATEGORY_EDITORIAL,
         self::CODE_DOI_UPDATED                          => self::CATEGORY_EDITORIAL,
         self::CODE_DOCUMENT_IMPORTED                    => self::CATEGORY_SUBMISSION,
         self::CODE_EDITOR_ASSIGNMENT                    => self::CATEGORY_EDITORIAL,
@@ -258,6 +278,7 @@ class Episciences_Paper_Logger
         self::CODE_LD_ADDED                             => self::CATEGORY_EDITORIAL,
         self::CODE_LD_CHANGED                           => self::CATEGORY_EDITORIAL,
         self::CODE_LD_REMOVED                           => self::CATEGORY_EDITORIAL,
+        self::CODE_LICENSE_UPDATED                      => self::CATEGORY_EDITORIAL,
         self::CODE_MAIL_SENT                            => self::CATEGORY_COMMUNICATION,
         self::CODE_MAJOR_REVISION_REQUEST               => self::CATEGORY_EDITORIAL,
         self::CODE_MINOR_REVISION_REQUEST               => self::CATEGORY_EDITORIAL,
@@ -281,6 +302,7 @@ class Episciences_Paper_Logger
         self::CODE_REVIEWER_INVITATION                  => self::CATEGORY_REVIEW,
         self::CODE_REVIEWER_INVITATION_ACCEPTED         => self::CATEGORY_REVIEW,
         self::CODE_REVIEWER_INVITATION_DECLINED         => self::CATEGORY_REVIEW,
+        self::CODE_REVIEWER_INVITATION_LINKED           => self::CATEGORY_REVIEW,
         self::CODE_REVIEWER_UNASSIGNMENT                => self::CATEGORY_REVIEW,
         self::CODE_REVIEWING_COMPLETED                  => self::CATEGORY_REVIEW,
         self::CODE_REVIEWING_IN_PROGRESS                => self::CATEGORY_REVIEW,
@@ -334,6 +356,7 @@ class Episciences_Paper_Logger
         self::CODE_REVIEWER_INVITATION => 'glyphicon-envelope',
         self::CODE_REVIEWER_INVITATION_ACCEPTED => 'glyphicon-ok',
         self::CODE_REVIEWER_INVITATION_DECLINED => 'glyphicon-remove',
+        self::CODE_REVIEWER_INVITATION_LINKED => 'glyphicon-link',
         self::CODE_REVIEWING_IN_PROGRESS => 'glyphicon-time',
         self::CODE_REVIEWING_COMPLETED => 'glyphicon-ok-circle',
         self::CODE_ALTER_REPORT_STATUS => 'glyphicon-pencil',
@@ -353,6 +376,7 @@ class Episciences_Paper_Logger
         self::CODE_DOI_ASSIGNED => 'glyphicon-link',
         self::CODE_DOI_UPDATED => 'glyphicon-link',
         self::CODE_DOI_CANCELED => 'glyphicon-link',
+        self::CODE_DOI_CROSSREF_DEPOSIT => 'glyphicon-link',
         self::CODE_DOCUMENT_IMPORTED => 'glyphicon-cloud-upload',
         self::CODE_PAPER_UPDATED => 'glyphicon-cloud-upload',
         self::CODE_VERSION_REPOSITORY_UPDATED => 'glyphicon-cloud-upload',
@@ -377,6 +401,7 @@ class Episciences_Paper_Logger
         self::CODE_COI_REVERTED => 'glyphicon-ok',
         self::CODE_ABANDON_PUBLICATION_PROCESS => 'glyphicon-pause',
         self::CODE_CONTINUE_PUBLICATION_PROCESS => 'glyphicon-play',
+        self::CODE_CONTRIBUTOR_CHANGED => 'glyphicon-user',
         self::CODE_MONITORING_REFUSED => 'glyphicon-eye-close',
         self::CODE_ALTER_PUBLICATION_DATE => 'glyphicon-calendar',
         self::CODE_REVISION_DEADLINE_UPDATED => 'glyphicon-calendar',
@@ -421,6 +446,7 @@ class Episciences_Paper_Logger
         self::CODE_REVIEWER_INVITATION,
         self::CODE_REVIEWER_INVITATION_ACCEPTED,
         self::CODE_REVIEWER_INVITATION_DECLINED,
+        self::CODE_REVIEWER_INVITATION_LINKED,
         self::CODE_ABANDON_PUBLICATION_PROCESS,
         self::CODE_CONTINUE_PUBLICATION_PROCESS,
         self::CODE_COPY_EDITOR_ASSIGNMENT,
@@ -442,6 +468,7 @@ class Episciences_Paper_Logger
         self::CODE_PAPER_COMMENT_FROM_EDITOR_TO_AUTHOR,
         self::CODE_COI_REPORTED,
         self::CODE_COI_REVERTED,
+        self::CODE_CONTRIBUTOR_CHANGED,
         self::CODE_ACCEPTED_ASK_AUTHORS_FINAL_VERSION,
         self::CODE_NEW_REVIEWING_DEADLINE,
         self::CODE_LD_ADDED,
@@ -455,11 +482,11 @@ class Episciences_Paper_Logger
     }
 
     /**
-     * Decode a PAPER_LOG row's DETAIL JSON and extract the (status, statusCode, fullName, tag)
+     * Decode a PAPER_LOG row's DETAIL JSON and extract the (status, statusCode, refusalLabel, fullName, tag)
      * used to display it. Shared by the "Historique" panel and the activity timeline, so both
      * interpret log entries the exact same way.
      * @param array<string, mixed> $log a PAPER_LOG row (as returned by Episciences_Paper::getHistory())
-     * @return array{detail: array<string, mixed>, status: string, statusCode: int|null, fullName: string, tag: string}
+     * @return array{detail: array<string, mixed>, status: string, statusCode: int|null, refusalLabel: string|null, fullName: string, tag: string}
      */
     public static function extractLogDisplayData(array $log): array
     {
@@ -483,6 +510,8 @@ class Episciences_Paper_Logger
             ? $translate(Episciences_Paper::$_statusLabel[$statusCode])
             : $translate('undefined status');
 
+        $refusalLabel = self::refusalLabel($detail, $translate, (string)$translator?->getLocale());
+
         $fullName = 'undefined';
         if (isset($detail['user']['fullname'])) {
             $fullName = $detail['user']['fullname'];
@@ -496,9 +525,45 @@ class Episciences_Paper_Logger
             'detail' => $detail,
             'status' => $status,
             'statusCode' => $statusCode,
+            'refusalLabel' => $refusalLabel,
             'fullName' => $fullName,
             'tag' => $tag,
         ];
+    }
+
+    /**
+     * Type of a refusal and name of the variant used, for instance "Desk reject - Out of scope". Both come from the log:
+     * the template may have been changed or deleted since.
+     *
+     * @param array<string, mixed> $detail
+     * @param Closure(string): string $translate
+     */
+    private static function refusalLabel(array $detail, Closure $translate, string $locale): ?string
+    {
+        $type = is_string($detail['refusal_type'] ?? null) ? RefusalType::tryFrom($detail['refusal_type']) : null;
+        $typeLabel = $type === null ? null : $translate($type->labelKey());
+        $name = self::localizedName($detail['template_name'] ?? null, $locale);
+
+        if ($typeLabel === null || $name === null) {
+            return $typeLabel ?? $name;
+        }
+
+        return "$typeLabel - $name";
+    }
+
+    /**
+     * @param mixed $names name in each language of the journal when the paper was refused
+     * @return string|null name in the given language, else in English, else in the first language that has one
+     */
+    private static function localizedName(mixed $names, string $locale): ?string
+    {
+        if (!is_array($names)) {
+            return null;
+        }
+
+        $names = array_filter($names, static fn(mixed $name): bool => is_string($name) && trim($name) !== '');
+
+        return $names[$locale] ?? $names['en'] ?? array_values($names)[0] ?? null;
     }
 
     /**
@@ -516,8 +581,8 @@ class Episciences_Paper_Logger
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
         $data = [
-            'PAPERID' => $paperid,
-            'DOCID' => $docid,
+                'PAPERID' => $paperid,
+                'DOCID' => $docid,
             // ?? instead of ?: so that $uid = 0 is not silently replaced by EPISCIENCES_UID
             'UID'  => $uid  ?? EPISCIENCES_UID,
             'RVID' => $rvid ?? RVID,

@@ -41,8 +41,9 @@ class Episciences_User_AssignmentsManager
         if (!$cacheItem->isHit()) {
             $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
+            // the latest assignment to each item (highest ID: two assignments can have the same date)
             $subquery = $db->select()
-                ->from(T_ASSIGNMENTS, array('ITEMID', 'MAX(`WHEN`) AS WHEN'))
+                ->from(T_ASSIGNMENTS, array('LAST_ID' => new Zend_Db_Expr('MAX(ID)')))
                 ->group('ITEMID');
 
             $select = $db->select()
@@ -64,7 +65,7 @@ class Episciences_User_AssignmentsManager
             }
 
             if ($fetchLastOnly) {
-                $select->join(array('b' => $subquery), 'a.ITEMID = b.ITEMID AND a.`WHEN` = b.`WHEN`', array());
+                $select->join(array('b' => $subquery), 'a.ID = b.LAST_ID', array());
             }
 
             $result = array();
@@ -243,13 +244,51 @@ class Episciences_User_AssignmentsManager
         return $affected;
     }
 
+    /**
+     * Whether the reviewer of this assignment has a newer assignment on the same paper, outside the rows of the same
+     * invitation (answers add rows to an invitation): they were re-invited, or a review was entered on their behalf.
+     * The status of a reviewer is read from their latest assignment (@see Episciences_PapersManager::getReviewers()):
+     * removing the reviewer from an older invitation would cancel the newer one.
+     * A newer pending assignment counts only once its invitation is saved: the re-invitation saves the pending row
+     * before its invitation, and a failed save leaves a pending row that no page shows
+     * (@see Episciences_PapersManager::getInvitations()). An active assignment without invitation (review entered on
+     * behalf of the reviewer) counts.
+     */
+    public static function hasNewerReviewerAssignment(int $assignmentId): bool
+    {
+        if ($assignmentId < 1) {
+            return false;
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        $select = $db->select()
+            ->from(['a' => T_ASSIGNMENTS], [])
+            ->join(
+                ['later' => T_ASSIGNMENTS],
+                'later.RVID = a.RVID AND later.ITEMID = a.ITEMID AND later.ITEM = a.ITEM AND later.ROLEID = a.ROLEID'
+                . ' AND later.UID = a.UID AND later.TMP_USER = a.TMP_USER AND later.ID > a.ID',
+                [new Zend_Db_Expr('1')]
+            )
+            ->joinLeft(['invitation' => T_USER_INVITATIONS], 'invitation.ID = a.INVITATION_ID', [])
+            ->joinLeft(['later_invitation' => T_USER_INVITATIONS], 'later_invitation.ID = later.INVITATION_ID', [])
+            ->where('a.ID = ?', $assignmentId)
+            ->where('a.ROLEID = ?', Episciences_User_Assignment::ROLE_REVIEWER)
+            ->where('invitation.AID IS NULL OR later_invitation.AID IS NULL OR later_invitation.AID <> invitation.AID')
+            ->where('later.STATUS <> ? OR later_invitation.ID IS NOT NULL', Episciences_User_Assignment::STATUS_PENDING)
+            ->limit(1);
+
+        return $db->fetchOne($select) !== false;
+    }
+
     public static function reassignPaperCoAuthors(array $coAuthors, $newPaper) {
         if (!empty($coAuthors)) {
             foreach ($coAuthors as $coAuthor) {
                 /** @var Episciences_User $coAuthor */
                 /** @var Episciences_Paper $newPaper */
                 $assignment = new Episciences_User_Assignment();
-                $assignment->setRvid(RVID);
+                // Not the RVID constant: it is not defined in CLI (COAR Notify inbox)
+                $assignment->setRvid($newPaper->getRvid());
                 $assignment->setItemid($newPaper->getDocid());
                 $assignment->setItem('paper');
                 $assignment->setUid($coAuthor->getUid());

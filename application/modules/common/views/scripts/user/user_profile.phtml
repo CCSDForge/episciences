@@ -26,6 +26,10 @@ $managesThisPerson = $card->isRegistered()
     && $managesJournalMembers
     && (new Episciences_User())->hasRoles((int)$card->uid, (int)RVID);
 $showPrivate = $this->showPrivate ?? $card->canShowPrivateDetailsTo($viewerUid, $managesThisPerson);
+// Photo of the profile shown, not of the logged-in user (e.g. root viewing another account)
+$avatarUrl = $card->isRegistered()
+    ? $this->profileLink()->avatarUrl((int)$card->uid, $this->user['uuid'] ?? null, $card->name)
+    : $card->initialsDataUri();
 $languageName = $card->languageCode !== null
     ? ucfirst((string)Zend_Locale::getTranslation($card->languageCode, 'language', Episciences_Tools::getLocale()))
     : null;
@@ -33,7 +37,7 @@ $languageName = $card->languageCode !== null
 <div class="user-profile-card">
     <div class="user-profile-card-avatar">
         <?php // Decorative: the name is right next to it ?>
-        <img src="<?= $this->escape($card->avatarSrc($viewerUid, (string)Episciences_Auth::getPhotoVersion())) ?>"
+        <img src="<?= $this->escape($avatarUrl) ?>"
              class="user-photo-normal" alt="" width="90" height="90">
     </div>
 

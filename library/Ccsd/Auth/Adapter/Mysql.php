@@ -10,6 +10,8 @@
 
 namespace Ccsd\Auth\Adapter;
 
+use Episciences\User\Validate\SupportedCharacters;
+
 /**
  * Class Mysql
  * @package Ccsd\Auth\Adapter
@@ -49,6 +51,11 @@ class Mysql implements AdapterInterface
      */
     public function authenticate(): \Zend_Auth_Result
     {
+        // MySQL refuses to compare the column with a value that it cannot store: no account can match
+        if (!(new SupportedCharacters())->isValid($this->_username)) {
+            return self::invalidCredentials();
+        }
+
         // Get CAS database adapter
         $casDb = \Ccsd_Db_Adapter_Cas::getAdapter();
 
@@ -69,11 +76,7 @@ class Mysql implements AdapterInterface
 
         // Check result
         if (!$row) {
-            return new \Zend_Auth_Result(
-                \Zend_Auth_Result::FAILURE_CREDENTIAL_INVALID,
-                null,
-                ['Invalid credentials or account not validated']
-            );
+            return self::invalidCredentials();
         }
 
         // Create user object with CAS data
@@ -102,6 +105,15 @@ class Mysql implements AdapterInterface
             \Zend_Auth_Result::SUCCESS,
             $user,
             []
+        );
+    }
+
+    private static function invalidCredentials(): \Zend_Auth_Result
+    {
+        return new \Zend_Auth_Result(
+            \Zend_Auth_Result::FAILURE_CREDENTIAL_INVALID,
+            null,
+            ['Invalid credentials or account not validated']
         );
     }
 
@@ -137,10 +149,12 @@ class Mysql implements AdapterInterface
     public function pre_auth($controller): bool
     {
         $request = $controller->getRequest();
-        $params = $request->getParams();
+        // Credentials are only read from the posted login form, never from the URL
+        $params = $request->isPost() ? $request->getPost() : [];
 
         // Check if credentials are provided and not empty
         if (!isset($params['username']) || !isset($params['password']) ||
+            !is_string($params['username']) || !is_string($params['password']) ||
             empty(trim($params['username'])) || empty(trim($params['password']))) {
             // Display login form with user icon (not envelope)
             $form = new \Ccsd_User_Form_Login();

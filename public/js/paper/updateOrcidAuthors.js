@@ -205,6 +205,9 @@ class OrcidAuthorsManager {
                         'X-Requested-With': 'XMLHttpRequest',
                         'Content-Type':
                             'application/x-www-form-urlencoded; charset=UTF-8',
+                        'X-CSRF-Token':
+                            document.querySelector('meta[name="csrf-token"]')
+                                ?.content || '',
                     },
                     body: JSON.stringify(payload),
                 });
@@ -216,11 +219,35 @@ class OrcidAuthorsManager {
                         'Failed to update ORCID authors',
                         response.statusText
                     );
+                    this.alertRefusal(await this.readRefusalMessage(response));
                 }
             } catch (error) {
                 console.error('Error submitting ORCID authors:', error);
+                this.alertRefusal('');
             }
         });
+    }
+
+    /**
+     * Message of a refused request ({message} answer), or an empty string
+     * @param {Response} response
+     * @returns {Promise<string>}
+     */
+    async readRefusalMessage(response) {
+        try {
+            const body = await response.json();
+            return (body && body.message) || '';
+        } catch {
+            return '';
+        }
+    }
+
+    /**
+     * Tells the user that the ORCID were not saved
+     * @param {string} message
+     */
+    alertRefusal(message) {
+        window.alert(message || translate('Une erreur est survenue.'));
     }
 
     /**

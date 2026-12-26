@@ -19,9 +19,11 @@ echo $this->doctype('HTML5');
     <?php endif; ?>
     <?php
     // set head title **********************
-    if ($this->headTitle()->getContainer() == '' && $this->layout()->pageTitle) {
+    // documentTitle: set by the pages that have their own <h1>, pageTitle being displayed as the <h1> below
+    $documentTitle = $this->layout()->documentTitle ?: $this->layout()->pageTitle;
+    if ($this->headTitle()->getContainer() == '' && $documentTitle) {
         // if there is no headtitle but a pagetitle, use it as headtitle
-        $this->headTitle(RVNAME . ' - ' . $this->layout()->pageTitle);
+        $this->headTitle(RVNAME . ' - ' . $documentTitle);
     } elseif ($this->headTitle()->getContainer() == '' && $this->nav()->findActive($this->nav()->getContainer())) {
         // if possible, create a head title from navigation title
         $active = $this->nav()->findActive($this->nav()->getContainer());
@@ -54,6 +56,7 @@ echo $this->doctype('HTML5');
     // Episciences Main CSS
     $this->jQuery()->addStylesheet("/css/main.css");
 
+    $this->getHelper('webpackAssets')->queueStylesheet('toast');
     $this->jQuery()->addStylesheet(VENDOR_BOOTSTRAP);
     $this->jQuery()->addStylesheet(VENDOR_FONT_AWESOME);
     $this->jQuery()->addStylesheet(VENDOR_FONT_AWESOME_SOLID);
@@ -64,8 +67,10 @@ echo $this->doctype('HTML5');
     // JS
     $this->jQuery()->addJavascriptFile("/js/translation.php?lang=" . Zend_Registry::get('lang'));
     $this->jQuery()->addJavascriptFile(VENDOR_BOOTBOX);
+    $this->getHelper('webpackAssets')->queueScript('toast');
     $this->jQuery()->addJavascriptFile("/js/functions.js");
     $this->jQuery()->addJavascriptFile("/js/form.js");
+    $this->jQuery()->addJavascriptFile("/js/user/profile-dialog.js");
     $this->jQuery()->addJavascriptFile(VENDOR_JQUERY_URL_PARSER);
     $this->jQuery()->setLocalPath(VENDOR_JQUERY)->enable();
     $this->jQuery()->setUiLocalPath(VENDOR_JQUERY_UI)->UiEnable();
@@ -79,9 +84,8 @@ echo $this->doctype('HTML5');
 <body>
 
 
-<?php $this->navbar(true, ['languages' => Zend_Registry::get('languages'), 'lang' => Zend_Registry::get('lang')], true, ['isLogged' => Episciences_Auth::isLogged(), 'userRenderScript' => 'commons/user.phtml']); ?>
+<?php $this->navbar(true, ['languages' => Zend_Registry::get('languages'), 'lang' => Zend_Registry::get('lang')], true, ['isLogged' => Episciences_Auth::isLogged(), 'userRenderScript' => 'commons/user.phtml', 'accountActions' => !\Episciences\Maintenance\ReadOnlyMode::isEnabled()]); ?>
 <div id="container" class="container<?php echo $this->containerClass; ?>">
-
 
     <div class="logo">
         <?php
@@ -91,11 +95,7 @@ echo $this->doctype('HTML5');
         } ?>
     </div>
 
-    <?php if (EPISCIENCES_RENDER_ALERT_BANNER['STATUS']): ?>
-
-        <?= $this->render('commons/alert-banner.phtml') ?>
-
-    <?php endif; ?>
+    <?= $this->render('commons/maintenance-banner.phtml') ?>
 
     <?php ?>
 
@@ -118,28 +118,17 @@ echo $this->doctype('HTML5');
                         echo $this->render('commons/breadcrumbs.phtml');
                     }
 
-                    if ($this->layout()->pageTitle != '') {
-                        $title = $this->layout()->pageTitle;
-                    } else {
-                        $active = $this->nav()->findActive($this->nav()->getContainer());
-                        $title = $active ? $active['page']->getLabel() : '';
-                    }
+                    echo $this->render('commons/page-heading.phtml');
                     ?>
-                    <?php if (trim($title) != '') : ?>
-                        <h1><?php echo $this->translate($title); ?></h1>
-                    <?php endif; ?>
 
                     <?php if ($this->layout()->description != '') { ?>
                         <blockquote><?php echo $this->translate($this->layout()->description); ?></blockquote>
                         <hr/>
                     <?php } ?>
 
-                    <?php
-                    echo $this->DisplayFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR, false);
-                    echo $this->DisplayFlashMessages(Ccsd_View_Helper_Message::MSG_WARNING, false);
-                    echo $this->DisplayFlashMessages(Ccsd_View_Helper_Message::MSG_SUCCESS, false);
-                    echo $this->DisplayFlashMessages(Ccsd_View_Helper_Message::MSG_INFO, true);
-                    ?>
+                    <?php // Toasts are displayed as an overlay but stay here in the DOM (keyboard and reading order) ?>
+                    <div id="toast-container"></div>
+                    <?php echo $this->DisplayFlashMessages(); ?>
 
                     <?php echo $this->layout()->content; ?>
                 </div>

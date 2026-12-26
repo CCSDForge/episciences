@@ -7,6 +7,7 @@ use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -18,9 +19,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * Replaces: scripts/createDoajVolumeExports.php (JournalScript)
  */
+#[AsCommand(name: 'doaj:export-volumes', description: 'Create DOAJ XML volume exports for one journal or all journals.')]
 class CreateDoajVolumeExportsCommand extends Command
 {
-    protected static $defaultName = 'doaj:export-volumes';
     public const APICALLVOL = 'volumes?page=1&itemsPerPage=1000&rvcode=';
 
     private Logger $logger;
@@ -29,7 +30,6 @@ class CreateDoajVolumeExportsCommand extends Command
     protected function configure(): void
     {
         $this
-            ->setDescription('Create DOAJ XML volume exports for one journal or all journals.')
             ->addOption('rvcode', null, InputOption::VALUE_REQUIRED, 'Journal RV code, or "allJournals"')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Simulate without writing files or updating cache')
             ->addOption('ignore-cache', null, InputOption::VALUE_NONE, 'Bypass cache and force re-export')
@@ -58,14 +58,23 @@ class CreateDoajVolumeExportsCommand extends Command
             $io->note('Dry-run mode enabled — no files will be written.');
         }
 
-        $allJournals = $rvCodeParam === 'allJournals'
-            ? $this->retrieveJournalCodes()
-            : [$rvCodeParam];
+        $isAllJournals = $rvCodeParam === 'allJournals';
+        if ($isAllJournals) {
+            // The per-journal logger is not set yet: retrieveJournalCodes() needs one to report errors
+            $this->initLoggerForJournal($rvCodeParam, $io->isQuiet() || $io->isSilent());
+        }
+
+        $allJournals = $isAllJournals ? $this->retrieveJournalCodes() : [$rvCodeParam];
+
+        if ($allJournals === []) {
+            $io->error('No journal found to process. Check logs for details.');
+            return Command::FAILURE;
+        }
 
         $failed = false;
 
         foreach ($allJournals as $journal) {
-            $this->initLoggerForJournal($journal, $io->isQuiet());
+            $this->initLoggerForJournal($journal, $io->isQuiet() || $io->isSilent());
             try {
                 if ($removeCache) {
                     $cache = new FilesystemAdapter('doaj-volume-export', 0, CACHE_PATH_METADATA . $journal);
@@ -98,28 +107,27 @@ class CreateDoajVolumeExportsCommand extends Command
     /**
      * @return array<string>
      */
-    public function retrieveJournalCodes(int $itemsPerPage = 30): array
+    public function retrieveJournalCodes(): array
     {
-        $page     = 1;
-        $allCodes = [];
-
         try {
-            do {
-                $response = $this->client->request('GET', EPISCIENCES_API_URL . 'journals/', [
-                    'query' => [
-                        'page'         => $page,
-                        'itemsPerPage' => $itemsPerPage,
-                        'pagination'   => 'false',
-                    ],
-                ]);
-                $journals = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
-                $allCodes = array_merge($allCodes, array_column($journals, 'code'));
-                $page++;
-            } while (count($journals) === $itemsPerPage);
+            // Without "Accept: application/json" the API answers in JSON-LD (Hydra) and the journal
+            // list is nested under "hydra:member": reading the codes at the top level returned nothing.
+            // "pagination=false" returns every journal in one response.
+            $response = $this->client->request('GET', EPISCIENCES_API_URL . 'journals/', [
+                'headers' => ['Accept' => 'application/json'],
+                'query'   => ['pagination' => 'false'],
+            ]);
+            $journals = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
+            $members  = is_array($journals) ? ($journals['hydra:member'] ?? $journals) : null;
 
-            return $allCodes;
-        } catch (GuzzleException $e) {
-            $this->logger->error($e->getMessage(), [$e->getCode()]);
+            if (!is_array($members)) {
+                $this->logger->error('Failed to retrieve journal codes: unexpected API response format');
+                return [];
+            }
+
+            return array_values(array_filter(array_column($members, 'code')));
+        } catch (GuzzleException|\JsonException $e) {
+            $this->logger->error('Failed to retrieve journal codes: ' . $e->getMessage());
             return [];
         }
     }
@@ -154,7 +162,6 @@ class CreateDoajVolumeExportsCommand extends Command
         bool $dryRun
     ): void {
         $paperIdCollection = self::getPaperIdCollection($res['papers']);
-        $docIdCollection   = $this->getDocIdsSortedByPosition($paperIdCollection);
         $volumeId          = $res['vid'];
 
         // Bug A fix: was (string)(json_decode() !== $collection), a bool-to-string coercion
@@ -166,6 +173,8 @@ class CreateDoajVolumeExportsCommand extends Command
             return;
         }
 
+        // One API call per paper: only made once the cache says the volume must be exported again
+        $docIdCollection   = $this->getDocIdsSortedByPosition($paperIdCollection);
         $listOfDoajExports = [];
         foreach ($docIdCollection as $docId) {
             $listOfDoajExports[] = $this->fetchDoajExport($docId);

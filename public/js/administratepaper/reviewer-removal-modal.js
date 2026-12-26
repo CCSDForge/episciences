@@ -60,9 +60,9 @@ $(document).ready(function () {
             //init_instance_callback : function(editor) {editor.setContent(nl2br(body));},
             menubar: false,
             height: 400,
-            plugins: 'link code',
+            plugins: 'lists link code',
             external_plugins: {
-                inserttag: '/js/tinymce/plugins/es_tags/plugin.min.js',
+                inserttag: ES_TAGS_PLUGIN_URL,
             },
             toolbar1:
                 'bold italic underline | inserttag | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link',
@@ -85,6 +85,10 @@ function submit() {
         url: $('#reviewer-removal-form').attr('action'),
         type: 'POST',
         dataType: 'json',
+        headers: {
+            'X-CSRF-Token':
+                typeof getCsrfToken === 'function' ? getCsrfToken() : '',
+        },
         data: $('#modal-box form').serialize(),
         success: function (response) {
             if (response.status == 1) {
@@ -105,6 +109,9 @@ function submit() {
                         $(container).html(reviewers);
                         $(container).fadeIn();
                     },
+                    error: function (xhr) {
+                        $(container).html(getLoadingErrorAlert(xhr.status));
+                    },
                 });
 
                 // refresh paper history
@@ -121,11 +128,31 @@ function submit() {
                         $(logs_container).html(logs);
                         $(logs_container).fadeIn();
                     },
+                    error: function (xhr) {
+                        $(logs_container).html(getLoadingErrorAlert(xhr.status));
+                    },
                 });
             } else {
-                $('#modal-box .errors-message').html('* ' + response.message);
-                $('#modal-box .errors').fadeIn();
+                showModalError(response.message);
             }
         },
+        error: function (xhr) {
+            let message = xhr.responseJSON && xhr.responseJSON.message;
+            showModalError(
+                message ||
+                    translate(
+                        "Une erreur interne s'est produite, veuillez recommencer."
+                    )
+            );
+        },
     });
+}
+
+function showModalError(message) {
+    $('#modal-box .errors-message').text('* ' + message);
+    $('#modal-box .errors').fadeIn();
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { submit, showModalError };
 }

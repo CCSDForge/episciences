@@ -6,6 +6,7 @@ use Ccsd_User_Models_User;
 use Ccsd_User_Models_UserMapper;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use Zend_Db_Table_Abstract;
 
 /**
  * Unit tests for Ccsd_User_Models_UserMapper
@@ -107,4 +108,48 @@ class Ccsd_User_Models_UserMapperTest extends TestCase
         $this->assertSame('asmith', $result->USERNAME);
     }
 
+    public function testActivateAccountByUidRestrictsUpdateToPendingStatus(): void
+    {
+        $table = $this->createMock(\Ccsd_User_Models_DbTable_User::class);
+        $table->expects($this->once())
+            ->method('update')
+            ->with(
+                ['VALID' => 1],
+                ['UID = ?' => 123, 'VALID = ?' => 0]
+            )
+            ->willReturn(0);
+
+        $mapper = new Ccsd_User_Models_UserMapper();
+        $mapper->setDbTable($table);
+
+        $this->expectException(\Zend_Db_Adapter_Exception::class);
+        $mapper->activateAccountByUid(123);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function textsThatCannotBeStored(): iterable
+    {
+        yield 'emoji' => ["ada\u{1F52C}"];
+        yield 'rare CJK character in the domain' => ["ada@\u{20BB7}.example"];
+        yield 'malformed UTF-8' => ["ada\u{1F52C}\xFF"];
+    }
+
+    /**
+     * @dataProvider textsThatCannotBeStored
+     */
+    public function testATextThatCannotBeStoredMatchesNoAccountWithoutQuery(string $text): void
+    {
+        $table = $this->createMock(Zend_Db_Table_Abstract::class);
+        $table->expects($this->never())->method('select');
+        $table->expects($this->never())->method('fetchRow');
+        $table->expects($this->never())->method('fetchAll');
+        $mapper = new Ccsd_User_Models_UserMapper();
+        $mapper->setDbTable($table);
+
+        $this->assertNull($mapper->findByUsernameIncludingInactive($text));
+        $this->assertNull($mapper->findLoginByEmail($text));
+        $this->assertFalse($mapper->usernameExists($text));
+    }
 }

@@ -64,6 +64,9 @@ class Episciences_Mail_Tags
     public const TAG_REQUEST_MESSAGE = '%%REQUEST_MESSAGE%%';
     public const TAG_REQUEST_ANSWER = '%%REQUEST_ANSWER%%';
     public const TAG_CONTRIBUTOR_FULL_NAME = '%%CONTRIBUTOR_FULL_NAME%%';
+    // Contributor change - co-author status message
+    public const TAG_COAUTHOR_STATUS_MESSAGE = '%%COAUTHOR_STATUS_MESSAGE%%';
+    public const TAG_PAPER_URL_LINE = '%%PAPER_URL_LINE%%';
     public const TAG_REVIEWER_FULLNAME = '%%REVIEWER_FULLNAME%%';
     public const TAG_REVIEWER_SCREEN_NAME = '%%REVIEWER_SCREEN_NAME%%';
     public const TAG_PAPER_RATINGS = '%%PAPER_RATINGS%%';
@@ -85,6 +88,18 @@ class Episciences_Mail_Tags
     // Abandonner le processus de publication
     public const TAG_ACTION_DATE = '%%ACTION_DATE%%';
     public const TAG_ACTION_TIME = '%%ACTION_TIME%%';
+
+    // E-mail address change of an account
+    public const TAG_NEW_EMAIL = '%%NEW_EMAIL%%';
+    public const TAG_FORMER_EMAIL = '%%FORMER_EMAIL%%';
+    public const TAG_REQUEST_IP = '%%REQUEST_IP%%';
+    public const TAG_SUPPORT_EMAIL = '%%SUPPORT_EMAIL%%';
+    // Always the platform support, unlike TAG_SUPPORT_EMAIL
+    public const TAG_EPISCIENCES_SUPPORT_EMAIL = '%%EPISCIENCES_SUPPORT_EMAIL%%';
+    public const TAG_LINK_VALIDITY = '%%LINK_VALIDITY%%';
+    public const TAG_CANCEL_LINK = '%%CANCEL_LINK%%';
+    // Password change of an account
+    public const TAG_LOST_PASSWORD_LINK = '%%LOST_PASSWORD_LINK%%';
 
     public const TAG_EDITOR_SCREEN_NAME = '%%EDITOR_SCREEN_NAME%%';
     public const TAG_EDITOR_FULL_NAME = '%%EDITOR_FULL_NAME%%';
@@ -145,6 +160,48 @@ class Episciences_Mail_Tags
     ];
 
     /**
+     * Tags holding a plain text typed by a user or imported from a repository (names, usernames, e-mail addresses,
+     * article title, authors, free texts of a form): escaped for the HTML body by Episciences_Mail::replaceTags(),
+     * raw in the subject (@see \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody())
+     */
+    public const array TEXT_TAGS = [
+        self::TAG_SENDER_FULL_NAME,
+        self::TAG_SENDER_SCREEN_NAME,
+        self::TAG_SENDER_EMAIL,
+        self::TAG_SENDER_FIRST_NAME,
+        self::TAG_SENDER_LAST_NAME,
+        self::TAG_RECIPIENT_FULL_NAME,
+        self::TAG_RECIPIENT_SCREEN_NAME,
+        self::TAG_RECIPIENT_USERNAME,
+        self::TAG_RECIPIENT_EMAIL,
+        self::TAG_RECIPIENT_FIRST_NAME,
+        self::TAG_RECIPIENT_LAST_NAME,
+        self::TAG_REVIEWER_FULLNAME,
+        self::TAG_REVIEWER_SCREEN_NAME,
+        self::TAG_REVIEWER_MAIL,
+        self::TAG_AUTHOR_FULL_NAME,
+        self::TAG_AUTHOR_SCREEN_NAME,
+        self::TAG_AUTHOR_EMAIL,
+        self::TAG_AUTHORS_NAMES,
+        self::TAG_CONTRIBUTOR_FULL_NAME,
+        self::TAG_EDITOR_FULL_NAME,
+        self::TAG_EDITOR_SCREEN_NAME,
+        self::TAG_COI_EDITOR_FULL_NAME,
+        self::TAG_REQUESTER_SCREEN_NAME,
+        self::TAG_NEW_EMAIL,
+        self::TAG_FORMER_EMAIL,
+        self::TAG_ARTICLE_TITLE,
+        // screen names of the volume editors, separated by ", " (Episciences_Volume::formatEditors())
+        self::TAG_VOLUME_EDITORS,
+        // usernames, one per line (UserDefaultController::sendLostLoginEmail()): the line breaks are kept
+        self::TAG_MAIL_ACCOUNT_USERNAME_LIST,
+        // free texts of the refusal form of an invitation (ReviewersManager::refuseInvitationForm()): the line breaks
+        // are kept
+        self::TAG_REVIEWER_SUGGESTION,
+        self::TAG_REFUSAL_REASON,
+    ];
+
+    /**
      * Tags that can be overridden even if already set (e.g., for anonymization purposes)
      */
     public const OVERRIDABLE_TAGS = [
@@ -167,6 +224,14 @@ class Episciences_Mail_Tags
         self::TAG_ACCEPTANCE_DATE_ISO  => "date d'acceptation d'un article au format ISO",
         self::TAG_ACTION_DATE => "date de l'action",
         self::TAG_ACTION_TIME => "heure de l'action",
+        self::TAG_NEW_EMAIL => "nouvelle adresse e-mail du compte",
+        self::TAG_FORMER_EMAIL => "ancienne adresse e-mail du compte",
+        self::TAG_REQUEST_IP => "adresse IP depuis laquelle la demande a été faite",
+        self::TAG_SUPPORT_EMAIL => "courriel du support technique de la revue (à défaut, celui de la plateforme)",
+        self::TAG_EPISCIENCES_SUPPORT_EMAIL => "courriel du support Episciences",
+        self::TAG_LINK_VALIDITY => "durée de validité du lien (e.g. : 24 heures)",
+        self::TAG_CANCEL_LINK => "lien d'annulation de la demande",
+        self::TAG_LOST_PASSWORD_LINK => "lien de la page de réinitialisation du mot de passe",
         self::TAG_ALL_REVIEW_RESOURCES_LINK => 'lien vers les ressources de la revue (e.g. : https://dmtcs.episciences.org/website/public)',
         self::TAG_ANSWER => 'texte de la réponse à une demande de modifications',
         self::TAG_ARTICLE_ID => 'identifiant de l’article',

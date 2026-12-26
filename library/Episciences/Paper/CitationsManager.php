@@ -64,14 +64,6 @@ class Episciences_Paper_CitationsManager
     }
 
     /**
-     * @deprecated Use Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView()
-     */
-    public static function createOrcidStringForView(string $orcid): string
-    {
-        return Episciences_Paper_Citations_ViewFormatter::createOrcidStringForView($orcid);
-    }
-
-    /**
      * @deprecated Use Episciences_Paper_Citations_ViewFormatter::reorganizeForBookChapter()
      */
     public static function reorganizeForBookChapter(array $citation): array
@@ -100,54 +92,11 @@ class Episciences_Paper_CitationsManager
     // ────────────────────────────────────────────
     /**
      * @throws JsonException
-     * @throws \Psr\Cache\InvalidArgumentException
-     * @deprecated Use Episciences_Paper_Citations_EnrichmentService::getAllCitationInfoAndFormat()
-     */
-    public static function getAllCitationInfoAndFormat(
-        array $metadataInfoCitation,
-        array $globalInfoMetadata,
-        int $i,
-        string $doiWhoCite
-    ): array {
-        return Episciences_Paper_Citations_EnrichmentService::getAllCitationInfoAndFormat(
-            $metadataInfoCitation,
-            $globalInfoMetadata,
-            $i,
-            $doiWhoCite
-        );
-    }
-
-    /**
-     * @throws JsonException
-     * @throws \Psr\Cache\InvalidArgumentException
-     * @deprecated Use Episciences_Paper_Citations_EnrichmentService::processCitationsByDoiCited()
-     */
-    public static function processCitationsByDoiCited(string $doiWhoCite, array $globalInfoMetadata, int $i): array
-    {
-        return Episciences_Paper_Citations_EnrichmentService::processCitationsByDoiCited(
-            $doiWhoCite,
-            $globalInfoMetadata,
-            $i
-        );
-    }
-
-    /**
-     * @throws JsonException
      * @deprecated Use Episciences_Paper_Citations_EnrichmentService::persist()
      */
     public static function insertOrUpdateCitationsByDocId(array $globalInfoMetadata, int $docId): void
     {
         Episciences_Paper_Citations_EnrichmentService::persist($globalInfoMetadata, $docId);
-    }
-
-    /**
-     * @throws JsonException
-     * @throws \Psr\Cache\InvalidArgumentException
-     * @deprecated Use Episciences_Paper_Citations_EnrichmentService::extractAndStore()
-     */
-    public static function extractCitationsAndInsertInDb(array $apiCallCitationCache, int $docId): void
-    {
-        Episciences_Paper_Citations_EnrichmentService::extractAndStore($apiCallCitationCache, $docId);
     }
 
     // ────────────────────────────────────────────

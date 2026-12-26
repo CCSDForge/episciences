@@ -283,7 +283,7 @@ final class Episciences_Paper_DoiQueueTest extends TestCase
         $q = new Episciences_Paper_DoiQueue();
         $keys = array_keys($q->toArray());
 
-        self::assertSame(['id_doi_queue', 'paperid', 'doi_status', 'date_init', 'date_updated'], $keys);
+        self::assertSame(['id_doi_queue', 'paperid', 'doi_status', 'date_init', 'date_updated', 'last_error', 'last_deposit_hash'], $keys);
     }
 
     public function testToArrayReflectsSetValues(): void
@@ -294,6 +294,8 @@ final class Episciences_Paper_DoiQueueTest extends TestCase
             'doi_status'   => Episciences_Paper_DoiQueue::STATUS_PUBLIC,
             'date_init'    => '2026-01-01 00:00:00',
             'date_updated' => '2026-05-01 00:00:00',
+            'last_error'   => 'Invalid ISSN',
+            'last_deposit_hash' => str_repeat('a', 64),
         ]);
 
         self::assertSame([
@@ -302,6 +304,8 @@ final class Episciences_Paper_DoiQueueTest extends TestCase
             'doi_status'   => Episciences_Paper_DoiQueue::STATUS_PUBLIC,
             'date_init'    => '2026-01-01 00:00:00',
             'date_updated' => '2026-05-01 00:00:00',
+            'last_error'   => 'Invalid ISSN',
+            'last_deposit_hash' => str_repeat('a', 64),
         ], $q->toArray());
     }
 
@@ -309,5 +313,47 @@ final class Episciences_Paper_DoiQueueTest extends TestCase
     {
         $q = new Episciences_Paper_DoiQueue();
         self::assertSame(Episciences_Paper_DoiQueue::STATUS_NOT_ASSIGNED, $q->toArray()['doi_status']);
+    }
+
+    public function testTrackingColumnsAreNullByDefault(): void
+    {
+        $q = new Episciences_Paper_DoiQueue(['last_error' => null, 'last_deposit_hash' => null]);
+
+        self::assertNull($q->getLast_error());
+        self::assertNull($q->getLast_deposit_hash());
+    }
+
+    // =========================================================================
+    // Failure statuses and journal display
+    // =========================================================================
+
+    public function testFailureStatusesHaveAnHtmlTemplate(): void
+    {
+        self::assertSame('failed', Episciences_Paper_DoiQueue::STATUS_FAILED);
+        self::assertSame('update-failed', Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED);
+        self::assertSame(
+            '<span class="label label-danger">%s</span>',
+            Episciences_Paper_DoiQueue::getStatusHtmlTemplate(Episciences_Paper_DoiQueue::STATUS_FAILED)
+        );
+        self::assertNotSame(
+            Episciences_Paper_DoiQueue::getStatusHtmlTemplate(Episciences_Paper_DoiQueue::STATUS_NOT_ASSIGNED),
+            Episciences_Paper_DoiQueue::getStatusHtmlTemplate(Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED)
+        );
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function journalDisplayStatuses(): iterable
+    {
+        yield 'update pending shown as public' => [Episciences_Paper_DoiQueue::STATUS_UPDATE_PENDING, Episciences_Paper_DoiQueue::STATUS_PUBLIC];
+        yield 'update failed shown as public' => [Episciences_Paper_DoiQueue::STATUS_UPDATE_FAILED, Episciences_Paper_DoiQueue::STATUS_PUBLIC];
+        yield 'failed registration shown as failed' => [Episciences_Paper_DoiQueue::STATUS_FAILED, Episciences_Paper_DoiQueue::STATUS_FAILED];
+        yield 'requested unchanged' => [Episciences_Paper_DoiQueue::STATUS_REQUESTED, Episciences_Paper_DoiQueue::STATUS_REQUESTED];
+        yield 'manual unchanged' => [Episciences_Paper_DoiQueue::STATUS_MANUAL, Episciences_Paper_DoiQueue::STATUS_MANUAL];
+    }
+
+    /** @dataProvider journalDisplayStatuses */
+    public function testJournalDisplayStatus(string $stored, string $displayed): void
+    {
+        self::assertSame($displayed, Episciences_Paper_DoiQueue::getJournalDisplayStatus($stored));
     }
 }

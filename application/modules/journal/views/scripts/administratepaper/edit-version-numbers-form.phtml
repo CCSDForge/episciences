@@ -7,6 +7,10 @@ $action = $this->action ?? '#';
 $prefix = $this->prefix ?? 'prefix';
 $min = $this->min ?? '';
 $max = $this->max ?? '';
+// No version to offer: the repository may have a newer one when it did not answer
+$emptyMessage = ($this->repositoryUnavailable ?? false)
+    ? \Episciences\Paper\RepositoryVersionsService::REPOSITORY_UNAVAILABLE_MESSAGE
+    : 'La version actuelle est la version la plus récente.';
 ?>
 <div id="<?= $prefix ?>">
 
@@ -78,7 +82,7 @@ $max = $this->max ?? '';
 
     <?php else : ?>
 
-        <p class="text-warning"><?= $this->translate('La version actuelle est la version la plus récente.') ?>
+        <p class="text-warning"><?= $this->escape($this->translate($emptyMessage)) ?>
             <a class="btn btn-default btn-xs pull-right close" role="button" aria-hidden="true"
                onclick="$('.popover').hide();">
                 &times;

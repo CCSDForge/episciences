@@ -8,10 +8,8 @@
  *  - DOI_PATTERN: regex matches expected valid / invalid DOI strings
  *  - validateDoiInput: empty, pattern-mismatch, and valid cases
  *  - updateDoiDisplay: DOM updates for #doi-link and div.paper-doi a
- *
- * Excluded from this suite:
- *  - getDoiForm: depends on jQuery Bootstrap popovers (getCommunForm),
- *    tested at a higher level (integration/E2E).
+ *  - removeDoi / getDoiForm: request token header and expired-session
+ *    feedback (Bootstrap popover stubbed, form inserted directly)
  */
 
 // ---------------------------------------------------------------------------
@@ -68,6 +66,16 @@ global.locale = 'en';
 global.author = '';
 global.paper_ratings = '';
 global.isRequiredRevisionDeadline = false;
+global.htmlEntities = str =>
+    String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// Shared "Reload the page" button (loaded before view.js in the page).
+global.createDoiReloadButton =
+    require('../../../public/js/administratepaper/doi-reload-button').createDoiReloadButton;
+
+// Shared message of a refused DOI request (loaded before view.js in the page).
+global.doiRefusalMessage =
+    require('../../../public/js/administratepaper/doi-refusal-message').doiRefusalMessage;
 
 // ---------------------------------------------------------------------------
 // Load the module under test
@@ -77,7 +85,25 @@ const {
     validateDoiInput,
     updateDoiDisplay,
     DOI_PATTERN,
+    removeCoAuthor,
+    profileMenuItem,
+    canRemoveReviewer,
+    getDoiForm,
+    removeDoi,
+    alertPaperDateRefusal,
+    getPublicationDateForm,
+    getVersionEditingForm,
+    getRevisionDeadlineForm,
+    getEditingPopover,
+    refreshPaperHistory,
 } = require('../../../public/js/administratepaper/view');
+const { createJQueryStub, createDeferred } = require('../helpers/jquery-dom-stub');
+const {
+    loadGetLoadingErrorAlert,
+    findLoadingErrorAlert,
+} = require('../helpers/loading-error-alert');
+
+const getLoadingErrorAlert = loadGetLoadingErrorAlert();
 
 // ---------------------------------------------------------------------------
 // DOI_PATTERN
@@ -257,5 +283,490 @@ describe('updateDoiDisplay', () => {
         // The value must be stored as text; no <img> element must be created.
         expect(doiLink.children).toHaveLength(0);
         expect(doiLink.textContent).toContain('<img');
+    });
+});
+
+describe('removeCoAuthor', () => {
+    beforeEach(() => {
+        global.fetch = jest.fn().mockResolvedValue({ ok: true });
+        document.head.innerHTML =
+            '<meta name="csrf-token" content="session-token">';
+    });
+
+    afterEach(() => {
+        document.head.innerHTML = '';
+    });
+
+    test('posts the co-author to remove as an AJAX request', async () => {
+        await removeCoAuthor(12, 34, 5);
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(url).toBe('/administratepaper/ajaxrequestremovecoauthor');
+        expect(options.method).toBe('POST');
+        expect(options.headers['X-Requested-With']).toBe('XMLHttpRequest');
+        expect(Object.fromEntries(options.body)).toEqual({
+            docId: '12',
+            uid: '34',
+            rvid: '5',
+        });
+    });
+
+    test('sends the session request token', async () => {
+        await removeCoAuthor(12, 34, 5);
+
+        const [, options] = global.fetch.mock.calls[0];
+        expect(options.headers['X-CSRF-Token']).toBe('session-token');
+    });
+
+    test('sends an empty token when the page has none (rejected server-side)', async () => {
+        document.head.innerHTML = '';
+
+        await removeCoAuthor(12, 34, 5);
+
+        const [, options] = global.fetch.mock.calls[0];
+        expect(options.headers['X-CSRF-Token']).toBe('');
+    });
+
+    test('does not throw on a network error', async () => {
+        global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
+
+        await expect(removeCoAuthor(12, 34, 5)).resolves.toBeUndefined();
+    });
+
+    test('tells the user when the removal is refused', async () => {
+        global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403 });
+        const alertSpy = jest
+            .spyOn(window, 'alert')
+            .mockImplementation(() => {});
+
+        await removeCoAuthor(12, 34, 5);
+
+        expect(alertSpy).toHaveBeenCalledWith('Une erreur est survenue.');
+        alertSpy.mockRestore();
+    });
+
+    test('does not alert when the removal succeeds', async () => {
+        const alertSpy = jest
+            .spyOn(window, 'alert')
+            .mockImplementation(() => {});
+
+        await removeCoAuthor(12, 34, 5);
+
+        expect(alertSpy).not.toHaveBeenCalled();
+        alertSpy.mockRestore();
+    });
+});
+
+// ---------------------------------------------------------------------------
+// profileMenuItem
+// ---------------------------------------------------------------------------
+
+describe('canRemoveReviewer', () => {
+    test.each([
+        ['pending', 0, false, true],
+        // removing the reviewer cancels the expired invitation and stops its reminder
+        ['expired', 0, false, true],
+        // reviewer invited again since: removing them would cancel the newer invitation
+        ['expired', 0, true, false],
+        ['active', 0, false, true],
+        ['uninvited', 0, false, true],
+        ['active', 1, false, false],
+        ['active', 2, false, false],
+        ['uninvited', 1, false, false],
+        ['declined', 0, false, false],
+        ['cancelled', 0, false, false],
+        ['inactive', 0, false, false],
+    ])(
+        'status %s, report status %i, invited again %s: %s',
+        (status, rating, reinvited, expected) => {
+            expect(canRemoveReviewer(status, rating, reinvited)).toBe(
+                expected
+            );
+        }
+    );
+
+    test('the invited again flag defaults to false', () => {
+        expect(canRemoveReviewer('expired', 0)).toBe(true);
+    });
+});
+
+describe('profileMenuItem', () => {
+    function button(attributes) {
+        const element = document.createElement('button');
+        Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
+        return element;
+    }
+
+    test('no item when the server gave no profile URL (profile not visible)', () => {
+        expect(profileMenuItem(button({ 'data-uid': '42' }))).toBe('');
+    });
+
+    test('the item opens the profile dialog with the URLs built by the server', () => {
+        const container = document.createElement('ul');
+        container.innerHTML = profileMenuItem(
+            button({
+                'data-profile-url': '/rvcode/user/view/uuid/0f8fad5b-d9cb-469f-a165-70867728950e',
+                'data-profile-card': '/rvcode/user/card/uuid/0f8fad5b-d9cb-469f-a165-70867728950e',
+            })
+        );
+
+        const link = container.querySelector('a');
+        expect(link.getAttribute('href')).toBe('/rvcode/user/view/uuid/0f8fad5b-d9cb-469f-a165-70867728950e');
+        expect(link.dataset.profileCard).toBe('/rvcode/user/card/uuid/0f8fad5b-d9cb-469f-a165-70867728950e');
+        expect(link.hasAttribute('data-profile-dialog')).toBe(true);
+        expect(link.hasAttribute('target')).toBe(false);
+        expect(link.textContent.trim()).toBe('Voir le profil');
+    });
+
+    test('the URLs are escaped', () => {
+        const html = profileMenuItem(button({ 'data-profile-url': '/x" onmouseover="alert(1)' }));
+
+        expect(html).not.toContain('" onmouseover');
+        expect(html).toContain('&quot;');
+    });
+});
+
+/** Let the fetch promise chains of removeDoi / getDoiForm settle. */
+async function flushPromises() {
+    for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+    }
+}
+
+/** Fetch mock resolving with a JSON payload. */
+function jsonResponse(payload) {
+    return jest
+        .fn()
+        .mockResolvedValue({ ok: true, json: () => Promise.resolve(payload) });
+}
+
+/** A refused request: its status and an empty body */
+function refusedResponse(status) {
+    return jest.fn().mockResolvedValue({
+        ok: false,
+        status,
+        json: () =>
+            Promise.reject(new SyntaxError('Unexpected end of JSON input')),
+    });
+}
+
+describe('removeDoi', () => {
+    beforeEach(() => {
+        document.head.innerHTML =
+            '<meta name="csrf-token" content="session-token">';
+        document.body.innerHTML = `
+            <div id="doi-status-loader" hidden></div>
+            <span id="doi-link">10.1/abc</span>
+            <div id="doi-status"></div>
+            <button id="removeDoi">Cancel DOI</button>
+        `;
+    });
+
+    afterEach(() => {
+        document.head.innerHTML = '';
+        document.body.innerHTML = '';
+    });
+
+    test('sends the session request token', async () => {
+        global.fetch = jsonResponse({ success: true, error: '' });
+
+        removeDoi(document.getElementById('removeDoi'), 1, 2, '10.1/abc');
+        await flushPromises();
+
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(url).toBe('/administratepaper/ajaxrequestremovedoi');
+        expect(options.headers['X-CSRF-Token']).toBe('session-token');
+    });
+
+    test('still sends the request with an empty token when the meta is missing', async () => {
+        document.head.innerHTML = '';
+        global.fetch = jsonResponse({ success: true, error: '' });
+
+        removeDoi(document.getElementById('removeDoi'), 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const [, options] = global.fetch.mock.calls[0];
+        expect(options.headers['X-CSRF-Token']).toBe('');
+    });
+
+    test('offers a reload button when the session has expired', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            error: 'Your session has expired.',
+            reload: true,
+        });
+
+        removeDoi(document.getElementById('removeDoi'), 1, 2, '10.1/abc');
+        await flushPromises();
+
+        const alert = document.querySelector('#doi-status .alert-danger');
+        expect(alert.getAttribute('role')).toBe('alert');
+        expect(alert.textContent).toContain('Your session has expired.');
+        const button = alert.querySelector('button');
+        expect(button).not.toBeNull();
+        expect(button.type).toBe('button');
+        expect(button.textContent).toBe('Recharger la page');
+        // The DOI is left untouched.
+        expect(document.getElementById('doi-link').textContent).toBe(
+            '10.1/abc'
+        );
+    });
+
+    test('replaces the previous alert and disables the button when the session has expired', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            error: 'Your session has expired.',
+            reload: true,
+        });
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(
+            document.querySelectorAll('#doi-status .alert-danger')
+        ).toHaveLength(1);
+        expect(button.disabled).toBe(true);
+    });
+
+    test('explains a refusal of the paper access check', async () => {
+        global.fetch = refusedResponse(403);
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        const alert = document.querySelector('#doi-status .alert-danger');
+        expect(alert.textContent).toContain(
+            "Vous n'avez pas les droits suffisants pour modifier le DOI de cet article."
+        );
+        expect(alert.textContent).not.toContain('Network error');
+        expect(button.disabled).toBe(false);
+        expect(document.getElementById('doi-link').textContent).toBe(
+            '10.1/abc'
+        );
+    });
+
+    test('keeps the button enabled after another error', async () => {
+        global.fetch = jsonResponse({ success: false, error: 'Not found' });
+        const button = document.getElementById('removeDoi');
+
+        removeDoi(button, 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(button.disabled).toBe(false);
+    });
+
+    test('does not offer a reload button for other errors', async () => {
+        global.fetch = jsonResponse({ success: false, error: 'Not found' });
+
+        removeDoi(document.getElementById('removeDoi'), 1, 2, '10.1/abc');
+        await flushPromises();
+
+        expect(
+            document.querySelector('#doi-status .alert-danger')
+        ).not.toBeNull();
+        expect(document.querySelector('#doi-status button')).toBeNull();
+    });
+});
+
+describe('getDoiForm (DOI save)', () => {
+    const formHtml = `
+        <form action="/administratepaper/savedoi">
+            <input type="hidden" name="docid" value="7">
+            <input type="text" name="doi" value="10.1234/abc">
+            <button type="submit">Save</button>
+        </form>`;
+
+    /** Open the form (popover stubbed: the form is put in the DOM directly) and submit it. */
+    async function submitDoiForm() {
+        document.body.innerHTML =
+            '<button id="editDoi">Edit</button>' + formHtml;
+        global.getCommonForm = jest.fn(() => Promise.resolve(formHtml));
+        getDoiForm(document.getElementById('editDoi'), 5);
+        await flushPromises();
+
+        const form = document.querySelector('form');
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flushPromises();
+        return form;
+    }
+
+    beforeEach(() => {
+        document.head.innerHTML =
+            '<meta name="csrf-token" content="session-token">';
+    });
+
+    afterEach(() => {
+        document.head.innerHTML = '';
+        document.body.innerHTML = '';
+        delete global.getCommonForm;
+    });
+
+    test('sends the session request token', async () => {
+        global.fetch = jsonResponse({ success: false, doi: '', error: 'x' });
+
+        await submitDoiForm();
+
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(url).toBe('/administratepaper/savedoi');
+        expect(options.headers['X-CSRF-Token']).toBe('session-token');
+    });
+
+    test('still sends the request with an empty token when the meta is missing', async () => {
+        document.head.innerHTML = '';
+        global.fetch = jsonResponse({ success: false, doi: '', error: 'x' });
+
+        await submitDoiForm();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const [, options] = global.fetch.mock.calls[0];
+        expect(options.headers['X-CSRF-Token']).toBe('');
+    });
+
+    test('offers a reload button and keeps the submit disabled when the session has expired', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            doi: '',
+            error: 'Your session has expired.',
+            reload: true,
+        });
+
+        const form = await submitDoiForm();
+
+        const error = form.querySelector('.doi-form-error');
+        expect(error.getAttribute('role')).toBe('alert');
+        expect(error.textContent).toContain('Your session has expired.');
+        expect(error.querySelector('button[type="button"]')).not.toBeNull();
+        expect(form.querySelector('[type="submit"]').disabled).toBe(true);
+    });
+
+    test('explains a refusal of the paper access check', async () => {
+        global.fetch = refusedResponse(404);
+
+        const form = await submitDoiForm();
+
+        const error = form.querySelector('.doi-form-error');
+        expect(error.textContent).toBe(
+            "Ce contenu n'existe pas ou vous n'avez pas l'autorisation de le consulter."
+        );
+        expect(form.querySelector('[type="submit"]').disabled).toBe(false);
+    });
+
+    test('re-enables the submit without a reload button for other errors', async () => {
+        global.fetch = jsonResponse({
+            success: false,
+            doi: '',
+            error: 'Motif de DOI incorrect',
+        });
+
+        const form = await submitDoiForm();
+
+        const error = form.querySelector('.doi-form-error');
+        expect(error.textContent).toBe('Motif de DOI incorrect');
+        expect(error.querySelector('button')).toBeNull();
+        expect(form.querySelector('[type="submit"]').disabled).toBe(false);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// alertPaperDateRefusal (publication date and revision deadline forms)
+// ---------------------------------------------------------------------------
+
+describe('alertPaperDateRefusal', () => {
+    let alertMock;
+
+    beforeEach(() => {
+        alertMock = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        alertMock.mockRestore();
+    });
+
+    test('alerts the message of the server', () => {
+        alertPaperDateRefusal({ responseJSON: { message: 'Page expired' } });
+
+        expect(alertMock).toHaveBeenCalledWith('Page expired');
+    });
+
+    test('alerts a generic message when the answer has none', () => {
+        alertPaperDateRefusal({ responseText: '<html></html>' });
+
+        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Popover forms: a second click on the same button closes the form
+// ---------------------------------------------------------------------------
+
+describe('popover forms closed by a second click', () => {
+    beforeEach(() => {
+        // getCommonForm() answers false when the click closes the form opened by the same button
+        global.getCommonForm = jest.fn(() => false);
+    });
+
+    afterEach(() => {
+        delete global.getCommonForm;
+    });
+
+    test.each([
+        ['getPublicationDateForm', () => getPublicationDateForm(document.createElement('button'), 1)],
+        ['getVersionEditingForm', () => getVersionEditingForm(document.createElement('button'), 1)],
+        ['getRevisionDeadlineForm', () => getRevisionDeadlineForm(document.createElement('button'), 1)],
+        [
+            'getEditingPopover',
+            () => getEditingPopover(document.createElement('button'), 1, '/pre', '/post', 'target'),
+        ],
+    ])('%s does not request the form again', (_name, open) => {
+        expect(open).not.toThrow();
+        expect(global.getCommonForm).toHaveBeenCalledTimes(1);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// refreshPaperHistory
+// ---------------------------------------------------------------------------
+
+describe('refreshPaperHistory', () => {
+    let request;
+
+    beforeEach(() => {
+        document.body.innerHTML =
+            '<div id="history"><div class="panel-body">Previous history</div></div>';
+        global.$ = createJQueryStub();
+        global.getLoader = () => '<div class="loader"></div>';
+        global.getLoadingErrorAlert = getLoadingErrorAlert;
+        request = createDeferred();
+        global.ajaxRequest = jest.fn(() => request);
+    });
+
+    afterEach(() => {
+        global.$ = jQueryStub;
+        global.getLoader = () => '';
+        global.ajaxRequest = undefined;
+        delete global.getLoadingErrorAlert;
+    });
+
+    test('displays the loaded history', () => {
+        refreshPaperHistory(5);
+        request.resolve('<p>History</p>');
+
+        expect(global.ajaxRequest).toHaveBeenCalledWith('/administratepaper/displaylogs', { docid: 5 });
+        expect(document.querySelector('#history .panel-body').innerHTML).toBe('<p>History</p>');
+    });
+
+    test('shows an error alert when the history cannot be loaded', () => {
+        refreshPaperHistory(5);
+        request.reject({ status: 404 }, 'error');
+
+        const history = document.querySelector('#history .panel-body');
+        expect(findLoadingErrorAlert(history)).not.toBeNull();
+        expect(history.querySelector('.loader')).toBeNull();
     });
 });

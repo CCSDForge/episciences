@@ -1,8 +1,14 @@
 <?php
 
+use Episciences\Crossref\Enqueue\CrossrefDeposit;
+use Episciences\Hal\HalTeiSource;
+use Episciences\Mail\RecipientFieldDecorator;
+use Episciences\Paper\Record\TitleNormalizer;
+use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
+use Episciences\Mail\HtmlBody;
+use Episciences\Mail\TemplateVariantManager;
 use GuzzleHttp\Exception\GuzzleException;
-use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Psr\Log\LogLevel;
 
 class Episciences_PapersManager
@@ -10,11 +16,56 @@ class Episciences_PapersManager
 
     public const NONE_FILTER = '0';
     public const WITH_FILTER = '-1';
+
+    /**
+     * Tables holding the rows of one paper version (table => DOCID column), purged by deletePaper().
+     * In deletion order: a table referencing another one comes first.
+     */
+    public const VERSION_TABLES = [
+        T_PAPER_COMMENTS => 'DOCID',
+        T_MAIL_LOG => 'DOCID',
+        T_PAPER_VISITS => 'DOCID',
+        VISITS_TEMP => 'DOCID',
+        T_LOGS => 'DOCID',
+        T_REVIEWER_REPORTS => 'DOCID',
+        T_PAPER_SETTINGS => 'DOCID',
+        T_ALIAS => 'DOCID',
+        // paper_citations references PAPERS
+        T_PAPER_CITATIONS => 'docid',
+        T_PAPERS => 'DOCID',
+        T_VOLUME_PAPER => 'DOCID',
+        T_PAPER_LICENCES => 'docid',
+        T_PAPER_LICENSE_CODE => 'docid',
+        // data_descriptor references files
+        T_PAPER_DATA_DESCRIPTOR => 'docid',
+        T_FILES => 'docid',
+        T_PAPER_FILES => 'doc_id',
+        T_PAPER_DATASETS => 'doc_id',
+        T_PAPER_CLASSIFICATIONS => 'docid',
+    ];
+
+    /**
+     * Tables holding the rows shared by every version of a paper (table => PAPERID column),
+     * purged with the last remaining version only.
+     */
+    public const PAPER_TABLES = [
+        T_VOLUME_PAPER_POSITION => 'PAPERID',
+        T_PAPER_PROJECTS => 'paperid',
+        T_PAPER_CONFLICTS => 'paper_id',
+        T_PAPER_AUTHORS => 'paperid',
+        T_DOI_QUEUE => 'paperid',
+    ];
     // "suggestion" filter value matching any known decision suggestion type
     public const ANY_SUGGESTION_FILTER = 'any';
     // Only the paper management lists offer the decision-suggestion filter
     public const SUGGESTION_FILTER_CONTROLLER = 'administratepaper';
     public const ACCEPTED_ASK_AUTHORS_FINAL_VERSION_ACTION_TYPE = 'acceptedAskAuthorsFinalVersion';
+    // updateRecordData() updated the record, but one of its steps failed
+    public const RECORD_UPDATE_FAILURE_MESSAGE = "La mise à jour des métadonnées de cet article est incomplète : une partie de ses données (fichiers, données liées, auteurs ou enrichissements) n'a pas pu être enregistrée. Veuillez réessayer plus tard.";
+    // updateRecordData() read the record from the fallback source: the OAI-PMH server of the repository is unavailable
+    public const RECORD_FROM_FALLBACK_MESSAGE = "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article ont été lues chez DataCite. La prochaine mise à jour les relira dans l'archive ouverte.";
+    // updateRecordData() could read the record neither from the repository nor from its fallback source
+    public const REPOSITORY_UNAVAILABLE_MESSAGE = "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article n'ont pas été modifiées. Veuillez réessayer plus tard.";
 
     /**
      * @return array
@@ -206,7 +257,7 @@ class Episciences_PapersManager
                         }
 
                     } else {
-                        $select = self::volumesFilter($select, $value, $isFilterInfos, $filteredRvid);
+                        $select = self::volumesFilter($select, (array)$value, $isFilterInfos, $filteredRvid);
                     }
 
                 }
@@ -336,7 +387,7 @@ class Episciences_PapersManager
 
         $select = $db->select()
             ->from(['a' => T_ASSIGNMENTS], $columns)
-            ->join(['b' => self::getAssignedPapersForSelectedRoleQuery($uid, $roleId)], 'a.ITEMID = b.ITEMID AND a.`WHEN` = b.`WHEN`', [])
+            ->join(['b' => self::getAssignedPapersForSelectedRoleQuery($uid, $roleId)], 'a.ID = b.LAST_ID', [])
             ->where('ITEM = ?', 'paper');
 
         if (is_array($roleId)) {
@@ -381,7 +432,9 @@ class Episciences_PapersManager
     }
 
     /**
-     * get assigned papers docids for each selected editor
+     * The latest assignment of each selected user, for each role and each paper (highest ID: two assignments can have the
+     * same date). Not the latest assignment of the paper: an editor assigned before another one is still an editor of it.
+     * Temporary users are left out; fetchLastPaperAssignmentForSelectedRoleQuery() only keeps the rows found here.
      * @param array $uid
      * @param string | string[] $roleId
      * @return Zend_Db_Select
@@ -390,7 +443,7 @@ class Episciences_PapersManager
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $select = $db->select()
-            ->from(T_ASSIGNMENTS, ['ITEMID', 'MAX(`WHEN`) AS WHEN'])
+            ->from(T_ASSIGNMENTS, ['LAST_ID' => new Zend_Db_Expr('MAX(ID)')])
             ->where('ITEM = ?', 'paper');
 
         if (is_array($roleId)) {
@@ -405,7 +458,11 @@ class Episciences_PapersManager
             $select->where('UID IN (?)', $uid);
         }
 
-        $select->group('ITEMID');
+        // Accounts only (the selected users and the search by name are accounts): the UID of a temporary user is the ID
+        // of its T_TMP_USER row, which can be the UID of an account.
+        $select->where('TMP_USER = ?', 0);
+
+        $select->group(['ITEMID', 'UID', 'ROLEID']);
         return $select;
     }
 
@@ -435,17 +492,19 @@ class Episciences_PapersManager
     private static function allPapersAssignedToRole(string $roleId = 'editor'): Zend_Db_Select
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        // the latest assignment of each user to each paper (highest ID: two assignments can have the same date);
+        // a temporary user's ID can be equal to a user's UID: TMP_USER keeps them apart
         $subQuery = $db->select()
-            ->from(T_ASSIGNMENTS, ['ITEMID', 'MAX(`WHEN`) AS WHEN'])
+            ->from(T_ASSIGNMENTS, ['LAST_ID' => new Zend_Db_Expr('MAX(ID)')])
             ->where('ITEM = ?', 'paper')
             ->where('ROLEID = ?', $roleId)
             ->where('RVID = ?', RVID)
-            ->group(['ITEMID', 'UID']);
+            ->group(['ITEMID', 'UID', 'TMP_USER']);
 
         return $db->select()
             ->distinct()
             ->from(['a' => T_ASSIGNMENTS], ['DOCID' => 'ITEMID'])
-            ->join(['b' => $subQuery], 'a.ITEMID = b.ITEMID AND a.`WHEN` = b.`WHEN`', [])
+            ->join(['b' => $subQuery], 'a.ID = b.LAST_ID', [])
             ->where('ITEM = ?', 'paper')
             ->where('ROLEID = ?', $roleId)
             ->where('RVID = ?', RVID)
@@ -530,19 +589,32 @@ class Episciences_PapersManager
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
+        // The word is searched as typed: % and _ are not wildcards
+        $pattern = '%' . addcslashes($word, '%_\\') . '%';
+
+        // Conditions of each column, joined with OR
+        $conditions = [];
+
         if ((int)$word !== 0) {
 
-            // Colonne Id permanent et Id document
-            $where = 'CONVERT(PAPERID, CHAR) LIKE ? OR CONVERT(DOCID, CHAR) LIKE ? ';
-            // Colonne Date de proposition
-            $where .= "OR CONVERT(SUBMISSION_DATE, CHAR) LIKE ? ";
-            // Colonne Date de publication
-            $where .= "OR  CONVERT(PUBLICATION_DATE, CHAR) LIKE ? ";
+            // Colonnes Id permanent, Id document, Date de proposition et Date de publication
+            foreach (['PAPERID', 'DOCID', 'SUBMISSION_DATE', 'PUBLICATION_DATE'] as $column) {
+                $conditions[] = $db->quoteInto("CONVERT($column, CHAR) LIKE ?", $pattern);
+            }
+        }
 
-        } else {
+        // An id or a date alone is only searched above; a text starting with a digit (e.g. 3D printing) is also searched below
+        if ((int)$word === 0 || preg_match('/^[\d\s:.\/-]*$/D', $word) !== 1) {
+
+            // The titles and the names are stored in utf8mb3: they have no 4-byte character (e.g. emoji) to find
+            $isStorable = preg_match('/[\x{10000}-\x{10FFFF}]/u', $word) !== 1;
 
             // Colonne titre
-            $where = "RECORD LIKE '%<dc:title' ? '</dc:title>%' ";
+            if ($isStorable) {
+                // RECORD is XML: & < > are stored as entities, quotes are not
+                $titlePattern = '%' . addcslashes(htmlspecialchars($word, ENT_NOQUOTES, 'UTF-8'), '%_\\') . '%';
+                $conditions[] = $db->quoteInto('RECORD LIKE ?', '%<dc:title' . $titlePattern . '</dc:title>%');
+            }
 
             // Colonne statut
             $paperStatus = [];
@@ -555,65 +627,78 @@ class Episciences_PapersManager
             $statusCondition = self::makeCondition($paperStatus, $word);
 
             if ($statusCondition !== '') {
-                $where .= "OR STATUS IN ($statusCondition) ";
+                $conditions[] = "STATUS IN ($statusCondition)";
             }
 
             // Colonne Volume
             $volumeCondition = self::makeCondition($volumes, $word, 'getNameKey');
             if ($volumeCondition !== '') {
                 //Volume primaire
-                $where .= "OR VID IN ($volumeCondition) ";
+                $conditions[] = "VID IN ($volumeCondition)";
                 //Inclure les documents qui ont un volume secondaire
                 $papersWithSecondaryVolume = self::getVolumesQuery(['DOCID'], $rvid)->where("vpt.VID IN ($volumeCondition) ");
-                $where .= "OR DOCID IN ($papersWithSecondaryVolume) ";
+                $conditions[] = "DOCID IN ($papersWithSecondaryVolume)";
             }
 
             // Colonne Section
             $sectionCondition = self::makeCondition($sections, $word, 'getNameKey');
             if ($sectionCondition !== '') {
-                $where .= "OR SID IN ($sectionCondition) ";
+                $conditions[] = "SID IN ($sectionCondition)";
             }
 
 
             //Colonnes Contributeurs, Relecteurs et Rédacteurs
-
-            $assignedTo = ['editor'];
-
-            if (!Zend_Registry::get('isCoiEnabled')) {
-                $assignedTo[] = 'reviewer';
+            if ($isStorable) {
+                $conditions[] = self::contributorsCondition($pattern);
             }
-
-
-            $query1 = $db
-                ->select()
-                ->from(['u' => T_USERS], ['USER_ID' => 'UID', 'SCREEN_NAME'])
-                ->joinLeft(['p' => T_PAPERS], 'u.UID = p.UID')
-                ->joinLeft(
-                    ['a' => self::fetchLastPaperAssignmentForSelectedRoleQuery([], $assignedTo)],
-                    'u.UID = a.UID_ROLE',
-                    ['ITEMID' => 'DOCID']
-                );
-
-            $query2 = $db
-                ->select()
-                ->from(['q2' => $query1], ['DOCID'])
-                ->where('SCREEN_NAME LIKE ? ', "%$word%");
-
-            $query3 = $db
-                ->select()
-                ->from(['q2' => $query1], ['ITEMID'])
-                ->where('SCREEN_NAME LIKE ? ', "%$word%")
-                ->where('ITEMID NOT IN (?)', Episciences_UserManager::getSubmittedPapersQuery(Episciences_Auth::getUid()));
-
-            $query4 = $db->select()->union([$query2, $query3]);
-
-            $where .= "OR DOCID IN ($query4)";
 
         }
 
-        $select->where($where, '%' . $word . '%');
+        $select->where($conditions === [] ? '0 = 1' : implode(' OR ', $conditions));
 
         return $select;
+    }
+
+    /**
+     * Papers whose contributor, editors or reviewers have a name matching the pattern
+     *
+     * @throws Zend_Db_Select_Exception
+     */
+    private static function contributorsCondition(string $pattern): string
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        $assignedTo = ['editor'];
+
+        if (!Zend_Registry::get('isCoiEnabled')) {
+            $assignedTo[] = 'reviewer';
+        }
+
+
+        $query1 = $db
+            ->select()
+            ->from(['u' => T_USERS], ['USER_ID' => 'UID', 'SCREEN_NAME'])
+            ->joinLeft(['p' => T_PAPERS], 'u.UID = p.UID')
+            ->joinLeft(
+                ['a' => self::fetchLastPaperAssignmentForSelectedRoleQuery([], $assignedTo)],
+                'u.UID = a.UID_ROLE',
+                ['ITEMID' => 'DOCID']
+            );
+
+        $query2 = $db
+            ->select()
+            ->from(['q2' => $query1], ['DOCID'])
+            ->where('SCREEN_NAME LIKE ?', $pattern);
+
+        $query3 = $db
+            ->select()
+            ->from(['q2' => $query1], ['ITEMID'])
+            ->where('SCREEN_NAME LIKE ?', $pattern)
+            ->where('ITEMID NOT IN (?)', Episciences_UserManager::getSubmittedPapersQuery(Episciences_Auth::getUid()));
+
+        $query4 = $db->select()->union([$query2, $query3]);
+
+        return "DOCID IN ($query4)";
     }
 
     /**
@@ -635,8 +720,7 @@ class Episciences_PapersManager
     private static function makeCondition(array $array, string $word = '', string $method_name = ''): string
     {
         //Echapper les métacaractères dans les Expressions Régulières
-        $metacharacters = '^ \. [ ] $ ( ) * + ? | { } \\';
-        $word = addcslashes($word, $metacharacters);
+        $word = preg_quote($word, '/');
         if (!empty($array)) {
 
             $valuesName = [];
@@ -750,38 +834,6 @@ class Episciences_PapersManager
     public static function countPapersWithPendingSuggestions(int $rvId, int $type): int
     {
         return self::countPendingSuggestionsByType($rvId)[$type] ?? 0;
-    }
-
-    /**
-     * Renvoie un tableau de papiers triés par la clé passée en paramètres
-     * @param $list
-     * @param $key
-     * @return false|mixed
-     */
-    public static function sortBy($list, $key)
-    {
-        if (empty($list)) {
-            return false;
-        }
-
-        $result = [];
-        foreach ($list as $id => $item) {
-            $method = 'get' . ucfirst(strtolower($key));
-            $itemKey = 0;
-            if (method_exists($item, $method)) {
-                $itemKey = $item->$method();
-            }
-            $result[$itemKey][$id] = $item;
-        }
-
-        Episciences_Tools::multi_ksort($result);
-
-        if ($key === 'STATUS') {
-            uksort($result, 'self::statusCmp');
-        }
-
-
-        return $result;
     }
 
     /**
@@ -904,76 +956,73 @@ class Episciences_PapersManager
         // fetch assignments (invitations don't have a docid, and are linked to an assignment)
         $select = self::getLatestInvitationByDocIdQuery($docId);
 
-        //$debugQuery = $select->__toString();
-
         $data = $db?->fetchAll($select);
 
-        //reviewers array
+        // Reviewer cache, shared by every invitation of this paper.
+        // Regular users are stored under their UID, temporary ones under $reviewers['tmp'][UID],
+        // because the two identity spaces use independent auto-increment sequences.
         $reviewers = ['tmp' => []];
 
-        //prepare array
+        // Group the assignment history rows by invitation.
+        // USER_ASSIGNMENT is insert-only: a single invitation accumulates one row per status
+        // transition ('pending' -> 'active' -> 'inactive' ...), and all of them carry the same
+        // INVITATION_AID.
         $source = [];
         foreach ($data as $row) {
 
-            if (array_key_exists($row['ASSIGNMENT_ID'], $source)) { // remove duplicated invitations
+            // WARNING -- this test does not do what its original comment ("remove duplicated
+            // invitations") claimed: it compares an ASSIGNMENT_ID against the *first-level* keys
+            // of $source, which are INVITATION_AIDs. Since the row that created the invitation
+            // always has ASSIGNMENT_ID === INVITATION_AID (Episciences_User_Invitation::setAid()
+            // stores the id of the 'pending' assignment), what it actually does is drop that
+            // original row as soon as the invitation has more than one row.
+            //
+            // It is deliberately left untouched here: removing it is a behaviour change, not a
+            // clean-up. The original row would come back, the $assignmentId === $invitationAid
+            // branch of mergeAssignmentHistory() would start firing, and ASSIGNMENT_DATE would
+            // switch from "date of the last status change" to "date of the invitation".
+            // Episciences_Mail_Reminder::getLatestInvitationDate() reads exactly that field to
+            // schedule reviewer reminders, so reminders would suddenly be computed from the
+            // invitation date instead of the acceptance date. That deserves its own pull request.
+            //
+            // Note that the guard is redundant for actual duplicates anyway: the assignment
+            // below is keyed by ASSIGNMENT_ID, so a repeated row would simply overwrite itself.
+            if (array_key_exists($row['ASSIGNMENT_ID'], $source)) {
                 continue;
             }
+
             self::addAnswersDate($row);
             $source[$row['INVITATION_AID']][$row['ASSIGNMENT_ID']] = $row;
         }
 
-        //sort array
         $invitations = [];
-        foreach ($source as $aid => $row) {
-            $reviewer = null;
-            $tmp = [];
-            foreach ($row as $id => $invitation) {
-                $isTmpUser = false;
-                //recuperation du dernier état connu de l'invitation
-                if (empty($tmp)) {
-                    $tmp = $invitation;
-                }
-                //recuperation des infos de l'invitation d'origine, s'il y a eu une réponse à l'invitation
-                if (!empty($tmp) && $aid === $id) {
-                    $tmp['ASSIGNMENT_DATE'] = $invitation['ASSIGNMENT_DATE'];
-                }
 
-                //fetch reviewer detail
-                if ($invitation['TMP_USER']) {
-                    $isTmpUser = true;
-                    if (!array_key_exists($invitation['UID'], $reviewers['tmp'])) {
-                        $reviewer = new Episciences_User_Tmp();
+        foreach ($source as $aid => $historyRows) {
 
-                        if (!empty($reviewer->find($invitation['UID']))) {
-                            $reviewer->generateScreen_name();
-                            $reviewers['tmp'][$invitation['UID']] = $reviewer;
-                        }
+            // One entry per invitation, whatever the number of history rows it holds.
+            // This push used to sit inside the loop over the history rows, which appended the
+            // very same invitation once per row: reviewers were then listed several times by
+            // sortInvitations().
+            $invitation = self::mergeAssignmentHistory($historyRows, (int)$aid);
 
-                    }
-                } elseif (!array_key_exists($invitation['UID'], $reviewers)) {
-                    $reviewer = new Episciences_Reviewer();
-                    if ($reviewer->findWithCAS($invitation['UID'])) {
-                        $reviewers[$invitation['UID']] = $reviewer;
-                    } else {
-                        trigger_error('CAS USER UID = ' . $invitation['UID'] . ' NOT FOUND', E_USER_WARNING);
-                        continue;
-                    }
-                }
-
-
-                if ($reviewer) {
-                    $tmp['reviewer'] = self::reviewerProcess($reviewer, $docId, $rvId, $isTmpUser);
-                }
-
-                $key = !$isTmpUser ? $invitation['UID'] : 'tmp_' . $invitation['UID'];
-
-                if (!array_key_exists('reviewer', $tmp) && array_key_exists($key, $reviewers)) {
-
-                    $tmp['reviewer'] = self::reviewerProcess($reviewers[$key], $docId, $rvId, $isTmpUser);
-                }
-                $invitations[$key][] = $tmp;
+            if ($invitation === []) {
+                continue;
             }
 
+            $isTmpUser = (bool)$invitation['TMP_USER'];
+            $uid = (int)$invitation['UID'];
+            $reviewer = self::findInvitationReviewer($uid, $isTmpUser, $reviewers);
+
+            if ($reviewer === null) {
+                // No CAS identity: there is nothing to display for this invitation.
+                trigger_error('CAS USER UID = ' . $uid . ' NOT FOUND', E_USER_WARNING);
+                continue;
+            }
+
+            $invitation['reviewer'] = self::reviewerProcess($reviewer, $docId, $rvId, $isTmpUser);
+
+            $key = $isTmpUser ? 'tmp_' . $uid : $uid;
+            $invitations[$key][] = $invitation;
         }
 
         if ($sorted) {
@@ -983,6 +1032,87 @@ class Episciences_PapersManager
         }
 
         return $result;
+    }
+
+    /**
+     * Collapses the assignment history of a single invitation into the one row to display.
+     *
+     * USER_ASSIGNMENT is insert-only, so an invitation is represented by as many rows as it went
+     * through status transitions. Only one of them is meaningful to the caller: the most recent
+     * state of the invitation.
+     *
+     * @param array<int, array<string, mixed>> $historyRows rows of one invitation, keyed by
+     *                                                      ASSIGNMENT_ID and ordered by
+     *                                                      ASSIGNMENT_DATE DESC (most recent first)
+     * @param int $invitationAid ASSIGNMENT_ID of the row that created the invitation
+     * @return array<string, mixed> empty when $historyRows is empty
+     */
+    private static function mergeAssignmentHistory(array $historyRows, int $invitationAid): array
+    {
+        $merged = [];
+
+        foreach ($historyRows as $assignmentId => $row) {
+
+            // The query orders by ASSIGNMENT_DATE DESC: the first row is the latest known state.
+            if ($merged === []) {
+                $merged = $row;
+            }
+
+            // ... but the date of the original assignment (when the reviewer was invited) is the
+            // one worth showing once the invitation has been answered.
+            //
+            // In practice this branch only fires for invitations that still have a single row:
+            // the guard in getInvitations() drops the original row from any longer history. See
+            // the comment there before relying on this.
+            if ($assignmentId === $invitationAid) {
+                $merged['ASSIGNMENT_DATE'] = $row['ASSIGNMENT_DATE'];
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * Resolves, and caches, the user an invitation was sent to.
+     *
+     * @param int $uid
+     * @param bool $isTmpUser
+     * @param array<int|string, mixed> $reviewers cache shared across the invitations of a paper,
+     *                                            updated in place
+     * @return Episciences_User|null null only when the CAS lookup of a regular user fails, which
+     *                               makes the invitation undisplayable
+     */
+    private static function findInvitationReviewer(int $uid, bool $isTmpUser, array &$reviewers): ?Episciences_User
+    {
+        if ($isTmpUser) {
+
+            if (!array_key_exists($uid, $reviewers['tmp'])) {
+                $tmpReviewer = new Episciences_User_Tmp();
+
+                // find() legitimately fails when the temporary account has been removed, typically
+                // after the reviewer created a real one. The invitation is still returned rather
+                // than hidden from the editors, which is the pre-existing behaviour.
+                if (!empty($tmpReviewer->find($uid))) {
+                    $tmpReviewer->generateScreen_name();
+                }
+
+                $reviewers['tmp'][$uid] = $tmpReviewer;
+            }
+
+            return $reviewers['tmp'][$uid];
+        }
+
+        if (!array_key_exists($uid, $reviewers)) {
+            $reviewer = new Episciences_Reviewer();
+
+            if (!$reviewer->findWithCAS($uid)) {
+                return null;
+            }
+
+            $reviewers[$uid] = $reviewer;
+        }
+
+        return $reviewers[$uid];
     }
 
     /**
@@ -1019,12 +1149,13 @@ class Episciences_PapersManager
     {
         $db = Zend_Db_Table::getDefaultAdapter();
 
-        $subMaxDate = $db?->select()
+        // the latest row of each invitation: an answer or a cancellation inserts a row with the same AID, possibly
+        // in the same second as the previous one, so the latest row is the one with the highest ID, not the latest date
+        $subLatest = $db?->select()
             ->from(
                 T_USER_INVITATIONS,
                 [
-                    'AID',
-                    'max_date' => 'MAX(SENDING_DATE)'
+                    'latest_id' => new Zend_Db_Expr('MAX(ID)')
                 ]
             )
             ->group('AID');
@@ -1035,8 +1166,8 @@ class Episciences_PapersManager
                 ['ID', 'AID', 'STATUS', 'SENDING_DATE', 'SENDER_UID', 'EXPIRATION_DATE']
             )
             ->join(
-                ['t2' => $subMaxDate],
-                't1.AID = t2.AID AND t1.SENDING_DATE = t2.max_date',
+                ['t2' => $subLatest],
+                't1.ID = t2.latest_id',
                 []
             );
 
@@ -1088,8 +1219,9 @@ class Episciences_PapersManager
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
         //recuperation des relecteurs classiques
+        // the latest assignment of each reviewer (highest ID: two assignments can have the same date)
         $subquery = $db->select()
-            ->from(['z' => T_ASSIGNMENTS], ['z.UID', 'MAX(`WHEN`) AS WHEN'])
+            ->from(['z' => T_ASSIGNMENTS], ['z.UID', 'LAST_ID' => new Zend_Db_Expr('MAX(z.ID)')])
             ->where('ITEM = ?', 'paper')
             ->where('ITEMID = ?', $docId)
             ->where('ROLEID = ?', 'reviewer')
@@ -1104,7 +1236,7 @@ class Episciences_PapersManager
             ->from(['a' => T_ASSIGNMENTS], ['UID', 'STATUS', 'WHEN'])
             ->joinLeft(['u' => T_USERS], 'a.UID = u.UID', ['LANGUEID', 'SCREEN_NAME'])
             //->joinUsing(T_USERS, 'UID', array('LANGUEID', 'SCREEN_NAME'))
-            ->join(['b' => $subquery], 'a.UID = b.UID AND a.`WHEN` = b.`WHEN`')
+            ->join(['b' => $subquery], 'a.ID = b.LAST_ID', [])
             ->where('ITEM = ?', 'paper')
             ->where('ITEMID = ?', $docId)
             ->where('TMP_USER = ?', 0)
@@ -1114,13 +1246,14 @@ class Episciences_PapersManager
 
         //recuperation des relecteurs qui n'ont pas encore de compte
         if ($status === Episciences_User_Assignment::STATUS_PENDING || (is_array($status) && in_array(Episciences_User_Assignment::STATUS_PENDING, $status, true))) {
+            // the latest row of each invitation (highest ID: two rows can have the same date)
             $subquery2 = $db->select()
-                ->from(T_USER_INVITATIONS, ['AID', 'latest' => 'MAX(SENDING_DATE)'])
+                ->from(T_USER_INVITATIONS, ['latest_id' => new Zend_Db_Expr('MAX(ID)')])
                 ->group('AID');
 
             $subquery1 = $db->select()
                 ->from(['answer' => $subquery2], ['i.AID'])
-                ->joinInner(['i' => T_USER_INVITATIONS], 'i.AID = answer.AID AND i.SENDING_DATE = answer.latest', [])
+                ->joinInner(['i' => T_USER_INVITATIONS], 'i.ID = answer.latest_id', [])
                 ->where('STATUS = ?', 'pending');
 
             $select = $db->select()
@@ -1234,21 +1367,26 @@ class Episciences_PapersManager
      * @param $docId
      * @param $page
      * @param $referer
-     * @param null $params
+     * @param array<string, mixed>|null $params
      * @return Ccsd_Form
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Form_Exception
      */
     public static function getReviewerInvitationForm($docId, $page, $referer, $params = null): \Ccsd_Form
     {
-        $action = '/administratepaper/savereviewerinvitation?docid=' . $docId;
-        $action .= ($page) ? '&page=' . $page : '';
-        $action .= (array_key_exists('vid', $params)) ? '&vid=' . $params['vid'] : '';
-        $action .= (array_key_exists('special_issue', $params)) ? '&special_issue=' . $params['special_issue'] : '';
+        // Every value is encoded: the page and the volume come from the request
+        $query = ['docid' => $docId, 'page' => $page];
+        if (is_array($params)) {
+            $query['vid'] = $params['vid'] ?? null;
+            $query['special_issue'] = $params['special_issue'] ?? null;
+        }
+        $query = array_filter($query, static fn($value): bool => is_scalar($value) && (string)$value !== '');
+        $action = '/administratepaper/savereviewerinvitation?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
 
         $form = new Ccsd_Form();
-        $form->addElement('hash', 'no_csrf_foo', array('salt' => 'unique'));
-        $form->getElement('no_csrf_foo')->setTimeout(3600);
+        // Session token: an invitation opened in another tab does not invalidate this one; a reviewer
+        // is not invited twice (see AdministratepaperController::hasOngoingReviewerInvitation())
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
         $form->setAction($action);
         $form->setAttrib('class', 'form-horizontal');
         $form->setAttrib('id', 'invitation-form');
@@ -1506,8 +1644,9 @@ class Episciences_PapersManager
 
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
+        // the latest assignment of each user (highest ID: two assignments can have the same date)
         $subQuery = $db->select()
-            ->from(T_ASSIGNMENTS, ['UID', 'MAX(`WHEN`) AS WHEN'])
+            ->from(T_ASSIGNMENTS, ['LAST_ID' => new Zend_Db_Expr('MAX(ID)')])
             ->where('ITEM = ?', 'paper')
             ->where('ITEMID = ?', $docId)
             ->where('ROLEID = ?', $role)
@@ -1516,7 +1655,7 @@ class Episciences_PapersManager
         return $db->select()
             ->from(['a' => T_ASSIGNMENTS], ['UID', 'STATUS', 'WHEN'])
             ->joinUsing(T_USERS, 'UID', ['LANGUEID', 'SCREEN_NAME'])
-            ->join(['b' => $subQuery], 'a.UID = b.UID AND a.`WHEN` = b.`WHEN`')
+            ->join(['b' => $subQuery], 'a.ID = b.LAST_ID', [])
             ->where('ITEM = ?', 'paper')
             ->where('ITEMID = ?', $docId)
             ->where('STATUS != ?', Episciences_User_Assignment::STATUS_INACTIVE)
@@ -1738,25 +1877,6 @@ class Episciences_PapersManager
         return json_encode($out, JSON_UNESCAPED_UNICODE);
     }
 
-    private static function applyRecipientTagDecorators(\Zend_Form_Element $element, string $formId, string $field): void
-    {
-        $tagsId = $formId . '-' . $field . '-tags';
-        $decorators = $element->getDecorators();
-        $element->clearDecorators()
-            ->addDecorator(['openDiv' => 'HtmlTag'], [
-                'tag' => 'span',
-                'id' => $tagsId,
-                'placement' => 'APPEND',
-                'openOnly' => true,
-            ])
-            ->addDecorator(['closeDiv' => 'HtmlTag'], [
-                'tag' => 'span',
-                'placement' => 'APPEND',
-                'closeOnly' => true,
-            ])
-            ->addDecorators($decorators);
-    }
-
     /**
      * Tag containers + JSON hiddens for CC/BCC (aligned with administrate mail UI).
      *
@@ -1772,12 +1892,17 @@ class Episciences_PapersManager
         ?Ccsd_Form $hiddenFieldsForm = null
     ): void {
         $targetForm = $hiddenFieldsForm ?? $form;
+
+        // The main recipient of these paper modals, when there is one, is the author: tells the recipients
+        // script that a reviewer must not be added in Cc (es.mail.js, anonymity warning)
+        $form->getElement('to')?->setAttrib('data-paper-role', Episciences_Acl::ROLE_AUTHOR);
+
         foreach (['cc' => $ccDefaults, 'bcc' => $bccDefaults] as $field => $defaults) {
             $el = $form->getElement($field);
             if (!$el) {
                 continue;
             }
-            self::applyRecipientTagDecorators($el, $formId, $field);
+            RecipientFieldDecorator::apply($el, $field, $formId . '-' . $field . '-tags', $formId . '-hidden_' . $field);
             $targetForm->addElement('hidden', 'hidden_' . $field, [
                 'id' => $formId . '-hidden_' . $field,
                 'value' => self::recipientHiddenJsonFromSemicolonString($defaults),
@@ -1787,22 +1912,116 @@ class Episciences_PapersManager
     }
 
     /**
-     * @param $default
+     * @param array<string, mixed> $default mail template and paper data (see getStatusFormsTemplates())
      * @return Ccsd_Form
      * @throws Zend_Form_Exception
      */
-    public static function getAcceptanceForm($default): \Ccsd_Form
+    public static function getAcceptanceForm(array $default): \Ccsd_Form
     {
-        $formId = 'acceptance-form';
+        return self::getDecisionForm($default, 'accept', 'acceptance-form', 'acceptance');
+    }
+
+    /**
+     * @param array<string, mixed> $default mail template and paper data (see getStatusFormsTemplates())
+     * @return Ccsd_Form
+     * @throws Zend_Form_Exception
+     */
+    public static function getPublicationForm(array $default): \Ccsd_Form
+    {
+        return self::getDecisionForm($default, 'publish', 'publish-form', 'publication');
+    }
+
+    /**
+     * @param array<string, mixed> $default mail template and paper data (see getStatusFormsTemplates())
+     * @return Ccsd_Form
+     * @throws Zend_Form_Exception
+     */
+    public static function getRefusalForm(array $default): \Ccsd_Form
+    {
+        $isCopiedToReviewers = (int)($default[Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS] ?? 0) === 1;
+        $bcc = $isCopiedToReviewers
+            ? (string)Episciences_Review::forYourInformation($default['id'], Episciences_Acl::ROLE_REVIEWER)
+            : '';
+
+        return self::getDecisionForm($default, 'refuse', 'refusal-form', 'refusal', $bcc, self::refusalTemplateElement($default));
+    }
+
+    /**
+     * Choice between the refusal template and its variants. Null when the journal has no variant.
+     *
+     * The texts are given to refusal-template-selector.js, which fills in the subject and the message. The posted id
+     * only tells which template was chosen, for the history of the paper (see AdministratepaperController::refuseAction()).
+     *
+     * @param array<string, mixed> $default
+     * @throws Zend_Exception
+     * @throws Zend_Form_Exception
+     */
+    private static function refusalTemplateElement(array $default): ?Ccsd_Form_Element_Select
+    {
+        $variants = $default['variants'] ?? [];
+
+        if ($variants === []) {
+            return null;
+        }
+
+        $translator = Zend_Registry::get('Zend_Translate');
+        $options = ['' => $translator->translate('Modèle principal')];
+        $texts = ['' => ['subject' => (string)$default['subject'], 'body' => (string)$default['body']]];
+        $disabled = [];
+
+        foreach ($variants as $variant) {
+            $id = $variant['id'];
+            $options[$id] = $variant['label'];
+            if ($variant['isTranslated']) {
+                $texts[$id] = ['subject' => $variant['subject'], 'body' => $variant['body']];
+            } else {
+                $options[$id] .= ' - ' . $translator->translate('non traduite');
+                $disabled[] = $id;
+            }
+        }
+
+        $element = new Ccsd_Form_Element_Select('refusal_template_id');
+        $element->setDisableTranslator(true)
+            ->setLabel($translator->translate('Modèle de refus'))
+            ->setDescription($translator->translate("Remplace le sujet et le message ci-dessous. Le type de refus du modèle est enregistré dans l'historique de l'article."))
+            ->setMultiOptions($options)
+            ->setAttribs([
+                'aria-describedby' => 'refusal_template_id-help',
+                // Otherwise a reloaded page could show a choice that is not the one of the displayed message
+                'autocomplete' => 'off',
+                'data-templates' => json_encode($texts, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT),
+            ]);
+
+        if ($disabled !== []) {
+            $element->setAttrib('disable', $disabled);
+        }
+
+        $element->getDecorator('Description')->setOption('id', 'refusal_template_id-help');
+
+        return $element;
+    }
+
+    /**
+     * Form of an editorial decision (acceptance, publication, refusal): the mail sent to the author.
+     *
+     * @param array<string, mixed> $default mail template and paper data (see getStatusFormsTemplates())
+     * @param string $action action of the administratepaper controller; also names the form token
+     * @param string $fieldPrefix prefix of the subject and message fields
+     * @param string $bcc default Bcc recipients, separated by semicolons
+     * @param Zend_Form_Element|null $templateElement choice of the mail template, shown before the subject
+     * @throws Zend_Form_Exception
+     */
+    private static function getDecisionForm(array $default, string $action, string $formId, string $fieldPrefix, string $bcc = '', ?Zend_Form_Element $templateElement = null): \Ccsd_Form
+    {
+        $docId = (int)$default['id'];
         $form = new Ccsd_Form([
             'class' => 'form-horizontal',
-            'action' => '/administratepaper/accept/id/' . $default['id'],
+            'action' => '/administratepaper/' . $action . '/id/' . $docId,
             'id' => $formId
         ]);
 
-        $csrfName = 'csrf_accept_' . (int)$default['id'];
-        $form->addElement('hash', $csrfName, ['salt' => 'unique']);
-        $form->getElement($csrfName)->setTimeout(3600);
+        $csrfName = 'csrf_' . $action . '_' . $docId;
+        $form->addElement('hash', $csrfName, ['salt' => 'unique', 'timeout' => 3600]);
 
         $form->setDecorators([[
             'ViewScript', [
@@ -1814,268 +2033,50 @@ class Episciences_PapersManager
             'FormJavascript',
             'FormRequired'
         ]);
-        // $form->setDefault();
 
-        // to
         $form->addElement('text', 'to', [
             'id' => $formId . '-to',
             'label' => 'À',
             'disabled' => true,
-            'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
-
-        // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
-        $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
-            'id' => $formId . '-cc',
-            'class' => 'autocomplete'
+            'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>'
         ]);
 
-        // bcc
-        $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
-            'id' => $formId . '-bcc',
-            'class' => 'autocomplete'
-        ]);
+        $form->addElement('text', 'cc', ['label' => 'Cc', 'id' => $formId . '-cc']);
+        $form->addElement('text', 'bcc', ['label' => 'Bcc', 'id' => $formId . '-bcc']);
+        self::addMailModalCcBccWithTags($form, $formId, '', $bcc);
 
-        self::addMailModalCcBccWithTags($form, $formId, '', '');
+        foreach (['from' => 'De', 'reply-to' => 'Répondre à'] as $field => $label) {
+            $form->addElement('text', $field, [
+                'id' => $formId . '-' . $field,
+                'label' => $label,
+                'disabled' => true,
+                'placeholder' => RVCODE . '@' . DOMAIN,
+                'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>'
+            ]);
+        }
 
-        // from
-        $form->addElement('text', 'from', [
-            'id' => $formId . '-from',
-            'label' => 'De',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
-
-        // reply-to
-        $form->addElement('text', 'reply-to', [
-            'id' => $formId . '-reply-to',
-            'label' => 'Répondre à',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
+        if ($templateElement !== null) {
+            $form->addElement($templateElement);
+        }
 
         $form->addElement(new Ccsd_Form_Element_Text([
-            'name' => 'acceptance-subject',
+            'name' => $fieldPrefix . '-subject',
             'label' => 'Sujet',
             'value' => $default['subject']
         ]));
 
         $form->addElement(new Ccsd_Form_Element_Textarea([
-            'name' => 'acceptance-message',
+            'name' => $fieldPrefix . '-message',
             'class' => 'full_mce',
             'label' => 'Message',
             'value' => $default['body']
         ]));
 
-
-        self::addHiddenDocIdElement($form, $formId, $default['id']);
-
-        if (!empty($default['coAuthor'])) {
-            self::getCoAuthorsForm($default['coAuthor'], $form);
-        }
-
-        return $form;
-
-    }
-
-    /**
-     * @param $default
-     * @return Ccsd_Form
-     * @throws Zend_Form_Exception
-     */
-    public static function getPublicationForm($default): \Ccsd_Form
-    {
-        $formId = 'publish-form';
-        $form = new Ccsd_Form([
-            'class' => 'form-horizontal',
-            'action' => '/administratepaper/publish/id/' . $default['id'],
-            'id' => $formId
-        ]);
-
-        $csrfName = 'csrf_publish_' . (int)$default['id'];
-        $form->addElement('hash', $csrfName, ['salt' => 'unique']);
-        $form->getElement($csrfName)->setTimeout(3600);
-
-        $form->setDecorators([[
-            'ViewScript', [
-                'viewScript' => '/administratemail/form.phtml'
-            ]],
-            'FormActions',
-            'Form',
-            'FormCss',
-            'FormJavascript',
-            'FormRequired'
-        ]);
-
-        // to
-        $form->addElement('text', 'to', [
-            'id' => $formId . '-to',
-            'label' => 'À',
-            'disabled' => true,
-            'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
-
-        // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
-        $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
-            'id' => $formId . '-cc',
-            'class' => 'autocomplete'
-        ]);
-
-        // bcc
-        $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
-            'id' => $formId . '-bcc',
-            'class' => 'autocomplete'
-        ]);
-
-        self::addMailModalCcBccWithTags($form, $formId, '', '');
-
-        // from
-        $form->addElement('text', 'from', [
-            'id' => $formId . '-from',
-            'label' => 'De',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
-
-        // reply-to
-        $form->addElement('text', 'reply-to', [
-            'id' => $formId . 'reply-to',
-            'label' => 'Répondre à',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
-
-        $form->addElement(new Ccsd_Form_Element_Text([
-            'name' => 'publication-subject',
-            'label' => 'Sujet',
-            'value' => $default['subject']
-        ]));
-
-        $form->addElement(new Ccsd_Form_Element_Textarea([
-            'name' => 'publication-message',
-            'class' => 'full_mce',
-            'label' => 'Message',
-            'value' => $default['body']
-        ]));
-
-
-        self::addHiddenDocIdElement($form, $formId, $default['id']);
+        self::addHiddenDocIdElement($form, $formId, $docId);
 
         if (!empty($default['coAuthor'])) {
             self::getCoAuthorsForm($default['coAuthor'], $form);
         }
-
-
-        return $form;
-    }
-
-    /**
-     * @param $default
-     * @return Ccsd_Form
-     * @throws Zend_Form_Exception
-     */
-    public static function getRefusalForm($default): \Ccsd_Form
-    {
-        $formId = 'refusal-form';
-        $form = new Ccsd_Form([
-            'class' => 'form-horizontal',
-            'action' => '/administratepaper/refuse/id/' . $default['id'],
-            'id' => $formId
-        ]);
-
-        $csrfName = 'csrf_refuse_' . (int)$default['id'];
-        $form->addElement('hash', $csrfName, ['salt' => 'unique']);
-        $form->getElement($csrfName)->setTimeout(3600);
-
-        $form->setDecorators([[
-            'ViewScript', [
-                'viewScript' => '/administratemail/form.phtml'
-            ]],
-            'FormActions',
-            'Form',
-            'FormCss',
-            'FormJavascript',
-            'FormRequired'
-        ]);
-
-        // to
-        $form->addElement('text', 'to', [
-            'id' => $formId . '-to',
-            'label' => 'À',
-            'disabled' => true,
-            'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
-
-        // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
-        $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
-            'id' => $formId . '-cc',
-            'class' => 'autocomplete'
-        ]);
-
-        $bccVal = '';
-
-        if (
-            isset($default[Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS]) &&
-            ((int)$default[Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS] === 1)
-        ) {
-            $bccVal = Episciences_Review::forYourInformation($default['id'], Episciences_Acl::ROLE_REVIEWER);
-        }
-
-        // bcc
-        $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
-            'id' => $formId . '-bcc',
-            'value' => $bccVal,
-            'class' => 'autocomplete'
-        ]);
-
-        self::addMailModalCcBccWithTags($form, $formId, '', $bccVal);
-
-        // from
-        $form->addElement('text', 'from', [
-            'id' => $formId . '-from',
-            'label' => 'De',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>']);
-
-        // reply-to
-        $form->addElement('text', 'reply-to', [
-            'id' => $formId . '-reply-to',
-            'label' => 'Répondre à',
-            'disabled' => true,
-            'placeholder' => RVCODE . '@' . DOMAIN,
-            'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>'
-        ]);
-
-        $form->addElement(new Ccsd_Form_Element_Text([
-            'name' => 'refusal-subject',
-            'label' => 'Sujet',
-            'value' => $default['subject']
-        ]));
-
-        $form->addElement(new Ccsd_Form_Element_Textarea([
-            'name' => 'refusal-message',
-            'label' => "Message",
-            'class' => 'full_mce',
-            'value' => $default['body']
-        ]));
-
-
-        self::addHiddenDocIdElement($form, $formId, $default['id']);
-
-        if (!empty($default['coAuthor'])) {
-            self::getCoAuthorsForm($default['coAuthor'], $form);
-        }
-
 
         return $form;
     }
@@ -2123,19 +2124,15 @@ class Episciences_PapersManager
         ]);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
         $askeditors_subform->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $formId . '-cc',
-            'class' => 'autocomplete'
         ]);
 
         // bcc
         $askeditors_subform->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $formId . '-bcc',
-            'class' => 'autocomplete'
         ]);
 
         // Tags + hidden_cc/bcc on parent form (same form id as modal — required by es.mail.js)
@@ -2173,6 +2170,7 @@ class Episciences_PapersManager
         $form->addSubForms(['askEditors' => $askeditors_subform, 'attachment' => $attachment_subform]);
 
         self::addHiddenDocIdElement($form, $formId, $default['id']);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
     }
@@ -2238,21 +2236,17 @@ class Episciences_PapersManager
             'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $title = $translator->translate('Ajouter des destinataires');
         $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $formId . '-cc',
-            'class' => 'autocomplete'
         ]);
 
         // bcc
         $bccDefault = Episciences_Review::forYourInformation($docId);
         $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $title . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $formId . '-bcc',
             'value' => $bccDefault,
-            'class' => 'autocomplete'
         ]);
 
         self::addMailModalCcBccWithTags($form, $formId, '', $bccDefault);
@@ -2391,83 +2385,168 @@ class Episciences_PapersManager
     }
 
     /**
-     * delete a paper from datbase, and all associated files
+     * Delete a paper version from the database, with its files.
      * @param $docid
-     * @return bool
+     * @return bool false when the paper does not exist or the deletion failed
      */
     public static function delete($docid): bool
     {
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $paper = Episciences_PapersManager::get($docid, false);
+        $paper = self::get($docid, false);
 
-        // get() returns false when the paper does not exist: bail out before purging
-        // anything rather than crashing on $paper->getPaperid() after 8 tables are gone.
         if (!$paper instanceof Episciences_Paper) {
             return false;
         }
+
+        try {
+            self::deletePaper($paper);
+        } catch (Throwable $e) {
+            trigger_error(sprintf('Failed to delete paper #%s: %s', $docid, $e->getMessage()));
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Delete a paper version: every row belonging to it (VERSION_TABLES, assignments), the rows shared
+     * by every version (PAPER_TABLES) with the last version only, then its files.
+     * @throws Throwable when the database purge fails: it is rolled back, nothing is deleted
+     */
+    public static function deletePaper(Episciences_Paper $paper): void
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $docId = (int)$paper->getDocid();
+        $paperId = (int)$paper->getPaperid();
+
         // Capture rvcode before deletion for Next.js cache revalidation
         $rvcode = null;
         $journal = Episciences_ReviewsManager::find($paper->getRvid());
         if ($journal !== false) {
             $rvcode = $journal->getCode();
         }
+
         // Purge every table atomically: a failure mid-way must not leave the paper
         // half-deleted with dangling rows in the remaining tables.
         $db->beginTransaction();
         try {
+            $datasetsMetaIds = $db->fetchCol(
+                $db->select()
+                    ->distinct()
+                    ->from(T_PAPER_DATASETS, ['id_paper_datasets_meta'])
+                    ->where('doc_id = ?', $docId)
+                    ->where('id_paper_datasets_meta IS NOT NULL')
+            );
 
+            foreach (self::VERSION_TABLES as $table => $column) {
+                $db->delete($table, ["$column = ?" => $docId]);
+            }
+            self::deleteOrphanDatasetsMeta($db, $datasetsMetaIds);
+            self::deleteAssignments($db, $docId);
 
-        // delete from database
-            Episciences_CommentsManager::deleteByDocid($docid);
-            Episciences_Mail_LogManager::deleteByDocid($docid);
-
-            $db->delete(T_PAPER_VISITS, ['DOCID = ?' => $docid]);
-            $db->delete(VISITS_TEMP, ['DOCID = ?' => $docid]);
-            $db->delete(T_LOGS, ['DOCID = ?' => $docid]);
-            $db->delete(T_REVIEWER_REPORTS, ['DOCID = ?' => $docid]);
-            $db->delete(T_PAPER_SETTINGS, ['DOCID = ?' => $docid]);
-            $db->delete(T_ALIAS, ['DOCID = ?' => $docid]);
-            $db->delete(T_PAPERS, ['DOCID = ?' => $docid]);
-            $db->delete(T_VOLUME_PAPER, ['DOCID = ?' => $docid]);
-            $db->delete(T_PAPER_LICENCES, ['docid = ?' => $docid]);
-            $db->delete(T_VOLUME_PAPER_POSITION, ['PAPERID = ?' => $paper->getPaperid()]);
-            $db->delete(T_PAPER_PROJECTS, ['paperid = ?' => $paper->getPaperid()]);
+            if (!self::hasOtherVersions($db, $paperId)) {
+                foreach (self::PAPER_TABLES as $table => $column) {
+                    $db->delete($table, ["$column = ?" => $paperId]);
+                }
+            }
 
             $db->commit();
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             $db->rollBack();
-            trigger_error(sprintf('Failed to delete paper #%s: %s', $docid, $e->getMessage()));
-            return false;
+            throw $e;
         }
+
+        Episciences_CommentsManager::getCachePool()->clear();
 
         // Filesystem and index cleanup happen only after the DB purge is committed
         // (they cannot participate in the transaction).
-        if (defined('RVCODE') && defined('REVIEW_FILES_PATH') && $docid) {
-            Episciences_Tools::deleteDir(self::buildDocumentPath($docid));
+        if (defined('RVCODE') && defined('REVIEW_FILES_PATH')) {
+            Episciences_Tools::deleteDir(self::buildDocumentPath($docId));
         }
 
         // remove from index
         try {
-            SolrIndexing::enqueueDelete((int)$docid);
+            SolrIndexing::enqueueDelete($docId);
         } catch (Exception $e) {
             Episciences_View_Helper_Log::log($e->getMessage(), LogLevel::CRITICAL);
         }
 
-        // TODO: delete user assignments
-        // TODO: delete user invitations
-        // TODO: delete user invitation answers
         // TODO: if published paper, update HAL metadata
 
         // Enqueue Next.js cache revalidation for deleted article
         if ($rvcode !== null) {
             \Episciences\Next\RevalidationService::enqueueTags($rvcode, [
-                "article-{$docid}",
+                "article-{$docId}",
                 "articles-{$rvcode}",
             ]);
         }
+    }
 
-        return true;
+    /**
+     * Delete the dataset metadata no dataset refers to anymore.
+     * @param array<int|string> $metaIds metadata of the deleted datasets
+     */
+    private static function deleteOrphanDatasetsMeta(Zend_Db_Adapter_Abstract $db, array $metaIds): void
+    {
+        if ($metaIds === []) {
+            return;
+        }
 
+        $stillUsed = $db->select()
+            ->from(T_PAPER_DATASETS, ['id_paper_datasets_meta'])
+            ->where('id_paper_datasets_meta IS NOT NULL');
+
+        $db->delete(T_PAPER_DATASETS_META, ['id IN (?)' => $metaIds, "id NOT IN ($stillUsed)"]);
+    }
+
+    /**
+     * Delete the assignments of a paper version (reviewers, editors, copy editors...),
+     * with the invitations hanging off them and their answers,
+     * and the temporary reviewers (without an account) no other assignment refers to.
+     */
+    private static function deleteAssignments(Zend_Db_Adapter_Abstract $db, int $docId): void
+    {
+        $assignments = $db->fetchAll(
+            $db->select()
+                ->from(T_ASSIGNMENTS, ['ID', 'UID', 'TMP_USER'])
+                ->where('ITEM = ?', Episciences_User_Assignment::ITEM_PAPER)
+                ->where('ITEMID = ?', $docId)
+        );
+
+        if ($assignments === []) {
+            return;
+        }
+
+        $assignmentIds = array_column($assignments, 'ID');
+        $tmpUserIds = array_unique(array_column(
+            array_filter($assignments, static fn(array $assignment): bool => (int)$assignment['TMP_USER'] === 1),
+            'UID'
+        ));
+
+        $invitationIds = $db->fetchCol(
+            $db->select()->from(T_USER_INVITATIONS, ['ID'])->where('AID IN (?)', $assignmentIds)
+        );
+
+        if ($invitationIds !== []) {
+            $db->delete(T_USER_INVITATION_ANSWER_DETAIL, ['ID IN (?)' => $invitationIds]);
+            $db->delete(T_USER_INVITATION_ANSWER, ['ID IN (?)' => $invitationIds]);
+            $db->delete(T_USER_INVITATIONS, ['ID IN (?)' => $invitationIds]);
+        }
+        $db->delete(T_ASSIGNMENTS, ['ID IN (?)' => $assignmentIds]);
+
+        if ($tmpUserIds !== []) {
+            $stillAssigned = $db->select()->from(T_ASSIGNMENTS, ['UID'])->where('TMP_USER = 1');
+            $db->delete(T_TMP_USER, ['ID IN (?)' => $tmpUserIds, "ID NOT IN ($stillAssigned)"]);
+        }
+    }
+
+    /**
+     * Whether another version of the paper is still in the database (to be called once the deleted version is gone).
+     */
+    private static function hasOtherVersions(Zend_Db_Adapter_Abstract $db, int $paperId): bool
+    {
+        return (bool)$db->fetchOne(
+            $db->select()->from(T_PAPERS, [new Zend_Db_Expr('1')])->where('PAPERID = ?', $paperId)->limit(1)
+        );
     }
 
     /**
@@ -2635,6 +2714,8 @@ class Episciences_PapersManager
             'rows' => 15
         ]);
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -2701,6 +2782,8 @@ class Episciences_PapersManager
 
         }
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
     }
 
@@ -2749,6 +2832,8 @@ class Episciences_PapersManager
             'tiny' => true,
             'rows' => 15
         ]);
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
 
@@ -2860,6 +2945,10 @@ class Episciences_PapersManager
                 'author' => $contributor,
                 'coAuthor' => $paper->getCoAuthors()
             ];
+
+            if ($template_name === 'refuse') {
+                $templates[$template_name]['variants'] = self::getRefusalVariants($locale);
+            }
 
             if (
                 $template_name === 'refuse' &&
@@ -2980,20 +3069,75 @@ class Episciences_PapersManager
             $tags = [...$tags, ...$addTags];
 
 
-            if ($template['subject']) {
-                $template['subject'] = str_replace(array_keys($tags), array_values($tags), $template['subject']);
-                $template['subject'] = Ccsd_Tools::clear_nl($template['subject']);
-            }
+            $template = self::replaceTemplateTags($template, $tags);
 
-            if ($template['body']) {
-                $template['body'] = str_replace(array_keys($tags), array_values($tags), $template['body']);
-                $template['body'] = nl2br($template['body']);
-                $template['body'] = Ccsd_Tools::clear_nl($template['body']);
+            if ($name === 'refuse') {
+                // Here, as $tags changes with the next templates
+                $template['variants'] = array_map(static fn(array $variant): array => self::replaceTemplateTags($variant, $tags), $template['variants']);
             }
-
         }
 
         return $templates;
+    }
+
+    /**
+     * Subject and body of a template, with the values of the tags
+     *
+     * @param array<string, mixed> $template
+     * @param array<string, mixed> $tags
+     * @return array<string, mixed>
+     */
+    private static function replaceTemplateTags(array $template, array $tags): array
+    {
+        if ($template['subject']) {
+            $template['subject'] = Ccsd_Tools::clear_nl(str_replace(array_keys($tags), array_values($tags), $template['subject']));
+        }
+
+        if ($template['body']) {
+            // a template customised by the journal is already HTML: its line breaks are not converted
+            // HTML of the mail editor: the names and the title are shown as text
+            $template['body'] = HtmlBody::render($template['body'], HtmlBody::escapeTextTagsForEditor($tags));
+        }
+
+        return $template;
+    }
+
+    /**
+     * Variants of the refusal template of the current journal
+     *
+     * @param string $locale language of the mail
+     * @return list<array{id: int, label: string, subject: string, body: string, isTranslated: bool}>
+     * @throws Zend_Exception
+     */
+    private static function getRefusalVariants(string $locale): array
+    {
+        $manager = new TemplateVariantManager(Zend_Db_Table_Abstract::getDefaultAdapter());
+        $translator = Zend_Registry::get('Zend_Translate');
+        $variants = [];
+
+        foreach ($manager->findForJournal(Episciences_Mail_TemplatesManager::TYPE_PAPER_REFUSED, (int)RVID) as $template) {
+            $template->setLocale($locale);
+            $template->loadTranslations();
+
+            $label = (string)($template->getName(Episciences_Tools::getLocale()) ?: $template->getName());
+            $refusalType = $template->getRefusalType();
+            if ($refusalType !== null) {
+                $label .= ' (' . $translator->translate($refusalType->labelKey()) . ')';
+            }
+
+            $subject = (string)$template->getSubject();
+            $body = (string)$template->getBody();
+            $variants[] = [
+                'id' => (int)$template->getId(),
+                'label' => $label,
+                'subject' => $subject,
+                'body' => $body,
+                // A language can be added to the journal after the variant
+                'isTranslated' => $subject !== '' && $body !== '',
+            ];
+        }
+
+        return $variants;
     }
 
     /**
@@ -3017,21 +3161,47 @@ class Episciences_PapersManager
     }
 
     /**
-     * renome l'identifiant d'un article
-     * @param $old
-     * @param $new
-     * @return bool|int
+     * Update the contributor (owner) of a paper across all versions.
+     *
+     * @param int $paperId The PAPERID (applies to all versions of the article)
+     * @param int $newUid  The UID of the new contributor
+     * @return bool True if at least one row was updated
      */
+    public static function updateContributor(int $paperId, int $newUid): bool
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $affectedRows = $db->update(
+            T_PAPERS,
+            [
+                'UID' => $newUid,
+                'MODIFICATION_DATE' => new Zend_Db_Expr('NOW()')
+            ],
+            ['PAPERID = ?' => $paperId]
+        );
+        return $affectedRows > 0;
+    }
 
-    public static function renameIdentifier($old, $new)
+    /**
+     * Rename the identifier of the versions of a paper, in its journal only.
+     * The same document can be submitted to several journals, or as another paper: those are left untouched.
+     *
+     * @param string $old
+     * @param string $new
+     * @param int $paperId the paper whose versions are renamed
+     * @param int $rvId the journal of the paper
+     * @return bool|int the number of renamed rows, false on error
+     */
+    public static function renameIdentifier($old, $new, int $paperId, int $rvId)
     {
         try {
-            if (!is_string($old) || !is_string($new)) {
+            if (!is_string($old) || !is_string($new) || $paperId <= 0 || $rvId <= 0) {
                 return false;
             }
             $db = Zend_Db_Table_Abstract::getDefaultAdapter();
             $data['IDENTIFIER'] = $new;
-            $where['IDENTIFIER = ?'] = (string)$old;
+            $where['IDENTIFIER = ?'] = $old;
+            $where['PAPERID = ?'] = $paperId;
+            $where['RVID = ?'] = $rvId;
             return $db->update(T_PAPERS, $data, $where);
         } catch (Exception $e) {
             return false;
@@ -3040,15 +3210,72 @@ class Episciences_PapersManager
     }
 
     /**
+     * Number of versions of a paper in its journal that renameIdentifier() would rename (dry run)
+     *
+     * @param string $identifier
+     * @param int $paperId
+     * @param int $rvId
+     * @return int 0 without a paper or a journal, or on error
+     */
+    public static function countIdentifier(string $identifier, int $paperId, int $rvId): int
+    {
+        if ($paperId <= 0 || $rvId <= 0) {
+            return 0;
+        }
+
+        try {
+            $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+            $select = $db->select()
+                ->from(T_PAPERS, [new Zend_Db_Expr('COUNT(*)')])
+                ->where('IDENTIFIER = ?', $identifier)
+                ->where('PAPERID = ?', $paperId)
+                ->where('RVID = ?', $rvId);
+            return (int)$db->fetchOne($select);
+        } catch (Exception $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Updates a paper from its repository: its record and version, then its files, linked data, enrichment,
+     * authors, licence and HAL / OpenAIRE data.
+     * PAPERS.DOCUMENT is then rebuilt (step "jsonDocument"), even when nothing changed: a previous update may
+     * have saved the data but failed to rebuild it.
+     * Once the record is loaded, each step runs on its own: a failure is reported as a warning
+     * (Episciences_Submit::runPostSaveStep()) and does not stop the following steps, nor the update of the record.
+     *
      * @param Episciences_Paper $paper
-     * @return int
+     * @param list<string>|null $failedSteps receives the names of the steps that failed
+     * @param-out list<string> $failedSteps
+     * @param bool $refreshHalTei HAL papers: read the TEI from HAL again instead of the cached one,
+     *                            so that metadata edited on HAL without a new version (fundings, affiliations) are seen;
+     *                            when HAL does not return it, the step "halData" fails
+     * @param bool $refreshJsonDocument rebuild PAPERS.DOCUMENT; false for the callers
+     *                                  that rebuild it themselves right after
+     * @param bool $syncAuthors latest version: update the stored authors from the contributors of the repository,
+     *                          otherwise from the new record (ORCID and affiliations kept, see
+     *                          Episciences_Paper_Authors_Repository::syncFromPaper()); false for the batch scripts,
+     *                          which only insert the authors of the record when the paper has none
+     * @param string|null $recordSource receives the fallback source the record was read from (DataCite for arXiv)
+     *                                  when the OAI-PMH server of the repository is unavailable, null otherwise
+     * @param-out string|null $recordSource
+     * @return int number of affected rows
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
-     * @throws Exception
+     * @throws Exception the record could not be loaded from the repository nor from its fallback source, or not saved
      */
 
-    public static function updateRecordData(Episciences_Paper $paper): int
+    public static function updateRecordData(
+        Episciences_Paper $paper,
+        ?array &$failedSteps = null,
+        bool $refreshHalTei = false,
+        bool $refreshJsonDocument = true,
+        bool $syncAuthors = true,
+        ?string &$recordSource = null
+    ): int
     {
+        $failedSteps = [];
+        $recordSource = null;
         $docId = $paper->getDocId();
 
         if (!$docId) {
@@ -3062,31 +3289,83 @@ class Episciences_PapersManager
             return 0;
         }
 
-        $affectedRows = 0;
-
         $context = self::initializeContext($params);
         $recordData = self::fetchRecordData($context); // as well as updating the version from the original archive
-        [$record, $enrichment] = [$recordData['record'], $recordData['enrichment']];
+        $recordSource = $recordData['source'] ?? null;
 
-        $record = self::cleanRecord($record, $context['repoId']);
-        [$record, $enrichment, $affectedRows] = self::processFilesHook($record, $context, $enrichment, $affectedRows);
+        // before the linked data, licence, authors and funding steps, which all read the TEI of this version
+        $halTeiRefreshFailed = $refreshHalTei
+            && Episciences_Repositories::isFromHalRepository((int)$context['repoId'])
+            && !Episciences_Hal_TeiCacheManager::refresh(self::halTeiSourceOf($context));
+        $record = self::cleanRecord($recordData['record'], $context['repoId']);
+        $enrichment = $recordData['enrichment'];
+        // The record already loaded, if any: the files and the linked data hooks do not load it again
+        $response = $recordData['response'] ?? [];
+        $hasContributors = isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT]);
 
-        $affectedRows += self::processLinkedDataOrDatasets($paper, $context, $affectedRows);
-        $affectedRows += Episciences_Submit::enrichmentProcess($paper, $enrichment);
-        Episciences_Paper_AuthorsManager::verifyExistOrInsert($context['docId'], $context['paperId']);
+        if (!$syncAuthors) {
+            unset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT]);
+        }
 
-        $affectedRows = self::processLicence($context, $affectedRows);
-        $affectedRows = self::processHalOpenAireData($context, $affectedRows);
+        $affectedRows = Episciences_Submit::runPostSaveSteps($paper, [
+            'hookFilesProcessing' => static fn(): int => self::updateRecordDataProcessFilesHook($context, $enrichment, $response),
+            // HAL linked data: the TEI read again from HAL, unless it was just refreshed above
+            'linkedData' => static fn(): int => self::processLinkedDataOrDatasets($paper, $context, $response, !$refreshHalTei),
+            'enrichmentProcess' => static fn(): int => Episciences_Submit::storeEnrichmentOrFail($paper, $enrichment),
+        ], $failedSteps);
 
+        // Before the authors step, which reads the authors from the new record
         $affectedRows += $db?->update(T_PAPERS, ['RECORD' => $record, 'VERSION' => $context['version']], ['DOCID = ?' => $context['docId']]);
+
+        $affectedRows += Episciences_Submit::runPostSaveSteps($paper, [
+            // before the HAL step, which completes the stored authors from the TEI
+            // The contributors of the repository, synchronized by the enrichment step, win over the record
+            'authors' => static fn(): int => self::processAuthors($context, $syncAuthors && !$hasContributors),
+            'licence' => static fn(): int => self::processLicence($context, 0),
+            'halData' => static fn(): int => self::processHalData($context, $halTeiRefreshFailed),
+            'openAireData' => static fn(): int => self::processOpenAireData($context),
+        ], $failedSteps);
+
+        if ($refreshJsonDocument) {
+            self::refreshJsonDocumentAfterRecordUpdate((int)$context['docId'], $failedSteps);
+        }
+
+        if ($affectedRows > 0) {
+            // After the record and its satellite tables are saved: the worker reads them at sending time.
+            // A no-op unless automatic updates are on and the DOI of the paper is registered at Crossref.
+            CrossrefDeposit::enqueueUpdate((int)$context['paperId']);
+        }
+
         return $affectedRows;
+    }
+
+    /**
+     * PAPERS.DOCUMENT is built from the record and from its satellite tables (authors, fundings, licence, ...)
+     * that updateRecordData() has just written: rebuild it, so that the API does not keep serving the former data.
+     * A failure is reported like the other steps: the record itself is updated.
+     *
+     * @param list<string> $failedSteps
+     * @param-out list<string> $failedSteps
+     */
+    private static function refreshJsonDocumentAfterRecordUpdate(int $docId, array &$failedSteps): void
+    {
+        try {
+            $refreshed = self::updateJsonDocumentData($docId);
+        } catch (Throwable $e) {
+            trigger_error(sprintf('DOCUMENT refresh failed for docid %d: %s: %s', $docId, $e::class, $e->getMessage()), E_USER_WARNING);
+            $refreshed = false;
+        }
+
+        if (!$refreshed) {
+            $failedSteps[] = 'jsonDocument';
+        }
     }
 
     private static function initializeContext(array $params): array
     {
         return [
             'docId' => $params['DOCID'],
-            'identifier' => str_replace('-REFUSED', '', $params['IDENTIFIER']),
+            'identifier' => Episciences_Paper::stripRefusedSuffix((string)$params['IDENTIFIER']),
             'repoId' => (int)$params['REPOID'],
             'version' => (float)$params['VERSION'],
             'paperId' => (int)$params['PAPERID'],
@@ -3126,13 +3405,28 @@ class Episciences_PapersManager
                 $context['version'] = (float)$hookedVersion['version'];
             }
 
-            return ['record' => $response['record'], 'enrichment' => $response['enrichment'] ?? []];
+            // The files hook reuses the loaded record instead of requesting it again
+            return ['record' => $response['record'], 'enrichment' => $response['enrichment'] ?? [], 'response' => $response];
         }
 
         $baseUrl = Episciences_Repositories::getBaseUrl($context['repoId']);
         if ($baseUrl) {
-            $oai = new Ccsd_Oai_Client($baseUrl, 'xml');
-            $record = $oai->getRecord($repoIdentifier);
+            $oai = OaiAccess::createClient($baseUrl, (int)$context['repoId']);
+            $source = null;
+
+            try {
+                $record = $oai->getRecord($repoIdentifier);
+            } catch (Ccsd_Error $oaiError) {
+                // Same fallback as the submission: the record of the fallback source (DataCite for arXiv) has the
+                // shape of the OAI-PMH one; the next update reads the repository again once it answers
+                $fallback = OaiAccess::loadFallback($oaiError, (int)$context['repoId'], (string)$context['identifier']);
+                if ($fallback === null) {
+                    throw $oaiError;
+                }
+                $record = $fallback['record'];
+                $source = $fallback['source'];
+            }
+
             $type = Episciences_Tools::xpath($record, '//dc:type');
 
             $enrichment = [];
@@ -3140,7 +3434,7 @@ class Episciences_PapersManager
                 $enrichment[Episciences_Repositories_Common::RESOURCE_TYPE_ENRICHMENT] = $type;
             }
 
-            return ['record' => $record, 'enrichment' => $enrichment];
+            return ['record' => $record, 'enrichment' => $enrichment, 'source' => $source];
         }
 
         return ['record' => '', 'enrichment' => []];
@@ -3158,6 +3452,10 @@ class Episciences_PapersManager
             return $record;
         }
 
+        // Before the default namespace is stripped below, while the record is still well-formed XML:
+        // some repositories (e.g. arXiv, HAL) accept line breaks in titles, stored on a single line
+        $record = TitleNormalizer::normalize($record);
+
         $record = preg_replace('#xmlns="(.*)"#', '', $record);
 
         if ($repoId === (int)Episciences_Repositories::CWI_REPO_ID) {
@@ -3173,43 +3471,45 @@ class Episciences_PapersManager
     }
 
     /**
-     * @param string $record
-     * @param array $context
-     * @param array $enrichment
-     * @param int $affectedRows
-     * @return array
-     */
-
-    private static function processFilesHook(
-        string $record, array $context, array $enrichment, int $affectedRows
-    ): array
-    {
-        return self::updateRecordDataProcessFilesHook(
-            $record, $context['docId'], $context['repoId'], $context['identifier'], $enrichment, $affectedRows
-        );
-    }
-
-    /**
      * @param Episciences_Paper $paper
-     * @param array $context
-     * @param int $affectedRows
-     * @return int
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $response repository record already loaded by fetchRecordData(), if any
+     * @param bool $refreshHalTei HAL papers: read the TEI from HAL again (see Episciences_Submit::datasetsProcessing())
+     * @return int number of rows affected by this step
+     * @throws Exception the linked data could not be loaded or stored
      */
 
     private static function processLinkedDataOrDatasets(
-        Episciences_Paper $paper, array $context, int $affectedRows
+        Episciences_Paper $paper, array $context, array $response = [], bool $refreshHalTei = false
     ): int
     {
         if (Episciences_Repositories::handlesOwnEnrichment((int)$context['repoId'])) {
-            $hookData = Episciences_Repositories::callHook('hookLinkedDataProcessing', [
+            $hookParams = [
                 'repoId' => $context['repoId'],
                 'identifier' => $context['identifier'],
                 'docId' => $context['docId']
-            ]);
-            return $affectedRows + ($hookData['affectedRows'] ?? 0);
+            ];
+
+            if ($response !== []) {
+                $hookParams['response'] = $response;
+            }
+
+            $hookData = Episciences_Repositories::callHook('hookLinkedDataProcessing', $hookParams);
+            return (int)($hookData['affectedRows'] ?? 0);
         }
 
-        return $affectedRows + Episciences_Submit::datasetsProcessing($paper);
+        // the version the record is updated to, which may be newer than the paper version (fetchRecordData())
+        return Episciences_Submit::datasetsProcessing($paper, $refreshHalTei, self::halTeiSourceOf($context));
+    }
+
+    /**
+     * HAL document version the record is updated to: the TEI refreshed and read by updateRecordData()
+     *
+     * @param array<string, mixed> $context
+     */
+    private static function halTeiSourceOf(array $context): HalTeiSource
+    {
+        return new HalTeiSource((int)$context['repoId'], (string)$context['identifier'], (int)$context['version']);
     }
 
     /**
@@ -3220,32 +3520,75 @@ class Episciences_PapersManager
 
     private static function processLicence(array $context, int $affectedRows): int
     {
+        // The license of the other repositories comes from the enrichment (enrichmentProcess step)
+        if (!Episciences_Paper_LicenceManager::hasLicenceApi($context['repoId'])) {
+            return $affectedRows;
+        }
+
         return self::updateRecordDataProcessLicence(
             $context['repoId'], $context['identifier'], $context['version'], $context['docId'], $affectedRows
         );
     }
 
     /**
-     * @param array $context
-     * @param int $affectedRows
-     * @return int
+     * HAL papers: authors from the HAL TEI and HAL funding
+     *
+     * @param array<string, mixed> $context
+     * @param bool $teiRefreshFailed the TEI was to be read again from HAL, which did not return it
+     * @return int number of rows affected by this step
      */
 
-    private static function processHalOpenAireData(array $context, int $affectedRows): int
+    /**
+     * Stored authors: updated from the record just saved (latest version only), or only inserted when missing
+     *
+     * @param array<string, mixed> $context
+     * @return int number of rows affected by this step
+     * @throws Zend_Db_Exception
+     * @throws JsonException
+     */
+    private static function processAuthors(array $context, bool $syncAuthors): int
     {
-        $strRepoId = (string)$context['repoId'];
-
-        if ($strRepoId === Episciences_Repositories::HAL_REPO_ID) {
-            try {
-                $affectedRows = self::updateRecordDataHal(
-                    $context['paperId'], $context['identifier'], $context['version'], $affectedRows
-                );
-            } catch (JsonException|\Psr\Cache\InvalidArgumentException $e) {
-                trigger_error($e->getMessage(), E_USER_WARNING);
-            }
+        if (!$syncAuthors) {
+            return Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail((int)$context['docId'], $context['paperId']);
         }
 
-        $isEligibleRepo = in_array($strRepoId, [
+        $paper = self::get((int)$context['docId'], false);
+
+        if (!$paper instanceof Episciences_Paper) {
+            return 0;
+        }
+
+        // A former version does not change the authors of the latest one, but a paper without authors gets them
+        return $paper->isLatestVersion()
+            ? Episciences_Paper_Authors_Repository::syncFromPaperOrFail($paper)
+            : Episciences_Paper_Authors_Repository::verifyExistOrInsertOrFail((int)$context['docId'], $context['paperId']);
+    }
+
+    private static function processHalData(array $context, bool $teiRefreshFailed = false): int
+    {
+        if ((string)$context['repoId'] !== Episciences_Repositories::HAL_REPO_ID) {
+            return 0;
+        }
+
+        if ($teiRefreshFailed) {
+            // the cached TEI, if any, may hide the metadata edited on HAL: the user is asked to try again
+            throw new RuntimeException(sprintf('HAL TEI of %s (version %s) could not be read again from HAL', $context['identifier'], $context['version']));
+        }
+
+        // Not caught: the step reports an unexpected payload or a cache failure
+        return self::updateRecordDataHal($context['paperId'], $context['identifier'], $context['version'], 0);
+    }
+
+    /**
+     * Published papers with a DOI: ORCID and funding from OpenAIRE
+     *
+     * @param array<string, mixed> $context
+     * @return int number of rows affected by this step
+     */
+
+    private static function processOpenAireData(array $context): int
+    {
+        $isEligibleRepo = in_array((string)$context['repoId'], [
             Episciences_Repositories::ARXIV_REPO_ID,
             Episciences_Repositories::ZENODO_REPO_ID,
             Episciences_Repositories::HAL_REPO_ID,
@@ -3253,20 +3596,12 @@ class Episciences_PapersManager
             Episciences_Repositories::MED_RXIV_ID,
         ], true);
 
-        if (!empty($context['doi']) &&
-            $context['status'] === Episciences_Paper::STATUS_PUBLISHED &&
-            $isEligibleRepo
-        ) {
-            try {
-                $affectedRows = self::updateRecordDataCallOpenAireTools(
-                    $context['doi'], $context['paperId'], $affectedRows
-                );
-            } catch (JsonException|\Psr\Cache\InvalidArgumentException $e) {
-                trigger_error($e->getMessage(), E_USER_WARNING);
-            }
+        if (empty($context['doi']) || $context['status'] !== Episciences_Paper::STATUS_PUBLISHED || !$isEligibleRepo) {
+            return 0;
         }
 
-        return $affectedRows;
+        // Not caught: the step reports an unexpected payload or a cache failure
+        return self::updateRecordDataCallOpenAireTools($context['doi'], $context['paperId'], 0);
     }
 
     /**
@@ -3311,17 +3646,27 @@ class Episciences_PapersManager
 
     /**
      * Return latest article version
+     * Same journal scope as get(): the current journal outside the command line, else $rvId when given.
      * @param $paperId
      * @param bool $withTmpVersions
+     * @param int|null $rvId journal of the paper (command line only)
      * @return Episciences_Paper | null
      * @throws Zend_Db_Statement_Exception
      */
-    public static function getLastPaper($paperId, bool $withTmpVersions = false): ?Episciences_Paper
+    public static function getLastPaper($paperId, bool $withTmpVersions = false, ?int $rvId = null): ?Episciences_Paper
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $select = $db->select()
             ->from(T_PAPERS)
             ->where('PAPERID = ?', $paperId);
+
+        if (defined('RVID') && !Ccsd_Tools::isFromCli()) {
+            $rvId = RVID;
+        }
+
+        if ($rvId) {
+            $select->where('RVID = ?', $rvId);
+        }
 
         if (!$withTmpVersions) {
             $select
@@ -3380,6 +3725,7 @@ class Episciences_PapersManager
         $csrfName = sprintf('csrf_%s_%s', $prefix,(int)$id);
         $form->addElement('hash', $csrfName, ['salt' => 'unique']);
         $form->getElement($csrfName)->setTimeout(3600);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 
         $subjectStr = 'Subject';
@@ -3404,19 +3750,15 @@ class Episciences_PapersManager
             'value' => $default['author']->getFullName() . ' <' . $default['author']->getEmail() . '>']);
 
         // cc
-        $translator = Zend_Registry::get('Zend_Translate');
-        $contactsTitle = $translator->translate('Ajouter des destinataires');
         $form->addElement('text', 'cc', [
-            'label' => '<a class="show_contacts_button" title="' . $contactsTitle . '" href="/administratemail/getcontacts?target=cc">' . $translator->translate('Cc') . '</a>',
+            'label' => 'Cc',
             'id' => $prefix . '-cc',
-            'class' => 'autocomplete',
         ]);
 
         // bcc
         $form->addElement('text', 'bcc', [
-            'label' => '<a class="show_contacts_button" title="' . $contactsTitle . '" href="/administratemail/getcontacts?target=bcc">' . $translator->translate('Bcc') . '</a>',
+            'label' => 'Bcc',
             'id' => $prefix . '-bcc',
-            'class' => 'autocomplete',
         ]);
 
         self::addMailModalCcBccWithTags($form, $formElementId, '', '');
@@ -3571,6 +3913,20 @@ class Episciences_PapersManager
     }
 
     /**
+     * Move every version of a paper, in its journal, to a section
+     * @param int $paperId
+     * @param int $rvId
+     * @param int $sid 0 = no section
+     * @return int the number of updated rows
+     */
+    public static function updateSection(int $paperId, int $rvId, int $sid): int
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        return $db->update(T_PAPERS, ['SID' => $sid], ['PAPERID = ?' => $paperId, 'RVID = ?' => $rvId]);
+    }
+
+    /**
      * @param string $doi
      * @param int $paperId
      * @return int
@@ -3693,25 +4049,6 @@ class Episciences_PapersManager
     }
 
     /**
-     * @param $a
-     * @param $b
-     * @return int
-     */
-    private static function statusCmp($a, $b): int
-    {
-        $a = Episciences_Paper::$_statusOrder[$a];
-        $b = Episciences_Paper::$_statusOrder[$b];
-
-        if ($a === $b) {
-            $r = 0;
-        } else {
-            $r = ($a > $b) ? 1 : -1;
-        }
-
-        return $r;
-    }
-
-    /**
      * @param string $date
      * @return bool
      */
@@ -3815,38 +4152,6 @@ class Episciences_PapersManager
     }
 
     /**
-     *
-     * @param $docId
-     * @return Ccsd_Form
-     * @throws Zend_Form_Exception
-     */
-    public static function getApprovedForm($docId): \Ccsd_Form
-    {
-        $action = 'approvedwaitingforfinalpublication';
-        $id = 'approved';
-        $form = new Ccsd_Form();
-        $form->setAttrib('class', 'form-horizontal');
-        $form->setName($id);
-        $form->setAction('/administratepaper/' . $action . '?id=' . $docId);
-
-
-        $form->addElement('submit', 'submit', [
-            'label' => 'Envoyer',
-            'class' => 'btn btn-primary',
-            'decorators' => [['HtmlTag', ['tag' => 'div', 'openOnly' => true, 'class' => 'form-actions text-center']], 'ViewHelper']]);
-
-        $form->addElement('button', 'cancel', [
-            'label' => 'Annuler',
-            'class' => 'btn btn-default',
-            'data-dismiss' => 'modal',
-            'onclick' => "cancel()",
-            'decorators' => ['ViewHelper', ['HtmlTag', ['tag' => 'div', 'closeOnly' => true]]]]);
-
-        return $form;
-    }
-
-
-    /**
      * @param array $option
      * @return Ccsd_Form
      * @throws Zend_Form_Exception
@@ -3892,6 +4197,10 @@ class Episciences_PapersManager
 
 
         $form->addElement('hidden', 'paperid', ['id' => 'paper-id-authors', 'name' => 'paper-id-authors', 'value' => $option['paperid']]);
+        // name of the edited author: the list may change before the form is saved
+        $form->addElement('hidden', 'authorfullname', ['id' => 'author-fullname', 'value' => $option['authorFullname'] ?? '']);
+        $form->addElement('hidden', 'authororcid', ['id' => 'author-orcid', 'value' => $option['authorOrcid'] ?? '']);
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
 
         foreach ($form->getElements() as $element) {
@@ -3908,65 +4217,12 @@ class Episciences_PapersManager
     }
 
     /**
-     * fetch a paper
-     * @param $identifier
-     * @return Episciences_Paper|null
-     * @throws Zend_Db_Statement_Exception
-     */
-    public static function findByIdentifier($identifier): ?Episciences_Paper
-    {
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-
-        $select = $db->select()
-            ->distinct()
-            ->from(['papers' => T_PAPERS])
-            ->where('identifier = ?', $identifier)
-            ->order('DOCID DESC')
-            ->order('WHEN DESC');
-
-        $data = $select->query()->fetch();
-
-        return !$data ? null : new Episciences_Paper($data);
-
-    }
-
-    public static function getDocIdsInConflitByUid($uid): array
-    {
-
-        $docIds = [];
-
-        $oConflicts = Episciences_Paper_ConflictsManager::findByUidAndAnswer($uid, Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes']);
-
-        foreach ($oConflicts as $oConflict) {
-
-            $pId = $oConflict->getPaperId();
-
-            try {
-                $oPaper = self::get($pId, false);
-
-                $pVersionIds = $oPaper->getVersionsIds();
-
-                foreach ($pVersionIds as $id) {
-                    $docIds[] = $id;
-                }
-
-            } catch (Zend_Db_Statement_Exception $e) {
-                trigger_error($e->getMessage());
-            }
-
-        }
-
-        return $docIds;
-
-    }
-
-    /**
      * @param Episciences_Paper $paper
      * @return array
      */
     public static function getAuthorsData(Episciences_Paper $paper): array
     {
-        $enrichedAuthor = Episciences_Paper_AuthorsManager::getArrayAuthorsAffi($paper->getPaperid());
+        $enrichedAuthor = $paper->getAuthors();
         $language = $paper->getMetadata('language') ?? 'en';
         $abstract = $paper->getAbstract($language, true);
         $googleScholarData = [];
@@ -4117,7 +4373,11 @@ class Episciences_PapersManager
                 'language' => $language,
                 'article_type' => "Research Article",
                 'keywords' => $allKeywords,
-                'fundings' => Episciences_Paper_ProjectsManager::getProjectWithDuplicateRemoved($paper->getPaperid()),
+                // contents of the citation_funder_source meta tags, one per funding naming its funder
+                'fundings' => array_map(
+                    static fn(\Episciences\Paper\Funding\FundingReference $reference): string => (string)$reference->toCitationFunderSource(),
+                    \Episciences\Paper\Funding\FundingReferenceFactory::withFunder($paper->getFundingReferences())
+                ),
 //                'abstract' => $abstract,
 
             ],
@@ -4397,6 +4657,17 @@ class Episciences_PapersManager
         return $coAuthorsList;
     }
 
+    /**
+     * Dispatches invitations into one bucket per assignment status.
+     *
+     * Every entry received is classified: this method neither deduplicates nor merges anything.
+     * getInvitations() is responsible for handing over a single entry per invitation -- a reviewer
+     * invited twice on the same paper legitimately yields two entries here.
+     *
+     * @param string|string[]|null $status status(es) to keep, null keeps everything
+     * @param array<int|string, array<int, array<string, mixed>>> $invitations invitations per reviewer key
+     * @return array<string, array<int, array<string, mixed>>>
+     */
     private static function sortInvitations($status, array $invitations = []): array
     {
 
@@ -4409,32 +4680,26 @@ class Episciences_PapersManager
         ];
 
         foreach ($invitations as $invitation_list) {
-            $invitation = array_shift($invitation_list);
+            foreach ($invitation_list as $invitation) {
 
-            //si l'invitation a expiré, on la place dans une catégorie à part
-            if (
-                $invitation['ASSIGNMENT_STATUS'] === Episciences_User_Assignment::STATUS_PENDING &&
-                self::compareToCurrentTime($invitation['EXPIRATION_DATE'])
-            ) {
-                if (
-                    (!is_array($status) && $status !== Episciences_User_Assignment::STATUS_EXPIRED) ||
-                    (is_array($status) && !in_array(Episciences_User_Assignment::STATUS_EXPIRED, $status, true))
-                ) {
-                    //si on a passé des statuts en paramètre, et que 'expired' n'en fait pas partie, on le saute
+                $assignmentStatus = $invitation['ASSIGNMENT_STATUS'];
+
+                // If the invitation has expired, its status changes to "expired."
+                $effectiveStatus = (
+                        $assignmentStatus === Episciences_User_Assignment::STATUS_PENDING &&
+                        self::compareToCurrentTime($invitation['EXPIRATION_DATE'])
+                )
+                        ? Episciences_User_Assignment::STATUS_EXPIRED
+                        : $assignmentStatus;
+
+                // Filter by status: if statuses are passed as parameters
+                // and the current status is not among them, move on to the next one
+                if (!self::matchesStatusFilter($effectiveStatus, $status)) {
                     continue;
                 }
-                $result['expired'][] = $invitation;
-            } else {
-                if (
-                    (!is_array($status) && $status !== $invitation['ASSIGNMENT_STATUS']) ||
-                    (is_array($status) && !in_array($invitation['ASSIGNMENT_STATUS'], $status, true))
-                ) {
-                    //si on a passé des statuts en paramètre, et que ce statut n'en fait pas partie, on le saute
-                    continue;
-                }
-                $result[$invitation['ASSIGNMENT_STATUS']][] = $invitation;
+
+                $result[$effectiveStatus][] = $invitation;
             }
-
         }
 
         return $result;
@@ -4459,7 +4724,9 @@ class Episciences_PapersManager
             'username' => $reviewer->getUsername(),
             'email' => $reviewer->getEmail(),
             'hasRoles' => !$isTmpUser && $reviewer->hasRoles($reviewer->getUid(), $rvId),
-            'isCasUserValid' => (bool)$reviewer->getValid()
+            'isCasUserValid' => (bool)$reviewer->getValid(),
+            // Public identifier of the profile link; a temporary reviewer has no account
+            'uuid' => $isTmpUser ? null : $reviewer->getUuid(),
         ];
 
     }
@@ -4526,16 +4793,17 @@ class Episciences_PapersManager
      * @param int $paperId
      * @param array $recipients
      * @param int|null $rvId journal used for role checks; required in CLI where the RVID constant is not defined
+     * @param array|null $journalSettings settings of the journal; read from the registry ('reviewSettings') when null
      * @return void
      */
-    public static function keepOnlyUsersWithoutConflict(int $paperId, array &$recipients = [], ?int $rvId = null): void
+    public static function keepOnlyUsersWithoutConflict(int $paperId, array &$recipients = [], ?int $rvId = null, ?array $journalSettings = null): void
     {
 
         $isCoiEnabled = false;
 
 
         try {
-            $journalSettings = Zend_Registry::get('reviewSettings');
+            $journalSettings ??= Zend_Registry::get('reviewSettings');
             $isCoiEnabled = isset($journalSettings[Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED]) && (int)$journalSettings[Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED] === 1;
         } catch (Zend_Exception $e) {
             trigger_error($e->getMessage());
@@ -4594,6 +4862,12 @@ class Episciences_PapersManager
         try {
             $db = Zend_Db_Table_Abstract::getDefaultAdapter();
             $toJson = $paper->toJson();
+
+            // Keep the stored document rather than wiping it when generation fails
+            if ($toJson === null) {
+                return false;
+            }
+
             $str = sprintf('UPDATE `PAPERS` set `DOCUMENT` = %s  WHERE DOCID = %s;', $db->quote($toJson), $docId);
             $db->query($str)->closeCursor();
         } catch (Zend_Db_Statement_Exception $e) {
@@ -4603,8 +4877,7 @@ class Episciences_PapersManager
 
         // invalidate the getJsonV2 metadata cache entry (up to CACHE_EXPIRE_METADATA_PUBLISHED = 31 days)
         // so callers going through Episciences_Paper::get('json', 2) don't keep serving the stale DOCUMENT
-        (new FilesystemAdapter(Episciences_Paper::CACHE_CLASS_NAMESPACE, 0, CACHE_PATH_METADATA))
-            ->deleteItem($paper->getPaperid() . '-getJsonV2');
+        Episciences_Paper::deleteMetadataCache((int)$paper->getPaperid(), 'getJsonV2');
 
         return true;
     }
@@ -4622,21 +4895,8 @@ class Episciences_PapersManager
     private static function updateRecordDataHal(int $paperId, array|string $identifier, float $version, int $affectedRows): int
     {
         $affectedRows += Episciences_Paper_AuthorsManager::enrichAffiOrcidFromTeiHalInDB(Episciences_Repositories::HAL_REPO_ID, $paperId, $identifier, $version);
-        //FUNDING
-        $arrayIdEuAnr = Episciences_Paper_ProjectsManager::CallHAlApiForIdEuAndAnrFunding($identifier, $version);
-        $decodeHalIdsResp = json_decode($arrayIdEuAnr, true, 512, JSON_THROW_ON_ERROR);
-        $globalArrayJson = [];
-        if (!empty($decodeHalIdsResp['response']['docs'])) {
-            $globalArrayJson = Episciences_Paper_ProjectsManager::FormatFundingANREuToArray($decodeHalIdsResp['response']['docs'], $identifier, $globalArrayJson);
-        }
-        $mergeArrayANREU = [];
-        if (!empty($globalArrayJson)) {
-            foreach ($globalArrayJson as $globalPreJson) {
-                $mergeArrayANREU[] = $globalPreJson[0];
-            }
-            $rowInDbHal = Episciences_Paper_ProjectsManager::getProjectsByPaperIdAndSourceId($paperId, Episciences_Repositories::HAL_REPO_ID);
-            $affectedRows += Episciences_Paper_ProjectsManager::insertOrUpdateHalFunding($rowInDbHal, $mergeArrayANREU, $paperId);
-        }
+        //FUNDING, from the TEI the author enrichment above has just fetched and cached
+        $affectedRows += Episciences_Paper_ProjectsManager::enrichHalFundingFromTei($paperId, (string) $identifier, (int) $version);
         return $affectedRows;
     }
 
@@ -4710,54 +4970,45 @@ class Episciences_PapersManager
     }
 
     /**
-     * @param $record1
-     * @param mixed $docId
-     * @param mixed $repoId
-     * @param array|string $identifier
-     * @param mixed $enrichment
-     * @param mixed $affectedRows
-     * @return array
+     * @param array<string, mixed> $context see initializeContext()
+     * @param array<string, mixed> $enrichment enrichment of the record loaded from the repository
+     * @param array<string, mixed> $response repository record already loaded by fetchRecordData(), if any
+     * @return int number of rows affected by this step
+     * @throws Exception the files could not be loaded or stored
      */
-    private static function updateRecordDataProcessFilesHook($record1, mixed $docId, mixed $repoId, array|string $identifier, mixed $enrichment, mixed $affectedRows): array
+    private static function updateRecordDataProcessFilesHook(array $context, array $enrichment, array $response = []): int
     {
-        $record = $record1;
+        // version: the Dataverse hook requests the record of this version when it has to load it
+        $hookParams = [
+            'repoId' => $context['repoId'],
+            'identifier' => $context['identifier'],
+            'docId' => $context['docId'],
+            'version' => $context['version']
+        ];
 
-        $hookParams = ['repoId' => $repoId, 'identifier' => $identifier, 'docId' => $docId];
-
-        // add all files
-        $hookFiles = Episciences_Repositories::callHook(
-            'hookFilesProcessing',
-            (isset($enrichment['files'])) ? array_merge($hookParams, ['files' => $enrichment['files']]) : $hookParams
-        );
-
-        if (isset($hookFiles['affectedRows'])) {
-            $affectedRows += $hookFiles['affectedRows'];
-
+        if ($response !== []) {
+            $hookParams['response'] = $response;
         }
-        return array($record, $enrichment, $affectedRows);
+
+        // The files of the record loaded from the repository
+        if (isset($enrichment['files'])) {
+            $hookParams['files'] = $enrichment['files'];
+        }
+
+        $hookFiles = Episciences_Repositories::callHook('hookFilesProcessing', $hookParams);
+
+        return (int)($hookFiles['affectedRows'] ?? 0);
     }
 
     /**
-     * @param mixed $repoId
-     * @param string $identifier
-     * @param float $version
-     * @param mixed $docId
-     * @param int $affectedRows
-     * @return int
+     * Not caught: the licence step of updateRecordData() reports a failure (database, unexpected payload)
+     *
+     * @throws GuzzleException|JsonException|\Psr\Cache\InvalidArgumentException|Zend_Db_Exception
      */
     private static function updateRecordDataProcessLicence(mixed $repoId, string $identifier, float $version, mixed $docId, int $affectedRows): int
     {
-        try {
-            $callArrayResp = Episciences_Paper_LicenceManager::getApiResponseByRepoId($repoId, $identifier, $version);
-            try {
-                $affectedRows += Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoId($repoId, $callArrayResp, $docId, $identifier);
-            } catch (JsonException|\Psr\Cache\InvalidArgumentException $e) {
-                trigger_error($e->getMessage(), E_USER_WARNING);
-            }
-        } catch (GuzzleException|\Psr\Cache\InvalidArgumentException $e) {
-            trigger_error($e->getMessage(), E_USER_WARNING);
-        }
-        return $affectedRows;
+        $callArrayResp = Episciences_Paper_LicenceManager::getApiResponseByRepoId($repoId, $identifier, $version);
+        return $affectedRows + Episciences_Paper_LicenceManager::insertLicenceFromApiByRepoIdOrFail((string)$repoId, $callArrayResp, (int)$docId, $identifier);
     }
 
     /**
@@ -4780,6 +5031,47 @@ class Episciences_PapersManager
         return $result;
 
     }
+
+    /**
+     * DocIds of the versions of a paper in a journal, the latest first (see Episciences_Paper::getLatestVersionId()).
+     * Unlike getDocIdsFromPaperId(), a database error is not mistaken for a paper without version: for access
+     * checks, which must not decide on an incomplete list.
+     *
+     * @return int[]
+     * @throws Zend_Db_Statement_Exception
+     */
+    public static function getDocIdsByPaperIdInJournal(int $paperId, int $rvid): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db
+            ->select()
+            ->from(T_PAPERS, ['DOCID'])
+            ->where('PAPERID = ?', $paperId)
+            ->where('RVID = ?', $rvid)
+            ->order('WHEN DESC');
+
+        return array_map('intval', $db->fetchCol($select));
+    }
+
+    /**
+     * DocIds of every version, in a journal, of the paper with this permanent id or having this document.
+     * The permanent id is looked up too: it is no longer a document id once the first version is deleted.
+     *
+     * @return list<int>
+     */
+    public static function getDocIdsOfSamePaperInJournal(int $id, int $rvid): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter() ?? throw new RuntimeException('No database adapter');
+        $select = $db->select()
+            ->distinct()
+            ->from(['p' => T_PAPERS], [])
+            ->join(['v' => T_PAPERS], 'v.PAPERID = p.PAPERID', ['DOCID'])
+            ->where('p.DOCID = ? OR p.PAPERID = ?', $id)
+            ->where('v.RVID = ?', $rvid);
+
+        return array_values(array_map('intval', $db->fetchCol($select)));
+    }
+
     /**
      * @param int $docId
      * @param int|null $rvId
@@ -4801,6 +5093,30 @@ class Episciences_PapersManager
         $data = $sql?->query()->fetch();
         return !empty($data) ? new Episciences_Paper($data) : null;
 
+    }
+
+    /**
+     * Tells whether a status passes the requested filter.
+     *
+     * A null filter means "no filtering": it keeps everything. Before this method existed the
+     * null case fell through a condition that rejected every status, so getInvitations() -- whose
+     * $status parameter defaults to null -- silently returned empty buckets.
+     *
+     * @param string $effectiveStatus
+     * @param string|string[]|null $status
+     * @return bool
+     */
+    private static function matchesStatusFilter(string $effectiveStatus, $status): bool
+    {
+        if ($status === null) {
+            return true;
+        }
+
+        if (is_array($status)) {
+            return in_array($effectiveStatus, $status, true);
+        }
+
+        return $effectiveStatus === $status;
     }
 
 }

@@ -1,5 +1,8 @@
 <?php
 
+use Episciences\AppRegistry;
+use Episciences\Paper\Spdx\LicenseCode;
+use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -603,13 +606,55 @@ class Ccsd_Tools
         return $proc->transformToXML($xml);
     }
 
+    /**
+     * @param string $str
+     * @param string|null $lang
+     * @return string
+     */
+    public static function translateLicense(string $str, ?string $lang = null): string
+    {
+        //No translation file is available for this type of license (SPDX); replaced with the official license names
+        $code = LicenseSpdxResolver::urlToSpdxCode($str);
+
+        if ($code !== '') {
+            return (new LicenseCode(['code' => $code]))->getName() ?? '';
+        }
+
+        try {
+            /** @var Zend_Translate_Adapter $translator */
+            $translator = Zend_Registry::get('Zend_Translate');
+            if ($lang === null) {
+                $lang = Zend_Registry::get('lang');
+            }
+
+            if ($translator->isTranslated($str, false, $lang)) {
+                return $translator->translate($str, $lang);
+            }
+
+            $cleaned = Episciences_Paper_LicenceManager::cleanLicence($str);
+            if ($cleaned !== $str && $translator->isTranslated($cleaned, false, $lang)) {
+                return $translator->translate($cleaned, $lang);
+            }
+
+            // Unknown external license URLs should not trigger missing-translation logs
+            if (Episciences_Tools::isHttpUrl($str)) {
+                return $str;
+            }
+        } catch (Zend_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('Zend registry: Zend_Translate not defined: ' . $e->getMessage());
+            return $str;
+        }
+
+        return self::translate($str, $lang);
+    }
+
 
     /**
      * @param string $str
-     * @param string $lang
+     * @param ?string $lang
      * @return string
      */
-    public static function translate($str, $lang = null)
+    public static function translate(string $str, ?string $lang = null): string
     {
         try {
             /** @var Zend_Translate_Adapter $translator */
@@ -619,26 +664,35 @@ class Ccsd_Tools
             }
 
             if ($lang !== 'fr' && !$translator->isTranslated($str)) { // log missing translations unless and only if the language is not French
-                error_log('Missing translation: ' . $str);
+                error_log(sprintf('Missing translation for string: %s',  $str));
                 return $str;
             }
 
             return $translator->translate($str, $lang);
         } catch (Zend_Exception $e) {
-            Ccsd_Tools::panicMsg(__FILE__, __LINE__, "Zend registry: Zend_Translate not defined\n" . $e->getMessage());
+            AppRegistry::getMonoLogger()?->warning('Zend registry: Zend_Translate not defined: ' . $e->getMessage());
             return $str;
         }
     }
 
     /**
      * Log function for case which can't arise but which arise...
-     * @param $file
-     * @param $line
-     * @param $message
+     *
+     * @deprecated Use \Episciences\AppRegistry::getMonoLogger() instead.
+     * @param string $file
+     * @param int|string $line
+     * @param string $message
      */
-    public static function panicMsg($file, $line, $message)
+    public static function panicMsg($file, $line, $message): void
     {
-        error_log("Panic: $file:$line - $message");
+        $formatted = "Panic: $file:$line - $message";
+        $logger = AppRegistry::getMonoLogger();
+        if ($logger !== null) {
+            $logger->error($formatted);
+            return;
+        }
+
+        error_log($formatted);
     }
 
 
@@ -1083,10 +1137,11 @@ class Ccsd_Tools
     /**
      * @param string $url
      * @param array $options
+     * @param array|null $transferInfo filled with curl_getinfo() of the transfer, also on failure
      * @return bool|string
      * @throws Ccsd_Error
      */
-    public static function curlSourceGetContents(string $url, array $options = [])
+    public static function curlSourceGetContents(string $url, array $options = [], ?array &$transferInfo = null)
     {
 
         // S2 fix: block non-HTTP(S) schemes to prevent SSRF via file://, gopher://, etc.
@@ -1114,6 +1169,8 @@ class Ccsd_Tools
         curl_setopt_array($curlResource, $options);
         $response = curl_exec($curlResource);
         $errorCode = curl_errno($curlResource);
+        // Timings and remote address of the transfer, for the caller to log on failure
+        $transferInfo = curl_getinfo($curlResource);
         if ($errorCode === CURLE_OK) {
             curl_close($curlResource);
             return $response;
@@ -1121,7 +1178,7 @@ class Ccsd_Tools
 
         $error_message = curl_strerror($errorCode);
         curl_close($curlResource);
-        throw new Ccsd_Error($error_message, $errorCode, 'CURL_ERROR');
+        throw new Ccsd_Error($error_message, $errorCode, Ccsd_Error::CURL_ERROR_TYPE);
     }
 
     /**

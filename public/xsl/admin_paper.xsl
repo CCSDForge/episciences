@@ -5,11 +5,15 @@
                 xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/">
 
     <xsl:import href="abandon_continue_publication_process_button.xsl"/>
+    <xsl:import href="paper_doi.xsl"/>
     
     <!-- Key for grouping subjects by language -->
     <xsl:key name="subjects-by-lang" match="metadata/oai_dc:dc/dc:subject[@xml:lang]" use="@xml:lang"/>
     
     <xsl:output method="html" encoding="utf-8" indent="yes"/>
+
+    <!-- '1' when the current user is allowed to save the paper licence -->
+    <xsl:param name="canEditLicense" select="'0'"/>
 
     <xsl:template match="/record">
         <xsl:variable name="rightOrcid" select="episciences/rightOrcid/text()"/>
@@ -92,12 +96,7 @@
 
                        <xsl:if test="episciences/doi and episciences/doi != ''">
                         -
-                        <a rel="noopener" target="_blank">
-                            <xsl:attribute name="href">
-                                <xsl:text>https://doi.org/</xsl:text><xsl:value-of select="episciences/doi"/>
-                            </xsl:attribute>
-                            https://doi.org/<xsl:value-of select="episciences/doi"/>
-                        </a>
+                        <xsl:call-template name="paper-doi"/>
                     </xsl:if>
                 </h2>
 
@@ -205,12 +204,7 @@
 
                 <xsl:if test="episciences/doi and episciences/doi != ''">
                     <div class="paper-doi small">
-                        <a rel="noopener" target="_blank">
-                            <xsl:attribute name="href">
-                                <xsl:text>https://doi.org/</xsl:text><xsl:value-of select="episciences/doi"/>
-                            </xsl:attribute>
-                            https://doi.org/<xsl:value-of select="episciences/doi"/>
-                        </a>
+                        <xsl:call-template name="paper-doi"/>
                     </div>
                 </xsl:if>
 
@@ -296,41 +290,72 @@
                     </div>
                 </xsl:if>
 
-                <!-- licenses -->
-
+                <!-- licenses: single container, replaced as a whole after a licence save -->
+                <div id="paper-license-block">
                 <xsl:choose>
                     <xsl:when test="episciences/paperLicence/text() != ''">
                         <div class="small">
                             <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
-                            <a rel="noopener" target="_blank">
-                                <xsl:attribute name="href">
-                                    <xsl:value-of select="episciences/paperLicence/text()"/>
-                                </xsl:attribute>
+                            <a rel="noopener" target="_blank" id='paper-license-link'>
+                                <xsl:if test="php:function('Episciences_Tools::isHttpUrl', string(episciences/paperLicence))">
+                                    <xsl:attribute name="href">
+                                        <xsl:value-of select="episciences/paperLicence/text()"/>
+                                    </xsl:attribute>
+                                </xsl:if>
                                 <xsl:value-of
-                                        select="php:function('Ccsd_Tools::translate', string(episciences/paperLicence))"/>
+                                        select="php:function('Ccsd_Tools::translateLicense', string(episciences/paperLicence))"/>
                             </a>
+
+                            <xsl:call-template name="license-edit-button"/>
                         </div>
 
                     </xsl:when>
+                    <!-- no license, chosen by the journal: the repository rights are not shown -->
+                    <xsl:when test="episciences/paperLicenceNone = '1'">
+                        <div class="small">
+                            <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
+                            <!-- not a license: plain text, not a link -->
+                            <span id="paper-license-link">
+                                <xsl:value-of select='php:function("Ccsd_Tools::translate", "Aucune licence (protégé par le droit d&apos;auteur/autrice)")'/>
+                            </span>
+
+                            <xsl:call-template name="license-edit-button"/>
+                        </div>
+                    </xsl:when>
                     <xsl:otherwise>
-                        <xsl:for-each select="metadata/oai_dc:dc/dc:rights">
+                        <!-- No SPDX licence yet (missing or legacy rights only): the licence must still be editable,
+                             the edit button is on the same line as the last licence -->
+                        <!-- repository statements that grant no license (HAL copyright notice) are not shown -->
+                        <xsl:variable name="doc_rights_list" select="metadata/oai_dc:dc/dc:rights[not(contains(., 'info:eu-repo/semantics/')) and not(php:function('Episciences_Paper_LicenceManager::isNonLicense', string(.)))]"/>
+                        <xsl:for-each select="$doc_rights_list">
                             <xsl:variable name="doc_rights" select="."/>
-                            <xsl:if test="not (contains($doc_rights, 'info:eu-repo/semantics/'))">
-                                <div class="small">
-                                    <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
-                                    <a rel="noopener" target="_blank">
-                                        <xsl:if test="contains($doc_rights, 'href=') and not(contains($doc_rights, '[CC_NO]'))">
-                                            <xsl:attribute name="href">
-                                                <xsl:value-of select="$doc_rights"/>
-                                            </xsl:attribute>
-                                        </xsl:if>
-                                        <xsl:value-of select="php:function('Ccsd_Tools::translate', string($doc_rights))"/>
-                                    </a>
-                                </div>
-                            </xsl:if>
+                            <div class="small">
+                                <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
+                                <a rel="noopener" target="_blank" id='paper-license-link'>
+                                    <xsl:if test="not(contains($doc_rights, '[CC_NO]')) and php:function('Episciences_Tools::isHttpUrl', string($doc_rights))">
+                                        <xsl:attribute name="href">
+                                            <xsl:value-of select="$doc_rights"/>
+                                        </xsl:attribute>
+                                    </xsl:if>
+                                    <xsl:value-of select="php:function('Ccsd_Tools::translateLicense', string($doc_rights))"/>
+                                </a>
+                                <xsl:if test="position() = last()">
+                                    <!-- for-each changes the context node: the button needs the paper root -->
+                                    <xsl:for-each select="/*">
+                                        <xsl:call-template name="license-edit-button"/>
+                                    </xsl:for-each>
+                                </xsl:if>
+                            </div>
                         </xsl:for-each>
+                        <xsl:if test="not($doc_rights_list) and $canEditLicense = '1'">
+                            <div class="small">
+                                <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Licence : ')"/>
+                                <xsl:call-template name="license-edit-button"/>
+                            </div>
+                        </xsl:if>
                     </xsl:otherwise>
                 </xsl:choose>
+                </div>
 
                 <xsl:if test="episciences/funding/text() != ''">
                     <div class="small">
@@ -425,9 +450,11 @@
                         </xsl:if>
                         <!-- Only add language prefix if multiple descriptions AND this one has xml:lang -->
                         <xsl:if test="$displayable_desc_count > 1 and @xml:lang">
-                            <strong>[<xsl:value-of select="@xml:lang"/>] </strong>
+                            <xsl:call-template name="language-badge">
+                                <xsl:with-param name="lang" select="@xml:lang"/>
+                            </xsl:call-template>
                         </xsl:if>
-                        <xsl:value-of select="php:function('Episciences_Tools::decodeLatex', string(.), true())" disable-output-escaping="yes"/>
+                        <xsl:value-of select="php:function('Episciences_Tools::decodeLatexToSafeHtml', string(.))" disable-output-escaping="yes"/>
                     </p>
                 </xsl:when>
                 <xsl:otherwise>
@@ -444,13 +471,28 @@
                         </xsl:if>
                         <!-- Only add language prefix if multiple descriptions AND this one has xml:lang -->
                         <xsl:if test="$displayable_desc_count > 1 and @xml:lang">
-                            <strong>[<xsl:value-of select="@xml:lang"/>] </strong>
+                            <xsl:call-template name="language-badge">
+                                <xsl:with-param name="lang" select="@xml:lang"/>
+                            </xsl:call-template>
                         </xsl:if>
-                        <xsl:value-of select="php:function('Episciences_Tools::decodeLatex', string(.), true())" disable-output-escaping="yes"/>
+                        <xsl:value-of select="php:function('Episciences_Tools::decodeLatexToSafeHtml', string(.))" disable-output-escaping="yes"/>
                     </p>
                 </xsl:otherwise>
             </xsl:choose>
         </xsl:for-each>
+    </xsl:template>
+
+    <!-- Licence edit button, rendered only for users allowed to save a licence -->
+    <xsl:template name="license-edit-button">
+        <xsl:if test="$canEditLicense = '1'">
+            <button type="button" class="btn btn-default btn-xs popover-link edit-license" style="margin-left: 5px">
+                <xsl:attribute name="onclick">
+                    <xsl:value-of select="concat('getLicensesForm(this, ', episciences/id,')')"/>
+                </xsl:attribute>
+                <span class="fa-solid fa-pen-to-square" style="margin-right: 5px"/>
+                <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Modifier')"/>
+            </button>
+        </xsl:if>
     </xsl:template>
 
     <!-- Template for processing subjects with language grouping -->
@@ -498,4 +540,11 @@
         </xsl:choose>
     </xsl:template>
 
-</xsl:stylesheet> 
+    <!-- Badge naming a language in the interface language, followed by a space -->
+    <xsl:template name="language-badge">
+        <xsl:param name="lang"/>
+        <span class="badge rounded-pill text-bg-light"><xsl:value-of select="php:function('Episciences_Tools::getLanguageName', string($lang))"/></span>
+        <xsl:text> </xsl:text>
+    </xsl:template>
+
+</xsl:stylesheet>

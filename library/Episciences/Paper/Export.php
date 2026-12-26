@@ -3,11 +3,12 @@
 namespace Episciences\Paper;
 
 use Ccsd_DOMDocument;
+use Ccsd_Tools;
 use Ccsd_View_Helper_FormatIssn;
 use DateTime;
+use DateTimeInterface;
 use DOMDocument;
 use DOMException;
-use Episciences_BibliographicalsReferencesTools;
 use Episciences_Paper;
 use Episciences_Paper_DocumentBackup;
 use Episciences_Paper_Tei;
@@ -37,19 +38,49 @@ use Zend_View;
 class Export
 {
     const MODULES_JOURNAL_VIEWS_SCRIPTS_EXPORT = '/modules/journal/views/scripts/export/';
-    public const FUNDER_NAME = 'funderName';
 
-    public static function getCrossref(Episciences_Paper $paper, bool $forOai = false): string
+    /** Zend_Registry key prefixes of the journal, volume and section objects cached by the exports. */
+    private const array REGISTRY_CACHE_PREFIXES = ['reviewSettings-', 'volume-', 'section-'];
+
+    /**
+     * Drops the journal, volume and section objects the exports keep in Zend_Registry, so a
+     * long-running process (queue worker) reads them again from the database.
+     */
+    public static function clearRegistryCache(): void
+    {
+        $registry = Zend_Registry::getInstance();
+
+        foreach (array_keys($registry->getArrayCopy()) as $key) {
+            if (!is_string($key)) {
+                continue;
+            }
+
+            foreach (self::REGISTRY_CACHE_PREFIXES as $prefix) {
+                if (str_starts_with($key, $prefix)) {
+                    $registry->offsetUnset($key);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * @param DateTimeInterface|null $at date written in <timestamp> and <doi_batch_id> (default: now);
+     *                                   a fixed date gives a reproducible XML (tests, deposit hash)
+     */
+    public static function getCrossref(Episciences_Paper $paper, bool $forOai = false, ?DateTimeInterface $at = null): string
     {
 
         $previousVersionsUrl = self::getPreviousVersionsUrls($paper);
-        list($volume, $section, $proceedingInfo) = self::getPaperVolumeAndSection($paper);
+        list($volume, $section, $proceedingInfo, $volumeEditors) = self::getPaperVolumeAndSection($paper);
         $journal = self::getJournalSettings($paper);
 
         // Create new DOI if none exist
         if ($paper->getDoi() == '') {
             $journalDoi = $journal->getDoiSettings();
-            $doi = $journalDoi->createDoiWithTemplate($paper);
+            // Pass the journal code: without it, the template drops the code when run
+            // from the CLI (Solr indexing), which yields a DOI the journal never assigns.
+            $doi = $journalDoi->createDoiWithTemplate($paper, $journal->getCode());
         } else {
             $doi = $paper->getDoi();
         }
@@ -75,6 +106,8 @@ class Export
             'paperLanguage' => $paperLanguage,
             'previousVersionsUrl' => $previousVersionsUrl,
             'emailAddress' => $emailAddress,
+            'volumeEditors' => $volumeEditors,
+            'depositDate' => $at ?? new DateTime('now'),
         ]));
 
     }
@@ -108,6 +141,7 @@ class Export
         $volume = '';
         $section = '';
         $proceedingInfo = '';
+        $volumeEditors = [];
 
         if ($paper->getVid()) {
             $volumeCacheKey = 'volume-' . $paper->getVid();
@@ -122,6 +156,7 @@ class Export
 
             if ($oVolume) {
                 $volume = $oVolume->getName('en', true);
+                $volumeEditors = $oVolume->getEditors(true);
                 if ($oVolume->isProceeding()) {
                     $proceedingInfo = $oVolume->getProceedingInfo();
                 }
@@ -144,7 +179,7 @@ class Export
                 $section = $oSection->getName('en', true);
             }
         }
-        return array($volume, $section, $proceedingInfo);
+        return array($volume, $section, $proceedingInfo, $volumeEditors);
     }
 
     /**
@@ -338,6 +373,25 @@ class Export
     }
 
     /**
+     * JATS <license> of a paper, empty without license: JATS requires a <license-p> (or <ali:license_ref>)
+     * in <license>, and <license> is optional in <permissions>
+     */
+    public static function zbjatsLicense(string $licence, string $label): string
+    {
+        if ($licence === '') {
+            return '';
+        }
+
+        $escape = static fn(string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
+        return sprintf(
+            '<license license-type="open-access" xlink:href="%s"><license-p>%s</license-p></license>',
+            $escape($licence),
+            $escape($label !== '' ? $label : $licence)
+        );
+    }
+
+    /**
      * @throws Zend_Db_Statement_Exception
      * @throws \JsonException
      * @throws InvalidArgumentException
@@ -361,13 +415,7 @@ class Export
 
         $nbPages = self::getDocumentBackupNbOfPages($paper);
 
-
-        $url = SERVER_PROTOCOL . '://' . $journal->getCode() . '.' . DOMAIN;
-        $url .= '/' . $paper->getDocid();
-
-
-        $pdf = $url . '/pdf';
-        $refBibJson = Episciences_BibliographicalsReferencesTools::getBibRefFromApi($pdf);
+        $refBibJson = $paper->getBibRef($journal->getCode());
         if (!empty($refBibJson)) {
             $bibRef = Episciences_ZbjatsTools::jsonToZbjatBibRef($refBibJson);
         }
@@ -376,13 +424,10 @@ class Export
         $view = new Zend_View();
         $view->addScriptPath(APPLICATION_PATH . self::MODULES_JOURNAL_VIEWS_SCRIPTS_EXPORT);
 
-        $licenceUrlString = '';
-        $licenceUrlStringValue = $paper->getLicence();
-        if ($licenceUrlStringValue !== '') {
-            $licenceUrlString = sprintf(' xlink:href="%s"', $licenceUrlStringValue);
-        }
+        $licence = $paper->getLicence();
+
         return self::compactXml($view->partial('zbjats.phtml', [
-            'licenceUrlString' => $licenceUrlString,
+            'licenseXml' => self::zbjatsLicense($licence, $licence !== '' ? Ccsd_Tools::translateLicense($licence) : ''),
             'nbPages' => $nbPages,
             'bibRef' => $bibRef,
             'volume' => $parsedVolume,
@@ -506,10 +551,9 @@ class Export
             }
         }
 
-        // Contributor
-        $contributor = $paper->getSubmitter();
-        if ($contributor->getFullName() != '') {
-            $contributorFullName = $contributor->getFullName();
+        // Contributor, read from the local USER table only: the exports must not depend on the CAS database
+        $contributorFullName = (string)$paper->getOwner()?->getFullName();
+        if ($contributorFullName !== '') {
             $contributorNode = $xml->createElement('dc:contributor', $contributorFullName);
             $root->appendChild($contributorNode);
         }

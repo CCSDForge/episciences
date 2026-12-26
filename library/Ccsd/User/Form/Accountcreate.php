@@ -1,6 +1,11 @@
 <?php
 
+use Episciences\User\Form\AccountFieldsAccessibility;
+use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\Validate\EmailAvailability;
+use Episciences\User\Validate\PersonName;
+use Episciences\User\Validate\SupportedCharacters;
+use Episciences\User\Validate\Username;
 
 /**
  * Formulaire de création de compte
@@ -18,9 +23,13 @@ class Ccsd_User_Form_Accountcreate extends Ccsd_Form
     {
         parent::init();
         $this->setConfig(new Zend_Config_Ini('Ccsd/User/configs/accountcreate.ini'));
+        SupportedCharacters::attach($this);
 
         $elem = $this->getElement('USERNAME');
         if ($elem) {
+            // breaks the chain: a refused login is not searched in the accounts
+            $elem->addValidator(new Username(), true);
+
             $options = array(
                     'table' => 'T_UTILISATEURS',
                     'field' => 'USERNAME',
@@ -30,14 +39,34 @@ class Ccsd_User_Form_Accountcreate extends Ccsd_Form
             $elem->addValidator($validator);
         }
 
+        foreach (['FIRSTNAME', 'LASTNAME'] as $field) {
+            $this->getElement($field)?->addValidator(new PersonName());
+        }
+
         $email = $this->getElement('EMAIL');
         if ($email) {
             $validator = new EmailAvailability(
                 0,
-                "A record matching email (%value%) was found.  Use login retrieve tools"
+                EmailAvailability::DEFAULT_MESSAGE
             );
             $email->addValidator($validator);
         }
+
+        // the password cannot be the login nor the e-mail address submitted with it
+        NewPasswordFields::configure($this);
+        AccountFieldsAccessibility::configure($this);
+    }
+
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function isValid($data): bool
+    {
+        $valid = parent::isValid($data);
+        AccountFieldsAccessibility::flagErrors($this);
+
+        return $valid;
     }
 }
 

@@ -16,24 +16,6 @@ use PHPUnit\Framework\TestCase;
 class Episciences_UserManagerTest extends TestCase
 {
     // =========================================================================
-    // getCorrespondingUidFromUuid() — empty uuid guard
-    // =========================================================================
-
-    public function testGetCorrespondingUidFromUuidReturnsZeroForEmptyUuid(): void
-    {
-        // Guard: if (empty($uuid)) return 0; — no DB access
-        $result = Episciences_UserManager::getCorrespondingUidFromUuid('');
-        $this->assertSame(0, $result);
-    }
-
-    public function testGetCorrespondingUidFromUuidReturnsZeroForDefaultParam(): void
-    {
-        // Default $uuid = '' → same guard
-        $result = Episciences_UserManager::getCorrespondingUidFromUuid();
-        $this->assertSame(0, $result);
-    }
-
-    // =========================================================================
     // getUuidFromUid() — empty uid guard
     // =========================================================================
 

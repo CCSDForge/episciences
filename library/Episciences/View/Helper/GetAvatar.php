@@ -29,8 +29,23 @@ class Episciences_View_Helper_GetAvatar extends Zend_View_Helper_Abstract
      */
     public static function asSvg($stringToMakeAvatar, ?string $backgroundColor = null): string
     {
-        // Use custom color if provided, otherwise use default palette
-        $backgrounds = $backgroundColor ? ['#' . $backgroundColor] : self::$_defaultBackgroundColors;
+        // Use custom color if provided and well formed (3 or 6 hex digits, leading # tolerated),
+        // otherwise use default palette
+        $hexColor = $backgroundColor !== null ? ltrim($backgroundColor, '#') : '';
+        $backgrounds = preg_match('/^(?:[0-9a-fA-F]{3}){1,2}$/D', $hexColor)
+            ? ['#' . $hexColor]
+            : self::$_defaultBackgroundColors;
+
+        // The initials are written as text in the SVG: drop the markup characters
+        // (quotes are harmless in a text node, so names like O'Brien keep their initials)
+        // and the control characters that are not allowed in XML 1.0
+        $stringToMakeAvatar = (string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', (string)$stringToMakeAvatar);
+        // U+FFFE and U+FFFF are not allowed in XML 1.0 either (left as is if the string is not valid UTF-8)
+        $stringToMakeAvatar = preg_replace('/[\x{FFFE}\x{FFFF}]/u', '', $stringToMakeAvatar) ?? $stringToMakeAvatar;
+        $stringToMakeAvatar = trim(str_replace(['<', '>', '&'], '', $stringToMakeAvatar));
+        if ($stringToMakeAvatar === '') {
+            $stringToMakeAvatar = '?';
+        }
 
         $avatar = new Avatar([
             'shape' => 'circle', 'theme' => 'colorful', 'width' => 34, 'height' => 34, 'fontSize' => 16, 'backgrounds' => $backgrounds]);

@@ -14,7 +14,7 @@ abstract class Script {
      *  implement setOptions
      *  process array of options if specified at __construct.
      * improve log:
-     *  use Ccsd_Log ? Zend_Log ?
+     *  use Monolog (AppRegistry::getMonoLogger())
      *  if no log file is defined, create "ScriptName.log" at startup
      *  rotate log files
      *  implement setLogFile & getLogFile
@@ -181,7 +181,10 @@ abstract class Script {
                 $this->setParam($name, $this->_zend_console->$name);
             }
         } catch (Zend_Console_Getopt_Exception $e) {
-            die($e->getMessage() . PHP_EOL);
+            // exit code 1, not die(): die() with a message returns 0, so a cron or a CI job
+            // calling a script with a bad option was told it had succeeded.
+            fwrite(STDERR, $e->getMessage() . PHP_EOL);
+            exit(1);
         }
 
         // if -help param exists, display help and stop execution

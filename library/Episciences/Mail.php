@@ -1,9 +1,24 @@
 <?php
 
 use Episciences\AppRegistry;
+use Episciences\Mail\HtmlBody;
 
 class Episciences_Mail extends Zend_Mail
 {
+    /** Placeholder stored in the mail log instead of account credentials or identifiers */
+    private const LOG_REDACTED_VALUE = '[not stored in the log]';
+
+    /** Tags whose values must never be stored in the mail log (readable by journal staff) */
+    private const LOG_REDACTED_TAGS = [
+        Episciences_Mail_Tags::TAG_TOKEN_VALIDATION_LINK,
+        Episciences_Mail_Tags::TAG_CANCEL_LINK,
+        Episciences_Mail_Tags::TAG_REQUEST_IP,
+        Episciences_Mail_Tags::TAG_MAIL_ACCOUNT_USERNAME_LIST,
+        Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME,
+        Episciences_Mail_Tags::TAG_INVITATION_URL,
+        Episciences_Mail_Tags::TAG_INVITATION_LINK,
+    ];
+
     /**
      * We're fine
      */
@@ -41,6 +56,8 @@ class Episciences_Mail extends Zend_Mail
     protected $_templatePath;
     protected $_templateName;
     protected $tags = [];
+    /** @var array<string, string> value of a tag in the subject, when it differs from its value in the body */
+    protected array $subjectTags = [];
     private $_id;
     private $_rvid;
     private $_docid;
@@ -54,7 +71,7 @@ class Episciences_Mail extends Zend_Mail
 
     /**
      * Episciences_Mail constructor.
-     * @param null $charset
+     * @param string|null $charset
      * @throws Zend_Mail_Exception
      */
     public function __construct($charset = null, $rvCode = RVCODE)
@@ -213,14 +230,8 @@ class Episciences_Mail extends Zend_Mail
         try {
             $this->write($debug);
         } catch (Exception $e) {
-            $details = [
-                'headers' => $this->getHeaders(),
-                'subject' => $this->getSubject(),
-                'body' => ($this->hasATemplate())
-                    ? $this->renderTemplate($this->getTemplatePath(), $this->getTemplateName())
-                    : $this->replaceTags($this->getRawBody())];
-            $message = $e->getCode() . ' - ' . $e->getMessage() . ' - ' . Zend_Json::encode($details);
-            Ccsd_Log::message($message, false, Zend_Log::WARN, EPISCIENCES_EXCEPTIONS_LOG_PATH . $rvCode . '.mail');
+            $message = $e->getCode() . ' - ' . $e->getMessage() . ' - ' . Zend_Json::encode($this->buildFailureDetails());
+            AppRegistry::getMonoLogger()?->warning($message, ['rvcode' => $rvCode, 'context' => 'mail']);
             return false;
         }
 
@@ -230,11 +241,24 @@ class Episciences_Mail extends Zend_Mail
                 $this->setId($id);
             }
         } catch (Exception $e) {
-            Ccsd_Log::message($e->getMessage(), false, Zend_Log::WARN, EPISCIENCES_EXCEPTIONS_LOG_PATH . RVCODE . '.mail');
+            AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE, 'context' => 'mail']);
             throw $e;
         }
 
         return true;
+    }
+
+    /**
+     * Details written to the exceptions log when a mail cannot be written (body masked like in the mail log)
+     * @return array<string, mixed>
+     */
+    private function buildFailureDetails(): array
+    {
+        return [
+            'headers' => $this->getHeaders(),
+            'subject' => $this->getSubject(),
+            'body' => $this->getLoggableBody(),
+        ];
     }
 
     /**
@@ -433,7 +457,8 @@ class Episciences_Mail extends Zend_Mail
 
     public function getDecodedSubject()
     {
-        return iconv_mime_decode($this->getSubject(), 0, 'UTF-8');
+        // getSubject() is null until a subject is set
+        return iconv_mime_decode((string)$this->getSubject(), 0, 'UTF-8');
     }
 
     /**
@@ -448,7 +473,7 @@ class Episciences_Mail extends Zend_Mail
         } else {
             $body = $this->replaceTags($this->getRawBody());
         }
-        
+
         return $body ? htmlspecialchars($body) : '';
     }
 
@@ -484,17 +509,26 @@ class Episciences_Mail extends Zend_Mail
     }
 
     /**
+     * Replaces the tags of the HTML body: the text tags (names, addresses, title… @see Episciences_Mail_Tags::TEXT_TAGS)
+     * are escaped for the body decoded by Episciences_Mail_Sender::send() (@see HtmlBody::escapeForDecodedHtmlBody())
      * @param $text
      * @return mixed
      */
     public function replaceTags($text)
     {
+        return $this->renderTags($text, HtmlBody::escapeTextTagsForDecodedHtmlBody($this->getTags()));
+    }
 
+    /**
+     * @param string|false|null $text
+     * @param array<string, mixed> $tags
+     * @return string|false|null
+     */
+    private function renderTags($text, array $tags)
+    {
         if ($text){
-            $myTags = $this->getTags();
-            $text = str_replace(array_keys($myTags), array_values($myTags), $text);
-            $text = nl2br($text);
-            $text = Ccsd_Tools::clear_nl($text);
+            // a template customised by the journal is already HTML: its line breaks are not converted
+            $text = HtmlBody::render((string)$text, $tags);
             $text = $this->cleanRemainingTags($text);
         }
 
@@ -596,7 +630,24 @@ class Episciences_Mail extends Zend_Mail
             $attachments = null;
         }
 
-        $data = [
+        $data = $this->buildLogData($rvId, $from, $replyto, $to, $cc, $bcc, $attachments);
+
+        if ($db->insert(T_MAIL_LOG, $data)) {
+            return $db->lastInsertId();
+        }
+
+        error_log('Logging email in db failed.');
+        $message = "Database logging failed - " . Zend_Json::encode($data);
+        throw new Exception($message, self::STATUS_FAILED_DB_LOG);
+    }
+
+    /**
+     * Row inserted in the mail log (the body is masked, see getLoggableBody())
+     * @return array<string, mixed>
+     */
+    private function buildLogData(int $rvId, string $from, string $replyto, string $to, ?string $cc, ?string $bcc, ?string $attachments): array
+    {
+        return [
             'UID' => $this->getUid(),
             'RVID' => $rvId ?: $this->getRvid(),
             'DOCID' => $this->getDocid(),
@@ -606,18 +657,30 @@ class Episciences_Mail extends Zend_Mail
             'CC' => $cc,
             'BCC' => $bcc,
             'SUBJECT' => $this->getDecodedSubject(),
-            'CONTENT' => $this->getDecodedBody(),
+            'CONTENT' => $this->getLoggableBody(),
             'FILES' => $attachments,
             'WHEN' => new Zend_DB_Expr('NOW()')
         ];
+    }
 
-        if ($db->insert(T_MAIL_LOG, $data)) {
-            return $db->lastInsertId();
+    /**
+     * Body stored in the mail log: credential-bearing links and account identifiers are masked,
+     * since the log is readable by journal staff. The mail actually sent is unaffected.
+     */
+    private function getLoggableBody(): string
+    {
+        $sensitiveTags = array_intersect(self::LOG_REDACTED_TAGS, array_keys($this->tags));
+
+        if ($sensitiveTags === []) {
+            return (string)$this->getDecodedBody();
         }
 
-        error_log('Logging email in db failed.');
-        $message = "Database logging failed - " . Zend_Json::encode($data);
-        throw new Exception($message, self::STATUS_FAILED_DB_LOG);
+        $copy = clone $this;
+        foreach ($sensitiveTags as $tag) {
+            $copy->tags[$tag] = self::LOG_REDACTED_VALUE;
+        }
+
+        return (string)$copy->getDecodedBody();
     }
 
     public function getAttachments()
@@ -766,7 +829,9 @@ class Episciences_Mail extends Zend_Mail
 
         $result['bodyText'] = $html->getText();
         if ($viewOnly) {
-            $result['bodyHtml'] = htmlspecialchars_decode($this->getBodyHtml(true));
+            // raw content: the quoted-printable encoding may split an entity between two lines, which is then not decoded
+            $part = $this->getBodyHtml();
+            $result['bodyHtml'] = $part instanceof Zend_Mime_Part ? htmlspecialchars_decode((string)$part->getRawContent()) : '';
         } else {
             $result['bodyHtml'] = htmlspecialchars_decode($this->getBody());
         }
@@ -833,7 +898,7 @@ class Episciences_Mail extends Zend_Mail
 
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
-        // related to the conflicts of interest option: @sse AdministratemailController::historyProcessing()
+        // related to the conflicts of interest option: @see Episciences\Mail\HistoryScope
         // display the history of articles for which an explicit declaration of no conflict has been reported
         // Note that logging in with another account will override this restriction (if the connected account is affected by the conflict declaration)
         $isStrict = isset($options['strict']) && $options['strict'];
@@ -874,8 +939,10 @@ class Episciences_Mail extends Zend_Mail
      */
     private function dataTableMailsSearchQuery(Zend_Db_Select $select, string $word = ''): Zend_Db_Select
     {
-        $where = "SUBJECT LIKE '%$word%' OR `TO` LIKE '%$word%' OR CC LIKE '%$word%' OR BCC LIKE '%$word%' OR CONVERT(`WHEN`, CHAR) LIKE '%$word%'";
-        $select->where($where);
+        // Escape LIKE wildcards, then let the adapter quote the pattern (same placeholder for each column)
+        $pattern = '%' . addcslashes($word, '%_\\') . '%';
+        $where = 'SUBJECT LIKE ? OR `TO` LIKE ? OR CC LIKE ? OR BCC LIKE ? OR CONVERT(`WHEN`, CHAR) LIKE ?';
+        $select->where($where, $pattern);
         return $select;
     }
 
@@ -889,6 +956,81 @@ class Episciences_Mail extends Zend_Mail
     {
         $select = $this->getHistoryQuery($docIds, $options, true, $isFilterInfos);
         return (int)Zend_Db_Table_Abstract::getDefaultAdapter()->fetchOne($select);
+    }
+
+    /**
+     * Whether a mail log entry belongs to the history visible with the given scope
+     * (same restrictions as getHistory(): journal, allowed documents, conflicts of interest)
+     * @param int $id
+     * @param array $docIds
+     * @param array $options
+     * @return bool
+     */
+    public function isInHistory(int $id, array $docIds = [], array $options = []): bool
+    {
+        if ($id <= 0) {
+            return false;
+        }
+
+        $select = $this->getHistoryEntryQuery($id, $docIds, $options);
+        return (int)Zend_Db_Table_Abstract::getDefaultAdapter()->fetchOne($select) > 0;
+    }
+
+    /**
+     * Mail log entries of the journal listing exactly this attachment
+     * @param string $relativePath attachment path relative to REVIEW_FILES_PATH, as logged (see log())
+     * @param list<int>|null $docIds only the mails of these documents (indexed); null for the whole journal, whose
+     *     mail log is then read entirely
+     * @return list<array{id: int, docid: int|null}>
+     */
+    public static function findLogEntriesWithAttachment(string $relativePath, int $rvId, ?array $docIds = null): array
+    {
+        if ($docIds === []) {
+            return [];
+        }
+
+        // The list is logged as JSON text (escaped slashes): narrow the rows on the encoded path, LIKE wildcards
+        // taken literally, then compare the decoded paths
+        $encoded = json_encode($relativePath); // as Zend_Json::encode() in log(), whose failure is not documented
+
+        // Not encodable (invalid UTF-8): it cannot have been logged, and an empty pattern would match every mail
+        if ($encoded === false) {
+            return [];
+        }
+
+        $encodedPath = substr($encoded, 1, -1);
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_MAIL_LOG, ['ID', 'DOCID', 'FILES'])
+            ->where('RVID = ?', $rvId)
+            ->where('FILES LIKE ?', '%' . addcslashes($encodedPath, '%_\\') . '%');
+
+        if ($docIds !== null) {
+            $select->where('DOCID IN (?)', $docIds);
+        }
+
+        $entries = [];
+
+        foreach ($db->fetchAll($select) as $row) {
+            $files = json_decode((string)$row['FILES'], true);
+
+            if (is_array($files) && in_array($relativePath, $files, true)) {
+                $entries[] = ['id' => (int)$row['ID'], 'docid' => empty($row['DOCID']) ? null : (int)$row['DOCID']];
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @param int $id
+     * @param array $docIds
+     * @param array $options
+     * @return Zend_Db_Select
+     */
+    private function getHistoryEntryQuery(int $id, array $docIds = [], array $options = []): Zend_Db_Select
+    {
+        return $this->getHistoryQuery($docIds, $options, true)->where('ID = ?', $id);
     }
 
     /**
@@ -999,10 +1141,22 @@ class Episciences_Mail extends Zend_Mail
         $this->attachments[] = $attachment;
     }
 
+    /**
+     * Value of a tag in the subject only, to be added before setSubject(): it replaces the value of the tag in the
+     * subject, not in the HTML body.
+     */
+    public function addSubjectTag(string $name, string $value): void
+    {
+        $this->subjectTags[$name] = $value;
+    }
+
+    /**
+     * The subject is plain text, escaped once when the mail is written and decoded once by
+     * Episciences_Mail_Sender::send(): it gets the raw values of the tags, not those escaped for the HTML body
+     */
     public function setSubject($subject = '', $charset = null, $encoding = Zend_Mime::ENCODING_QUOTEDPRINTABLE): void
     {
-        $subject = htmlspecialchars($subject);
-        $subject = $this->replaceTags($subject);
+        $subject = $this->renderTags($subject, array_merge($this->getTags(), $this->subjectTags));
         parent::setSubject($subject);
     }
 
@@ -1025,7 +1179,7 @@ class Episciences_Mail extends Zend_Mail
         $this->_templatePath = $templatePath;
         $this->_templateName = $templateName;
 
-        $templateKey = str_replace([Episciences_Mail_Send::TEMPLATE_EXTENSION, 'custom_'], '', $templateName);
+        $templateKey = Episciences_Mail_TemplatesManager::baseKey(str_replace(Episciences_Mail_Send::TEMPLATE_EXTENSION, '', $templateName));
 
         if (in_array($templateKey, Episciences_Mail_TemplatesManager::AUTOMATIC_TEMPLATES, true)) {
 

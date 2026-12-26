@@ -1,9 +1,25 @@
 <?php
 
+use Episciences\Volume\DoiQueue;
+use Episciences\Volume\DoiQueueManager;
+use Episciences\Volume\ProceedingsValidator;
+
 class Episciences_VolumesManager
 {
     public const MAX_STRING_LENGTH = 1024;
-    public const MAX_STRING_LENGTH_VOL_NUM = 6;
+    /** Conference fields, in display order, rendered inside the proceedings fieldset */
+    public const PROCEEDINGS_FIELDS = [
+        Episciences_Volume::VOLUME_CONFERENCE_NAME,
+        Episciences_Volume::VOLUME_CONFERENCE_ACRONYM,
+        Episciences_Volume::VOLUME_CONFERENCE_NUMBER,
+        Episciences_Volume::VOLUME_CONFERENCE_THEME,
+        Episciences_Volume::VOLUME_CONFERENCE_LOCATION,
+        Episciences_Volume::VOLUME_CONFERENCE_START_DATE,
+        Episciences_Volume::VOLUME_CONFERENCE_END_DATE,
+    ];
+    /** Option of the form ViewScript decorator carrying the DOI row data */
+    public const PROCEEDINGS_DOI_VIEW_OPTION = 'proceedingsDoi';
+    public const MAX_STRING_LENGTH_VOL_NUM = 20;
 
     /**
      * Retourne la liste des volumes
@@ -136,8 +152,9 @@ class Episciences_VolumesManager
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
+        // the latest assignment of each editor to each volume (highest ID: two assignments can have the same date)
         $subquery = $db->select()
-            ->from(T_ASSIGNMENTS, ['UID', 'ITEMID', 'MAX(`WHEN`) AS WHEN'])
+            ->from(T_ASSIGNMENTS, ['LAST_ID' => new Zend_Db_Expr('MAX(ID)')])
             ->where('ITEM = ?', Episciences_User_Assignment::ITEM_VOLUME)
             ->where('ITEMID IN (?)', $vids)
             ->where('ROLEID = ?', Episciences_User_Assignment::ROLE_EDITOR)
@@ -152,7 +169,7 @@ class Episciences_VolumesManager
         $select = $db->select()
             ->from(['a' => T_ASSIGNMENTS], ['UID', 'STATUS', 'WHEN', 'ITEMID'])
             ->joinUsing(T_USERS, 'UID', [])
-            ->join(['b' => $subquery], 'a.UID = b.UID AND a.`WHEN` = b.`WHEN` AND a.ITEMID = b.ITEMID')
+            ->join(['b' => $subquery], 'a.ID = b.LAST_ID', [])
             ->join(['ur' => T_USER_ROLES], 'ur.UID = a.UID')
             ->where('ur.ROLEID IN (?)', $roles)
             ->where('ur.RVID = ?', RVID);
@@ -557,13 +574,14 @@ class Episciences_VolumesManager
      * @param string $referer
      * @param Episciences_Volume|null $volume
      * @param bool $hasPublishedPapers Whether the volume contains published papers (STATUS = 16) - disables title editing if true
+     * @param DoiQueue|null $doiQueue queue entry of the volume DOI when already read, looked up otherwise
      * @return Ccsd_Form
      * @throws Zend_Exception
      * @throws Zend_Form_Exception
      * @throws Zend_Validate_Exception
      */
     public
-    static function getForm(string $referer = '', Episciences_Volume $volume = null, bool $hasPublishedPapers = false): \Ccsd_Form
+    static function getForm(string $referer = '', ?Episciences_Volume $volume = null, bool $hasPublishedPapers = false, ?DoiQueue $doiQueue = null): \Ccsd_Form
     {
         if (empty($referer)) {
             $referer = '/volume/list';
@@ -587,9 +605,10 @@ class Episciences_VolumesManager
             'FormCss',
             'FormJavascript'
         ]);
-        if ($volume !== null && $volume->getSetting('conference_proceedings_doi') !== null) {
-            $form->getDecorator('ViewScript')->setOption('value', substr(strrchr($volume->getSetting('conference_proceedings_doi'), "."), 1));
-        }
+        $form->getDecorator('ViewScript')->setOption(
+            self::PROCEEDINGS_DOI_VIEW_OPTION,
+            self::getProceedingsDoiViewData($volume, self::getJournalDoiPrefix(), null, null, $doiQueue)
+        );
 
         $languages = Episciences_Tools::getLanguages();
         foreach ($languages as $languageCode => $language) {
@@ -638,6 +657,7 @@ class Episciences_VolumesManager
             'maxlength' => self::MAX_STRING_LENGTH_VOL_NUM,
             'style' => 'width:300px;position: static;',
             'description' => sprintf(Zend_Registry::get('Zend_Translate')->translate('%u caractères maximum'), self::MAX_STRING_LENGTH_VOL_NUM),
+            'filters' => ['StringTrim', 'StripTags'],
             'validators' => [
                 [new Zend_Validate_StringLength(['max' => self::MAX_STRING_LENGTH_VOL_NUM])],
             ],
@@ -689,6 +709,10 @@ class Episciences_VolumesManager
 
         self::getProceedingForm($form, $volume);
 
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+        // The form script wraps each element in a row, hide the one of the token
+        $form->getElement('csrf_token')->setAttrib('data-none', true);
+
         return $form;
     }
 
@@ -703,67 +727,78 @@ class Episciences_VolumesManager
             ['HtmlTag', ['tag' => 'div', 'class' => 'col-md-9 col-md-offset-3']],
             ['Errors', ['placement' => 'APPEND']]
         ];
-        $form->addElement('checkbox', "is_proceeding", [
+        $form->addElement('checkbox', Episciences_Volume::VOLUME_IS_PROCEEDING, [
             'label' => 'Actes de conférences',
             'options' => ['uncheckedValue' => 0, 'checkedValue' => 1],
             'value' => 0,
-            'decorators' => $checkboxDecorators]);
-        $form->addElement('text', "conference_name", [
-            'label' => 'Nom de la conférence',
-        ]);
-        $form->addElement('text', "conference_theme", [
-            'label' => 'Thème de la conférence',
-        ]);
-        $form->addElement('text', "conference_acronym", [
-            'label' => 'Acronyme de la conférence',
-        ]);
-        $form->addElement('text', "conference_number", [
-            'label' => 'Numéro de la conférence',
-            'validators' => [
-                [new Zend_Validate_Int()]
-            ],
-        ]);
-        $form->addElement('text', "conference_location", [
-            'label' => 'Lieu de la conférence',
+            'decorators' => $checkboxDecorators,
+            'aria-controls' => 'conference-fields',
         ]);
 
-        $form->addElement('date', 'conference_start', [
-            'label' => 'Date de début de la conférence',
-            'style' => 'position: static;', // avoid too much z-index for the page
-            'class' => 'datepicker',
-            'format' => 'Y-m-d',
-        ]);
-        $form->addElement('date', 'conference_end', [
-            'label' => 'Date de fin de la conférence',
-            'style' => 'position: static;', // avoid too much z-index for the page
-            'class' => 'datepicker',
-            'format' => 'Y-m-d',
-        ]);
-        if ($volume !== null) {
-            $form->addElement('hidden', 'doi_status', [
-                'value' => Episciences_Volume_DoiQueueManager::findByVolumesId($volume->getVid())->getDoi_status(),
-                'data-none' => true, // to make the element Display none; because the construtions of the form is particulary check (volume/form.phtml)
+        // Rendered by volume/proceedings_fieldset.phtml; maximum lengths from the Crossref schema
+        $stringLength = static fn(int $max, int $min = 0): array => [new Zend_Validate_StringLength(['min' => $min, 'max' => $max])];
+        $isoDate = new Zend_Validate_Callback(static function ($value): bool {
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', (string)$value);
+            return $date !== false && $date->format('Y-m-d') === $value;
+        });
+        $isoDate->setMessage("La date n'est pas valide.", Zend_Validate_Callback::INVALID_VALUE);
+        $fields = [
+            Episciences_Volume::VOLUME_CONFERENCE_NAME => ['label' => 'Nom de la conférence', 'validators' => $stringLength(512, 3)],
+            Episciences_Volume::VOLUME_CONFERENCE_ACRONYM => ['label' => 'Acronyme de la conférence', 'validators' => $stringLength(127)],
+            Episciences_Volume::VOLUME_CONFERENCE_NUMBER => ['label' => 'Numéro de la conférence', 'validators' => [new Zend_Validate_Digits(), ...$stringLength(15)]],
+            Episciences_Volume::VOLUME_CONFERENCE_THEME => ['label' => 'Thème de la conférence', 'validators' => $stringLength(255)],
+            Episciences_Volume::VOLUME_CONFERENCE_LOCATION => ['label' => 'Lieu de la conférence', 'validators' => $stringLength(255, 2)],
+            Episciences_Volume::VOLUME_CONFERENCE_START_DATE => ['label' => 'Date de début de la conférence', 'validators' => [$isoDate]],
+            Episciences_Volume::VOLUME_CONFERENCE_END_DATE => ['label' => 'Date de fin de la conférence', 'validators' => [clone $isoDate]],
+        ];
 
-            ]);
-        } else {
-            $form->addElement('hidden', 'doi_status', [
-                'value' => Episciences_Volume_DoiQueue::STATUS_NOT_ASSIGNED,
-                'data-none' => true, // to make the element Display none; because the construtions of the form is particulary check (volumes/form.phtml)
-            ]);
-
+        foreach ($fields as $name => $options) {
+            $form->addElement('text', $name, $options + ['filters' => ['StringTrim']]);
         }
 
-        $form->addElement('hidden', 'translate_text', [
-            'value' => Zend_Registry::get('Zend_Translate')->translate("Titre de l'acte de conférence"),
-            'data-none' => true, // to make the element Display none; because the construtions of the form is particulary check (volume/form.phtml)
-        ]);
-        $form->addElement('hidden', 'translate_text_doi_request', [
-
-            'value' => Zend_Registry::get('Zend_Translate')->translate("Le DOI qui va être demandé"),
-            'data-none' => true, // to make the element Display none; because the construtions of the form is particulary check (volume/form.phtml)
-
-        ]);
         return $form;
+    }
+
+    /**
+     * Data of the proceedings DOI row (volume/doi_proceedings_row.phtml).
+     *
+     * @param string|null $postedSuffix suffix posted with a refused form, shown again unless the DOI is locked
+     * @param DoiQueue|null $doiQueue queue entry of the volume DOI when already read, looked up otherwise
+     * @return array{prefix: string, suffix: string, status: string, locked: bool, doi: string, vid: int|null, error: string|null, canEditDoiSettings: bool}
+     */
+    public static function getProceedingsDoiViewData(?Episciences_Volume $volume, string $doiPrefix, ?string $postedSuffix = null, ?string $error = null, ?DoiQueue $doiQueue = null): array
+    {
+        $vid = $volume !== null && $volume->getVid() ? (int)$volume->getVid() : null;
+        $status = match (true) {
+            $vid === null => DoiQueue::STATUS_NOT_ASSIGNED,
+            $doiQueue !== null => $doiQueue->getStatus(),
+            default => DoiQueueManager::findByVid($vid)->getStatus(),
+        };
+        $locked = DoiQueue::isLockedStatus($status);
+        $storedDoi = $volume !== null ? (string)$volume->getSetting(Episciences_Volume::VOLUME_CONFERENCE_DOI) : '';
+
+        return [
+            'prefix' => $doiPrefix !== '' ? ProceedingsValidator::buildDoiStart($doiPrefix, RVCODE) : '',
+            'suffix' => ($locked || $postedSuffix === null) ? ProceedingsValidator::extractDoiSuffix($storedDoi) : $postedSuffix,
+            'status' => $status,
+            'locked' => $locked,
+            'doi' => $storedDoi,
+            'vid' => $vid,
+            'error' => $error,
+            'canEditDoiSettings' => Episciences_Auth::isRoot(),
+        ];
+    }
+
+    /**
+     * DOI prefix of the current journal, empty when it has none.
+     */
+    public static function getJournalDoiPrefix(): string
+    {
+        try {
+            return (string)Zend_Registry::get('reviewSettingsDoi')->getDoiPrefix();
+        } catch (Zend_Exception) {
+            return '';
+        }
     }
 
     /**

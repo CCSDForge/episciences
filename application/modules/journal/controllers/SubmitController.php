@@ -1,11 +1,24 @@
 <?php
 
+use Episciences\AppRegistry;
+use Episciences\Http\PositiveId;
+use Episciences\Paper\NewVersionContext;
+use Episciences\Paper\NewVersionPolicy;
+use Episciences\Paper\RevisionAnswerContext;
+use Episciences\Security\AccessLog;
+use Episciences\Submit\SubmittedRecord;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 
 require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.php';
 
 class SubmitController extends DefaultController
 {
+    /**
+     * Answer to a new version whose previous version is unknown, of another journal or not open to the user:
+     * the same message for all, so as not to tell them apart.
+     */
+    private const string NEW_VERSION_REFUSED_MESSAGE = "Ce document ne peut pas être enregistré comme nouvelle version de cet article.";
+
     /**
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -22,22 +35,16 @@ class SubmitController extends DefaultController
         $request = $this->getRequest();
         $isPost = $request->isPost();
         $post = $isPost ? $request->getPost() : [];
-        $default = [];
-        $isFromZSubmit = false;
 
         if ($isPost && $this->isPostMaxSizeReached()) {
             $this->handlePostMaxSizeReached();
             return;
         }
 
-        if (array_key_exists('episciences_form', $post)) {
-            $this->handleZSubmit($request, $settings, $default, $isFromZSubmit);
-        }
-
         $submit = new Episciences_Submit();
-        $form = $submit::getForm($settings, $default, $isFromZSubmit);
+        $form = $submit::getForm($settings);
 
-        $this->prepareViewData($settings, $isFromZSubmit, $form);
+        $this->prepareViewData($settings, $form);
 
         if ($isPost && array_key_exists('submitPaper', $post)) {
             $this->handleSubmitPaper($request, $form, $submit, $post);
@@ -56,82 +63,6 @@ class SubmitController extends DefaultController
             ->addMessage($this->buildReachedMessage());
 
         $this->_helper->redirector('index', 'submit');
-    }
-
-    /**
-     * Handle requests coming from Z-Submit application.
-     */
-    private function handleZSubmit(
-        Zend_Controller_Request_Http $request,
-        array                        $settings,
-        array                        &$default,
-        bool                         &$isFromZSubmit
-    ): void
-    {
-        $zPost = $request->getPost()['episciences_form'] ?? null;
-
-        if (!$zPost) {
-            return;
-        }
-
-        $zConceptIdentifier = $zPost['ci'] ?? null;
-        $repoId = $zPost['repoid'] ?? null;
-
-        $cleanedIdentifier = Episciences_Repositories::callHook(
-            'hookCleanIdentifiers',
-            ['id' => $zPost['doi_show'] ?? null, 'repoId' => $repoId]
-        );
-
-        $zIdentifier = $cleanedIdentifier['identifier'] ?? null;
-
-        $isFromZSubmit = EPISCIENCES_Z_SUBMIT['STATUS']
-            && $zIdentifier
-            && $zConceptIdentifier
-            && in_array($repoId, $settings['repositories'], true);
-
-        if (!$isFromZSubmit) {
-            return;
-        }
-
-        if (!Episciences_Auth::hasRealIdentity()) {
-            $message = $this->view->translate(
-                "Vous avez été redirigé vers cette page, votre compte sur cette application ne semble pas être le bon !"
-            );
-            $this->_helper
-                ->FlashMessenger
-                ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
-                ->addMessage($message);
-        }
-
-        $paper = Episciences_PapersManager::findByIdentifier($zConceptIdentifier);
-
-        $isFirstSubmission = !$paper || (
-                $paper->getConcept_identifier() === $zConceptIdentifier
-                && in_array(
-                    $paper->getStatus(),
-                    [
-                        Episciences_Paper::STATUS_SUBMITTED,
-                        Episciences_Paper::STATUS_OK_FOR_REVIEWING,
-                        Episciences_Paper::STATUS_REFUSED,
-                    ],
-                    true
-                )
-            );
-
-        if (!$isFirstSubmission && ($paper->isRevisionRequested() || $paper->isFormattingCompleted())) {
-            $rOptions = [
-                'controller' => 'paper',
-                'action' => 'view',
-                'id' => $paper->getDocid(),
-                'z-identifier' => $zIdentifier,
-            ];
-
-            $this->redirect($this->view->url($rOptions, null, true));
-            return;
-        }
-
-        $default['repoId'] = Episciences_Repositories::ZENODO_REPO_ID;
-        $default['docId'] = $zIdentifier;
     }
 
     /**
@@ -155,6 +86,17 @@ class SubmitController extends DefaultController
         array                        $post
     ): void
     {
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            // Keep what the user typed (uploaded files cannot be restored by the browser), but never
+            // echo back the rejected token, nor the posted record: the form must keep its fresh token
+            unset($post[Episciences_Submit::CSRF_TOKEN_ELEMENT_NAME], $post['xml']);
+            $form->populate($post);
+            $this->_helper->FlashMessenger
+                ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
+                ->addMessage($this->view->translate("Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre article n'a pas été enregistré. Les informations saisies ont été conservées, merci de sélectionner à nouveau vos fichiers puis de valider le formulaire."));
+            return;
+        }
+
         $canReplace = (bool)$request->getPost('can_replace');
 
         Episciences_Submit::normalizeSubmissionParameters($post);
@@ -172,6 +114,35 @@ class SubmitController extends DefaultController
         }
 
         $formValues = $this->mergeFormValuesWithPost($form->getValues(), $post);
+
+        // Never trust the record (nor the concept identifier) posted by the form: use those of the searched document
+        $searchDoc = (array)($formValues['search_doc'] ?? []);
+        $requestedPreviousVersion = $searchDoc['newVersionOf'] ?? null;
+        $latestObsoleteDocId = $this->latestObsoleteDocId($requestedPreviousVersion);
+
+        // A refused previous version never turns the new version into an ordinary submission
+        if ($latestObsoleteDocId === null && self::isPreviousVersionRequested($requestedPreviousVersion)) {
+            $this->_helper->FlashMessenger
+                ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
+                ->addMessage($this->view->translate(self::NEW_VERSION_REFUSED_MESSAGE));
+            return;
+        }
+
+        $document = SubmittedRecord::resolveDocument(
+            (string)($searchDoc['repoId'] ?? ''),
+            (string)($searchDoc['docId'] ?? ''),
+            (float)($searchDoc['version'] ?? 1),
+            $latestObsoleteDocId
+        );
+
+        if ($document === null) {
+            $this->_helper->FlashMessenger
+                ->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)
+                ->addMessage($this->view->translate("Une erreur s'est produite pendant l'enregistrement de votre article."));
+            return;
+        }
+
+        $formValues = Episciences_Submit::applySubmittedDocument($formValues, $document);
 
         if ($canReplace) {
             [$result, $message] = $this->handlePaperReplacement($formValues);
@@ -267,20 +238,49 @@ class SubmitController extends DefaultController
      */
     private function handlePaperReplacement(array &$formValues): array
     {
+        // The previous paper is never described by the client: load it from the database,
+        // restricted to the current journal and to its owner.
+        $oldDocId = PositiveId::from($formValues['old_docid'] ?? null);
+        $oldPaper = $oldDocId === null ? false : Episciences_PapersManager::get($oldDocId, false, RVID);
 
-        $formValues['old_paper_status'] = (int)$formValues['old_paper_status'];
-        $formValues['old_version'] = (float)$formValues['old_version'];
-        $formValues['old_repoid'] = (int)$formValues['old_repoid'];
-        $formValues['old_docid'] = (int)$formValues['old_docid'];
+        if (!$oldPaper instanceof Episciences_Paper || $oldPaper->getRvid() !== RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $oldDocId]);
+            $oldPaper = null;
+        }
 
-        $selfPaper = new Episciences_Paper([
-            'docid' => $formValues['old_docid'],
-            'identifier' => $formValues['old_identifier'] ?? '',
-            'version' => $formValues['old_version'],
-            'repoId' => $formValues['old_repoid'],
-            'status' => $formValues['old_paper_status'],
-            'concept_identifier' => $formValues['old_conceptIdentifier'] ?? null
-        ]);
+        $error = Episciences_Submit::getReplacementError(
+            $oldPaper,
+            $oldPaper?->isOwner() ?? false,
+            $this->canResubmitRefusedPaper()
+        );
+
+        if ($error !== null || $oldPaper === null) {
+            AppRegistry::getMonoLogger()?->warning('Paper replacement rejected', [
+                'old_docid' => $formValues['old_docid'] ?? null,
+                'uid' => Episciences_Auth::getUid(),
+                'reason' => $error,
+            ]);
+
+            $translator = Zend_Registry::get('Zend_Translate');
+            $result = ['code' => 0, 'message' => $translator->translate($error ?? Episciences_Submit::REPLACEMENT_ERROR_NOT_FOUND)];
+            return [$result, '<strong>' . $result['message'] . '</strong>'];
+        }
+
+        $formValues['old_docid'] = $oldPaper->getDocid();
+        $formValues['old_paperid'] = $oldPaper->getPaperid();
+        $formValues['old_paper_status'] = $oldPaper->getStatus();
+        $formValues['old_version'] = $oldPaper->getVersion();
+        $formValues['old_paper_vid'] = $oldPaper->getVid();
+        $formValues['old_paper_sid'] = $oldPaper->getSid();
+
+        // A paper replaced in place keeps its submission date, a resubmitted refused paper gets a new one
+        if ($oldPaper->canBeReplacedInPlace()) {
+            $formValues['old_submissiondate'] = $oldPaper->getSubmission_date();
+        } else {
+            unset($formValues['old_submissiondate']);
+        }
+
+        $selfPaper = $oldPaper;
 
         unset(
             $formValues['old_identifier'],
@@ -292,6 +292,16 @@ class SubmitController extends DefaultController
         $message = '<strong>' . $result['message'] . '</strong>';
 
         return [$result, $message];
+    }
+
+    /**
+     * Whether the current journal accepts a new submission of a refused paper.
+     */
+    private function canResubmitRefusedPaper(): bool
+    {
+        $settings = Zend_Registry::isRegistered('reviewSettings') ? (array)Zend_Registry::get('reviewSettings') : [];
+
+        return !empty($settings[Episciences_Review::SETTING_CAN_RESUBMIT_REFUSED_PAPER]);
     }
 
     /**
@@ -308,6 +318,9 @@ class SubmitController extends DefaultController
      */
     private function handleNewSubmission(Episciences_Submit $submit, array $formValues): array
     {
+        // Only a replaced paper provides a submission date
+        unset($formValues['old_submissiondate']);
+
         $result = $submit->saveDoc($formValues);
         $message = $result['message'];
 
@@ -329,10 +342,19 @@ class SubmitController extends DefaultController
             return;
         }
 
-        $this->_helper
-            ->FlashMessenger
-            ->setNamespace('success')
-            ->addMessage($message);
+        if (!empty($result[Episciences_Submit::RESULT_POST_SAVE_FAILURE])) {
+            // Saved, but a step of the processing that follows the save failed (files, linked data, authors, enrichment):
+            // the warning alone, it also says that the paper is saved
+            $this->_helper
+                ->FlashMessenger
+                ->setNamespace(Ccsd_View_Helper_Message::MSG_WARNING)
+                ->addMessage($this->view->translate(Episciences_Submit::POST_SAVE_FAILURE_MESSAGE));
+        } else {
+            $this->_helper
+                ->FlashMessenger
+                ->setNamespace('success')
+                ->addMessage($message);
+        }
 
         $docId = $result['docId'] ?? null;
 
@@ -346,7 +368,7 @@ class SubmitController extends DefaultController
     /**
      * Prepare all data needed by the view.
      */
-    private function prepareViewData(array $settings, bool $isFromZSubmit, Zend_Form $form): void
+    private function prepareViewData(array $settings, Zend_Form $form): void
     {
         $this->view->form = $form;
         $examples = [];
@@ -362,9 +384,6 @@ class SubmitController extends DefaultController
         $allowedRepositories = Episciences_Submit::getRepositoriesLabels($settings);
         $this->view->repositories = implode(', ', $allowedRepositories);
         $this->view->examples = Zend_Json::encode($examples);
-        $this->view->isFromZSubmit = $isFromZSubmit;
-        $this->view->zSubmitUrl = !$isFromZSubmit ? $this->getZSubmitUrl($allowedRepositories) : null;
-        $this->view->zenodoRepoId = Episciences_Repositories::ZENODO_REPO_ID;
     }
 
 
@@ -377,7 +396,20 @@ class SubmitController extends DefaultController
     {
         $this->disableViewAndLayout();
 
-        $params = $this->getRequest()?->getPost();
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+
+        if (!$this->isAjaxPost($request)) {
+            return;
+        }
+
+        $params = $this->searchParams((array)$request->getPost());
+
+        if (is_string($params)) {
+            $this->_helper->json(['status' => 0, 'error' => $params]);
+            return;
+        }
+
         $this->extractVersion($params);
         $response = $this->fetchDocument($params);
 
@@ -386,6 +418,128 @@ class SubmitController extends DefaultController
         }
 
         $this->_helper->json($response);
+    }
+
+    /**
+     * The submission form calls its AJAX actions with POST requests: any other request gets a 405, in JSON.
+     */
+    private function isAjaxPost(Zend_Controller_Request_Http $request): bool
+    {
+        if ($request->isPost() && $request->isXmlHttpRequest()) {
+            return true;
+        }
+
+        $this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true);
+        $this->_helper->json(['status' => 0, 'error' => 'Invalid request']);
+
+        return false;
+    }
+
+    /**
+     * The searched document (repository and identifier), with its version and the paper it is a new version of.
+     *
+     * @param array<mixed> $post
+     * @return array<string, mixed>|string the parameters, or the message to display when the search is incomplete
+     */
+    private function searchParams(array $post): array|string
+    {
+        $repoId = PositiveId::from($post['repoId'] ?? null);
+        $docId = $post['docId'] ?? null;
+        $translator = Zend_Registry::get('Zend_Translate');
+
+        if ($repoId === null) {
+            return $translator->translate('Veuillez sélectionner une archive.');
+        }
+
+        if (!is_string($docId) || trim($docId) === '') {
+            return $translator->translate("Veuillez indiquer l'identifiant du document.");
+        }
+
+        $requestedPreviousVersion = $post['latestObsoleteDocId'] ?? null;
+        $latestObsoleteDocId = $this->latestObsoleteDocId($requestedPreviousVersion);
+
+        // A refused previous version is answered with an error: searching the document as an ordinary
+        // submission would skip the checks against the previous version
+        if ($latestObsoleteDocId === null && self::isPreviousVersionRequested($requestedPreviousVersion)) {
+            return $translator->translate(self::NEW_VERSION_REFUSED_MESSAGE);
+        }
+
+        return [
+            'repoId' => $repoId,
+            'docId' => $docId,
+            'version' => $post['version'] ?? null,
+            'latestObsoleteDocId' => $latestObsoleteDocId,
+        ];
+    }
+
+    /**
+     * Whether a previous version was posted (the form posts an empty value for a new submission).
+     */
+    private static function isPreviousVersionRequested(mixed $raw): bool
+    {
+        return $raw !== null && $raw !== '';
+    }
+
+    /**
+     * The paper of the current journal a document is a new version of; null for a new submission.
+     */
+    private function latestObsoleteDocId(mixed $raw): ?int
+    {
+        if (!self::isPreviousVersionRequested($raw)) {
+            return null;
+        }
+
+        $docId = PositiveId::from($raw);
+        $paper = $docId === null ? false : Episciences_PapersManager::get($docId, false, RVID);
+
+        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
+            return null;
+        }
+
+        if (!NewVersionPolicy::mayLinkNewVersion($this->newVersionContext($paper))) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'new_version_role_required', ['docid' => $docId]);
+            return null;
+        }
+
+        return $docId;
+    }
+
+    /**
+     * The logged user's relation to a paper of the current journal, for the rules of its new version.
+     */
+    private function newVersionContext(Episciences_Paper $paper): NewVersionContext
+    {
+        $review = Episciences_ReviewsManager::find(RVID);
+        $settings = [];
+        if ($review instanceof Episciences_Review) {
+            $review->loadSettings();
+            $settings = $review->getSettings();
+        }
+
+        try {
+            $isEditorialStaff = self::isEditorialStaff($paper, $settings);
+        } catch (Zend_Db_Statement_Exception $e) {
+            AppRegistry::getMonoLogger()?->warning('New version context: editorial staff check failed', [
+                'docid' => $paper->getDocid(),
+                'exception' => $e->getMessage(),
+            ]);
+            $isEditorialStaff = false;
+        }
+
+        $isOwner = $paper->isOwner();
+
+        return new NewVersionContext(
+            answer: new RevisionAnswerContext(
+                isLogged: Episciences_Auth::isLogged(),
+                isOwner: $isOwner,
+                isSecretary: Episciences_Auth::isSecretary(),
+                hasConflict: !$isOwner && $review instanceof Episciences_Review && self::isConflictDetected($paper, $review),
+            ),
+            isDeletedOrRemoved: $paper->isDeleted() || $paper->isRemoved(),
+            isCoAuthor: !$isOwner && $paper->isCoauthor(),
+            isEditorialStaffOfPaper: $isEditorialStaff,
+        );
     }
 
     /**
@@ -414,10 +568,10 @@ class SubmitController extends DefaultController
     private function fetchDocument(array &$params): array
     {
         return Episciences_Submit::getDoc(
-            (int)$params['repoId'],
+            $params['repoId'],
             $params['docId'],
             $params['version'],
-            isset($params['latestObsoleteDocId']) && $params['latestObsoleteDocId'] !== '' ? (int)$params['latestObsoleteDocId'] : null
+            $params['latestObsoleteDocId']
         );
 
     }
@@ -436,18 +590,16 @@ class SubmitController extends DefaultController
      */
     private function prepareRecord(array $response, array $params): array
     {
-        $response['record'] = preg_replace('#xmlns="(.*)"#', '', $response['record']);
+        $response = SubmittedRecord::clean($response, (string)$params['repoId']);
 
-        if ($params['repoId'] === Episciences_Repositories::CWI_REPO_ID) {
-            $response['record'] = Episciences_Repositories_Common::checkAndCleanRecord($response['record']);
-        }
-
-        // Apply repository hook
-        $hookData = array_merge($response, ['repoId' => $params['repoId']]);
-        $hookResult = Episciences_Repositories::callHook('hookCleanXMLRecordInput', $hookData);
-        unset($hookResult['repoId']);
-
-        $response = !empty($hookResult) ? $hookResult : $response;
+        // The document stored at submission is this one, never the one posted back by the form,
+        // which identifies it with the identifier and version given by the repository (h_doc, h_version)
+        SubmittedRecord::remember(
+            (string)$params['repoId'],
+            (string)($response['hookId'] ?? $params['docId']),
+            (float)($response['hookVersion'] ?? $params['version']),
+            $response
+        );
 
         // Determine data display options
         $response['ddOptions'] = [
@@ -463,7 +615,8 @@ class SubmitController extends DefaultController
         // Apply XSLT transformation
         $response['xslt'] = Ccsd_Tools::xslt(
             $response['record'],
-            APPLICATION_PUBLIC_PATH . '/xsl/full_paper.xsl'
+            APPLICATION_PUBLIC_PATH . '/xsl/full_paper.xsl',
+            ['titleTag' => 'h2'] // shown inside the submission page
         );
 
         return $response;
@@ -503,13 +656,20 @@ class SubmitController extends DefaultController
     /**
      * @throws Zend_Exception
      */
-    public function accesscodeAction()
+    public function accesscodeAction(): void
     {
         $this->_helper->viewRenderer->setNoRender();
         $this->_helper->getHelper('layout')->disableLayout();
 
+        /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
-        $code = trim($request->getPost('code'));
+
+        if (!$this->isAjaxPost($request)) {
+            return;
+        }
+
+        $code = $request->getPost('code');
+        $code = is_string($code) ? trim($code) : '';
 
         /** @var Episciences_Review $review */
         $review = Episciences_ReviewsManager::find(RVID);
@@ -545,7 +705,7 @@ class SubmitController extends DefaultController
                 $response['status'] = 1;
                 $response['vid'] = $vid;
                 $response['volume'] = $volume->getName();
-                $response['editors'] = $this->compileEditors($volume->getEditors());
+                $response['editors'] = $this->compileEditors($volume->getAssignableEditors());
                 if ($volume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE)) {
                     $response['allEditorsSelected'] = $review->getSetting(Episciences_Review::SETTING_SYSTEM_CAN_ASSIGN_SPECIAL_VOLUME_EDITORS) == Episciences_Review::ENABLED;
                 }
@@ -577,50 +737,59 @@ class SubmitController extends DefaultController
         return $cEditors;
     }
 
-    public function ajaxhashookAction()
+    public function ajaxhashookAction(): void
     {
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
+        $repoId = $this->ajaxRepositoryId();
 
-        if (!$request->isXmlHttpRequest() || !$request->isPost()) {
+        if ($repoId === null) {
             return;
         }
-
-        $this->_helper->layout()->disableLayout();
-        $this->_helper->viewRenderer->setNoRender();
-
-        $repoId = (int)$request->get('repoId');
 
         $isRequiredVersion = $repoId !== (int)Episciences_Repositories::CWI_REPO_ID
             && Episciences_Repositories::isVersionRequired($repoId);
 
         // Kept nested: public/js/submit/index.js reads isRequiredVersion.result
-        $response = ['isRequiredVersion' => ['result' => $isRequiredVersion]];
-
-        try {
-            echo json_encode($response, JSON_THROW_ON_ERROR);
-        } catch (JsonException $e) {
-            trigger_error($e->getMessage());
-        }
-
+        $this->echoJson(['isRequiredVersion' => ['result' => $isRequiredVersion]]);
     }
 
-    public function ajaxisdataverseAction()
+    public function ajaxisdataverseAction(): void
     {
+        $repoId = $this->ajaxRepositoryId();
+
+        if ($repoId !== null) {
+            $this->echoJson(['isDataverse' => Episciences_Repositories::isDataverse($repoId)]);
+        }
+    }
+
+    /**
+     * Disable the views of a repository AJAX action, which answers in JSON or not at all.
+     *
+     * @return int|null the posted repository, null when the request is not an AJAX POST
+     */
+    private function ajaxRepositoryId(): ?int
+    {
+        $this->_helper->layout()->disableLayout();
+        $this->_helper->viewRenderer->setNoRender();
+
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
         if (!$request->isXmlHttpRequest() || !$request->isPost()) {
-            return;
+            return null;
         }
 
-        $this->_helper->layout()->disableLayout();
-        $this->_helper->viewRenderer->setNoRender();
+        return (int)$request->get('repoId');
+    }
 
-        $repoId = (int)$request->get('repoId');
-
+    /**
+     * Echo $response as JSON: public/js/submit/index.js parses the response text itself.
+     *
+     * @param array<string, mixed> $response
+     */
+    private function echoJson(array $response): void
+    {
         try {
-            echo json_encode(['isDataverse' => Episciences_Repositories::isDataverse($repoId)], JSON_THROW_ON_ERROR);
+            echo json_encode($response, JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
             trigger_error($e->getMessage());
         }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Episciences\User;
 
-use Ccsd_User_Models_User;
 use Episciences_View_Helper_GetAvatar;
 
 /**
@@ -77,34 +76,12 @@ final class ProfileCard
     }
 
     /**
-     * Avatar source: the uploaded photo, else generated initials. An account-less reviewer
-     * has no uid, and `/user/photo` without a uid serves the *viewer's* own photo, so their
-     * initials are inlined as a data URI instead.
+     * Initials avatar inlined as a data URI, for an account-less reviewer: they have neither uid
+     * nor uuid to build a `/user/photo` URL. A registered account uses the profileLink() view helper.
      */
-    public function avatarSrc(int $viewerUid, string $photoVersion = ''): string
+    public function initialsDataUri(): string
     {
-        if ($this->uid === null) {
-            return 'data:image/svg+xml;base64,' . base64_encode(Episciences_View_Helper_GetAvatar::asSvg($this->name));
-        }
-
-        if ($this->hasPhoto()) {
-            // the version only busts the viewer's own cached photo, right after they change it
-            $version = $this->uid === $viewerUid && $photoVersion !== '' ? '?v=' . rawurlencode($photoVersion) : '';
-            return sprintf('/user/photo/uid/%d/size/%s%s', $this->uid, Ccsd_User_Models_User::IMG_NAME_LARGE, $version);
-        }
-
-        return sprintf(
-            '/user/photo/name/%s/uid/%d/size/%s',
-            rawurlencode($this->name),
-            $this->uid,
-            Ccsd_User_Models_User::IMG_NAME_INITIALS
-        );
-    }
-
-    private function hasPhoto(): bool
-    {
-        $user = new Ccsd_User_Models_User(['uid' => $this->uid]);
-        return $user->getPhotoPathName(Ccsd_User_Models_User::IMG_NAME_LARGE) !== false;
+        return 'data:image/svg+xml;base64,' . base64_encode(Episciences_View_Helper_GetAvatar::asSvg($this->name));
     }
 
     /**

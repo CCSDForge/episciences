@@ -2,11 +2,7 @@
 
 $this->jQuery()->addJavascriptFile('/js/vendor/jquery.ui.autocomplete.html.js');
 $this->jQuery()->addJavascriptFile('/js/autocomplete-utils.js');
-$this->jQuery()->addJavascriptFile('/js/library/es.mail.js');
-// Security: DOMPurify for XSS prevention (needed by es.contacts-list.js)
-$this->jQuery()->addJavascriptFile("https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.7/purify.min.js");
-$this->jQuery()->addJavascriptFile("/js/utils/sanitizer.js");
-$this->jQuery()->addJavascriptFile("/js/library/es.contacts-list.js");
+$this->render('partials/mail_recipients_scripts.phtml');
 $this->jQuery()->addJavascriptFile("/js/datepicker/datepicker-" . Zend_Registry::get('lang') . ".js");
 $this->jQuery()->addJavascriptFile("/js/datepicker/datepicker.js");
 $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE_JQUERY);
@@ -24,9 +20,13 @@ $this->jQuery()->addStylesheet(VENDOR_JQUERY_UI_THEME_CSS);
 $description = $this->translate("Inviter un relecteur à évaluer l'article");
 $description .=  ' : <br>';
 $description .= '#' . $this->paper->getDocId();
-$description .= ' - ' . $this->paper->getTitle();
+$description .= ' - ' . $this->escape($this->paper->getTitle());
 ?>
 <?php $this->layout()->description = $description; ?>
+
+    <?php if ($this->reinvitationRefusal) : ?>
+        <div class="alert alert-danger" role="alert"><?= $this->escape($this->translate($this->reinvitationRefusal)) ?></div>
+    <?php endif; ?>
 
     <?php echo $this->partial(
         'partials/invitereviewer.phtml', [
@@ -59,10 +59,11 @@ $description .= ' - ' . $this->paper->getTitle();
     var editor = <?php echo Zend_Json::encode(['full_name' => Episciences_Auth::getFullName(), 'email' => Episciences_Auth::getEmail()]); ?>;
     var review = <?php if ($this->js_review) : ?><?php echo $this->js_review; ?><?php else:?>null<?php endif;?>;
     var reviewers = <?php if ($this->js_reviewers) : ?><?php echo $this->js_reviewers; ?><?php else:?>null<?php endif;?>;
-    var ignore_list = <?php if ($this->js_ignore_list) : ?><?php echo $this->js_ignore_list; ?><?php else:?>null<?php endif;?>;
     var templates = <?php if ($this->js_templates) : ?><?php echo $this->js_templates; ?><?php else:?>null<?php endif;?>;
     var paper = <?php if ($this->js_paper) : ?><?php echo $this->js_paper; ?><?php else:?>null<?php endif;?>;
     var uid = <?php if ($this->js_uid) : ?><?php echo $this->js_uid; ?><?php else:?>null<?php endif;?>;
+    // Invitation not sent because the form expired: reviewer, subject and body written by the editor
+    var invitationDraft = <?= is_string($this->js_draft) ? $this->js_draft : 'null' ?>;
     var available_languages = <?php echo $this->available_languages?>;
     var allJsReviewers = <?php if ($this->allJsReviewers) : ?><?php echo $this->allJsReviewers; ?><?php else:?>null<?php endif;?>;
     //git #180 : ajout d'un nouveau tag : les noms des auteurs
@@ -71,8 +72,14 @@ $description .= ' - ' . $this->paper->getTitle();
     $(document).ready(function () {
         $('#submit-invitation').click(function () {
             if (validate_step2()) {
+                // Sent once: a second click does not send the invitation again
+                this.disabled = true;
                 $('#invitation-form').submit();
             }
+        });
+        // Page given back by the browser history (or with its form state restored): the invitation can be sent again
+        window.addEventListener('pageshow', function () {
+            document.getElementById('submit-invitation').disabled = false;
         });
     });
 </script>

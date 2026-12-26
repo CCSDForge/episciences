@@ -15,6 +15,14 @@ trait Ccsd_Form_Trait_GenerateFunctionJS {
     protected $_prefix;
 
     /**
+     * Translated labels injected into the JS templates as JSON string literals
+     * (%%LABEL_MODIFY%%, %%LABEL_DELETE%%, %%LABEL_VALIDATE_EDIT%%)
+     */
+    public ?string $label_modify = null;
+    public ?string $label_delete = null;
+    public ?string $label_validate_edit = null;
+
+    /**
      * Remplace les %%XXXi%% du code javascript par les variable $this->xxxi correspondante de l'objet
      * Si la variable n'existe pas, la chaîne %%XXX%% n'est pas modifiée.
      * @param $sJS
@@ -47,17 +55,33 @@ trait Ccsd_Form_Trait_GenerateFunctionJS {
      */
     private function generate ($prefix, $s)
     {
-        $prefixPath = $this->getElement()->pathDir . "/" .  $this->getElement()->relPublicDirPath;
+        $sJSFile = $this->getElement()->getJsTemplateDir() . '/' . $prefix . "$s.js";
 
-        $sJSFile = realpath( $prefixPath . '/js/form/decorator/' . $prefix . "$s.js" );
-
-        if (!file_exists($sJSFile)) {
+        if (!is_file($sJSFile)) {
             return false;
         }
         
         $sJS = file_get_contents($sJSFile);
 
         return  $this->replaceJsParams($sJS);
+    }
+
+    /**
+     * Translate the button labels used by the JS templates and encode them as safe JS string literals
+     */
+    private function setJsLabels(): void
+    {
+        $translator = Ccsd_Form::getDefaultTranslator();
+        $labels = [
+            'label_modify' => 'Modifier',
+            'label_delete' => 'Supprimer',
+            'label_validate_edit' => 'Valider la modification',
+        ];
+        foreach ($labels as $property => $msgId) {
+            $label = $translator ? (string)$translator->translate($msgId) : $msgId;
+            $json = json_encode($label, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+            $this->{$property} = $json === false ? json_encode($msgId) : $json;
+        }
     }
 
     /**
@@ -76,6 +100,7 @@ trait Ccsd_Form_Trait_GenerateFunctionJS {
 
         if ($element instanceof Ccsd_Form_Element_MultiText) {
             $this->length = $element->getLength();
+            $this->setJsLabels();
         }
 
         if ('buildJS' == $name) {

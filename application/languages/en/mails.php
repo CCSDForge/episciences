@@ -3,7 +3,6 @@
 return [
 
     // UTILISATEUR ********************************************************************************************************************************
-    "user_tpl_group" => "User account",
 
     // Création de compte : envoi du lien de confirmation
     "user_registration_tpl_name" => "Registration validation",
@@ -17,9 +16,24 @@ return [
     "user_lost_password_tpl_name" => "Lost password",
     "user_lost_password_mail_subject" => "%%REVIEW_CODE%% - Password reset request",
 
+    // E-mail address change
+    "user_email_change_confirmation_tpl_name" => "E-mail address change - Confirmation of the new address",
+    "user_email_change_confirmation_mail_subject" => "%%REVIEW_CODE%% - Confirm your new e-mail address",
+    "user_email_change_requested_tpl_name" => "E-mail address change - Request notice",
+    "user_email_change_requested_mail_subject" => "%%REVIEW_CODE%% - Request to change the e-mail address of your account",
+    "user_email_changed_tpl_name" => "E-mail address change - Change notice",
+    "user_email_changed_mail_subject" => "%%REVIEW_CODE%% - The e-mail address of your account has been changed",
+    "user_email_changed_by_administrator_tpl_name" => "E-mail address change by an administrator - Former address",
+    "user_email_changed_by_administrator_mail_subject" => "%%REVIEW_CODE%% - The e-mail address of your account has been changed",
+    "user_email_changed_new_address_tpl_name" => "E-mail address change by an administrator - New address",
+    "user_email_changed_new_address_mail_subject" => "%%REVIEW_CODE%% - New e-mail address of your account",
+
+    // Password change
+    "user_password_changed_tpl_name" => "Password change - Change notice",
+    "user_password_changed_mail_subject" => "%%REVIEW_CODE%% - The password of your account has been changed",
+
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
-    "paper_submission_tpl_group" => "Paper - submission",
 
     // Confirmation de la soumission d'un article – copie destinée aux rédacteurs
     "paper_submission_editor_copy_tpl_name" => "Submitted article - Editors copy",
@@ -51,7 +65,6 @@ return [
 
 
     // PAPER - ASSIGNATION DE REDACTEURS ***********************************************************************************************************
-    "paper_editor_assign_tpl_group" => "Paper - editors assignment",
 
     // Assignation de rédacteur
     "paper_editor_assign_tpl_name" => "Assign an editor",
@@ -80,7 +93,6 @@ return [
 
 
     // PAPER - RELECTURE ****************************************************************************************************************************
-    "paper_review_tpl_group" => "Paper - reviewing",
 
     // Date limite de rendu de la relecture modifié (rating deadline)
     "paper_updated_rating_deadline_tpl_name" => "Updated rating deadline",
@@ -151,7 +163,6 @@ return [
 
 
     // PAPER - RELANCES AUTOMATIQUES ****************************************************************************************************************************
-    "paper_review_reminder_tpl_group" => "Automatic reminders",
 
 
     // Relance suite à une invitation de relecteur restée sans réponse - copie destinée au relecteur
@@ -161,6 +172,10 @@ return [
     // Relance suite à une invitation de relecteur restée sans réponse - copie destinée au rédacteur
     "reminder_unanswered_reviewer_invitation_editor_version_tpl_name" => "Unanswered reviewer invitation (editor copy)",
     "reminder_unanswered_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Unanswered reviewer invitation",
+
+    // Reminder after a reviewer invitation expired without an answer - editorial team copy
+    "reminder_expired_reviewer_invitation_editor_version_tpl_name" => "Expired reviewer invitation (editorial team copy)",
+    "reminder_expired_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Expired reviewer invitation: %%REVIEWER_FULLNAME%%",
 
 
     // Rappel avant date de livraison de relecture - copie destinée au relecteur
@@ -206,7 +221,14 @@ return [
 
 
     // PAPER - COMMENTAIRES ****************************************************************************************************************************
-    "paper_comment_tpl_group" => "Paper - comments",
+
+    // Notification to the new contributor when the paper's contributor is changed
+    "paper_new_contributor_notification_tpl_name" => "New contributor notification",
+    "paper_new_contributor_notification_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - You are now the contributor of the article",
+
+    // Notification to the former contributor when the paper's contributor is changed
+    "paper_former_contributor_notification_tpl_name" => "Former contributor notification",
+    "paper_former_contributor_notification_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - You are no longer the contributor of the article",
 
     // Commentaire d'un relecteur sur un article – copie destinée à l'auteur
     "paper_comment_author_copy_tpl_name" => "Reviewer's comment about a paper (author copy)",
@@ -244,7 +266,6 @@ return [
 
 
     // PAPER - SUGGESTIONS D'UN REDACTEUR ***************************************************************************************************************
-    "paper_editor_suggestion_tpl_group" => "Paper - editor suggestions",
 
     // Un rédacteur suggère d'accepter l'article
     "paper_suggest_acceptation_tpl_name" => "Article monitoring: acceptance proposal",
@@ -260,7 +281,6 @@ return [
 
 
     // PAPER - DEMANDES DE MODIFICATIONS *****************************************************************************************************************
-    "paper_revision_tpl_group" => "Paper - revision requests",
 
     // Un rédacteur en chef demande des modifications sur l'article
     "paper_revision_request_tpl_name" => "New version request",
@@ -288,7 +308,6 @@ return [
 
 
     // PAPER - DECISION FINALE *****************************************************************************************************************************
-    "paper_final_decision_tpl_group" => "Paper - final decision",
 
     //accepted ask authors final version
     "paper_accepted_ask_authors_final_version_tpl_name" => "Accepted, ask author's final version",
@@ -338,7 +357,6 @@ return [
     "paper_accepted_editors_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - New accepted article",
 
     // ARTICLE - Abandon publication process
-    "abandon_publication_process_tpl_group" => "Paper - Abandon publication process",
 
     // Abandonner le processus de publication d'un article  – copie destinée à l'auteur
     "paper_abandon_publication_author_copy_tpl_name" => "Abandon publication process (author copy) ",
@@ -357,7 +375,6 @@ return [
     "paper_abandon_publication_no_assigned_editors_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - The publication process of this article has been stopped",
 
     // PAPER - Continue publication process
-    "continue_publication_process_tpl_group" => "Paper - Continue publication process",
 
     // Reprendre le processus de publication d'un article  – copie destinée à l'auteur
     "paper_continue_publication_author_copy_tpl_name" => "Continue publication process (author copy)",
@@ -371,7 +388,6 @@ return [
     "paper_abandon_publication_reviewer_removal_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Your rating invitation has been cancelled",
 
     //PAPER - ASSIGANTION DE COPY EDITORS
-    "paper_copy_editing_tpl_group" => "Paper - copy editing",
 
     // Assigantion de Copy Editor - copy editor copy
     "paper_copyeditor_assign_tpl_name" => "Assign a copy editor (copy editor copy)",
@@ -448,6 +464,10 @@ return [
     // Confirmation de la soumission automatique d'un article depuis le serveur de preprint – copie destinée à l'auteur
     "inbox_paper_submission_author_copy_tpl_name" => "Your submission made via a preprint server - Author copy",
     "inbox_paper_submission_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Your article has been submitted - please complete your submission",
+    "inbox_anticipated_version_author_copy_tpl_name" => "New version deposited while the article is being processed - Author copy",
+    "inbox_anticipated_version_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Your article is being processed: your new version has not been taken into account",
+    "inbox_anticipated_version_editor_copy_tpl_name" => "New version deposited while the article is being processed - Editor copy",
+    "inbox_anticipated_version_editor_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - New version deposited on the open archive while the article is being processed",
 
     //templates
     "vous aviez envoyé" => "you have sent",
@@ -455,6 +475,7 @@ return [
     'Le template par défaut a été restauré' => 'The default template has been restored',
     'La suppression du template personnalisé a échoué' => 'Deleting the custom template failed',
     'Rétablir' => 'Revert',
+    'Rétablir le template par défaut :' => 'Revert to the default template:',
 
     // git #230
     // Notification de la soumission d'un article – copie destinée aux rédacteurs en chef, administrateurs et secrétaires de rédaction (selon les paramètres de notification de la revue),
@@ -465,4 +486,28 @@ return [
     "reminder_reviewed_article_editors_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Reviewed article, decision required",
     "reminder_submitted_article_editors_copy_tpl_name" => "Article blocked in initial state [submitted] - (editors in chief | editors copy)",
     "reminder_submitted_article_editors_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - New submission, decision required",
+
+    // variants of the refusal template
+    "Ajouter une variante" => "Add a variant",
+    "Supprimer la variante" => "Remove the variant",
+    "La variante a été ajoutée" => "The variant has been added",
+    "La variante a été supprimée" => "The variant has been deleted",
+    "Nombre maximal de variantes atteint :" => "Maximum number of variants reached:",
+    "Le nombre maximal de variantes est atteint : supprimez une variante pour en ajouter une autre." => "The maximum number of variants is reached: delete a variant to add another one.",
+    "Le nom, le sujet et le message sont obligatoires dans toutes les langues de la revue." => "The name, the subject and the message are required in every language of the journal.",
+    "Le type de refus, le nom, le sujet et le message sont obligatoires dans toutes les langues de la revue." => "The rejection type, the name, the subject and the message are required in every language of the journal.",
+    "Langues du modèle" => "Languages of the template",
+    "Type de refus" => "Rejection type",
+    "Sélectionnez un type de refus" => "Select a rejection type",
+    "Non spécifié" => "Unspecified",
+    "Rejet sans évaluation (desk reject)" => "Desk reject",
+    "Refus après évaluation" => "Reject after review",
+    "Autre" => "Other",
+    "Enregistré dans l'historique de l'article lorsque ce modèle est utilisé. Il n'apparaît pas dans le courriel." => "Saved in the history of the article when this template is used. It does not appear in the email.",
+
+    // choice of the refusal template
+    "Modèle de refus" => "Rejection template",
+    "Modèle principal" => "Main template",
+    "non traduite" => "not translated",
+    "Remplace le sujet et le message ci-dessous. Le type de refus du modèle est enregistré dans l'historique de l'article." => "Replaces the subject and the message below. The rejection type of the template is saved in the history of the article.",
 ];

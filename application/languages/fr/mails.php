@@ -1,7 +1,6 @@
 <?php
 return [
     // UTILISATEUR ********************************************************************************************************************************
-    "user_tpl_group" => "Compte utilisateur",
 
     // Création de compte : envoi du lien de confirmation
     "user_registration_tpl_name" => "Validation de compte",
@@ -15,9 +14,24 @@ return [
     "user_lost_password_tpl_name" => "Mot de passe perdu",
     "user_lost_password_mail_subject" => "%%REVIEW_CODE%% - Changement du mot de passe de votre compte",
 
+    // Changement d'adresse e-mail
+    "user_email_change_confirmation_tpl_name" => "Changement d'adresse e-mail - Confirmation de la nouvelle adresse",
+    "user_email_change_confirmation_mail_subject" => "%%REVIEW_CODE%% - Confirmez votre nouvelle adresse e-mail",
+    "user_email_change_requested_tpl_name" => "Changement d'adresse e-mail - Avis de demande",
+    "user_email_change_requested_mail_subject" => "%%REVIEW_CODE%% - Demande de changement de l'adresse e-mail de votre compte",
+    "user_email_changed_tpl_name" => "Changement d'adresse e-mail - Avis de changement",
+    "user_email_changed_mail_subject" => "%%REVIEW_CODE%% - L'adresse e-mail de votre compte a été changée",
+    "user_email_changed_by_administrator_tpl_name" => "Changement d'adresse e-mail par un administrateur - Ancienne adresse",
+    "user_email_changed_by_administrator_mail_subject" => "%%REVIEW_CODE%% - L'adresse e-mail de votre compte a été changée",
+    "user_email_changed_new_address_tpl_name" => "Changement d'adresse e-mail par un administrateur - Nouvelle adresse",
+    "user_email_changed_new_address_mail_subject" => "%%REVIEW_CODE%% - Nouvelle adresse e-mail de votre compte",
+
+    // Changement de mot de passe
+    "user_password_changed_tpl_name" => "Changement de mot de passe - Avis de changement",
+    "user_password_changed_mail_subject" => "%%REVIEW_CODE%% - Le mot de passe de votre compte a été changé",
+
 
     // PAPER - SOUMISSION D'UN ARTICLE ***********************************************************************************************************
-    "paper_submission_tpl_group" => "Article - soumission",
 
     // Confirmation de la soumission d'un article – copie destinée aux rédacteurs
     "paper_submission_editor_copy_tpl_name" => "Nouvel article - Copie à destination des rédacteurs",
@@ -50,9 +64,12 @@ return [
     // Confirmation de la soumission automatique d'un article depuis le serveur de preprint – copie destinée à l'auteur
     "inbox_paper_submission_author_copy_tpl_name" => "Votre soumission effectuée via le serveur de preprint - Copie à destination de l'auteur",
     "inbox_paper_submission_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Votre article a bien été soumis - merci de compléter votre soumission",
+    "inbox_anticipated_version_author_copy_tpl_name" => "Nouvelle version déposée pendant le traitement de l'article - Copie à destination de l'auteur",
+    "inbox_anticipated_version_author_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Votre article est en cours de traitement : votre nouvelle version n'a pas été prise en compte",
+    "inbox_anticipated_version_editor_copy_tpl_name" => "Nouvelle version déposée pendant le traitement de l'article - Copie à destination des rédacteurs",
+    "inbox_anticipated_version_editor_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Nouvelle version déposée sur l'archive ouverte pendant le traitement de l'article",
 
     // PAPER - ASSIGNATION DE REDACTEURS ***********************************************************************************************************
-    "paper_editor_assign_tpl_group" => "Article - assignation de rédacteurs",
 
     // Assignation de rédacteur
     "paper_editor_assign_tpl_name" => "Assignation d'un rédacteur",
@@ -81,7 +98,6 @@ return [
 
 
     // PAPER - RELECTURE ****************************************************************************************************************************
-    "paper_review_tpl_group" => "Article - relecture",
 
     // Date limite de rendu de la relecture modifié (rating deadline)
     "paper_updated_rating_deadline_tpl_name" => "Modification de la date limite de rendu de la relecture",
@@ -152,7 +168,6 @@ return [
     "paper_reviewer_paper_refused_stop_pending_reviewing_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Inutile de poursuivre votre travail de relecture",
 
     // PAPER - RELANCES AUTOMATIQUES ****************************************************************************************************************************
-    "paper_review_reminder_tpl_group" => "Relances automatiques",
 
     // Relance suite à une invitation de relecteur restée sans réponse - copie destinée au relecteur
     "reminder_unanswered_reviewer_invitation_reviewer_version_tpl_name" => "Invitation de relecteur sans réponse (copie destinée au relecteur)",
@@ -161,6 +176,10 @@ return [
     // Relance suite à une invitation de relecteur restée sans réponse - copie destinée au rédacteur
     "reminder_unanswered_reviewer_invitation_editor_version_tpl_name" => "Invitation de relecteur sans réponse (copie destinée au rédacteur)",
     "reminder_unanswered_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Invitation de relecture en attente",
+
+    // Reminder after a reviewer invitation expired without an answer - editorial team copy
+    "reminder_expired_reviewer_invitation_editor_version_tpl_name" => "Invitation de relecteur expirée (copie destinée au comité éditorial)",
+    "reminder_expired_reviewer_invitation_editor_version_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Invitation de relecture expirée : %%REVIEWER_FULLNAME%%",
 
 
     // Rappel avant date de livraison de relecture - copie destinée au relecteur
@@ -206,7 +225,14 @@ return [
 
 
     // PAPER - COMMENTAIRES ****************************************************************************************************************************
-    "paper_comment_tpl_group" => "Article - commentaires",
+
+    // Notification to the new contributor when the paper's contributor is changed
+    "paper_new_contributor_notification_tpl_name" => "Notification au nouveau contributeur",
+    "paper_new_contributor_notification_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Vous êtes le nouveau contributeur / la nouvelle contributrice de l'article",
+
+    // Notification to the former contributor when the paper's contributor is changed
+    "paper_former_contributor_notification_tpl_name" => "Notification à l'ancien contributeur",
+    "paper_former_contributor_notification_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Vous n'êtes plus le contributeur / la contributrice de l'article",
 
     // Commentaire d'un relecteur sur un article – copie destinée à l'auteur
     "paper_comment_author_copy_tpl_name" => "Commentaire d'un relecteur sur un article (copie destinée à l'auteur)",
@@ -244,7 +270,6 @@ return [
 
 
     // PAPER - SUGGESTIONS D'UN REDACTEUR ***************************************************************************************************************
-    "paper_editor_suggestion_tpl_group" => "Article - suggestions d'un rédacteur",
 
     // Un rédacteur suggère d'accepter l'article
     "paper_suggest_acceptation_tpl_name" => "Suivi d'un article : suggestion d'acceptation",
@@ -260,7 +285,6 @@ return [
 
 
     // PAPER - DEMANDES DE MODIFICATIONS *****************************************************************************************************************
-    "paper_revision_tpl_group" => "Article - demandes de modifications",
 
     // Un rédacteur en chef demande des modifications sur l'article
     "paper_revision_request_tpl_name" => "Demande de modifications d'un article",
@@ -288,7 +312,6 @@ return [
 
 
     // PAPER - DECISION FINALE *****************************************************************************************************************************
-    "paper_final_decision_tpl_group" => "Article - décision finale",
 
     //accepted ask authors final version
     "paper_accepted_ask_authors_final_version_tpl_name" => "Accepté, demande de la version finale à l'auteur",
@@ -341,7 +364,6 @@ return [
     "paper_accepted_editors_copy_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Nouvel article accepté",
 
     // PAPER - Abandon publication process
-    "abandon_publication_process_tpl_group" => "Article - Abandonner le processus de publication",
 
     // Abandonner le processus de publication d'un article  – copie destinée à l'auteur
     "paper_abandon_publication_author_copy_tpl_name" => "Abandonner le processus de publication (copie destinée à l'auteur)",
@@ -360,7 +382,6 @@ return [
     "paper_abandon_publication_no_assigned_editors_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Le processus de publication de l'article a été stoppé",
 
     // PAPER - Continue publication process
-    "continue_publication_process_tpl_group" => "Article - Reprendre le processus de publication",
 
     // Reprendre le processus de publication d'un article  – copie destinée à l'auteur
     "paper_continue_publication_author_copy_tpl_name" => "Reprendre le processus de publication (copie destinée à l'auteur)",
@@ -374,7 +395,6 @@ return [
     "paper_abandon_publication_reviewer_removal_mail_subject" => "%%REVIEW_CODE%% #%%ARTICLE_ID%% - Votre invitation de relecture a été annulée",
 
     // PAPER - Assignation de préparateur de copie
-    "paper_copy_editing_tpl_group" => "Article - préparation de copie",
 
     // Assignation de préparateur de copie - copie destinée au préparateur de copie
     "paper_copyeditor_assign_tpl_name" => "Assignation d'un préparateur de copie (copie destinée au préparateur de copie)",

@@ -6,6 +6,8 @@
  * Time: 15:50
  */
 
+use Episciences\Paper\RelationshipMapper;
+
 class Episciences_Paper_Tei
 {
     private $_paper;
@@ -134,15 +136,11 @@ class Episciences_Paper_Tei
 
         $ps = $xml->createElement('publicationStmt');
         $ps->appendChild($xml->createElement('distributor', 'CCSD - Episciences'));
-        $headeravailability = $xml->createElement('availability');
-        $headeravailability->setAttribute('status', 'restricted');
         $enrichmentLicence = $this->getPaper()->getLicence();
-        if ($enrichmentLicence !== "") {
-            $headerlicence = $xml->createElement('licence', Ccsd_Tools::translate($enrichmentLicence));
-            $headerlicence->setAttribute('target', $enrichmentLicence);
-            $headeravailability->appendChild($headerlicence);
+        $headeravailability = self::createAvailability($xml, $enrichmentLicence, Ccsd_Tools::translateLicense($enrichmentLicence), 'restricted');
+        if ($headeravailability !== null) {
+            $ps->appendChild($headeravailability);
         }
-        $ps->appendChild($headeravailability);
         $headerdate = $xml->createElement('date');
         $headerdate->setAttribute('when', date('Y-m-d', strtotime($this->getPaper()->getPublication_date())));
         $ps->appendChild($headerdate);
@@ -322,7 +320,7 @@ class Episciences_Paper_Tei
      * @return DOMElement
      * @throws DOMException
      */
-    private function generateXmlTextEditionStmt(DOMDocument $xml)
+    protected function generateXmlTextEditionStmt(DOMDocument $xml)
     {
         $submitter = $this->getSubmitter();
 
@@ -342,6 +340,11 @@ class Episciences_Paper_Tei
         $edition->appendChild($ref);
         $es->appendChild($edition);
 
+        // No contributor to name: the account is unknown locally, or has no name
+        if (trim($submitter->getFirstname() . $submitter->getLastname()) === '') {
+            return $es;
+        }
+
         // ** respStmt ****************************************
         $respStmt = $xml->createElement('respStmt');
         $respStmt->appendChild($xml->createElement('resp', 'contributor'));
@@ -351,7 +354,6 @@ class Episciences_Paper_Tei
         $persName->appendChild($xml->createElement('forename', $submitter->getFirstname()));
         $persName->appendChild($xml->createElement('surname', $submitter->getLastname()));
         $name->appendChild($persName);
-        $name->appendChild($xml->createElement('email', $submitter->getEmail()));
         $respStmt->appendChild($name);
         $es->appendChild($respStmt);
 
@@ -359,14 +361,13 @@ class Episciences_Paper_Tei
     }
 
     /**
+     * Read from the local USER table only: the exports must not depend on the CAS database.
+     *
      * @return Episciences_User
      */
     public function getSubmitter()
     {
-        $submitter = new Episciences_User();
-        $submitter->findWithCAS($this->getPaper()->getUid());
-
-        return $submitter;
+        return $this->getPaper()->getOwner() ?? new Episciences_User();
     }
 
     /**
@@ -400,14 +401,36 @@ class Episciences_Paper_Tei
         $ps->appendChild($id);
 
         $enrichmentLicence = $this->getPaper()->getLicence();
-
-        if ($enrichmentLicence !== "") {
-            $licence = $xml->createElement('licence', Ccsd_Tools::translate($enrichmentLicence));
-            $licence->setAttribute('target', $enrichmentLicence);
-            $ps->appendChild($licence);
+        $availability = self::createAvailability($xml, $enrichmentLicence, Ccsd_Tools::translateLicense($enrichmentLicence));
+        if ($availability !== null) {
+            $ps->appendChild($availability);
         }
 
         return $ps;
+    }
+
+    /**
+     * <availability><licence target="…">label</licence></availability>, or null without license:
+     * TEI requires a child in <availability>, and <licence> is allowed only there (not directly in <publicationStmt>)
+     */
+    public static function createAvailability(DOMDocument $xml, string $licence, string $label, ?string $status = null): ?DOMElement
+    {
+        if ($licence === '') {
+            return null;
+        }
+
+        $availability = $xml->createElement('availability');
+
+        if ($status !== null) {
+            $availability->setAttribute('status', $status);
+        }
+
+        $licenceElement = $xml->createElement('licence');
+        $licenceElement->setAttribute('target', $licence);
+        $licenceElement->appendChild($xml->createTextNode($label !== '' ? $label : $licence));
+        $availability->appendChild($licenceElement);
+
+        return $availability;
     }
 
     /**
@@ -510,21 +533,45 @@ class Episciences_Paper_Tei
             $doi->setAttribute('type', 'doi');
             $biblStruct->appendChild($doi);
         }
-        $enrichmentLinkedData = $this->getPaper()->getLinkedData();
-        foreach ($enrichmentLinkedData as $linkedData) {
-            $relatedItem = $xml->createElement('relatedItem');
-            if (!is_null($linkedData['relationship'])) {
-                $relatedItem->setAttribute('type', $linkedData['relationship']);
-            }
-            $urlTargetLinkedData = Episciences_Paper_DatasetsManager::getUrlLinkedData($linkedData['value'], $linkedData['link']);
-            if ($urlTargetLinkedData !== '') {
-                $relatedItem->setAttribute('target', $urlTargetLinkedData);
-                $biblStruct->appendChild($relatedItem);
-            }
+        foreach (self::relatedItems($xml, $this->getPaper()->getLinkedData()) as $relatedItem) {
+            $biblStruct->appendChild($relatedItem);
         }
         $sourceDesc->appendChild($biblStruct);
 
         return $sourceDesc;
+    }
+
+    /**
+     * <relatedItem target="..." type="..."/> of the linked data having a URL, the type in the DataCite vocabulary
+     * of HAL TEI: no type rather than one of another vocabulary when the relation has no DataCite equivalent
+     *
+     * @param array<int, array<string, mixed>> $linkedData rows of T_PAPER_DATASETS
+     * @return list<DOMElement>
+     */
+    public static function relatedItems(DOMDocument $xml, array $linkedData): array
+    {
+        $relatedItems = [];
+
+        foreach ($linkedData as $row) {
+            $target = Episciences_Paper_DatasetsManager::getUrlLinkedData((string)($row['value'] ?? ''), (string)($row['link'] ?? ''));
+
+            if ($target === '') {
+                continue;
+            }
+
+            $relatedItem = $xml->createElement('relatedItem');
+
+            $relationType = RelationshipMapper::toDataCite($row['relationship'] ?? null);
+            if ($relationType !== null) {
+                $relatedItem->setAttribute('type', $relationType);
+            }
+
+            $relatedItem->setAttribute('target', $target);
+
+            $relatedItems[] = $relatedItem;
+        }
+
+        return $relatedItems;
     }
 
     private function getVolumeName($locale = null): string

@@ -13,15 +13,23 @@ use Episciences\Messenger\Enqueue\AbstractDbalEnqueueFailureStore;
 use Episciences\Messenger\Transport\TransportConfig;
 use Episciences\Messenger\Transport\TransportFactory;
 use Monolog\Logger;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Bridge\Doctrine\Transport\DoctrineTransport;
+use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
 use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
+use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 
 /**
  * Minimal, hand-rolled equivalent of Symfony FrameworkBundle's
@@ -29,19 +37,22 @@ use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
  * Kernel/bundle system to auto-register them). Operates on one Messenger
  * queue, selected by --transport via TransportProfileRegistry.
  */
+#[AsCommand(name: 'episciences:queue', description: 'Inspect and manage one Messenger queue (see --transport).')]
 class EpisciencesQueueCommand extends Command
 {
-    protected static $defaultName = 'episciences:queue';
+    private const int DEFAULT_LIST_LIMIT = 50;
+    /** DoctrineReceiver::all() loads every row at once: keep --retry-all bounded. */
+    private const int DEFAULT_RETRY_ALL_LIMIT = 500;
 
     protected function configure(): void
     {
         $this
-            ->setDescription('Inspect and manage one Messenger queue (see --transport).')
             ->addOption('transport', null, InputOption::VALUE_REQUIRED, 'Which queue to operate on: ' . implode(', ', TransportProfileRegistry::names()) . '.')
             ->addOption('stats', null, InputOption::VALUE_NONE, 'Show pending and failed message counts.')
             ->addOption('list-failed', null, InputOption::VALUE_NONE, 'List failed messages.')
             ->addOption('retry', null, InputOption::VALUE_REQUIRED, 'Retry the failed message with this id, synchronously, in this process.')
-            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Limit for --list-failed / --list-dispatch-failures.', 50)
+            ->addOption('retry-all', null, InputOption::VALUE_NONE, 'Retry the failed messages synchronously, in this process (at most --limit, default: 500).')
+            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Limit for --list-failed / --list-dispatch-failures (default: 50) or --retry-all (default: 500).')
             ->addOption('setup', null, InputOption::VALUE_NONE, "Create the messenger_messages/messenger_failed tables and this transport's own dispatch-failure table if they don't exist yet (one-time, per environment and per transport).")
             ->addOption('list-dispatch-failures', null, InputOption::VALUE_NONE, 'List enqueue calls that failed even after their bounded retry (no message row was ever created for these).')
             ->addOption('retry-dispatch-failure', null, InputOption::VALUE_REQUIRED, 'Re-attempt the recorded dispatch failure with this id; removes it on success.');
@@ -70,21 +81,39 @@ class EpisciencesQueueCommand extends Command
             'stats' => (bool)$input->getOption('stats'),
             'list-failed' => (bool)$input->getOption('list-failed'),
             'retry' => $input->getOption('retry') !== null,
+            'retry-all' => (bool)$input->getOption('retry-all'),
             'setup' => (bool)$input->getOption('setup'),
             'list-dispatch-failures' => (bool)$input->getOption('list-dispatch-failures'),
             'retry-dispatch-failure' => $input->getOption('retry-dispatch-failure') !== null,
         ]));
 
         if (count($actions) !== 1) {
-            $io->error('Exactly one of --stats, --list-failed, --retry, --setup, --list-dispatch-failures or --retry-dispatch-failure is required.');
+            $io->error('Exactly one of --stats, --list-failed, --retry, --retry-all, --setup, --list-dispatch-failures or --retry-dispatch-failure is required.');
 
             return Command::FAILURE;
+        }
+
+        $rawLimit = $input->getOption('limit');
+        $limit = null;
+        if ($rawLimit !== null) {
+            if (!is_string($rawLimit) && !is_int($rawLimit)) {
+                $io->error('--limit must be a positive integer.');
+
+                return Command::FAILURE;
+            }
+            $validatedLimit = filter_var($rawLimit, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($validatedLimit === false) {
+                $io->error('--limit must be a positive integer.');
+
+                return Command::FAILURE;
+            }
+            $limit = $validatedLimit;
         }
 
         $io->title($profile->label());
 
         $profile->bootstrap();
-        $logger = LoggerFactory::cli($profile->logPrefix() . 'Queue', !$io->isQuiet());
+        $logger = LoggerFactory::cli($profile->logPrefix() . 'Queue', !$io->isQuiet() && !$io->isSilent());
 
         $connection = DbalConnectionFactory::fromZendAdapter(Zend_Db_Table_Abstract::getDefaultAdapter());
         $transportConfig = $profile->config();
@@ -94,10 +123,11 @@ class EpisciencesQueueCommand extends Command
 
         return match ($actions[0]) {
             'stats' => $this->showStats($transportConfig->name, $transport, $failureTransport, $io),
-            'list-failed' => $this->listFailed($failureTransport, (int)$input->getOption('limit'), $io),
+            'list-failed' => $this->listFailed($failureTransport, $limit ?? self::DEFAULT_LIST_LIMIT, $io),
             'retry' => $this->retry($profile, $failureTransport, (string)$input->getOption('retry'), $io, $logger),
+            'retry-all' => $this->retryAll($profile, $failureTransport, $limit ?? self::DEFAULT_RETRY_ALL_LIMIT, $io, $logger),
             'setup' => $this->setup($transport, $failureTransport, $dispatchFailureStore, $connection, $transportConfig, $io),
-            'list-dispatch-failures' => $this->listDispatchFailures($profile, $dispatchFailureStore, (int)$input->getOption('limit'), $io),
+            'list-dispatch-failures' => $this->listDispatchFailures($profile, $dispatchFailureStore, $limit ?? self::DEFAULT_LIST_LIMIT, $io),
             'retry-dispatch-failure' => $this->retryDispatchFailure(
                 $profile,
                 $transportConfig->name,
@@ -239,18 +269,88 @@ class EpisciencesQueueCommand extends Command
 
             return Command::SUCCESS;
         } catch (Throwable $e) {
-            // HandleMessageMiddleware wraps handler throwables in a
-            // HandlerFailedException — unwrap it so the real error is logged
-            // and displayed instead of the wrapper's generic message.
-            $realError = $e instanceof HandlerFailedException
-                ? ($e->getWrappedExceptions()[0] ?? $e)
-                : $e;
+            $realError = self::unwrapHandlerFailure($e);
 
             $logger->error(sprintf('episciences:queue --retry=%s failed again: %s', $id, $realError->getMessage()));
             $io->error(sprintf('Retry failed: %s', $realError->getMessage()));
 
             return Command::FAILURE;
         }
+    }
+
+    private function retryAll(TransportProfileInterface $profile, DoctrineTransport $failureTransport, int $limit, SymfonyStyle $io, Logger $logger): int
+    {
+        $handleBus = BusFactory::createHandleBus($profile->handlers());
+        $dispatcher = new EventDispatcher();
+        $profile->registerWorkerListeners($dispatcher);
+
+        return $this->runRetryAll($failureTransport, $handleBus, $dispatcher, $profile->config()->name, $limit, $io, $logger);
+    }
+
+    private function runRetryAll(
+        ListableReceiverInterface $failureTransport,
+        MessageBusInterface $handleBus,
+        EventDispatcherInterface $dispatcher,
+        string $transportName,
+        int $limit,
+        SymfonyStyle $io,
+        LoggerInterface $logger
+    ): int {
+        $succeeded = 0;
+        $failed = 0;
+
+        foreach ($failureTransport->all($limit) as $envelope) {
+            $rawId = $envelope->last(TransportMessageIdStamp::class)?->getId();
+            $id = is_scalar($rawId) ? (string)$rawId : '?';
+            $dispatcher->dispatch(new WorkerMessageReceivedEvent($envelope, $transportName));
+
+            try {
+                $handleBus->dispatch($envelope->withoutAll(ErrorDetailsStamp::class));
+                $failureTransport->ack($envelope);
+                $succeeded++;
+            } catch (Throwable $e) {
+                $failed++;
+                $realError = self::unwrapHandlerFailure($e);
+
+                $logger->error(sprintf('episciences:queue --retry-all failed for message #%s: %s', $id, $realError->getMessage()));
+                $io->writeln(sprintf('<error>Message #%s failed: %s</error>', $id, OutputFormatter::escape($realError->getMessage())));
+            }
+        }
+
+        if ($succeeded + $failed === $limit) {
+            $io->note(sprintf('The limit of %d message(s) was reached: more failed messages may remain. Run the command again or raise --limit.', $limit));
+        }
+
+        if ($succeeded === 0 && $failed === 0) {
+            $io->success('No failed messages to retry.');
+
+            return Command::SUCCESS;
+        }
+
+        if ($failed === 0) {
+            $io->success(sprintf('Retried %d message(s) successfully.', $succeeded));
+
+            return Command::SUCCESS;
+        }
+
+        $io->warning(sprintf('Retried %d message(s): %d succeeded, %d failed (left in the failure queue).', $succeeded + $failed, $succeeded, $failed));
+
+        return Command::FAILURE;
+    }
+
+    /**
+     * HandleMessageMiddleware wraps handler throwables in a
+     * HandlerFailedException — unwrap it so the real error is logged and
+     * displayed instead of the wrapper's generic message. The wrapped
+     * exceptions are keyed by handler name, not by position: take the first one.
+     */
+    private static function unwrapHandlerFailure(Throwable $e): Throwable
+    {
+        if (!$e instanceof HandlerFailedException) {
+            return $e;
+        }
+
+        return current($e->getWrappedExceptions()) ?: $e;
     }
 
     private function listDispatchFailures(TransportProfileInterface $profile, AbstractDbalEnqueueFailureStore $dispatchFailureStore, int $limit, SymfonyStyle $io): int

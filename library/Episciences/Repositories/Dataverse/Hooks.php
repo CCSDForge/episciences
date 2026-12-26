@@ -1,6 +1,8 @@
 <?php
 
 
+use Episciences\Paper\Spdx\EnrichmentLicense;
+use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Episciences\Repositories\CommonHooksInterface;
 use Episciences\Repositories\FilesEnrichmentInterface;
 use Episciences\Repositories\InputSanitizerInterface;
@@ -15,12 +17,35 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
     public const TO_COMPILE_OAI_DC = 'toCompileOaiDc';
     public const VERSION_MINOR_NUMBER = 0;
 
+    /**
+     * License names written as text in the terms of use, e.g. "MIT License", "CC-BY 4.0", "LGPL-3.0",
+     * "GPL-3.0-or-later", "GPL-2.0+", "BSD 3-Clause"; a name followed by a hyphen is the prefix of another identifier
+     * (e.g. "MIT" in "MIT-0") and is not read
+     */
+    private const string LICENSE_NAME_PATTERN = '/\b(?:(?:A|L)?GPL[- ]\d\.\d\+|(?:CC[- ]?BY(?:[- ](?:NC|ND|SA)){0,2}[- ]\d(?:\.\d)?|CC0[- ]1\.0|MIT|Apache[- ]\d\.\d|(?:A|L)?GPL[- ]\d\.\d(?:-only|-or-later)?|BSD[- ]\d[- ]Clause)(?![-\w]))/i';
+
+    /** HTTP(S) addresses written as text in the terms of use (the final punctuation of a sentence is not part of them) */
+    private const string TEXT_URL_PATTERN = '~https?://[^\s<>"\']+(?<![.,;:!?)\]])~i';
+
     public static function hookFilesProcessing(array $hookParams): array
     {
 
         $files = $hookParams['files'] ?? [];
         $docId = $hookParams['docId'];
         $repoId = $hookParams['repoId'];
+
+        if (empty($files)) {
+            // Loaded from the repository;
+            // a record the caller already loaded (Episciences_PapersManager::updateRecordData()) is not loaded again
+            $response = !empty($hookParams['response']) && is_array($hookParams['response'])
+                ? $hookParams['response']
+                : self::hookApiRecords($hookParams);
+            if (isset($response['error'])) {
+                throw new Ccsd_Error((string)$response['error']);
+            }
+            $files = $response[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::FILES] ?? [];
+            $hookParams['response'] = $response;
+        }
 
         $files = array_map(static function ($file) use ($docId, $repoId) {
             $file['doc_id'] = $docId;
@@ -139,6 +164,7 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         $result = [];
         $urlIdentifier = '';
         $license = '';
+        $termsOfUseLicenses = [];
         $creators = [];
 
         $version = $data['versionNumber'] ?? 1;
@@ -189,40 +215,10 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         if (isset($data['license']['uri'])) {
             $license = $data['license']['uri'];
 
-        } elseif (isset($data['termsOfUse'])) {
-            // @see entrepot.recherche.data.gouv responses
-            /**
-             * Exemple 1 #doi:10.15454/JB2WCE
-             * <img src=\"https://licensebuttons.net/l/by-sa/3.0/88x31.png\" alt=\"CC BY-SA\" height=\"100\">\r\n<br>\r\n
-             * <a href=\"https://creativecommons.org/licenses/by-sa/4.0/\">
-             * Attribution - Partage dans les mêmes conditions / Attribution - Share alike licence version 4.0</a>
-             *
-             */
-
-            /**
-             * Exemple 2 #doi:10.57745/3K4BYX
-             * <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/"><img alt="Licence Creative Commons"
-             * style="border-width:0" src="https://i.creativecommons.org/l/by-sa/4.0/88x31.png" /></a><br />
-             * Ce(tte) œuvre est mise à disposition selon les termes de la <a rel="license"
-             * href="http://creativecommons.org/licenses/by-sa/4.0/">
-             * Licence Creative Commons Attribution -  Partage dans les Mêmes Conditions 4.0 International</a>.
-             */
-
-
-            $explodedTermsOfUse = explode("<a", $data['termsOfUse']);
-            $processed = trim(str_replace('"', '', stripslashes(explode(">", $explodedTermsOfUse[array_key_last($explodedTermsOfUse)])[0])));
-
-            if (str_contains($processed, 'href=')) {
-                $license = mb_substr($processed, 5); //5 => size of (href=)
-                $pattern = '~<a.*?(http|https)://[\w]+\.[\w/-]+[\d.]+[\d]?/\\\?~';
-                $isMatched = preg_match_all($pattern, $data['termsOfUse'], $matches, PREG_SET_ORDER, 0);
-                if ($isMatched) {
-                    $license = explode('href="', stripslashes($matches[0][0]))[1];
-                }
-            } else {
-                $license = $processed; // (eg. darus doi:10.18419/DARUS-4228)
-            }
-
+        } elseif (isset($data['termsOfUse']) && is_string($data['termsOfUse'])) {
+            // Free text (HTML), which may cite several licenses (e.g. DaRUS doi:10.18419/DARUS-4729):
+            // chosen once the type of the dataset is known (kindOfData), see below
+            $termsOfUseLicenses = self::termsOfUseLicenses($data['termsOfUse']);
         }
 
         $metadata = $data['metadataBlocks'];
@@ -296,11 +292,16 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
                                         $tmp['fullname'] = $currentAuthor;
                                         $tmp['given'] = isset($explodedAuthor[1]) ? trim($explodedAuthor[1]) : '';
                                         $tmp['family'] = isset($explodedAuthor[0]) ? trim($explodedAuthor[0]) : '';
+                                        // The ORCID scheme may be declared without an identifier
+                                        // (e.g. doi:10.57745/1HLI7X version 1)
+                                        $authorIdentifier = $val['authorIdentifier']['value'] ?? null;
                                         if (
                                             isset($val['authorIdentifierScheme']['value']) &&
-                                            $val['authorIdentifierScheme']['value'] === 'ORCID'
+                                            $val['authorIdentifierScheme']['value'] === 'ORCID' &&
+                                            is_string($authorIdentifier) &&
+                                            trim($authorIdentifier) !== ''
                                         ) {
-                                            $tmp['orcid'] = Episciences_Paper_AuthorsManager::normalizeOrcid($val['authorIdentifier']['value']);
+                                            $tmp['orcid'] = Episciences_Paper_AuthorsManager::normalizeOrcid($authorIdentifier);
                                         }
 
                                     } else {
@@ -428,6 +429,17 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         }
 
         $result[self::TO_COMPILE_OAI_DC]['creators'] = $creators;
+
+        if ($termsOfUseLicenses !== []) {
+            // The record shows the chosen license only; the enrichment keeps every license, chosen from when stored
+            // Same rule as the type of the paper (Episciences_Submit::processAndPrepareType()), used when the license is stored
+            $isSoftware = Episciences_Submit::isSoftwareType($result[self::TO_COMPILE_OAI_DC]['kindOfDatas'] ?? []);
+            $license = (new EnrichmentLicense())->normalize($termsOfUseLicenses, $isSoftware) ?? '';
+            $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $termsOfUseLicenses;
+        } elseif ($license !== '') {
+            $result[Episciences_Repositories_Common::ENRICHMENT][Episciences_Repositories_Common::LICENSE_ENRICHMENT] = $license;
+        }
+
         $result[self::TO_COMPILE_OAI_DC]['license'] = $license;
 
         $files = $data['files'] ?? [];
@@ -435,6 +447,65 @@ class Episciences_Repositories_Dataverse_Hooks implements CommonHooksInterface, 
         $result[Episciences_Repositories_Common::ENRICHMENT]['files'] = self::processFiles($files, $hookParams);
 
         $data = $result;
+    }
+
+    /**
+     * Licenses cited by the terms of use of a dataset: the addresses of the links, then the license addresses and
+     * names written as text, in their order. An address written as text is kept only if it is a license address
+     * (unlike a link, it is often another address, e.g. the DOI of a paper to cite).
+     *
+     * @return list<string>
+     */
+    private static function termsOfUseLicenses(string $termsOfUse): array
+    {
+        $document = new DOMDocument();
+
+        if (trim($termsOfUse) === '' || !$document->loadHTML('<?xml encoding="utf-8"?><div>' . $termsOfUse . '</div>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return [];
+        }
+
+        $licenses = [];
+
+        foreach ($document->getElementsByTagName('a') as $link) {
+            $href = trim($link->getAttribute('href'));
+
+            if (Episciences_Tools::isHttpUrl($href)) {
+                $licenses[] = $href;
+            }
+        }
+
+        $text = self::textWithBlockBreaks($document);
+        preg_match_all(self::TEXT_URL_PATTERN, $text, $urls);
+
+        if ($urls[0] !== []) {
+            $resolver = new LicenseSpdxResolver();
+            $licenses = [...$licenses, ...array_filter(
+                $urls[0],
+                static fn(string $url): bool => $resolver->resolve($url) !== LicenseSpdxResolver::NO_ASSERTION
+            )];
+        }
+
+        preg_match_all(self::LICENSE_NAME_PATTERN, $text, $names);
+
+        return [...$licenses, ...$names[0]];
+    }
+
+    /**
+     * Text of the document with a line break after each block element and each <br>: without it, the text of two
+     * paragraphs is joined ("<p>MIT</p><p>CC-BY 4.0</p>" gives "MITCC-BY 4.0") and no license name is found.
+     * Inline elements (links, emphasis) keep their text unchanged.
+     */
+    private static function textWithBlockBreaks(DOMDocument $document): string
+    {
+        $blocks = (new DOMXPath($document))->query(
+            '//br|//p|//div|//li|//dt|//dd|//tr|//td|//th|//h1|//h2|//h3|//h4|//h5|//h6|//blockquote|//pre|//table|//ul|//ol|//dl'
+        );
+
+        foreach ($blocks === false ? [] : $blocks as $block) {
+            $block->parentNode?->insertBefore($document->createTextNode("\n"), $block->nextSibling);
+        }
+
+        return (string)$document->textContent;
     }
 
     private static function processFiles(array $files = [], $hookParams = []): array

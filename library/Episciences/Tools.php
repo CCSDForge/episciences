@@ -4,12 +4,15 @@ use Defuse\Crypto\Crypto;
 use Defuse\Crypto\Exception\EnvironmentIsBrokenException;
 use Defuse\Crypto\Exception\WrongKeyOrModifiedCiphertextException;
 use Defuse\Crypto\Key;
+use Episciences\Security\AccessLog;
 use Episciences\Tools\Http\Exceptions\FileGetContentsException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use League\CommonMark\CommonMarkConverter;
 use League\CommonMark\GithubFlavoredMarkdownConverter;
 use League\HTMLToMarkdown\HtmlConverter;
+use Symfony\Component\Intl\Exception\MissingResourceException;
+use Symfony\Component\Intl\Languages;
 
 class Episciences_Tools
 {
@@ -320,7 +323,7 @@ class Episciences_Tools
     public static function getLanguages(): array
     {
         $languages = (Zend_Registry::isRegistered('languages')) ? Zend_Registry::get('languages') : [];
-        return array_intersect_key(Ccsd_Locale::getLanguage(), array_flip($languages));
+        return array_intersect_key(\Episciences\Locale::getLanguageNames(), array_flip($languages));
     }
 
     /**
@@ -333,10 +336,15 @@ class Episciences_Tools
     }
 
     /**
-     * @param $translations
-     * @param $path
-     * @param $file
-     * @return bool|false|int
+     * Write $file in the folder of each language, directly under $path.
+     *
+     * Language keys are language codes ("en", "pt_BR"), and $file is a single file name: otherwise
+     * nothing is written.
+     *
+     * @param array<int|string, array<string, mixed>> $translations translations, keyed by language code
+     * @param string $path folder of the language folders, ending with a slash
+     * @param string $file file name
+     * @return int|false the number of bytes written, false when nothing was written
      */
     public static function writeTranslations($translations, $path, $file)
     {
@@ -344,21 +352,36 @@ class Episciences_Tools
             return false;
         }
 
+        if (!self::isSingleFileName($file)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_file_name');
+            return false;
+        }
+
         static::multi_ksort($translations);
-        $langs = array_keys($translations);
+        // Numeric keys are ignored, so that a list does not overwrite the translations
+        $langs = array_filter(array_keys($translations), static fn($lang): bool => !is_numeric($lang));
+
+        foreach ($langs as $lang) {
+            if (preg_match('/^[a-z]{2,3}(_[A-Z]{2})?\z/', (string)$lang) !== 1) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'translation_language_format');
+                return false;
+            }
+        }
+
+        foreach ($langs as $lang) {
+            if (!is_dir($path . $lang) && !mkdir($concurrentDirectory = $path . $lang) && !is_dir($concurrentDirectory)) {
+                trigger_error(sprintf('Write translation failed: directory "%s" was not created', $concurrentDirectory));
+                return false;
+            }
+
+            if (!self::isFolderUnder($path . $lang, $path)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'outside_base_directory');
+                return false;
+            }
+        }
 
         $totalBytesWritten = 0;
         foreach ($langs as $lang) {
-
-            // Fix temporaire pour éviter de perdre les traductions en cas de bug sur les langues envoyées
-            if (is_numeric($lang)) {
-                continue;
-            }
-
-            if (!is_dir($path . $lang) && !mkdir($concurrentDirectory = $path . $lang) && !is_dir($concurrentDirectory)) {
-                trigger_error(sprintf('Write translation failed: directory "%s" was not created', $concurrentDirectory));
-            }
-
             $filePath = $path . $lang . '/' . $file;
             $result = '<?php' . PHP_EOL . 'return ' . var_export($translations[$lang], true) . ';';
 
@@ -366,9 +389,39 @@ class Episciences_Tools
             $bytesWritten = fwrite($target, $result);
             $totalBytesWritten += $bytesWritten;
             fclose($target);
+
+            // The file is read again by the next request: opcache would answer its former content for a while
+            if (function_exists('opcache_invalidate')) {
+                opcache_invalidate($filePath, true);
+            }
         }
 
         return $totalBytesWritten;
+    }
+
+    /**
+     * Whether $file is the name of a file of the folder it is written in (no folder part).
+     */
+    private static function isSingleFileName(mixed $file): bool
+    {
+        return is_string($file)
+            && $file !== ''
+            && $file !== '.'
+            && $file !== '..'
+            && strpbrk($file, "/\\\0") === false;
+    }
+
+    /**
+     * Whether the existing folder $folder resolves to a folder strictly under the existing folder $base.
+     */
+    private static function isFolderUnder(string $folder, string $base): bool
+    {
+        $resolvedFolder = realpath($folder);
+        $resolvedBase = realpath($base);
+
+        return $resolvedFolder !== false
+            && $resolvedBase !== false
+            && str_starts_with($resolvedFolder, rtrim($resolvedBase, '/') . '/');
     }
 
     public static function addTranslations($newTranslations, $path, $file)
@@ -473,8 +526,8 @@ class Episciences_Tools
 
     /** return requested translations, in every language
      * @param $path
-     * @param null $file
-     * @param bool $pattern
+     * @param string|null $file
+     * @param string|bool $pattern
      * @return array
      */
     public static function getTranslations($path, $file = null, $pattern = false): array
@@ -527,8 +580,8 @@ class Episciences_Tools
         $translations = static::getTranslations($path, $file);
         // Filtre les traductions en fonction du pattern
         if (!empty($translations)) {
-            foreach ($translations as $lang => $currentTranslations) {
-                self::processTranslations($currentTranslations, $lang, $file, $pattern);
+            foreach (array_keys($translations) as $lang) {
+                self::processTranslations($translations[$lang], $lang, $file, $pattern);
             }
         }
 
@@ -594,11 +647,12 @@ class Episciences_Tools
      * retourne un nouveau nom de fichier si le nom fourni existe déjà dans le répertoire donné en paramètre
      * @param $dir
      * @param $filename
+     * @param string[] $reservedNames names to avoid as well, e.g. files already moved out of the directory
      * @return string|null (NULL en cas d'erreur)
      */
-    public static function filenameRotate($dir, $filename)
+    public static function filenameRotate($dir, $filename, array $reservedNames = [])
     {
-        while (is_file($dir . $filename)) {
+        while (is_file($dir . $filename) || in_array($filename, $reservedNames, true)) {
             // Always inject/increment a counter. The previous pattern produced an empty
             // replacement for a name without a trailing "_N" and no extension (e.g. "foo"),
             // leaving the filename unchanged and spinning forever.
@@ -803,7 +857,9 @@ class Episciences_Tools
 
     public static function isValidDate($date, $format): bool
     {
-        $d = DateTime::createFromFormat($format, $date);
+        // '!': fields missing from the format (e.g. the day in 'Y-m') are reset instead of taken from the
+        // current date, which turned 2024-06 into 2024-07-01 on the 31st and made the check fail
+        $d = DateTime::createFromFormat('!' . $format, $date);
         return $d && $d->format($format) === $date;
     }
 
@@ -856,7 +912,27 @@ class Episciences_Tools
         return trim($name);
     }
 
+    /** Elements kept in repository descriptions */
+    private const SAFE_DESCRIPTION_ELEMENTS = [
+        'a', 'b', 'blockquote', 'br', 'code', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'li', 'ol',
+        'p', 'pre', 's', 'span', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul',
+    ];
+
+    /** Known HTML elements that are removed from repository descriptions */
+    private const DROPPED_DESCRIPTION_ELEMENTS = [
+        'script', 'style', 'img', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'input', 'button', 'link',
+        'meta', 'div', 'font', 'center', 'video', 'audio', 'base', 'frame', 'frameset', 'textarea', 'select',
+    ];
+
     public static function decodeLatex($string, $preserveLineBreaks = false): string
+    {
+        return self::decodeAmpersand(self::latexToUtf8((string)$string, (bool)$preserveLineBreaks));
+    }
+
+    /**
+     * Replace LaTeX sequences by UTF-8 characters and, optionally, line breaks by <br />
+     */
+    private static function latexToUtf8(string $string, bool $preserveLineBreaks): string
     {
         $result = str_replace(array_keys(static::$latex2utf8), array_values(static::$latex2utf8), $string);
 
@@ -877,7 +953,84 @@ class Episciences_Tools
             $result = preg_replace('/\n/', '<br />', $result);
         }
 
-        return self::decodeAmpersand($result);
+        return $result;
+    }
+
+    /**
+     * Decode a repository description (abstract) and return HTML that is safe to print unescaped.
+     *
+     * Descriptions are plain text or light HTML supplied by the depositor: line breaks are kept,
+     * links are limited to http(s) and the markup is reduced to a restricted allow-list
+     * (no script, no image, no attribute except a.href).
+     * A "<" that does not start a known HTML tag (e.g. "n<m and m>k") is plain text and is kept.
+     */
+    public static function decodeLatexToSafeHtml(string $text): string
+    {
+        static $purifier = null;
+
+        if ($purifier === null) {
+            $purifier = new Episciences_HTMLPurifier([
+                'HTML.AllowedElements' => self::SAFE_DESCRIPTION_ELEMENTS,
+                'HTML.AllowedAttributes' => ['a.href'],
+                'URI.AllowedSchemes' => Episciences_HTMLPurifier::$URI_ALLOWED_SCHEMES,
+            ]);
+        }
+
+        // No decodeAmpersand() here: the purifier handles entities itself, a second decoding would alter the text
+        $knownTags = implode('|', array_merge(self::SAFE_DESCRIPTION_ELEMENTS, self::DROPPED_DESCRIPTION_ELEMENTS));
+        $text = preg_replace('#<(?!/?(?:' . $knownTags . ')(?:\s[^<>]*)?/?>)#i', '&lt;', $text) ?? $text;
+
+        return $purifier->purifyHtml(self::latexToUtf8($text, true));
+    }
+
+    /**
+     * Name of a language in the interface language ("fr" displayed as
+     * "Français" in French, "French" in English), for metadata language labels.
+     * Accepts ISO 639-1 and 639-2/3 codes, optionally followed by a script or
+     * region subtag ("fr-CA", "pt_BR"); an unknown code is returned as is.
+     *
+     * @param string|null $langCode e.g. 'fr', 'eng', 'fr-CA'
+     * @param string|null $displayLocale defaults to the interface language
+     */
+    public static function getLanguageName(?string $langCode, ?string $displayLocale = null): string
+    {
+        $subtags = explode('_', str_replace('-', '_', trim((string)$langCode)));
+        $code = strtolower(array_shift($subtags));
+
+        if ($code === '') {
+            return '';
+        }
+
+        $displayLocale ??= self::getLocale();
+
+        try {
+            if (Languages::exists($code)) {
+                // Symfony names known variants ("français canadien") and falls back to the base language otherwise
+                $name = Languages::getName(self::normalizeLanguageTag($code, $subtags), $displayLocale);
+            } elseif (Languages::alpha3CodeExists($code)) {
+                $name = Languages::getAlpha3Name($code, $displayLocale);
+            } else {
+                return (string)$langCode;
+            }
+        } catch (MissingResourceException $e) {
+            return (string)$langCode;
+        }
+
+        return mb_strtoupper(mb_substr($name, 0, 1)) . mb_substr($name, 1);
+    }
+
+    /**
+     * ICU form of a language tag: script in title case, region in upper case ("zh_Hant", "fr_CA").
+     *
+     * @param string[] $subtags
+     */
+    private static function normalizeLanguageTag(string $language, array $subtags): string
+    {
+        foreach (array_filter($subtags, static fn(string $subtag): bool => $subtag !== '') as $subtag) {
+            $language .= '_' . (strlen($subtag) === 4 ? ucfirst(strtolower($subtag)) : strtoupper($subtag));
+        }
+
+        return $language;
     }
 
     /**
@@ -1042,30 +1195,51 @@ class Episciences_Tools
     }
 
     /**
-     * Retourne les colonnes sur lesquelles l'ordre est exécuté et le sens de l'ordre.
-     * @param array $requestOrder
-     * @param array $columns
-     * @return array
+     * Returns the "<column> <direction>" strings to sort a DataTables query.
+     * Columns are taken from the given whitelist; the direction is restricted to ASC or DESC.
+     * @param mixed $requestOrder DataTables "order" parameter (list of ['column' => index, 'dir' => direction]);
+     *                            any other value gives no order
+     * @param array<int|string, string|list<string>> $columns column index => column name(s)
+     * @return list<string>
      */
-    public static function dataTableOrder(array $requestOrder = [], array $columns = []): array
+    public static function dataTableOrder(mixed $requestOrder = [], array $columns = []): array
     {
         $order = [];
-        if (!empty($columns)) {
-            foreach ($requestOrder as $columnOrder) {
-                $column = $columnOrder['column'];
-                $direction = $columnOrder['dir'];
-                if (!empty($columns[$column])) {
-                    if (is_array($columns[$column])) {
-                        foreach ($columns[$column] as $value) {
-                            $order[] = $value . ' ' . $direction;
-                        }
-                    } else {
-                        $order[] = $columns[$column] . ' ' . $direction;
-                    }
-                }
+        if (!is_array($requestOrder)) {
+            return $order;
+        }
+        foreach ($requestOrder as $columnOrder) {
+            if (!is_array($columnOrder) || !isset($columnOrder['column']) || !is_scalar($columnOrder['column'])) {
+                continue;
+            }
+            $column = (string)$columnOrder['column'];
+            if (empty($columns[$column])) {
+                continue;
+            }
+            $direction = self::dataTableDirection($columnOrder['dir'] ?? null);
+            foreach ((array)$columns[$column] as $value) {
+                $order[] = $value . ' ' . $direction;
             }
         }
         return $order;
+    }
+
+    /**
+     * DataTables draw counter sent back to the table: the posted value when it is a non-negative integer, 1 otherwise.
+     */
+    public static function dataTableDraw(mixed $draw): int
+    {
+        $value = filter_var($draw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        return $value === false ? 1 : $value;
+    }
+
+    /**
+     * Normalizes a DataTables sort direction: ASC or DESC, ASC for any other value.
+     */
+    private static function dataTableDirection(mixed $direction): string
+    {
+        $direction = is_string($direction) ? strtoupper($direction) : '';
+        return $direction === 'DESC' ? 'DESC' : 'ASC';
     }
 
     /**
@@ -1247,6 +1421,15 @@ class Episciences_Tools
     }
 
     /**
+     * Link to a file of the temporary versions, stored by paper (see FileController::tmpAction()). The file name is
+     * a path segment: encoded, a "#", "?" or "%" in it does not break the link. Not HTML-escaped.
+     */
+    public static function buildTmpFileUrl(int $paperId, string $fileName): string
+    {
+        return '/tmp_files/' . $paperId . '/' . rawurlencode($fileName);
+    }
+
+    /**
      * Construit les liens vers les fichiers joints à une réponse avec une version temporaire
      * @param array $domElements
      * @return string
@@ -1290,15 +1473,13 @@ class Episciences_Tools
             trigger_error($e->getMessage());
         }
 
+        // Answering a revision request with a tmp version may be done without any file
         if (empty($result)) {
-            trigger_error('No file(s) attached to the tmp version (docId = ' . $paper->getDocid() . "): the upload of the file(s) failed when responding to a revision request !");
             return $text;
         }
 
-        $cHref = '/tmp_files/' . $paperId . '/';
-
         foreach ($result as $index => $fileName) {
-            $href = $cHref . urlencode($fileName);
+            $href = self::buildTmpFileUrl((int)$paperId, (string)$fileName);
             $text .= '<a target="_blank" href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '">';
             $text .= $fileExp . ' ' . ($index + 1) . ' > ' . htmlspecialchars($fileName, ENT_QUOTES, 'UTF-8');
             $text .= '</a>';
@@ -1688,35 +1869,6 @@ class Episciences_Tools
     }
 
     /**
-     * @param string $string
-     * @return string
-     */
-    public static function getMastodonUrl(string $string): string
-    {
-        $explode = self::getMastodonSeparatedInfo($string);
-        return "https://" . $explode[2] . "/@" . $explode[1];
-    }
-
-    public static function getBlueskyUrl(string $socialMedia): string
-    {
-        if (str_starts_with($socialMedia, 'https://bsky.app/profile/')) {
-            return $socialMedia;
-        }
-        $socialMedia = str_replace('@', '', $socialMedia);
-        return 'https://bsky.app/profile/' . $socialMedia;
-    }
-
-    /**
-     * @param string $string
-     * @return array
-     */
-    public static function getMastodonSeparatedInfo(string $string): array
-    {
-        return explode('@', $string, 3);
-    }
-
-
-    /**
      * retrieves from the session the last randomly generated path of the attached files for the current mail
      * or generate a new one
      *
@@ -1771,6 +1923,66 @@ class Episciences_Tools
 
         return $path;
 
+    }
+
+    /**
+     * Resolve an attachment name inside the attachments directory.
+     *
+     * Only a flat file name is accepted. The resolved file must be a regular file
+     * located under $baseDir (symbolic links pointing outside are rejected).
+     * The returned path is built from $baseDir (not from realpath()) so that it keeps
+     * the same prefix as the other attachment paths of the application.
+     *
+     * @param string $baseDir attachments directory
+     * @param mixed $name name submitted by the client
+     * @return string|null full path, or null if the name is not acceptable
+     */
+    public static function resolveAttachmentPath(string $baseDir, mixed $name): ?string
+    {
+        if (!is_string($name) || $name === '' || $name === '.' || $name === '..'
+            || $name !== basename($name) || str_contains($name, "\0") || str_contains($name, '\\')) {
+            return null;
+        }
+
+        $baseDir = rtrim($baseDir, '/\\') . DIRECTORY_SEPARATOR;
+        $realBase = realpath($baseDir);
+        $realFile = realpath($baseDir . $name);
+
+        if ($realBase === false || $realFile === false || !is_file($realFile)) {
+            return null;
+        }
+
+        if (!str_starts_with($realFile, $realBase . DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+
+        return $baseDir . $name;
+    }
+
+    /**
+     * Keep only the attachment names that resolve inside the attachments directory
+     * (see resolveAttachmentPath()). The list is re-indexed.
+     *
+     * @param string $baseDir attachments directory
+     * @param array<mixed> $names names submitted by the client
+     * @return array<string> accepted names
+     */
+    public static function filterAttachmentNames(string $baseDir, array $names): array
+    {
+        return array_values(array_filter($names, static fn($name) => self::resolveAttachmentPath($baseDir, $name) !== null));
+    }
+
+    /**
+     * Return the attachment names that do not resolve inside the attachments directory
+     * (see resolveAttachmentPath()), e.g. an empty name or a file whose upload failed.
+     *
+     * @param string $baseDir attachments directory
+     * @param array<mixed> $names names submitted by the client
+     * @return array<mixed> rejected names
+     */
+    public static function rejectedAttachmentNames(string $baseDir, array $names): array
+    {
+        return array_values(array_filter($names, static fn($name) => self::resolveAttachmentPath($baseDir, $name) === null));
     }
 
     public static function startsWithNumber(string $string): bool
@@ -1904,7 +2116,7 @@ class Episciences_Tools
      */
     public static function isDoiWithUrl(string $strDoi): bool
     {
-        $pattern = '~^((https?://)?(dx.)?doi\.org/)?10.\d{4,9}/[-._;()\/:A-Z0-9]+$~i';
+        $pattern = '~^((https?://)?(dx\.)?doi\.org/)?10.\d{4,9}/[-._;()\/:A-Z0-9]+$~i';
         return (bool)preg_match($pattern, $strDoi);
     }
 
@@ -1960,6 +2172,45 @@ class Episciences_Tools
         $matches = [];
         preg_match("~[a-z]+[_-][0-9]{8}(v[0-9]*)?~", $url, $matches);
         return $matches;
+    }
+
+    /**
+     * Splits the HAL id found in a value (bare id or URL) from its version suffix.
+     *
+     * @return array{0: string, 1: string, 2: int}|null [HAL id as found, HAL id
+     *         without its version suffix, version (0 when none)], or null when
+     *         the value carries no HAL id
+     */
+    public static function splitHalIdentifier(string $value): ?array
+    {
+        $halMatch = self::getHalIdInString($value);
+
+        if (empty($halMatch)) {
+            return null;
+        }
+
+        $halId = $halMatch[0];
+        $versionSuffix = $halMatch[1] ?? '';
+
+        if ($versionSuffix === '') {
+            return [$halId, $halId, 0];
+        }
+
+        return [$halId, substr($halId, 0, -strlen($versionSuffix)), (int)ltrim($versionSuffix, 'v')];
+    }
+
+    /**
+     * Whether a value can safely become an href: an absolute http(s) URL
+     * (scheme in any case) with no quote, angle bracket or whitespace. Also
+     * called from the paper stylesheets through php:function.
+     */
+    public static function isHttpUrl(string $url): bool
+    {
+        $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+
+        return in_array($scheme, ['http', 'https'], true)
+            && filter_var($url, FILTER_VALIDATE_URL) !== false
+            && preg_match('/["\'<>\s]/', $url) !== 1;
     }
 
     /**
@@ -2276,9 +2527,9 @@ class Episciences_Tools
     }
 
 
-    public static function isIPv6(string $ipv6): bool
+    public static function isIPv6(?string $ipv6): bool
     {
-        return filter_var($ipv6, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+        return $ipv6 !== null && filter_var($ipv6, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
     }
 
     /**
@@ -2361,8 +2612,20 @@ class Episciences_Tools
             $warning = $errstr;
             return true;
         });
-        $dateInterval = DateInterval::createFromDateString($interval);
-        restore_error_handler();
+
+        try {
+            // PHP 8.3 replaced the "return false and raise a warning" behaviour with a thrown
+            // DateMalformedIntervalStringException. Both shapes are normalised into the
+            // InvalidArgumentException this method is documented to raise, so callers do not have
+            // to care which PHP version they run on.
+            $dateInterval = DateInterval::createFromDateString($interval);
+        } catch (\Throwable $e) {
+            throw new \InvalidArgumentException("Invalid interval format: {$interval}", 0, $e);
+        } finally {
+            // In a finally block: on PHP 8.3 the call above throws, and the handler would
+            // otherwise stay installed and swallow warnings for the rest of the process.
+            restore_error_handler();
+        }
 
         if ($dateInterval === false || $warning !== null) {
             throw new \InvalidArgumentException("Invalid interval format: {$interval}");

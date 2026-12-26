@@ -19,30 +19,18 @@ $editors = $this->editors;
                 <?= $this->userAvatar($copyEditor, 'initials')->addClass('user-photo-small') ?>
 
 
-                <a class="btn btn-default" href="/user/view/userid/<?= $copyEditor->getUid(); ?>" target="_blank">
-                    <span data-toggle="tooltip"
-                          class="fa-regular fa-address-card"
-                          style="margin: 0.2rem"
-                          title="<?php echo $this->translate("Voir le profil") ?>">
-                    </span>
-                </a>
+                <?= $this->profileLink()->button((int)$copyEditor->getUid(), $copyEditor->getUuid(), (string)$copyEditor->getScreenName()) ?>
                 <a class="modal-opener btn btn-default"
-                   href="/administratemail/send/recipient/<?= $copyEditor->getUid(); ?>/paper/<?= $paper->getDocid(); ?>">
-                    <span data-toggle="tooltip"
+                   href="/administratemail/send/recipient/<?= $copyEditor->getUid(); ?>/paper/<?= $paper->getDocid(); ?>"
+                   aria-label="<?= $this->escape($this->translate("Contacter ce préparateur de copie")) ?>">
+                    <span data-toggle="tooltip" aria-hidden="true"
                           class="glyphicon glyphicon-envelope"
                           style="margin: 0.2rem"
-                          title="<?php echo $this->translate("Contacter ce préparateur de copie") ?>">
+                          title="<?= $this->escape($this->translate("Contacter ce préparateur de copie")) ?>">
                     </span>
                 </a>
                 <?php if (Episciences_Auth::isSecretary()) : ?>
-                    <a class="btn btn-default" href="/user/su/uid/<?php echo $copyEditor->getUid(); ?>">
-                        <span data-toggle="tooltip"
-                              style="margin: 0.2rem"
-                              title="<?php echo $this->translate("Se connecter avec ce compte."); ?>"
-                              class="fas fa-user-secret">
-
-                        </span>
-                    </a>&nbsp;
+                    <?= $this->partial('user/su_button.phtml', ['uid' => $copyEditor->getUid()]) ?>&nbsp;
                 <?php endif; ?>
 
 

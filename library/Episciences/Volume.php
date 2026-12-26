@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Search\Solr\JsonResponse;
 use Psr\Log\LogLevel;
 
 class Episciences_Volume
@@ -49,7 +50,9 @@ class Episciences_Volume
     private $_editors;
     private ?bool $_editorsActiveState = null;
     // Copy Editors
-    private $_copyEditors = [];
+    /** @var array<int, Episciences_CopyEditor>|null null until loaded */
+    private ?array $_copyEditors = null;
+    private ?bool $_copyEditorsActiveState = null;
     private $_bib_reference = null;
 
     private ?string $_vol_type = null;
@@ -240,6 +243,19 @@ class Episciences_Volume
     }
 
     /**
+     * Active editors of the volume who may be assigned to a paper: only the valid accounts, like the editors of the
+     * journal. getEditors() keeps the other accounts: they are still editors of the volume (pages, exports).
+     * @return array<int, Episciences_Editor>
+     */
+    public function getAssignableEditors(): array
+    {
+        return array_filter(
+            $this->getEditors(),
+            static fn(Episciences_Editor $editor): bool => $editor->getIs_valid() === Episciences_UsersManager::VALID_USER
+        );
+    }
+
+    /**
      * Assigne des rédacteurs au volume
      * @param $editors
      * @return $this
@@ -273,7 +289,8 @@ class Episciences_Volume
             foreach ($result as $uid => $user) {
                 $editor = new Episciences_Editor();
                 try {
-                    $editor->findWithCAS($uid);
+                    // Local USER table only, like Episciences_VolumesManager::loadEditorsForVolumes()
+                    $editor->find($uid);
                 } catch (Zend_Db_Statement_Exception $e) {
                     trigger_error($e->getMessage(), E_USER_WARNING);
                     continue;
@@ -301,8 +318,9 @@ class Episciences_Volume
             [Episciences_Acl::ROLE_GUEST_EDITOR, Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_CHIEF_EDITOR] :
             (array)$role;
 
+        // the latest assignment of each user (highest ID: two assignments can have the same date)
         $subquery = $this->_db->select()
-            ->from(T_ASSIGNMENTS, ['UID', 'MAX(`WHEN`) AS WHEN'])
+            ->from(T_ASSIGNMENTS, ['LAST_ID' => new Zend_Db_Expr('MAX(ID)')])
             ->where('ITEM = ?', Episciences_User_Assignment::ITEM_VOLUME)
             ->where('ITEMID = ?', $this->getVid())
             ->where('ROLEID = ?', $role)
@@ -311,10 +329,10 @@ class Episciences_Volume
         return $this->_db->select()
             ->from(['a' => T_ASSIGNMENTS], ['UID', 'STATUS', 'WHEN'])
             ->joinUsing(T_USERS, 'UID', ['LANGUEID', 'SCREEN_NAME'])
-            ->join(['b' => $subquery], 'a.UID = b.UID AND a.`WHEN` = b.`WHEN`')
+            ->join(['b' => $subquery], 'a.ID = b.LAST_ID', [])
             ->join(['ur' => T_USER_ROLES], 'ur.UID = a.UID')
             ->where('ur.ROLEID IN (?)', $roles)
-            ->where('ur.RVID = ?', RVID);
+            ->where('ur.RVID = ?', $this->getRvid() ?: (defined('RVID') ? RVID : 0));
     }
 
     /**
@@ -420,13 +438,13 @@ class Episciences_Volume
 
         $numFound = 0;
         $query = 'q=*%3A*';
-        $query .= '&wt=phps&omitHeader=true';
+        $query .= '&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
         $query .= '&fq=revue_id_i:' . RVID;
         $query .= '&fq=(volume_id_i:' . $this->getVid() . '+OR+secondary_volume_id_i:' . $this->getVid() . ')';
         $query .= '&rows=0';
 
         $result = Episciences_Tools::solrCurl($query);
-        $result = unserialize($result, ['allowed_classes' => false]);
+        $result = JsonResponse::decode($result);
 
         if ($result && array_key_exists('response', $result)) {
             $response = $result['response'];
@@ -444,13 +462,13 @@ class Episciences_Volume
     public function loadIndexedPapers(): void
     {
         $query = 'q=*%3A*';
-        $query .= '&sort=publication_date_tdate+asc&wt=phps&omitHeader=true';
+        $query .= '&sort=publication_date_tdate+asc&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
         $query .= '&fq=revue_id_i:' . RVID;
         $query .= '&fq=(volume_id_i:' . $this->getVid() . '+OR+secondary_volume_id_i:' . $this->getVid() . ')';
         $query .= '&rows=1000';
 
         $result = Episciences_Tools::solrCurl($query);
-        $result = unserialize($result, ['allowed_classes' => false]);
+        $result = JsonResponse::decode($result);
 
 
         if ($result && array_key_exists('response', $result)) {
@@ -694,9 +712,11 @@ class Episciences_Volume
      * @param array $data form data volume
      * @param int|null $vid
      * @param array $post form data volume metadata
+     * @param string|null $doiPrefix journal DOI prefix the proceedings DOI was validated with, looked up otherwise
+     * @param bool|null $isDoiLocked whether the proceedings DOI was already sent to Crossref, looked up otherwise
      * @return bool
      */
-    public function save(array $data, int $vid = null, array $post = []): bool
+    public function save(array $data, ?int $vid = null, array $post = [], ?string $doiPrefix = null, ?bool $isDoiLocked = null): bool
     {
         $post = array_merge($post, $data);
         $post['title'] = Episciences_VolumesManager::revertVolumeTitleToTextArray($post) ?? null;
@@ -734,7 +754,6 @@ class Episciences_Volume
             self::VOLUME_CONFERENCE_LOCATION => $data['conference_location'] ?? '',
             self::VOLUME_CONFERENCE_START_DATE => $data['conference_start'] ?? '',
             self::VOLUME_CONFERENCE_END_DATE => $data['conference_end'] ?? '',
-            self::VOLUME_CONFERENCE_DOI => ''
         ];
 
         if ((int)$settings[self::SETTING_SPECIAL_ISSUE] === 1 && !$settings['access_code']) {
@@ -742,32 +761,14 @@ class Episciences_Volume
         }
 
 
-        try {
-            $doiPrefix = Zend_Registry::get('reviewSettingsDoi')->getDoiPrefix();
-        } catch (Zend_Exception $e) {
-            $doiPrefix = false;
-            trigger_error($e->getMessage());
-        }
-
-        if (
-            isset($post['conference_proceedings_doi']) && $post['conference_proceedings_doi'] !== '' &&
-            (
-                $data['doi_status'] === Episciences_Volume_DoiQueue::STATUS_ASSIGNED ||
-                $data['doi_status'] === Episciences_Volume_DoiQueue::STATUS_NOT_ASSIGNED
-            ) &&
-
-            $doiPrefix) {
-            $doiPrefixSetting = $doiPrefix;
-            $doiPrefixSetting .= '/';
-            $doiPrefixSetting .= RVCODE;
-            $doiPrefixSetting .= '.proceedings.';
-            $doiPrefixSetting .= $post['conference_proceedings_doi'];
-            $settings[self::VOLUME_CONFERENCE_DOI] = $doiPrefixSetting;
-            $settingsProceeding[self::VOLUME_CONFERENCE_DOI] = $doiPrefixSetting;
-        }
+        $proceedingsDoi = $this->resolveProceedingsDoi($post, $vid, $doiPrefix, $isDoiLocked);
+        $settings[self::VOLUME_CONFERENCE_DOI] = $proceedingsDoi;
+        $settingsProceeding[self::VOLUME_CONFERENCE_DOI] = $proceedingsDoi;
+        $this->setSetting(self::VOLUME_IS_PROCEEDING, $settings[self::VOLUME_IS_PROCEEDING]);
+        $this->setSetting(self::VOLUME_CONFERENCE_DOI, $proceedingsDoi);
 
         $this->setVol_year(!empty($post['year']) ? $post['year'] : null);
-        $this->setVol_num(!empty($post['num']) ? $post['num'] : null);
+        $this->setVol_num($post['num'] ?? null);
         $this->setBib_reference($post['bib_reference']);
 
         if ($data['special_issue'] === "1" && $data['is_proceeding'] === "1") {
@@ -835,6 +836,37 @@ class Episciences_Volume
         return true;
     }
 
+
+    /**
+     * DOI of the proceedings to store. Once requested or registered it is kept whatever is posted
+     * (the suffix input is read-only then, and the stored status is the only one trusted);
+     * before that it follows the posted suffix, empty when the volume is not a proceedings,
+     * when there is no suffix or no journal DOI prefix.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function resolveProceedingsDoi(array $post, ?int $vid, ?string $doiPrefix, ?bool $isDoiLocked): string
+    {
+        $isDoiLocked ??= $vid && \Episciences\Volume\DoiQueueManager::isDoiLocked($vid);
+
+        if ($isDoiLocked) {
+            return (string)$this->getSetting(self::VOLUME_CONFERENCE_DOI);
+        }
+
+        // Not checked by ProceedingsValidator unless the volume is a proceedings
+        if ((string)($post[self::VOLUME_IS_PROCEEDING] ?? '') !== '1') {
+            return '';
+        }
+
+        $suffix = trim((string)($post[self::VOLUME_CONFERENCE_DOI] ?? ''));
+        $doiPrefix ??= Episciences_VolumesManager::getJournalDoiPrefix();
+
+        if ($suffix === '' || $doiPrefix === '') {
+            return '';
+        }
+
+        return \Episciences\Volume\ProceedingsValidator::buildDoi($doiPrefix, RVCODE, $suffix);
+    }
 
     /**
      * Save Paper positions from a form (with jquery sortable) in a Volume
@@ -991,6 +1023,8 @@ class Episciences_Volume
             // Sanitize user input to prevent XSS
             $sanitizedValues = $this->sanitizeMetadataValues($decodedValues);
 
+            $sanitizedValues = $this->discardForeignMetadataId($sanitizedValues);
+
             // Add required fields
             $sanitizedValues['vid'] = $this->getVid();
             $sanitizedValues['position'] = $position;
@@ -1134,6 +1168,28 @@ class Episciences_Volume
     }
 
     /**
+     * A client-supplied metadata id is only honoured for a row that already belongs to this volume;
+     * otherwise it is dropped so that a new row is created instead of overwriting another one.
+     * The id is normalised to an integer: a float such as 7.5 would match key 7 here but no row in the UPDATE,
+     * and the cleanup of old metadata would then delete row 7.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private function discardForeignMetadataId(array $values): array
+    {
+        $id = isset($values['id']) ? filter_var($values['id'], FILTER_VALIDATE_INT) : false;
+
+        if ($id === false || !array_key_exists($id, $this->getMetadatas())) {
+            unset($values['id']);
+        } else {
+            $values['id'] = $id;
+        }
+
+        return $values;
+    }
+
+    /**
      * @param array $newMetadataIds
      * @return void
      */
@@ -1231,15 +1287,14 @@ class Episciences_Volume
 
     /**
      * Renvoie les préparateurs de copie assignés au volume
-     * @param bool $active
-     * @return array
+     * @return array<int, Episciences_CopyEditor>
      */
-    public function getCopyEditors($active = true)
+    public function getCopyEditors(bool $active = true): array
     {
-        if (!isset($this->_copyEditors)) {
+        if (!isset($this->_copyEditors) || $this->_copyEditorsActiveState !== $active) {
             $this->loadCopyEditors($active);
         }
-        return $this->_copyEditors;
+        return $this->_copyEditors ?? [];
     }
 
     /**
@@ -1254,14 +1309,12 @@ class Episciences_Volume
     }
 
     /**
-     * Charge les préparateurs de copie assignés à un volume
-     * @param bool $active
+     * Load the copy editors assigned to the volume; like the copy editors of the journal, only the valid accounts
      */
-
-    public function loadCopyEditors($active = true)
+    public function loadCopyEditors(bool $active = true): void
     {
-
-        $select = $this->loadVolumeAssignmentsForRoleQuery(Episciences_User_Assignment::ROLE_COPY_EDITOR);
+        $select = $this->loadVolumeAssignmentsForRoleQuery(Episciences_User_Assignment::ROLE_COPY_EDITOR)
+            ->where('IS_VALID = ?', Episciences_UsersManager::VALID_USER);
         $result = $this->_db->fetchAssoc($select);
 
         $copyEditors = [];
@@ -1276,7 +1329,12 @@ class Episciences_Volume
 
             foreach ($result as $uid => $user) {
                 $ce = new Episciences_CopyEditor();
-                $ce->findWithCAS($uid);
+                try {
+                    $ce->findWithCAS($uid);
+                } catch (Zend_Db_Statement_Exception $e) {
+                    trigger_error($e->getMessage(), E_USER_WARNING);
+                    continue;
+                }
                 $ce->setWhen($user['WHEN']);
                 $ce->setStatus($user['STATUS']);
                 $copyEditors[$uid] = $ce;
@@ -1284,7 +1342,7 @@ class Episciences_Volume
         }
 
         $this->setCopyEditors($copyEditors);
-
+        $this->_copyEditorsActiveState = $active;
     }
 
     /**
@@ -1468,7 +1526,14 @@ class Episciences_Volume
 
     public function setVol_num($volNum): \Episciences_Volume
     {
-        $this->_vol_num = $volNum ? trim(strip_tags($volNum)) : null;
+        if ($volNum !== null && $volNum !== '') {
+            $cleaned = (string) preg_replace('/[\x00-\x1F\x7F]/u', '', strip_tags((string)$volNum));
+            $cleaned = trim($cleaned);
+            $this->_vol_num = $cleaned !== '' ? $cleaned : null;
+        } else {
+            $this->_vol_num = null;
+        }
+
         return $this;
     }
 

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/oai/xsl"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+  <responseDate>2026-12-18T15:36:54Z</responseDate>
+  <request verb="GetRecord" identifier="oai:HAL:hal-05428815v4" metadataPrefix="oai_dcterms">http://api.archives-ouvertes.fr/oai/hal/</request>
+  <GetRecord xmlns:oai_dcterms="http://www.openarchives.org/OAI/2.0/oai_dcterms/" xmlns:dcterms="http://purl.org/dc/terms/">
+    <record><header>
+   <identifier>oai:HAL:hal-05428815v4</identifier>
+   <datestamp>2026-10-28</datestamp><setSpec>type:ART</setSpec>
+</header>
+<metadata xmlns:oai_dcterms="http://www.openarchives.org/OAI/2.0/oai_dcterms/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><oai_dcterms:dcterms xmlns:oai_dcterms="http://www.openarchives.org/OAI/2.0/oai_dcterms/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:tei="http://www.tei-c.org/ns/1.0">
+  <dcterms:identifier>hal-05428815</dcterms:identifier>
+  <dcterms:identifier>https://hal.science/hal-05428815</dcterms:identifier>
+  <dcterms:identifier>https://hal.science/hal-05428815v4/document</dcterms:identifier>
+  <dcterms:identifier>https://hal.science/hal-05428815v4/file/jtcam_17355.pdf</dcterms:identifier>
+  <dcterms:identifier>doi:10.46298/jtcam.17355</dcterms:identifier>
+  <dcterms:isPartOf>[LINKED_RESEARCH_OUTPUTS] Publications linked to dataset and software</dcterms:isPartOf>
+  <dcterms:title xml:lang="en">One-dimensional elastoplastic models with isotropic hardening as differential inclusions in primal form</dcterms:title>
+  <dcterms:creator>Eberhardt, Lisa</dcterms:creator>
+  <dcterms:creator>Breuling, Jonas</dcterms:creator>
+  <dcterms:creator>Eugster, Simon, </dcterms:creator>
+  <dcterms:creator>Leine, Remco, </dcterms:creator>
+  <dcterms:subject>[SPI.MECA] Engineering Sciences [physics]/Mechanics [physics.med-ph]</dcterms:subject>
+  <dcterms:subject>[SPI.MECA.STRU] Engineering Sciences [physics]/Mechanics [physics.med-ph]/Structural mechanics [physics.class-ph]</dcterms:subject>
+  <dcterms:type>ART</dcterms:type>
+  <dcterms:subject xml:lang="en">Isotropic hardening</dcterms:subject>
+  <dcterms:subject xml:lang="en">Jenkins element</dcterms:subject>
+  <dcterms:subject xml:lang="en">Nonsmooth Mechanics</dcterms:subject>
+  <dcterms:subject xml:lang="en">Moreau timestepping</dcterms:subject>
+  <dcterms:subject xml:lang="en">set-valued force laws</dcterms:subject>
+  <dcterms:subject xml:lang="en">plasticity</dcterms:subject>
+  <dcterms:subject xml:lang="en">friction element</dcterms:subject>
+  <dcterms:abstract xml:lang="en">
+              To improve the numerical simulation of rockfall protection barriers, this work addresses an extension of a one-dimensional model for elastoplasticity using a friction element and a spring in series, to include isotropic hardening and unilateral behavior. We reformulate the resulting system of differential inclusions in primal form and develop a timestepping scheme via an extended version of Moreau's midpoint rule. The scheme handles nonsmooth dynamics consistently, allowing to include frictional contact and impacts. The results provide a rigorous and implementable framework for simulating coupled elastoplastic frictional contact systems, contributing to the analysis and computation of nonsmooth rate-independent processes.
+            </dcterms:abstract>
+  <dcterms:created>2026-09-28</dcterms:created>
+  <dcterms:available>2026-10-14</dcterms:available>
+  <dcterms:language>en</dcterms:language>
+  <dcterms:licence xsi:type="dcterms:URI">https://creativecommons.org/licenses/by/4.0/</dcterms:licence>
+  <dcterms:source>Journal of Theoretical, Computational and Applied Mechanics</dcterms:source>
+  <dcterms:source>INRIA</dcterms:source>
+  <dcterms:relation>https://doi.org/10.5281/zenodo.22869346</dcterms:relation>
+  <dcterms:relation>https://hal.science/hal-05758441</dcterms:relation>
+</oai_dcterms:dcterms>
+</metadata></record>
+  </GetRecord>
+</OAI-PMH>

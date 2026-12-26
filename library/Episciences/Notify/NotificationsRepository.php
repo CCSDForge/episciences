@@ -38,16 +38,18 @@ class NotificationsRepository
     public function findInbound(int $limit = self::MAX_INBOUND_FETCH): array
     {
         // Outdated notifications are permanently moot (the state they describe was
-        // already superseded) and are excluded so they are not refetched forever.
+        // already superseded) and unsolicited ones must never be replayed (anticipated
+        // versions): both are excluded so they are not refetched forever.
         $sql = 'SELECT id, fromId, toId, inReplyToId, type, status, timestamp, original, direction
                 FROM notifications
-                WHERE direction = :direction AND status != :statusOutdated
+                WHERE direction = :direction AND status NOT IN (:statusOutdated, :statusUnsolicited)
                 ORDER BY timestamp DESC
                 LIMIT :limit';
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->bindValue(':direction', Notification::DIRECTION_INBOUND, \PDO::PARAM_STR);
         $stmt->bindValue(':statusOutdated', Notification::STATUS_OUTDATED, \PDO::PARAM_INT);
+        $stmt->bindValue(':statusUnsolicited', Notification::STATUS_UNSOLICITED, \PDO::PARAM_INT);
         $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
         $stmt->execute();
 

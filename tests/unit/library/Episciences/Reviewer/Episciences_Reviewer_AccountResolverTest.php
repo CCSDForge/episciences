@@ -82,6 +82,15 @@ class Episciences_Reviewer_AccountResolverTest extends TestCase
         self::assertSame('fzanasi', $login);
     }
 
+    public function testShortOrLongLoginBaseIsAValidLogin(): void
+    {
+        self::assertSame('joreviewer', Episciences_Reviewer_AccountResolver::generateLoginBase('John', 'O', 'j@example.org'));
+        self::assertSame('abreviewer', Episciences_Reviewer_AccountResolver::generateLoginBase('', 'Doe', 'ab@example.org'));
+
+        $long = Episciences_Reviewer_AccountResolver::generateLoginBase('John', str_repeat('a', 100), 'j@example.org');
+        self::assertTrue((new \Episciences\User\Validate\Username())->isValid($long . PHP_INT_MAX), 'room is left for a suffix');
+    }
+
     public function testResolveAvailableLoginIncrementsUntilFree(): void
     {
         $taken = ['fzanasi', 'fzanasi1', 'fzanasi2'];
@@ -172,6 +181,35 @@ class Episciences_Reviewer_AccountResolverTest extends TestCase
         }
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function refusedNamesProvider(): array
+    {
+        return [
+            'first name' => ['<b>Fabio</b>', 'Zanasi'],
+            'last name' => ['Fabio', '&lt;b&gt;Zanasi'],
+            'first name with an emoji' => ["Fabio \u{1F600}", 'Zanasi'],
+            'last name with an emoji' => ['Fabio', "Zanasi \u{1F600}"],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedNamesProvider')]
+    public function testCreateReviewerAccountRefusesNamesThatTheAccountFormsRefuse(string $firstname, string $lastname): void
+    {
+        $this->expectException(\Episciences\User\InvalidPersonNameException::class);
+
+        Episciences_Reviewer_AccountResolver::createReviewerAccount(
+            $firstname,
+            $lastname,
+            'fabio@example.org',
+            'en',
+            'fzanasi',
+            'irrelevant-password',
+            static fn(string $email): array => []
+        );
+    }
+
     public function testCreateReviewerAccountPassesNormalizedEmailToConflictFinder(): void
     {
         $rawEmail = ' Fabio<>@Example.org ';
@@ -196,5 +234,77 @@ class Episciences_Reviewer_AccountResolverTest extends TestCase
         }
 
         self::assertSame(EmailPolicy::normalize($rawEmail), $capturedEmail);
+    }
+
+    /**
+     * The URL builder returns the whole path, the journal prefix included on prefixed deployments:
+     * the application URL contributes its origin only, so the prefix is never doubled.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function accountSetupUrlProvider(): array
+    {
+        return [
+            'journal sub-domain' => [
+                'https://epijinfo.episciences.org',
+                '/user/resetpassword/lang/en/token/abc',
+                'https://epijinfo.episciences.org/user/resetpassword/lang/en/token/abc',
+            ],
+            'journal behind a URL prefix' => [
+                'https://manager-preprod.episciences.org/epijinfo',
+                '/epijinfo/user/resetpassword?lang=en&token=abc',
+                'https://manager-preprod.episciences.org/epijinfo/user/resetpassword?lang=en&token=abc',
+            ],
+            'port kept' => [
+                'http://localhost:8080/epijinfo',
+                '/epijinfo/user/resetpassword?lang=en&token=abc',
+                'http://localhost:8080/epijinfo/user/resetpassword?lang=en&token=abc',
+            ],
+            'trailing slash dropped with the path' => [
+                'http://localhost:8080/epijinfo/',
+                '/epijinfo/user/resetpassword?lang=en&token=abc',
+                'http://localhost:8080/epijinfo/user/resetpassword?lang=en&token=abc',
+            ],
+            'no journal context' => [
+                '',
+                '/user/resetpassword/lang/en/token/abc',
+                '/user/resetpassword/lang/en/token/abc',
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider accountSetupUrlProvider
+     */
+    public function testBuildAccountSetupUrlJoinsOriginAndPath(string $applicationUrl, string $path, string $expected): void
+    {
+        $url = Episciences_Reviewer_AccountResolver::buildAccountSetupUrl(
+            $applicationUrl,
+            static fn(array $params): string => $path,
+            'en',
+            'abc'
+        );
+
+        self::assertSame($expected, $url);
+    }
+
+    public function testBuildAccountSetupUrlAsksForTheResetPasswordRoute(): void
+    {
+        $captured = null;
+
+        Episciences_Reviewer_AccountResolver::buildAccountSetupUrl(
+            'https://epijinfo.episciences.org',
+            static function (array $params) use (&$captured): string {
+                $captured = $params;
+                return '/';
+            },
+            'fr',
+            'token-value'
+        );
+
+        self::assertSame(
+            ['controller' => 'user', 'action' => 'resetpassword', 'lang' => 'fr', 'token' => 'token-value'],
+            $captured
+        );
     }
 }

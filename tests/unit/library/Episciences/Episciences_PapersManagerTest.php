@@ -6,7 +6,9 @@ use Episciences_CommentsManager;
 use Episciences_Paper;
 use Episciences_PapersManager;
 use Episciences_User;
+use Episciences_User_Assignment;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 /**
  * Unit tests for Episciences_PapersManager static utility methods.
@@ -27,65 +29,6 @@ final class Episciences_PapersManagerTest extends TestCase
         $paper->setStatus($status);
         $paper->setVid($vid);
         return $paper;
-    }
-
-    // -----------------------------------------------------------------------
-    // sortBy()
-    // -----------------------------------------------------------------------
-
-    public function testSortByReturnsFalseForEmptyList(): void
-    {
-        self::assertFalse(Episciences_PapersManager::sortBy([], 'vid'));
-    }
-
-    public function testSortByGroupsByKey(): void
-    {
-        $p1 = $this->makePaper(Episciences_Paper::STATUS_SUBMITTED, 10);
-        $p2 = $this->makePaper(Episciences_Paper::STATUS_ACCEPTED, 20);
-
-        $result = Episciences_PapersManager::sortBy(['a' => $p1, 'b' => $p2], 'vid');
-
-        self::assertIsArray($result);
-        self::assertArrayHasKey(10, $result);
-        self::assertArrayHasKey(20, $result);
-        self::assertSame($p1, $result[10]['a']);
-        self::assertSame($p2, $result[20]['b']);
-    }
-
-    public function testSortByGroupsMultipleItemsUnderSameKey(): void
-    {
-        $p1 = $this->makePaper(Episciences_Paper::STATUS_SUBMITTED, 5);
-        $p2 = $this->makePaper(Episciences_Paper::STATUS_ACCEPTED, 5);
-
-        $result = Episciences_PapersManager::sortBy(['a' => $p1, 'b' => $p2], 'vid');
-
-        self::assertIsArray($result);
-        self::assertArrayHasKey(5, $result);
-        self::assertCount(2, $result[5]);
-    }
-
-    public function testSortByWithUnknownKeyGroupsUnderZero(): void
-    {
-        // If the method 'getunknown' does not exist on Episciences_Paper,
-        // $itemKey stays at the default 0 and the item is grouped under 0.
-        $p1 = $this->makePaper(Episciences_Paper::STATUS_SUBMITTED);
-
-        $result = Episciences_PapersManager::sortBy(['x' => $p1], 'unknownkey');
-
-        self::assertIsArray($result);
-        self::assertArrayHasKey(0, $result);
-        self::assertSame($p1, $result[0]['x']);
-    }
-
-    public function testSortByDoesNotErrorOnFirstIteration(): void
-    {
-        // Regression for Fix 4: $result was used before initialisation on the
-        // very first iteration of the foreach loop.
-        $p1 = $this->makePaper(Episciences_Paper::STATUS_SUBMITTED, 1);
-
-        // Must not emit any PHP notice/warning about undefined variable
-        $result = Episciences_PapersManager::sortBy(['a' => $p1], 'vid');
-        self::assertIsArray($result);
     }
 
     // -----------------------------------------------------------------------
@@ -397,6 +340,178 @@ final class Episciences_PapersManagerTest extends TestCase
             $conflictsProperty->getValue($paper),
             'getByDocIds() must not eagerly populate conflict data'
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // sortInvitations() / matchesStatusFilter() — PR #1109
+    //
+    // Both are pure array logic (no DB access), invoked here via reflection
+    // since they are private.
+    // -----------------------------------------------------------------------
+
+    /**
+     * @param string|array<int, string>|null $status
+     * @param array<int|string, array<int, array<string, mixed>>> $invitations
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private function sortInvitations($status, array $invitations = []): array
+    {
+        $method = new ReflectionMethod(Episciences_PapersManager::class, 'sortInvitations');
+        $method->setAccessible(true);
+        return $method->invoke(null, $status, $invitations);
+    }
+
+    /**
+     * @param string|array<int, string>|null $status
+     */
+    private function matchesStatusFilter(string $effectiveStatus, $status): bool
+    {
+        $method = new ReflectionMethod(Episciences_PapersManager::class, 'matchesStatusFilter');
+        $method->setAccessible(true);
+        return $method->invoke(null, $effectiveStatus, $status);
+    }
+
+    public function testSortInvitationsBucketsAreInitialisedEvenWhenEmpty(): void
+    {
+        $result = $this->sortInvitations(null, []);
+
+        self::assertSame(
+            [
+                Episciences_User_Assignment::STATUS_ACTIVE    => [],
+                Episciences_User_Assignment::STATUS_PENDING   => [],
+                Episciences_User_Assignment::STATUS_INACTIVE  => [],
+                Episciences_User_Assignment::STATUS_EXPIRED   => [],
+                Episciences_User_Assignment::STATUS_CANCELLED => [],
+            ],
+            $result
+        );
+    }
+
+    /**
+     * Regression for the "sorting by invitation status does not reflect the
+     * actual situation" bug: previously only the FIRST invitation of each
+     * reviewer key was ever examined (array_shift()); any other invitation
+     * under the same key was silently dropped. All of them must now be kept.
+     */
+    public function testSortInvitationsKeepsEveryInvitationUnderTheSameReviewerKey(): void
+    {
+        $invitations = [
+            'reviewerA' => [
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_ACTIVE, 'EXPIRATION_DATE' => '2099-12-31 23:59:59'],
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_INACTIVE, 'EXPIRATION_DATE' => '2099-12-31 23:59:59'],
+            ],
+        ];
+
+        $result = $this->sortInvitations(null, $invitations);
+
+        self::assertCount(1, $result[Episciences_User_Assignment::STATUS_ACTIVE]);
+        self::assertCount(1, $result[Episciences_User_Assignment::STATUS_INACTIVE]);
+    }
+
+    public function testSortInvitationsMarksPastDeadlinePendingAsExpired(): void
+    {
+        $invitations = [
+            'reviewerA' => [
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_PENDING, 'EXPIRATION_DATE' => '2000-01-01 00:00:00'],
+            ],
+        ];
+
+        $result = $this->sortInvitations(null, $invitations);
+
+        self::assertCount(1, $result[Episciences_User_Assignment::STATUS_EXPIRED]);
+        self::assertCount(0, $result[Episciences_User_Assignment::STATUS_PENDING]);
+    }
+
+    public function testSortInvitationsKeepsFutureDeadlinePendingAsPending(): void
+    {
+        $invitations = [
+            'reviewerA' => [
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_PENDING, 'EXPIRATION_DATE' => '2099-12-31 23:59:59'],
+            ],
+        ];
+
+        $result = $this->sortInvitations(null, $invitations);
+
+        self::assertCount(1, $result[Episciences_User_Assignment::STATUS_PENDING]);
+        self::assertCount(0, $result[Episciences_User_Assignment::STATUS_EXPIRED]);
+    }
+
+    public function testSortInvitationsFiltersByScalarStatus(): void
+    {
+        $invitations = [
+            'reviewerA' => [
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_ACTIVE, 'EXPIRATION_DATE' => '2099-12-31 23:59:59'],
+            ],
+            'reviewerB' => [
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_INACTIVE, 'EXPIRATION_DATE' => '2099-12-31 23:59:59'],
+            ],
+        ];
+
+        $result = $this->sortInvitations(Episciences_User_Assignment::STATUS_ACTIVE, $invitations);
+
+        self::assertCount(1, $result[Episciences_User_Assignment::STATUS_ACTIVE]);
+        self::assertCount(0, $result[Episciences_User_Assignment::STATUS_INACTIVE]);
+    }
+
+    public function testSortInvitationsFiltersByArrayOfStatuses(): void
+    {
+        $invitations = [
+            'reviewerA' => [
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_ACTIVE, 'EXPIRATION_DATE' => '2099-12-31 23:59:59'],
+            ],
+            'reviewerB' => [
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_INACTIVE, 'EXPIRATION_DATE' => '2099-12-31 23:59:59'],
+            ],
+            'reviewerC' => [
+                ['ASSIGNMENT_STATUS' => Episciences_User_Assignment::STATUS_CANCELLED, 'EXPIRATION_DATE' => '2099-12-31 23:59:59'],
+            ],
+        ];
+
+        $result = $this->sortInvitations(
+            [Episciences_User_Assignment::STATUS_ACTIVE, Episciences_User_Assignment::STATUS_INACTIVE],
+            $invitations
+        );
+
+        self::assertCount(1, $result[Episciences_User_Assignment::STATUS_ACTIVE]);
+        self::assertCount(1, $result[Episciences_User_Assignment::STATUS_INACTIVE]);
+        self::assertCount(0, $result[Episciences_User_Assignment::STATUS_CANCELLED]);
+    }
+
+    public function testMatchesStatusFilterWithNullStatusMatchesEverything(): void
+    {
+        self::assertTrue($this->matchesStatusFilter(Episciences_User_Assignment::STATUS_PENDING, null));
+    }
+
+    public function testMatchesStatusFilterWithScalarMatch(): void
+    {
+        self::assertTrue($this->matchesStatusFilter(
+            Episciences_User_Assignment::STATUS_PENDING,
+            Episciences_User_Assignment::STATUS_PENDING
+        ));
+    }
+
+    public function testMatchesStatusFilterWithScalarMismatch(): void
+    {
+        self::assertFalse($this->matchesStatusFilter(
+            Episciences_User_Assignment::STATUS_PENDING,
+            Episciences_User_Assignment::STATUS_ACTIVE
+        ));
+    }
+
+    public function testMatchesStatusFilterWithArrayMatch(): void
+    {
+        self::assertTrue($this->matchesStatusFilter(
+            Episciences_User_Assignment::STATUS_EXPIRED,
+            [Episciences_User_Assignment::STATUS_PENDING, Episciences_User_Assignment::STATUS_EXPIRED]
+        ));
+    }
+
+    public function testMatchesStatusFilterWithArrayMismatch(): void
+    {
+        self::assertFalse($this->matchesStatusFilter(
+            Episciences_User_Assignment::STATUS_CANCELLED,
+            [Episciences_User_Assignment::STATUS_PENDING, Episciences_User_Assignment::STATUS_EXPIRED]
+        ));
     }
 
     // -----------------------------------------------------------------------
@@ -716,6 +831,41 @@ final class Episciences_PapersManagerTest extends TestCase
         self::assertStringNotContainsString('st.RVID = ' . RVID . ' ', $sql . ' ');
     }
 
+    /**
+     * Reproduces VolumeController::editAction(), which re-indexes a volume's published papers with
+     * a scalar volume id (['is' => ['vid' => 5, 'status' => ...]]); it used to raise a TypeError.
+     */
+    public function testApplyFiltersAcceptsAScalarVidFilter(): void
+    {
+        $reflection = new \ReflectionMethod(Episciences_PapersManager::class, 'applyFilters');
+        $reflection->setAccessible(true);
+
+        /** @var \Zend_Db_Select $select */
+        $select = $reflection->invoke(
+            null,
+            $this->newPapersSelect(),
+            ['is' => ['vid' => 5, 'status' => Episciences_Paper::STATUS_PUBLISHED]]
+        );
+
+        self::assertStringContainsString('st.VID IN (5)', $select->assemble());
+    }
+
+    public function testApplyFiltersScalarAndArrayVidFiltersProduceTheSameSql(): void
+    {
+        $reflection = new \ReflectionMethod(Episciences_PapersManager::class, 'applyFilters');
+        $reflection->setAccessible(true);
+
+        $assemble = function (int|array $vid) use ($reflection): string {
+            return $reflection->invoke(
+                null,
+                $this->newPapersSelect(),
+                ['is' => ['vid' => $vid]]
+            )->assemble();
+        };
+
+        self::assertSame($assemble([5]), $assemble(5));
+    }
+
     // -----------------------------------------------------------------------
     // dataTableSearchQuery(): the DataTable "search" box must scope its secondary-volume
     // subquery to the rvid being filtered on, not to the global RVID constant.
@@ -754,6 +904,139 @@ final class Episciences_PapersManagerTest extends TestCase
         )->assemble();
 
         self::assertStringContainsString('st.RVID = ' . RVID, $sql);
+    }
+
+    private function searchSql(string $word): string
+    {
+        return $this->invokePrivateDataTableSearchQuery([$this->newPapersSelect(), $word, [], []])->assemble();
+    }
+
+    /**
+     * @return array<string, array{string, string}> searched word, LIKE pattern
+     */
+    public static function searchedWordProvider(): array
+    {
+        return [
+            'question mark'       => ['Is P equal to NP?', '%Is P equal to NP?%'],
+            'inner question mark' => ['why? because', '%why? because%'],
+            'apostrophe'          => ["d'Alembert", "%d'Alembert%"],
+            'double quote'        => ['the "best" proof', '%the "best" proof%'],
+            'percent sign'        => ['about 100%', '%about 100\\%%'],
+            'underscore'          => ['snake_case', '%snake\\_case%'],
+            'backslash'           => ['set\\minus', '%set\\\\minus%'],
+            'colon'               => ['Proofs:a survey', '%Proofs:a survey%'],
+            'slash'               => ['TCP/IP', '%TCP/IP%'],
+            'accents'             => ['théorème', '%théorème%'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('searchedWordProvider')]
+    public function testDataTableSearchQueryLooksForTheWordAsTyped(string $word, string $pattern): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $title = static fn(string $like): string => $db->quote('%<dc:title' . $like . '</dc:title>%');
+
+        // Same query as for a plain word, apart from the patterns
+        $expected = str_replace(
+            [$title('%plainword%'), $db->quote('%plainword%')],
+            [$title($pattern), $db->quote($pattern)],
+            $this->searchSql('plainword')
+        );
+
+        self::assertSame($expected, $this->searchSql($word));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function idOrDateProvider(): array
+    {
+        return [
+            'id'             => ['2026'],
+            'year and month' => ['2026-02'],
+            'date and time'  => ['2026-02-14 10:30'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('idOrDateProvider')]
+    public function testDataTableSearchQueryLooksForANumberInTheIdsAndDatesOnly(string $word): void
+    {
+        $sql = $this->searchSql($word);
+
+        foreach (['PAPERID', 'DOCID', 'SUBMISSION_DATE', 'PUBLICATION_DATE'] as $column) {
+            self::assertStringContainsString("CONVERT($column, CHAR) LIKE '%$word%'", $sql);
+        }
+        self::assertStringNotContainsString('RECORD', $sql);
+        self::assertStringNotContainsString('SCREEN_NAME', $sql);
+    }
+
+    /**
+     * @return array<string, array{string, string}> searched word, LIKE pattern
+     */
+    public static function textStartingWithADigitProvider(): array
+    {
+        return [
+            'word'          => ['3D printing', '%3D printing%'],
+            'percent sign'  => ['100%', '%100\\%%'],
+            'question mark' => ['2026?', '%2026?%'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('textStartingWithADigitProvider')]
+    public function testDataTableSearchQueryLooksForATextStartingWithADigitEverywhere(string $word, string $pattern): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), $word, [5 => "About $word", 6 => 'Other'], [7 => "About $word"]]
+        )->assemble();
+
+        self::assertStringContainsString('CONVERT(DOCID, CHAR) LIKE ' . $db->quote($pattern), $sql);
+        self::assertStringContainsString('RECORD LIKE ' . $db->quote('%<dc:title' . $pattern . '</dc:title>%'), $sql);
+        self::assertStringContainsString('VID IN (5)', $sql);
+        self::assertStringContainsString('SID IN (7)', $sql);
+        self::assertStringContainsString('SCREEN_NAME LIKE ' . $db->quote($pattern), $sql);
+    }
+
+    /**
+     * The titles are stored in XML, the names are not
+     */
+    public function testDataTableSearchQueryLooksForXmlCharactersAsStoredInTheTitles(): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $sql = $this->searchSql('R&D: "a" < b\'s');
+
+        self::assertStringContainsString(
+            'RECORD LIKE ' . $db->quote('%<dc:title%R&amp;D: "a" &lt; b\'s%</dc:title>%'),
+            $sql
+        );
+        self::assertStringContainsString('SCREEN_NAME LIKE ' . $db->quote('%R&D: "a" < b\'s%'), $sql);
+    }
+
+    /**
+     * The titles and the names cannot contain an emoji, the name of a volume can
+     */
+    public function testDataTableSearchQueryLooksForAnEmojiInTheVolumesOnly(): void
+    {
+        self::assertStringContainsString('WHERE (0 = 1)', $this->searchSql('proof 🔬'));
+
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), 'proof 🔬', [5 => 'Proof 🔬'], []]
+        )->assemble();
+
+        self::assertStringContainsString('VID IN (5)', $sql);
+        self::assertStringNotContainsString('LIKE', $sql);
+    }
+
+    public function testDataTableSearchQueryFindsAVolumeWhoseNameHasPunctuation(): void
+    {
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), 'tcp/ip (v4)?', [5 => 'TCP/IP (v4)?', 6 => 'Other'], []]
+        )->assemble();
+
+        self::assertStringContainsString('VID IN (5)', $sql);
     }
 
     // -----------------------------------------------------------------------

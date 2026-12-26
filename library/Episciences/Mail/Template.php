@@ -1,5 +1,8 @@
 <?php
 
+use Episciences\Mail\RefusalType;
+use Episciences\Mail\Template\TemplateLabels;
+
 class Episciences_Mail_Template
 {
     protected $_id;
@@ -19,6 +22,9 @@ class Episciences_Mail_Template
     protected $_defaultLanguage = 'en';
     protected $_tags;
     protected bool $_isAutomatic = false;
+    /** A variant is offered next to its parent template, any other custom template replaces it */
+    private bool $isVariant = false;
+    private ?RefusalType $refusalType = null;
 
     /**
      * @return mixed
@@ -170,6 +176,60 @@ class Episciences_Mail_Template
 
 
     /**
+     * Fetch a template usable by a given journal from its id, and populate it from database:
+     * a default template (shared by all journals) or a custom template of this journal.
+     * Custom templates of other journals are never found.
+     *
+     * @param int $id
+     * @param int $rvid
+     * @return bool
+     */
+    public function findForJournal(int $id, int $rvid): bool
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        $select = $db->select()
+            ->from(T_MAIL_TEMPLATES)
+            ->where('ID = ?', $id)
+            ->where('(RVID IS NULL OR RVID = ?)', $rvid);
+
+        $template = $db->fetchRow($select);
+
+        if ($template) {
+            return $this->populate($template);
+        }
+
+        return false;
+    }
+
+    /**
+     * Fetch a custom template of a given journal from its id, and populate it from database.
+     * Default templates (shared by all journals) and templates of other journals are never found.
+     *
+     * @param int $id
+     * @param int $rvid
+     * @return bool
+     */
+    public function findCustom(int $id, int $rvid): bool
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        $select = $db->select()
+            ->from(T_MAIL_TEMPLATES)
+            ->where('ID = ?', $id)
+            ->where('RVID = ?', $rvid)
+            ->where('PARENTID > 0'); // same rule as isCustom()
+
+        $template = $db->fetchRow($select);
+
+        if ($template) {
+            return $this->populate($template);
+        }
+
+        return false;
+    }
+
+    /**
      * fetch a template from a given key, and populate it from database
      * @param string $key
      * @return bool
@@ -228,7 +288,9 @@ class Episciences_Mail_Template
             $this->setRvcode($data['RVCODE']);
             $this->setKey($data['KEY']);
             $this->setType($data['TYPE']);
-            $this->setIsAutomatic(in_array($this->getKey(), Episciences_Mail_TemplatesManager::AUTOMATIC_TEMPLATES, true));
+            $this->setIsVariant((int)($data['IS_VARIANT'] ?? 0) === 1);
+            $this->setRefusalType(RefusalType::tryFrom((string)($data['REFUSAL_TYPE'] ?? '')));
+            $this->setIsAutomatic(in_array(Episciences_Mail_TemplatesManager::baseKey((string)$this->getKey()), Episciences_Mail_TemplatesManager::AUTOMATIC_TEMPLATES, true));
             $this->setTags(Episciences_Mail_TemplatesManager::getAvailableTagsByKey($data['KEY']));
             // $this->loadTranslations();
             return true;
@@ -271,33 +333,73 @@ class Episciences_Mail_Template
      */
     public function save(): bool
     {
-        $result = true;
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-
         if (!$this->getParentid()) {
             // Nouveau template personnalisé
-            $this->setParentid($this->getId());
-            $key = 'custom_' . $this->getKey();
-            $values = [
-                'PARENTID' => $this->getParentid(),
-                'RVID' => $this->getRvid(),
-                'RVCODE' => $this->getRvcode(),
-                'KEY' => $key,
-                'TYPE' => $this->getType()
-            ];
-
-            if (!$db->insert(T_MAIL_TEMPLATES, $values)) {
+            $key = $this->insertOverride();
+            if ($key === null) {
                 return false;
             }
         } else {
             // Modification d'un template personnalisé
             $key = $this->getKey();
+            $this->updateRefusalType();
         }
 
-        // Ecriture des traductions ********************************
+        return $this->writeTranslationFiles($key);
+    }
 
-        // Récupération du fichier de traduction
-        $translations = Episciences_Tools::getOtherTranslations($this->getTranslationsFolder(), Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME, '#^' . $key . '#');
+    /**
+     * Create the customised version of a default template, which replaces it for the journal
+     * @return string|null key of the customised version, null when it could not be created
+     * @throws Zend_Db_Adapter_Exception
+     */
+    private function insertOverride(): ?string
+    {
+        $this->setParentid($this->getId());
+        $key = Episciences_Mail_TemplatesManager::CUSTOM_KEY_PREFIX . $this->getKey();
+        $values = [
+            'PARENTID' => $this->getParentid(),
+            'RVID' => $this->getRvid(),
+            'RVCODE' => $this->getRvcode(),
+            'KEY' => $key,
+            'TYPE' => $this->getType()
+        ];
+
+        if ($this->refusalType !== null) {
+            $values['REFUSAL_TYPE'] = $this->refusalType->value;
+        }
+
+        return Zend_Db_Table_Abstract::getDefaultAdapter()->insert(T_MAIL_TEMPLATES, $values) ? $key : null;
+    }
+
+    /**
+     * @throws Zend_Db_Adapter_Exception
+     */
+    private function updateRefusalType(): void
+    {
+        if (!$this->hasRefusalType()) {
+            return;
+        }
+
+        // No row is affected when the type is unchanged: this is not an error
+        Zend_Db_Table_Abstract::getDefaultAdapter()->update(
+            T_MAIL_TEMPLATES,
+            ['REFUSAL_TYPE' => $this->refusalType?->value],
+            ['ID = ?' => (int)$this->getId(), 'RVID = ?' => $this->getRvid()]
+        );
+    }
+
+    /**
+     * Write the name, subject and body of the template, in each language, in the files of the journal
+     * @param string $key key of the custom template
+     * @return bool false when a text is missing or could not be written
+     */
+    public function writeTranslationFiles(string $key): bool
+    {
+        $result = true;
+
+        // Récupération du fichier de traduction : les textes enregistrés remplacent les précédents, langue par langue
+        $translations = Episciences_Tools::getTranslations($this->getTranslationsFolder(), Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME);
 
         // Traductions du nom du template
         $name = $this->getNameTranslations();
@@ -307,7 +409,7 @@ class Episciences_Mail_Template
             trigger_error('TEMPLATE::SAVE_GET_NAME_TRANSLATIONS_IS_EMPTY');
         }
 
-        foreach ($name as $lang => $translation) {
+        foreach ($name ?? [] as $lang => $translation) {
             $translations[$lang][$key . Episciences_Mail_TemplatesManager::SUFFIX_TPL_NAME] = $translation;
         }
 
@@ -319,16 +421,25 @@ class Episciences_Mail_Template
             trigger_error('TEMPLATE::SAVE_GET_SUBJECT_TRANSLATIONS_IS_EMPTY');
         }
 
-        foreach ($subject as $lang => $translation) {
-            $translations[$lang][$key . Episciences_Mail_TemplatesManager::SUFFIX_TPL_SUBJECT ] = $translation;
+        foreach ($subject ?? [] as $lang => $translation) {
+            $translations[$lang][$key . Episciences_Mail_TemplatesManager::SUFFIX_TPL_SUBJECT] = $translation;
         }
 
         // Mise à jour du fichier de traduction
         if (Episciences_Tools::writeTranslations($translations, $this->getTranslationsFolder(), Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME) < 1) {
+            $result = false;
             trigger_error('UPDATING_THE_TRANSLATION_FILE_TOTAL_BYTES_WRITTEN_IS_EMPTY');
         }
 
-        // Création du template dans ses différentes langues
+        return $this->writeBodyFiles($key) && $result;
+    }
+
+    /**
+     * Création du template dans ses différentes langues
+     */
+    private function writeBodyFiles(string $key): bool
+    {
+        $result = true;
         $body = $this->getBodyTranslations();
 
         if (empty($body)) {
@@ -336,54 +447,60 @@ class Episciences_Mail_Template
             trigger_error('TEMPLATE::SAVE_GET_BODY_TRANSLATIONS_IS_EMPTY');
         }
 
-        foreach ($body as $lang => $translation) {
+        foreach ($body ?? [] as $lang => $translation) {
             $path = $this->getTranslationsFolder() . $lang . '/emails/';
 
             if (!is_dir($path) && !mkdir($path) && !is_dir($path)) {
                 trigger_error(sprintf('Directory "%s" was not created', $path));
                 $result = false;
-
-            } else {
-
-                $filePutContent = file_put_contents($path . $key . '.phtml', $translation);
-
-                if ($filePutContent === false) {
-                    trigger_error('TEMPLATE::SAVE_WRITE_DATA_TO_FILE_IS_EMPTY');
-                    $result = false;
-                }
+            } elseif (file_put_contents($path . $key . '.phtml', $translation) === false) {
+                trigger_error('TEMPLATE::SAVE_WRITE_DATA_TO_FILE_IS_EMPTY');
+                $result = false;
             }
-
         }
 
         return $result;
-
     }
 
     // Suppression d'un template
     public function delete(): bool
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $id = $this->getId();
-        $key = $this->getKey();
 
         // Supprimer en base
-        if ($db->delete(T_MAIL_TEMPLATES, 'ID = ' . $id) < 1){
+        if ($db->delete(T_MAIL_TEMPLATES, ['ID = ?' => $this->getId()]) < 1) {
             return false;
         }
 
-        // Supprimer les fichiers de traduction
-        $translations = Episciences_Tools::getOtherTranslations($this->getTranslationsFolder(), Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME, '#^' . $key . '#');
-        Episciences_Tools::writeTranslations($translations, $this->getTranslationsFolder(), Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME);
+        $this->removeTranslationFiles((string)$this->getKey());
 
-        // Supprimer le template
-        $langFolders = scandir($this->getTranslationsFolder());
-        foreach ($langFolders as $folder) {
-            $filepath = $this->getTranslationsFolder() . $folder . '/emails/' . $key . '.phtml';
-            if (file_exists($filepath)) {
+        return true;
+    }
+
+    /**
+     * Remove the name, subject and body of a custom template, in every language, from the files of the journal
+     * @param string $key key of the custom template
+     */
+    public function removeTranslationFiles(string $key): void
+    {
+        $folder = $this->getTranslationsFolder();
+
+        // Exact keys: "custom_paper_refused_v1" is not "custom_paper_refused_v10"
+        $translations = Episciences_Tools::getTranslations($folder, Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME);
+        foreach (array_keys($translations) as $lang) {
+            unset(
+                $translations[$lang][$key . Episciences_Mail_TemplatesManager::SUFFIX_TPL_NAME],
+                $translations[$lang][$key . Episciences_Mail_TemplatesManager::SUFFIX_TPL_SUBJECT]
+            );
+        }
+        Episciences_Tools::writeTranslations($translations, $folder, Episciences_Mail_TemplatesManager::TPL_TRANSLATION_FILE_NAME);
+
+        foreach (is_dir($folder) ? (scandir($folder) ?: []) : [] as $lang) {
+            $filepath = $folder . $lang . '/emails/' . $key . '.phtml';
+            if (is_file($filepath)) {
                 unlink($filepath);
             }
         }
-        return true;
     }
 
     /**
@@ -448,10 +565,11 @@ class Episciences_Mail_Template
     public function loadName($langs): array
     {
         $name = [];
-        $translator = Zend_Registry::get('Zend_Translate');
+        $labels = new TemplateLabels(Zend_Registry::get('Zend_Translate'));
         foreach ($langs as $code => $lang) {
-            if ($translator->isTranslated($this->getKey() . Episciences_Mail_TemplatesManager::SUFFIX_TPL_NAME, false, $code)) {
-                $name[$code] = $translator->translate($this->getKey() . Episciences_Mail_TemplatesManager::SUFFIX_TPL_NAME, $code);
+            $label = $labels->name((string)$this->getKey(), $code);
+            if ($label !== null) {
+                $name[$code] = $label;
             }
         }
         if (!empty($name)) {
@@ -490,6 +608,39 @@ class Episciences_Mail_Template
     public function isCustom(): bool
     {
         return ((bool)$this->getParentid());
+    }
+
+    /**
+     * Whether the template is a variant, offered next to its parent template instead of replacing it
+     */
+    public function isVariant(): bool
+    {
+        return $this->isVariant;
+    }
+
+    public function setIsVariant(bool $isVariant): self
+    {
+        $this->isVariant = $isVariant;
+        return $this;
+    }
+
+    /**
+     * Whether a type of refusal can be given to this template: the refusal template and its variants
+     */
+    public function hasRefusalType(): bool
+    {
+        return Episciences_Mail_TemplatesManager::baseKey((string)$this->getKey()) === Episciences_Mail_TemplatesManager::TYPE_PAPER_REFUSED;
+    }
+
+    public function getRefusalType(): ?RefusalType
+    {
+        return $this->refusalType;
+    }
+
+    public function setRefusalType(?RefusalType $refusalType): self
+    {
+        $this->refusalType = $refusalType;
+        return $this;
     }
 
     // Getters ***************************************************

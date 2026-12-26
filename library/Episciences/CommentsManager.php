@@ -298,7 +298,8 @@ class Episciences_CommentsManager
             'validators' => array(
                 'Count' => array(false, 1),
                 'Extension' => array(false, $descriptions['extensions']),
-                'Size' => array(false, MAX_FILE_SIZE))));
+                'Size' => array(false, MAX_FILE_SIZE),
+                new Episciences_Form_Validate_MimeType())));
 
         if (!$modal) {
             $translator = Zend_Registry::get('Zend_Translate');
@@ -383,7 +384,8 @@ class Episciences_CommentsManager
                 'validators' => [
                     'Count' => [false, 1],
                     'Extension' => [false, $descriptions['extensions']],
-                    'Size' => [false, MAX_FILE_SIZE]
+                    'Size' => [false, MAX_FILE_SIZE],
+                    new Episciences_Form_Validate_MimeType()
                 ]
             ]);
 
@@ -442,10 +444,13 @@ class Episciences_CommentsManager
                 'validators' => [
                     'Count' => [false, 1],
                     'Extension' => [false, $descriptions['extensions']],
-                    'Size' => [false, MAX_FILE_SIZE]
+                    'Size' => [false, MAX_FILE_SIZE],
+                    new Episciences_Form_Validate_MimeType()
                 ]
             ]
         );
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
     }
@@ -551,7 +556,7 @@ class Episciences_CommentsManager
         foreach ([Episciences_Acl::ROLE_CHIEF_EDITOR_PLURAL, Episciences_Acl::ROLE_EDITOR_PLURAL, Episciences_Acl::ROLE_REVIEWER_PLURAL] as $roleAllowedToSee) {
             $allowedToSeeCoverLetterTranslated[] = $translator->translate($roleAllowedToSee);
         }
-        $descriptionAllowedToSeeCoverLetterTranslated = $translator->translate('Visible par : ') . implode(', ', $allowedToSeeCoverLetterTranslated);
+        $descriptionAllowedToSeeCoverLetterTranslated = $translator->translate('Visible pour : ') . implode(', ', $allowedToSeeCoverLetterTranslated);
         $form->addElement('textarea', Episciences_Submit::COVER_LETTER_COMMENT_ELEMENT_NAME, [
             'label' => 'Commentaire', 'rows' => 5,
             'value' => $values['MESSAGE'] ?? '',
@@ -577,7 +582,8 @@ class Episciences_CommentsManager
                 'validators' => [
                     'Count' => [false, 1],
                     'Extension' => [false, $descriptions['extensions']],
-                    'Size' => [false, MAX_FILE_SIZE]
+                    'Size' => [false, MAX_FILE_SIZE],
+                    new Episciences_Form_Validate_MimeType()
                 ]
             ]);
 
@@ -606,6 +612,9 @@ class Episciences_CommentsManager
             'class' => 'btn btn-default',
             'onclick' => 'history.back()'
         ]);
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
+
         return $form;
 
     }
@@ -646,7 +655,7 @@ class Episciences_CommentsManager
      * @throws Zend_Exception
      * @throws Zend_Form_Exception
      */
-    public static function getCopyEditingReplyForms($comments, Episciences_Paper $paper, $zIdentifier = null): false|array
+    public static function getCopyEditingReplyForms($comments, Episciences_Paper $paper): false|array
     {
 
         $forms = [];
@@ -664,10 +673,6 @@ class Episciences_CommentsManager
             if (in_array($commentType, self::$_copyEditingFinalVersionRequest, true)) {// load form
 
                 $options = ['newVersionOf' => $paper->getDocid(), 'commentType' => $comment['TYPE']];
-
-                if ($zIdentifier) {
-                    $options['zIdentifier'] = $zIdentifier;
-                }
 
                 $form = Episciences_Submit::getNewVersionForm($paper, $options);
                 $form->addElement('hidden', 'copyEditingNewVersion'); // distinguer la nouvelle version suite à une demande de révision de celle de travail éditorial
@@ -698,6 +703,8 @@ class Episciences_CommentsManager
                     'id' => 'request_comment_type' . $id,
                     'value' => $comment['TYPE']
                 ]);
+
+                Episciences_Csrf_Helper::addSessionTokenElement($form);
 
                 // Important : en cas d'ajout des elements hidden, l'élement ci-dessous doit être le dernier, sinon on écrasera
                 // l'initialisation de certaines valeurs dans copy_editing_form.phtml
@@ -892,6 +899,149 @@ class Episciences_CommentsManager
 
         return self::getList($docId, $settings);
 
+    }
+
+    /**
+     * Types of the comments of a paper version that have this file attached.
+     * The "comments" directory of a version is shared by all its comments: the file name alone does not tell
+     * which comment it belongs to.
+     *
+     * @return int[]
+     */
+    public static function findTypesByAttachment(int $docId, string $file): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_PAPER_COMMENTS, ['TYPE', 'FILE'])
+            ->where('DOCID = ?', $docId)
+            // Copy-editing files are stored in their own directory, not in the "comments" one
+            ->where('TYPE NOT IN (?)', self::copyEditingTypes())
+            ->where('FILE IS NOT NULL')
+            ->where("FILE != ''");
+
+        $types = [];
+
+        foreach ($db->fetchAll($select) as $row) {
+            if (in_array($file, self::attachedFiles((string)$row['FILE']), true)) {
+                $types[] = (int)$row['TYPE'];
+            }
+        }
+
+        return array_values(array_unique($types));
+    }
+
+    /**
+     * The file is attached to an answer already saved with a temporary version, on one of these paper versions.
+     * The temporary versions directory of a paper is shared by its answers and by the uploads not submitted yet.
+     *
+     * @param int[] $docIds the versions of the paper: the answer is saved on the version it answers
+     */
+    public static function isTemporaryVersionAnswerAttachment(array $docIds, string $file): bool
+    {
+        if ($docIds === []) {
+            return false;
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_PAPER_COMMENTS, ['FILE'])
+            ->where('DOCID IN (?)', $docIds)
+            ->where('TYPE = ?', self::TYPE_REVISION_ANSWER_TMP_VERSION)
+            ->where('FILE IS NOT NULL')
+            ->where("FILE != ''");
+
+        foreach ($db->fetchCol($select) as $files) {
+            if (in_array($file, self::attachedFiles((string)$files), true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The comment is a copy-editing request on this paper version: the author's answer files are uploaded in its
+     * copy-editing directory before the answer is saved (see PaperController::saveAuthorFormattingAnswer())
+     *
+     * @throws Zend_Db_Statement_Exception
+     */
+    public static function isCopyEditingRequest(int $docId, int $pcId): bool
+    {
+        if ($docId <= 0 || $pcId <= 0) {
+            return false;
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_PAPER_COMMENTS, ['PCID'])
+            ->where('PCID = ?', $pcId)
+            ->where('DOCID = ?', $docId)
+            ->where('TYPE IN (?)', self::$_copyEditingRequestTypes);
+
+        return $db->fetchOne($select) !== false;
+    }
+
+    /**
+     * The file is attached to the copy-editing comment $pcId or to an answer to it, both kept in the copy-editing
+     * directory of $pcId (the answer's files are moved to its own directory once saved, see
+     * PaperController::saveAuthorFormattingAnswer())
+     *
+     * @throws Zend_Db_Statement_Exception
+     */
+    public static function isCopyEditingAttachment(int $docId, int $pcId, string $file): bool
+    {
+        return in_array($file, self::getCopyEditingAttachments($docId, $pcId), true);
+    }
+
+    /**
+     * Names of the files attached to the copy-editing comment $pcId and to its answers (see isCopyEditingAttachment())
+     *
+     * @return string[]
+     * @throws Zend_Db_Statement_Exception
+     */
+    public static function getCopyEditingAttachments(int $docId, int $pcId): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_PAPER_COMMENTS, ['FILE'])
+            ->where('DOCID = ?', $docId)
+            ->where('(PCID = ? OR PARENTID = ?)', $pcId)
+            ->where('FILE IS NOT NULL')
+            ->where("FILE != ''");
+
+        $names = [];
+
+        foreach ($db->fetchCol($select) as $files) {
+            $names[] = self::attachedFiles((string)$files);
+        }
+
+        return array_values(array_unique(array_filter(array_merge(...$names), 'is_string')));
+    }
+
+    /**
+     * Several files are stored as a JSON list (author / editor exchanges), a single one as a plain name
+     *
+     * @return array<int|string, mixed>
+     */
+    private static function attachedFiles(string $files): array
+    {
+        $decoded = json_decode($files, true);
+
+        return is_array($decoded) ? $decoded : [$files];
+    }
+
+    /**
+     * Types of the comments whose files are stored in the copy-editing directory of a paper version
+     *
+     * @return int[]
+     */
+    public static function copyEditingTypes(): array
+    {
+        return array_merge(
+            self::$_copyEditingRequestTypes,
+            self::$_copyEditingAnswerTypes,
+            [self::TYPE_ACCEPTED_ASK_AUTHOR_VALIDATION]
+        );
     }
 
 }

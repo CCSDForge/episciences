@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\User\UserPhotoHelper;
+
 class Episciences_User extends Ccsd_User_Models_User
 {
     public const STR_AFFILIATIONS = 'affiliations';
@@ -37,7 +39,12 @@ class Episciences_User extends Ccsd_User_Models_User
     protected $_registration_date;
     protected $_modification_date;
 
-    private array $_papersNotInConflict = [];
+    /**
+     * No longer used, but to be kept: the logged user is stored in session, and a session holding a property
+     * the class does not declare cannot be opened (dynamic property deprecation, see Zend_Session::start())
+     * @var array<mixed>
+     */
+    protected array $_papersNotInConflict = [];
 
     /** @var array Request-level static identity map to cache user DB records */
     protected static array $_identityMap = [];
@@ -102,7 +109,7 @@ class Episciences_User extends Ccsd_User_Models_User
     }
 
     /**
-     * @return array
+     * @return list<string>|null http(s) URLs only
      */
     public function getWebSites(): ?array
     {
@@ -110,12 +117,16 @@ class Episciences_User extends Ccsd_User_Models_User
     }
 
     /**
-     * @param array|null $webSites
+     * @param array<mixed>|null $webSites
      */
     public function setWebSites(array $webSites = null): Episciences_User
     {
-
-        $this->_webSites = Episciences_Tools::arrayFilterString($webSites, FILTER_VALIDATE_URL, FILTER_FLAG_NONE);
+        // Only http(s): the sites are rendered as links, FILTER_VALIDATE_URL alone accepts any scheme
+        $sites = array_values(array_filter(
+            Episciences_Tools::arrayFilterString($webSites, FILTER_VALIDATE_URL, FILTER_FLAG_NONE) ?? [],
+            static fn(string $url): bool => Episciences_Tools::isHttpUrl($url)
+        ));
+        $this->_webSites = $sites !== [] ? $sites : null;
         return $this;
     }
 
@@ -164,20 +175,21 @@ class Episciences_User extends Ccsd_User_Models_User
      */
     public static function deleteLocalData($uid, $everywhere = false)
     {
+        $uid = (int)$uid;
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
         if ($everywhere) {
-            // Supprime son compte ES et ses rôles pour toutes les revues
-            $db->delete(T_USER_ROLES, 'UID = ' . (int)$uid);
-            $db->delete(T_USERS, 'UID = ' . (int)$uid);
+            // Delete the Episciences account and its roles for every journal
+            $db->delete(T_USER_ROLES, ['UID = ?' => $uid]);
+            $db->delete(T_USERS, ['UID = ?' => $uid]);
 
-            // Désactive toutes ses assignations (relecture, édition) pour toutes les revues
+            // Disable all assignments (review, editing) for every journal: copy the latest assignment (highest ID: two assignments can have the same date)
             $db->query("INSERT INTO `USER_ASSIGNMENT` (`RVID`, `ITEMID`, `ITEM`, `UID`, `ROLEID`, `STATUS`, `WHEN`)
             SELECT `u`.`RVID`, `u`.`ITEMID`, `u`.`ITEM`, `u`.`UID`, `u`.`ROLEID`, 'disabled', NOW()
             FROM USER_ASSIGNMENT `u`
             WHERE `u`.`UID` = ?
-            AND `u`.`WHEN` IN (
-            SELECT MAX(`ua`.`WHEN`) AS `MAXDATE`
+            AND `u`.`ID` IN (
+            SELECT MAX(`ua`.`ID`) AS `MAXID`
             FROM USER_ASSIGNMENT `ua`
             WHERE `ua`.`UID` = `u`.`UID`
             AND `ua`.`ITEM` = `u`.`ITEM`
@@ -193,17 +205,17 @@ class Episciences_User extends Ccsd_User_Models_User
             AND ROLEID != 'member'
             )", $uid);
         } else {
-            // Supprime uniquement ses rôles pour cette revue
-            $db->delete(T_USER_ROLES, 'RVID = ' . RVID . ' AND UID = ' . $uid);
+            // Delete the roles for this journal only
+            $db->delete(T_USER_ROLES, ['RVID = ?' => RVID, 'UID = ?' => $uid]);
 
-            // Désactive toutes ses assignations (relecture, édition) pour cette revue
+            // Disable all assignments (review, editing) for this journal: copy the latest assignment (highest ID: two assignments can have the same date)
             $db->query("INSERT INTO `USER_ASSIGNMENT` (`RVID`, `ITEMID`, `ITEM`, `UID`, `ROLEID`, `STATUS`, `WHEN`)
             SELECT `u`.`RVID`, `u`.`ITEMID`, `u`.`ITEM`, `u`.`UID`, `u`.`ROLEID`, 'disabled', NOW()
             FROM USER_ASSIGNMENT `u`
             WHERE `u`.`UID` = ?
             AND `u`.`RVID` = ?
-            AND `u`.`WHEN` IN (
-            SELECT MAX(`ua`.`WHEN`) AS `MAXDATE`
+            AND `u`.`ID` IN (
+            SELECT MAX(`ua`.`ID`) AS `MAXID`
             FROM USER_ASSIGNMENT `ua`
             WHERE `ua`.`UID` = `u`.`UID`
             AND `ua`.`ITEM` = `u`.`ITEM`
@@ -224,66 +236,7 @@ class Episciences_User extends Ccsd_User_Models_User
         return true;
     }
 
-    /**
-     * delete user from CAS database
-     * @param $uid
-     * @return int
-     */
-    public static function deleteFromCAS($uid)
-    {
-        $db = Ccsd_Db_Adapter_Cas::getAdapter();
-        return $db->delete(T_CAS_USERS, 'UID = ' . (int)$uid);
-    }
-
     // Retourne les droits de l'utilisateur (pour toutes les revues / portails)
-
-    public static function filterUsers($filter, $withoutRoles = true)
-    {
-        $result = null;
-        $filter = trim($filter);
-        $keywords = explode(' ', $filter);
-
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $select = $db->select()->from(T_USERS);
-        $subSelect = $db->select()->from(T_USER_ROLES, ['UID'])->where('RVID = ?', RVID);
-        if ($withoutRoles) {
-            $subSelect->where('ROLEID != ?', Episciences_Acl::ROLE_MEMBER);
-            $select->where('UID NOT IN (' . new Zend_Db_Expr($subSelect) . ')');
-        } else {
-            $select->where('UID IN (' . new Zend_Db_Expr($subSelect) . ')');
-        }
-
-        $users = $db->fetchAssoc($select);
-
-        if ($users) {
-            $casDb = Ccsd_Db_Adapter_Cas::getAdapter();
-            $select = $casDb->select()->from(T_CAS_USERS)->where('UID IN (?)', array_keys($users))->order('LASTNAME');
-
-            $where = '(';
-            $isFirstKeyword = true;
-            foreach ($keywords as $keyword) {
-                if (!empty($keyword)) {
-                    if (!$isFirstKeyword) {
-                        $where .= ' AND ';
-                    }
-                    $isFirstKeyword = false;
-                    $where .= '(';
-                    $where .= $casDb->quoteInto('FIRSTNAME LIKE ? OR ', '%' . $keyword . '%');
-                    $where .= $casDb->quoteInto('LASTNAME LIKE ?', '%' . $keyword . '%');
-                    $where .= ')';
-                }
-            }
-            $where .= ' OR ';
-            $where .= $casDb->quoteInto('EMAIL LIKE ?', '%' . $filter . '%');
-            $where .= ')';
-
-            $select->where($where);
-            $select->limit(25);
-            $result = $casDb->fetchAll($select);
-        }
-
-        return ($result);
-    }
 
     public static function filterCasUsers($filter)
     {
@@ -323,11 +276,7 @@ class Episciences_User extends Ccsd_User_Models_User
      */
     public function getRoles(int $rvId = RVID): ?array
     {
-        if ($this->_roles === null) {
-            $this->_roles = $this->loadRoles();
-        }
-
-        return (is_array($this->_roles) && array_key_exists($rvId, $this->_roles)) ? $this->_roles[$rvId] : null;
+        return $this->getAllRoles()[$rvId] ?? null;
     }
 
 
@@ -445,12 +394,35 @@ class Episciences_User extends Ccsd_User_Models_User
         return $this;
     }
 
-    public function getAllRoles()
+    /**
+     * @return array<int, array<int, string>> roles indexed by journal (RVID)
+     */
+    public function getAllRoles(): array
     {
         if ($this->_roles === null) {
             $this->_roles = $this->loadRoles();
         }
+
+        // The roles may have been loaded for another journal (the identity is kept in a session
+        // shared by the journals of the same host): without any role in the current journal,
+        // a registered user is a member, as in loadRoles()
+        if (defined('RVID') && $this->getUid() && !isset($this->_roles[RVID])) {
+            $this->_roles[RVID] = [Episciences_Acl::ROLE_MEMBER];
+        }
+
         return $this->_roles;
+    }
+
+    /**
+     * Replace the roles of one journal, keeping the roles of the other journals
+     * @param array<int, string> $roles
+     */
+    public function setJournalRoles(int $rvId, array $roles): self
+    {
+        $allRoles = $this->getAllRoles();
+        $allRoles[$rvId] = $roles;
+
+        return $this->setRoles($allRoles);
     }
 
     /**
@@ -738,7 +710,7 @@ class Episciences_User extends Ccsd_User_Models_User
      * given an uid, fetch user local data (episciences database) and CAS data
      *
      * @param int $uid
-     * @return Zend_Db_Table_Row_Abstract
+     * @return Zend_Db_Table_Row_Abstract|object|null the CAS row (cached as an object), null for an unknown account
      * @throws Zend_Db_Statement_Exception
      */
     public function findWithCAS($uid)
@@ -1144,37 +1116,35 @@ class Episciences_User extends Ccsd_User_Models_User
             $this->_db->delete(T_USER_ROLES, ['RVID = ?' => $rvId, 'UID = ?' => $uid, 'ROLEID = ?' => $role]);
         }
 
-        if (!empty($roles)) {
+        // Préparation de la requête (valeurs à insérer)
+        $values = [];
+        foreach ((array)$roles as $roleId) {
+            $values[] = '(' . $uid . ',' . $rvId . ',' . $this->_db->quote($roleId) . ')';
+        }
 
-            // Préparation de la requête (valeurs à insérer)
-            foreach ($roles as $roleId) {
-                $roleId = $this->_db->quote($roleId);
-                $values[] = '(' . $uid . ',' . $rvId . ',' . $roleId . ')';
-            }
+        // Preserve member as a role if the user has no other roles, to avoid they disappear from the user list
+        if (empty($values) && !$this->hasAnyRole($uid, $rvId)) {
+            $values[] = '(' . $uid . ',' . $rvId . ',' . $this->_db->quote(Episciences_Acl::ROLE_MEMBER) . ')';
+        }
 
-            // Preserve member as a role is the user has no other roles, to avoid they disappear from the user list
-            if (empty($values)) {
-                $roleId = Episciences_Acl::ROLE_MEMBER;
-                $values[] = '(' . $uid . ',' . $rvId . ',' . $roleId . ')';
-            }
-
-            // Save roles
+        // Save roles
+        if (!empty($values)) {
             $sql = 'INSERT IGNORE INTO ' . T_USER_ROLES . ' (UID, RVID, ROLEID) VALUES ' . implode(',', $values);
             $this->_db->query($sql);
+        }
 
-            // Si on update les rôles de son propre compte, il faut mettre à jour la session
-            if (PHP_SAPI !== 'cli') {
-                $user = Episciences_Auth::getInstance()->getIdentity();
-                if ($uid === Episciences_Auth::getUid()) {
-                    $userRoles[$rvId] = $roles;
-                    $user->setRoles($userRoles);
-                    Episciences_Auth::updateIdentity($user);
-                }
-            }
+        // Si on update les rôles de son propre compte, il faut mettre à jour la session
+        // Reload them from the database: the submitted roles only hold the roles the caller may edit,
+        // and an empty submission must also remove the former roles from the session
+        if (PHP_SAPI !== 'cli' && $uid === Episciences_Auth::getUid()) {
+            $user = Episciences_Auth::getInstance()->getIdentity();
+            $user->setJournalRoles($rvId, $this->fetchJournalRoles($uid, $rvId));
+            Episciences_Auth::updateIdentity($user);
         }
 
         // Détecter les rôles retirés et désactiver leurs assignments si nécessaire
-        $removedRoles = array_diff($currentRoles, $roles);
+        // Only roles the caller may edit can be removed (the reset above is limited the same way)
+        $removedRoles = self::computeRemovedRoles($currentRoles, (array)$roles, array_keys($editableRoles));
         $this->disableAssignmentsForRemovedRoles($uid, $rvId, $removedRoles);
 
         // Enqueue Next.js cache revalidation if any board role was added or removed
@@ -1196,6 +1166,51 @@ class Episciences_User extends Ccsd_User_Models_User
         return true;
     }
 
+
+    /**
+     * Roles of a user in one journal, as saved in the database; member if none, as in loadRoles()
+     *
+     * @internal public for unit tests only, called by saveUserRoles()
+     *
+     * @return array<int, string>
+     */
+    public function fetchJournalRoles(int $uid, int $rvId): array
+    {
+        $roles = $this->_db->fetchCol(
+            $this->_db->select()
+                ->from(T_USER_ROLES, 'ROLEID')
+                ->where('UID = ?', $uid)
+                ->where('RVID = ?', $rvId)
+        ) ?: [];
+
+        return $roles ?: [Episciences_Acl::ROLE_MEMBER];
+    }
+
+    /**
+     * Roles actually removed by a save: current roles that are editable by the caller and no longer submitted
+     *
+     * @internal public for unit tests only, called by saveUserRoles()
+     *
+     * @param array<int, string> $currentRoles
+     * @param array<int, string> $submittedRoles
+     * @param array<int, string> $editableRoles
+     * @return array<int, string>
+     */
+    public static function computeRemovedRoles(array $currentRoles, array $submittedRoles, array $editableRoles): array
+    {
+        return array_values(array_diff(array_intersect($currentRoles, $editableRoles), $submittedRoles));
+    }
+
+    private function hasAnyRole(int $uid, int $rvId): bool
+    {
+        return (bool)$this->_db->fetchOne(
+            $this->_db->select()
+                ->from(T_USER_ROLES, 'ROLEID')
+                ->where('UID = ?', $uid)
+                ->where('RVID = ?', $rvId)
+                ->limit(1)
+        );
+    }
 
     public function saveNewRoles(int $uid, string|array $roles = Episciences_Acl::ROLE_MEMBER, int $rvId = null): bool
     {
@@ -1512,59 +1527,6 @@ class Episciences_User extends Ccsd_User_Models_User
     }
 
     /**
-     * @return array
-     */
-    public function getPapersNotInConflict(): array
-    {
-        if (empty($this->_papersNotInConflict)) {
-            $this->loadPapersNotInConflict();
-        }
-
-        return $this->_papersNotInConflict;
-    }
-
-    /**
-     * @param array $papersNotInConflict
-     * @return Episciences_Editor
-     */
-    public function setPapersNotInConflict(array $papersNotInConflict): Episciences_User
-    {
-        $this->_papersNotInConflict = $papersNotInConflict;
-        return $this;
-    }
-
-    /**
-     * loads the papers for which a conflict has not been declared
-     */
-    public function loadPapersNotInConflict(): void
-    {
-        $result = [];
-
-        if ($uid = $this->getUid()) {
-            $oConflicts = Episciences_Paper_ConflictsManager::findByUidAndAnswer($uid, Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']); // only confirmed: no conflict (answer = 'no')
-            foreach ($oConflicts as $oConflict) {
-                $paperId = $oConflict->getPaperId();
-                try {
-                    $current = Episciences_PapersManager::get($paperId, false);
-
-                    if (!$current){
-                        trigger_error(sprintf('NO found paper: [paperId #%s]',$paperId),E_USER_WARNING );
-                        continue;
-                    }
-
-                    $result[$paperId] = $current;
-
-                } catch (Zend_Db_Statement_Exception $e) {
-                    trigger_error($e->getMessage());
-                    continue;
-                }
-            }
-        }
-
-        $this->setPapersNotInConflict($result);
-    }
-
-    /**
      * @param string $role
      * @param int $rvId
      * @return Episciences_User
@@ -1582,13 +1544,10 @@ class Episciences_User extends Ccsd_User_Models_User
         if (!empty($currentRoles)) {
             $this->multipleRolesUnsetMemberRole($currentRoles);
             $this->saveUserRoles($this->getUid(), $currentRoles, $rvId);
-            $userRoles[$rvId] = $currentRoles;
-        } else {
-            $userRoles[$rvId] = $selfRoles;
+            return $this->setJournalRoles($rvId, $currentRoles);
         }
-        $this->setRoles($userRoles);
 
-        return $this;
+        return $this->setJournalRoles($rvId, $selfRoles);
     }
 
 
@@ -1611,25 +1570,25 @@ class Episciences_User extends Ccsd_User_Models_User
             }
         }
 
-        if (Ccsd_File::canConvertImg($photoFileName) !== true) {
+        if (!UserPhotoHelper::isSupportedImage($photoFileName)) {
             throw new Exception(htmlspecialchars($photoFileName) . " : Création de miniature : ce type de fichier n'est pas accepté.");
         }
 
         $userPhotoPath .= '/';
 
-        $resThumb = Ccsd_File::convertImg($photoFileName, $userPhotoPath, self::IMG_SIZE_THUMB, self::IMG_SIZE_THUMB, self::IMG_PREFIX_THUMB . $identifier);
+        $resThumb = UserPhotoHelper::convertToJpeg($photoFileName, $userPhotoPath, self::IMG_SIZE_THUMB, self::IMG_SIZE_THUMB, self::IMG_PREFIX_THUMB . $identifier);
 
-        if (!$resThumb) {
+        if ($resThumb === null) {
             throw new Exception("Échec de création de la taille IMG_SIZE_THUMB.");
         }
 
-        $resUser = Ccsd_File::convertImg($photoFileName, $userPhotoPath, self::IMG_SIZE_NORMAL, self::IMG_SIZE_NORMAL, self::IMG_PREFIX_NORMAL . $identifier);
-        if (!$resUser) {
+        $resUser = UserPhotoHelper::convertToJpeg($photoFileName, $userPhotoPath, self::IMG_SIZE_NORMAL, self::IMG_SIZE_NORMAL, self::IMG_PREFIX_NORMAL . $identifier);
+        if ($resUser === null) {
             throw new Exception("Échec de création de la taille IMG_SIZE_NORMAL.");
         }
 
-        $resLarge = Ccsd_File::convertImg($photoFileName, $userPhotoPath, self::IMG_SIZE_LARGE, self::IMG_SIZE_LARGE, self::IMG_PREFIX_LARGE . $identifier);
-        if (!$resLarge) {
+        $resLarge = UserPhotoHelper::convertToJpeg($photoFileName, $userPhotoPath, self::IMG_SIZE_LARGE, self::IMG_SIZE_LARGE, self::IMG_PREFIX_LARGE . $identifier);
+        if ($resLarge === null) {
             throw new Exception("Échec de création de la taille IMG_SIZE_LARGE.");
         }
 
@@ -1695,6 +1654,21 @@ class Episciences_User extends Ccsd_User_Models_User
             return;
         }
 
+        // Keep the assignments still covered by a role the user holds (e.g. chief_editor removed, editor kept)
+        $keptRoles = $this->_db->fetchCol(
+            $this->_db->select()
+                ->from(T_USER_ROLES, 'ROLEID')
+                ->where('UID = ?', $uid)
+                ->where('RVID = ?', $rvId)
+        ) ?: [];
+        $keptAssignmentRoles = array_intersect_key($userRoleToAssignmentRole, array_flip($keptRoles));
+        $assignmentRolesToDisable = array_diff($assignmentRolesToDisable, $keptAssignmentRoles);
+
+        if (empty($assignmentRolesToDisable)) {
+            return;
+        }
+
+        // disable the active latest assignments (highest ID: two assignments can have the same date)
         foreach ($assignmentRolesToDisable as $roleToDisable) {
             $this->_db->query("INSERT INTO `USER_ASSIGNMENT` (`RVID`, `ITEMID`, `ITEM`, `UID`, `ROLEID`, `STATUS`, `WHEN`)
             SELECT `u`.`RVID`, `u`.`ITEMID`, `u`.`ITEM`, `u`.`UID`, `u`.`ROLEID`, 'disabled', NOW()
@@ -1703,8 +1677,8 @@ class Episciences_User extends Ccsd_User_Models_User
             AND `u`.`RVID` = ?
             AND `u`.`ROLEID` = ?
             AND `u`.`STATUS` = 'active'
-            AND `u`.`WHEN` IN (
-                SELECT MAX(`ua`.`WHEN`) AS `MAXDATE`
+            AND `u`.`ID` IN (
+                SELECT MAX(`ua`.`ID`) AS `MAXID`
                 FROM USER_ASSIGNMENT `ua`
                 WHERE `ua`.`UID` = `u`.`UID`
                 AND `ua`.`ITEM` = `u`.`ITEM`

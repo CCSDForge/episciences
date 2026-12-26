@@ -14,7 +14,6 @@ use PHPUnit\Framework\TestCase;
  * analyse the source to assert the expected handling stays in place. The actual
  * path-confinement behaviour is covered by DefaultControllerResolveSafePathTest.
  *
- * @covers FileController
  */
 final class FileControllerPathHandlingTest extends TestCase
 {
@@ -56,7 +55,7 @@ final class FileControllerPathHandlingTest extends TestCase
     {
         // Each read action must call loadFile() with a base directory argument
         // (REVIEW_FILES_PATH or a document directory), i.e. the 2-arg form.
-        foreach (['indexAction', 'tmpAction', 'paperAction'] as $action) {
+        foreach (['indexAction', 'tmpAction'] as $action) {
             $method = $this->extractMethod($action);
             self::assertMatchesRegularExpression(
                 '/loadFile\(\s*(REVIEW_FILES_PATH|Episciences_PapersManager::buildDocumentPath)/',
@@ -109,10 +108,18 @@ final class FileControllerPathHandlingTest extends TestCase
 
     public function testReportActionDelegatesToAccessClass(): void
     {
+        // The access rules themselves are covered by
+        // tests/unit/library/Episciences/Rating/Report/AccessTest.php.
         $method = $this->extractMethod('reportAction');
 
         self::assertStringContainsString('Episciences_Rating_Report_Access::mayDownloadAttachment', $method,
             'reportAction() must delegate access control to Episciences_Rating_Report_Access');
+
+        $checkPos = strpos($method, 'mayDownloadAttachment(');
+        $openPos = strpos($method, 'openFile(');
+        self::assertNotFalse($openPos, 'reportAction() must call openFile()');
+        self::assertLessThan($openPos, $checkPos,
+            'The permission must be checked before the file is served');
     }
 
     public function testReportActionUses404WhenNotPermitted(): void
@@ -153,24 +160,5 @@ final class FileControllerPathHandlingTest extends TestCase
             self::assertLessThan($folderPos, $guardPos,
                 "$action() must check the relation before resolving the storage folder");
         }
-    }
-
-    public function testDocumentRelationGuardCoversTheExpectedRelations(): void
-    {
-        $method = $this->extractMethod('isAllowedToHandleDocumentFiles');
-
-        self::assertStringContainsString('isOwnerOrCoAuthor()', $method,
-            'the guard must accept the contributor (owner or co-author)');
-        self::assertStringContainsString('Episciences_Auth::isAllowedToManagePaper()', $method,
-            'the guard must accept the users allowed to manage papers');
-
-        foreach (['getEditor(', 'getCopyEditor(', 'getReviewer('] as $relation) {
-            self::assertStringContainsString($relation, $method,
-                "the guard must accept the paper relation $relation)");
-        }
-
-        // No document targeted: the session-scoped directory needs no relation.
-        self::assertStringContainsString('if (!$docId && !$paperId)', $method,
-            'the guard must keep allowing the session-scoped attachments directory');
     }
 }

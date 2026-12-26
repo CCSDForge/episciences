@@ -1,3 +1,20 @@
+/**
+ * The criteria of a grid can only be sorted when they are all displayed:
+ * neither hidden by a search nor on another page.
+ * The first draw comes before the initialization of the sorting (partials/grid_criteria.phtml),
+ * which reads the state of the handles.
+ * @param {jQuery} $table
+ * @param {boolean} isPartial
+ */
+function updateGridSorting($table, isPartial) {
+    $table.find('span.handle').toggleClass('disabled', isPartial);
+
+    const $tbody = $table.find('tbody');
+    if ($tbody.hasClass('ui-sortable')) {
+        $tbody.sortable(isPartial ? 'disable' : 'enable');
+    }
+}
+
 $(document).ready(function () {
     createModalStructure({ hideSubmit: true });
 
@@ -11,21 +28,13 @@ $(document).ready(function () {
         $(this).dataTable({
             stateSave: true,
 
-            fnDrawCallback: function (oSettings) {
-                let displayed = $(this)
-                    .dataTable()
-                    .fnSettings()
-                    .fnRecordsDisplay();
-                let total = $(this).dataTable().fnSettings().fnRecordsTotal();
-                if (displayed !== total) {
-                    $(this).find('tbody').sortable('disable');
-                    if (!$(this).find('span.handle').hasClass('disabled')) {
-                        $(this).find('span.handle').addClass('disabled');
-                    }
-                } else if (this.find('span.handle').hasClass('disabled')) {
-                    $(this).find('tbody').sortable('enable');
-                    $(this).find('span.handle').removeClass('disabled');
-                }
+            fnDrawCallback: function () {
+                const settings = $(this).dataTable().fnSettings();
+                const displayed = $(this).find('tbody span.handle').length;
+                updateGridSorting(
+                    $(this),
+                    displayed !== settings.fnRecordsTotal()
+                );
             },
             sDom: "<\'row-fluid\'<\'span6\'l><\'span6\'f>r>t<\'row-fluid\'<\'span6\'i><\'span6\'p>>",
             sPaginationType: 'simple_numbers',
@@ -52,3 +61,7 @@ $(document).ready(function () {
         });
     });
 });
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { updateGridSorting };
+}

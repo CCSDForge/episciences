@@ -91,7 +91,7 @@ try {
         displayMessage($sql . PHP_EOL);
     }
 
-    $remindersData = $db->fetchAll($sql);
+    $remindersData = Episciences_Mail_Reminder::sortByRecipientPriority($db->fetchAll($sql));
 
     $settings = ['is' => ['code' => $opts->rvcode]];
 
@@ -106,9 +106,7 @@ try {
         $rvId = $review->getRvid();
         $status = $review->getStatus();
 
-        $lostLoginLink = SERVER_PROTOCOL . '://';
-        $lostLoginLink .= $rvCode . '.' . DOMAIN;
-        $lostLoginLink .= '/user/lostlogin';
+        $lostLoginTags = Episciences_Mail_Reminder::getLostLoginTags($review->getUrl());
 
         if (empty($status)) {
             displayMessage($rvCode . ': NOT ACTIVATED ( STATUS = ' . $status . ' )', 'red', true);
@@ -132,6 +130,8 @@ try {
         // journal settings
         $website = new Ccsd_Website_Common($review->getRvid(), ['sidField' => 'SID']);
         $review->loadSettings();
+        // reminders already sent in this journal (key => recipient role), @see Episciences_Mail_Reminder::getDeduplicationKey()
+        $sentKeys = [];
 
         $languages = $website->getLanguages();
         if (empty($languages)) {
@@ -173,14 +173,28 @@ try {
             $origin = !$opts->date ? new DateTime("now") : date_create($opts->date);
             $origin->setTime(0,0); // otherwise, the number of days before the review deadline was calculated incorrectly (one day difference).
 
+            // papers loaded once per reminder: several recipients (editors, chief editors, secretaries) share the same paper
+            $papers = [];
+
             foreach ($recipients as $recipient) {
+
+                $deduplicationKey = Episciences_Mail_Reminder::getDeduplicationKey(
+                    (int)$reminder->getType(), (string)$reminder->getRecipient(), $recipient
+                );
+                if (Episciences_Mail_Reminder::isAlreadySentThroughAnotherRole(
+                    $sentKeys, $deduplicationKey, (string)$reminder->getRecipient()
+                )) {
+                    displayMessage('Skipped > ' . $recipient['fullname'] . ' (' . $recipient['uid'] . ') already received this reminder through another role', 'default', true);
+                    continue;
+                }
 
                 $tags = (array_key_exists('tags', $recipient)) ? $recipient['tags'] : [];
                 $paper = null;
 
                 $mail = new Episciences_Mail('UTF-8', $rvCode);
                 if (isset($tags['%%ARTICLE_ID%%'])) {
-                    $paper = Episciences_PapersManager::get($tags['%%ARTICLE_ID%%']);
+                    $docId = (int)$tags['%%ARTICLE_ID%%'];
+                    $paper = $papers[$docId] ??= Episciences_PapersManager::get($docId);
                     $mail->setDocid($paper->getDocid(), $paper->getPaperid());
                     displayMessage('DOCID > #' . $paper->getDocid(), 'default', true);
                 }
@@ -201,12 +215,18 @@ try {
                     $mail->addTag(Episciences_Mail_Tags::TAG_REMINDER_DELAY, $interval);
                 }
 
+                // offered by the reminder templates; addTo() does not set it (only setTo() does).
+                // Raw values: the text tags (names, addresses, title) are escaped for the HTML body by
+                // Episciences_Mail::replaceTags(), the subject gets them as is
+                $mail->addTag(Episciences_Mail_Tags::TAG_RECIPIENT_EMAIL, (string)$recipient['email']);
+
                 foreach ($tags as $name => $value) {
                     $mail->addTag($name, $value);
                 }
 
-                $mail->addTag(Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME_LOST_LOGIN, $lostLoginLink);
-                $mail->addTag(Episciences_Mail_Tags::TAG_OBSOLETE_RECIPIENT_USERNAME_LOST_LOGIN, $lostLoginLink);
+                foreach ($lostLoginTags as $name => $value) {
+                    $mail->addTag($name, $value);
+                }
 
                 $mail->addTo($recipient['email'], $recipient['fullname']);
 
@@ -214,7 +234,16 @@ try {
 
                 $mail->setSubject($reminder->getSubject($recipient['lang']));
                 $mail->setRawBody($reminder->getBody($recipient['lang']));
-                $mail->writeMail($rvCode, $rvId, $isDebug);
+
+                if (!$mail->writeMail($rvCode, $rvId, $isDebug)) {
+                    // not marked as sent: the copy intended for another role of this person can still be sent
+                    displayMessage('Failed to write the reminder to ' . $recipient['fullname'] . ' (' . $recipient['uid'] . ')', 'red', true);
+                    continue;
+                }
+
+                if ($deduplicationKey !== null) {
+                    $sentKeys[$deduplicationKey] = (string)$reminder->getRecipient();
+                }
 
                 $msg = "reminder sent to " . $recipient['fullname'] . ' (' . $recipient['uid'] . ')';
                 if (isset($tags['%%ARTICLE_ID%%'])) {

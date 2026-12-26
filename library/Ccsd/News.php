@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Security\AccessLog;
+
 /**
  * Gestiond des actualités
  * @author yannick
@@ -77,7 +79,7 @@ class Ccsd_News
      * Save a news
      * @param $news
      * @return void
-     * @throws Zend_Db_Adapter_Exception
+     * @throws InvalidArgumentException|Zend_Db_Adapter_Exception
      */
     public function save($news): void
     {
@@ -91,31 +93,36 @@ class Ccsd_News
         foreach ($news as $key => $value) {
             switch ($key) {
                 case 'newsid':
-                    $id = $value;
+                    $id = (int)$value;
                     break;
                 case 'online':
                     $bind[mb_strtoupper($key)] = (int)$value;
                     break;
                 case 'title':
                 case 'content':
-                    $news[$key] = is_array($value) ? array_map('strip_tags', $value) : strip_tags($value);
+                    $news[$key] = $this->sanitizeTranslatedField($value);
                     break;
                 case 'link':
-                    $filteredUrl = filter_var($value, FILTER_SANITIZE_URL);
-                    if (filter_var($filteredUrl, FILTER_VALIDATE_URL)) {
+                    $filteredUrl = is_string($value) ? filter_var($value, FILTER_SANITIZE_URL) : false;
+                    if (is_string($filteredUrl) && \Episciences\Website\NavigationUrl::isHttpUrl($filteredUrl)) {
                         $bind[mb_strtoupper($key)] = strip_tags($filteredUrl);
                     } else {
                         $bind[mb_strtoupper($key)] = '';
                     }
                     break;
+                case 'uid':
+                    $bind['UID'] = (int)$value;
+                    break;
                 case 'date':
                     // Handle date if needed
                     break;
                 default:
-                    $bind[mb_strtoupper($key)] = $value;
+                    // Only explicit news columns are written.
                     break;
             }
         }
+        $bind[$this->_sidField] = $this->_sid;
+        $bind['ONLINE'] = $bind['ONLINE'] ?? 0;
         $visibility = ($bind['ONLINE']) ? "public" : "private";
         if ($id === 0) {
             //Insertion
@@ -124,6 +131,10 @@ class Ccsd_News
             $journalNewsInfo = $this->insertNewJournalNews($id, $bind, $news, $visibility);
 
         } else {
+
+            if (!$this->belongsToSite($id)) {
+                throw new InvalidArgumentException('News ' . $id . ' does not belong to the current site');
+            }
 
             $isInsert = false;
             //Editing
@@ -139,13 +150,16 @@ class Ccsd_News
                     $journalNewsExisting->setContent(json_encode($news['content'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
                 empty($news['content']) ? $journalNewsExisting->setLink(null) :
                     $journalNewsExisting->setLink(json_encode(['und' => $bind['LINK']],JSON_THROW_ON_ERROR));
-                $journalNewsExisting->setVisibility(json_encode([$visibility], JSON_THROW_ON_ERROR));
+                $journalNewsExisting->setVisibility($visibility);
                 Episciences_JournalNews::update($journalNewsExisting);
 
             } else {
                 $this->insertNewJournalNews($id, $bind, $news, $visibility);
             }
-            $this->_db->update($this->_table, $bind, $this->_primary . ' = ' . $id);
+            $this->_db->update($this->_table, $bind, [
+                $this->_primary . ' = ?' => $id,
+                $this->_sidField . ' = ?' => $this->_sid,
+            ]);
 
         }
         //Editing translation files
@@ -158,7 +172,8 @@ class Ccsd_News
         }
 
         if (!$isInsert) {
-            $this->updateTranslation($id, $lang);
+            // The form only shows the active languages: the texts of the other ones are kept
+            $this->updateTranslation($id, $lang, $this->_languages);
         } else {
             $writer = new Ccsd_Lang_Writer($lang);
             $writer->add($this->_dirLangFiles, self::PREFIX_FILENAME);
@@ -166,10 +181,49 @@ class Ccsd_News
         }
     }
 
-    private function updateTranslation(int $newsId, array $data = []): bool
+    /**
+     * @return array<string, string>
+     */
+    private function sanitizeTranslatedField(mixed $value): array
     {
-        $translations = Episciences_Tools::getOtherTranslations($this->_dirLangFiles, self::PREFIX_FILENAME, '#_' . $newsId . '#');
+        if ($value === null || $value === '') {
+            return [];
+        }
 
+        if (!is_array($value)) {
+            AccessLog::denied(AccessLog::UNSAFE_PATH, 'news_language_not_allowed');
+            throw new InvalidArgumentException('News translations must use the journal languages only');
+        }
+
+        $allowed = array_values(array_filter($this->_languages, 'is_string'));
+        $clean = [];
+        foreach ($value as $lang => $text) {
+            if (!is_string($lang) || preg_match('/^[a-z]{2,3}(_[A-Z]{2})?\z/', $lang) !== 1 || ($allowed !== [] && !in_array($lang, $allowed, true)) || !is_string($text)) {
+                AccessLog::denied(AccessLog::UNSAFE_PATH, 'news_language_not_allowed');
+                throw new InvalidArgumentException('News translations must use the journal languages only');
+            }
+            $clean[$lang] = strip_tags($text);
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Replace the texts of a news in the translation files
+     * @param int $newsId
+     * @param array<string, array<string, string>> $data new texts, by key then language
+     * @param array<int|string, mixed>|null $languages languages whose previous texts are removed, null: all of them
+     * @return bool
+     */
+    private function updateTranslation(int $newsId, array $data = [], ?array $languages = null): bool
+    {
+        $translations = Episciences_Tools::getTranslations($this->_dirLangFiles, self::PREFIX_FILENAME . '.php');
+
+        foreach (array_keys($translations) as $lang) {
+            if ($languages === null || in_array($lang, $languages, true)) {
+                unset($translations[$lang]['title_' . $newsId], $translations[$lang]['content_' . $newsId]);
+            }
+        }
 
         if (!empty($data)) {
 
@@ -198,16 +252,46 @@ class Ccsd_News
     }
 
     /**
-     * Suppression d'une actualité
-     * @param unknown_type $newsid
+     * Whether the news exists and belongs to the current site
+     * @param int $newsid
+     * @return bool
      */
-    public function delete($newsid)
+    public function belongsToSite(int $newsid): bool
     {
-        if ($this->_db->delete($this->_table, $this->_primary . ' = ' . $newsid)) {
-
-            $this->updateTranslation($newsid);
-
+        if ($newsid <= 0) {
+            return false;
         }
+
+        $select = $this->_db->select()
+            ->from($this->_table, [$this->_primary])
+            ->where($this->_primary . ' = ?', $newsid)
+            ->where($this->_sidField . ' = ?', $this->_sid);
+
+        return (bool)$this->_db->fetchOne($select);
+    }
+
+    /**
+     * Delete a news of the current site
+     * @param int $newsid
+     * @return bool true if a news was deleted
+     */
+    public function delete($newsid): bool
+    {
+        $newsid = (int)$newsid;
+        if ($newsid <= 0) {
+            return false;
+        }
+
+        $deleted = $this->_db->delete($this->_table, [
+            $this->_primary . ' = ?' => $newsid,
+            $this->_sidField . ' = ?' => $this->_sid,
+        ]);
+
+        if ($deleted) {
+            $this->updateTranslation($newsid);
+        }
+
+        return (bool)$deleted;
     }
 
     /**
@@ -311,7 +395,7 @@ class Ccsd_News
             'title' => json_encode($news['title'], JSON_THROW_ON_ERROR),
             'content' => empty($news['content']) ? new Zend_Db_Expr('NULL') : json_encode($news['content'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             'link' => empty($news['link']) ? new Zend_Db_Expr('NULL') : json_encode(['und' => $bind['LINK']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            'visibility' => json_encode([$visibility], JSON_THROW_ON_ERROR)
+            'visibility' => $visibility
         ];
         Episciences_JournalNews::insert($journalNewsInfo);
     }

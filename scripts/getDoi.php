@@ -3,6 +3,10 @@
  * This script will get the document metadata file and post the content to Crossref API
  * Only Crossref is supported. However, adding another agency should be easy.
  * Use --dry-run to use the test API
+ *
+ * @deprecated Use the Symfony command instead: php scripts/console.php doi:manage
+ *             (same options: --rvid/--rvcode, --assign-accepted, --assign-published,
+ *             --request, --check, --fetch-journals, --dry-run). This script will be removed.
  */
 
 use GuzzleHttp\Client;
@@ -93,6 +97,8 @@ class getDoi extends JournalScript
 
     public function run(): void
     {
+        fwrite(STDERR, "DEPRECATED: scripts/getDoi.php will be removed, use: php scripts/console.php doi:manage\n");
+
         $this->initialize();
 
         if ($this->getParam('fetch-journals')) {

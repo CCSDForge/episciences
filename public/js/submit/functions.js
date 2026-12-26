@@ -13,16 +13,14 @@ $(function () {
     let $suggest_editors = $('#suggestEditors');
     let $sectionsElement = $('#sections-element');
     let $suggestEditorsElement = $('#suggestEditors-element');
-    let $firstDisclaimersDisclaimer = $('#disclaimers-disclaimer1');
-    let $secondDisclaimersDisclaimer = $('#disclaimers-disclaimer2');
     let $specialIssuesAccessCodeElement = $('#specialIssueAccessCode-element');
     let $searchDocVersion = $('#' + subform + '-version');
     let $searchPaperPassword = $('#' + subform + '-paperPassword');
     let $searchRequiredPwd = $('#' + subform + '-h_requiredPwd');
-    let $fileDescriptor = $("#file_data_descriptor");
-    let $isRequiredDescriptor = $("#file_data_descriptor_is_required");
-    let $coverLetterFile = $("#file_comment_author");
-    let $coverLetterRequirement = $("#cover_letter_requirement");
+    let $fileDescriptor = $('#file_data_descriptor');
+    let $isRequiredDescriptor = $('#file_data_descriptor_is_required');
+    let $coverLetterFile = $('#file_comment_author');
+    let $coverLetterRequirement = $('#cover_letter_requirement');
 
     // if it is a modal, disable submit button
     disableModalSubmitButton();
@@ -31,82 +29,85 @@ $(function () {
     $volumes.find('option:first').css('font-weight', 'bold');
     $volumes.find('option:not(:first)').css('padding-left', '15px');
 
-    $sectionsElement.on('change', function () {
+    const ns = '.epiSubmitForm';
+
+    $sectionsElement.off(ns).on('change' + ns, function () {
         activateDeactivateSubmitButton();
     });
 
-    $suggestEditorsElement.on('change', function () {
+    $suggestEditorsElement.off(ns).on('change' + ns, function () {
         activateDeactivateSubmitButton();
     });
 
-    $firstDisclaimersDisclaimer.on('change', function () {
+    // Checklist checkboxes (any number, any ID): see public/js/submit/checklist.js
+    // The new version modal loads this file again at each opening: .off() first, so that
+    // handlers bound to the previous (removed) form do not pile up on document.
+    $(document)
+        .off('change.submitChecklist', SUBMISSION_CHECKLIST_SELECTOR)
+        .on(
+            'change.submitChecklist',
+            SUBMISSION_CHECKLIST_SELECTOR,
+            function () {
+                activateDeactivateSubmitButton();
+            }
+        );
+
+    $fileDescriptor.off(ns).on('change' + ns, function () {
         activateDeactivateSubmitButton();
     });
 
-    $secondDisclaimersDisclaimer.on('change', function () {
+    $coverLetterFile.off(ns).on('change' + ns, function () {
         activateDeactivateSubmitButton();
     });
 
-
-    $fileDescriptor.on('change', function () {
-        activateDeactivateSubmitButton();
-    });
-
-    $coverLetterFile.on('change', function () {
-        activateDeactivateSubmitButton();
-    });
-
-    $search_button.on('click', function () {
+    $search_button.off(ns).on('click' + ns, function () {
         doSearching();
     });
 
-    $cancel_button.click(function () {
+    $cancel_button.off(ns).on('click' + ns, function () {
         showSearchForm();
     });
 
     // special volume access code
-    $specialIssuesAccessCode.on('input propertychange', function () {
-        let access_code = $(this).val();
-        let button = $('#submit-code');
-        if (access_code.trim() !== '') {
-            button.html('<img src="/img/loading.gif" />');
-            let request = $.ajax({
-                type: 'POST',
-                url: '/submit/accesscode/',
-                data: { code: access_code },
-            });
+    $specialIssuesAccessCode
+        .off(ns)
+        .on('input' + ns + ' propertychange' + ns, function () {
+            let access_code = $(this).val();
+            let button = $('#submit-code');
+            if (access_code.trim() !== '') {
+                button.html('<img src="/img/loading.gif" />');
+                let request = $.ajax({
+                    type: 'POST',
+                    url: '/submit/accesscode/',
+                    data: { code: access_code },
+                });
 
-            request.done(function (result) {
-                if (result.status === 1) {
-                    button.html(
-                        '<span class="glyphicon glyphicon-ok green"></span>'
-                    );
-                    valid_code(result);
-                } else {
-                    if ($specialIssuesAccessCode.val() !== '') {
+                request.done(function (result) {
+                    if (result.status === 1) {
                         button.html(
-                            '<span class="glyphicon glyphicon-remove red"></span>'
+                            '<span class="glyphicon glyphicon-ok green"></span>'
                         );
+                        valid_code(result);
+                    } else {
+                        if ($specialIssuesAccessCode.val() !== '') {
+                            button.html(
+                                '<span class="glyphicon glyphicon-remove red"></span>'
+                            );
+                        }
+                        resetVolumesElement(result);
+                        resetSuggestEditorsElement(result);
                     }
-                    resetVolumesElement(result);
-                    resetSuggestEditorsElement(result);
-                }
-            });
+                });
 
-            request.fail(function () {
-                button.html(
-                    '<span class="glyphicon glyphicon-remove red"></span>'
-                );
-            });
-        } else {
-            button.html('');
-        }
-    });
-
-    //Submission Zenodo
-    if (isFromZSubmit) {
-        doSearching();
-    }
+                request.fail(function () {
+                    button.html(
+                        '<span class="glyphicon glyphicon-remove red"></span>'
+                    );
+                });
+            } else {
+                button.html('');
+            }
+        });
 
     function valid_code(data) {
         // create volume selection menu
@@ -211,11 +212,12 @@ $(function () {
         let message = '';
 
         if (result['status'] === 0) {
-            // document not found: display an error
-            message =
-                '<div class="panel panel-danger"><div class="panel-body">' +
-                result['error'] +
-                '</div></div>';
+            // document not found or not submittable: display an error
+            message = resultAlert(
+                'danger',
+                translate('Erreur'),
+                '<p>' + result['error'] + '</p>'
+            );
         } else {
             toggleDD('file_data_descriptor', result['ddOptions']);
 
@@ -340,18 +342,22 @@ $(function () {
                         }
                     }
 
-                    message =
-                        '<div id="result_message" class="panel panel-danger">';
-                    message += '<div class="panel-body red">';
-                    message += '<span class="badge">';
-                    message += htmlEntities(newVersionErrors.oldIdentifier);
-                    message += '</span>';
-                    message += '<br>';
-                    message += '<strong>';
-                    message += newVersionErrors.message;
-                    message += '</strong>';
-                    message += '</div>';
-                    message += '</div>';
+                    // a replacement is a choice offered to the author, not an error
+                    message = resultAlert(
+                        newVersionErrors.canBeReplaced ? 'warning' : 'danger',
+                        translate(
+                            'Le document %s a déjà été soumis à la revue.'
+                        ).replace(
+                            '%s',
+                            // a function: the identifier is inserted as is ("$&" is not a pattern)
+                            () =>
+                                '<code>' +
+                                htmlEntities(newVersionErrors.oldIdentifier) +
+                                '</code>'
+                        ),
+                        newVersionErrors.message,
+                        'result_message'
+                    );
                 }
                 $submit_form.fadeOut();
             } else {
@@ -386,23 +392,51 @@ $(function () {
         $search_button.toggleClass('disabled');
     }
 
+    /**
+     * Alert box of the search result
+     * @param {string} level 'danger' or 'warning'
+     * @param {string} heading HTML, already escaped
+     * @param {string} body HTML, already escaped
+     * @param {string|null} id
+     * @returns {string}
+     */
+    function resultAlert(level, heading, body, id = null) {
+        const icon =
+            level === 'danger' ? 'fa-exclamation-circle' : 'fa-info-circle';
+        return (
+            '<div' +
+            (id ? ' id="' + id + '"' : '') +
+            ' class="alert alert-' +
+            level +
+            '" role="' +
+            (level === 'danger' ? 'alert' : 'status') +
+            '">' +
+            '<p><span class="fas ' +
+            icon +
+            '" aria-hidden="true"></span> <strong>' +
+            heading +
+            '</strong></p>' +
+            body +
+            '</div>'
+        );
+    }
+
     // display an error if document not found
     function fail(response = null) {
-        let genericMessage =
-            '<div class="panel panel-danger"><div class="panel-body">' +
+        let body =
+            '<p>' +
             translate(
                 "Une erreur s'est produite pendant la récupération des informations. Parfois l'archive ouverte ne répond pas assez vite. Nous vous suggérons de ré-essayer dans quelques instants. Si le problème persiste vous devriez contacter le support de la revue."
             ) +
-            '</div></div>';
+            '</p>';
 
         let responseText = response && response.responseText;
 
-        let message = responseText
-            ? genericMessage +
-              '<div class="panel panel-danger"><div class="panel-body"><pre>' +
-              escapeHtml(responseText) +
-              '</pre></div></div>'
-            : genericMessage;
+        if (responseText) {
+            body += '<pre>' + escapeHtml(responseText) + '</pre>';
+        }
+
+        let message = resultAlert('danger', translate('Erreur'), body);
 
         $result_container.html(message);
         $search_button.prop('disabled', false);
@@ -410,7 +444,7 @@ $(function () {
     }
 
     // Encode a value for safe inclusion in markup by relying on the browser's
-    // text-node encoding (mirrors the helper used in public/js/administratemail/get-contacts.js).
+    // text-node encoding (mirrors the helper used elsewhere in public/js).
     function escapeHtml(value) {
         const div = document.createElement('div');
         div.textContent =
@@ -482,13 +516,11 @@ $(function () {
      * @returns {boolean}
      */
     function isFormValid() {
-
         // Sections check
         if (
             $sectionsElement.is(':visible') &&
             $sectionsElement.find('label').hasClass('required') &&
             $sections.val() === '0'
-
         ) {
             return false;
         }
@@ -499,19 +531,13 @@ $(function () {
             $suggestEditorsElement.find('label').hasClass('required')
         ) {
             const suggestedEditors = $suggest_editors.val();
-            if (
-                suggestedEditors === '0' ||
-                null === suggestedEditors
-            ) {
+            if (suggestedEditors === '0' || null === suggestedEditors) {
                 return false;
             }
         }
 
-        //Disclaimers check
-        if (
-            !$firstDisclaimersDisclaimer.is(':checked') ||
-            !$secondDisclaimersDisclaimer.is(':checked')
-        ) {
+        // Checklist check: every checkbox must be checked
+        if (!areChecklistBoxesChecked()) {
             return false;
         }
 
@@ -520,7 +546,8 @@ $(function () {
             $coverLetterRequirement.length > 0 &&
             $coverLetterRequirement.val() === '2'
         ) {
-            const hasFile = $coverLetterFile.length > 0 && $coverLetterFile.val() !== '';
+            const hasFile =
+                $coverLetterFile.length > 0 && $coverLetterFile.val() !== '';
             if (!hasFile) {
                 return false;
             }
@@ -530,7 +557,8 @@ $(function () {
         return !(
             $isRequiredDescriptor.length > 0 &&
             $isRequiredDescriptor.val() === 'true' &&
-            $fileDescriptor.val() === '');
+            $fileDescriptor.val() === ''
+        );
     }
 
     /**
@@ -547,9 +575,6 @@ $(function () {
     }
 
     function doSearching() {
-        let $checkBoxCondition1 = $('#disclaimers-disclaimer1');
-        let $checkBoxCondition2 = $('#disclaimers-disclaimer2');
-
         let version;
         let $isRequiredVersion = $searchDocVersion.length > 0;
 
@@ -558,13 +583,7 @@ $(function () {
         }
 
         // submission error: attempt to re-submit
-        if ($checkBoxCondition1.is(':checked')) {
-            $checkBoxCondition1.prop('checked', false);
-        }
-
-        if ($checkBoxCondition2.is(':checked')) {
-            $checkBoxCondition2.prop('checked', false);
-        }
+        uncheckChecklistBoxes();
 
         if (
             $isRequiredVersion &&

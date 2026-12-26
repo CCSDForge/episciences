@@ -39,6 +39,37 @@ describe('CopyToClipboard', () => {
             expect(feedback.style.display).toBe('inline-block');
         });
 
+        test('announces the copy to assistive technologies', () => {
+            delete navigator.clipboard;
+
+            CopyToClipboard.init(document.getElementById('container'));
+            document.querySelector('.copy-btn').click();
+
+            expect(document.querySelector('[role="status"]').textContent).toBe(
+                document.querySelector('.copy-feedback').textContent
+            );
+        });
+
+        test('fallback copies from inside the open modal and gives the focus back', () => {
+            delete navigator.clipboard;
+            const container = document.getElementById('container');
+            container.classList.add('modal');
+            const button = document.querySelector('.copy-btn');
+            button.focus();
+            let copiedFrom = null;
+            document.execCommand.mockImplementation(() => {
+                copiedFrom = document.activeElement;
+                expect(container.contains(copiedFrom)).toBe(true);
+            });
+
+            CopyToClipboard.init(container);
+            button.click();
+
+            expect(copiedFrom.value).toBe('secret123');
+            expect(document.activeElement).toBe(button);
+            expect(document.querySelector('textarea')).toBeNull();
+        });
+
         test('hides feedback after 2 seconds', () => {
             jest.useFakeTimers();
             delete navigator.clipboard;

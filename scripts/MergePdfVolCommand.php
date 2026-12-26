@@ -7,6 +7,7 @@ use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -18,9 +19,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * Replaces: scripts/mergePdfVol.php (JournalScript)
  */
+#[AsCommand(name: 'volume:merge-pdf', description: 'Merge PDFs for all volumes of one or all journals (requires pdfunite).')]
 class MergePdfVolCommand extends Command
 {
-    protected static $defaultName = 'volume:merge-pdf';
     public const APICALLVOL = 'volumes?page=1&itemsPerPage=1000&rvcode=';
 
     private Logger $logger;
@@ -28,7 +29,6 @@ class MergePdfVolCommand extends Command
     protected function configure(): void
     {
         $this
-            ->setDescription('Merge PDFs for all volumes of one or all journals (requires pdfunite).')
             ->addOption('rvcode', null, InputOption::VALUE_REQUIRED, 'Journal RV code, or "allJournals"')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Simulate without downloading or merging PDFs')
             ->addOption('ignore-cache', null, InputOption::VALUE_NONE, 'Bypass cache and force re-merge')
@@ -55,7 +55,7 @@ class MergePdfVolCommand extends Command
         $this->logger->pushHandler(new StreamHandler(
             EPISCIENCES_LOG_PATH . 'mergePdfVol_' . date('Y-m-d') . '.log', Level::Info
         ));
-        if (!$io->isQuiet()) {
+        if (!$io->isQuiet() && !$io->isSilent()) {
             $this->logger->pushHandler(new StreamHandler('php://stdout', Level::Info));
         }
 
@@ -70,6 +70,11 @@ class MergePdfVolCommand extends Command
         $allJournals = $rvCodeParam === 'allJournals'
             ? $this->retrieveJournalCodes($client)
             : [$rvCodeParam];
+
+        if ($allJournals === []) {
+            $io->error('No journal found to process. Check logs for details.');
+            return Command::FAILURE;
+        }
 
         foreach ($allJournals as $rvCode) {
             $this->logger->info("Processing journal: {$rvCode}");
@@ -138,26 +143,25 @@ class MergePdfVolCommand extends Command
     /**
      * @return array<string>
      */
-    public function retrieveJournalCodes(Client $client, int $itemsPerPage = 30): array
+    public function retrieveJournalCodes(Client $client): array
     {
-        $page     = 1;
-        $allCodes = [];
-
         try {
-            do {
-                $response = $client->request('GET', EPISCIENCES_API_URL . 'journals/', [
-                    'query' => [
-                        'page'         => $page,
-                        'itemsPerPage' => $itemsPerPage,
-                        'pagination'   => 'false',
-                    ],
-                ]);
-                $journals = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
-                $allCodes = array_merge($allCodes, array_column($journals, 'code'));
-                $page++;
-            } while (count($journals) === $itemsPerPage);
+            // Without "Accept: application/json" the API answers in JSON-LD (Hydra) and the journal
+            // list is nested under "hydra:member": reading the codes at the top level returned nothing.
+            // "pagination=false" returns every journal in one response.
+            $response = $client->request('GET', EPISCIENCES_API_URL . 'journals/', [
+                'headers' => ['Accept' => 'application/json'],
+                'query'   => ['pagination' => 'false'],
+            ]);
+            $journals = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
+            $members  = is_array($journals) ? ($journals['hydra:member'] ?? $journals) : null;
 
-            return $allCodes;
+            if (!is_array($members)) {
+                $this->logger->error('Failed to retrieve journal codes: unexpected API response format');
+                return [];
+            }
+
+            return array_values(array_filter(array_column($members, 'code')));
         } catch (\Throwable $e) {
             $this->logger->error('Failed to retrieve journal codes: ' . $e->getMessage());
             return [];
@@ -204,7 +208,6 @@ class MergePdfVolCommand extends Command
     ): string {
         $listOfPdfFilesToMerge = '';
         $paperIdCollection     = self::getPaperIdCollection($res['papers']);
-        $docIdCollection       = $this->getDocIdsSortedByPosition($client, $paperIdCollection);
         $volumeId              = $res['vid'];
 
         $cachedDocIds = json_decode(self::getCacheDocIdsList((string) $volumeId, $rvCode), true, 512, JSON_THROW_ON_ERROR);
@@ -230,6 +233,8 @@ class MergePdfVolCommand extends Command
             $this->logger->info('Processing volume: document IDs have changed', ['VolId' => $volumeId]);
         }
 
+        // One API call per paper: only made once the cache says the volume must be merged again
+        $docIdCollection = $this->getDocIdsSortedByPosition($client, $paperIdCollection);
         foreach ($docIdCollection as $docId) {
             $listOfPdfFilesToMerge = $this->fetchPdfFiles($docId, $rvCode, $client, $listOfPdfFilesToMerge, $dryRun);
         }

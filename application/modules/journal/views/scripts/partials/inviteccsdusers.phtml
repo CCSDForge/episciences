@@ -22,6 +22,7 @@ $message = '';
 <?php else : ?>
     <?php
     $ccsdUsers = [];
+    $jsonCcsdUsres = '{}';
     $must = (!$this->is_search_with_mail) ? $this->translate('pouvez') : $this->translate('devez');
     $alert_text = $this->translate('Vous') . ' ' . $must . ' ' . $this->translate('choisir un relecteur dans la liste ci-dessous : ');
     $list_title = '';
@@ -54,22 +55,26 @@ $message = '';
         <br>
         <table class="table dataTable hover" id="ccsd_user_invitation">
             <thead>
-            <th><?= $this->translate('Prénom') ?></th>
-            <th><?= $this->translate('Nom') ?></th>
-            <th><?= $this->translate('Identifiant') ?></th>
-            <th><?= $this->translate('Courriel') ?></th>
-            <th><?= $this->translate('Langue') ?></th>
-            <th><?= $this->translate('Invitation(s)') ?></th>
-            <th><?= $this->translate('Relecture(s)') ?></th>
-            <th>
-                <span class="glyphicon glyphicon-info-sign"
-                      data-toggle="tooltip"
-                      data-placement="top"
-                      title="<?= $this->translate('Utilisateur de Episciences ?') ?>"
-                      style="padding-right: 10px;"
-                >
-                </span>
-            </th>
+            <tr>
+                <th scope="col"><?= $this->translate('Prénom') ?></th>
+                <th scope="col"><?= $this->translate('Nom') ?></th>
+                <th scope="col"><?= $this->translate('Identifiant') ?></th>
+                <th scope="col"><?= $this->translate('Courriel') ?></th>
+                <th scope="col"><?= $this->translate('Langue') ?></th>
+                <th scope="col"><?= $this->translate('Invitation(s)') ?></th>
+                <th scope="col"><?= $this->translate('Relecture(s)') ?></th>
+                <th scope="col">
+                    <span class="glyphicon glyphicon-info-sign"
+                          aria-hidden="true"
+                          data-toggle="tooltip"
+                          data-placement="top"
+                          title="<?= $this->escape($this->translate('Utilisateur de Episciences ?')) ?>"
+                          style="padding-right: 10px;"
+                    >
+                    </span>
+                    <span class="sr-only"><?= $this->translate('Utilisateur de Episciences ?') ?></span>
+                </th>
+            </tr>
             </thead>
             <tbody>
             <?php /** @var Episciences_User $user */
@@ -77,32 +82,37 @@ $message = '';
             foreach ($users as $user) : ?>
                 <?php
                 $ccsdUsers[$user->getUid()] = [
-                    'firstname' => $this->escape($user->getFirstname()),
-                    'lastname' => $this->escape($user->getLastname()),
-                    'email' => $this->escape($user->getEmail()),
-                    'full_name' => (!$user->getFirstname()) ? $this->escape($user->getLastname()) : $this->escape($user->getLastname() . ' ' . $user->getFirstname()),
+                    // Raw values: the script sets them in form fields and escapes them where it builds HTML;
+                    // the JSON_HEX_* flags below keep them safe inside the <script> element
+                    'firstname' => $user->getFirstname(),
+                    'lastname' => $user->getLastname(),
+                    'email' => $user->getEmail(),
+                    'full_name' => (!$user->getFirstname()) ? $user->getLastname() : $user->getLastname() . ' ' . $user->getFirstname(),
                     'user_name' => $user->getUsername(),
                     'locale' => $user->getLangueid()
                 ];
                 ?>
                 <tr
-                        id="ccsduser_<?= $user->getUid() ?>"
+                        id="ccsduser_<?= (int)$user->getUid() ?>"
+                        tabindex="0"
                         data-toggle="tooltip"
                         data-placement="top"
-                        title="<?= $this->translate('Inviter ce relecteur') . '...' ?>"
+                        title="<?= $this->escape($this->translate('Inviter ce relecteur') . '...') ?>"
                 >
-                    <td><?= $user->getFirstname() ?></td>
-                    <td><?= $user->getLastname() ?></td>
-                    <td><?= $user->getUsername() ?></td>
-                    <td><?= $user->getEmail() ?></td>
-                    <td><?= ucfirst(Zend_Locale::getTranslation($user->getLangueid(), 'language', Episciences_Tools::getLocale())) ?></td>
+                    <td><?= $this->escape($user->getFirstname()) ?></td>
+                    <td><?= $this->escape($user->getLastname()) ?></td>
+                    <td><?= $this->escape($user->getUsername()) ?></td>
+                    <td><?= $this->escape($user->getEmail()) ?></td>
+                    <td><?= $this->escape(ucfirst((string)Zend_Locale::getTranslation((string)$user->getLangueid(), 'language', Episciences_Tools::getLocale()))) ?></td>
                     <td class="text-center"><?= $this->users_stat[$user->getUid()]['invitations_nbr'] ?></td>
                     <td class="text-center"><?= $this->users_stat[$user->getUid()]['reviewing_complete_nbr'] ?></td>
                     <td>
                         <?php if ($this->users_stat[$user->getUid()]['is_epi_user']): ?>
-                            <span class="glyphicon glyphicon-ok-sign text-success"></span>
+                            <span class="glyphicon glyphicon-ok-sign text-success" aria-hidden="true"></span>
+                            <span class="sr-only"><?= $this->translate('Oui') ?></span>
                         <?php else: ?>
-                            <span class="glyphicon glyphicon-minus"></span>
+                            <span class="glyphicon glyphicon-minus" aria-hidden="true"></span>
+                            <span class="sr-only"><?= $this->translate('Non') ?></span>
 
                         <?php endif; ?>
                     </td>
@@ -111,7 +121,7 @@ $message = '';
             <?php
 
             try {
-                $jsonCcsdUsres = json_encode($ccsdUsers, JSON_THROW_ON_ERROR);
+                $jsonCcsdUsres = json_encode($ccsdUsers, JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
             } catch (Exception $e) {
                 trigger_error($e->getMessage(), E_USER_WARNING);
             }
@@ -121,18 +131,15 @@ $message = '';
     </div>
 
     <script>
+        // Block scope: the list is rendered again by every search of the invitation form
+        {
+            const ccsd_users = <?= $jsonCcsdUsres ?>;
 
-        let ccsd_users = <?= $jsonCcsdUsres ?>;
-
-        <?php if($this->is_search_with_mail) : ?>
-        let is_search_with_mail = <?=  $this->is_search_with_mail ?>
-        <?php endif; ?>
-
-        $(document).ready(function () {
-            $('[data-toggle="tooltip"]').tooltip();
-            dt_init('ccsd_user_invitation', ccsd_users);
-        });
-
+            $(document).ready(function () {
+                $('[data-toggle="tooltip"]').tooltip();
+                dt_init('ccsd_user_invitation', ccsd_users);
+            });
+        }
     </script>
 
 <?php endif; ?>

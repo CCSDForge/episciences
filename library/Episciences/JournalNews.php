@@ -231,6 +231,12 @@ class Episciences_JournalNews
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
+        // the visibility is given as 'visibility' (e.g. Ccsd_News::insertNewJournalNews()), stored in `visibility_enum`
+        if (isset($news['visibility'])) {
+            $news['visibility_enum'] = $news['visibility'];
+        }
+        unset($news['visibility']);
+
         try {
             $resUpdate = $db->insert(T_JOURNAL_NEWS, $news);
         } catch (Zend_Db_Adapter_Exception $exception) {
@@ -250,14 +256,13 @@ class Episciences_JournalNews
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $where['id = ?'] = $journalNews->getId();
-
         $values = [
             'uid' => $journalNews->getUid(),
             'title' => $journalNews->getTitle(),
             'content' => $journalNews->getContent(),
             'link' => $journalNews->getLink(),
             'date_updated' => new Zend_DB_Expr('NOW()'),
-            'visibility' => $journalNews->getVisibility(),
+            'visibility_enum' => $journalNews->getVisibility(),
         ];
         try {
             $resUpdate = $db->update(T_JOURNAL_NEWS, $values, $where);
@@ -278,17 +283,18 @@ class Episciences_JournalNews
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
         $query = $db->select()
-            ->from(T_JOURNAL_NEWS)
+            ->from(T_JOURNAL_NEWS, [
+                'id', 'legacy_id', 'code', 'uid', 'date_creation', 'date_updated',
+                'title', 'content', 'link',
+                'visibility' => 'visibility_enum'
+            ])
             ->where('legacy_id = ?', $legacyId);
 
         $res = $db->fetchRow($query);
         if (empty($res)) {
-            $journalNew = null;
-        } else {
-            $journalNew = $res;
-            return new Episciences_JournalNews($journalNew);
+            return null;
         }
-        return $journalNew;
+        return new Episciences_JournalNews($res);
     }
     public static function deleteByLegacyId(int $legacyId): bool
     {

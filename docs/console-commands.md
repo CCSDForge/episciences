@@ -21,6 +21,10 @@ php scripts/console.php <command> --help
 | [`app:generate-users`](#appgenerate-users) | Generate random test users |
 | [`app:init-dev-users`](#appinit-dev-users) | Seed the dev journal with 30 predefined users |
 | [`app:create-bot-user`](#appcreate-bot-user) | Create the `episciences-bot` service account |
+| [`user:purge-expired-tokens`](#userpurge-expired-tokens) | Delete the expired account link tokens (designed for cron) |
+| [`user:import-legacy-tokens`](#userimport-legacy-tokens) | One-off import of the still valid account links from the CAS token table |
+| [`user:anonymize-su-logs`](#useranonymize-su-logs) | Anonymize IP addresses in `user_su_log` records older than retention threshold |
+| [`users:normalize-affiliations`](#usersnormalize-affiliations) | Normalize legacy string-based `USER.affiliations` into `{label, rorId}` objects |
 | [`journal:create`](#journalcreate) | Create a new journal by cloning settings, menu, pages and appearance from a template journal |
 | [`journal:seed-demo`](#journalseed-demo) | Seed a journal with a small set of real demo submissions (volumes, sections, papers) for sandbox testing |
 | [`enrichment:extract-biblio-refs`](#enrichmentextract-biblio-refs) | Pre-extract bibliographic references via the Biblioref API (designed for cron) |
@@ -32,10 +36,18 @@ php scripts/console.php <command> --help
 | [`enrichment:classifications-jel`](#enrichmentclassifications-jel) | Enrich JEL classification codes from OpenAIRE Research Graph |
 | [`enrichment:classifications-msc`](#enrichmentclassifications-msc) | Enrich MSC 2020 classification codes from zbMath Open API |
 | [`enrichment:zb-reviews`](#enrichmentzb-reviews) | Discover and store zbMATH Open reviews |
+| [`enrichment:clear-cache`](#enrichmentclear-cache) | Purge OpenAIRE and Scholexplorer PSR-6 cache pools |
 | [`sitemap:generate`](#sitemapgenerate) | Generate a sitemap for a journal |
+| [`website:regenerate-headers`](#websiteregenerate-headers) | Regenerate the journal header files from `WEBSITE_HEADER` |
 | [`volume:merge-pdf`](#volumemerge-pdf) | Merge all volume PDFs for a journal |
 | [`doaj:export-volumes`](#doajexport-volumes) | Create DOAJ XML exports for journal volumes |
+| [`doaj:check-journals`](#doajcheck-journals) | Check journal indexing presence in DOAJ by ISSN |
+| [`doi:manage`](#doimanage) | Manage DOI lifecycle (papers and proceedings volumes): assign, submit to Crossref, check status, update |
 | [`zbjats:zip`](#zbjatszip) | Package PDF + zbJATS XML into a ZIP archive per volume |
+| [`papers:update-document`](#papersupdate-document) | Update the `DOCUMENT` JSON column in `PAPERS` from `Paper::toJson()` |
+| [`papers:clean-hal-descriptions`](#papersclean-hal-descriptions) | Strip HAL non-abstract `dc:description` markers from `PAPERS.RECORD` |
+| [`papers:delete`](#papersdelete) | Delete paper versions of a journal, with their files and every related row |
+| [`papers:backfill-licenses`](#papersbackfill-licenses) | Store the licence of the paper versions saved without one (one-off) |
 | [`import:sections`](#importsections) | Import journal sections from a CSV file |
 | [`import:volumes`](#importvolumes) | Import journal volumes from a CSV file |
 | [`import:papers`](#importpapers) | Import or update papers from a CSV file |
@@ -49,10 +61,12 @@ php scripts/console.php <command> --help
 | [`geoip:update`](#geoipupdate) | Download or update the GeoLite2-City.mmdb database |
 | [`solr:index`](#solrindex) | Enqueue (or synchronously run) Solr re-indexing for one or more papers |
 | [`solr:delete`](#solrdelete) | Enqueue (or synchronously run) a Solr deletion, by DOCID or by raw query |
-| [`episciences:worker`](#episciencesworker) | Continuously consume one Messenger queue (`solr_index` or `next_revalidation`) |
+| [`episciences:worker`](#episciencesworker) | Continuously consume one Messenger queue (`solr_index`, `next_revalidation` or `crossref_deposit`) |
 | [`episciences:queue`](#episciencesqueue) | Inspect and manage one Messenger queue |
 | [`next:revalidate-cache`](#nextrevalidate-cache) | Immediately trigger (or enqueue) Next.js cache revalidation for a journal and one or more tags |
+| [`episciences:manuscript:probe`](#episciencesmanuscriptprobe) | Resolve and download the manuscript of a paper version, as it will be submitted to Turnitin (diagnostic) |
 | [`notify:process-inbox`](#notifyprocess-inbox) | Process inbound COAR Notify notifications from repository inboxes (e.g. HAL) |
+| [`translations:update`](#translationsupdate) | Update translation strings in a PHP array file from a YAML config |
 
 ---
 
@@ -92,6 +106,78 @@ Creates the `episciences-bot` service account with a predefined UID and credenti
 ```bash
 php scripts/console.php app:create-bot-user
 ```
+
+---
+
+## Users
+
+Account activation, password reset and account setup links are stored in the `user_token` table (SHA-256 of the
+link token only). Their lifetimes are set in `config/pwd.json`, `USER_TOKEN` section, in seconds:
+
+| Key | Default | Link |
+|-----|---------|------|
+| `PASSWORD_RESET_TTL` | `3600` (1 hour) | Lost password |
+| `ACCOUNT_ACTIVATION_TTL` | `604800` (7 days) | Activation of a self-registered account |
+| `ACCOUNT_SETUP_TTL` | `1209600` (14 days) | First password of a reviewer account created by an editor |
+| `EMAIL_CHANGE_TTL` | `86400` (1 day) | Confirmation of a new e-mail address, sent to that address, and cancellation link sent to the current address |
+
+### `user:purge-expired-tokens`
+
+Deletes the expired account link tokens. Expired tokens are already refused: the purge only keeps the table small.
+Intended to run daily from cron.
+
+```bash
+php scripts/console.php user:purge-expired-tokens
+```
+
+---
+
+### `user:import-legacy-tokens`
+
+One-off, to run once right after creating the `user_token` table
+(`src/mysql/2026-10-23-create-user-token-table.sql`): imports the links sent before, from the CAS table
+`T_UTILISATEURS_TOKENS`, so that they keep working until they expire under the lifetimes above. Only the tokens of
+Episciences accounts are imported; the CAS table is only read (it is shared with other applications).
+A former password link cannot be told apart from an account setup link, so it gets the account setup lifetime.
+
+```bash
+php scripts/console.php user:import-legacy-tokens [--dry-run]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--dry-run` | Count the tokens to import without writing anything |
+
+---
+
+### `user:anonymize-su-logs`
+
+Anonymizes IP addresses in `user_su_log` records older than the retention threshold (default 365 days / 1 year).
+Supports IPv4 (`/16` mask, e.g. `1.1.1.1` → `1.1.0.0`) and IPv6 (`/48` mask).
+
+```bash
+php scripts/console.php user:anonymize-su-logs [options]
+```
+
+| Option | Shortcut | Default | Description |
+|--------|----------|---------|-------------|
+| `--days` | `-d` | `365` | Retention threshold in days (positive integer) |
+
+---
+
+### `users:normalize-affiliations`
+
+Normalizes legacy string-based `USER.affiliations` entries stored as raw `"Label #rorId"` strings back into canonical `{"label": ..., "rorId": ...}` JSON objects.
+
+```bash
+php scripts/console.php users:normalize-affiliations [options]
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--uid` | | Process only this user ID |
+| `--buffer` | `500` | Number of users to process per page |
+| `--dry-run` | | Report what would change without writing to the database |
 
 ---
 
@@ -201,22 +287,32 @@ php scripts/console.php enrichment:extract-biblio-refs [options]
 
 | Option | Description |
 |--------|-------------|
-| `--docid <id>` | Process only this DOCID (any status) |
+| `--docid <id>` | Process only this DOCID (ignores status filter) |
 | `--rvcode <code>` | Restrict processing to one journal |
 | `--dry-run` | Log what would be sent without calling the API |
-| `--published` | Also include `STATUS_PUBLISHED` papers (default: `STATUS_SUBMITTED` only) |
-| `--accepted` | Also include `STATUS_ACCEPTED` papers (default: `STATUS_SUBMITTED` only) |
+| `--submitted` | Filter on `STATUS_SUBMITTED` papers (`0`) |
+| `--ok-for-reviewing` | Filter on `STATUS_OK_FOR_REVIEWING` papers (`1`) |
+| `--being-reviewed` | Filter on `STATUS_BEING_REVIEWED` papers (`2`) |
+| `--accepted` | Filter on `STATUS_ACCEPTED` papers (`4`) |
+| `--accepted-final-version` | Filter on `STATUS_ACCEPTED_FINAL_VERSION_SUBMITTED_WAITING_FOR_COPY_EDITORS_FORMATTING` papers (`28`) |
+| `--ce-ready-to-publish` | Filter on `STATUS_CE_READY_TO_PUBLISH` papers (`23`) |
+| `--approved-by-author` | Filter on `STATUS_APPROVED_BY_AUTHOR_WAITING_FOR_FINAL_PUBLICATION` papers (`33`) |
+| `--published` | Filter on `STATUS_PUBLISHED` papers (`16`). Never selected by default: one-off catch-up for imported papers or papers published before extraction existed |
 | `--api-url <url>` | Override `EPISCIENCES_BIBLIOREF[URL]` at runtime (e.g. Docker-internal address) |
 
-By default the command targets papers with `STATUS_SUBMITTED`. Use `--published` and/or `--accepted` to broaden the scope. When `--docid` is given, no status filter is applied.
+References only need to be extracted when a new DOCID is created (new submission or new version). By default (when no status option is specified), the command processes every status a new DOCID can be created with (`submitted`, `ok-for-reviewing`, `being-reviewed`, `accepted`, `accepted-final-version`, `ce-ready-to-publish`, `approved-by-author`). When one or more status options are provided, processing is restricted exclusively to those requested statuses. Published papers are only processed with `--published`. When `--docid` is given, no status filter is applied.
 
-Each API call has a 360-second timeout (GROBID extraction can take several minutes). The command returns exit code 1 if any calls fail, so cron alerts fire on partial failures.
+The command outputs a summary table at the end of execution showing the result and reference count for each DOCID. Papers already extracted are only listed with `-v`.
+
+Each API call has a 360-second timeout (GROBID extraction can take several minutes). The command returns exit code 1 if any calls fail, so cron alerts fire on partial failures. Papers whose host is not allowed by the service (`Invalid URL`) or whose PDF contains no reference are reported as skipped and do not fail the run.
+
+> **Technical documentation:** see [biblioref-extraction.md](biblioref-extraction.md) for full architecture and lifecycle details.
 
 > **Docker note:** if the script runs inside a Docker container that cannot resolve the public hostname configured in `pwd.json`, use `--api-url` to point to the Docker-internal service address:
 > ```bash
 > php scripts/console.php enrichment:extract-biblio-refs \
 >   --api-url=http://citations-php-fpm \
->   --published
+>   --being-reviewed
 > ```
 
 Recommended cron schedule: daily (e.g. every night at 00:30).
@@ -241,6 +337,13 @@ php scripts/console.php enrichment:citations [options]
 ### `enrichment:creators`
 
 Enriches author ORCID identifiers from the OpenAIRE Research Graph and HAL TEI metadata.
+Before the enrichment, the stored authors of each paper are synchronized with its repository
+(the repository list and names win, the ORCID and affiliations already stored are kept, see
+[Stored authors](./metadata-enrichment.md#stored-authors-and-versions)). With `--dry-run -v`, the
+changes are listed without being written, with the ORCID conflicts and the stored ORCID or affiliations
+that would not be kept. Only published papers with a DOI are processed, also with `--paperid`. The
+command fails (exit code 1) when `PAPERS.DOCUMENT` could not be rebuilt for some papers whose authors were
+updated: run `papers:update-document` for the docids it lists.
 
 ```bash
 php scripts/console.php enrichment:creators [options]
@@ -258,7 +361,10 @@ php scripts/console.php enrichment:creators [options]
 
 ### `enrichment:licences`
 
-Enriches licence data for all papers by querying the source repository APIs.
+Enriches licence data of the published papers by querying the source repository APIs
+(HAL, arXiv, Zenodo, ARCHE, BAOBAB). The licence of the other repositories comes from the
+metadata of the record, at submission or when the metadata of the paper are updated.
+A licence chosen by the journal is never replaced.
 
 ```bash
 php scripts/console.php enrichment:licences [options]
@@ -268,6 +374,8 @@ php scripts/console.php enrichment:licences [options]
 |--------|-------------|
 | `--dry-run` | Preview changes without writing to the database |
 | `--rvcode <code>` | Restrict processing to one journal |
+
+A license saved by the journal is never replaced, nor the "No license" choice of the journal (raw license `NONE`). The HAL copyright notice ("Copyright - All rights reserved") is stored as returned by HAL, but read as no license.
 
 ---
 
@@ -349,6 +457,21 @@ php scripts/console.php enrichment:zb-reviews [options]
 
 ---
 
+### `enrichment:clear-cache`
+
+Purges the OpenAIRE Research Graph and Scholexplorer PSR-6 cache pools without querying the API. Necessary after an API format migration (e.g. v1 → v3) because cache keys (`md5($doi)`) carry no version marker.
+
+```bash
+php scripts/console.php enrichment:clear-cache [options]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--scholexplorer` | Also purge the Scholexplorer cache pools (`scholexplorerLinkData`, `scholexplorerAuthToken`) |
+| `--all` | Purge every cache pool (OpenAIRE + Scholexplorer) |
+
+---
+
 ## Sitemap
 
 ### `sitemap:generate`
@@ -369,6 +492,39 @@ php scripts/console.php sitemap:generate --all [--pretty]
 | `--rvcode=<code>` | RV code of the journal to process — mutually exclusive with `--all` |
 | `--all` | Process all active journals (STATUS = 1) — mutually exclusive with `--rvcode` |
 | `--pretty` | Pretty-print the XML output |
+
+---
+
+## Website
+
+### `website:regenerate-headers`
+
+Rewrites `data/<code>/layout/header.<lang>.html` from the `WEBSITE_HEADER` table, for every interface
+language of the journal. The layout serves these files as is and the web application only rewrites them when
+a journal saves its header: run this command after a change to the header rendering (e.g. output escaping)
+so that existing journals benefit from it.
+Exactly one of `--rvcode` or `--all` must be provided.
+
+```bash
+# One journal
+php scripts/console.php website:regenerate-headers --rvcode=<code> [--dry-run]
+
+# Every journal of the REVIEW table, whatever its status
+php scripts/console.php website:regenerate-headers --all [--dry-run]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--rvcode=<code>` | RV code of the journal to process — mutually exclusive with `--all` |
+| `--all` | Process every journal of the `REVIEW` table — mutually exclusive with `--rvcode` |
+| `--protocol=<https\|http>` | Protocol of the journal URLs used for the logo images (default: `https`) |
+| `--dry-run` | Report the files that would change without writing them |
+
+Only existing files whose content changes are rewritten. A missing file is reported (`missing`) but not created,
+since the layout shows no header for that language today. Files that are not generated from `WEBSITE_HEADER` are
+never modified and are listed at the end of the run for a manual check:
+- `orphan`: a header file exists but the journal has no `WEBSITE_HEADER` row;
+- `stale`: a header file exists for a language the journal does not offer.
 
 ---
 
@@ -407,6 +563,154 @@ php scripts/console.php doaj:export-volumes [options]
 | `--dry-run` | Simulate without writing files or updating cache |
 | `--ignore-cache` | Bypass cache and force re-export |
 | `--remove-cache` | Clear the cache for the given RV code before processing |
+
+---
+
+### `doaj:check-journals`
+
+Queries the DOAJ public API with ISSNs stored in `REVIEW_SETTING` to check journal indexing presence in DOAJ, display the matching DOAJ records, and detect missing journals.
+
+```bash
+php scripts/console.php doaj:check-journals
+```
+
+---
+
+## DOI Management
+
+### `doi:manage`
+
+Manages the DOI lifecycle for articles: assigns DOIs to accepted or published papers, submits deposits to the Crossref API, checks submission status, and updates metadata. With `--volumes`, registers and checks the DOIs of proceedings volumes. Replaces `scripts/getDoi.php`.
+
+```bash
+php scripts/console.php doi:manage [options]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--all` | Process every active journal with pending DOIs; only with `--request` or `--check` |
+| `--rvcode <code>` | Journal RV code |
+| `--rvid <id>` | Journal RVID (integer) |
+| `--paperid <id>` | Restrict `--update` or `--retry-failed` to a single paper ID; with `--update`, also re-sends a paper whose update is pending or was rejected |
+| `--assign-accepted` | Assign DOIs to accepted papers |
+| `--assign-published` | Assign DOIs to published papers |
+| `--request` | Submit assigned DOIs to Crossref deposit API |
+| `--check` | Check Crossref submission status |
+| `--update` | Re-send metadata to Crossref for already-registered DOIs (free update) |
+| `--retry-failed` | Re-send the deposits rejected by Crossref (`failed`, `update-failed`). Manual use only, never in a cron |
+| `--force` | Skip the confirmation asked above 20 DOIs (`--request`, `--update`, `--retry-failed`); no effect with the other actions |
+| `--volumes` | With `--request` or `--check` (and `--all`): handle the DOIs of proceedings volumes instead of papers |
+| `--fetch-journals` | Deprecated, use `--all`: fetch active journals list from the API (removed once the legacy crons are gone); refused with any target, action, `--paperid` or `--volumes` |
+| `--dry-run` | Simulate without writing; uses Crossref test API for `--request`/`--check`/`--update` |
+
+Each call takes exactly one action and exactly one of `--all`, `--rvcode` and `--rvid`; `--paperid` is only accepted
+with `--update` and `--retry-failed`, `--volumes` only with `--request` and `--check`. Inconsistent options are refused before any database connection, with a message
+on stderr (also with `--quiet`).
+
+Every deposit (`--request`, `--update`) goes through `Episciences\Crossref\DoiUpdater`: the Crossref XML is
+generated locally at sending time, and the deposit is refused (nothing sent, DOI status unchanged) when the paper
+does not meet the deposit rules (published version, DOI of the journal prefix, matching XML...). `--request` lists the
+DOIs to register before sending them. The command exits with a failure code when a paper was not sent, or when a
+deposit was sent but its DOI status could not be saved.
+
+`--check` moves a deposit rejected by Crossref to `failed` (registration) or `update-failed` (metadata update) and
+keeps the Crossref message in `doi_queue.last_error`; `--retry-failed` sends these deposits again once their cause is
+fixed. A rejection is logged as an error (also with `--dry-run`, which writes nothing), and `--check` exits with a
+failure code when a deposit was rejected or its status could not be read or saved; the other papers are checked anyway. See [DOI management workflow](doi-management-workflow.md).
+
+#### Proceedings volumes (`--volumes`)
+
+A DOI set in the volume form is queued in `doi_queue_volumes` with status `assigned`. From then on the form can no
+longer change it (`assigned`, `requested`, `public`); only a `failed` DOI can be changed or removed again.
+
+- `--request --volumes` claims the DOI (`assigned` -> `requested`, under the journal lock shared with the volume form,
+  so that the form cannot change it meanwhile), checks it, then deposits the volume (conference and proceedings
+  metadata, without its papers) as `{rvcode}-volume-{vid}.xml`. The XML is the one of `/volume/export/id/{vid}`.
+  A DOI being edited in the form is skipped with a warning and sent on the next run.
+- The deposit is refused (nothing sent, error logged, DOI set to `failed`) when the journal does not register its
+  DOIs with Crossref or has them disabled, when the DOI is not a valid DOI of the journal's current prefix
+  (`DoiDepositGuard::checkProceedingsDoi()`), or when the volume is not a proceedings or has no DOI, conference name or
+  title. A failed upload (network, Crossref error) gives the DOI back (`assigned`) to be sent on the next run.
+- `--check --volumes` sets the status to `public` once Crossref confirms the DOI. A deposit rejected by Crossref is
+  logged as an error and becomes `failed`, like a refused deposit: the cron no longer sends it, the volume form unlocks the DOI and shows
+  "Dépôt à reprendre", and saving the volume queues it again (`assigned`) for the next `--request --volumes`.
+- A DOI claimed but unknown to Crossref (`unknown_submission`) one hour after its claim, for instance because the
+  process stopped before the upload, is logged as an error and goes back to `assigned`, to be sent on the next run.
+- Before the first deployment, apply `src/mysql/2026-12-02-alter-doi_queue_volumes-failed-status.sql`: it adds the
+  `failed` status and sets aside the `assigned` rows written by the former volume form, so that the cron does not
+  deposit them without a decision.
+
+```bash
+php scripts/console.php doi:manage --rvcode=<code> --request --volumes [--dry-run]
+php scripts/console.php doi:manage --rvcode=<code> --check --volumes [--dry-run]
+```
+
+#### All journals (`--all`)
+
+`--all` only processes the active journals that have DOIs waiting for the action: `assigned` for `--request`,
+`requested` or `update-pending` for `--check`, on published papers; with `--volumes`, `assigned` for `--request` and
+`requested` for `--check`, in `doi_queue_volumes`. It is refused with `--assign-*` (mass assignment),
+`--update` (one-off operation) and `--retry-failed` (manual use only).
+
+- Journals are processed in random order, in a single process. An exception on a journal is logged and the next
+  journals are processed.
+- A fatal PHP error (memory exhausted, `exit()` in a dependency) stops the process. The log line
+  `Processing journal {rvcode}` written before each journal names the journal in cause; the random order keeps it from
+  blocking the same journals at every run.
+- Every line logged while a journal is processed carries its code in the `rvcode` extra field.
+- An inactive journal that still has pending DOIs is skipped, with a `debug` line only (the cron runs every minute):
+  handle its DOIs manually with `--rvcode`.
+- `--all` refuses to run when the `RVCODE` environment variable is set: its journal constants would apply to every
+  journal.
+- No pending DOI: exit code `0` and a single info line in the log.
+
+#### Confirmation above 20 DOIs
+
+Above 20 DOIs, `--request`, `--update` and `--retry-failed` ask for a confirmation. Without a terminal
+(`--no-interaction`, cron) the answer is no: the DOIs of this journal stay pending and a warning is logged at every run
+until someone sends them:
+
+```
+{rvcode}: 25 DOIs pending, above the limit of 20. Run doi:manage --rvcode {rvcode} --request --force to send them.
+```
+
+#### One run per journal and action
+
+Each journal is processed under a non-blocking lock per action
+(`{CACHE_PATH_METADATA}{rvcode}/doi_manage_{action}.lock`), taken by every `doi:manage` process. A manual
+`--rvcode X --request --force` and the `--all --request` cron therefore never send the same DOIs twice: the run that
+finds the lock held logs a warning, skips the journal and exits with `1`.
+
+#### Exit codes
+
+- `0`: every journal processed, including when no journal had pending DOIs.
+- `1`: invalid options, unknown journal, or at least one journal failed (journal locked by another run, exception, paper
+  refused by `DoiUpdater`, deposit or volume rejected by Crossref, volume refused, status not fetched or not saved,
+  confirmation refused above 20 DOIs). The failed journals and their cause are listed in a final `error` log line.
+
+A paper refused by `DoiUpdater` (most often a DOI that must not be deposited) is a real problem, not noise: it is
+logged as an error (`{rvcode}: N of M paper(s) were not sent to Crossref`, after the reason given by `DoiUpdater`) at
+every run until the paper or its DOI is fixed, and keeps its `assigned` status. One error never stops the run: the
+other papers of the journal and the other journals are processed; only the exit code reports it. An exception on a
+paper or a volume (database error...) is handled the same way, and so is a proceedings volume refused or rejected by
+Crossref.
+
+#### Cron
+
+```cron
+# Register the assigned DOIs of all active journals (every minute)
+* * * * * flock -n /var/lock/episciences_doi_request.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --request --no-interaction --quiet >> /path/to/episciences/logs/doi_request_cron.log 2>&1
+
+# Check the Crossref status of the deposits of all active journals (every 5 minutes)
+*/5 * * * * flock -n /var/lock/episciences_doi_check.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --check --no-interaction --quiet >> /path/to/episciences/logs/doi_check_cron.log 2>&1
+
+# Register, then check, the proceedings volume DOIs of all active journals (every 5 minutes)
+*/5 * * * * flock -n /var/lock/episciences_doi_volumes_request.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --request --volumes --no-interaction --quiet >> /path/to/episciences/logs/doi_volumes_cron.log 2>&1
+*/5 * * * * flock -n /var/lock/episciences_doi_volumes_check.lock /usr/bin/php /path/to/episciences/scripts/console.php doi:manage --all --check --volumes --no-interaction --quiet >> /path/to/episciences/logs/doi_volumes_cron.log 2>&1
+```
+
+With `--quiet`, the reference log is `getDoi_YYYY-MM-DD.log`; the cron output file only receives what Monolog cannot
+catch (fatal PHP errors, option errors).
 
 ---
 
@@ -480,6 +784,118 @@ their absence from the CSV is expected.
 > for a paper that is already published re-triggers an assign *and* unassign
 > (`Episciences\Paper\Import\PaperImporter::processEditors()`) — this is existing `import:papers`
 > behavior, not a bug, but it does add log noise for every published paper in the file.
+
+---
+
+## Papers
+
+### `papers:update-document`
+
+Updates the `DOCUMENT` JSON column in the `PAPERS` table from `Paper::toJson()`. Replaces `scripts/UpdatePapersNewJsonFieldDocument.php`.
+
+```bash
+php scripts/console.php papers:update-document [options]
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--docid <id>` | | Process only this DOCID |
+| `--sqlwhere <clause>` | | SQL `WHERE` clause to filter DOCIDs (trusted input only) |
+| `--buffer <n>` | `500` | Number of papers to process per page |
+| `--update-record` | | Refresh the `RECORD` column from repository before updating `DOCUMENT` |
+| `--notify` | | Send COAR notifications after processing each paper |
+| `--json` | | Output each paper JSON to stdout (one per line, compatible with jq) |
+| `--dry-run` | | Build SQL queries without executing |
+
+---
+
+### `papers:clean-hal-descriptions`
+
+Strips HAL non-abstract `dc:description` markers from the `RECORD` XML column in `PAPERS` to keep legacy rows consistent with new ingestions. Can automatically update `PAPERS.DOCUMENT` and queue Solr re-indexing.
+
+```bash
+php scripts/console.php papers:clean-hal-descriptions [options]
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--docid <id>` | | Process only this DOCID |
+| `--buffer <n>` | `500` | Number of papers to process per page |
+| `--update-document` | | Regenerate `PAPERS.DOCUMENT` for modified papers via `papers:update-document` |
+| `--no-reindex` | | Do not queue a Solr reindex for modified papers |
+| `--dry-run` | | Report what would change without writing anything |
+
+---
+
+### `papers:delete`
+
+Deletes paper versions of a journal, with their files and every related row (tables listed in `Episciences_PapersManager::VERSION_TABLES` and `PAPER_TABLES`). Replaces `scripts/DeletePaper.php`.
+
+```bash
+php scripts/console.php papers:delete --rvcode=<code> <docid>... [--dry-run]
+```
+
+| Argument / option | Default | Description |
+|--------|---------|-------------|
+| `docids` | | DOCIDs of the paper versions to delete, separated by spaces or commas; required |
+| `--rvcode` | | Code of the journal the papers belong to; required |
+| `--dry-run` | off | Check the papers without deleting anything |
+
+Deleting cannot be undone: before deleting, the command asks to type `Yes delete I understand the consequences`.
+Any other answer, or the non-interactive mode (`-n`), deletes nothing. `--dry-run` does not ask.
+
+A paper of another journal, or a missing paper, is reported and skipped. Rows shared by every version of a
+paper (authors, DOI queue, volume position, projects, conflicts of interest) are deleted with the last version
+only. The deletion of a paper version is all or nothing: when it fails, nothing is deleted and the cause is
+displayed. The command exits with a failure code if any paper version could not be deleted. Deletions and
+failures are logged to `papers_delete-YYYY-MM-DD.log` in the log directory.
+
+Example:
+
+```bash
+php scripts/console.php papers:delete --rvcode=dev 123 124 --dry-run
+php scripts/console.php papers:delete --rvcode=dev 123,124
+```
+
+---
+
+### `papers:backfill-licenses`
+
+Stores the licence of the paper versions saved without any licence (no raw licence, no SPDX code), the way
+a new version gets it ([#1578](https://github.com/CCSDForge/episciences/pull/1578)): from the repository licence
+API (HAL, arXiv, Zenodo, ARCHE, BAOBAB), or, for a tmp version, copied from the previous version. The paper
+versions saved before that change have no licence, and the journal is asked to set one before publication.
+Run it once after the deployment.
+
+```bash
+php scripts/console.php papers:backfill-licenses [options]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--dry-run` | List the paper versions to process, without calling the repositories nor writing |
+| `--rvcode <code>` | Restrict processing to one journal |
+| `--docid <id>` | Restrict processing to this DOCID; repeatable |
+
+A licence chosen by the journal is never replaced: only the paper versions without any licence are selected, in the
+enabled journals.
+Obsolete, deleted, removed, refused and abandoned versions are left out, except the obsolete tmp versions: the
+next tmp version copies their licence. Versions are processed oldest first, so that a tmp version finds the
+licence of the previous version.
+
+The paper versions of a repository without licence API are listed as `skipped`: their licence comes from the
+metadata of the record. A version still without licence after the run (`still missing`) has no licence in its
+repository: the journal can set it. A version reported as `all rights reserved` got the HAL copyright notice from
+its repository, which grants no licence (the missing licence alert stays: the journal can set a licence or choose
+"No license"), or, for a tmp version, the "No license" chosen by the journal for the previous version. Results are logged to `papers_backfill-licenses-YYYY-MM-DD.log` in the
+log directory.
+
+Example:
+
+```bash
+php scripts/console.php papers:backfill-licenses --rvcode=dev --dry-run
+php scripts/console.php papers:backfill-licenses --docid 123 --docid 124
+```
 
 ---
 
@@ -644,7 +1060,7 @@ visits into `STAT_TEMP`. Supports plain and `.gz`-compressed log files. Duplicat
 via the `STAT_PROCESSING_LOG` table (use `--force` to reprocess).
 
 > **Prerequisite:** run `src/mysql/2025-08-24-stat-processing-log-table.sql` before the first use.
-> See [docs/STATISTICS_UPDATE_README.md](./STATISTICS_UPDATE_README.md) for the full pipeline overview.
+> See [docs/statistics-update-readme.md](./statistics-update-readme.md) for the full pipeline overview.
 
 ```bash
 php scripts/console.php stats:import-logs [options]
@@ -832,7 +1248,7 @@ php scripts/console.php next:revalidate-cache --queue epijinfo articles articles
 
 ## Messenger queues
 
-Two independent queues share the same generic Symfony Messenger + Doctrine
+Three independent queues share the same generic Symfony Messenger + Doctrine
 DBAL transport infrastructure (`library/Episciences/Messenger/*`), each with
 its own `messenger_messages`/`messenger_failed` rows (scoped by the
 `queue_name` column) and its own dispatch-failure table:
@@ -841,6 +1257,7 @@ its own `messenger_messages`/`messenger_failed` rows (scoped by the
 |---|---|---|---|
 | `solr_index` | `Episciences\Solr\Indexing\Enqueue\SolrIndexing` | Index/delete a paper in Solr | `solr_enqueue_failures` |
 | `next_revalidation` | `Episciences\Next\RevalidationService` | POST a Next.js `revalidateTag()` request | `next_revalidation_enqueue_failures` |
+| `crossref_deposit` | `Episciences\Crossref\Enqueue\CrossrefDeposit` | Send a Crossref metadata update of a registered DOI (off unless `DOI.AUTO_UPDATE_ENABLED`, see [DOI management workflow](doi-management-workflow.md#automatic-metadata-updates)) | `crossref_deposit_enqueue_failures` |
 
 Both are consumed and administered by the same two generic commands,
 `episciences:worker` and `episciences:queue`, selected via `--transport`
@@ -867,6 +1284,11 @@ message is still worth:
 |---|---|---|---|
 | `solr_index` | 5 | 5s, 15s, 45s, ... (×3, capped at 30min) | up to ~30min |
 | `next_revalidation` | 4 | 1s, 4s, 16s, 60s (×4) | ~81s |
+| `crossref_deposit` | 5 | 1min, 3min, 9min, 27min, 1h (×3, capped at 1h) | ~1h40 |
+
+Each delay is randomised by ±10% (the default jitter of Messenger's
+`MultiplierRetryStrategy`), so retries of messages that failed together do
+not all hit Solr or Next.js at the same instant.
 
 A failed message stays in `messenger_failed` until inspected or retried via
 `episciences:queue --transport=<name>`.
@@ -885,7 +1307,14 @@ tables the first one already created — see `--setup` below):
 ```bash
 php scripts/console.php episciences:queue --transport=solr_index --setup
 php scripts/console.php episciences:queue --transport=next_revalidation --setup
+php scripts/console.php episciences:queue --transport=crossref_deposit --setup
 ```
+
+The `crossref_deposit` worker is only needed where automatic Crossref updates
+are on (`DOI.AUTO_UPDATE_ENABLED`). It is not part of the Docker Compose stack,
+so that a development environment never sends a deposit to Crossref; on a
+server, enable `episciences-worker@crossref_deposit`. It refuses to start
+without the Crossref credentials.
 
 ### Deploying the workers
 
@@ -1103,14 +1532,54 @@ php scripts/console.php episciences:queue --transport=<solr_index|next_revalidat
 | `--stats` | Show pending and failed message counts |
 | `--list-failed` | List failed messages (id, message class, exception, error) |
 | `--retry <id>` | Retry the failed message with this id, synchronously, in this process |
+| `--retry-all` | Retry the failed messages synchronously, in this process (at most `--limit`, default: 500) |
 | `--setup` | Create the `messenger_messages`/`messenger_failed` tables and this transport's own dispatch-failure table if they don't exist yet (one-time, per environment *and per transport* — see above) |
 | `--list-dispatch-failures` | List enqueue calls that failed even after their bounded producer-side retry — these never made it into `messenger_messages` at all, so they don't show up in `--list-failed` |
 | `--retry-dispatch-failure <id>` | Re-attempt a recorded dispatch failure; removes it from the dispatch-failure table on success |
-| `--limit <n>` | Limit for `--list-failed` / `--list-dispatch-failures` (default: 50) |
+| `--limit <n>` | Limit for `--list-failed` / `--list-dispatch-failures` (default: 50) or `--retry-all` (default: 500) |
 
-Exactly one of `--stats`, `--list-failed`, `--retry`, `--setup`,
+Exactly one of `--stats`, `--list-failed`, `--retry`, `--retry-all`, `--setup`,
 `--list-dispatch-failures` or `--retry-dispatch-failure` is required, and
 both it and `--transport` are validated before any bootstrap.
+
+---
+
+## Turnitin
+
+### `episciences:manuscript:probe`
+
+Resolves and downloads the manuscript of a paper version exactly as the Turnitin
+similarity check will (`Episciences\Tca\Manuscript\RepositoryManuscriptSource`),
+and prints its file name, size and MIME type. Use it to check that a repository
+serves an analysable file before submitting anything to Turnitin.
+
+The main file is always downloaded from the repository, never read from the local
+backup copy (`data/{rvcode}/files/{docid}/documents/{docid}.pdf`), which may hold
+another file of the paper or a previous version. For a dataset or software, the
+repository holds the data or the code: the file checked is the latest data
+descriptor uploaded to Episciences (`data/{rvcode}/files/{docid}/dd/`). A temporary
+version is uploaded to Episciences too: its file is read from
+`data/{rvcode}/files/{paperid}/tmp/`. Nothing designates the manuscript among
+several attached files (the article and the answer to the reviewers, for
+instance), so only a temporary version with a single file is checked. Temporary
+versions with several files, datasets and software without data descriptor,
+missing, removed or restricted files and files not downloaded within 15 minutes
+give no manuscript: run with `-v` to print the reason. Run the command as the
+web server user (`www-data`), which can write the log. The log is written to
+`tca_manuscript-<date>.log`, the same file as the Turnitin integration.
+
+```bash
+php scripts/console.php episciences:manuscript:probe <docid> [--save=<path>] [-v]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--save <path>` | Write the downloaded file to this path (refused if it already exists) |
+| `-v` | Print every step of the resolution, including why no manuscript was found |
+
+Exit codes: `0` a manuscript was found, `1` no analysable manuscript or the
+repository failed (the message says whether a retry may succeed), `2` invalid
+arguments.
 
 ---
 
@@ -1133,3 +1602,22 @@ php scripts/console.php notify:process-inbox [options]
 | `--notification-id` | | | Process only this specific notification ID (UUID) — useful for debugging issues |
 
 **Logs:** Output is written to `logs/inboxNotifications_YYYY-MM-DD.log` and printed to stdout.
+
+---
+
+## Translations
+
+### `translations:update`
+
+Updates translation strings in a PHP array file based on a YAML configuration file. Replaces `scripts/translationUpdater.php`.
+
+```bash
+php scripts/console.php translations:update --config=<path> [options]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--config <path>` | **Required.** Path to YAML configuration file (defines `inputFile`, `outputFile`, `search`, `replace`) |
+| `--force` | Overwrite destination file without prompting |
+| `--case-sensitive` | Case-sensitive search (default is case-insensitive) |
+| `--log <path>` | Optional path to a log file |

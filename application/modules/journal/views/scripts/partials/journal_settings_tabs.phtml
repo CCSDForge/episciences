@@ -1,0 +1,23 @@
+<?php
+/**
+ * Tabs linking the journal settings pages: general settings (review/settings), licenses
+ * (review/licenses), submission checklist (submissionchecklist/index) and DOI settings
+ * (doi/settings, only shown to those who can edit them).
+ *
+ * Partial parameters:
+ * - active: 'general', 'licenses', 'checklist' or 'doi'
+ * - canEditDoiSettings: whether the DOI tab is shown
+ *
+ * @var Zend_View $this
+ */
+$active = $this->active ?? 'general';
+$tabs = [
+    'general' => ['/review/settings', 'Général', 'fa-sliders'],
+    'licenses' => ['/review/licenses', 'Licences', 'fa-scale-balanced'],
+    'checklist' => ['/submissionchecklist', 'Checklist de soumission', 'fa-list-check'],
+];
+if (!empty($this->canEditDoiSettings) || $active === 'doi') {
+    $tabs['doi'] = ['/doi/settings', 'DOI', 'fa-fingerprint'];
+}
+
+echo $this->partial('partials/page_tabs.phtml', ['label' => 'Paramètres de la revue', 'tabs' => $tabs, 'active' => $active]);

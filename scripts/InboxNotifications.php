@@ -8,6 +8,7 @@ use Episciences\Notify\NotifySourceConfig;
 use Episciences\Notify\NotifySourceRegistry;
 use Episciences\Notify\PayloadValidator;
 use Episciences\Notify\PreprintUrlParser;
+use Episciences\Reviewer\InvitationToken;
 use scripts\AbstractScript;
 
 require_once "AbstractScript.php";
@@ -478,6 +479,8 @@ class InboxNotifications extends AbstractScript
             ],
             'rvid' => $journal->getRvid(),
             'isEpiNotify' => true,
+            // Debug mode: nothing is written, the refused paper keeps its identifier
+            'isDryRun' => $this->isDebug(),
         ];
 
         try {
@@ -503,11 +506,13 @@ class InboxNotifications extends AbstractScript
             $this->logger->warning($uResult['message']);
         }
 
+        $isRefused = $context->getStatus() === Episciences_Paper::STATUS_REFUSED;
+
         if ($this->isDebug()) {
             return false;
         }
 
-        if ($context->getStatus() === Episciences_Paper::STATUS_REFUSED) {
+        if ($isRefused) {
             return $this->handleRefusedPaperReplacement($paper, $context, $journal, $data);
         }
 
@@ -526,14 +531,23 @@ class InboxNotifications extends AbstractScript
     ): bool
     {
         $paper->setPaperid($context->getPaperid());
+        // Same paper id: the submission date is shared by all the versions of a paper
+        $paper->setSubmission_date($context->getSubmission_date());
 
-        $isAdded = $this->getFirstSubmissionResult($paper, $journal, $data, [
-            'canBeReplaced' => true,
-            'logDetails' => [
-                'oldStatus' => Episciences_Paper::STATUS_REFUSED,
-                'oldDocId' => $context->getDocid(),
-            ],
-        ]);
+        try {
+            $isAdded = $this->getFirstSubmissionResult($paper, $journal, $data, [
+                'canBeReplaced' => true,
+                'logDetails' => [
+                    'oldStatus' => Episciences_Paper::STATUS_REFUSED,
+                    'oldDocId' => $context->getDocid(),
+                ],
+            ]);
+        } finally {
+            // The new submission has not been saved: the refused paper keeps its identifier
+            if (!$paper->getDocid()) {
+                $context->restoreRefusedIdentifier();
+            }
+        }
 
         if (!$isAdded) {
             $this->logger->critical(sprintf(
@@ -561,6 +575,9 @@ class InboxNotifications extends AbstractScript
         $context->setRecord($paper->getRecord());
         $context->setWhen($paper->getWhen());
         $context->save();
+
+        // The backup copy of the main document is keyed on the DOCID: it holds the previous version
+        Episciences_Paper_DocumentBackup::deleteForPaper((int)$context->getDocid(), (int)$context->getRvid());
 
         $this->logAction($context, $logDetails, self::VERSION_UPDATE);
 
@@ -849,7 +866,11 @@ class InboxNotifications extends AbstractScript
             $this->logger->critical($e->getMessage());
         }
 
-        Episciences_PapersManager::keepOnlyUsersWithoutConflict($paper->getPaperid(), $recipients);
+        // Pass the RVID explicitly: the RVID constant is not defined in CLI
+        // On a first submission no conflict declaration exists yet, so keep every recipient
+        if (!$isFirstSubmission) {
+            Episciences_PapersManager::keepOnlyUsersWithoutConflict($paper->getPaperid(), $recipients, $journal->getRvid());
+        }
         unset($recipients[$paper->getUid()]);
 
         if (!$isFirstSubmission && $originalRequest !== null) {
@@ -1341,6 +1362,11 @@ class InboxNotifications extends AbstractScript
                 $oInvitation->getId()
             );
 
+            $linkToken = (new InvitationToken())->forInvitation($oInvitation);
+            if ($linkToken !== null) {
+                $invitationUrl .= '&' . InvitationToken::URL_PARAM . '=' . $linkToken;
+            }
+
             $oAssignment->setInvitation_id($oInvitation->getId());
             $oAssignment->save();
 
@@ -1397,11 +1423,16 @@ class InboxNotifications extends AbstractScript
         $enrichment = $additionalPaperData[Episciences_Repositories_Common::ENRICHMENT] ?? [];
 
         if (Episciences_Repositories::getApiUrl($paper->getRepoid())) {
-            Episciences_Submit::datasetsProcessing($paper);
+            try {
+                Episciences_Submit::datasetsProcessing($paper);
+            } catch (Throwable $e) {
+                // The linked data that could be stored are: the authors and the enrichment are still stored
+                $this->logger->error(sprintf('Linked data error for paper %s: %s', $paper->getIdentifier(), $e->getMessage()));
+            }
         }
 
         if (!isset($enrichment[Episciences_Repositories_Common::CONTRIB_ENRICHMENT])) {
-            Episciences_Paper_AuthorsManager::InsertAuthorsFromPapers($paper);
+            Episciences_Paper_Authors_Repository::syncFromPaper($paper);
         }
 
         Episciences_Submit::enrichmentProcess($paper, $enrichment);
@@ -1417,6 +1448,15 @@ class InboxNotifications extends AbstractScript
             }
         } catch (JsonException|\Psr\Cache\InvalidArgumentException $e) {
             $this->logger->critical($e->getMessage());
+        }
+
+        // PAPERS.DOCUMENT (API, CSL export) was built before the authors and the enrichment were stored
+        try {
+            if (!Episciences_PapersManager::updateJsonDocumentData((int)$paper->getDocid())) {
+                $this->logger->error(sprintf('DOCUMENT update failed for paper %s after the enrichment', $paper->getIdentifier()));
+            }
+        } catch (Throwable $e) {
+            $this->logger->error(sprintf('DOCUMENT update failed for paper %s: %s', $paper->getIdentifier(), $e->getMessage()));
         }
     }
 

@@ -1,0 +1,12 @@
+{
+  "response":{
+    "numFound":1,
+    "start":0,
+    "maxScore":5.972308,
+    "numFoundExact":true,
+    "docs":[{
+      "citationFull_s":"Lisa Eberhardt, Jonas Breuling, Simon R Eugster, Remco I Leine, Vincent Acary. Open Review of \"One-dimensional elastoplastic models with isotropic hardening as differential inclusions in primal form\". 2026. <a target=\"_blank\" href=\"https://hal.science/hal-05758441v1\">&#x27E8;hal-05758441&#x27E9;</a>",
+      "docType_s":"OTHER"
+    }]
+  }
+}

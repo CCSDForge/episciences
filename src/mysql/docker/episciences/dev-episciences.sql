@@ -24,7 +24,9 @@ CREATE TABLE `authors` (
                            `idauthors` int UNSIGNED NOT NULL,
                            `authors` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'json',
                            `paperid` int UNSIGNED NOT NULL,
-                           `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                           `docid` int UNSIGNED NULL DEFAULT NULL COMMENT 'NULL: authors of the latest version; set: authors of a former version',
+                           `date_updated` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                           `docid_key` int UNSIGNED GENERATED ALWAYS AS (IFNULL(`docid`, 0)) STORED
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -7565,7 +7567,9 @@ CREATE TABLE `data_descriptor` (
 CREATE TABLE `doi_queue` (
                              `id_doi_queue` int UNSIGNED NOT NULL,
                              `paperid` int UNSIGNED NOT NULL,
-                             `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+                             `doi_status` enum('assigned','requested','public','','update-pending','failed','update-failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'assigned',
+                             `last_error` text COLLATE utf8mb4_unicode_ci,
+                             `last_deposit_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
                              `date_init` datetime NOT NULL,
                              `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7579,7 +7583,7 @@ CREATE TABLE `doi_queue` (
 CREATE TABLE `doi_queue_volumes` (
                                      `id` int UNSIGNED NOT NULL,
                                      `vid` int UNSIGNED NOT NULL,
-                                     `doi_status` enum('assigned','requested','public','') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
+                                     `doi_status` enum('assigned','requested','public','','failed') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'assigned',
                                      `date_init` datetime NOT NULL,
                                      `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7605,6 +7609,20 @@ CREATE TABLE `files` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `JOURNAL_SETTING`
+--
+
+CREATE TABLE `JOURNAL_SETTING` (
+                                   `ID` int UNSIGNED NOT NULL,
+                                   `RVID` int UNSIGNED NOT NULL,
+                                   `SETTING` json NOT NULL,
+                                   `CREATED_AT` datetime DEFAULT CURRENT_TIMESTAMP,
+                                   `UPDATED_AT` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `mailing_lists`
 --
 
@@ -7613,8 +7631,32 @@ CREATE TABLE `mailing_lists` (
                                  `rvid` int UNSIGNED NOT NULL,
                                  `name` varchar(255) NOT NULL,
                                  `type` varchar(50) DEFAULT NULL,
-                                 `status` tinyint NOT NULL DEFAULT '1'
+                                 `status` tinyint NOT NULL DEFAULT '1',
+                                 `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                 `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `license_spdx`
+-- Filled from the official SPDX list by: php scripts/console.php import:spdx-license-list
+--
+
+CREATE TABLE `license_spdx` (
+                                `code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+                                `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+                                `recommended` tinyint(1) NOT NULL DEFAULT '0'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `license_spdx`
+--
+
+INSERT INTO `license_spdx` (`code`, `name`, `recommended`) VALUES
+('LicenseRef-arXiv-nonexclusive-distrib-1.0', 'arXiv.org - Non-exclusive license to distribute', 0),
+('LicenseRef-arXiv-assumed-1991-2003', 'arXiv.org - Assumed non-exclusive license to distribute', 0),
+('LicenseRef-HAL-authorisation-1.0', 'HAL authorisation v1', 0);
 
 -- --------------------------------------------------------
 
@@ -7669,10 +7711,12 @@ CREATE TABLE `MAIL_LOG` (
 CREATE TABLE `MAIL_TEMPLATE` (
                                  `ID` int UNSIGNED NOT NULL,
                                  `PARENTID` int UNSIGNED DEFAULT NULL,
+                                 `IS_VARIANT` tinyint UNSIGNED NOT NULL DEFAULT '0',
                                  `RVID` int UNSIGNED DEFAULT NULL,
                                  `RVCODE` varchar(25) DEFAULT NULL,
                                  `KEY` varchar(255) NOT NULL,
                                  `TYPE` varchar(255) NOT NULL,
+                                 `REFUSAL_TYPE` varchar(32) DEFAULT NULL,
                                  `POSITION` int UNSIGNED DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
 
@@ -7681,107 +7725,120 @@ CREATE TABLE `MAIL_TEMPLATE` (
 --
 
 INSERT INTO `MAIL_TEMPLATE` (`ID`, `PARENTID`, `RVID`, `RVCODE`, `KEY`, `TYPE`, `POSITION`) VALUES
-(NULL, NULL, NULL, NULL, 'paper_abandon_publication_author_copy', 'abandon_publication_process', NULL),
-(NULL, NULL, NULL, NULL, 'paper_abandon_publication_by_author_author_copy', 'abandon_publication_process', NULL),
-(NULL, NULL, NULL, NULL, 'paper_abandon_publication_editor_copy', 'abandon_publication_process', NULL),
-(NULL, NULL, NULL, NULL, 'paper_abandon_publication_no_assigned_editors', 'abandon_publication_process', NULL),
-(NULL, NULL, NULL, NULL, 'paper_abandon_publication_reviewer_removal', 'abandon_publication_process', 3),
-(NULL, NULL, NULL, NULL, 'paper_accepted', 'paper_final_decision', 1),
-(NULL, NULL, NULL, NULL, 'paper_accepted_editors_copy', 'paper_final_decision', 2),
-(NULL, NULL, NULL, NULL, 'paper_accepted_tmp_version', 'paper_final_decision', 3),
-(NULL, NULL, NULL, NULL, 'paper_ask_other_editors', 'paper_final_decision', NULL),
-(NULL, NULL, NULL, NULL, 'paper_ce_accepted_final_version_author_copy', 'paper_copy_editing', 14),
-(NULL, NULL, NULL, NULL, 'paper_ce_accepted_final_version_copyeditor_and_editor_copy', 'paper_copy_editing', 13),
-(NULL, NULL, NULL, NULL, 'paper_ce_author_sources_deposed_response_author_copy', 'paper_copy_editing', 8),
-(NULL, NULL, NULL, NULL, 'paper_ce_author_sources_deposed_response_copyeditors_and_editors_copy', 'paper_copy_editing', 7),
-(NULL, NULL, NULL, NULL, 'paper_ce_author_vesrion_finale_deposed_author_copy', 'paper_copy_editing', 12),
-(NULL, NULL, NULL, NULL, 'paper_ce_author_vesrion_finale_deposed_editor_and_copyeditor_copy', 'paper_copy_editing', 11),
-(NULL, NULL, NULL, NULL, 'paper_ce_review_formatting_deposed_author_copy', 'paper_copy_editing', 16),
-(NULL, NULL, NULL, NULL, 'paper_ce_review_formatting_deposed_editor_and_copyeditor_copy', 'paper_copy_editing', 15),
-(NULL, NULL, NULL, NULL, 'paper_ce_waiting_for_author_formatting_author_copy', 'paper_copy_editing', 10),
-(NULL, NULL, NULL, NULL, 'paper_ce_waiting_for_author_formatting_editor_and_copyeditor_copy', 'paper_copy_editing', 9),
-(NULL, NULL, NULL, NULL, 'paper_ce_waiting_for_author_sources_author_copy', 'paper_copy_editing', 6),
-(NULL, NULL, NULL, NULL, 'paper_ce_waiting_for_author_sources_editor_copy', 'paper_copy_editing', 5),
-(NULL, NULL, NULL, NULL, 'paper_comment_answer_editor_copy', 'paper_comment', 4),
-(NULL, NULL, NULL, NULL, 'paper_comment_answer_reviewer_copy', 'paper_comment', 3),
-(NULL, NULL, NULL, NULL, 'paper_comment_author_copy', 'paper_comment', 1),
-(NULL, NULL, NULL, NULL, 'paper_comment_by_editor_editor_copy', 'paper_comment', 5),
-(NULL, NULL, NULL, NULL, 'paper_comment_editor_copy', 'paper_comment', 2),
-(NULL, NULL, NULL, NULL, 'paper_continue_publication_author_copy', 'continue_publication_process', NULL),
-(NULL, NULL, NULL, NULL, 'paper_continue_publication_editor_copy', 'continue_publication_process', NULL),
-(NULL, NULL, NULL, NULL, 'paper_copyeditor_assign', 'paper_copy_editing', 1),
-(NULL, NULL, NULL, NULL, 'paper_copyeditor_assign_author_copy', 'paper_copy_editing', 3),
-(NULL, NULL, NULL, NULL, 'paper_copyeditor_assign_editor_copy', 'paper_copy_editing', 2),
-(NULL, NULL, NULL, NULL, 'paper_copyeditor_unassign', 'paper_copy_editing', 4),
-(NULL, NULL, NULL, NULL, 'paper_deleted_author_copy', 'paper_submission', 3),
-(NULL, NULL, NULL, NULL, 'paper_deleted_editor_copy', 'paper_submission', 4),
-(NULL, NULL, NULL, NULL, 'paper_deleted_reviewer_copy', 'paper_submission', 5),
-(NULL, NULL, NULL, NULL, 'paper_editor_assign', 'paper_editor_assign', 1),
-(NULL, NULL, NULL, NULL, 'paper_editor_refused_monitoring', 'paper_editor_assign', 3),
-(NULL, NULL, NULL, NULL, 'paper_editor_unassign', 'paper_editor_assign', 2),
-(NULL, NULL, NULL, NULL, 'paper_major_revision_request', 'paper_revision', NULL),
-(NULL, NULL, NULL, NULL, 'paper_minor_revision_request', 'paper_revision', NULL),
-(NULL, NULL, NULL, NULL, 'paper_new_version_submitted', 'paper_revision', 4),
-(NULL, NULL, NULL, NULL, 'paper_published_author_copy', 'paper_final_decision', NULL),
-(NULL, NULL, NULL, NULL, 'paper_published_editor_copy', 'paper_final_decision', NULL),
-(NULL, NULL, NULL, NULL, 'paper_refused', 'paper_final_decision', 3),
-(NULL, NULL, NULL, NULL, 'paper_refused_editors_copy', 'paper_final_decision', 3),
-(NULL, NULL, NULL, NULL, 'paper_reviewed_editor_copy', 'paper_review', 5),
-(NULL, NULL, NULL, NULL, 'paper_reviewed_reviewer_copy', 'paper_review', 4),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_acceptation_editor_copy', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_acceptation_reviewer_copy', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_invitation1', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_invitation2', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_invitation3', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_paper_accepted_stop_pending_reviewing', 'paper_review', 8),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_paper_published_stop_pending_reviewing', 'paper_review', 11),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_paper_refused_stop_pending_reviewing', 'paper_review', 10),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_paper_revision_request_stop_pending_reviewing', 'paper_review', 9),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_refusal_editor_copy', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_refusal_reviewer_copy', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_reviewer_removal', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_revision_answer', 'paper_revision', 2),
-(NULL, NULL, NULL, NULL, 'paper_section_editor_assign', 'paper_editor_assign', 1),
-(NULL, NULL, NULL, NULL, 'paper_submission_author_copy', 'paper_submission', 1),
-(NULL, NULL, NULL, NULL, 'paper_submission_editor_copy', 'paper_submission', 2),
-(NULL, NULL, NULL, NULL, 'paper_submission_other_recipient_copy', 'paper_submission', 8),
-(NULL, NULL, NULL, NULL, 'paper_submission_updated_author_copy', 'paper_submission', 7),
-(NULL, NULL, NULL, NULL, 'paper_submission_updated_editor_copy', 'paper_submission', 6),
-(NULL, NULL, NULL, NULL, 'paper_suggested_editor_assign', 'paper_editor_assign', 1),
-(NULL, NULL, NULL, NULL, 'paper_suggest_acceptation', 'paper_editor_suggestion', 1),
-(NULL, NULL, NULL, NULL, 'paper_suggest_new_version', 'paper_editor_suggestion', 3),
-(NULL, NULL, NULL, NULL, 'paper_suggest_refusal', 'paper_editor_suggestion', 2),
-(NULL, NULL, NULL, NULL, 'paper_tmp_version_reviewer_reassign', 'paper_review', 7),
-(NULL, NULL, NULL, NULL, 'paper_tmp_version_submitted', 'paper_revision', 3),
-(NULL, NULL, NULL, NULL, 'paper_updated_rating_deadline', 'paper_review', NULL),
-(NULL, NULL, NULL, NULL, 'paper_volume_editor_assign', 'paper_editor_assign', 1),
-(NULL, NULL, NULL, NULL, 'reminder_after_deadline_editor_version', 'paper_review_reminder', 5),
-(NULL, NULL, NULL, NULL, 'reminder_after_deadline_reviewer_version', 'paper_review_reminder', 3),
-(NULL, NULL, NULL, NULL, 'reminder_after_revision_deadline_author_version', 'paper_review_reminder', NULL),
-(NULL, NULL, NULL, NULL, 'reminder_after_revision_deadline_editor_version', 'paper_review_reminder', NULL),
-(NULL, NULL, NULL, NULL, 'reminder_article_blocked_in_accepted_state_editor_version', 'paper_review_reminder', NULL),
-(NULL, NULL, NULL, NULL, 'reminder_before_deadline_editor_version', 'paper_review_reminder', 6),
-(NULL, NULL, NULL, NULL, 'reminder_before_deadline_reviewer_version', 'paper_review_reminder', 2),
-(NULL, NULL, NULL, NULL, 'reminder_before_revision_deadline_author_version', 'paper_review_reminder', NULL),
-(NULL, NULL, NULL, NULL, 'reminder_before_revision_deadline_editor_version', 'paper_review_reminder', NULL),
-(NULL, NULL, NULL, NULL, 'reminder_not_enough_reviewers', 'paper_review_reminder', NULL),
-(NULL, NULL, NULL, NULL, 'reminder_unanswered_reviewer_invitation_editor_version', 'paper_review_reminder', 4),
-(NULL, NULL, NULL, NULL, 'reminder_unanswered_reviewer_invitation_reviewer_version', 'paper_review_reminder', 1),
-(NULL, NULL, NULL, NULL, 'user_lost_login', 'user', 2),
-(NULL, NULL, NULL, NULL, 'user_lost_password', 'user', 3),
-(NULL, NULL, NULL, NULL, 'user_registration', 'user', 1),
-(NULL, NULL, NULL, NULL, 'paper_accepted_tmp_version_managers_copy', 'paper_final_decision', 2),
-(NULL, NULL, NULL, NULL, 'paper_accepted_ask_authors_final_version', 'paper_final_decision', 4),
-(NULL, NULL, NULL, NULL, 'paper_formatted_by_journal_waiting_author_validation', 'paper_copy_editing', 17),
-(NULL, NULL, NULL, NULL, 'paper_accepted_ask_authors_final_version', 'paper_final_decision', 4),
-(NULL, NULL, NULL, NULL, 'paper_formatted_by_journal_waiting_author_validation', 'paper_copy_editing', 17),
-(NULL, NULL, NULL, NULL, 'paper_new_version_submission_author', 'paper_submission', NULL),
-(NULL, NULL, NULL, NULL, 'paper_new_version_temporary_submission_author', 'paper_submission', NULL),
-(NULL, NULL, NULL, NULL, 'inbox_paper_submission_author_copy', 'paper_submission', 1),
-(NULL, NULL, NULL, NULL, 'reminder_submitted_article_editors_copy', 'paper_review_reminder', NULL),
-(NULL, NULL, NULL, NULL, 'reminder_reviewed_article_editors_copy', 'paper_review_reminder', NULL),
-(NULL, NULL, NULL, NULL, 'paper_author_comment_editor_copy', 'paper_comment', NULL),
-(NULL, NULL, NULL, NULL, 'paper_revision_request', 'paper_revision', 1);
+(1, NULL, NULL, NULL, 'paper_abandon_publication_author_copy', 'abandon_publication_process', NULL),
+(2, NULL, NULL, NULL, 'paper_abandon_publication_by_author_author_copy', 'abandon_publication_process', NULL),
+(3, NULL, NULL, NULL, 'paper_abandon_publication_editor_copy', 'abandon_publication_process', NULL),
+(4, NULL, NULL, NULL, 'paper_abandon_publication_no_assigned_editors', 'abandon_publication_process', NULL),
+(5, NULL, NULL, NULL, 'paper_abandon_publication_reviewer_removal', 'abandon_publication_process', 3),
+(6, NULL, NULL, NULL, 'paper_accepted', 'paper_final_decision', 1),
+(7, NULL, NULL, NULL, 'paper_accepted_editors_copy', 'paper_final_decision', 2),
+(8, NULL, NULL, NULL, 'paper_accepted_tmp_version', 'paper_final_decision', 3),
+(9, NULL, NULL, NULL, 'paper_ask_other_editors', 'paper_final_decision', NULL),
+(10, NULL, NULL, NULL, 'paper_ce_accepted_final_version_author_copy', 'paper_copy_editing', 14),
+(11, NULL, NULL, NULL, 'paper_ce_accepted_final_version_copyeditor_and_editor_copy', 'paper_copy_editing', 13),
+(12, NULL, NULL, NULL, 'paper_ce_author_sources_deposed_response_author_copy', 'paper_copy_editing', 8),
+(13, NULL, NULL, NULL, 'paper_ce_author_sources_deposed_response_copyeditors_and_editors_copy', 'paper_copy_editing', 7),
+(14, NULL, NULL, NULL, 'paper_ce_author_vesrion_finale_deposed_author_copy', 'paper_copy_editing', 12),
+(15, NULL, NULL, NULL, 'paper_ce_author_vesrion_finale_deposed_editor_and_copyeditor_copy', 'paper_copy_editing', 11),
+(16, NULL, NULL, NULL, 'paper_ce_review_formatting_deposed_author_copy', 'paper_copy_editing', 16),
+(17, NULL, NULL, NULL, 'paper_ce_review_formatting_deposed_editor_and_copyeditor_copy', 'paper_copy_editing', 15),
+(18, NULL, NULL, NULL, 'paper_ce_waiting_for_author_formatting_author_copy', 'paper_copy_editing', 10),
+(19, NULL, NULL, NULL, 'paper_ce_waiting_for_author_formatting_editor_and_copyeditor_copy', 'paper_copy_editing', 9),
+(20, NULL, NULL, NULL, 'paper_ce_waiting_for_author_sources_author_copy', 'paper_copy_editing', 6),
+(21, NULL, NULL, NULL, 'paper_ce_waiting_for_author_sources_editor_copy', 'paper_copy_editing', 5),
+(22, NULL, NULL, NULL, 'paper_comment_answer_editor_copy', 'paper_comment', 4),
+(23, NULL, NULL, NULL, 'paper_comment_answer_reviewer_copy', 'paper_comment', 3),
+(24, NULL, NULL, NULL, 'paper_comment_author_copy', 'paper_comment', 1),
+(25, NULL, NULL, NULL, 'paper_comment_by_editor_editor_copy', 'paper_comment', 5),
+(26, NULL, NULL, NULL, 'paper_comment_editor_copy', 'paper_comment', 2),
+(27, NULL, NULL, NULL, 'paper_continue_publication_author_copy', 'continue_publication_process', NULL),
+(28, NULL, NULL, NULL, 'paper_continue_publication_editor_copy', 'continue_publication_process', NULL),
+(29, NULL, NULL, NULL, 'paper_copyeditor_assign', 'paper_copy_editing', 1),
+(30, NULL, NULL, NULL, 'paper_copyeditor_assign_author_copy', 'paper_copy_editing', 3),
+(31, NULL, NULL, NULL, 'paper_copyeditor_assign_editor_copy', 'paper_copy_editing', 2),
+(32, NULL, NULL, NULL, 'paper_copyeditor_unassign', 'paper_copy_editing', 4),
+(33, NULL, NULL, NULL, 'paper_deleted_author_copy', 'paper_submission', 3),
+(34, NULL, NULL, NULL, 'paper_deleted_editor_copy', 'paper_submission', 4),
+(35, NULL, NULL, NULL, 'paper_deleted_reviewer_copy', 'paper_submission', 5),
+(36, NULL, NULL, NULL, 'paper_editor_assign', 'paper_editor_assign', 1),
+(37, NULL, NULL, NULL, 'paper_editor_refused_monitoring', 'paper_editor_assign', 3),
+(38, NULL, NULL, NULL, 'paper_editor_unassign', 'paper_editor_assign', 2),
+(39, NULL, NULL, NULL, 'paper_major_revision_request', 'paper_revision', NULL),
+(40, NULL, NULL, NULL, 'paper_minor_revision_request', 'paper_revision', NULL),
+(41, NULL, NULL, NULL, 'paper_new_version_submitted', 'paper_revision', 4),
+(42, NULL, NULL, NULL, 'paper_published_author_copy', 'paper_final_decision', NULL),
+(43, NULL, NULL, NULL, 'paper_published_editor_copy', 'paper_final_decision', NULL),
+(44, NULL, NULL, NULL, 'paper_refused', 'paper_final_decision', 3),
+(45, NULL, NULL, NULL, 'paper_refused_editors_copy', 'paper_final_decision', 3),
+(46, NULL, NULL, NULL, 'paper_reviewed_editor_copy', 'paper_review', 5),
+(47, NULL, NULL, NULL, 'paper_reviewed_reviewer_copy', 'paper_review', 4),
+(48, NULL, NULL, NULL, 'paper_reviewer_acceptation_editor_copy', 'paper_review', NULL),
+(49, NULL, NULL, NULL, 'paper_reviewer_acceptation_reviewer_copy', 'paper_review', NULL),
+(50, NULL, NULL, NULL, 'paper_reviewer_invitation1', 'paper_review', NULL),
+(51, NULL, NULL, NULL, 'paper_reviewer_invitation2', 'paper_review', NULL),
+(52, NULL, NULL, NULL, 'paper_reviewer_invitation3', 'paper_review', NULL),
+(53, NULL, NULL, NULL, 'paper_reviewer_paper_accepted_stop_pending_reviewing', 'paper_review', 8),
+(54, NULL, NULL, NULL, 'paper_reviewer_paper_published_stop_pending_reviewing', 'paper_review', 11),
+(55, NULL, NULL, NULL, 'paper_reviewer_paper_refused_stop_pending_reviewing', 'paper_review', 10),
+(56, NULL, NULL, NULL, 'paper_reviewer_paper_revision_request_stop_pending_reviewing', 'paper_review', 9),
+(57, NULL, NULL, NULL, 'paper_reviewer_refusal_editor_copy', 'paper_review', NULL),
+(58, NULL, NULL, NULL, 'paper_reviewer_refusal_reviewer_copy', 'paper_review', NULL),
+(59, NULL, NULL, NULL, 'paper_reviewer_removal', 'paper_review', NULL),
+(60, NULL, NULL, NULL, 'paper_revision_answer', 'paper_revision', 2),
+(61, NULL, NULL, NULL, 'paper_section_editor_assign', 'paper_editor_assign', 1),
+(62, NULL, NULL, NULL, 'paper_submission_author_copy', 'paper_submission', 1),
+(63, NULL, NULL, NULL, 'paper_submission_editor_copy', 'paper_submission', 2),
+(64, NULL, NULL, NULL, 'paper_submission_other_recipient_copy', 'paper_submission', 8),
+(65, NULL, NULL, NULL, 'paper_submission_updated_author_copy', 'paper_submission', 7),
+(66, NULL, NULL, NULL, 'paper_submission_updated_editor_copy', 'paper_submission', 6),
+(67, NULL, NULL, NULL, 'paper_suggested_editor_assign', 'paper_editor_assign', 1),
+(68, NULL, NULL, NULL, 'paper_suggest_acceptation', 'paper_editor_suggestion', 1),
+(69, NULL, NULL, NULL, 'paper_suggest_new_version', 'paper_editor_suggestion', 3),
+(70, NULL, NULL, NULL, 'paper_suggest_refusal', 'paper_editor_suggestion', 2),
+(71, NULL, NULL, NULL, 'paper_tmp_version_reviewer_reassign', 'paper_review', 7),
+(72, NULL, NULL, NULL, 'paper_tmp_version_submitted', 'paper_revision', 3),
+(73, NULL, NULL, NULL, 'paper_updated_rating_deadline', 'paper_review', NULL),
+(74, NULL, NULL, NULL, 'paper_volume_editor_assign', 'paper_editor_assign', 1),
+(75, NULL, NULL, NULL, 'reminder_after_deadline_editor_version', 'paper_review_reminder', 5),
+(76, NULL, NULL, NULL, 'reminder_after_deadline_reviewer_version', 'paper_review_reminder', 3),
+(77, NULL, NULL, NULL, 'reminder_after_revision_deadline_author_version', 'paper_review_reminder', NULL),
+(78, NULL, NULL, NULL, 'reminder_after_revision_deadline_editor_version', 'paper_review_reminder', NULL),
+(79, NULL, NULL, NULL, 'reminder_article_blocked_in_accepted_state_editor_version', 'paper_review_reminder', NULL),
+(80, NULL, NULL, NULL, 'reminder_before_deadline_editor_version', 'paper_review_reminder', 6),
+(81, NULL, NULL, NULL, 'reminder_before_deadline_reviewer_version', 'paper_review_reminder', 2),
+(82, NULL, NULL, NULL, 'reminder_before_revision_deadline_author_version', 'paper_review_reminder', NULL),
+(83, NULL, NULL, NULL, 'reminder_before_revision_deadline_editor_version', 'paper_review_reminder', NULL),
+(84, NULL, NULL, NULL, 'reminder_not_enough_reviewers', 'paper_review_reminder', NULL),
+(85, NULL, NULL, NULL, 'reminder_unanswered_reviewer_invitation_editor_version', 'paper_review_reminder', 4),
+(86, NULL, NULL, NULL, 'reminder_unanswered_reviewer_invitation_reviewer_version', 'paper_review_reminder', 1),
+(87, NULL, NULL, NULL, 'user_lost_login', 'user', 2),
+(88, NULL, NULL, NULL, 'user_lost_password', 'user', 3),
+(89, NULL, NULL, NULL, 'user_registration', 'user', 1),
+(90, NULL, NULL, NULL, 'paper_accepted_tmp_version_managers_copy', 'paper_final_decision', 2),
+(91, NULL, NULL, NULL, 'paper_accepted_ask_authors_final_version', 'paper_final_decision', 4),
+(92, NULL, NULL, NULL, 'paper_formatted_by_journal_waiting_author_validation', 'paper_copy_editing', 17),
+(93, NULL, NULL, NULL, 'paper_accepted_ask_authors_final_version', 'paper_final_decision', 4),
+(94, NULL, NULL, NULL, 'paper_formatted_by_journal_waiting_author_validation', 'paper_copy_editing', 17),
+(95, NULL, NULL, NULL, 'paper_new_version_submission_author', 'paper_submission', NULL),
+(96, NULL, NULL, NULL, 'paper_new_version_temporary_submission_author', 'paper_submission', NULL),
+(97, NULL, NULL, NULL, 'inbox_paper_submission_author_copy', 'paper_submission', 1),
+(98, NULL, NULL, NULL, 'reminder_submitted_article_editors_copy', 'paper_review_reminder', NULL),
+(99, NULL, NULL, NULL, 'reminder_reviewed_article_editors_copy', 'paper_review_reminder', NULL),
+(100, NULL, NULL, NULL, 'paper_author_comment_editor_copy', 'paper_comment', NULL),
+(101, NULL, NULL, NULL, 'paper_revision_request', 'paper_revision', 1),
+(102, NULL, NULL, NULL, 'paper_coi_unassign_chief_editor_copy', 'paper_editor_assign', 4),
+(103, NULL, NULL, NULL, 'paper_coi_unassign_other_editors_copy', 'paper_editor_assign', 5),
+(104, NULL, NULL, NULL, 'paper_former_contributor_notification', 'paper_submission', NULL),
+(105, NULL, NULL, NULL, 'paper_new_contributor_notification', 'paper_submission', NULL),
+(106, NULL, NULL, NULL, 'user_email_change_confirmation', 'user', 4),
+(107, NULL, NULL, NULL, 'user_email_change_requested', 'user', 5),
+(108, NULL, NULL, NULL, 'user_email_changed', 'user', 6),
+(109, NULL, NULL, NULL, 'user_email_changed_by_administrator', 'user', 7),
+(110, NULL, NULL, NULL, 'user_email_changed_new_address', 'user', 8),
+(111, NULL, NULL, NULL, 'user_password_changed', 'user', 9),
+(112, NULL, NULL, NULL, 'inbox_anticipated_version_author_copy', 'paper_submission', 9),
+(113, NULL, NULL, NULL, 'inbox_anticipated_version_editor_copy', 'paper_submission', 10),
+(114, NULL, NULL, NULL, 'reminder_expired_reviewer_invitation_editor_version', 'paper_review_reminder', 7);
 
 -- --------------------------------------------------------
 
@@ -7846,7 +7903,7 @@ CREATE TABLE `news` (
                         `title` json NOT NULL COMMENT 'Page title',
                         `content` json DEFAULT NULL,
                         `link` json DEFAULT NULL,
-                        `visibility` json NOT NULL
+                        `visibility_enum` enum('public','private') COLLATE utf8mb4_unicode_ci DEFAULT 'public'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -7878,7 +7935,7 @@ CREATE TABLE `pages` (
                          `date_updated` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                          `title` json NOT NULL COMMENT 'Page title',
                          `content` json NOT NULL,
-                         `visibility` json NOT NULL,
+                         `visibility_set` set('public','member','editor','chief_editor','administrator','secretary','webmaster','guest_editor') DEFAULT 'public',
                          `page_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Page code'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
 
@@ -7970,9 +8027,10 @@ CREATE TABLE `paper_conflicts` (
                                    `cid` int UNSIGNED NOT NULL,
                                    `paper_id` int UNSIGNED NOT NULL,
                                    `by` int UNSIGNED NOT NULL COMMENT 'uid',
-                                   `answer` enum('yes','no') CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
+                                   `answer` enum('yes','no','later') CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
                                    `message` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci,
-                                   `date` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                   `date` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                   `valid` enum('0','1') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '1'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='conflicts handling';
 
 -- --------------------------------------------------------
@@ -8022,6 +8080,7 @@ CREATE TABLE `paper_files` (
                                `self_link` varchar(750) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
                                `file_size` bigint UNSIGNED NOT NULL,
                                `file_type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                               `is_main` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'Indicates that this is the main file ',
                                `time_modified` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -8036,8 +8095,21 @@ CREATE TABLE `paper_licences` (
                                   `licence` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
                                   `docid` int UNSIGNED NOT NULL,
                                   `source_id` int UNSIGNED NOT NULL,
-                                  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                  `uid` int UNSIGNED DEFAULT NULL COMMENT 'edited by'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `paper_license_code`
+--
+
+CREATE TABLE `paper_license_code` (
+                                      `id` int UNSIGNED NOT NULL,
+                                      `docid` int UNSIGNED NOT NULL,
+                                      `code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'SPDX identifier'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- --------------------------------------------------------
 
@@ -8238,6 +8310,7 @@ CREATE TABLE `REVIEW_SETTING` (
 --
 
 INSERT INTO `REVIEW_SETTING` (`RVID`, `SETTING`, `VALUE`) VALUES
+(0, 'submissionChecklist', '{"version":1,"items":[{"key":"c_000001","labels":{"en":"I confirm that I am an author of this article, or am authorised to submit this article on behalf of the authors","fr":"Je certifie \\u00eatre l''auteur de cet article, ou \\u00eatre mandat\\u00e9 par l''un des auteurs"}},{"key":"c_000002","labels":{"en":"I confirm that this article has not been published or submitted elsewhere","fr":"Je certifie ne pas avoir publi\\u00e9\\/soumis cet article ailleurs"}}]}'),
 (1, 'allowEditVolumeTitleWithPublishedArticles', ''),
 (1, 'canAbandonContinuePublicationProcess', ''),
 (1, 'canAnswerWithTmpVersion', ''),
@@ -8407,7 +8480,7 @@ CREATE TABLE `USER_INVITATION` (
                                    `ID` int UNSIGNED NOT NULL,
                                    `AID` int UNSIGNED NOT NULL COMMENT 'Assignment ID',
                                    `STATUS` varchar(50) NOT NULL DEFAULT 'pending',
-                                   `TOKEN` varchar(40) DEFAULT NULL,
+                                   `TOKEN` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT 'Per-invitation random value for the link token; NULL = legacy invitation',
                                    `SENDER_UID` int UNSIGNED DEFAULT NULL,
                                    `SENDING_DATE` datetime NOT NULL,
                                    `EXPIRATION_DATE` datetime NOT NULL
@@ -8484,6 +8557,43 @@ CREATE TABLE `USER_TMP` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `user_su_log`
+--
+
+CREATE TABLE `user_su_log` (
+                               `id` int UNSIGNED NOT NULL,
+                               `rvid` int UNSIGNED NOT NULL DEFAULT '0' COMMENT 'Review ID, 0 for portal',
+                               `from_uid` int UNSIGNED NOT NULL COMMENT 'Initiating user UID',
+                               `to_uid` int UNSIGNED NOT NULL COMMENT 'Target user UID',
+                               `action` varchar(30) NOT NULL COMMENT 'GRANTED, DENIED, UNSU',
+                               `reason` varchar(50) DEFAULT NULL COMMENT 'Reason code when DENIED, or how an UNSU happened (conflict_confirmation, logout)',
+                               `ip_address` varchar(45) DEFAULT NULL COMMENT 'Client IP from REMOTE_ADDR (IPv4 up to 15, IPv6 up to 45 chars)',
+                               `user_agent` varchar(255) DEFAULT NULL COMMENT 'Client HTTP User-Agent',
+                               `session_id` varchar(128) DEFAULT NULL COMMENT 'SHA-256 of the session identifier',
+                               `details` json DEFAULT NULL COMMENT 'Snapshot of roles and context',
+                               `is_anonymized` tinyint(1) NOT NULL DEFAULT '0' COMMENT '1 once IP, user agent and session hash have been anonymized after retention period',
+                               `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Audit trail of Switch User (impersonation) sessions';
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `user_token`
+--
+
+CREATE TABLE `user_token` (
+                              `id` int UNSIGNED NOT NULL,
+                              `uid` int UNSIGNED NOT NULL COMMENT 'Account UID',
+                              `email` varchar(320) NOT NULL COMMENT 'E-mail address the link was sent to',
+                              `purpose` varchar(30) NOT NULL COMMENT 'ACCOUNT_ACTIVATION, PASSWORD_RESET, ACCOUNT_SETUP, EMAIL_CHANGE',
+                              `token_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256 of the link token, never the token itself',
+                              `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                              `expires_at` datetime NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Single-use account link tokens with an expiry date';
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `VOLUME`
 --
 
@@ -8496,7 +8606,7 @@ CREATE TABLE `VOLUME` (
                           `descriptions` json DEFAULT NULL,
                           `vol_year` varchar(9) DEFAULT NULL,
                           `vol_type` set('special_issue','proceedings') CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci DEFAULT NULL,
-                          `vol_num` varchar(6) DEFAULT NULL
+                          `vol_num` varchar(20) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='Journal volumes';
 
 -- --------------------------------------------------------
@@ -8577,6 +8687,8 @@ CREATE TABLE `v_mailing_lists_resolved` (
     ,`list_name` varchar(255)
     ,`list_type` varchar(50)
     ,`list_status` varchar(6)
+    ,`list_created_at` datetime
+    ,`list_updated_at` datetime
     ,`members` json
 );
 
@@ -8659,7 +8771,8 @@ CREATE TABLE `WEBSITE_STYLES` (
 --
 ALTER TABLE `authors`
     ADD PRIMARY KEY (`idauthors`),
-    ADD KEY `paperid` (`paperid`);
+    ADD KEY `paperid` (`paperid`),
+    ADD UNIQUE KEY `paperid_docid` (`paperid`, `docid_key`);
 
 --
 -- Indexes for table `classification_jel`
@@ -8709,12 +8822,26 @@ ALTER TABLE `files`
     ADD KEY `INDEX_SOURCE` (`source`);
 
 --
+-- Indexes for table `JOURNAL_SETTING`
+--
+ALTER TABLE `JOURNAL_SETTING`
+    ADD PRIMARY KEY (`ID`),
+    ADD UNIQUE KEY `RVID` (`RVID`);
+
+--
 -- Indexes for table `mailing_lists`
 --
 ALTER TABLE `mailing_lists`
     ADD PRIMARY KEY (`id`),
     ADD UNIQUE KEY `name_unique` (`name`),
     ADD KEY `rvid` (`rvid`);
+
+--
+-- Indexes for table `license_spdx`
+--
+ALTER TABLE `license_spdx`
+    ADD PRIMARY KEY (`code`),
+    ADD KEY `recommended` (`recommended`);
 
 --
 -- Indexes for table `mailing_list_roles`
@@ -8863,8 +8990,10 @@ ALTER TABLE `paper_datasets_meta`
 --
 ALTER TABLE `paper_files`
     ADD PRIMARY KEY (`id`),
+    ADD UNIQUE KEY `unique_docid_self_link` (`doc_id`,`self_link`),
     ADD KEY `doc_id` (`doc_id`),
-    ADD KEY `source` (`source`);
+    ADD KEY `source` (`source`),
+    ADD KEY `is_main_index` (`is_main`);
 
 --
 -- Indexes for table `paper_licences`
@@ -8872,7 +9001,15 @@ ALTER TABLE `paper_files`
 ALTER TABLE `paper_licences`
     ADD PRIMARY KEY (`id`),
     ADD UNIQUE KEY `docid` (`docid`),
-    ADD KEY `source_id` (`source_id`);
+    ADD KEY `source_id` (`source_id`),
+    ADD KEY `uid` (`uid`);
+
+--
+-- Indexes for table `paper_license_code`
+--
+ALTER TABLE `paper_license_code`
+    ADD PRIMARY KEY (`id`),
+    ADD UNIQUE KEY `uniq_docid` (`docid`) USING BTREE;
 
 --
 -- Indexes for table `PAPER_LOG`
@@ -9075,6 +9212,27 @@ ALTER TABLE `USER_TMP`
     ADD KEY `EMAIL` (`EMAIL`(150));
 
 --
+-- Indexes for table `user_su_log`
+--
+ALTER TABLE `user_su_log`
+    ADD PRIMARY KEY (`id`),
+    ADD KEY `idx_from_uid` (`from_uid`),
+    ADD KEY `idx_to_uid` (`to_uid`),
+    ADD KEY `idx_rvid` (`rvid`),
+    ADD KEY `idx_action` (`action`),
+    ADD KEY `idx_anonymization` (`is_anonymized`,`created_at`),
+    ADD KEY `idx_created_at` (`created_at`);
+
+--
+-- Indexes for table `user_token`
+--
+ALTER TABLE `user_token`
+    ADD PRIMARY KEY (`id`),
+    ADD UNIQUE KEY `uniq_token_hash` (`token_hash`),
+    ADD KEY `idx_uid_purpose` (`uid`,`purpose`),
+    ADD KEY `idx_expires_at` (`expires_at`);
+
+--
 -- Indexes for table `VOLUME`
 --
 ALTER TABLE `VOLUME`
@@ -9179,6 +9337,12 @@ ALTER TABLE `files`
     MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `JOURNAL_SETTING`
+--
+ALTER TABLE `JOURNAL_SETTING`
+    MODIFY `ID` int UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `mailing_lists`
 --
 ALTER TABLE `mailing_lists`
@@ -9272,6 +9436,12 @@ ALTER TABLE `paper_files`
 -- AUTO_INCREMENT for table `paper_licences`
 --
 ALTER TABLE `paper_licences`
+    MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `paper_license_code`
+--
+ALTER TABLE `paper_license_code`
     MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
@@ -9389,6 +9559,18 @@ ALTER TABLE `USER_TMP`
     MODIFY `ID` int UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `user_su_log`
+--
+ALTER TABLE `user_su_log`
+    MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `user_token`
+--
+ALTER TABLE `user_token`
+    MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `VOLUME`
 --
 ALTER TABLE `VOLUME`
@@ -9431,7 +9613,42 @@ ALTER TABLE `WEBSITE_NAVIGATION`
 --
 DROP TABLE IF EXISTS `v_mailing_lists_resolved`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `v_mailing_lists_resolved`  AS WITH   `list_members_data` as (select `ml`.`id` AS `list_id`,`u`.`UID` AS `UID`,`u`.`FIRSTNAME` AS `FIRSTNAME`,`u`.`LASTNAME` AS `LASTNAME`,`u`.`EMAIL` AS `EMAIL` from ((`mailing_lists` `ml` join (select `mailing_list_users`.`list_id` AS `list_id`,`mailing_list_users`.`uid` AS `uid` from `mailing_list_users` union select `mlr`.`list_id` AS `list_id`,`ur`.`UID` AS `uid` from ((`mailing_list_roles` `mlr` join `mailing_lists` `ml_inner` on((`ml_inner`.`id` = `mlr`.`list_id`))) join `USER_ROLES` `ur` on(((`ur`.`ROLEID` = `mlr`.`role`) and (`ur`.`RVID` = `ml_inner`.`rvid`))))) `lm` on((`ml`.`id` = `lm`.`list_id`))) join `USER` `u` on((`lm`.`uid` = `u`.`UID`))) where (`u`.`IS_VALID` = 1)) select `ml`.`id` AS `list_id`,`ml`.`rvid` AS `journal_id`,`ml`.`name` AS `list_name`,`ml`.`type` AS `list_type`,if((`ml`.`status` = 1),'open','closed') AS `list_status`,if((count(`lmd`.`UID`) = 0),json_array(),json_arrayagg(json_object('firstname',`lmd`.`FIRSTNAME`,'lastname',`lmd`.`LASTNAME`,'email',`lmd`.`EMAIL`))) AS `members` from (`mailing_lists` `ml` left join `list_members_data` `lmd` on((`ml`.`id` = `lmd`.`list_id`))) group by `ml`.`id`,`ml`.`rvid`,`ml`.`name`,`ml`.`type`,`ml`.`status`  ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `v_mailing_lists_resolved` AS
+WITH `list_members_data` AS (
+    SELECT
+        `ml`.`id` AS `list_id`,
+        `u`.`UID` AS `UID`,
+        `u`.`FIRSTNAME` AS `FIRSTNAME`,
+        `u`.`LASTNAME` AS `LASTNAME`,
+        `u`.`EMAIL` AS `EMAIL`
+    FROM ((`mailing_lists` `ml`
+        JOIN (
+            SELECT `mailing_list_users`.`list_id` AS `list_id`, `mailing_list_users`.`uid` AS `uid`
+            FROM `mailing_list_users`
+            UNION
+            SELECT `mlr`.`list_id` AS `list_id`, `ur`.`UID` AS `uid`
+            FROM ((`mailing_list_roles` `mlr`
+                JOIN `mailing_lists` `ml_inner` ON ((`ml_inner`.`id` = `mlr`.`list_id`)))
+                JOIN `USER_ROLES` `ur` ON (((`ur`.`ROLEID` = `mlr`.`role`) AND (`ur`.`RVID` = `ml_inner`.`rvid`))))
+        ) `lm` ON ((`ml`.`id` = `lm`.`list_id`)))
+        JOIN `USER` `u` ON ((`lm`.`uid` = `u`.`UID`)))
+    WHERE (`u`.`IS_VALID` = 1)
+)
+SELECT
+    `ml`.`id` AS `list_id`,
+    `ml`.`rvid` AS `journal_id`,
+    `ml`.`name` AS `list_name`,
+    `ml`.`type` AS `list_type`,
+    IF((`ml`.`status` = 1), 'open', 'closed') AS `list_status`,
+    `ml`.`created_at` AS `list_created_at`,
+    `ml`.`updated_at` AS `list_updated_at`,
+    IF((COUNT(`lmd`.`UID`) = 0),
+       JSON_ARRAY(),
+       JSON_ARRAYAGG(JSON_OBJECT('firstname', `lmd`.`FIRSTNAME`, 'lastname', `lmd`.`LASTNAME`, 'email', `lmd`.`EMAIL`))
+    ) AS `members`
+FROM (`mailing_lists` `ml`
+    LEFT JOIN `list_members_data` `lmd` ON ((`ml`.`id` = `lmd`.`list_id`)))
+GROUP BY `ml`.`id`, `ml`.`rvid`, `ml`.`name`, `ml`.`type`, `ml`.`status`, `ml`.`created_at`, `ml`.`updated_at`;
 
 --
 -- Constraints for dumped tables
@@ -9448,6 +9665,12 @@ ALTER TABLE `data_descriptor`
 --
 ALTER TABLE `doi_queue_volumes`
     ADD CONSTRAINT `doi_queue_volumes_ibfk_1` FOREIGN KEY (`vid`) REFERENCES `VOLUME` (`VID`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `JOURNAL_SETTING`
+--
+ALTER TABLE `JOURNAL_SETTING`
+    ADD CONSTRAINT `JOURNAL_SETTING_ibfk_1` FOREIGN KEY (`RVID`) REFERENCES `REVIEW` (`RVID`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `mailing_list_roles`
@@ -9479,6 +9702,29 @@ ALTER TABLE `paper_datasets`
 --
 ALTER TABLE `paper_projects`
     ADD CONSTRAINT `paper_projects_ibfk_2` FOREIGN KEY (`source_id`) REFERENCES `metadata_sources` (`id`);
+
+--
+-- Triggers for `mailing_list_users` and `mailing_list_roles`
+--
+CREATE TRIGGER `trg_mlu_after_insert`
+    AFTER INSERT ON `mailing_list_users`
+    FOR EACH ROW
+        UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = NEW.list_id;
+
+CREATE TRIGGER `trg_mlu_after_delete`
+    AFTER DELETE ON `mailing_list_users`
+    FOR EACH ROW
+        UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = OLD.list_id;
+
+CREATE TRIGGER `trg_mlr_after_insert`
+    AFTER INSERT ON `mailing_list_roles`
+    FOR EACH ROW
+        UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = NEW.list_id;
+
+CREATE TRIGGER `trg_mlr_after_delete`
+    AFTER DELETE ON `mailing_list_roles`
+    FOR EACH ROW
+        UPDATE `mailing_lists` SET `updated_at` = NOW() WHERE `id` = OLD.list_id;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

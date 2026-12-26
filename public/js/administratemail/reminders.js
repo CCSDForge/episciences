@@ -7,17 +7,29 @@ const TYPE_NOT_ENOUGH_REVIEWERS = 5;
 const TYPE_ARTICLE_BLOCKED_IN_ACCEPTED_STATE = 6;
 const TYPE_ARTICLES_BLOCKED_IN_SUBMITTED_STATE = 7;
 const TYPE_ARTICLES_BLOCKED_IN_REVIEWED_STATE = 8;
+const TYPE_EXPIRED_INVITATION = 9;
+
+/**
+ * Per-session request token (CSRF) exposed by the layout, required to save or delete a reminder.
+ * @returns {string}
+ */
+function getCsrfToken() {
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    return csrfMeta ? csrfMeta.content : '';
+}
 
 function deleteReminder(btn) {
     bootbox.setDefaults({ locale: locale });
     bootbox.confirm(translate('Êtes-vous sûr ?'), function (result) {
         if (result) {
             let container = $(btn).parent('.reminder');
+            const previousContent = $(container).html();
             $(container).html(getLoader());
 
             $.ajax({
                 url: $(btn).attr('href'),
                 type: 'POST',
+                headers: { 'X-CSRF-Token': getCsrfToken() },
                 success: function (response) {
                     // Suppression du séparateur suivant si le reminder était le premier de la liste
                     if (!$(container).prevAll('.reminder').length) {
@@ -37,10 +49,11 @@ function deleteReminder(btn) {
                     // Suppression du reminder
                     $(container).remove();
                 },
-                error: function (response) {
+                error: function (jqXHR) {
+                    // Restore the reminder replaced by the loader
+                    $(container).html(previousContent);
                     bootbox.alert(
-                        translate('La suppression a échoué : ') +
-                            translate(response)
+                        translate('La suppression a échoué : ') + jqXHR.status
                     );
                 },
             });
@@ -54,7 +67,13 @@ function submit() {
         $.ajax({
             url: $('#reminder_form').attr('action'),
             type: 'POST',
+            headers: { 'X-CSRF-Token': getCsrfToken() },
             data: $('#reminder_form').serialize(),
+            error: function () {
+                bootbox.alert(
+                    translate('Une erreur est survenue, veuillez réessayer.')
+                );
+            },
             success: function (response) {
                 $('#modal-box').modal('hide');
                 let container = $('#reminders');
@@ -187,9 +206,11 @@ function setTemplateValues(lang) {
     }
 
     if (tinyMCE.get(lang + '_custom_body')) {
-        tinyMCE.get(lang + '_custom_body').setContent(nl2br(body_value));
+        tinyMCE
+            .get(lang + '_custom_body')
+            .setContent(templateBodyToHtml(body_value));
     } else {
-        $('#' + lang + '_custom_body').html(nl2br(body_value));
+        $('#' + lang + '_custom_body').html(templateBodyToHtml(body_value));
     }
     $('#' + lang + '_custom_subject').val(subject_value);
 }
@@ -221,7 +242,14 @@ function setReminder(type, recipient) {
     }
 }
 
-function buildReminderMessage(reminderType) {
+/**
+ * Help text of the delay field of the reminder form.
+ * @param {string} reminderType reminder type (Episciences_Mail_Reminder::TYPE_*)
+ * @param {number} expiredInvitationMaxDays last day after the expiration on which an expired invitation is reminded
+ *        (Episciences_Mail_Reminder::EXPIRED_INVITATION_REMINDER_MAX_DAYS)
+ * @returns {string}
+ */
+function buildReminderMessage(reminderType, expiredInvitationMaxDays) {
     let type = parseInt(reminderType);
     let message = translate('Saisir un nombre de jours');
 
@@ -231,6 +259,10 @@ function buildReminderMessage(reminderType) {
         message += translate(
             'un rappel automatique pour une absence de réponse à une invitation de relecture peut être envoyé x jours après l’invitation (définie dans Gérer la revue/Revue/Paramètres)'
         );
+    } else if (type === TYPE_EXPIRED_INVITATION) {
+        message += translate(
+            'un rappel automatique peut être envoyé x jours après la date d’expiration d’une invitation de relecture restée sans réponse (au minimum 1 jour et au plus %d jours : la relance s’arrête %d jours après l’expiration)'
+        ).replaceAll('%d', String(expiredInvitationMaxDays));
     } else if (type === TYPE_BEFORE_REVIEWING_DEADLINE) {
         message += translate(
             'un rappel automatique de la date limite pour une relecture peut être envoyé x jours avant cette date (définie dans Gérer la revue/Revue/Paramètres)'
@@ -266,4 +298,8 @@ function buildReminderMessage(reminderType) {
 
     message += ').';
     return message;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { buildReminderMessage };
 }

@@ -2,6 +2,8 @@
 
 // variables (available colors)
 @import "abstracts/variables";
+@import "abstracts/mixins";
+@import "abstracts/bootstrap5-theme";
 // theme configuration (text colors, size, backgrounds...)
 @import "themes/theme";
 
@@ -18,8 +20,10 @@
 // components
 @import "components/datatables";
 @import "components/autocomplete";
+@import "components/mail-recipients";
 @import "components/progress-bar";
 @import "components/modals";
+@import "components/profile-dialog";
 @import "components/tomselect";
 @import "components/paper-assignment-modal";
 @import "components/sortable";
@@ -27,8 +31,11 @@
 @import "components/paper-status-colors";
 @import "components/flags";
 @import "components/footer";
+@import "components/alerts";
 @import "components/badges";
+@import "components/buttons";
 @import "components/labels";
+@import "components/page-tabs";
 @import "components/timeline-base";
 @import "components/timeline-editor-comments";
 @import "components/timeline-demands";
@@ -37,6 +44,8 @@
 @import "components/timeline-activity";
 @import "components/collapsible-message";
 @import "components/stats";
+@import "components/info";
+@import "components/graphical-abstract";
 
 // pages
 @import "pages/userconfirmation";
@@ -47,9 +56,13 @@
 @import "pages/rating-grids";
 @import "pages/editorial-staff";
 @import "pages/reminders-list";
+@import "pages/mail-templates";
 @import "pages/dashboard";
 @import "pages/reviewers-stats";
-
+@import "pages/license";
+@import "pages/reviewer-invitation";
+@import "pages/submission-checklist";
+@import "pages/users";
 
 
 //attachments files

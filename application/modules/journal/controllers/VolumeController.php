@@ -1,9 +1,24 @@
 <?php
 
+use Episciences\AppRegistry;
+use Episciences\Http\LocalPath;
+use Episciences\Editor\OfferedEditors;
+use Episciences\Http\PositiveId;
+use Episciences\Security\AccessLog;
+use Episciences\Upload\UploadChecker;
+use Episciences\Volume\CrossrefVolumeExporter;
+use Episciences\Volume\DoiQueue;
+use Episciences\Volume\DoiQueueManager;
+use Episciences\Volume\ProceedingsDoiLock;
+use Episciences\Volume\ProceedingsValidator;
+
 class VolumeController extends Zend_Controller_Action
 {
     public const JSON_MIMETYPE = 'application/json';
     public const MIN_VOLUME_DATE = '1950';
+
+    /** Roles of the users offered by the editors form (editors and guest editors of the journal) */
+    private const array OFFERED_EDITOR_ROLES = [Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_EDITOR, Episciences_Acl::ROLE_GUEST_EDITOR];
 
     public function indexAction()
     {
@@ -37,31 +52,30 @@ class VolumeController extends Zend_Controller_Action
         $journal = Episciences_ReviewsManager::find(Episciences_Review::getCurrentReviewId());
         $journal->loadSettings();
         $journalPrefixDoi = $journal->getDoiSettings()->getDoiPrefix();
-        if ($journalPrefixDoi !== '') {
-            $form->addElement('hidden', "journalprefixDoi", [
-                'label' => "journalprefixDoi",
-                'value' => $journalPrefixDoi . '/' . RVCODE . ".proceedings.",
-                'data-none' => true
-            ]);
-        }
         if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+            $post = $request->getPost();
 
-            if ($form->isValid($request->getPost())) {
+            $isTokenValid = Episciences_Csrf_Helper::validateRequestToken($request);
+            // Held until the DOI is queued: no concurrent save can take the same DOI
+            $doiLock = $isTokenValid ? ProceedingsDoiLock::acquire(RVID) : null;
+
+            // A refused request does not fill the form: its values may come from another site
+            // Both validations run, so that every error is shown at once
+            $isFormValid = $isTokenValid && $form->isValid($post);
+            if ($doiLock !== null && $this->validateProceedings($form, $post, null, $journalPrefixDoi, null) && $isFormValid) {
 
                 $oVolume = new Episciences_Volume();
 
-                $this->checkValidateDate($request->getPost()['year'], $request);
-                $resVol = $oVolume->save($form->getValues(), null, $request->getPost());
-                $oVolume->saveVolumeMetadata($request->getPost());
-                $post = $request->getPost();
-                if ($post['conference_proceedings_doi'] !== '') {
-                    $volumequeue = new Episciences_Volume_DoiQueue();
-                    $volumequeue->setVid($oVolume->getVid());
-                    $volumequeue->setDoi_status(Episciences_Volume_DoiQueue::STATUS_ASSIGNED);
-                    Episciences_Volume_DoiQueueManager::add($volumequeue);
+                if (!$this->checkValidateDate($post['year'], $request)) {
+                    $doiLock->release();
+                    return;
                 }
+                $resVol = $oVolume->save($form->getValues(), null, $post, $journalPrefixDoi, false);
+                $oVolume->saveVolumeMetadata($post);
 
                 if ($resVol) {
+                    $this->syncProceedingsDoiQueue($oVolume, false);
+                    $doiLock->release();
                     $message = '<strong>' . $this->view->translate("Le nouveau volume a bien été créé.") . '</strong>';
                     $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
                 } else {
@@ -69,9 +83,11 @@ class VolumeController extends Zend_Controller_Action
                     $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
                 }
 
+                $doiLock->release();
                 $this->_helper->redirector('index', 'volume');
             } else {
-                $message = '<strong>' . $this->view->translate("Ce formulaire comporte des erreurs.") . '</strong>';
+                $doiLock?->release();
+                $message = '<strong>' . $this->view->translate(self::getRefusedFormMessage($isTokenValid, $doiLock !== null)) . '</strong>';
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
                 $this->view->form = $form;
             }
@@ -82,20 +98,23 @@ class VolumeController extends Zend_Controller_Action
     }
 
     /**
-     * @param $year
-     * @param Zend_Controller_Request_Http $request
-     * @return void
+     * @param mixed $year
+     * @return bool false when the year is refused: the form page is shown again
      */
-    private function checkValidateDate($year, Zend_Controller_Request_Http $request): void
+    private function checkValidateDate($year, Zend_Controller_Request_Http $request): bool
     {
         if ($year !== '' && is_string($year)) {
             $maxDate = date('Y', strtotime('+ 5 years'));
             if (!($year >= self::MIN_VOLUME_DATE && $year <= $maxDate)) {
                 $message = '<strong>' . $this->view->translate("L'année du volume est incorrecte veuillez saisir entre: ") . self::MIN_VOLUME_DATE . ' ' . $this->view->translate('et') . ' ' . $maxDate . '</strong>';
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
-                $this->_helper->redirector->gotoUrl($request->getRequestUri());
+                // Back to the form, on this site only
+                $this->_helper->redirector->gotoUrl(LocalPath::from($request->getRequestUri()) ?? $this->_helper->url('list', 'volume'));
+                return false;
             }
         }
+
+        return true;
     }
 
     /**
@@ -105,32 +124,42 @@ class VolumeController extends Zend_Controller_Action
     {
         $request = $this->getRequest();
 
-        $params = $request->getPost('params');
-        $id = (int) $params['id'] ?? $request->getQuery('id');
+        if ($request->isPost() && Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $params = $request->getPost('params');
+            $rawId = (is_array($params) ? ($params['id'] ?? null) : null) ?: ($request->getQuery('id') ?: $request->getParam('id'));
+            $id = is_scalar($rawId) && ctype_digit((string) $rawId) ? (int) $rawId : 0;
 
-        $respond = Episciences_VolumesManager::delete($id);
+            // Only volumes of the current journal can be deleted
+            $respond = ($id > 0 && Episciences_VolumesManager::find($id, RVID)) ? Episciences_VolumesManager::delete($id) : false;
+        } else {
+            // Shown by the delete button as the reason of the failure
+            $respond = $this->view->translate('Votre session a expiré, veuillez réessayer.');
+        }
+
         $this->_helper->viewRenderer->setNoRender();
         $this->_helper->getHelper('layout')->disableLayout();
         echo $respond;
     }
 
     /**
-     * @return false|void
+     * @return void
      * @throws Zend_Db_Adapter_Exception
      */
     public function sortAction()
     {
         $request = $this->getRequest();
-        if (!$request->isXmlHttpRequest()) {
-            return false;
+        $this->_helper->viewRenderer->setNoRender();
+        $this->_helper->getHelper('layout')->disableLayout();
+
+        if (!$request->isXmlHttpRequest() || !$request->isPost() || !Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
         }
 
         $params = $request->getPost();
         $params['rvid'] = RVID;
 
         Episciences_VolumesAndSectionsManager::sort($params);
-        $this->_helper->viewRenderer->setNoRender();
-        $this->_helper->getHelper('layout')->disableLayout();
     }
 
     // Affiche le formulaire d'assignation de rédacteurs à un volume
@@ -140,16 +169,23 @@ class VolumeController extends Zend_Controller_Action
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Exception
      */
-    public function editorsformAction()
+    public function editorsformAction(): void
     {
+        $this->_helper->layout->disableLayout();
         $request = $this->getRequest();
-        $vid = $request->getPost('vid');
+        $vid = PositiveId::from($request->getPost('vid'));
 
-        if (!$vid) {
-            return false;
+        if ($vid === null) {
+            $this->_helper->viewRenderer->setNoRender();
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
         }
 
-        $volume = Episciences_VolumesManager::find($vid);
+        $volume = $this->findVolumeOfJournal($vid);
+        if (!$volume) {
+            $this->_helper->viewRenderer->setNoRender();
+            return;
+        }
         $currentEditors = $volume->getEditors();
         $formData = Episciences_VolumesManager::getEditorsForm($currentEditors);
 
@@ -160,28 +196,37 @@ class VolumeController extends Zend_Controller_Action
             $this->view->editorsForm = false;
             $this->view->unavailableEditors = [];
         }
-
-        $this->_helper->layout->disableLayout();
-        return true;
     }
 
     // Assignation de rédacteurs à un volume
-    public function saveeditorsAction()
+    public function saveeditorsAction(): void
     {
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
 
         $request = $this->getRequest();
-        $vid = ($request->getPost('vid')) ? $request->getPost('vid') : $request->getParam('vid');
 
-        if ($request->isPost()) {
+        if ($request->isPost() && Episciences_Csrf_Helper::validateRequestToken($request)) {
 
+            $vid = PositiveId::from($request->getPost('vid') ?: $request->getParam('vid'));
             // Rédacteurs nouvellement assignés
-            $submittedEditors = $request->getPost('editors');
-            $editors = ($submittedEditors) ? array_map('intval', $submittedEditors) : [];
+            $editors = OfferedEditors::submitted($request->getPost('editors'));
+
+            if ($vid === null || $editors === null) {
+                $this->getResponse()->setHttpResponseCode(403);
+                return;
+            }
 
             // Rédacteurs déjà assignés
-            $volume = Episciences_VolumesManager::find($vid);
+            $volume = $this->findVolumeOfJournal($vid);
+            if (!$volume) {
+                return;
+            }
+
+            if (!OfferedEditors::areOffered($editors, self::OFFERED_EDITOR_ROLES, (int)RVID)) {
+                $this->getResponse()->setHttpResponseCode(403);
+                return;
+            }
             $currentEditors = ($volume->getEditors()) ? array_keys($volume->getEditors()) : [];
 
             // Tri des rédacteurs ajoutés des rédacteurs supprimés
@@ -203,20 +248,47 @@ class VolumeController extends Zend_Controller_Action
             }
 
             echo true;
+            return;
         }
 
-        return;
+        $this->getResponse()->setHttpResponseCode(403);
+    }
+
+    /**
+     * Volume of the current journal; otherwise answers "not found"
+     */
+    private function findVolumeOfJournal(int $vid): Episciences_Volume|false
+    {
+        $volume = Episciences_VolumesManager::find($vid, RVID);
+        if (!$volume) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'volume_not_in_journal', ['vid' => $vid]);
+            $this->getResponse()->setHttpResponseCode(404);
+            return false;
+        }
+
+        return $volume;
     }
 
     // Rendu partiel
     // Affiche les rédacteurs d'un volume (vid en post)
-    public function displayeditorsAction()
+    public function displayeditorsAction(): void
     {
         $request = $this->getRequest();
-        $params = $request->getPost();
-        $vid = $params['vid'];
+        $vid = PositiveId::from($request->getPost('vid'));
 
-        $volume = Episciences_VolumesManager::find($vid);
+        if ($vid === null) {
+            $this->_helper->layout->disableLayout();
+            $this->_helper->viewRenderer->setNoRender();
+            $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        $volume = $this->findVolumeOfJournal($vid);
+        if (!$volume) {
+            $this->_helper->layout->disableLayout();
+            $this->_helper->viewRenderer->setNoRender();
+            return;
+        }
         $editors = $volume->getEditors();
 
         $this->view->editors = $editors;
@@ -235,13 +307,35 @@ class VolumeController extends Zend_Controller_Action
         $this->_helper->getHelper('layout')->disableLayout();
 
         // Volume management is reserved to editorial staff (secretary / admin).
-        if (!Episciences_Auth::isSecretary()) {
+        /** @var Zend_Controller_Request_Http $request */
+        $request = $this->getRequest();
+        if (!Episciences_Auth::isSecretary() || !$request->isPost()) {
             $this->getResponse()->setHttpResponseCode(403);
+            return;
+        }
+
+        // An expired session or a page kept open too long: the page must be reloaded to get a new token
+        if (!Episciences_Csrf_Helper::validateRequestToken($request)) {
+            $this->getResponse()->setHttpResponseCode(403);
+            echo Zend_Json::encode(['error' => 1, 'message' => $this->view->translate('Jeton de sécurité invalide, veuillez recharger la page.')]);
             return;
         }
 
         $upload = new Zend_File_Transfer_Adapter_Http();
         $file = $upload->getFileInfo();
+
+        $error = UploadChecker::firstPublicFileError(
+            (string)($file[0]['tmp_name'] ?? ''),
+            (string)($file[0]['name'] ?? ''),
+            (int)($file[0]['error'] ?? UPLOAD_ERR_NO_FILE)
+        );
+
+        if ($error !== null) {
+            $this->getResponse()->setHttpResponseCode(422);
+            echo Zend_Json::encode(['error' => 1, 'message' => $error]);
+            return;
+        }
+
         $response = ['file' => $file[0]];
         $newpath = tempnam(REVIEW_TMP_PATH, 'md_');
         if (!rename($file[0]['tmp_name'], $newpath)) {
@@ -257,17 +351,17 @@ class VolumeController extends Zend_Controller_Action
     public function viewAction()
     {
         $request = $this->getRequest();
-        $vid = $request->getParam('id');
+        $vid = PositiveId::from($request->getParam('id'));
         $errorMessage = false;
         $volume = false;
         $arrayOfVolumesOrSections = [];
 
-        if (!$vid || !is_numeric($vid)) {
+        if ($vid === null) {
             $errorMessage = "Identifiant du volume absent ou incorrect.";
         }
 
         if (!$errorMessage) {
-            $volume = Episciences_VolumesManager::find($vid);
+            $volume = Episciences_VolumesManager::find($vid, RVID);
             if (!$volume) {
                 $errorMessage = "Ce volume n'existe pas.";
             } else {
@@ -296,6 +390,7 @@ class VolumeController extends Zend_Controller_Action
         if ($errorMessage !== false) {
             $this->_helper->FlashMessenger->setNamespace('warning')->addMessage('<strong>' . $this->view->translate($errorMessage) . '</strong>');
             $this->redirect('/browse/volumes');
+            return;
         }
 
 
@@ -339,7 +434,7 @@ class VolumeController extends Zend_Controller_Action
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
         $vid = (int)$request->getParam('id');
-        $docId = $request->getParam('docid');
+        $docId = (int)$request->getParam('docid');
         $from = $request->getParam('from');
 
         if (!empty($from) && $from === 'view' && !empty($docId)) {
@@ -417,19 +512,25 @@ class VolumeController extends Zend_Controller_Action
         $gaps = Episciences_Volume::findGapsInPaperOrders($sorted_papers);
         $this->view->gapsInOrderingPapers = $gaps;
 
-        $form = Episciences_VolumesManager::getForm($referer, $volume, $hasPublishedPapers);
+        $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
+        $isTokenValid = $isSubmitted && Episciences_Csrf_Helper::validateRequestToken($request);
+        // Held from the DOI status read until the DOI is queued: a deposit cannot claim the DOI
+        // meanwhile, and no concurrent save can take the same DOI
+        $doiLock = $isTokenValid ? ProceedingsDoiLock::acquire(RVID) : null;
+        // Read once: the form, the validation, the save and the queue all depend on it
+        $doiQueue = DoiQueueManager::findByVid($vid);
+        $form = Episciences_VolumesManager::getForm($referer, $volume, $hasPublishedPapers, $doiQueue);
         $journalPrefixDoi = $journal->getDoiSettings()->getDoiPrefix();
-        if ($journalPrefixDoi !== '') {
-            $form->addElement('hidden', "journalprefixDoi", [
-                'label' => "journalprefixDoi",
-                'value' => $journalPrefixDoi . '/' . RVCODE . ".proceedings.",
-                'data-none' => true
-            ]);
-        }
-        if ($request->isPost() && array_key_exists('submit', $request->getPost())) {
+        $isPostedFormInvalid = false;
+        if ($isSubmitted) {
             $post = $request->getPost();
 
-            if ($form->isValid($post)) {
+            // A refused request does not fill the form: its values may come from another site
+            // Both validations run, so that every error is shown at once
+            $isFormValid = $isTokenValid && $form->isValid($post);
+            $isPostedFormInvalid = $isTokenValid;
+            if ($doiLock !== null && $this->validateProceedings($form, $post, $volume, $journalPrefixDoi, $doiQueue) && $isFormValid) {
+                $isPostedFormInvalid = false;
                 // Backend protection: Restore original titles if volume has published papers
                 if ($hasPublishedPapers) {
                     $originalTitles = $volume->getTitles();
@@ -443,23 +544,17 @@ class VolumeController extends Zend_Controller_Action
                     }
                 }
 
-                $this->checkValidateDate($post['year'], $request);
-                $resVol = $volume->save($form->getValues(), $vid, $post);
+                if (!$this->checkValidateDate($post['year'], $request)) {
+                    $doiLock->release();
+                    return;
+                }
+                $resVol = $volume->save($form->getValues(), $vid, $post, $journalPrefixDoi, $doiQueue->isLocked());
 
                 $volume->saveVolumeMetadata($request->getPost());
 
-                if ($post['conference_proceedings_doi'] !== '' &&
-                    (
-                        $post['doi_status'] === Episciences_Volume_DoiQueue::STATUS_ASSIGNED ||
-                        $post['doi_status'] === Episciences_Volume_DoiQueue::STATUS_NOT_ASSIGNED
-                    )
-                ) {
-                    $volumequeue = new Episciences_Volume_DoiQueue();
-                    $volumequeue->setVid($volume->getVid());
-                    $volumequeue->setDoi_status(Episciences_Volume_DoiQueue::STATUS_ASSIGNED);
-                    Episciences_Volume_DoiQueueManager::add($volumequeue);
-                }
                 if ($resVol) {
+                    $this->syncProceedingsDoiQueue($volume, $doiQueue->isLocked());
+                    $doiLock->release();
                     $message = '<strong>' . $this->view->translate("Vos modifications ont bien été prises en compte.") . '</strong>';
                     $this->_helper->FlashMessenger->setNamespace('success')->addMessage($message);
 
@@ -480,14 +575,17 @@ class VolumeController extends Zend_Controller_Action
                     $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
                 }
 
+                $doiLock->release();
                 $this->_helper->redirector->gotoUrl($referer);
 
             } else {
-                $message = '<strong>' . $this->view->translate("Ce formulaire comporte des erreurs.") . '</strong>';
+                $doiLock?->release();
+                $message = '<strong>' . $this->view->translate(self::getRefusedFormMessage($isTokenValid, $doiLock !== null)) . '</strong>';
                 $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_Message::MSG_ERROR)->addMessage($message);
             }
         }
-        $defaults = Episciences_VolumesManager::getFormDefaults($volume);
+        // After a refused submit, the form keeps what was posted
+        $defaults = $isPostedFormInvalid ? [] : Episciences_VolumesManager::getFormDefaults($volume);
 
         if ($defaults) {
             $form->setDefaults($defaults);
@@ -499,6 +597,76 @@ class VolumeController extends Zend_Controller_Action
 
         $this->view->volume = $volume;
         $this->view->metadataForm = Episciences_VolumesManager::getMetadataForm();
+    }
+
+    /**
+     * Message of a refused volume form (untranslated).
+     */
+    private static function getRefusedFormMessage(bool $isTokenValid, bool $isDoiLockAcquired): string
+    {
+        return match (true) {
+            !$isTokenValid => 'Votre session a expiré, veuillez réessayer.',
+            !$isDoiLockAcquired => 'Les DOI des volumes sont en cours de traitement, veuillez réessayer dans quelques instants.',
+            default => 'Ce formulaire comporte des erreurs.',
+        };
+    }
+
+    /**
+     * Server-side rules of the proceedings fields, errors attached to the fields.
+     *
+     * @param array<string, mixed> $post
+     * @param DoiQueue|null $doiQueue queue entry of the volume DOI, null for a new volume
+     */
+    private function validateProceedings(Ccsd_Form $form, array $post, ?Episciences_Volume $volume, string $doiPrefix, ?DoiQueue $doiQueue): bool
+    {
+        $vid = $volume !== null ? (int)$volume->getVid() : null;
+        $isDoiLocked = $doiQueue?->isLocked() ?? false;
+        $errors = (new ProceedingsValidator())->validate($post, $doiPrefix, RVCODE, RVID, $vid, $isDoiLocked);
+
+        $doiError = null;
+        foreach ($errors as $field => $message) {
+            $translated = $this->view->translate($message);
+            if ($field === Episciences_Volume::VOLUME_CONFERENCE_DOI) {
+                $doiError = $translated;
+                continue;
+            }
+            $form->getElement($field)?->addError($translated);
+        }
+
+        $form->getDecorator('ViewScript')->setOption(
+            Episciences_VolumesManager::PROCEEDINGS_DOI_VIEW_OPTION,
+            Episciences_VolumesManager::getProceedingsDoiViewData(
+                $volume,
+                $doiPrefix,
+                trim((string)($post[Episciences_Volume::VOLUME_CONFERENCE_DOI] ?? '')),
+                $doiError,
+                $doiQueue
+            )
+        );
+
+        return $errors === [];
+    }
+
+    /**
+     * Queue the DOI of a saved proceedings volume for the deposit, or forget a failed one
+     * that is no longer wanted. A locked DOI (assigned, requested, registered) is left alone.
+     *
+     * @param bool $isDoiLocked status read before the save: the save keeps a locked DOI as is
+     */
+    private function syncProceedingsDoiQueue(Episciences_Volume $volume, bool $isDoiLocked): void
+    {
+        $vid = (int)$volume->getVid();
+
+        if ($vid === 0 || $isDoiLocked) {
+            return;
+        }
+
+        if ($volume->isProceeding() && (string)$volume->getSetting(Episciences_Volume::VOLUME_CONFERENCE_DOI) !== '') {
+            DoiQueueManager::add(new DoiQueue($vid, DoiQueue::STATUS_ASSIGNED));
+            return;
+        }
+
+        DoiQueueManager::removeFailed($vid);
     }
 
     public function exportAction()
@@ -526,39 +694,28 @@ class VolumeController extends Zend_Controller_Action
 
 
 
-        if (!$volume->isProceeding()) {
-            $errorMessage = "Type de volume non pris en charge pour l'export Crossref.";
+        $journal = Episciences_ReviewsManager::find(RVID);
+        $journal->loadSettings();
+
+        try {
+            $xml = (new CrossrefVolumeExporter())->export($volume, $journal);
+        } catch (InvalidArgumentException|RuntimeException $exception) {
+            AppRegistry::getMonoLogger()?->warning(sprintf('Crossref export of volume #%d refused: %s', $volume->getVid(), $exception->getMessage()));
+            $errorMessage = match (true) {
+                !$volume->isProceeding() => "Type de volume non pris en charge pour l'export Crossref.",
+                $exception instanceof InvalidArgumentException => "Le DOI, le nom de la conférence ou le titre du volume manque : complétez le volume avant l'export Crossref.",
+                default => "Le XML Crossref du volume n'a pas pu être généré.",
+            };
             $this->_helper->FlashMessenger->setNamespace(Ccsd_View_Helper_DisplayFlashMessages::MSG_ERROR)->addMessage('<strong>' . $this->view->translate($errorMessage) . '</strong>');
             $this->redirect('/browse/volumes');
             return;
         }
 
-        $volume->loadMetadatas();
-
-        $dateString = '';
-        try {
-            $dateString =  $volume->getEarliestPublicationDateFromVolume();
-        } catch (Exception $exception) {
-            trigger_error($exception->getMessage(), E_USER_WARNING);
-        }
-
-        // getEarliestPublicationDateFromVolume() returns a SQL date (Y-m-d[ H:i:s]),
-        // not d/m/Y: parsing it with the wrong format always failed and silently fell
-        // back to the current year, so the Crossref deposit carried a wrong publication year.
-        $timestamp = $dateString ? strtotime($dateString) : false;
-        $publicationDate = $timestamp ? date('Y', $timestamp) : date('Y');
-
-        $journal = Episciences_ReviewsManager::findByRvcode(RVCODE);
-
         $this->_helper->layout()->disableLayout();
         $this->_helper->viewRenderer->setNoRender();
-        header('Content-Type: text/xml; charset=UTF-8');
-
-        $this->view->publicationDate = $publicationDate;
-        $this->view->journal = $journal;
-        $this->view->volume = $volume;
-
-        $this->renderScript('volume/crossref.phtml');
+        $this->getResponse()
+            ->setHeader('Content-Type', 'text/xml; charset=UTF-8', true)
+            ->setBody($xml);
     }
 
 }

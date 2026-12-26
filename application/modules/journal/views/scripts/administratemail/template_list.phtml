@@ -1,0 +1,118 @@
+<?php
+/**
+ * Mail templates by category, with their search: list to edit them, or tags of each one
+ * @var list<\Episciences\Mail\Template\TemplateGroup> $this->groups
+ * @var string $this->page action of the displayed page, 'templates' or 'tagslist'
+ * @var string $this->itemPartial what the page shows besides the name, description and recipients
+ * @var bool $this->canEdit
+ * @var string|null $this->csrfToken
+ */
+
+use Episciences\Mail\Template\TemplateAudience;
+
+$groups = $this->groups;
+$isTagsPage = $this->page === 'tagslist';
+?>
+<div id="templates" class="mail-templates" data-page="<?= $this->escape($this->page) ?>">
+    <?php // templates.js adds the current filters to the links with data-keep-filters ?>
+    <?= $this->partial('partials/page_tabs.phtml', [
+        'label' => 'Templates de mails et tags',
+        'tabs' => [
+            'templates' => ['/administratemail/templates', 'Templates', 'fa-envelope'],
+            'tagslist' => ['/administratemail/tagslist', 'Tags disponibles', 'fa-tags'],
+        ],
+        'active' => $this->page,
+        'linkAttribute' => 'data-keep-filters',
+    ]) ?>
+
+    <?php if (!$isTagsPage && !$this->canEdit) : ?>
+        <p><?= $this->escape($this->translate('Vous pouvez consulter cette liste, mais pas modifier les templates.')) ?></p>
+    <?php endif; ?>
+
+    <?php // Shown by templates.js: the filters need it ?>
+    <form id="templates-filters" class="mail-templates-filters" role="search" hidden>
+        <div class="mail-templates-search">
+            <label for="templates-query"><?= $this->escape($this->translate($isTagsPage ? 'Rechercher un tag ou un template' : 'Rechercher un template')) ?></label>
+            <input type="search" id="templates-query" name="q" class="form-control" autocomplete="off"
+                   aria-describedby="templates-query-help">
+            <span id="templates-query-help" class="help-block"><?= $this->escape($this->translate($isTagsPage ? 'Tag, description du tag ou nom du template' : 'Nom, sujet, destinataire ou description')) ?></span>
+        </div>
+        <div>
+            <label for="templates-recipient"><?= $this->escape($this->translate('Destinataire')) ?></label>
+            <select id="templates-recipient" name="recipient" class="form-control">
+                <option value=""><?= $this->escape($this->translate('Tous les destinataires')) ?></option>
+                <?php foreach (TemplateAudience::cases() as $audience) : ?>
+                    <option value="<?= $this->escape($audience->value) ?>"><?= $this->escape($this->translate($audience->label())) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="checkbox">
+            <label><input type="checkbox" name="custom" value="1"> <?= $this->escape($this->translate('Personnalisés seulement')) ?></label>
+        </div>
+        <button type="reset" class="btn btn-default" hidden><?= $this->escape($this->translate('Effacer les filtres')) ?></button>
+    </form>
+
+    <p id="templates-count" class="mail-templates-count"></p>
+    <p id="templates-status" class="sr-only" role="status"></p>
+    <p id="templates-empty" class="alert alert-info" hidden><?= $this->escape($this->translate('Aucun template ne correspond à votre recherche.')) ?></p>
+
+    <div class="mail-templates-layout">
+        <?= $this->partial('administratemail/template_categories.phtml', ['groups' => $groups]) ?>
+
+        <div>
+            <?php foreach ($groups as $group) : ?>
+                <?php $categoryLabel = $this->translate($group->category->label()); ?>
+                <section id="<?= $this->escape($group->category->anchor()) ?>" class="mail-templates-category">
+                    <h2><?= $this->escape($categoryLabel) ?></h2>
+                    <ul class="list-unstyled" role="list">
+                        <?php foreach ($group->items as $item) : ?>
+                            <li id="<?= $this->escape($item->anchor()) ?>" class="mail-template<?= $item->isVariant ? ' mail-template-variant' : '' ?>" data-key="<?= $this->escape($item->anchor()) ?>"
+                                data-search="<?= $this->escape($categoryLabel . ' ' . ($isTagsPage ? $item->searchTextWithTags() : $item->searchText())) ?>"
+                                data-audiences="<?= $this->escape($item->audienceValues()) ?>"
+                                data-custom="<?= $item->isCustom ? '1' : '0' ?>">
+                                <div class="mail-template-texts">
+                                    <h3><?= $this->escape($item->name) ?></h3>
+                                    <?php if ($item->isCustom && !$item->isVariant) : ?>
+                                        <span class="badge rounded-pill text-bg-light"><span class="fa-solid fa-pen" aria-hidden="true"></span> <?= $this->escape($this->translate('Personnalisé')) ?></span>
+                                    <?php endif; ?>
+                                    <?php if ($item->refusalType !== null) : ?>
+                                        <span class="badge text-bg-secondary">
+                                            <span class="sr-only"><?= $this->escape($this->translate('Type de refus')) ?> - </span><?= $this->escape($this->translate($item->refusalType->labelKey())) ?>
+                                        </span>
+                                    <?php endif; ?>
+                                    <?php if ($item->description !== '') : ?>
+                                        <div class="mail-template-description"><?= $this->escape(ucfirst($item->description)) ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!$isTagsPage && $this->canEdit && $item->variantParentId !== null) : ?>
+                                        <?= $this->partial('administratemail/template_add_variant.phtml', ['item' => $item]) ?>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if ($item->audiences !== []) : ?>
+                                    <div class="mail-template-audiences">
+                                        <span class="sr-only"><?= $this->escape($this->translate('Destinataire(s) :')) ?></span>
+                                        <?= $this->escape(implode(', ', array_map(fn(TemplateAudience $audience): string => $this->translate($audience->label()), $item->audiences))) ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?= $this->partial($this->itemPartial, ['item' => $item, 'canEdit' => $this->canEdit, 'csrfToken' => $this->csrfToken]) ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </section>
+            <?php endforeach; ?>
+            <a href="#templates"><span class="fa-solid fa-arrow-up" aria-hidden="true"></span> <?= $this->escape($this->translate('Retour en haut')) ?></a>
+        </div>
+    </div>
+</div>
+<?php
+$this->jQuery()->addJavascriptFile('/js/administratemail/templates.js');
+
+if ($this->canEdit) {
+    $this->jQuery()->addJavascriptFile('/js/library/episciences.copy-to-clipboard.js');
+    $this->jQuery()->addJavascriptFile('/js/administratemail/template-form.js');
+    $this->jQuery()->addJavascriptFile('/js/administratemail/template-required-fields.js');
+    // Editor of the edit form, which is loaded in the modal box
+    $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE_JQUERY);
+    $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE);
+    $this->jQuery()->addJavascriptFile(TINYMCE_DIR . 'tinymce_patch.js');
+    echo $this->partial('partials/modal.phtml');
+}

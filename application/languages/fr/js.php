@@ -13,6 +13,9 @@ return [
     'week' => 'semaine(s)',
     'month' => 'mois',
 
+    // Mail recipients: French name of the Bcc field
+    "Bcc" => "Cci",
+
     // Roles
     'guest' => 'Invité',
     'member' => 'Membre',
@@ -37,6 +40,9 @@ return [
     // Delete confirmations
     "Voulez-vous supprimer ce fichier ?" => "Voulez-vous supprimer ce fichier ?",
     "Voulez-vous supprimer votre fichier attaché ?" => "Voulez-vous supprimer votre fichier attaché ?",
+    "Une erreur est survenue lors de la mise à jour des métadonnées." => "Une erreur est survenue lors de la mise à jour des métadonnées.",
+    "Photo supprimée." => "Photo supprimée.",
+    "La suppression a échoué." => "La suppression a échoué.",
 
     // PPS (Problematic Paper Screener) — bibliographic reference badge labels
     'Retracted'                    => 'Rétracté',
@@ -59,4 +65,7 @@ return [
 
     // Activity timeline filters
     'activity_timeline_events_shown' => 'événement(s) affiché(s)',
+
+    // Roles
+    "copyeditor" => "Préparateur de copie",
 ];

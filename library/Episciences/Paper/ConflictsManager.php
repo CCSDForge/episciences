@@ -65,6 +65,27 @@ class Episciences_Paper_ConflictsManager
     }
 
     /**
+     * Document ids of every version of the papers of a journal for which the user gave this answer.
+     * The answer is about the permanent paper id: it still applies once the first version is deleted.
+     *
+     * @param string $answer see Episciences_Paper_Conflict::AVAILABLE_ANSWER
+     * @return list<int>
+     */
+    public static function findDocIdsByUidAndAnswer(int $uid, string $answer, int $rvId): array
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter() ?? throw new RuntimeException('No database adapter');
+        $select = $db->select()
+            ->distinct()
+            ->from(['c' => self::TABLE], [])
+            ->join(['p' => T_PAPERS], 'p.PAPERID = c.paper_id', ['DOCID'])
+            ->where('c.`by` = ?', $uid)
+            ->where('c.answer = ?', $answer)
+            ->where('p.RVID = ?', $rvId);
+
+        return array_values(array_map('intval', $db->fetchCol($select)));
+    }
+
+    /**
      * @return array [Episciences_Paper_Conflict]
      */
     public static function all(int $rvId = null): array
@@ -111,18 +132,19 @@ class Episciences_Paper_ConflictsManager
     }
 
     /**
-     * @param int $id
+     * Deletes a conflict only if it belongs to the given paper
+     * @param int $id conflict id
+     * @param int $paperId PAPERID owning the conflict
      * @return bool
      */
-    public static function deleteById(int $id): bool
+    public static function deleteByIdAndPaperId(int $id, int $paperId): bool
     {
-        if ($id < 1) {
+        if ($id < 1 || $paperId < 1) {
             return false;
         }
 
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-        return ($db->delete(self::TABLE, ['cid = ?' => $id]) > 0);
-
+        return ($db->delete(self::TABLE, ['cid = ?' => $id, 'paper_id = ?' => $paperId]) > 0);
     }
 
     /**
@@ -188,6 +210,8 @@ class Episciences_Paper_ConflictsManager
             'name' => 'yes',
             'type' => 'submit'
         ]));
+
+        Episciences_Csrf_Helper::addSessionTokenElement($form);
 
         return $form;
 

@@ -33,7 +33,8 @@ function set_editor(uid) {
 
     var recipient = user.full_name + ' <' + user.email + '>';
     var subject = replaceTags(tpl.subject[locale], user, locale);
-    var body = replaceTags(tpl.body[locale], user, locale);
+    // HTML of the mail editor: the names and the title are shown as text
+    var body = replaceTags(tpl.body[locale], user, locale, true);
 
     $('#recipient').val(recipient);
     $('#subject').val(subject);
@@ -77,13 +78,13 @@ function set_editor(uid) {
 
     var options = {
         init_instance_callback: function (editor) {
-            editor.setContent(nl2br(body));
+            editor.setContent(templateBodyToHtml(body));
         },
         menubar: false,
         height: 400,
-        plugins: 'link code',
+        plugins: 'lists link code',
         external_plugins: {
-            inserttag: '/js/tinymce/plugins/es_tags/plugin.min.js',
+            inserttag: ES_TAGS_PLUGIN_URL,
         },
         toolbar1:
             'bold italic underline | inserttag | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link',
@@ -96,8 +97,16 @@ function set_editor(uid) {
     __initMCE('#body', undefined, options);
 }
 
-//Remplacement des tags du template par leur valeur réelle
-function replaceTags(string, reviewer, locale) {
+/**
+ * Replaces the tags of a template with their values
+ * @param {string} string subject or body of the template
+ * @param {object} reviewer recipient (screen_name, full_name, user_name)
+ * @param {string} locale
+ * @param {boolean} asHtml the values are escaped for the HTML of the mail editor
+ * @returns {string}
+ */
+function replaceTags(string, reviewer, locale, asHtml = false) {
+    const value = v => (asHtml ? htmlEntities(v) : v);
     if ($.type(paper.title) == 'object') {
         if (paper.title[locale]) paper_title = paper.title[locale];
         else
@@ -109,17 +118,21 @@ function replaceTags(string, reviewer, locale) {
         paper_title = paper.title;
     }
 
-    string = string.replace('%%REVIEW_CODE%%', review['code']);
-    string = string.replace('%%REVIEW_NAME%%', review['name']);
+    // a function as replacement: a "$" of the value is not a replacement pattern
+    const replace = (tag, v) => string.replace(tag, () => value(v));
+
+    string = replace('%%REVIEW_CODE%%', review['code']);
+    string = replace('%%REVIEW_NAME%%', review['name']);
     // if we don't have a screen_name, we use the full_name
-    string = reviewer.screen_name
-        ? string.replace('%%RECIPIENT_SCREEN_NAME%%', reviewer.screen_name)
-        : string.replace('%%RECIPIENT_SCREEN_NAME%%', reviewer.full_name);
-    string = string.replace('%%RECIPIENT_USERNAME%%', reviewer.user_name);
-    string = string.replace('%%RECIPIENT_FULL_NAME%%', reviewer.full_name);
-    string = string.replace('%%ARTICLE_ID%%', paper.id);
-    string = string.replace('%%ARTICLE_TITLE%%', paper_title);
-    string = string.replace('%%PAPER_URL%%', paper.url);
+    string = replace(
+        '%%RECIPIENT_SCREEN_NAME%%',
+        reviewer.screen_name ? reviewer.screen_name : reviewer.full_name
+    );
+    string = replace('%%RECIPIENT_USERNAME%%', reviewer.user_name);
+    string = replace('%%RECIPIENT_FULL_NAME%%', reviewer.full_name);
+    string = replace('%%ARTICLE_ID%%', paper.id);
+    string = replace('%%ARTICLE_TITLE%%', paper_title);
+    string = replace('%%PAPER_URL%%', paper.url);
 
     return string;
 }
@@ -133,8 +146,17 @@ function submit() {
     $.ajax({
         url: $('#paper-reassignment-form').attr('action'),
         type: 'POST',
+        dataType: 'json',
+        headers: {
+            'X-CSRF-Token':
+                typeof getCsrfToken === 'function' ? getCsrfToken() : '',
+        },
         data: $('#modal-box form').serialize(),
         success: function (response) {
+            if (response.status != 1) {
+                showModalError(response.message);
+                return;
+            }
             $('#modal-box').modal('hide');
             $('#reassign-button').remove();
 
@@ -153,9 +175,30 @@ function submit() {
                     $(container).html(editors);
                     $(container).fadeIn();
                 },
+                error: function (xhr) {
+                    $(container).html(getLoadingErrorAlert(xhr.status));
+                },
             });
+        },
+        error: function (xhr) {
+            let message = xhr.responseJSON && xhr.responseJSON.message;
+            showModalError(
+                message ||
+                    translate(
+                        "Une erreur interne s'est produite, veuillez recommencer."
+                    )
+            );
         },
     });
 
     return;
+}
+
+function showModalError(message) {
+    $('#modal-box .errors-message').text('* ' + message);
+    $('#modal-box .errors').fadeIn();
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { submit, showModalError, replaceTags };
 }

@@ -121,19 +121,10 @@
     "pages": [
       {
         "label": "Utilisateurs",
-        "controller": "administrate",
-        "action": "users",
-        "resource": "administrate-users",
-        "privilege": "chief_editor,administrator,editor,secretary",
-        "pages": [
-          {
-            "label": "Liste",
-            "controller": "user",
-            "action": "list",
-            "resource": "user-list",
-            "privilege": "chief_editor,administrator,editor,secretary"
-          }
-        ]
+        "controller": "user",
+        "action": "list",
+        "resource": "user-list",
+        "privilege": "chief_editor,administrator,editor,secretary"
       },
       {
         "label": "Revue",
@@ -147,14 +138,30 @@
             "controller": "review",
             "action": "settings",
             "resource": "review-settings",
-            "privilege": "chief_editor,administrator,secretary"
-          },
-          {
-            "label": "Paramètres DOI",
-            "controller": "doi",
-            "action": "settings",
-            "resource": "doi-settings",
-            "privilege": "epiadmin"
+            "privilege": "chief_editor,administrator,secretary",
+            "pages": [
+              {
+                "label": "Paramètres des licences",
+                "controller": "review",
+                "action": "licenses",
+                "resource": "review-licenses",
+                "privilege": "chief_editor,administrator,secretary"
+              },
+              {
+                "label": "Checklist de soumission",
+                "controller": "submissionchecklist",
+                "action": "index",
+                "resource": "submissionchecklist-index",
+                "privilege": "chief_editor,administrator,secretary"
+              },
+              {
+                "label": "Paramètres DOI",
+                "controller": "doi",
+                "action": "settings",
+                "resource": "doi-settings",
+                "privilege": "epiadmin"
+              }
+            ]
           },
           {
             "label": "Volumes",
