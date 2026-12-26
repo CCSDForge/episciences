@@ -44,6 +44,7 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
     private const int CONFLICTED_UID = 15;
     private const int VID = 3;
     private const string REFERER = '/administratepaper/view?id=12';
+    private const int TMP_REVIEWER_ID = 501;
     private const string NOT_ELIGIBLE_MESSAGE = 'Cette personne ne peut pas être invitée à relire cet article.';
 
     private const string HAS_ACCOUNT_MESSAGE = 'Un compte existe déjà avec cette adresse de courriel : veuillez choisir ce compte pour inviter cette personne.';
@@ -119,7 +120,7 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
             ? [['VID' => self::VID, 'RVID' => RVID, 'POSITION' => 1, 'BIB_REFERENCE' => null]]
             : []);
         // The co-author of the paper
-        $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`.*TMP_USER = 1/s', fn(): array => $this->tmpReviewerOfTheJournal ? [['ONE' => 1]] : []);
+        $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`.*TMP_USER = 1/s', fn(): array => $this->tmpReviewerOfTheJournal ? [['UID' => self::TMP_REVIEWER_ID]] : []);
         $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`/', static fn(string $sql): array => str_contains($sql, "ROLEID = '" . Episciences_Acl::ROLE_CO_AUTHOR . "'")
             ? [[
                 'ID' => 40, 'RVID' => RVID, 'ITEM' => 'paper', 'ITEMID' => self::DOCID, 'UID' => self::CO_AUTHOR_UID, 'TMP_USER' => 0,
@@ -384,11 +385,7 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
 
     public function testInvitationPageOffersTheReviewersWithoutTieToThePaperOnly(): void
     {
-        foreach (['VENDOR_JQUERY_UI_THEME_CSS', 'VENDOR_TINYMCE_JQUERY', 'VENDOR_TINYMCE', 'TINYMCE_DIR'] as $constant) {
-            if (!defined($constant)) {
-                define($constant, '');
-            }
-        }
+        self::givenPageAssets();
         $this->journalSettings = ['rating_deadline' => '2 month'];
         $reviewers = [self::REVIEWER_UID, self::CO_AUTHOR_UID, self::CONTRIBUTOR_UID];
         // Reviewers of the journal
@@ -539,6 +536,52 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
 
         $this->assertAnsweredWith($result, 403);
         self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible']], $this->loggedEvents());
+    }
+
+    private static function givenPageAssets(): void
+    {
+        foreach (['VENDOR_JQUERY_UI_THEME_CSS', 'VENDOR_TINYMCE_JQUERY', 'VENDOR_TINYMCE', 'TINYMCE_DIR'] as $constant) {
+            if (!defined($constant)) {
+                define($constant, '');
+            }
+        }
+    }
+
+    private function openInvitationOfTheTemporaryReviewer(string $email): DispatchResult
+    {
+        self::givenPageAssets();
+        $this->journalSettings += ['rating_deadline' => '2 month'];
+        $this->tmpReviewerOfTheJournal = true;
+        $this->db->respondTo('/FROM `USER_TMP`/', [['ID' => self::TMP_REVIEWER_ID, 'EMAIL' => $email, 'FIRSTNAME' => 'Ada', 'LASTNAME' => 'Lovelace', 'LANG' => 'en']]);
+
+        return $this->dispatch(AdministratepaperController::class, 'invitereviewer', $this->xhrPostRequest([
+            'docid' => (string)self::DOCID, 'reinvite_uid' => (string)self::TMP_REVIEWER_ID,
+        ]));
+    }
+
+    /**
+     * @param array<string, string> $journalSettings
+     */
+    #[DataProvider('reviewersTiedToThePaper')]
+    public function testTemporaryReviewerWithTheAddressOfAReviewerTiedToThePaperIsRefusedBeforeTheMailIsWritten(int $uid, array $journalSettings): void
+    {
+        $this->journalSettings = $journalSettings;
+        $this->accountsActivated = false;
+
+        $result = $this->openInvitationOfTheTemporaryReviewer('user' . $uid . '@example.org');
+
+        self::assertSame(200, $result->statusCode());
+        self::assertNull($result->view?->js_uid, 'the page opens on the choice of a reviewer');
+        self::assertSame(self::NOT_ELIGIBLE_MESSAGE, $result->view?->reinvitationRefusal);
+    }
+
+    public function testTemporaryReviewerWithoutTieToThePaperIsInvitedAgain(): void
+    {
+        $result = $this->openInvitationOfTheTemporaryReviewer('tmp-account@example.org');
+
+        self::assertSame(self::TMP_REVIEWER_ID, $result->view?->js_uid);
+        self::assertStringContainsString('tmp-account@example.org', (string)$result->view->allJsReviewers);
+        self::assertNull($result->view->reinvitationRefusal);
     }
 
     public function testFormInvitingTheAddressOfAnAccountGoesBackWithAMessage(): void

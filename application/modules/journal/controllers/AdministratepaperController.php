@@ -1322,6 +1322,13 @@ class AdministratepaperController extends PaperDefaultController
                 $allJsReviewers[$uid]['email'] = $reviewer->getEMail();
             }
 
+            // A reviewer who may not review the paper is not invited again: the editor is told before writing the mail
+            $reinvitedUid = $this->view->js_uid;
+            if (is_int($reinvitedUid) && isset($allJsReviewers[$reinvitedUid]) && !$this->mayBeInvitedAgain($oPaper, $reinvitedUid, $allJsReviewers[$reinvitedUid])) {
+                $this->view->js_uid = null;
+                $this->view->reinvitationRefusal = 'Cette personne ne peut pas être invitée à relire cet article.';
+            }
+
             $this->view->allJsReviewers = Zend_Json::encode($allJsReviewers);
             // load templates
             for ($i = 1; $i <= 3; $i++) {
@@ -2200,6 +2207,23 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         return $kept;
+    }
+
+    /**
+     * Whether a reviewer of the paper may be invited again; same checks as when the invitation is saved
+     * @param array<string, mixed> $reviewer type of invitation and e-mail address of the reviewer
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function mayBeInvitedAgain(Episciences_Paper $paper, int $uid, array $reviewer): bool
+    {
+        // a temporary account has its own ids: only its address tells whose it is
+        if ($reviewer['type'] === self::INVITATION_TYPE_NEW_USER) {
+            $email = is_string($reviewer['email']) ? $reviewer['email'] : '';
+
+            return !(new ReviewerCandidateSearch())->isAddressOfIneligibleAccount($paper, $email, $this->conflictsOfInterestEnabled());
+        }
+
+        return $this->findIneligibleUids($paper, [$uid], [$uid], Episciences_User_Assignment::ROLE_REVIEWER) === [];
     }
 
     /**
