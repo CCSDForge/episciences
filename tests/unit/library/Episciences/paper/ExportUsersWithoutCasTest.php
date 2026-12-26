@@ -32,6 +32,7 @@ final class ExportUsersWithoutCasTest extends TestCase
     private mixed $previousCasAdapter = null;
     private ?RecordingDbAdapter $casDb = null;
 
+    #[\Override]
     protected function setUp(): void
     {
         $user = [
@@ -60,6 +61,7 @@ final class ExportUsersWithoutCasTest extends TestCase
         Episciences_User::clearStaticCache();
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);

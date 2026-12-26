@@ -340,6 +340,11 @@ class Episciences_Paper_Tei
         $edition->appendChild($ref);
         $es->appendChild($edition);
 
+        // No contributor to name: the account is unknown locally, or has no name
+        if (trim($submitter->getFirstname() . $submitter->getLastname()) === '') {
+            return $es;
+        }
+
         // ** respStmt ****************************************
         $respStmt = $xml->createElement('respStmt');
         $respStmt->appendChild($xml->createElement('resp', 'contributor'));
