@@ -271,7 +271,8 @@ entries). It's also the correct source for "was a reminder actually sent" — se
 `StatsQuery::getReminderCounts()`, which reads `ACTION = 'reminder_sent'` and parses the
 recipient out of `DETAIL.mail.To`, instead of pattern-matching `MAIL_LOG.SUBJECT` (an
 older, less reliable approach that both this feature and `PAPER_LOG` itself have since
-superseded).
+superseded). As this recipient is only known in PHP, sorting `/reviewersstats` by reminders
+loads and counts every reviewer before cutting the page; the other sorts are done in SQL.
 
 ## "Obsolete" is paper-status-driven — misleading once a later attempt succeeded
 

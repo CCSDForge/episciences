@@ -114,6 +114,20 @@ final class ReviewersstatsControllerListTest extends ControllerTestCase
         self::assertSame('name', $result->view->sort);
     }
 
+    public function testRemindersAreSortable(): void
+    {
+        self::assertMatchesRegularExpression(
+            '#aria-sort="none"[^>]*>\s*<a href="[^"]*sort=reminders&amp;dir=desc#',
+            $this->render(['stats' => [self::row()]])
+        );
+
+        $this->givenJournal();
+        $view = $this->dispatch(ReviewersstatsController::class, 'index', $this->getRequest(['sort' => 'reminders', 'dir' => 'desc']))->view;
+        self::assertInstanceOf(Zend_View::class, $view);
+        self::assertSame('reminders', $view->sort);
+        self::assertSame('desc', $view->direction);
+    }
+
     public function testSuggestionsLinkToTheDetailWithoutTheName(): void
     {
         $this->givenJournal();

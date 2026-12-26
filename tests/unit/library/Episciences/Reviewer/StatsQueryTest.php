@@ -118,6 +118,50 @@ final class StatsQueryTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string, int, int, list<string>}>
+     */
+    public static function reminderSorts(): array
+    {
+        return [
+            'most reminded first, then by name' => ['desc', 50, 0, ['Cleo', 'Ada', 'Bob', 'Dan', '']],
+            'least reminded first' => ['asc', 50, 0, ['Bob', 'Dan', 'Ada', 'Cleo', '']],
+            'second page' => ['desc', 2, 2, ['Bob', 'Dan']],
+        ];
+    }
+
+    /**
+     * @dataProvider reminderSorts
+     * @param list<string> $expected
+     */
+    public function testSortByRemindersCountsEveryReviewerBeforeCuttingThePage(string $direction, int $limit, int $offset, array $expected): void
+    {
+        $row = static fn(string $name, ?string $email, string $docIds): array => [
+            'SCREEN_NAME' => $name, 'EMAIL' => $email, 'item_ids' => $docIds, 'no_identity' => $name === '' ? '1' : '0',
+        ];
+        $log = static fn(int $docId, string $to): array => ['DOCID' => $docId, 'DETAIL' => json_encode(['mail' => ['To' => $to]])];
+        $adapter = new StatsQueryTestAdapter([
+            // as sorted by MySQL: accounts without identity last, then by name
+            [$row('Ada', 'Ada@x.com', '1'), $row('Bob', 'bob@x.com', '1'), $row('Cleo', 'cleo@x.com', '2'), $row('Dan', null, '2'), $row('', null, '3')],
+            [$log(1, 'Ada <ada@x.com>'), $log(2, 'cleo@x.com'), $log(2, 'cleo@x.com')],
+        ]);
+
+        $result = (new StatsQuery($adapter))->getReviewersGlobalStats(1, true, 42, 12, limit: $limit, offset: $offset, sort: 'reminders', direction: $direction);
+
+        self::assertSame($expected, array_column($result['data'], 'SCREEN_NAME'));
+        self::assertSame(5, $result['total']);
+        self::assertSame(['ada@x.com' => 1, 'bob@x.com' => 0, 'cleo@x.com' => 2], $result['reminders']);
+        self::assertStringNotContainsString('LIMIT', $adapter->calls[0]['sql']);
+        self::assertStringContainsString('WHERE UID = :current_user_uid', $adapter->calls[0]['sql'], 'same scope as the other sorts');
+    }
+
+    public function testSortableKeys(): void
+    {
+        self::assertTrue(StatsQuery::isSortable('reminders'));
+        self::assertTrue(StatsQuery::isSortable('name'));
+        self::assertFalse(StatsQuery::isSortable('UID; DROP TABLE x'));
+    }
+
+    /**
      * @dataProvider bothQueriesProvider
      */
     public function testTheConflictsOfTheOriginalUserOfASwitchedSessionApplyToo(string $which): void

@@ -46,6 +46,9 @@ class StatsQuery
         'avg_review_delay_seconds' => 'avg_review_delay_seconds',
     ];
 
+    /** Sort key of the reminders, counted from the activity log and not by the core query */
+    public const string SORT_REMINDERS = 'reminders';
+
     private const DEFAULT_SORT = 'name';
 
     /**
@@ -110,11 +113,12 @@ class StatsQuery
      * @param bool $isPersonal Filter strictly for the reviewer's own personal stats (no restriction)
      * @param int $limit Results per page limit
      * @param int $offset Pagination offset
-     * @param string $sort Sort key, must be a key of self::SORTABLE_COLUMNS (falls back to 'name' otherwise)
+     * @param string $sort Sort key, see isSortable() (falls back to 'name' otherwise)
      * @param string $direction 'asc' or 'desc' (falls back to 'asc' otherwise)
      * @param StatsCoiFilter $coiFilter Conflict-of-interest rule of the viewer (ignored when $isPersonal is true)
      * @param int|null $switchedFromUid Original user of a switched session, see PaperConflictChecker::switchedFromUid()
-     * @return array{total: int, data: array<int, array<string, mixed>>}
+     * @return array{total: int, data: array<int, array<string, mixed>>, reminders: array<string, int>|null} reminders:
+     *         see countReminders(), null unless the sort had to count them
      */
     public function getReviewersGlobalStats(
         int $rvid,
@@ -164,6 +168,10 @@ class StatsQuery
             $coreSql .= ' HAVING ' . implode(' AND ', $havingClauses);
         }
 
+        if ($sort === self::SORT_REMINDERS) {
+            return $this->pageSortedByReminders($coreSql, $params, $rvid, $periodMonths, $direction, $limit, $offset);
+        }
+
         // Wrapping the exact same core query (WHERE + GROUP BY + HAVING) guarantees
         // the total always matches the filtered/paginated result set below.
         $countSql = 'SELECT COUNT(*) FROM (' . $coreSql . ') AS sub';
@@ -189,7 +197,64 @@ class StatsQuery
         return [
             'total' => $total,
             'data' => $data,
+            'reminders' => null,
         ];
+    }
+
+    public static function isSortable(string $sort): bool
+    {
+        return $sort === self::SORT_REMINDERS || array_key_exists($sort, self::SORTABLE_COLUMNS);
+    }
+
+    /**
+     * Page of the list sorted by reminders: their recipient is only known once the activity log is decoded, so every
+     * reviewer is loaded and counted before the page is cut. Slower than the other sorts, hence only on demand.
+     *
+     * @param array<string, int|string> $params
+     * @return array{total: int, data: array<int, array<string, mixed>>, reminders: array<string, int>}
+     */
+    private function pageSortedByReminders(
+        string $coreSql,
+        array $params,
+        int $rvid,
+        ?int $periodMonths,
+        string $direction,
+        int $limit,
+        int $offset
+    ): array {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = $this->db->fetchAll($coreSql . ' ORDER BY no_identity ASC, SCREEN_NAME ASC', $params);
+        $reminders = $this->countReminders($rvid, $rows, $periodMonths);
+        $factor = strtolower($direction) === 'desc' ? -1 : 1;
+        $countOf = static fn(array $row): int => $reminders[strtolower(trim((string)$row['EMAIL']))] ?? 0;
+
+        // usort() is stable: equal counts stay sorted by name
+        usort($rows, static fn(array $a, array $b): int => ((int)$a['no_identity'] <=> (int)$b['no_identity'])
+            ?: $factor * ($countOf($a) <=> $countOf($b)));
+
+        return [
+            'total' => count($rows),
+            'data' => array_slice($rows, max(0, $offset), max(0, $limit)),
+            'reminders' => $reminders,
+        ];
+    }
+
+    /**
+     * Reminders sent to the reviewers of the given rows of getReviewersGlobalStats(), on the papers of their row.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<string, int> Map of lowercased email => total reminders count
+     */
+    public function countReminders(int $rvid, array $rows, ?int $periodMonths): array
+    {
+        $docIdsByEmail = [];
+        foreach ($rows as $row) {
+            if (!empty($row['EMAIL'])) {
+                $docIdsByEmail[(string)$row['EMAIL']] = array_map('intval', array_filter(explode(',', (string)($row['item_ids'] ?? ''))));
+            }
+        }
+
+        return $this->getReminderCounts($rvid, $docIdsByEmail, $periodMonths);
     }
 
     /**

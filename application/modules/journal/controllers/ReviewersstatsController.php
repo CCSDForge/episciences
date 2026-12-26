@@ -40,7 +40,7 @@ class ReviewersstatsController extends Zend_Controller_Action
         $onlyMyResponsibility = $this->onlyMyResponsibility($isRoleRestricted);
 
         $sort = $this->stringParam('sort') ?? 'name';
-        if (!array_key_exists($sort, StatsQuery::SORTABLE_COLUMNS)) {
+        if (!StatsQuery::isSortable($sort)) {
             $sort = 'name';
         }
         $direction = strtolower($this->stringParam('dir') ?? 'asc') === 'desc' ? 'desc' : 'asc';
@@ -66,13 +66,7 @@ class ReviewersstatsController extends Zend_Controller_Action
             PaperConflictChecker::switchedFromUid()
         );
 
-        $docIdsByEmail = [];
-        foreach ($results['data'] as $row) {
-            if (!empty($row['EMAIL'])) {
-                $docIdsByEmail[(string)$row['EMAIL']] = array_map('intval', array_filter(explode(',', (string)($row['item_ids'] ?? ''))));
-            }
-        }
-        $remindersCount = $queryService->getReminderCounts($rvid, $docIdsByEmail, $period);
+        $remindersCount = $results['reminders'] ?? $queryService->countReminders($rvid, $results['data'], $period);
 
         $totalPages = (int)ceil($results['total'] / self::LIMIT);
 
