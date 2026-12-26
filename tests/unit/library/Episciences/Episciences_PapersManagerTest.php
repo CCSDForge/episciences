@@ -906,6 +906,139 @@ final class Episciences_PapersManagerTest extends TestCase
         self::assertStringContainsString('st.RVID = ' . RVID, $sql);
     }
 
+    private function searchSql(string $word): string
+    {
+        return $this->invokePrivateDataTableSearchQuery([$this->newPapersSelect(), $word, [], []])->assemble();
+    }
+
+    /**
+     * @return array<string, array{string, string}> searched word, LIKE pattern
+     */
+    public static function searchedWordProvider(): array
+    {
+        return [
+            'question mark'       => ['Is P equal to NP?', '%Is P equal to NP?%'],
+            'inner question mark' => ['why? because', '%why? because%'],
+            'apostrophe'          => ["d'Alembert", "%d'Alembert%"],
+            'double quote'        => ['the "best" proof', '%the "best" proof%'],
+            'percent sign'        => ['about 100%', '%about 100\\%%'],
+            'underscore'          => ['snake_case', '%snake\\_case%'],
+            'backslash'           => ['set\\minus', '%set\\\\minus%'],
+            'colon'               => ['Proofs:a survey', '%Proofs:a survey%'],
+            'slash'               => ['TCP/IP', '%TCP/IP%'],
+            'accents'             => ['théorème', '%théorème%'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('searchedWordProvider')]
+    public function testDataTableSearchQueryLooksForTheWordAsTyped(string $word, string $pattern): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $title = static fn(string $like): string => $db->quote('%<dc:title' . $like . '</dc:title>%');
+
+        // Same query as for a plain word, apart from the patterns
+        $expected = str_replace(
+            [$title('%plainword%'), $db->quote('%plainword%')],
+            [$title($pattern), $db->quote($pattern)],
+            $this->searchSql('plainword')
+        );
+
+        self::assertSame($expected, $this->searchSql($word));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function idOrDateProvider(): array
+    {
+        return [
+            'id'             => ['2026'],
+            'year and month' => ['2026-02'],
+            'date and time'  => ['2026-02-14 10:30'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('idOrDateProvider')]
+    public function testDataTableSearchQueryLooksForANumberInTheIdsAndDatesOnly(string $word): void
+    {
+        $sql = $this->searchSql($word);
+
+        foreach (['PAPERID', 'DOCID', 'SUBMISSION_DATE', 'PUBLICATION_DATE'] as $column) {
+            self::assertStringContainsString("CONVERT($column, CHAR) LIKE '%$word%'", $sql);
+        }
+        self::assertStringNotContainsString('RECORD', $sql);
+        self::assertStringNotContainsString('SCREEN_NAME', $sql);
+    }
+
+    /**
+     * @return array<string, array{string, string}> searched word, LIKE pattern
+     */
+    public static function textStartingWithADigitProvider(): array
+    {
+        return [
+            'word'          => ['3D printing', '%3D printing%'],
+            'percent sign'  => ['100%', '%100\\%%'],
+            'question mark' => ['2026?', '%2026?%'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('textStartingWithADigitProvider')]
+    public function testDataTableSearchQueryLooksForATextStartingWithADigitEverywhere(string $word, string $pattern): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), $word, [5 => "About $word", 6 => 'Other'], [7 => "About $word"]]
+        )->assemble();
+
+        self::assertStringContainsString('CONVERT(DOCID, CHAR) LIKE ' . $db->quote($pattern), $sql);
+        self::assertStringContainsString('RECORD LIKE ' . $db->quote('%<dc:title' . $pattern . '</dc:title>%'), $sql);
+        self::assertStringContainsString('VID IN (5)', $sql);
+        self::assertStringContainsString('SID IN (7)', $sql);
+        self::assertStringContainsString('SCREEN_NAME LIKE ' . $db->quote($pattern), $sql);
+    }
+
+    /**
+     * The titles are stored in XML, the names are not
+     */
+    public function testDataTableSearchQueryLooksForXmlCharactersAsStoredInTheTitles(): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $sql = $this->searchSql('R&D: "a" < b\'s');
+
+        self::assertStringContainsString(
+            'RECORD LIKE ' . $db->quote('%<dc:title%R&amp;D: "a" &lt; b\'s%</dc:title>%'),
+            $sql
+        );
+        self::assertStringContainsString('SCREEN_NAME LIKE ' . $db->quote('%R&D: "a" < b\'s%'), $sql);
+    }
+
+    /**
+     * The titles and the names cannot contain an emoji, the name of a volume can
+     */
+    public function testDataTableSearchQueryLooksForAnEmojiInTheVolumesOnly(): void
+    {
+        self::assertStringContainsString('WHERE (0 = 1)', $this->searchSql('proof 🔬'));
+
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), 'proof 🔬', [5 => 'Proof 🔬'], []]
+        )->assemble();
+
+        self::assertStringContainsString('VID IN (5)', $sql);
+        self::assertStringNotContainsString('LIKE', $sql);
+    }
+
+    public function testDataTableSearchQueryFindsAVolumeWhoseNameHasPunctuation(): void
+    {
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), 'tcp/ip (v4)?', [5 => 'TCP/IP (v4)?', 6 => 'Other'], []]
+        )->assemble();
+
+        self::assertStringContainsString('VID IN (5)', $sql);
+    }
+
     // -----------------------------------------------------------------------
     // applySuggestionFilter() / getPapersWithPendingSuggestionQuery()
     // -----------------------------------------------------------------------

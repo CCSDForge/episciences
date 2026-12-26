@@ -3203,7 +3203,7 @@ class PaperController extends PaperDefaultController
             $post = $request->getParams();
             $limit = Ccsd_Tools::ifsetor($post['length'], '10');
             $offset = Ccsd_Tools::ifsetor($post['start'], '0');
-            $list_search = Ccsd_Tools::ifsetor($post['search']['value'], '');
+            $list_search = $post['search']['value'] ?? '';
             // L'ordre est un tableau de tableaux, chaque tableau intérieur étant composé de deux éléments:
             // index de la colonne et la direction
             $requestOrder = Ccsd_Tools::ifsetor($post[self::ORDER_STR], []);
@@ -3232,7 +3232,7 @@ class PaperController extends PaperDefaultController
                 $settings[self::SECTIONS_STR] = $sections;
             }
 
-            $list_search = trim($list_search);
+            $list_search = is_string($list_search) ? trim($list_search) : '';
 
             if ($list_search !== '') {
                 $settings['list_search'] = $list_search;
@@ -3288,7 +3288,7 @@ class PaperController extends PaperDefaultController
             $post = $request->getParams();
             $limit = Ccsd_Tools::ifsetor($post['length'], '10');
             $offset = Ccsd_Tools::ifsetor($post['start'], '0');
-            $list_search = Ccsd_Tools::ifsetor($post['search']['value'], '');
+            $list_search = $post['search']['value'] ?? '';
             $ratingStatus = Ccsd_Tools::ifsetor($post['ratingStatus'], []);
 
             // L'ordre est un tableau de tableaux, chaque tableau intérieur étant composé de deux éléments:
@@ -3327,7 +3327,7 @@ class PaperController extends PaperDefaultController
                 $settings['ratingStatus'] = $ratingStatus;
             }
 
-            $list_search = trim($list_search);
+            $list_search = is_string($list_search) ? trim($list_search) : '';
 
             if ($list_search !== '') {
                 $settings['list_search'] = $list_search;

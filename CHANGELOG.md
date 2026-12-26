@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- [#1696](https://github.com/CCSDForge/episciences/pull/1696): Lists of papers: the search accepts punctuation and emoji; `%` and `_` are searched as typed.
 - [#1698](https://github.com/CCSDForge/episciences/pull/1698): All the results are requested from Solr in JSON (search, volumes, sections, author list, latest papers, sitemap, OAI-PMH); the former PHP format is deprecated in Solarium 7 and showed a PHP message on the search page when error display is on.
 - [#1702](https://github.com/CCSDForge/episciences/pull/1702): Accessibility: in the section form and the API password form, the help texts and the error messages are tied to their field (WCAG 1.3.1, 3.3.1); when the API password cannot be saved, its form is shown again with the error message instead of an error page.
 - [#1703](https://github.com/CCSDForge/episciences/pull/1703): Accessibility: the buttons and links that only show an icon have a name (lists of papers and of users, paper page, search filters), the search filters announce whether they are folded, and removing a co-author is possible with the keyboard (WCAG 2.1.1, 2.4.4, 4.1.2).
