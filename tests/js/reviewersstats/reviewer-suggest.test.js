@@ -153,6 +153,37 @@ describe('reviewer-suggest.js', () => {
         );
     });
 
+    test('ArrowUp starts from the last option', async () => {
+        await typeAndWait(input, 'jane');
+
+        key(input, 'ArrowUp');
+        expect(input.getAttribute('aria-activedescendant')).toBe(
+            'reviewer-suggestions-1'
+        );
+        key(input, 'ArrowUp');
+        expect(input.getAttribute('aria-activedescendant')).toBe(
+            'reviewer-suggestions-0'
+        );
+    });
+
+    test('a single suggestion is announced in the singular', async () => {
+        global.fetch.mockResolvedValue({
+            ok: true,
+            json: () => Promise.resolve([SUGGESTIONS[0]]),
+        });
+
+        await typeAndWait(input, 'jane');
+
+        expect(status.textContent).toBe('1 suggestion');
+    });
+
+    test('a page without the search field is left alone', () => {
+        expect(ReviewerSuggest.init(null)).toBeNull();
+        expect(
+            ReviewerSuggest.init(document.createElement('input'))
+        ).toBeNull();
+    });
+
     test('Enter without an active option submits the typed text (list filter)', async () => {
         await typeAndWait(input, 'jane');
 
