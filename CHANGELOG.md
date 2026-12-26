@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- [#1700](https://github.com/CCSDForge/episciences/pull/1700): Login button: the page to return to is given only once in the URL, and is kept when the button is used again from the login page.
 - [#1701](https://github.com/CCSDForge/episciences/pull/1701): Accessibility: the error pages, the login form displayed in place of a page, the page of a section and the preview of a rating grid have a title (WCAG 2.4.2).
 - [#1710](https://github.com/CCSDForge/episciences/pull/1710): Reviewer invitation: a new temporary account is no longer created for the e-mail address of an active account; the editor is asked to choose this account. The address of an account that may not review the paper (author, co-author, declared conflict of interest) is refused as soon as it is typed, or when the reviewer is invited again, even when this account is not activated yet.
 - [#1705](https://github.com/CCSDForge/episciences/pull/1705): Mail forms: searching for a recipient with an emoji no longer fails, it finds nobody; sending a mail to an address with a character that cannot be stored no longer fails either. Same fix for the login, lost password and lost login forms, which answer as for an unknown account.

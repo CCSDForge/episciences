@@ -208,12 +208,21 @@ class Ccsd_View_Helper_Navbar extends Zend_View_Helper_Abstract
                             &nbsp;
                             <?php // GET: the login action only reads the page to return to from the URL ?>
                             <form class="form-inline navbar-form pull-right" style="margin-top: 8px; margin-right: 8px;" action="/user/login" id="form-login" method="get">
-                                <input type="hidden" name="forward-controller" value="<?php echo $request->getControllerName(); ?>"/>
-                                <input type="hidden" name="forward-action" value="<?php echo $request->getActionName(); ?>"/>
                                 <?php
                                 // URL parameters of the current page only (route first), never its posted fields
                                 $forwardParams = array_merge($request->getQuery(), $request->getUserParams());
-                                unset($forwardParams['controller'], $forwardParams['action'], $forwardParams['module'], $forwardParams['submit'], $forwardParams['submit_advanced']);
+                                // The login page keeps the page to return to that it was given
+                                $forwardController = $forwardParams['forward-controller'] ?? null;
+                                $forwardAction = $forwardParams['forward-action'] ?? null;
+                                if (!is_string($forwardController) || !is_string($forwardAction)) {
+                                    $forwardController = (string)$request->getControllerName();
+                                    $forwardAction = (string)$request->getActionName();
+                                }
+                                ?>
+                                <input type="hidden" name="forward-controller" value="<?= htmlspecialchars($forwardController) ?>"/>
+                                <input type="hidden" name="forward-action" value="<?= htmlspecialchars($forwardAction) ?>"/>
+                                <?php
+                                unset($forwardParams['forward-controller'], $forwardParams['forward-action'], $forwardParams['controller'], $forwardParams['action'], $forwardParams['module'], $forwardParams['submit'], $forwardParams['submit_advanced']);
 
                                 foreach ($forwardParams as $name => $value) {
                                     if (is_array($value)) {
