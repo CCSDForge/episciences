@@ -947,14 +947,72 @@ final class Episciences_PapersManagerTest extends TestCase
         self::assertSame($expected, $this->searchSql($word));
     }
 
-    public function testDataTableSearchQueryLooksForANumberInTheIdsAndDates(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function idOrDateProvider(): array
     {
-        $sql = $this->searchSql('2026?');
+        return [
+            'id'             => ['2026'],
+            'year and month' => ['2026-02'],
+            'date and time'  => ['2026-02-14 10:30'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('idOrDateProvider')]
+    public function testDataTableSearchQueryLooksForANumberInTheIdsAndDatesOnly(string $word): void
+    {
+        $sql = $this->searchSql($word);
 
         foreach (['PAPERID', 'DOCID', 'SUBMISSION_DATE', 'PUBLICATION_DATE'] as $column) {
-            self::assertStringContainsString("CONVERT($column, CHAR) LIKE '%2026?%'", $sql);
+            self::assertStringContainsString("CONVERT($column, CHAR) LIKE '%$word%'", $sql);
         }
         self::assertStringNotContainsString('RECORD', $sql);
+        self::assertStringNotContainsString('SCREEN_NAME', $sql);
+    }
+
+    /**
+     * @return array<string, array{string, string}> searched word, LIKE pattern
+     */
+    public static function textStartingWithADigitProvider(): array
+    {
+        return [
+            'word'          => ['3D printing', '%3D printing%'],
+            'percent sign'  => ['100%', '%100\\%%'],
+            'question mark' => ['2026?', '%2026?%'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('textStartingWithADigitProvider')]
+    public function testDataTableSearchQueryLooksForATextStartingWithADigitEverywhere(string $word, string $pattern): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $sql = $this->invokePrivateDataTableSearchQuery(
+            [$this->newPapersSelect(), $word, [5 => "About $word", 6 => 'Other'], [7 => "About $word"]]
+        )->assemble();
+
+        self::assertStringContainsString('CONVERT(DOCID, CHAR) LIKE ' . $db->quote($pattern), $sql);
+        self::assertStringContainsString('RECORD LIKE ' . $db->quote('%<dc:title' . $pattern . '</dc:title>%'), $sql);
+        self::assertStringContainsString('VID IN (5)', $sql);
+        self::assertStringContainsString('SID IN (7)', $sql);
+        self::assertStringContainsString('SCREEN_NAME LIKE ' . $db->quote($pattern), $sql);
+    }
+
+    /**
+     * The titles are stored in XML, the names are not
+     */
+    public function testDataTableSearchQueryLooksForXmlCharactersAsStoredInTheTitles(): void
+    {
+        $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        self::assertNotNull($db);
+        $sql = $this->searchSql('R&D: "a" < b\'s');
+
+        self::assertStringContainsString(
+            'RECORD LIKE ' . $db->quote('%<dc:title%R&amp;D: "a" &lt; b\'s%</dc:title>%'),
+            $sql
+        );
+        self::assertStringContainsString('SCREEN_NAME LIKE ' . $db->quote('%R&D: "a" < b\'s%'), $sql);
     }
 
     /**

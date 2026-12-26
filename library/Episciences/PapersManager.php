@@ -600,15 +600,19 @@ class Episciences_PapersManager
             foreach (['PAPERID', 'DOCID', 'SUBMISSION_DATE', 'PUBLICATION_DATE'] as $column) {
                 $conditions[] = $db->quoteInto("CONVERT($column, CHAR) LIKE ?", $pattern);
             }
+        }
 
-        } else {
+        // An id or a date alone is only searched above; a text starting with a digit (e.g. 3D printing) is also searched below
+        if ((int)$word === 0 || preg_match('/^[\d\s:.\/-]*$/D', $word) !== 1) {
 
             // The titles and the names are stored in utf8mb3: they have no 4-byte character (e.g. emoji) to find
             $isStorable = preg_match('/[\x{10000}-\x{10FFFF}]/u', $word) !== 1;
 
             // Colonne titre
             if ($isStorable) {
-                $conditions[] = $db->quoteInto('RECORD LIKE ?', '%<dc:title' . $pattern . '</dc:title>%');
+                // RECORD is XML: & < > are stored as entities, quotes are not
+                $titlePattern = '%' . addcslashes(htmlspecialchars($word, ENT_NOQUOTES, 'UTF-8'), '%_\\') . '%';
+                $conditions[] = $db->quoteInto('RECORD LIKE ?', '%<dc:title' . $titlePattern . '</dc:title>%');
             }
 
             // Colonne statut
