@@ -7,6 +7,7 @@ use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Mail\HtmlBody;
+use Episciences\Mail\TemplateVariantManager;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LogLevel;
 
@@ -588,19 +589,32 @@ class Episciences_PapersManager
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
 
+        // The word is searched as typed: % and _ are not wildcards
+        $pattern = '%' . addcslashes($word, '%_\\') . '%';
+
+        // Conditions of each column, joined with OR
+        $conditions = [];
+
         if ((int)$word !== 0) {
 
-            // Colonne Id permanent et Id document
-            $where = 'CONVERT(PAPERID, CHAR) LIKE ? OR CONVERT(DOCID, CHAR) LIKE ? ';
-            // Colonne Date de proposition
-            $where .= "OR CONVERT(SUBMISSION_DATE, CHAR) LIKE ? ";
-            // Colonne Date de publication
-            $where .= "OR  CONVERT(PUBLICATION_DATE, CHAR) LIKE ? ";
+            // Colonnes Id permanent, Id document, Date de proposition et Date de publication
+            foreach (['PAPERID', 'DOCID', 'SUBMISSION_DATE', 'PUBLICATION_DATE'] as $column) {
+                $conditions[] = $db->quoteInto("CONVERT($column, CHAR) LIKE ?", $pattern);
+            }
+        }
 
-        } else {
+        // An id or a date alone is only searched above; a text starting with a digit (e.g. 3D printing) is also searched below
+        if ((int)$word === 0 || preg_match('/^[\d\s:.\/-]*$/D', $word) !== 1) {
+
+            // The titles and the names are stored in utf8mb3: they have no 4-byte character (e.g. emoji) to find
+            $isStorable = preg_match('/[\x{10000}-\x{10FFFF}]/u', $word) !== 1;
 
             // Colonne titre
-            $where = "RECORD LIKE '%<dc:title' ? '</dc:title>%' ";
+            if ($isStorable) {
+                // RECORD is XML: & < > are stored as entities, quotes are not
+                $titlePattern = '%' . addcslashes(htmlspecialchars($word, ENT_NOQUOTES, 'UTF-8'), '%_\\') . '%';
+                $conditions[] = $db->quoteInto('RECORD LIKE ?', '%<dc:title' . $titlePattern . '</dc:title>%');
+            }
 
             // Colonne statut
             $paperStatus = [];
@@ -613,65 +627,78 @@ class Episciences_PapersManager
             $statusCondition = self::makeCondition($paperStatus, $word);
 
             if ($statusCondition !== '') {
-                $where .= "OR STATUS IN ($statusCondition) ";
+                $conditions[] = "STATUS IN ($statusCondition)";
             }
 
             // Colonne Volume
             $volumeCondition = self::makeCondition($volumes, $word, 'getNameKey');
             if ($volumeCondition !== '') {
                 //Volume primaire
-                $where .= "OR VID IN ($volumeCondition) ";
+                $conditions[] = "VID IN ($volumeCondition)";
                 //Inclure les documents qui ont un volume secondaire
                 $papersWithSecondaryVolume = self::getVolumesQuery(['DOCID'], $rvid)->where("vpt.VID IN ($volumeCondition) ");
-                $where .= "OR DOCID IN ($papersWithSecondaryVolume) ";
+                $conditions[] = "DOCID IN ($papersWithSecondaryVolume)";
             }
 
             // Colonne Section
             $sectionCondition = self::makeCondition($sections, $word, 'getNameKey');
             if ($sectionCondition !== '') {
-                $where .= "OR SID IN ($sectionCondition) ";
+                $conditions[] = "SID IN ($sectionCondition)";
             }
 
 
             //Colonnes Contributeurs, Relecteurs et Rédacteurs
-
-            $assignedTo = ['editor'];
-
-            if (!Zend_Registry::get('isCoiEnabled')) {
-                $assignedTo[] = 'reviewer';
+            if ($isStorable) {
+                $conditions[] = self::contributorsCondition($pattern);
             }
-
-
-            $query1 = $db
-                ->select()
-                ->from(['u' => T_USERS], ['USER_ID' => 'UID', 'SCREEN_NAME'])
-                ->joinLeft(['p' => T_PAPERS], 'u.UID = p.UID')
-                ->joinLeft(
-                    ['a' => self::fetchLastPaperAssignmentForSelectedRoleQuery([], $assignedTo)],
-                    'u.UID = a.UID_ROLE',
-                    ['ITEMID' => 'DOCID']
-                );
-
-            $query2 = $db
-                ->select()
-                ->from(['q2' => $query1], ['DOCID'])
-                ->where('SCREEN_NAME LIKE ? ', "%$word%");
-
-            $query3 = $db
-                ->select()
-                ->from(['q2' => $query1], ['ITEMID'])
-                ->where('SCREEN_NAME LIKE ? ', "%$word%")
-                ->where('ITEMID NOT IN (?)', Episciences_UserManager::getSubmittedPapersQuery(Episciences_Auth::getUid()));
-
-            $query4 = $db->select()->union([$query2, $query3]);
-
-            $where .= "OR DOCID IN ($query4)";
 
         }
 
-        $select->where($where, '%' . $word . '%');
+        $select->where($conditions === [] ? '0 = 1' : implode(' OR ', $conditions));
 
         return $select;
+    }
+
+    /**
+     * Papers whose contributor, editors or reviewers have a name matching the pattern
+     *
+     * @throws Zend_Db_Select_Exception
+     */
+    private static function contributorsCondition(string $pattern): string
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+
+        $assignedTo = ['editor'];
+
+        if (!Zend_Registry::get('isCoiEnabled')) {
+            $assignedTo[] = 'reviewer';
+        }
+
+
+        $query1 = $db
+            ->select()
+            ->from(['u' => T_USERS], ['USER_ID' => 'UID', 'SCREEN_NAME'])
+            ->joinLeft(['p' => T_PAPERS], 'u.UID = p.UID')
+            ->joinLeft(
+                ['a' => self::fetchLastPaperAssignmentForSelectedRoleQuery([], $assignedTo)],
+                'u.UID = a.UID_ROLE',
+                ['ITEMID' => 'DOCID']
+            );
+
+        $query2 = $db
+            ->select()
+            ->from(['q2' => $query1], ['DOCID'])
+            ->where('SCREEN_NAME LIKE ?', $pattern);
+
+        $query3 = $db
+            ->select()
+            ->from(['q2' => $query1], ['ITEMID'])
+            ->where('SCREEN_NAME LIKE ?', $pattern)
+            ->where('ITEMID NOT IN (?)', Episciences_UserManager::getSubmittedPapersQuery(Episciences_Auth::getUid()));
+
+        $query4 = $db->select()->union([$query2, $query3]);
+
+        return "DOCID IN ($query4)";
     }
 
     /**
@@ -693,8 +720,7 @@ class Episciences_PapersManager
     private static function makeCondition(array $array, string $word = '', string $method_name = ''): string
     {
         //Echapper les métacaractères dans les Expressions Régulières
-        $metacharacters = '^ \. [ ] $ ( ) * + ? | { } \\';
-        $word = addcslashes($word, $metacharacters);
+        $word = preg_quote($word, '/');
         if (!empty($array)) {
 
             $valuesName = [];
@@ -1917,7 +1943,62 @@ class Episciences_PapersManager
             ? (string)Episciences_Review::forYourInformation($default['id'], Episciences_Acl::ROLE_REVIEWER)
             : '';
 
-        return self::getDecisionForm($default, 'refuse', 'refusal-form', 'refusal', $bcc);
+        return self::getDecisionForm($default, 'refuse', 'refusal-form', 'refusal', $bcc, self::refusalTemplateElement($default));
+    }
+
+    /**
+     * Choice between the refusal template and its variants. Null when the journal has no variant.
+     *
+     * The texts are given to refusal-template-selector.js, which fills in the subject and the message. The posted id
+     * only tells which template was chosen, for the history of the paper (see AdministratepaperController::refuseAction()).
+     *
+     * @param array<string, mixed> $default
+     * @throws Zend_Exception
+     * @throws Zend_Form_Exception
+     */
+    private static function refusalTemplateElement(array $default): ?Ccsd_Form_Element_Select
+    {
+        $variants = $default['variants'] ?? [];
+
+        if ($variants === []) {
+            return null;
+        }
+
+        $translator = Zend_Registry::get('Zend_Translate');
+        $options = ['' => $translator->translate('Modèle principal')];
+        $texts = ['' => ['subject' => (string)$default['subject'], 'body' => (string)$default['body']]];
+        $disabled = [];
+
+        foreach ($variants as $variant) {
+            $id = $variant['id'];
+            $options[$id] = $variant['label'];
+            if ($variant['isTranslated']) {
+                $texts[$id] = ['subject' => $variant['subject'], 'body' => $variant['body']];
+            } else {
+                $options[$id] .= ' - ' . $translator->translate('non traduite');
+                $disabled[] = $id;
+            }
+        }
+
+        $element = new Ccsd_Form_Element_Select('refusal_template_id');
+        $element->setDisableTranslator(true)
+            ->setLabel($translator->translate('Modèle de refus'))
+            ->setDescription($translator->translate("Remplace le sujet et le message ci-dessous. Le type de refus du modèle est enregistré dans l'historique de l'article."))
+            ->setMultiOptions($options)
+            ->setAttribs([
+                'aria-describedby' => 'refusal_template_id-help',
+                // Otherwise a reloaded page could show a choice that is not the one of the displayed message
+                'autocomplete' => 'off',
+                'data-templates' => json_encode($texts, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT),
+            ]);
+
+        if ($disabled !== []) {
+            $element->setAttrib('disable', $disabled);
+        }
+
+        $element->getDecorator('Description')->setOption('id', 'refusal_template_id-help');
+
+        return $element;
     }
 
     /**
@@ -1927,9 +2008,10 @@ class Episciences_PapersManager
      * @param string $action action of the administratepaper controller; also names the form token
      * @param string $fieldPrefix prefix of the subject and message fields
      * @param string $bcc default Bcc recipients, separated by semicolons
+     * @param Zend_Form_Element|null $templateElement choice of the mail template, shown before the subject
      * @throws Zend_Form_Exception
      */
-    private static function getDecisionForm(array $default, string $action, string $formId, string $fieldPrefix, string $bcc = ''): \Ccsd_Form
+    private static function getDecisionForm(array $default, string $action, string $formId, string $fieldPrefix, string $bcc = '', ?Zend_Form_Element $templateElement = null): \Ccsd_Form
     {
         $docId = (int)$default['id'];
         $form = new Ccsd_Form([
@@ -1971,6 +2053,10 @@ class Episciences_PapersManager
                 'placeholder' => RVCODE . '@' . DOMAIN,
                 'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>'
             ]);
+        }
+
+        if ($templateElement !== null) {
+            $form->addElement($templateElement);
         }
 
         $form->addElement(new Ccsd_Form_Element_Text([
@@ -2860,6 +2946,10 @@ class Episciences_PapersManager
                 'coAuthor' => $paper->getCoAuthors()
             ];
 
+            if ($template_name === 'refuse') {
+                $templates[$template_name]['variants'] = self::getRefusalVariants($locale);
+            }
+
             if (
                 $template_name === 'refuse' &&
                 isset($options[Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS])
@@ -2979,19 +3069,75 @@ class Episciences_PapersManager
             $tags = [...$tags, ...$addTags];
 
 
-            if ($template['subject']) {
-                $template['subject'] = str_replace(array_keys($tags), array_values($tags), $template['subject']);
-                $template['subject'] = Ccsd_Tools::clear_nl($template['subject']);
-            }
+            $template = self::replaceTemplateTags($template, $tags);
 
-            if ($template['body']) {
-                // a template customised by the journal is already HTML: its line breaks are not converted
-                $template['body'] = HtmlBody::render($template['body'], $tags);
+            if ($name === 'refuse') {
+                // Here, as $tags changes with the next templates
+                $template['variants'] = array_map(static fn(array $variant): array => self::replaceTemplateTags($variant, $tags), $template['variants']);
             }
-
         }
 
         return $templates;
+    }
+
+    /**
+     * Subject and body of a template, with the values of the tags
+     *
+     * @param array<string, mixed> $template
+     * @param array<string, mixed> $tags
+     * @return array<string, mixed>
+     */
+    private static function replaceTemplateTags(array $template, array $tags): array
+    {
+        if ($template['subject']) {
+            $template['subject'] = Ccsd_Tools::clear_nl(str_replace(array_keys($tags), array_values($tags), $template['subject']));
+        }
+
+        if ($template['body']) {
+            // a template customised by the journal is already HTML: its line breaks are not converted
+            // HTML of the mail editor: the names and the title are shown as text
+            $template['body'] = HtmlBody::render($template['body'], HtmlBody::escapeTextTagsForEditor($tags));
+        }
+
+        return $template;
+    }
+
+    /**
+     * Variants of the refusal template of the current journal
+     *
+     * @param string $locale language of the mail
+     * @return list<array{id: int, label: string, subject: string, body: string, isTranslated: bool}>
+     * @throws Zend_Exception
+     */
+    private static function getRefusalVariants(string $locale): array
+    {
+        $manager = new TemplateVariantManager(Zend_Db_Table_Abstract::getDefaultAdapter());
+        $translator = Zend_Registry::get('Zend_Translate');
+        $variants = [];
+
+        foreach ($manager->findForJournal(Episciences_Mail_TemplatesManager::TYPE_PAPER_REFUSED, (int)RVID) as $template) {
+            $template->setLocale($locale);
+            $template->loadTranslations();
+
+            $label = (string)($template->getName(Episciences_Tools::getLocale()) ?: $template->getName());
+            $refusalType = $template->getRefusalType();
+            if ($refusalType !== null) {
+                $label .= ' (' . $translator->translate($refusalType->labelKey()) . ')';
+            }
+
+            $subject = (string)$template->getSubject();
+            $body = (string)$template->getBody();
+            $variants[] = [
+                'id' => (int)$template->getId(),
+                'label' => $label,
+                'subject' => $subject,
+                'body' => $body,
+                // A language can be added to the journal after the variant
+                'isTranslated' => $subject !== '' && $body !== '',
+            ];
+        }
+
+        return $variants;
     }
 
     /**

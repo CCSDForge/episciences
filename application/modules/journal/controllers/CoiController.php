@@ -78,6 +78,10 @@ class CoiController extends PaperDefaultController
                     }
                 }
 
+                // the page has its own main heading; a paper with an invalid record has no XML
+                if ($paper->getXml()) {
+                    $paper->setXslt($paper->getXml(), 'full_paper', ['titleTag' => 'h2']);
+                }
                 $this->view->paper = $paper;
                 $this->view->form = $form;
                 $this->view->metadata = $paper->getDatasetsFromEnrichment();

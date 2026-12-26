@@ -7,11 +7,19 @@ function hasImageWithAlt(el: Element): boolean {
   );
 }
 
+/** Kept for the mouse only: neither read by assistive technologies nor reached with the keyboard. */
+function isForMouseOnly(el: Element): boolean {
+  return (
+    el.getAttribute("tabindex") === "-1" &&
+    el.closest('[aria-hidden="true"]') !== null
+  );
+}
+
 export const a11yStats = extract((state) => {
   let unlabeledIconButtons = 0;
   for (const btn of Array.from(state.document.querySelectorAll("button"))) {
     const rect = btn.getBoundingClientRect();
-    if (rect.width <= 0 && rect.height <= 0) {
+    if ((rect.width <= 0 && rect.height <= 0) || isForMouseOnly(btn)) {
       continue;
     }
     const hasText = (btn.innerText ?? "").trim().length > 0;
@@ -41,7 +49,7 @@ export const a11yStats = extract((state) => {
   let emptyLinks = 0;
   for (const link of Array.from(state.document.querySelectorAll("a[href]"))) {
     const rect = link.getBoundingClientRect();
-    if (rect.width <= 0 && rect.height <= 0) {
+    if ((rect.width <= 0 && rect.height <= 0) || isForMouseOnly(link)) {
       continue;
     }
     const hasText = (link.innerText ?? "").trim().length > 0;

@@ -4,6 +4,7 @@ use Episciences\User\Form\AccountFieldsAccessibility;
 use Episciences\User\Form\NewPasswordFields;
 use Episciences\User\Validate\EmailAvailability;
 use Episciences\User\Validate\PersonName;
+use Episciences\User\Validate\SupportedCharacters;
 use Episciences\User\Validate\Username;
 
 /**
@@ -22,6 +23,7 @@ class Ccsd_User_Form_Accountcreate extends Ccsd_Form
     {
         parent::init();
         $this->setConfig(new Zend_Config_Ini('Ccsd/User/configs/accountcreate.ini'));
+        SupportedCharacters::attach($this);
 
         $elem = $this->getElement('USERNAME');
         if ($elem) {

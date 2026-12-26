@@ -55,6 +55,12 @@ const missingCsrfForms = extract((state) => {
     if (form.id === "post-orcid-author") {
       continue;
     }
+    // Skip the editor assignment forms of the lists of volumes and sections:
+    // volume-assignment.js and section-assignment.js send them with ajaxRequest() and
+    // the session token, which both saveeditorsAction() validate.
+    if (/\/(?:volume|section)\/saveeditors$/.test(actionLower)) {
+      continue;
+    }
     const hasSubmitControl =
       form.querySelector(
         'button[type="submit"], button:not([type]), input[type="submit"], input[type="image"]',

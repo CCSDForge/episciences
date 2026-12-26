@@ -613,7 +613,7 @@ class Episciences_Oai_ServerTest extends TestCase
      */
     public function testGetIdsReturnsZeroWhenSolrReportsNoDocuments(): void
     {
-        $solrResponse = serialize([
+        $solrResponse = json_encode([
             'response'      => ['numFound' => 0, 'docs' => []],
             'nextCursorMark' => '*',
         ]);
@@ -646,7 +646,7 @@ class Episciences_Oai_ServerTest extends TestCase
      */
     public function testGetIdsReturnsFalseWhenSolrResponseIsMalformed(): void
     {
-        $server = $this->buildServer(new ArrayAdapter(), serialize('not-an-array'));
+        $server = $this->buildServer(new ArrayAdapter(), json_encode('not-an-array'));
         $result = $this->invokeGetIds($server, 'ListRecords', 'oai_dc', null, null, null, null);
 
         self::assertFalse($result);
@@ -675,7 +675,7 @@ class Episciences_Oai_ServerTest extends TestCase
         $item->set(['format' => 'tei', 'query' => '', 'cursor' => 0, 'solr' => '']);
         $cache->save($item);
 
-        $solrResponse = serialize([
+        $solrResponse = json_encode([
             'response'      => ['numFound' => 0, 'docs' => []],
             'nextCursorMark' => 'AoE=',
         ]);
@@ -903,7 +903,7 @@ class Episciences_Oai_ServerTest extends TestCase
         // numFound > LIMIT_IDENTIFIERS triggers the resumptionToken branch.
         // nextCursorMark differs from the input token so a new page token is stored.
         // The doc is processed via ListIdentifiers (header only, no metadata call).
-        $solrResponse = serialize([
+        $solrResponse = json_encode([
             'response'      => ['numFound' => 500, 'docs' => [['docid' => 0]]],
             'nextCursorMark' => 'AoE=NextPage',
         ]);

@@ -138,4 +138,68 @@ final class HtmlBodyTest extends TestCase
         self::assertSame(XML_TEXT_NODE, $paragraph->firstChild?->nodeType);
         self::assertSame($value, $paragraph->textContent);
     }
+
+    public function testEscapeForDecodedHtmlBodyEscapesTheQuotesForAnAttribute(): void
+    {
+        self::assertSame('&amp;quot; onclick=&amp;#039;x&amp;#039;', HtmlBody::escapeForDecodedHtmlBody('" onclick=\'x\''));
+    }
+
+    public function testEscapeForEditorEscapesOnce(): void
+    {
+        self::assertSame('&lt;b&gt;O&#039;Brien &amp;amp; &quot;Co&quot;&lt;/b&gt;', HtmlBody::escapeForEditor('<b>O\'Brien &amp; "Co"</b>'));
+    }
+
+    public function testOnlyTheTextTagsAreEscapedForTheHtmlBody(): void
+    {
+        $tags = HtmlBody::escapeTextTagsForDecodedHtmlBody([
+            \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'A & B',
+            \Episciences_Mail_Tags::TAG_SENDER_EMAIL => null,
+            \Episciences_Mail_Tags::TAG_PAPER_URL => 'https://example.org/a?b=1&c=2',
+            \Episciences_Mail_Tags::TAG_PAPER_RATINGS => '<p><b>report</b></p>',
+            \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
+        ]);
+
+        self::assertSame([
+            \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'A &amp;amp; B',
+            \Episciences_Mail_Tags::TAG_SENDER_EMAIL => '',
+            // a link, markup built by the application and an id are not text typed by a user
+            \Episciences_Mail_Tags::TAG_PAPER_URL => 'https://example.org/a?b=1&c=2',
+            \Episciences_Mail_Tags::TAG_PAPER_RATINGS => '<p><b>report</b></p>',
+            \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
+        ], $tags);
+    }
+
+    public function testOnlyTheTextTagsAreEscapedOnceForTheMailEditor(): void
+    {
+        $tags = HtmlBody::escapeTextTagsForEditor([
+            \Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'A < B',
+            \Episciences_Mail_Tags::TAG_PAPER_URL => 'https://example.org/a?b=1&c=2',
+        ]);
+
+        self::assertSame([
+            \Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'A &lt; B',
+            \Episciences_Mail_Tags::TAG_PAPER_URL => 'https://example.org/a?b=1&c=2',
+        ], $tags);
+    }
+
+    public function testFromEditorEscapesEachAmpersandAgainOnOneLine(): void
+    {
+        self::assertSame(
+            '<p>&amp;lt;b&amp;gt; &amp;amp;&amp;nbsp;<a href="https://example.org/?a=1&amp;amp;b=2">x</a></p><p>end</p>',
+            HtmlBody::fromEditor("<p>&lt;b&gt; &amp;&nbsp;<a href=\"https://example.org/?a=1&amp;b=2\">x</a></p>\n<p>end</p>")
+        );
+    }
+
+    /**
+     * Text of the editor as sent: Sender::send() decodes the HTML body once more than the editor wrote it
+     */
+    public function testFromEditorKeepsTheHtmlOfTheEditorInTheSentMail(): void
+    {
+        $editorHtml = '<p>&lt;img src=x&gt; <a href="https://example.org/?a=1&amp;b=2">link</a></p>';
+
+        self::assertSame(
+            '<p>&lt;img src=x&gt; <a href="https://example.org/?a=1&amp;b=2">link</a></p>',
+            htmlspecialchars_decode(HtmlBody::fromEditor($editorHtml))
+        );
+    }
 }

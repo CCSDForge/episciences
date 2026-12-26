@@ -8,6 +8,7 @@ use Ccsd_User_Models_UserMapper;
 use Episciences\Http\PositiveId;
 use Episciences\Paper\AssignmentEligibilityService;
 use Episciences\User\AccountSuggestions;
+use Episciences\User\EmailPolicy;
 use Episciences_Paper;
 use Episciences_User_Assignment;
 use Episciences_User_UserMapper;
@@ -32,6 +33,9 @@ final class ReviewerCandidateSearch
     /** @var callable(Episciences_Paper): list<int> */
     private $invitedUids;
 
+    /** @var callable(string): list<int> */
+    private $uidsByEmail;
+
     /** @var list<string> */
     private array $ignoredEmails;
 
@@ -44,17 +48,42 @@ final class ReviewerCandidateSearch
         ?callable $ineligibleUids = null,
         ?callable $invitedUids = null,
         ?array $ignoredEmails = null,
+        ?callable $uidsByEmail = null,
     ) {
         $this->emailLookup = $emailLookup ?? self::accountsByEmail(...);
         $this->lastnameLookup = $lastnameLookup ?? self::accountsByLastname(...);
         $this->ineligibleUids = $ineligibleUids ?? self::ineligibleReviewerUids(...);
         $this->invitedUids = $invitedUids ?? AssignmentEligibilityService::ongoingReviewerInvitationUids(...);
         $this->ignoredEmails = $ignoredEmails ?? AccountSuggestions::ignoredEmails();
+        $this->uidsByEmail = $uidsByEmail ?? self::allUidsByEmail(...);
     }
 
+    /**
+     * Active accounts with this address. Without any, the address of an account not activated yet that may not review
+     * the paper is answered as the one of an active account: its invitation would be refused once the mail is written.
+     */
     public function byEmail(Episciences_Paper $paper, string $email, bool $conflictsEnabled): ReviewerCandidateSearchResult
     {
-        return $this->select($paper, ($this->emailLookup)($email), $conflictsEnabled);
+        $result = $this->select($paper, ($this->emailLookup)($email), $conflictsEnabled);
+        if ($result->selection->found || !$this->isAddressOfIneligibleAccount($paper, $email, $conflictsEnabled)) {
+            return $result;
+        }
+
+        return new ReviewerCandidateSearchResult(
+            new ReviewerCandidateSelection(true, [], EmptyCandidateListReason::Ineligible),
+            []
+        );
+    }
+
+    /**
+     * Whether an account with this address, activated or not, may not review the paper (contributor, co-author,
+     * declared conflict of interest)
+     */
+    public function isAddressOfIneligibleAccount(Episciences_Paper $paper, string $email, bool $conflictsEnabled): bool
+    {
+        $uids = ($this->uidsByEmail)($email);
+
+        return $uids !== [] && ($this->ineligibleUids)($paper, $uids, $conflictsEnabled) !== [];
     }
 
     public function byLastname(Episciences_Paper $paper, string $lastname, bool $conflictsEnabled): ReviewerCandidateSearchResult
@@ -121,6 +150,15 @@ final class ReviewerCandidateSearch
         }
 
         return $accounts;
+    }
+
+    /**
+     * Every account with this e-mail address, activated or not
+     * @return list<int>
+     */
+    private static function allUidsByEmail(string $email): array
+    {
+        return array_values((new Ccsd_User_Models_UserMapper())->findUidsByEmail(EmailPolicy::normalize($email)));
     }
 
     /**
