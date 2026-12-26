@@ -54,10 +54,10 @@ $sortUrl = function (string $key) use ($baseParams, $defaultSortDirection, $page
 // Decorative only: the sort state is conveyed to assistive technologies by aria-sort on the <th>
 $sortIndicator = function (string $key) {
     if ($this->sort !== $key) {
-        return ' <span class="glyphicon glyphicon-sort reviewers-stats-sort-idle" aria-hidden="true"></span>';
+        return ' <span class="glyphicon glyphicon-sort reviewers-stats-sort reviewers-stats-sort-idle" aria-hidden="true"></span>';
     }
     $icon = $this->direction === 'asc' ? 'glyphicon-triangle-top' : 'glyphicon-triangle-bottom';
-    return ' <span class="glyphicon ' . $icon . '" aria-hidden="true"></span>';
+    return ' <span class="glyphicon ' . $icon . ' reviewers-stats-sort" aria-hidden="true"></span>';
 };
 
 $emptyCell = StatsCell::empty($this->translate('Non renseigné'));

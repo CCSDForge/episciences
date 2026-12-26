@@ -215,6 +215,11 @@
     color: $dark-grey;
   }
 
+  // Same grey as the arrows of the DataTables lists, not the blue of the link around them
+  .reviewers-stats-sort {
+    color: #333;
+  }
+
   .reviewers-stats-sort-idle {
     opacity: 0.4;
   }
