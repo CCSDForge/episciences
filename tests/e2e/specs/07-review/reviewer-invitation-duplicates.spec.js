@@ -68,7 +68,7 @@ test.describe('Duplicate invitations and existing accounts', () => {
             await expect(adminPage.locator('#known-reviewers tbody tr', { hasText: E2E_USERNAMES.reviewer })).toHaveCount(0);
 
             await adminPage.locator('#new_user_button').click();
-            const searched = adminPage.waitForResponse(response => response.url().includes('/user/findcasusers'));
+            const searched = adminPage.waitForResponse(response => response.url().includes('/administratepaper/findreviewercandidates'));
             await adminPage.locator('#autocomplete').fill('e2e_re');
             const results = await (await searched).json();
             const usernames = results.map(user => user.user_name);
@@ -88,7 +88,7 @@ test.describe('Duplicate invitations and existing accounts', () => {
         await test.step('a namesake account is suggested, and can be ignored to invite a new reviewer', async () => {
             await openNewReviewerForm(adminPage, docid);
             // The address is looked up as it is typed: its late answer would reset the form
-            const lookedUp = adminPage.waitForResponse(response => response.url().includes('/user/ajaxfindusersbymail'));
+            const lookedUp = adminPage.waitForResponse(response => response.url().includes('/administratepaper/displayccsdusers'));
             await adminPage.locator('#email').fill(newReviewerEmail);
             await lookedUp;
             await adminPage.locator('#lastname').fill('Editor');
@@ -118,7 +118,7 @@ test.describe('Duplicate invitations and existing accounts', () => {
                     'We have found users with the same e-mail address'
                 );
 
-                const lookedUp = adminPage.waitForResponse(response => response.url().includes('/user/ajaxfindusersbymail'));
+                const lookedUp = adminPage.waitForResponse(response => response.url().includes('/administratepaper/displayccsdusers'));
                 await adminPage.locator('#email').fill(`e2e-namesake-bis-${Date.now()}@example.org`);
                 await lookedUp;
                 await adminPage.locator('#lastname').fill('Editor');

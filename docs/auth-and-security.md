@@ -166,3 +166,56 @@ Sensitive query parameters (passwords, auth tokens, session cookies, API secrets
 
 - **CSRF Tokens:** All state-changing POST requests (`user/*`, `paper/*`, `review/*`) validate a session-scoped token via `Episciences\Csrf\Helper`.
 - **ALTCHA Proof-of-Work:** Account creation and login endpoints integrate ALTCHA challenges (`user/altcha-challenge`) to mitigate automated brute-force attacks without user-tracking cookies.
+
+---
+
+## 7. Names, Logins & Output Escaping
+
+### Typed Names and Logins
+
+| Rule | Class | Where it applies |
+| :--- | :--- | :--- |
+| First, middle and last names are plain text: no `<` or `>`, no control character, no HTML character reference, with or without its final semicolon. A lone `&` is allowed (`Smith & Sons`). | `Episciences\User\Validate\PersonName` | Account creation and edition forms, invitation of a new reviewer, account created when an invitation is accepted on behalf of a reviewer |
+| A login has 3 to 100 letters, digits, spaces and `_ - . @ +` | `Episciences\User\Validate\Username` | Account creation, account created on behalf of a reviewer |
+
+- **Existing accounts are not checked.** Some were created before these rules or by other applications, and they must keep working: validate a name where it is typed, never in the setters of the user models.
+- **Invitation of a new reviewer:** `public/js/administratepaper/invitereviewer-modal.js` applies the same rule before the e-mail is written, so that nothing is lost; the server decides. A change of `PersonName` must be made in both files.
+- **Acceptance on behalf of a reviewer:** when the names of the temporary account are refused, no account is created (`InvalidPersonNameException`). The editor is told that the reviewer can accept the invitation with the link received by e-mail, and type their names themselves.
+- **Account created from an invitation:** the text fields are stored as the form filtered them (trimmed, tags of the biography removed), not as they were posted.
+
+### Displaying Names and Titles
+
+As stored values may contain markup, views always escape them with `$this->escape()`.
+
+Tooltips (`data-toggle="tooltip"`) display their `title` attribute as HTML (`activateTooltips()` in `public/js/functions.js`). A stored value is therefore escaped **twice**: once for the tooltip, once for the attribute.
+
+```php
+title="<?= $this->escape($this->escape($title)) ?>"
+```
+
+`tests/unit/modules/journal/views/AdminViewsOutputEscapingTest.php` renders the views with markup in these values: add a case there for each new view that displays them.
+
+---
+
+## 8. Escaping in Mails
+
+`Episciences_Mail_Sender::send()` decodes the HTML body once more than it is written. Values are therefore escaped in one place, for the context they are used in; callers always give **raw** values to `addTag()`.
+
+| Context | Escaping | Applied by |
+| :--- | :--- | :--- |
+| HTML body, text tags | `HtmlBody::escapeTextTagsForDecodedHtmlBody()` (twice, one level is decoded by `send()`) | `Episciences_Mail::replaceTags()`, automatic |
+| Subject | None: plain text, raw values | `Episciences_Mail::setSubject()`, automatic |
+| Text prefilled in the mail editor of a window | `HtmlBody::escapeTextTagsForEditor()` (once); in JavaScript, `htmlEntities()` | The code that prefills the window |
+| HTML posted by the mail editor | `HtmlBody::fromEditor()`, given to `setRawBody()` | The controller that sends the mail |
+| Mail history (`administratemail/view`) | Stored body decoded once, like the sent mail, then filtered by `Episciences_HTMLPurifier` | `Episciences_Mail::toArray(true)` and the view |
+
+### Text Tags (`Episciences_Mail_Tags::TEXT_TAGS`)
+List of the tags that hold plain text typed by a user or imported from a repository: names, usernames, e-mail addresses, article title, authors, volume editors, free texts of the refusal form of an invitation. Line breaks are kept.
+
+When adding a mail tag:
+
+- **Plain text:** add it to `TEXT_TAGS` and pass its raw value. Do not escape it in the caller: it would be escaped again. `MailTextTagsTest` covers every tag of the list.
+- **Intended HTML** (e.g. `%%PAPER_RATINGS%%`): keep it out of `TEXT_TAGS`, its markup would be shown as text. The code that builds the value must escape the user data it contains.
+
+### Tag Menu of the Mail Editor (`inserttag` TinyMCE plugin)
+Values are inserted as text. Only a tag declared with `html: true`, whose HTML is rendered by the server, is inserted as markup. Load the plugin with `ES_TAGS_PLUGIN_URL` (`public/js/tinymce/tinymce_patch.js`), which carries the application version, so that browsers do not keep an old copy.
