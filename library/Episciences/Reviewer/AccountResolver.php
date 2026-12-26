@@ -8,6 +8,7 @@ use Episciences\User\InvalidPersonNameException;
 use Episciences\User\Token\AccountTokenRepository;
 use Episciences\User\Token\TokenPurpose;
 use Episciences\User\Validate\PersonName;
+use Episciences\User\Validate\SupportedCharacters;
 use Episciences\User\Validate\Username;
 
 /**
@@ -231,8 +232,9 @@ class Episciences_Reviewer_AccountResolver
      * @throws EmailAlreadyInUseException When the email is already used by another account
      *         (including a non-validated one: {@see findValidAccountByEmail()} only filters VALID=1,
      *         which is not enough to prevent a duplicate here).
-     * @throws InvalidPersonNameException When a name is not plain text: the temporary accounts created before
-     *         the validation of the names may hold any value.
+     * @throws InvalidPersonNameException When a name is not plain text, or has characters that the account
+     *         tables cannot store: the temporary accounts accept more characters, and those created before the
+     *         validation of the names may hold any value.
      * @throws RuntimeException When the new account fails to save.
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -256,9 +258,10 @@ class Episciences_Reviewer_AccountResolver
 
         $firstname = trim($firstname);
         $lastname = trim($lastname);
-        $nameValidator = new PersonName();
-        if (!$nameValidator->isValid($firstname) || !$nameValidator->isValid($lastname)) {
-            throw new InvalidPersonNameException();
+        foreach ([new PersonName(), new SupportedCharacters()] as $nameValidator) {
+            if (!$nameValidator->isValid($firstname) || !$nameValidator->isValid($lastname)) {
+                throw new InvalidPersonNameException();
+            }
         }
 
         $user = new Episciences_Reviewer();
