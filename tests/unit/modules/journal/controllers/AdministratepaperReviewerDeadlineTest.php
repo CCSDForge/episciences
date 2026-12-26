@@ -372,6 +372,30 @@ final class AdministratepaperReviewerDeadlineTest extends ControllerTestCase
     }
 
     /**
+     * The mail editor escapes the text it shows once (a name prefilled by the window, or typed): the sent mail shows
+     * it as written, never as live HTML, although Episciences_Mail_Sender::send() decodes the HTML body once more
+     */
+    public function testTheTextOfTheMailEditorStaysTextInTheSentMail(): void
+    {
+        $post = ['body' => '<p>Dear &lt;a href="https://evil.example"&gt;Ada&lt;/a&gt;, O\'Brien &amp; Co&nbsp;:</p>'] + self::validDeadlinePost();
+
+        $this->dispatchNewDeadline($post);
+
+        $contents = array_values(array_map(
+            static fn(array $insert): string => (string)$insert['values']['CONTENT'],
+            array_filter($this->db->inserts(), static fn(array $insert): bool => $insert['table'] === T_MAIL_LOG)
+        ));
+        self::assertCount(1, $contents);
+        // the mail file holds the logged body escaped once, the sender decodes it twice
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8"><body>' . htmlspecialchars_decode($contents[0]) . '</body>', LIBXML_NOERROR);
+        $paragraph = $dom->getElementsByTagName('p')->item(0);
+        self::assertNotNull($paragraph);
+        self::assertSame(1, $paragraph->childNodes->length, 'no element injected in the message');
+        self::assertSame("Dear <a href=\"https://evil.example\">Ada</a>, O'Brien & Co\u{a0}:", $paragraph->textContent);
+    }
+
+    /**
      * @return array<string, string>
      */
     private static function validDeadlinePost(): array

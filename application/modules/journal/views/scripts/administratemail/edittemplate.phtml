@@ -1,48 +1,49 @@
-<ul id="languages_tabs" class="nav nav-tabs">
-    <?php
-    try {
-        $locale = Zend_Registry::get("Zend_Translate")->getLocale();
-    } catch (Zend_Exception $e) {
-        $locale = 'fr';
-        trigger_error($e->getMessage());
-    }
-    $defaultLang = (array_key_exists($locale, $this->langs)) ? $locale : 'fr';
-    ?>
-    <?php foreach ($this->langs as $code => $lang) : ?>
-        <?php $isChecked = count($this->langs) === 1 || $code === $defaultLang; ?>
-        <li class="<?= $isChecked ? 'active' : '' ?>"
-            data-toggle="tooltip"
-            data-placement="bottom"
-            title="<?= ucfirst(Zend_Locale::getTranslation($code, 'language', $locale)) ?>">
-            <a href="<?= '#' . $code . '_form' ?>" data-toggle="tab">
-                <?= strtoupper($code )?>
-                <img class="<?= 'flag_' . $code ?> <?= $isChecked ? '_selected' : '' ?>" src='/img/spacer.gif' alt="language"/>
-            </a>
-        </li>
-    <?php endforeach; ?>
-</ul>
+<?php if ($this->isLimitReached) : ?>
+    <div class="alert alert-warning" role="alert" data-modal-hide-submit>
+        <?= $this->escape($this->translate('Le nombre maximal de variantes est atteint : supprimez une variante pour en ajouter une autre.')) ?>
+    </div>
+    <?php return; ?>
+<?php endif; ?>
+<?php
+/** @var Zend_Form $form */
+$form = $this->form;
+$shownLanguage = Episciences_Mail_TemplatesManager::shownLanguage($this->langs);
+$subForms = $form->getSubForms();
 
-<?= $this->form ?>
+ob_start();
+?>
+<?php // Common to every language: before the tabs ?>
+<?= $form->getElement('refusal_type') ?? '' ?>
+
+<?php if (count($this->langs) > 1) : ?>
+    <ul id="languages_tabs" class="nav nav-tabs" style="margin-bottom: 15px" role="tablist" aria-label="<?= $this->escape($this->translate('Langues du modèle')) ?>">
+        <?php foreach ($this->langs as $code => $language) : ?>
+            <?php $isShown = (string)$code === $shownLanguage; ?>
+            <li role="presentation"<?php if ($isShown) : ?> class="active"<?php endif; ?>>
+                <a href="#<?= $this->escape($code) ?>_form" id="<?= $this->escape($code) ?>_tab" role="tab"
+                   aria-controls="<?= $this->escape($code) ?>_form" aria-selected="<?= $isShown ? 'true' : 'false' ?>"
+                   tabindex="<?= $isShown ? '0' : '-1' ?>"><?= $this->escape(mb_ucfirst($language)) ?></a>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+<?php endif; ?>
+
+<div class="tab-content">
+    <?= implode('', $subForms) ?>
+</div>
+
+<?php foreach ($form->getElements() as $name => $element) : ?>
+    <?= $name === 'refusal_type' ? '' : $element ?>
+<?php endforeach; ?>
+<?= $form->renderForm((string)ob_get_clean()) ?>
 
 <script>
-    var options = {
+    __initMCE('#modal-box textarea', undefined, {
         convert_urls: false,
         menubar: false,
         height: 400,
         plugins: "lists link image code fullscreen table",
-        toolbar1: "bold italic underline | styleselect | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link image | code"
-    };
-    __initMCE("textarea", undefined, options);
-</script>
-<script>
-    $(document).ready(function () {
-        $('a[data-toggle="tab"]').on('shown', function (e) {
-            $('a[data-toggle="tab"] img').each(function () {
-                var currentClass = $(this).attr('class');
-                $(this).attr('class', currentClass.replace('_selected', ''));
-            });
-            var currentClass = $(this).find('img').attr('class');
-            $(this).find('img').attr('class', currentClass + '_selected');
-        });
+        toolbar1: "bold italic underline | styleselect | undo redo | alignleft aligncenter alignright alignjustify | bullist numlist | link image | code",
+        init_instance_callback: nameTemplateEditor
     });
 </script>

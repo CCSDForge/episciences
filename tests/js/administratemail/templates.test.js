@@ -301,6 +301,19 @@ describe('list', () => {
         }
     );
 
+    it('names the deletion of a variant in its confirmation', () => {
+        initTemplates();
+        const form = document.querySelector('.delete-template-form');
+        form.dataset.variant = '1';
+        form.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true })
+        );
+
+        expect(bootbox.confirm.mock.calls[0][0].textContent).toContain(
+            'Supprimer la variante « <b>accepted</b> »'
+        );
+    });
+
     it('asks for a confirmation showing the name as text before a revert', () => {
         initTemplates();
         const form = document.querySelector('.delete-template-form');

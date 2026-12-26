@@ -25,7 +25,7 @@ final class EmailChangeMailerTest extends TestCase
     private const NEW = 'new@example.org';
     private const SUPPORT = 'support@journal.example.org';
 
-    /** @var list<array{email: string, type: string, tags: array<string, string>, langueid: ?string, screenName: string, username: string}> */
+    /** @var list<array{email: string, type: string, tags: array<string, string>, langueid: ?string, screenName: string, username: string, recipient: Episciences_User}> */
     private array $sent = [];
     private bool $sendResult = true;
     private ?Zend_Exception $sendFailure = null;
@@ -45,6 +45,7 @@ final class EmailChangeMailerTest extends TestCase
                     'langueid' => $recipient->getLangueid(),
                     'screenName' => $recipient->getScreenName(),
                     'username' => (string)$recipient->getUsername(),
+                    'recipient' => $recipient,
                 ];
                 return $this->sendResult;
             },
@@ -201,10 +202,35 @@ final class EmailChangeMailerTest extends TestCase
 
         $this->mailer()->sendConfirmationLink($account, self::NEW, 'https://example.org/confirm', 3600);
 
-        $decodedBySender = htmlspecialchars_decode($this->sent[0]['screenName']);
-        self::assertStringNotContainsString('<a ', $decodedBySender);
-        self::assertStringNotContainsString('</a>', $decodedBySender);
+        // the recipient holds the raw value: Episciences_Mail::replaceTags() escapes it for the HTML body
+        self::assertSame($storedScreenName, $this->sent[0]['screenName']);
+        self::assertSame([$storedScreenName, 'someone'], self::sentRecipientTexts($this->sent[0]['recipient']));
         // The original account instance is untouched
         self::assertSame($storedScreenName, $account->getScreenName());
+    }
+
+    /**
+     * HTML body of a mail sent to $recipient (Episciences_Mail_Send::sendMailFromReview() calls setTo()), as
+     * Episciences_Mail_Sender::send() sends it: the mail file written by Episciences_Mail::write(), decoded once more
+     *
+     * @return list<string> text of the paragraphs holding the screen name and the username
+     */
+    private static function sentRecipientTexts(Episciences_User $recipient): array
+    {
+        $mail = new \Episciences_Mail('UTF-8');
+        $mail->setTo($recipient);
+        $mail->setRawBody('<p>%%RECIPIENT_SCREEN_NAME%%</p><p>%%RECIPIENT_USERNAME%%</p>');
+        $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
+        self::assertNotFalse($xml);
+
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8"><body>' . htmlspecialchars_decode((string)$xml->bodyHtml) . '</body>', LIBXML_NOERROR);
+        $texts = [];
+        foreach ($dom->getElementsByTagName('p') as $paragraph) {
+            self::assertSame(1, $paragraph->childNodes->length, 'no element injected in the paragraph');
+            $texts[] = (string)$paragraph->textContent;
+        }
+
+        return $texts;
     }
 }

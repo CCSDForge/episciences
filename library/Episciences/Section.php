@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Search\Solr\JsonResponse;
+
 /**
  * Class Episciences_Section
  */
@@ -415,7 +417,7 @@ class Episciences_Section
     public function countIndexedPapers()
     {
         $query = 'q=*%3A*';
-        $query .= '&wt=phps&omitHeader=true';
+        $query .= '&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
         $query .= '&fq=revue_id_i:' . RVID;
         $query .= '&fq=section_id_i:' . $this->getSid();
         $query .= '&rows=0';
@@ -424,7 +426,7 @@ class Episciences_Section
             $result = Episciences_Tools::solrCurl($query);
 
             if ($result) {
-                $numFound = unserialize($result, ['allowed_classes' => false])['response']['numFound'];
+                $numFound = JsonResponse::decode($result)['response']['numFound'] ?? 0;
             } else {
                 $numFound = 0;
             }
@@ -443,7 +445,7 @@ class Episciences_Section
     public function loadIndexedPapers()
     {
         $query = 'q=*%3A*';
-        $query .= '&sort=publication_date_tdate+desc&wt=phps&omitHeader=true';
+        $query .= '&sort=publication_date_tdate+desc&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
         $query .= '&fq=revue_id_i:' . RVID;
         $query .= '&fq=section_id_i:' . $this->getSid();
         $query .= '&rows=1000';
@@ -452,7 +454,7 @@ class Episciences_Section
 
         if ($result) {
 
-            $response = unserialize($result, ['allowed_classes' => false])['response'];
+            $response = JsonResponse::decode($result)['response'] ?? ['docs' => []];
 
             // Sections are not manually ordered the way volumes are (Section has no
             // getPaperPositions()): keep the Solr order (publication_date desc) from

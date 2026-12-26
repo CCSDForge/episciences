@@ -675,8 +675,15 @@ function addToggleButton(datatable, target) {
     toggle_button +=
         '<button class="dt-toggle-button btn btn-default btn-sm pull-right" ';
     toggle_button += 'style="margin-left: 2px" ';
-    toggle_button += 'title="' + translate('Afficher / Masquer') + '">';
-    toggle_button += '<span class="glyphicon glyphicon-list-alt"></span>';
+    toggle_button +=
+        'title="' + htmlEntities(translate('Afficher / Masquer')) + '" ';
+    // the tooltip and the popover empty the title attribute
+    toggle_button +=
+        'aria-label="' +
+        htmlEntities(translate('Afficher / masquer les colonnes')) +
+        '">';
+    toggle_button +=
+        '<span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>';
     toggle_button += '</button>';
     $(target).prepend(toggle_button);
 
@@ -1337,8 +1344,10 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         getCsrfToken,
         submitPostWithCsrf,
+        addToggleButton,
         getLoadingErrorAlert,
         openModal,
+        htmlEntities,
         stripAccents,
     };
 }

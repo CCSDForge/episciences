@@ -4,7 +4,8 @@
  * Shared by the "Historique" tabbed panel (paper_history_logs.phtml) and the
  * full activity timeline (activity_timeline_item.phtml), so both stay in sync.
  *
- * Expected view vars: log (array), detail (array), status (string), fullName (string), tag (string)
+ * Expected view vars: log (array), detail (array), status (string),
+ * refusalLabel (string|null, type of refusal and name of the template), fullName (string), tag (string)
  */
 $log = $this->log;
 $detail = $this->detail;
@@ -16,7 +17,7 @@ $tag = $this->tag;
     // Status changes (2 cases)
     case Episciences_Paper_Logger::CODE_STATUS:
     case Episciences_Paper_Logger::CODE_RESTORATION_OF_STATUS:
-        echo $this->partial('partials/paper_history_logs_status.phtml', ['status' => $status]);
+        echo $this->partial('partials/paper_history_logs_status.phtml', ['status' => $status, 'refusalLabel' => $this->refusalLabel]);
         break;
 
     // Version changes (2 cases)

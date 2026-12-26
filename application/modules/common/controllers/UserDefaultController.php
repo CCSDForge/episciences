@@ -3,12 +3,14 @@
 use Ccsd\Auth\AdapterFactory;
 use Episciences\Altcha\ChallengeHelper;
 use Episciences\AppRegistry;
+use Episciences\Form\FieldDescriptions;
 use Episciences\Http\PositiveId;
 use Episciences\Maintenance\ReadOnlyMode;
 use Episciences\Security\AccessLog;
 use Episciences\Trait\LocaleByCookieTrait;
 use Episciences\User\AccountActivationMailer;
 use Episciences\User\AccountMutationPolicy;
+use Episciences\User\AccountSuggestions;
 use Episciences\User\AccountManagementPolicy;
 use Episciences\User\EmailChangeAccounts;
 use Episciences\User\EmailChangeMailer;
@@ -817,51 +819,7 @@ class UserDefaultController extends Zend_Controller_Action
 
         try {
             $users = new Ccsd_User_Models_DbTable_User();
-            $searchResults = $users->search($keyword, 100, true);
-
-            // Convert ignore lists to hash maps for O(1) lookup instead of O(n)
-            $ignoreUidMap = array_flip($ignore_list);
-            $ignoreEmailMap = defined('EPISCIENCES_IGNORED_EMAILS_WHEN_INVITING_REVIEWER')
-                    ? array_flip(EPISCIENCES_IGNORED_EMAILS_WHEN_INVITING_REVIEWER)
-                    : [];
-
-            // Pre-allocate result array for better memory usage
-            $res = [];
-            $count = 0;
-            $maxResults = 100; // Reasonable limit for autocomplete
-            $defaultLanguage = Episciences_Review::getDefaultLanguage();
-
-            foreach ($searchResults as $user) {
-                // Fast hash lookup instead of in_array
-                if (isset($ignoreUidMap[$user['UID']]) || isset($ignoreEmailMap[$user['EMAIL']])) {
-                    continue;
-                }
-
-                $this->addLocaleIfExists($user);
-
-                // Build fullname efficiently
-                $firstName = $user['FIRSTNAME'] ?? '';
-                $lastName = $user['LASTNAME'] ?? '';
-                $fullname = trim($firstName . ' ' . $lastName);
-
-                // Only build label if we have a valid user
-                if (!empty($fullname) && !empty($user['EMAIL'])) {
-                    $res[] = [
-                            'id' => (int)$user['UID'],
-                            'email' => $user['EMAIL'],
-                            'user_name' => $user['USERNAME'] ?? '',
-                            'full_name' => $fullname,
-                            'label' => $fullname . ' (' . $user['UID'] . ') - ' . $user['EMAIL'],
-                            'locale' => $user['locale'] ?? $defaultLanguage
-                    ];
-
-                    // Limit results to prevent memory issues
-                    if (++$count >= $maxResults) {
-                        break;
-                    }
-                }
-            }
-
+            $res = AccountSuggestions::fromAccounts($users->search($keyword, AccountSuggestions::MAX_RESULTS, true), $ignore_list);
         } catch (Exception $e) {
             // Log error but don't expose to client
             error_log('User search error: ' . $e->getMessage());
@@ -2415,114 +2373,6 @@ class UserDefaultController extends Zend_Controller_Action
     // GESTION DES ROLES *******************************************************************************************
 
     /**
-     * Retourne tous les logins associés à un email et les détails d'un compte utilisateurs par login
-     * @throws Exception
-     */
-    public function ajaxfindusersbymailAction(): void
-    {
-        if ($this->denyUserLookup()) {
-            return;
-        }
-
-        $result = '';
-        $this->_helper->layout()->disableLayout();
-        $this->_helper->viewRenderer->setNoRender();
-        $request = $this->getRequest();
-        $detailByLogin = [];
-        $email = $request->getPost('email');
-        if ($request && $request->isXmlHttpRequest() && is_string($email)) {
-            $userMapper = new Ccsd_User_Models_UserMapper();
-            /** @var Zend_Db_Table_Rowset_Abstract $rowSet */
-            $rowSet = $userMapper->findLoginByEmail($email);
-            if ($rowSet) {
-                $rowsetArray = $rowSet->toArray();
-                foreach ($rowsetArray as $array) {
-                    $login = $array['USERNAME'];
-                    $resRowset = $userMapper->findByUsernameOrUID($login, false);
-                    if ($resRowset) {
-                        $detailByLogin[$login] = $resRowset->toArray()[0];
-                    }
-                }
-            }
-        }
-
-        try {
-            $result = json_encode($detailByLogin, JSON_THROW_ON_ERROR);
-
-        } catch (Exception $e) {
-            trigger_error($e->getMessage(), E_USER_WARNING);
-        }
-
-        echo $result;
-
-    }
-
-    /**
-     * Get users with the same lastname
-     * @throws Exception
-     */
-
-    public function findusersbyfirstnameandnameAction(): void
-    {
-        if ($this->denyUserLookup()) {
-            return;
-        }
-
-        $result = [];
-
-        $this->_helper->layout()->disableLayout();
-        $this->_helper->viewRenderer->setNoRender();
-
-        $request = $this->getRequest();
-
-        if ($request) {
-            $lastname = $request->getPost('lastName');
-
-
-            if ($request->isXmlHttprequest() && is_string($lastname)) {
-                $userMapper = new Episciences_User_UserMapper();
-                /** @var Zend_Db_Table_Rowset_Abstract $rowSet */
-                $rowSet = $userMapper->findUserByFirstNameAndName($lastname);
-                if ($rowSet) {
-                    $result = $rowSet->toArray();
-                }
-
-            }
-
-        }
-
-        echo json_encode($result);
-    }
-
-    public function ajaxfindcasuserAction(): void
-    {
-        if ($this->denyUserLookup()) {
-            return;
-        }
-
-        $this->_helper->layout()->disableLayout();
-        $this->_helper->viewRenderer->setNoRender(true);
-        $user = null;
-
-        $request = $this->getRequest();
-
-        if ($request) {
-            $uid = PositiveId::from($request->getPost('uid'));
-
-            if ($uid === null) {
-                $this->getResponse()->setHttpResponseCode(404);
-            } elseif ($request->isXmlHttprequest()) {
-                $user = new Episciences_User();
-                $user->findWithCAS($uid);
-
-            }
-
-        }
-
-        echo Zend_Json::encode($user);
-    }
-
-    /**
      * user roles form
      * @throws Zend_Db_Statement_Exception
      * @throws Zend_Form_Exception
@@ -2974,27 +2824,10 @@ class UserDefaultController extends Zend_Controller_Action
 
 
         if ($isNotAllowedToChangeEmail) {
-
-
-            $infoMsg = $this->view->translate('Plusieurs comptes ont été créés avec cette adresse de courriel.');
-
-            $infoMsg .= '<blockquote>';
-            $infoMsg .= $this->view->translate('Dans un premier temps, vous devriez procéder à la fusion de tous vos comptes.');
-            $infoMsg .= '<br>';
-            $infoMsg .= $this->view->translate('Merci de contacter');
-            $infoMsg .= ' ';
-            $infoMsg .= sprintf("<a href='mailto:%s'>%s", EPISCIENCES_SUPPORT, $this->view->translate('le support technique'));
-            $infoMsg .= '</a>';
-            $infoMsg .= ' ';
-            $infoMsg .= $this->view->translate("en spécifiant le compte que vous souhaitez conserver et l'identifiant auteur IdHAL à conserver (si vous en avez plusieurs)");
-            $infoMsg .= '</blockquote>';
-            $infoMsg .= $this->view->translate("Voici la liste des noms d'utilisateur trouvés pour votre compte :");
-
-
-            $this->view->userloginsStr = $this->foundLoginsAndIsValidatedMentionAccount($userLogins->toArray());
-
-            $this->view->infoMsg = $infoMsg;
-
+            // raw values: the view escapes them (the usernames of the shared CAS table were not all
+            // created through the Episciences forms)
+            $this->view->foundLogins = self::foundLogins($userLogins->toArray());
+            $this->view->supportEmail = EPISCIENCES_SUPPORT;
         }
 
         $this->view->isNotAllowedToChangeEmail = $isNotAllowedToChangeEmail;
@@ -3260,39 +3093,22 @@ class UserDefaultController extends Zend_Controller_Action
     }
 
     /**
-     * @param array $userLogins
-     * @return string
+     * Usernames sharing an e-mail address, listed by user/change-account-email.phtml
+     *
+     * @param array<int, array<string, mixed>> $rows rows of Ccsd_User_Models_UserMapper::findLoginByEmail()
+     * @return list<array{username: string, validated: bool}>
      */
-    private function foundLoginsAndIsValidatedMentionAccount(array $userLogins = []): string
+    private static function foundLogins(array $rows): array
     {
-
-        try {
-            $unValidatedAccount = Zend_Registry::get('Zend_Translate')->translate(" (Vous n'avez pas encore validé ce compte par le courriel de validation)");
-        } catch (Zend_Exception $e) {
-            $unValidatedAccount = " (You haven't yet validated this account with the validation e-mail)";
+        $logins = [];
+        foreach ($rows as $row) {
+            $logins[] = [
+                'username' => (string)($row['USERNAME'] ?? ''),
+                'validated' => (int)($row['VALID'] ?? 0) !== 0,
+            ];
         }
 
-        $count = count($userLogins);
-
-        $loginsListStr = $count > 0 ? '<ul>' : '';
-
-        foreach ($userLogins as $login) {
-
-
-            $loginsListStr .= '<li>';
-            $loginsListStr .= $login['USERNAME'];
-
-            if ($login['VALID'] === 0) {
-                $loginsListStr .= $unValidatedAccount;
-            }
-
-            $loginsListStr .= '</li>';
-        }
-
-        $loginsListStr .= $count > 0 ? '</ul>' : '';
-
-        return $loginsListStr;
-
+        return $logins;
     }
 
     /**
@@ -3347,12 +3163,10 @@ class UserDefaultController extends Zend_Controller_Action
                     );
 
                 }
-
-                $this->render('change_api_password');
-
             }
         }
 
+        FieldDescriptions::link($form);
         $this->view->form = $form;
     }
 
@@ -3448,20 +3262,4 @@ class UserDefaultController extends Zend_Controller_Action
 
         return is_string($value) ? $value : '';
     }
-
-    private function addLocaleIfExists(array &$user): void
-    {
-        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-
-        $select = $db->select()
-                ->from(T_USERS, ['LANGUEID'])
-                ->where('`UID` = ?', (int)$user['UID']);
-
-        $languageId = $db->fetchOne($select);
-
-        if ($languageId) {
-            $user['locale'] = $languageId;
-        }
-    }
-
 }
