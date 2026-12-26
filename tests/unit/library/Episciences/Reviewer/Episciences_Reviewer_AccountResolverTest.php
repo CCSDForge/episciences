@@ -189,11 +189,13 @@ class Episciences_Reviewer_AccountResolverTest extends TestCase
         return [
             'first name' => ['<b>Fabio</b>', 'Zanasi'],
             'last name' => ['Fabio', '&lt;b&gt;Zanasi'],
+            'first name with an emoji' => ["Fabio \u{1F600}", 'Zanasi'],
+            'last name with an emoji' => ['Fabio', "Zanasi \u{1F600}"],
         ];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('refusedNamesProvider')]
-    public function testCreateReviewerAccountRefusesNamesThatAreNotPlainText(string $firstname, string $lastname): void
+    public function testCreateReviewerAccountRefusesNamesThatTheAccountFormsRefuse(string $firstname, string $lastname): void
     {
         $this->expectException(\Episciences\User\InvalidPersonNameException::class);
 

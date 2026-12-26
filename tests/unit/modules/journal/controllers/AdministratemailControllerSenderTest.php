@@ -86,4 +86,29 @@ final class AdministratemailControllerSenderTest extends TestCase
         self::assertSame('sender@example.org', $mail->getReplyTo());
         self::assertSame(1, $mail->getUid());
     }
+
+    /**
+     * The mail editor escapes the text it shows once; Episciences_Mail_Sender::send() decodes the HTML body once more:
+     * the sent mail shows the text as written, and the tags inserted in the message are replaced
+     */
+    public function testTheTextOfTheMailEditorStaysTextInTheSentMail(): void
+    {
+        $mail = $this->buildMail([
+            'subject' => 'Subject',
+            'content' => '<p>&lt;b&gt;Hello&lt;/b&gt; O\'Brien &amp; Co</p><p>%%SENDER_FULL_NAME%%</p>',
+        ]);
+
+        // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
+        $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
+        self::assertNotFalse($xml);
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8"><body>' . htmlspecialchars_decode((string)$xml->bodyHtml) . '</body>', LIBXML_NOERROR);
+        $texts = [];
+        foreach ($dom->getElementsByTagName('p') as $paragraph) {
+            self::assertSame(1, $paragraph->childNodes->length, 'no element injected in the message');
+            $texts[] = $paragraph->textContent;
+        }
+
+        self::assertSame(["<b>Hello</b> O'Brien & Co", 'Sender Name'], $texts);
+    }
 }

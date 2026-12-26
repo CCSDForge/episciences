@@ -11,9 +11,22 @@
 
 <?php if ($this->isNotAllowedToChangeEmail): ?>
     <div class="alert alert-warning text-justify" role="alert"><i class="fas fa-info-circle" aria-hidden="true"></i>&nbsp;
-        <?= $this->translate($this->infoMsg) ?>
-        <br>
-        <?= $this->userloginsStr ?>
+        <?= $this->escape($this->translate('Plusieurs comptes ont été créés avec cette adresse de courriel.')) ?>
+        <blockquote>
+            <?= $this->escape($this->translate('Dans un premier temps, vous devriez procéder à la fusion de tous vos comptes.')) ?>
+            <br>
+            <?= $this->escape($this->translate('Merci de contacter')) ?>
+            <a href="mailto:<?= $this->escape((string)$this->supportEmail) ?>"><?= $this->escape($this->translate('le support technique')) ?></a>
+            <?= $this->escape($this->translate("en spécifiant le compte que vous souhaitez conserver et l'identifiant auteur IdHAL à conserver (si vous en avez plusieurs)")) ?>
+        </blockquote>
+        <?= $this->escape($this->translate("Voici la liste des noms d'utilisateur trouvés pour votre compte :")) ?>
+        <?php if (!empty($this->foundLogins)) : ?>
+            <ul>
+                <?php foreach ($this->foundLogins as $login) : ?>
+                    <li><?= $this->escape($login['username']) ?><?php if (!$login['validated']) : ?><?= $this->escape($this->translate(" (Vous n'avez pas encore validé ce compte par le courriel de validation)")) ?><?php endif; ?></li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 

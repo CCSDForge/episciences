@@ -59,10 +59,12 @@ DROP TABLE IF EXISTS `MAIL_TEMPLATE`;
 CREATE TABLE `MAIL_TEMPLATE` (
   `ID` int unsigned NOT NULL AUTO_INCREMENT,
   `PARENTID` int unsigned DEFAULT NULL,
+  `IS_VARIANT` tinyint unsigned NOT NULL DEFAULT '0',
   `RVID` int unsigned DEFAULT NULL,
   `RVCODE` varchar(25) DEFAULT NULL,
   `KEY` varchar(255) NOT NULL,
   `TYPE` varchar(255) NOT NULL,
+  `REFUSAL_TYPE` varchar(32) DEFAULT NULL,
   `POSITION` int unsigned DEFAULT NULL,
   PRIMARY KEY (`ID`),
   KEY `KEY` (`KEY`),

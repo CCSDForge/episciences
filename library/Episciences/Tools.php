@@ -389,6 +389,11 @@ class Episciences_Tools
             $bytesWritten = fwrite($target, $result);
             $totalBytesWritten += $bytesWritten;
             fclose($target);
+
+            // The file is read again by the next request: opcache would answer its former content for a while
+            if (function_exists('opcache_invalidate')) {
+                opcache_invalidate($filePath, true);
+            }
         }
 
         return $totalBytesWritten;
@@ -1862,35 +1867,6 @@ class Episciences_Tools
         return $cipherText;
 
     }
-
-    /**
-     * @param string $string
-     * @return string
-     */
-    public static function getMastodonUrl(string $string): string
-    {
-        $explode = self::getMastodonSeparatedInfo($string);
-        return "https://" . $explode[2] . "/@" . $explode[1];
-    }
-
-    public static function getBlueskyUrl(string $socialMedia): string
-    {
-        if (str_starts_with($socialMedia, 'https://bsky.app/profile/')) {
-            return $socialMedia;
-        }
-        $socialMedia = str_replace('@', '', $socialMedia);
-        return 'https://bsky.app/profile/' . $socialMedia;
-    }
-
-    /**
-     * @param string $string
-     * @return array
-     */
-    public static function getMastodonSeparatedInfo(string $string): array
-    {
-        return explode('@', $string, 3);
-    }
-
 
     /**
      * retrieves from the session the last randomly generated path of the attached files for the current mail
