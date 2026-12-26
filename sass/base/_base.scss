@@ -16,9 +16,18 @@ html, body {
   cursor: pointer;
 }
 
+.panel-heading h1.panel-title,
 .panel-heading h2 {
   font-weight: bold;
   font-size: 14px;
+}
+
+// main heading of the page shown as the title of a panel: same look as the other panels
+.panel-heading h1.panel-title {
+  color: inherit;
+  line-height: $h2-text-size;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .panel-primary .panel-title,
