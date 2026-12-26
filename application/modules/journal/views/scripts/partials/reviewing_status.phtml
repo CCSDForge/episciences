@@ -1,0 +1,45 @@
+<?php
+/**
+ * Status of a review: icon, label and delay.
+ *
+ * @var int $this->status Episciences_Reviewer_Reviewing::STATUS_* or a pseudo status of InvitationHistory
+ * @var int|null $this->overdueDays ReviewingProgress::overdueDays()
+ */
+
+use Episciences\Reviewer\InvitationHistory;
+
+// Icon + contextual class per status: the label text always carries the meaning,
+// the color and the icon only reinforce it (WCAG 1.4.1)
+$statusDisplay = [
+    Episciences_Reviewer_Reviewing::STATUS_PENDING => ['glyphicon-time', ''],
+    Episciences_Reviewer_Reviewing::STATUS_WIP => ['glyphicon-pencil', 'text-warning'],
+    Episciences_Reviewer_Reviewing::STATUS_COMPLETE => ['glyphicon-ok', 'text-success'],
+    Episciences_Reviewer_Reviewing::STATUS_UNANSWERED => ['glyphicon-envelope', ''],
+    Episciences_Reviewer_Reviewing::STATUS_OBSOLETE => ['glyphicon-ban-circle', 'reviewers-stats-inactive'],
+    Episciences_Reviewer_Reviewing::STATUS_DECLINED => ['glyphicon-remove', 'text-danger'],
+    Episciences_Reviewer_Reviewing::STATUS_NOT_NEED_REVIEWING => ['glyphicon-ban-circle', 'reviewers-stats-inactive'],
+    InvitationHistory::STATUS_CANCELLED => ['glyphicon-ban-circle', 'reviewers-stats-inactive'],
+    InvitationHistory::STATUS_SUPERSEDED_REPLACED => ['glyphicon-retweet', 'reviewers-stats-inactive'],
+];
+// Not a real Episciences_Reviewer_Reviewing status: a superseded attempt that was never
+// individually resolved (see InvitationHistory::STATUS_SUPERSEDED_REPLACED docblock)
+// - showing "obsolete"/"unanswered" there is misleading once a later attempt for the same
+// reviewer/paper did complete a review.
+$statusLabels = Episciences_Reviewer_Reviewing::$_statusLabel;
+$statusLabels[InvitationHistory::STATUS_SUPERSEDED_REPLACED] = 'invitation remplacée';
+$statusLabels[InvitationHistory::STATUS_CANCELLED] = 'invitation annulée';
+
+$status = (int)$this->status;
+$overdueDays = $this->overdueDays;
+[$statusIcon, $statusClass] = $statusDisplay[$status] ?? ['glyphicon-question-sign', ''];
+?>
+<span class="<?= $statusClass ?>">
+    <span class="glyphicon <?= $statusIcon ?>" aria-hidden="true"></span>
+    <?= $this->escape(ucfirst($this->translate($statusLabels[$status] ?? (string)$status))) ?>
+</span>
+<?php if ($overdueDays !== null) : ?>
+    <strong class="text-danger reviewers-stats-overdue">
+        <span class="glyphicon glyphicon-alert" aria-hidden="true"></span>
+        <?= sprintf($this->translate(['En retard de %d jour', 'En retard de %d jours', $overdueDays, 'fr']), $overdueDays) ?>
+    </strong>
+<?php endif; ?>

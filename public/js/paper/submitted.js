@@ -139,6 +139,8 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
     let columnDefs = [];
     let order = [];
     let isAutoWidth = false;
+    // The reviewers' own reviews: a short list, without sorting nor choice of the columns
+    const isMyReviews = controller === 'paper' && action === 'ratings';
 
     if (
         controller === 'administratepaper' &&
@@ -150,9 +152,6 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
         if (action === 'submitted') {
             columnDefs.push({ targets: [3], orderable: false });
             columnDefs.push({ className: 'text-center', targets: [4, 5] });
-        } else if (action === 'ratings') {
-            columnDefs.push({ targets: [0, 1, 2, 4, 5], orderable: false });
-            columnDefs.push({ className: 'text-center', targets: [6, 7] });
         }
     } else if (controller === 'administratemail' && action === 'history') {
         order.push([3, 'desc']);
@@ -175,8 +174,14 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
                 .find("input[type='search']")
                 .prop('spellcheck', false);
         },
-        fnDrawCallback: function () {
+        fnDrawCallback: function (settings) {
             activateTooltips();
+            if (isMyReviews) {
+                toggleListTools(
+                    settings.nTableWrapper,
+                    settings.json?.recordsTotal ?? 0
+                );
+            }
             // create modal structure
             if (
                 controller === 'administratemail' &&
@@ -193,6 +198,8 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
         processing: true,
         serverSide: true,
         order: order,
+        ordering: !isMyReviews,
+        pageLength: isMyReviews ? 25 : 10,
         searching: true,
         searchDelay: 1500,
         ajax: {
@@ -211,7 +218,7 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
                 console.log(errorThrown);
             },
         },
-        scrollX: true,
+        scrollX: !isMyReviews,
         stateSave: false,
         autoWidth: isAutoWidth,
         dom: "<'dt-header row'<'left col-xs-6'l><'right col-xs-6'f>r>t<'dt-footer row'<'left col-xs-6'i><'right col-xs-6'p>>",
@@ -248,9 +255,22 @@ function applyMultipleFilters(controller, action, get = {}, filters = {}) {
     tableNode.addEventListener('error', adjustColumnsOnImageLoad, true);
 
     // oTable.column(9).visible(false);
-    addToggleButton($table, '.dt-header .right');
+    if (!isMyReviews) {
+        addToggleButton($table, '.dt-header .right');
+    }
 
     return oTable;
+}
+
+/**
+ * Search, page size and pages only help from a certain number of rows
+ * @param {HTMLElement} wrapper
+ * @param {number} total rows before the search
+ */
+function toggleListTools(wrapper, total) {
+    wrapper.querySelectorAll('.dt-header, .dt-footer').forEach(tools => {
+        tools.hidden = total <= 10;
+    });
 }
 
 /**
@@ -339,7 +359,12 @@ function getUrlParams(param = null) {
         window.location.href
             .replace(location.hash, '')
             .replace(/[?&]+([^=&]+)=?([^&]*)?/gi, function (m, k, v) {
-                aParams[k] = v !== undefined ? v : '';
+                const name = decodeURIComponent(k);
+                const value = v !== undefined ? v : '';
+                // "status[]=1&status[]=2": keep every value of a repeated parameter
+                aParams[name] = name.endsWith('[]')
+                    ? [...(aParams[name] ?? []), value]
+                    : value;
             });
     } else {
         // delete controller name and action name

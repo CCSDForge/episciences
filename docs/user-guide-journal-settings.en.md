@@ -106,7 +106,7 @@ Used in the footer of the website, the exports and the published metadata (OAI-P
 
 | Setting | Effect when enabled |
 |---|---|
-| Encapsulate editors | An editor only sees the articles assigned to them. |
+| Encapsulate editors | An editor only sees the articles assigned to them. In the [reviewer statistics](user-guide-reviewer-statistics.en.md#who-can-see-what), they only see the reviewers of these articles. |
 | Accept / Reject / Request revisions / Publish | The editor can take these decisions. Otherwise, they can only suggest them. |
 | Abandon the publication process | The editor can withdraw an article from the process. |
 | Edit the email templates | The editor can adapt the automatic emails. |

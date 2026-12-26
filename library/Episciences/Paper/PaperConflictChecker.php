@@ -45,6 +45,22 @@ final class PaperConflictChecker
             || ($hasOnlyAdministratorRole && $isAuthHasConflict);
     }
 
+    /**
+     * User acting as another one (su) whose own conflicts of interest apply too, null when there is none:
+     * the root and the users who are only administrators do not declare conflicts.
+     */
+    public static function switchedFromUid(): ?int
+    {
+        $original = Episciences_Auth::getOriginalIdentity();
+
+        return $original instanceof Episciences_User
+            && (int)$original->getUid() !== (int)Episciences_Auth::getUid()
+            && !$original->isRoot()
+            && !$original->hasOnlyAdministratorRole()
+                ? (int)$original->getUid()
+                : null;
+    }
+
     public static function isDetected(Episciences_Paper $paper, ?Episciences_Review $journal = null): bool
     {
         if (!Episciences_Auth::isLogged()) {
@@ -75,8 +91,10 @@ final class PaperConflictChecker
         $suUser = Episciences_Auth::getOriginalIdentity();
         $isSignedInAs = $suUser instanceof Episciences_User && (int)$suUser->getUid() !== $loggedUid;
 
-        $suAnswer = ($isSignedInAs && !$suUser->isRoot() && !$suUser->hasOnlyAdministratorRole())
-            ? $paper->checkConflictResponse((int)$suUser->getUid())
+        $switchedFromUid = self::switchedFromUid();
+
+        $suAnswer = $switchedFromUid !== null
+            ? $paper->checkConflictResponse($switchedFromUid)
             : Episciences_Paper_Conflict::AVAILABLE_ANSWER['no'];
 
         $authAnswer = $paper->checkConflictResponse($loggedUid);

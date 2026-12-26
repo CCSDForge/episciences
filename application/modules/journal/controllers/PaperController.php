@@ -24,6 +24,8 @@ use Episciences\Paper\Review\RatingAccessRefusal;
 use Episciences\Paper\RevisionAnswerContext;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Reviewer\InvitationToken;
+use Episciences\Reviewer\ReviewingProgress;
+use Episciences\Reviewer\StatsQuery;
 use Episciences\Security\AccessLog;
 use Episciences\Submit\SubmittedRecord;
 use GuzzleHttp\Exception\GuzzleException;
@@ -3267,23 +3269,12 @@ class PaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
+        $this->view->ratingStatuses = ReviewingProgress::statusesFromRequest($request->getParam('ratingStatus'));
+
         if ($request->isXmlHttpRequest()) {
 
             $this->_helper->layout()->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
-
-            $dataTableColumns = [
-                '0' => '', // ***
-                '1' => '', // ***
-                '2' => '', // ***
-                '3' => self::DOC_ID_STR,
-                '4' => '', //( *** )désactiver dans js/paper/submitted.js, sinon prévoir une jointure si nécessaire
-                '5' => '',
-                '6' => 'vid',
-                '7' => 'sid',
-                '8' => 'when'
-
-            ];
 
             $post = $request->getParams();
             $limit = Ccsd_Tools::ifsetor($post['length'], '10');
@@ -3291,14 +3282,10 @@ class PaperController extends PaperDefaultController
             $list_search = $post['search']['value'] ?? '';
             $ratingStatus = Ccsd_Tools::ifsetor($post['ratingStatus'], []);
 
-            // L'ordre est un tableau de tableaux, chaque tableau intérieur étant composé de deux éléments:
-            // index de la colonne et la direction
-            $requestOrder = Ccsd_Tools::ifsetor($post[self::ORDER_STR], []);
-
             $settings = [
                 'is' => ['rvid' => RVID] + Episciences_PapersManager::getFiltersParams(),
                 'limit' => $limit,
-                '$offset' => $offset
+                'offset' => $offset
             ];
 
             $journal = Episciences_ReviewsManager::find(RVID);
@@ -3319,10 +3306,6 @@ class PaperController extends PaperDefaultController
                 $settings['sections'] = $sections;
             }
 
-            if (!empty($requestOrder)) {
-                $settings[self::ORDER_STR] = Episciences_Tools::dataTableOrder($requestOrder, $dataTableColumns);
-            }
-
             if (!empty($ratingStatus)) {
                 $settings['ratingStatus'] = $ratingStatus;
             }
@@ -3334,7 +3317,7 @@ class PaperController extends PaperDefaultController
             }
 
             // Total des articles assignés
-            $allPapersCount = count($reviewer->getAssignedPapers($settings, true));
+            $allPapersCount = count($reviewer->getAssignedPapers($settings, true, false, false));
             // Total des articles assignés après filtrage
             $allPapersFiltredCount = count($reviewer->getAssignedPapers($settings, true, true, false));
 
@@ -3357,7 +3340,11 @@ class PaperController extends PaperDefaultController
                     'papers' => $papers,
                     self::VOLUMES_STR => $volumes,
                     self::SECTIONS_STR => $sections,
-                    'review_deadline' => $journal->getSetting('rating_deadline')
+                    'review_deadline' => $journal->getSetting('rating_deadline'),
+                    'publishedDocIds' => (new StatsQuery())->getPublishedDocIds(
+                        (int)RVID,
+                        array_values(array_map(static fn(Episciences_Paper $paper): int => (int)$paper->getPaperid(), $papers))
+                    )
                 ]) :
                 '';
 
