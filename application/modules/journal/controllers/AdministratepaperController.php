@@ -38,6 +38,7 @@ use Episciences\Paper\VolumePositionsVisibilityPolicy;
 use Episciences\Mail\RecipientSearchService;
 use Episciences\Mail\TemplateVariantManager;
 use Episciences\User\AccountSuggestions;
+use Episciences\User\EditorialScope;
 use Episciences\User\EmailPolicy;
 use Episciences\User\InvalidPersonNameException;
 use Episciences\User\Validate\PersonName;
@@ -107,8 +108,10 @@ class AdministratepaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
+        $review = $this->findReview();
+
         // if editors encapsulation is on, redirect editors to "assigned papers" page
-        if (Episciences_Auth::isAllowedToListOnlyAssignedPapers()) {
+        if (!EditorialScope::managesEveryPaper($review)) {
             if ($request->isXmlHttpRequest()) {
                 $this->_helper->layout()->disableLayout();
                 $this->_helper->viewRenderer->setNoRender();
@@ -133,9 +136,6 @@ class AdministratepaperController extends PaperDefaultController
                 $this->getResponse()->setHttpResponseCode(400);
                 return;
             }
-
-            $review = Episciences_ReviewsManager::find(RVID);
-            $review->loadSettings();
 
             $this->view->review = $review;
 
