@@ -8,6 +8,9 @@ building the `/reviewersstats` (list, per-reviewer detail page, search suggestio
 the parts that are *not* obvious from the table/column names alone, because several of
 them turned out to be misleading when read naively.
 
+For what the pages show and who can see what, see the user guide
+([English](user-guide-reviewer-statistics.en.md), [French](user-guide-reviewer-statistics.fr.md)).
+
 ## The four tables involved
 
 | Table (constant) | Class | Key columns | Notes |
@@ -15,7 +18,7 @@ them turned out to be misleading when read naively.
 | `T_ASSIGNMENTS` (`user_assignment`) | `Episciences_User_Assignment` | `ID`, `INVITATION_ID`, `ITEMID`, `ITEM`, `RVID`, `UID`, `FROM_UID`, `TMP_USER`, `ROLEID`, `STATUS`, `WHEN`, `DEADLINE` | One row per "someone is assigned to something" — not reviewer-specific: `ITEM` can be `paper`, `section` or `volume`, and `ROLEID` can be `reviewer`, `editor`, `copyeditor`. |
 | `T_USER_INVITATIONS` (`user_invitation`) | `Episciences_User_Invitation` | `ID`, `AID` (→ `USER_ASSIGNMENT.ID`), `STATUS`, `SENDING_DATE`, `EXPIRATION_DATE`, `SENDER_UID` | Not every assignment has an invitation (an editor can be assigned directly). `save()` always inserts a new row — invitations are never updated in place: the rows of one `AID` form a **state log** (the invitation sent, then one row per state change), so **a single `AID` routinely has more than one row** (most assignments). See below. |
 | `T_USER_INVITATION_ANSWER` | `Episciences_User_InvitationAnswer` | `ID_UIA`, `ID` (= `USER_INVITATION.ID`, unique), `ANSWER` (`yes`/`no`), `ANSWER_DATE` | Attached to the invitation row that was **answered** — the original `'pending'` one, *not* the later `accepted`/`declined` row. See below. |
-| `T_REVIEWER_REPORTS` (`rating_report` / `REVIEWER_REPORT`) | `Episciences_Rating_Report` | `ID`, `UID`, `DOCID`, `STATUS` (0 pending / 1 in progress / 2 completed), `UPDATE_DATE` | **Keyed by `(UID, DOCID)` only — no reference to a specific `USER_ASSIGNMENT` row.** See below. |
+| `T_REVIEWER_REPORTS` (`REVIEWER_REPORT`) | `Episciences_Rating_Report` | `ID`, `UID`, `DOCID`, `STATUS` (0 pending / 1 in progress / 2 completed), `UPDATE_DATE` | **Keyed by `(UID, DOCID)` only — no reference to a specific `USER_ASSIGNMENT` row.** See below. |
 
 Relevant for review-specific queries: `USER_ASSIGNMENT.ROLEID = Episciences_Acl::ROLE_REVIEWER`
 and `ITEM = Episciences_User_Assignment::ITEM_PAPER`.
@@ -100,6 +103,21 @@ codes.
 **Rule of thumb:** never treat `USER_ASSIGNMENT.STATUS IN ('active','pending')` or
 `USER_INVITATION.STATUS = 'pending'` alone as "still actionable" in a batch/SQL context.
 Always join `PAPERS` on the item id and gate on the paper's own status.
+
+### Two more cases the raw statuses do not tell
+
+- **Invitation replaced by a later one.** An expired invitation stays `'pending'` when the reviewer is invited
+  again for the same document. Only the last one is pending: `StatsQuery::notReplacedSql()` looks for a later
+  assignment of the same account, or of the same e-mail when the person has created an account meanwhile.
+- **Reviewer removed by the journal.** The removal inserts a `cancelled` assignment and deletes the report.
+  `Reviewing::loadStatus()` does not know this status and would answer "unanswered":
+  `InvitationHistory::statusCode()` returns its own display-only `STATUS_CANCELLED` instead.
+
+### Overdue reviews
+
+`DEADLINE` is a day, usually stored at midnight. A review is late from the day *after* its deadline: compare it to
+`CURDATE()`, not to `NOW()`. `StatsQuery` and `ReviewingProgress::overdueDays()` apply the same rule, and only to
+reviews that are not submitted and whose paper can still be reviewed.
 
 ## `REVIEWER_REPORT` has no link to a specific assignment attempt
 
@@ -298,6 +316,10 @@ if it happens to be the report owner) keeps that real status — those are facts
 specific attempt, not a paper-status artifact.
 
 ## Visibility rules of the dashboards
+
+The rule "manages every paper of the journal" is `Episciences\User\EditorialScope::managesEveryPaper()`, shared with the
+dashboard and the profile card. A reviewer the viewer may not see gets the same 404 as an unknown one
+(`not_found_masked` in the security log).
 
 Applied identically by the list, its count, the per-reviewer detail page and the search
 suggestions (`StatsQuery::buildCoreQuery()` / `getReviewerInvitationDetails()`), so none of
