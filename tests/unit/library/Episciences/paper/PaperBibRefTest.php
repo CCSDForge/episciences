@@ -10,8 +10,10 @@ use Episciences_BibliographicalsReferencesTools;
 use Episciences_Paper;
 use Episciences_Review;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -31,6 +33,7 @@ final class PaperBibRefTest extends TestCase
     private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
     private ?MockHandler $api = null;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
@@ -47,6 +50,7 @@ final class PaperBibRefTest extends TestCase
         ));
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
@@ -62,13 +66,50 @@ final class PaperBibRefTest extends TestCase
     {
         self::skipUnlessEnabled(EPISCIENCES_BIBLIOREF);
 
-        $paper = new Episciences_Paper(['docid' => 1, 'rvid' => self::RVID_UNDER_TEST, 'status' => Episciences_Paper::STATUS_PUBLISHED]);
+        $paper = self::paper(Episciences_Paper::STATUS_PUBLISHED);
 
         $first = $paper->getBibRef('testjournal');
 
         self::assertSame([['unstructured_citation' => 'Lovelace, Notes, 1843']], $first);
         self::assertSame($first, $paper->getBibRef('testjournal'));
+        self::assertFalse($paper->isBibRefUnavailable());
         self::assertCount(1, $this->api ?? [], 'one of the two programmed answers is left');
+    }
+
+    /**
+     * @dataProvider statusesWithReferences
+     */
+    public function testTheReferencesAreReadForEveryStatusReadyToPublish(int $status): void
+    {
+        self::skipUnlessEnabled(EPISCIENCES_BIBLIOREF);
+
+        self::assertCount(1, self::paper($status)->getBibRef('testjournal'));
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function statusesWithReferences(): array
+    {
+        return [
+            'ready to publish' => [Episciences_Paper::STATUS_CE_READY_TO_PUBLISH],
+            'approved by the author' => [Episciences_Paper::STATUS_APPROVED_BY_AUTHOR_WAITING_FOR_FINAL_PUBLICATION],
+            'published' => [Episciences_Paper::STATUS_PUBLISHED],
+        ];
+    }
+
+    public function testAnApiThatDoesNotAnswerIsRememberedAndCalledOnce(): void
+    {
+        self::skipUnlessEnabled(EPISCIENCES_BIBLIOREF);
+        $this->api?->reset();
+        $this->api?->append(new ConnectException('timeout', new Request('GET', '/')), new Response(200, [], '[]'));
+        $paper = self::paper(Episciences_Paper::STATUS_PUBLISHED);
+
+        self::assertSame([], $paper->getBibRef('testjournal'));
+        self::assertSame([], $paper->getBibRef('testjournal'));
+
+        self::assertTrue($paper->isBibRefUnavailable());
+        self::assertCount(1, $this->api ?? []);
     }
 
     public function testTheZbjatsExportReadsTheReferencesFromThePaper(): void
@@ -89,6 +130,11 @@ final class PaperBibRefTest extends TestCase
         // The export stops at the references: only their source is under test here
         $this->expectExceptionObject(new \DomainException('references requested'));
         Export::getZbjats($paper);
+    }
+
+    private static function paper(int $status): Episciences_Paper
+    {
+        return new Episciences_Paper(['docid' => 1, 'rvid' => self::RVID_UNDER_TEST, 'status' => $status]);
     }
 
     /**

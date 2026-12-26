@@ -46,6 +46,11 @@ final class DoiSubmitResult
         return new self(DoiSubmitStatus::InvalidXml, $reason);
     }
 
+    public static function referencesUnavailable(string $reason): self
+    {
+        return new self(DoiSubmitStatus::ReferencesUnavailable, $reason);
+    }
+
     public static function httpError(string $message, string $xmlHash): self
     {
         return new self(DoiSubmitStatus::HttpError, $message, $xmlHash);

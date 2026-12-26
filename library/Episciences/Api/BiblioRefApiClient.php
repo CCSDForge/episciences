@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Episciences\Api;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -50,6 +51,22 @@ class BiblioRefApiClient extends AbstractApiClient
      */
     public function fetchBibRef(string $pdfUrl): array
     {
+        try {
+            return $this->fetchBibRefOrFail($pdfUrl);
+        } catch (BiblioRefUnavailableException) {
+            return []; // already logged
+        }
+    }
+
+    /**
+     * Same as fetchBibRef(), but a temporary failure (timeout, connection error, HTTP 5xx) is not
+     * mistaken for a paper without references.
+     *
+     * @return array<int, array<string, mixed>>
+     * @throws BiblioRefUnavailableException
+     */
+    public function fetchBibRefOrFail(string $pdfUrl): array
+    {
         if (!$this->isValidHttpUrl($pdfUrl)) {
             $this->logger->warning(sprintf('BiblioRef: rejected non-HTTP URL "%s"', $pdfUrl));
             return [];
@@ -71,7 +88,10 @@ class BiblioRefApiClient extends AbstractApiClient
                 $e->getCode(),
                 $e->getMessage()
             ));
-            return [];
+            if ($e instanceof ClientException) {
+                return []; // refused by the API (e.g. host not allowed): the same request would fail again
+            }
+            throw new BiblioRefUnavailableException($e->getMessage(), 0, $e);
         }
 
         if ($body === '') {

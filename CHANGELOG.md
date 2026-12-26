@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Exports (TEI, Dublin Core, Crossref) and volume pages: the names of the contributor and of the volume editors are read from the local `USER` table, no longer from the CAS database. A contributor without a local account is no longer named in the exports.
+- Crossref metadata updates: when the bibliographic reference API does not answer (timeout, connection error, HTTP 5xx), the update is held back and retried by the worker, instead of being sent without the references.
 - zbJATS export: the references follow the `BIBLIOREF` `ENABLE` setting and the PDF URL of the new front-end, like the Crossref export; they are only requested for a paper published or ready to publish.
 - [#1664](https://github.com/CCSDForge/episciences/pull/1664): Reviewer invitation: the account search (by e-mail address or by name) and the account suggestions list the accounts that can be invited to review the paper; the search field has a label, results are announced to screen readers, the rows of the account lists can be selected with the keyboard, and a failed search shows a translated message in the form. An account not activated yet is not offered, and does not prevent the invitation of its owner as a new reviewer. A new reviewer is only invited once the search of the e-mail address has found no active account, and a late answer to a search no longer applies to values changed since.
 - [#1695](https://github.com/CCSDForge/episciences/pull/1695): Email templates and available tags (`administratemail/templates`, `administratemail/tagslist`): both pages show the same templates of the journal, grouped by step of the workflow, with a table of contents, a search, filters (recipient, customised templates) kept in the URL, and tabs leading from one to the other without losing the filters. A template can also be edited from the tags page. The tabs of the journal settings are now a shared component: the front-end assets must be rebuilt.
@@ -179,7 +180,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performances
 
-- Solr indexing: no more query to the CAS database, a single call to the bibliographic reference API per paper (10 seconds at most), and no explicit commit after each paper. An indexed paper becomes searchable at the next automatic commit: the `solrconfig.xml` in production must define `autoSoftCommit`, or `autoCommit` with `openSearcher=true`. Restart the `solr_index` and `crossref_deposit` workers after deploying.
+- Solr indexing: no more query to the CAS database, a single call to the bibliographic reference API per paper (10 seconds at most), and no explicit commit after each paper. An indexed paper becomes searchable within about 5 seconds (`commitWithin`); the `solrconfig.xml` in production must define `autoCommit` and `updateLog`, which make it durable. Restart the `solr_index` and `crossref_deposit` workers after deploying.
 
 
 ## v1.0.59 - 2026-11-25

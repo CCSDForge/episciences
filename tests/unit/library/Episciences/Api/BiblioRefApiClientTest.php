@@ -3,6 +3,7 @@
 namespace unit\library\Episciences\Api;
 
 use Episciences\Api\BiblioRefApiClient;
+use Episciences\Api\BiblioRefUnavailableException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -102,6 +103,24 @@ class BiblioRefApiClientTest extends TestCase
         $error = new ConnectException('Connection refused', new Request('GET', '/'));
         $client = $this->makeApiClientWithError($error);
         $this->assertSame([], $client->fetchBibRef('https://example.com/doc/1/pdf'));
+    }
+
+    public function testFetchBibRefOrFail_ConnectionError_Throws(): void
+    {
+        $client = $this->makeApiClientWithError(new ConnectException('timeout', new Request('GET', '/')));
+        $this->expectException(BiblioRefUnavailableException::class);
+        $client->fetchBibRefOrFail('https://example.com/doc/1/pdf');
+    }
+
+    public function testFetchBibRefOrFail_ServerError_Throws(): void
+    {
+        $this->expectException(BiblioRefUnavailableException::class);
+        $this->makeApiClient('', 503)->fetchBibRefOrFail('https://example.com/doc/1/pdf');
+    }
+
+    public function testFetchBibRefOrFail_RequestRefusedByTheApi_ReturnsEmpty(): void
+    {
+        $this->assertSame([], $this->makeApiClient('', 400)->fetchBibRefOrFail('https://example.com/doc/1/pdf'));
     }
 
     public function testFetchBibRef_EmptyBody_ReturnsEmpty(): void

@@ -520,6 +520,7 @@ class Episciences_Paper
 
     /** @var array<string, array<int, array<string, mixed>>> references returned by the API, by PDF URL */
     private array $bibRefByUrl = [];
+    private bool $bibRefUnavailable = false;
     /** @var list<FundingReference>|null normalized fundings, valid while the paper_projects rows ($_fundingReferencesSource) are unchanged */
     private ?array $_fundingReferences = null;
     private ?array $_fundingReferencesSource = null;
@@ -5661,19 +5662,37 @@ class Episciences_Paper
             $rvCode &&
             (isset(EPISCIENCES_BIBLIOREF['ENABLE']) && EPISCIENCES_BIBLIOREF['ENABLE']) &&
             $this->getDocid() &&
-            (
-                $this->getStatus() === self::STATUS_CE_READY_TO_PUBLISH ||
-                $this->getStatus() === self::STATUS_PUBLISHED
-            )
+            ($this->isReadyToPublish() || $this->isPublished())
         ) {
             $path = Episciences_ReviewsManager::isNewFrontSwitched($this->getRvid())
                 ? '/articles/' . $this->getDocid() . '/download'
                 : '/' . $this->getDocid() . '/pdf';
             $urlPdf = SERVER_PROTOCOL . '://' . $rvCode . '.' . DOMAIN . $path;
-            // Several exports of the same paper need the references: call the API only once
-            return $this->bibRefByUrl[$urlPdf] ??= Episciences_BibliographicalsReferencesTools::getBibRefFromApi($urlPdf);
+            // Several exports of the same paper need the references: call the API only once, even when it fails
+            return $this->bibRefByUrl[$urlPdf] ??= $this->fetchBibRef($urlPdf);
         }
         return [];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchBibRef(string $urlPdf): array
+    {
+        try {
+            return Episciences_BibliographicalsReferencesTools::getBibRefFromApiOrFail($urlPdf);
+        } catch (\Episciences\Api\BiblioRefUnavailableException) {
+            $this->bibRefUnavailable = true;
+            return [];
+        }
+    }
+
+    /**
+     * True when getBibRef() returned no reference because the API did not answer.
+     */
+    public function isBibRefUnavailable(): bool
+    {
+        return $this->bibRefUnavailable;
     }
 
     public function getTypeWithKey(string $key = null): string
