@@ -14,7 +14,7 @@ use Episciences\User\ProfileCard;
 
 $card = ProfileCard::fromArray((array)$this->user, (int)RVID);
 $viewerUid = (int)Episciences_Auth::getUid();
-// /user/view and /user/card load any account by its id: a manager's role only covers the
+// ProfileAccess decides who may open a profile, not who reads its private details: a manager's role only covers the
 // people who hold a role in their own journal. Guest editors and encapsulated editors only
 // manage their own papers, not the journal's members: same rule as the "Gérer la revue"
 // dashboard block (journal UserController::dashboardAction()).
@@ -27,9 +27,7 @@ $managesThisPerson = $card->isRegistered()
     && (new Episciences_User())->hasRoles((int)$card->uid, (int)RVID);
 $showPrivate = $this->showPrivate ?? $card->canShowPrivateDetailsTo($viewerUid, $managesThisPerson);
 // Photo of the profile shown, not of the logged-in user (e.g. root viewing another account)
-$avatarUrl = $card->isRegistered()
-    ? $this->profileLink()->avatarUrl((int)$card->uid, $this->user['uuid'] ?? null, $card->name)
-    : $card->initialsDataUri();
+$avatarUrl = $this->profileLink()->avatarUrl((int)$card->uid, $this->user['uuid'] ?? null, $card->name);
 $languageName = $card->languageCode !== null
     ? ucfirst((string)Zend_Locale::getTranslation($card->languageCode, 'language', Episciences_Tools::getLocale()))
     : null;

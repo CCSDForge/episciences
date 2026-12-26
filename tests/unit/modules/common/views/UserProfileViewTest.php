@@ -69,4 +69,14 @@ final class UserProfileViewTest extends ControllerTestCase
         self::assertStringNotContainsString('/user/photo/size/', $html);
         self::assertStringContainsString('/size/initials"', $html);
     }
+
+    public function testAccountLessReviewerShowsTheirOwnInitials(): void
+    {
+        $this->logInAs(['secretary']);
+
+        // Episciences_User_Tmp::toArray(): neither uid nor uuid
+        $html = $this->render(['id' => 12, 'SCREEN_NAME' => 'Ada Lovelace', 'email' => 'ada@example.org']);
+
+        self::assertStringContainsString('src="/user/photo/name/Ada%20Lovelace/size/initials"', $html);
+    }
 }

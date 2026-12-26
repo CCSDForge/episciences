@@ -97,15 +97,4 @@ final class ProfileCardTest extends TestCase
 
         self::assertFalse($card->canShowPrivateDetailsTo(0, false));
     }
-
-    public function testAccountLessReviewerAvatarIsInlinedNotServedByUserPhoto(): void
-    {
-        // /user/photo without a uid serves the *viewer's* photo: never use it for them
-        $card = ProfileCard::fromArray(['screen_name' => 'Guest Reviewer'], 7);
-
-        $src = $card->initialsDataUri();
-
-        self::assertStringStartsWith('data:image/svg+xml;base64,', $src);
-        self::assertStringContainsString('GR', (string)base64_decode(substr($src, strlen('data:image/svg+xml;base64,'))));
-    }
 }

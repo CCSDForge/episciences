@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Episciences\User;
 
-use Episciences_View_Helper_GetAvatar;
-
 /**
  * View model of the shared user profile card (partial `user/user_profile.phtml`).
  *
@@ -73,15 +71,6 @@ final class ProfileCard
     public function canShowPrivateDetailsTo(int $viewerUid, bool $viewerManagesThisPerson): bool
     {
         return $viewerManagesThisPerson || ($this->uid !== null && $this->uid === $viewerUid);
-    }
-
-    /**
-     * Initials avatar inlined as a data URI, for an account-less reviewer: they have neither uid
-     * nor uuid to build a `/user/photo` URL. A registered account uses the profileLink() view helper.
-     */
-    public function initialsDataUri(): string
-    {
-        return 'data:image/svg+xml;base64,' . base64_encode(Episciences_View_Helper_GetAvatar::asSvg($this->name));
     }
 
     /**
