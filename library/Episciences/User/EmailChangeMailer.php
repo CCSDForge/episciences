@@ -141,7 +141,7 @@ class EmailChangeMailer
 
     /**
      * Sends to the given address on behalf of the account (name, username, language), without changing the account.
-     * The display values of the account are escaped for the HTML body (see MailRecipient).
+     * The display values of the account stay raw: Episciences_Mail::replaceTags() escapes them for the HTML body.
      *
      * @param array<string, string> $tags
      */

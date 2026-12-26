@@ -80,7 +80,10 @@
 
         $(document).ready(function () {
             $('#grid_<?php echo $this->grid->getId(); ?> tbody').sortable({
-                handle: $('.handle'),
+                // a selector: the criteria hidden when the page is loaded can be sorted once displayed
+                handle: '.handle',
+                // a search kept from the last visit or the pagination already hides some criteria (see js/grid/list.js)
+                disabled: $('#grid_<?php echo $this->grid->getId(); ?> span.handle').hasClass('disabled'),
                 helper: function (e, ui) {
                     ui.children().each(function () {
                         $(this).width($(this).width());
@@ -101,7 +104,12 @@
                         success: function (result) {
                             location.reload();
                         },
-                        error: function () {
+                        error: function (xhr) {
+                            if (xhr.status === 409) {
+                                // the criteria changed since the page was loaded: list the current ones
+                                location.reload();
+                                return;
+                            }
                             $(this).find('span.handle').removeClass('disabled');
                         }
                     });
