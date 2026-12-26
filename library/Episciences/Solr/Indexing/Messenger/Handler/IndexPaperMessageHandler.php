@@ -26,6 +26,9 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  */
 final class IndexPaperMessageHandler
 {
+    /** Milliseconds before Solr makes the document searchable. */
+    private const int COMMIT_WITHIN_MS = 5000;
+
     public function __construct(
         private readonly DocumentBuilder $documentBuilder,
         private readonly SolariumClientFactory $clientFactory,
@@ -68,10 +71,13 @@ final class IndexPaperMessageHandler
 
         $client = $this->clientFactory->getIndexingClient();
         $update = $client->createUpdate();
-        $update->addDocument($solrDocument->toSolariumDocument($this->createEmptyDocument($update)));
-
-        // No explicit commit: it is slow, and the autoCommit/autoSoftCommit of solrconfig.xml
-        // make the document durable and searchable shortly after.
+        // No explicit commit, slow for each paper: Solr groups the papers sent within this delay in one
+        // commit. autoCommit (solrconfig.xml) makes them durable.
+        $update->addDocument(
+            $solrDocument->toSolariumDocument($this->createEmptyDocument($update)),
+            null,
+            self::COMMIT_WITHIN_MS
+        );
         $client->update($update);
     }
 

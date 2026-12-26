@@ -40,7 +40,7 @@ use Zend_Locale;
 use Zend_Registry;
 
 /**
- * An indexed paper is sent to Solr without an explicit commit: Solr commits by itself.
+ * An indexed paper is sent to Solr without an explicit commit: Solr commits within the requested delay.
  */
 final class IndexPaperMessageHandlerTest extends TestCase
 {
@@ -51,6 +51,7 @@ final class IndexPaperMessageHandlerTest extends TestCase
     private mixed $previousClient = null;
     private mixed $previousLocale = null;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
@@ -64,6 +65,7 @@ final class IndexPaperMessageHandlerTest extends TestCase
         );
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
@@ -84,7 +86,8 @@ final class IndexPaperMessageHandlerTest extends TestCase
 
         self::assertCount(1, $solr->bodies);
         self::assertMatchesRegularExpression('/"docid":"?' . self::DOCID . '\b|<field name="docid">' . self::DOCID . '</', $solr->bodies[0]);
-        self::assertStringNotContainsString('commit', $solr->bodies[0]);
+        self::assertMatchesRegularExpression('/commitWithin"?[:=]"?5000\b/', $solr->bodies[0]);
+        self::assertDoesNotMatchRegularExpression('/"commit"|<commit\b|\bcommit=/', $solr->bodies[0]);
     }
 
     public function testAnUnpublishedPaperIsNotSent(): void
