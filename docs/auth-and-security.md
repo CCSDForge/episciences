@@ -211,7 +211,7 @@ title="<?= $this->escape($this->escape($title)) ?>"
 | Mail history (`administratemail/view`) | Stored body decoded once, like the sent mail, then filtered by `Episciences_HTMLPurifier` | `Episciences_Mail::toArray(true)` and the view |
 
 ### Text Tags (`Episciences_Mail_Tags::TEXT_TAGS`)
-List of the tags that hold plain text typed by a user or imported from a repository: names, usernames, e-mail addresses, article title, authors, volume editors, free texts of the refusal form of an invitation. Line breaks are kept.
+List of the tags that hold plain text typed by a user or imported from a repository: names, usernames, e-mail addresses, article title, authors, volume editors, names of the volume and the section, number and bibliographic reference of the volume, free texts of the refusal form of an invitation. Line breaks are kept.
 
 When adding a mail tag:
 
