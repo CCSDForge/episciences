@@ -1,32 +1,28 @@
 <?php
+
+use Episciences\User\SocialMediaProfile;
+
 $newWindowLabel = $this->escape($this->translate('nouvelle fenêtre'));
 ?>
 <?php if (!empty($this->socialMedias)) : ?>
     <?php foreach ($this->socialMedias as $socialMedia): ?>
         <?php if (is_string($socialMedia) && $socialMedia !== '') : ?>
             <?php
-            // URL built from the raw value, then escaped once on output (as is the truncated label)
-            if (substr_count($socialMedia, '@') > 1) {
-                $socialMediaClass = 'mastodon';
-                $socialMediaIcon = 'fa-mastodon';
-                $socialMediaUrl = Episciences_Tools::getMastodonUrl($socialMedia);
-            } elseif (str_contains($socialMedia, '.')) {
-                $socialMediaClass = 'bluesky';
-                $socialMediaIcon = 'fa-bluesky';
-                $socialMediaUrl = Episciences_Tools::getBlueskyUrl($socialMedia);
-            } else {
-                $socialMediaClass = 'twitter';
-                $socialMediaIcon = 'fa-x-twitter';
-                $socialMediaUrl = 'https://x.com/' . rawurlencode(ltrim($socialMedia, '@'));
-            }
+            $profile = SocialMediaProfile::fromHandle($socialMedia);
+            $label = $this->escape(Ccsd_Tools_String::truncate($socialMedia, 40, '…'));
             ?>
             <p class="user-profile-social">
                 <small>
-                    <a rel="noopener noreferrer" class="<?= $socialMediaClass ?>" href="<?= $this->escape($socialMediaUrl) ?>"
-                       target="_blank">
-                        <span class="fa-brands <?= $socialMediaIcon ?>" aria-hidden="true"></span>
-                        <?= $this->escape(Ccsd_Tools_String::truncate($socialMedia, 40, '…')) ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span>
-                    </a>
+                    <?php if ($profile === null) : ?>
+                        <?= $label ?>
+                    <?php else : ?>
+                        <a rel="noopener noreferrer" class="<?= $profile->network->cssClass() ?>" href="<?= $this->escape($profile->url()) ?>"
+                           target="_blank">
+                            <span class="<?= $profile->network->iconClass() ?>" aria-hidden="true"></span>
+                            <span class="sr-only"><?= $this->escape($profile->network->value) ?></span>
+                            <?= $label ?><span class="sr-only"> (<?= $newWindowLabel ?>)</span>
+                        </a>
+                    <?php endif; ?>
                 </small>
             </p>
         <?php endif; ?>

@@ -16,8 +16,9 @@ $sid = $this->article->getSid();
                     data-docid="<?= (int) $this->article->getDocid() ?>"
                     data-partial="true"
                     data-toggle="tooltip"
-                    title="<?= $this->translate('Déplacer dans une rubrique') ?>">
-                <i class="fa-solid fa-pen-to-square"></i>
+                    title="<?= $this->escape($this->translate('Déplacer dans une rubrique')) ?>"
+                    aria-label="<?= $this->escape($this->translate('Déplacer dans une rubrique')) ?>">
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
             </button>
         <?php else: ?>
             <button class="btn btn-default btn-sm"
@@ -32,8 +33,9 @@ $sid = $this->article->getSid();
     <?php elseif (!$this->isAllowed && Episciences_Auth::getUid() == $this->article->getUid()): ?>
         <button class="btn btn-default btn-xs pull-right" disabled="disabled"
                 data-toggle="tooltip"
-                title="<?= $this->translate('Vous ne pouvez pas modifier un article que vous avez vous-même déposé.') ?>">
-            <i class="fa-solid fa-pen-to-square"></i>
+                title="<?= $this->escape($this->translate('Vous ne pouvez pas modifier un article que vous avez vous-même déposé.')) ?>"
+                aria-label="<?= $this->escape($this->translate('Déplacer dans une rubrique')) ?>">
+            <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
         </button>
     <?php endif; ?>
 

@@ -437,6 +437,77 @@ final class GridVolumeOfJournalTest extends ControllerTestCase
         $this->assertNotFoundAndNothingWritten($result, $gridBefore, true);
     }
 
+    private function givenThreeCriteria(): void
+    {
+        $grid = new Episciences_Rating_Grid(['filename' => basename($this->gridFile)]);
+        $grid->setCriteria(array_map(static fn(string $label): array => [
+            'type' => Episciences_Rating_Criterion::TYPE_SEPARATOR,
+            'labels' => ['en' => $label],
+            'descriptions' => [],
+            'visibility' => Episciences_Rating_Criterion::VISIBILITY_EDITORS,
+        ], ['First', 'Second', 'Third']));
+        self::assertTrue($grid->save(REVIEW_GRIDS_PATH));
+    }
+
+    /**
+     * @param list<string> $items
+     */
+    private function sortCriteria(array $items): DispatchResult
+    {
+        $sorted = array_map(fn(string $item): string => 'grid_' . $this->vid . '_criterion_' . $item, $items);
+
+        return $this->dispatch(GridController::class, 'sortcriterion', $this->xhrPostRequest(
+            ['rgid' => (string)$this->vid, 'sorted' => $sorted],
+            true
+        ));
+    }
+
+    public function testAllTheCriteriaAreSorted(): void
+    {
+        $this->givenThreeCriteria();
+
+        $result = $this->sortCriteria(['item_2', 'item_0', 'item_1']);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame('1', $result->body());
+        $grid = new Episciences_Rating_Grid();
+        self::assertTrue($grid->loadXML($this->gridFile));
+        self::assertSame(
+            ['Third', 'First', 'Second'],
+            array_map(static fn(Episciences_Rating_Criterion $criterion): ?string => $criterion->getLabels()['en'] ?? null, $grid->getCriteria() ?? [])
+        );
+    }
+
+    /**
+     * @return array<string, array{list<string>}>
+     */
+    public static function outdatedOrderProvider(): array
+    {
+        return [
+            'missing criterion' => [['item_1', 'item_0']],
+            'unknown criterion' => [['item_1', 'item_0', 'item_2', 'item_3']],
+            'unknown criterion in place of another' => [['item_1', 'item_0', 'item_3']],
+            'criterion listed twice' => [['item_1', 'item_0', 'item_0']],
+            'malformed id' => [['item_1', 'item_0', 'item_x']],
+        ];
+    }
+
+    /**
+     * @param list<string> $items
+     */
+    #[DataProvider('outdatedOrderProvider')]
+    public function testOrderThatDoesNotListEachCriterionOnceIsRefused(array $items): void
+    {
+        $this->givenThreeCriteria();
+        $gridBefore = (string)hash_file('sha256', $this->gridFile);
+
+        $result = $this->sortCriteria($items);
+
+        self::assertSame(409, $result->statusCode());
+        self::assertSame('', $result->body());
+        self::assertSame($gridBefore, (string)hash_file('sha256', $this->gridFile));
+    }
+
     /**
      * @return array<string, array{string, mixed}>
      */

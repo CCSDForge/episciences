@@ -71,7 +71,6 @@ class SearchController extends Zend_Controller_Action
         // get a select query instance
         $query = $client->createSelect()
             ->setOmitHeader(true)
-            ->setResponseWriter('phps')
             ->setQuery($q)
             ->setStart(0)
             ->setFields(Episciences_Settings::getConfigFile('solr.es.returnedFields.json'));

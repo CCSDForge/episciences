@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 use Episciences\User\EmailAlreadyInUseException;
 use Episciences\User\EmailPolicy;
+use Episciences\User\InvalidPersonNameException;
 use Episciences\User\Token\AccountTokenRepository;
 use Episciences\User\Token\TokenPurpose;
+use Episciences\User\Validate\PersonName;
+use Episciences\User\Validate\SupportedCharacters;
+use Episciences\User\Validate\Username;
 
 /**
  * Resolves (looks up or creates) a real CAS reviewer account from an invitation
@@ -20,6 +24,9 @@ class Episciences_Reviewer_AccountResolver
     /** Fallback login base when neither the name nor the email yields usable characters. */
     public const DEFAULT_LOGIN_BASE = 'reviewer';
 
+    /** Longest login base: leaves room for a numeric suffix within {@see Username::MAX_LENGTH}. */
+    private const MAX_LOGIN_BASE_LENGTH = 80;
+
     /** Hard cap on suffix increments while searching for a free login. */
     private const MAX_LOGIN_ATTEMPTS = 100000;
 
@@ -28,7 +35,8 @@ class Episciences_Reviewer_AccountResolver
      * and transliterated to ASCII, keeping only [a-z0-9].
      *
      * When the first name OR the last name is empty, the local part of the email
-     * (before '@') is used instead.
+     * (before '@') is used instead. A base too short for a login ({@see Username}) is completed with
+     * {@see self::DEFAULT_LOGIN_BASE}, a long one is cut.
      *
      * @param string $firstname
      * @param string $lastname
@@ -47,7 +55,11 @@ class Episciences_Reviewer_AccountResolver
             $base = self::normalize($localPart === false ? $email : $localPart);
         }
 
-        return $base !== '' ? $base : self::DEFAULT_LOGIN_BASE;
+        if (strlen($base) < Username::MIN_LENGTH) {
+            $base .= self::DEFAULT_LOGIN_BASE;
+        }
+
+        return substr($base, 0, self::MAX_LOGIN_BASE_LENGTH);
     }
 
     /**
@@ -220,6 +232,9 @@ class Episciences_Reviewer_AccountResolver
      * @throws EmailAlreadyInUseException When the email is already used by another account
      *         (including a non-validated one: {@see findValidAccountByEmail()} only filters VALID=1,
      *         which is not enough to prevent a duplicate here).
+     * @throws InvalidPersonNameException When a name is not plain text, or has characters that the account
+     *         tables cannot store: the temporary accounts accept more characters, and those created before the
+     *         validation of the names may hold any value.
      * @throws RuntimeException When the new account fails to save.
      * @throws Zend_Db_Adapter_Exception
      * @throws Zend_Db_Statement_Exception
@@ -239,6 +254,14 @@ class Episciences_Reviewer_AccountResolver
 
         if ($conflictingUid !== null) {
             throw new EmailAlreadyInUseException($conflictingUid, $normalizedEmail);
+        }
+
+        $firstname = trim($firstname);
+        $lastname = trim($lastname);
+        foreach ([new PersonName(), new SupportedCharacters()] as $nameValidator) {
+            if (!$nameValidator->isValid($firstname) || !$nameValidator->isValid($lastname)) {
+                throw new InvalidPersonNameException();
+            }
         }
 
         $user = new Episciences_Reviewer();
@@ -374,7 +397,7 @@ class Episciences_Reviewer_AccountResolver
 
         // Re-use the login shown in the confirmation modal when it is still free and
         // syntactically valid; recompute otherwise (extremely unlikely race condition).
-        $isValidLogin = $preferredLogin !== '' && (bool) preg_match('/^[a-z0-9]+$/', $preferredLogin);
+        $isValidLogin = (bool) preg_match('/^[a-z0-9]+$/D', $preferredLogin) && (new Username())->isValid($preferredLogin);
         $login = ($isValidLogin && !self::usernameExists($preferredLogin))
             ? $preferredLogin
             : self::resolveAvailableLogin(

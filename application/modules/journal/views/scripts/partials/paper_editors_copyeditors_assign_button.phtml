@@ -5,16 +5,17 @@ $docId = $paper->getDocid();
 ?>
 <?php if ($this->isPartial) : ?>
     <span class="pull-right" data-toggle="tooltip"
-          title="<?= $this->translate($this->btnName); ?>">
+          title="<?= $this->escape($this->translate($this->btnName)) ?>">
     <button id="<?= $this->btnId; ?>" class="btn btn-default btn-xs pull-right popover-link"
+            aria-label="<?= $this->escape($this->translate($this->btnName)) ?>"
             onclick="getAssignUserForm(this, <?= $docId; ?>, <?= $paper->getVid(); ?>, true)">
-            <span class="caret"></span>
+            <span class="caret" aria-hidden="true"></span>
     </button>
     </span>
 <?php else : ?>
     <button id="<?= $this->btnId; ?>" class="btn btn-default btn-sm popover-link"
             onclick="getAssignUserForm(this, <?= $docId; ?>, <?= $paper->getVid(); ?>, false)">
-        <span class="caret"></span>
+        <span class="caret" aria-hidden="true"></span>
         <?= $this->translate($this->btnName); ?>
     </button>
 <?php endif; ?>

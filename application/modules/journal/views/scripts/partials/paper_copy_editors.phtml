@@ -21,11 +21,12 @@ $editors = $this->editors;
 
                 <?= $this->profileLink()->button((int)$copyEditor->getUid(), $copyEditor->getUuid(), (string)$copyEditor->getScreenName()) ?>
                 <a class="modal-opener btn btn-default"
-                   href="/administratemail/send/recipient/<?= $copyEditor->getUid(); ?>/paper/<?= $paper->getDocid(); ?>">
-                    <span data-toggle="tooltip"
+                   href="/administratemail/send/recipient/<?= $copyEditor->getUid(); ?>/paper/<?= $paper->getDocid(); ?>"
+                   aria-label="<?= $this->escape($this->translate("Contacter ce préparateur de copie")) ?>">
+                    <span data-toggle="tooltip" aria-hidden="true"
                           class="glyphicon glyphicon-envelope"
                           style="margin: 0.2rem"
-                          title="<?php echo $this->translate("Contacter ce préparateur de copie") ?>">
+                          title="<?= $this->escape($this->translate("Contacter ce préparateur de copie")) ?>">
                     </span>
                 </a>
                 <?php if (Episciences_Auth::isSecretary()) : ?>
