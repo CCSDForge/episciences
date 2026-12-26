@@ -57,6 +57,8 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
     /** A temporary account has already been invited as a reviewer by the journal */
     private bool $tmpReviewerOfTheJournal = false;
 
+    private ?int $invitedUid = null;
+
     /** The accounts found by their address are activated (VALID = 1) */
     private bool $accountsActivated = true;
 
@@ -119,6 +121,10 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
             && preg_match("/\\bRVID = '?" . RVID . "\\b/", $sql) === 1
             ? [['VID' => self::VID, 'RVID' => RVID, 'POSITION' => 1, 'BIB_REFERENCE' => null]]
             : []);
+        // The reviewer with an account already invited to review the paper
+        $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '` AS `a`.*LAST_ID/s', fn(): array => $this->invitedUid === null ? [] : [[
+            'UID' => $this->invitedUid, 'STATUS' => 'pending', 'WHEN' => '2026-01-01 00:00:00', 'LANGUEID' => 'en', 'SCREEN_NAME' => 'Ada Lovelace',
+        ]]);
         // The co-author of the paper
         $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`.*TMP_USER = 1/s', fn(): array => $this->tmpReviewerOfTheJournal ? [['UID' => self::TMP_REVIEWER_ID]] : []);
         $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`/', static fn(string $sql): array => str_contains($sql, "ROLEID = '" . Episciences_Acl::ROLE_CO_AUTHOR . "'")
@@ -536,6 +542,43 @@ final class AdministratepaperReviewerInvitationEligibilityTest extends Controlle
 
         $this->assertAnsweredWith($result, 403);
         self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'reviewer_not_eligible']], $this->loggedEvents());
+    }
+
+    private function openInvitationOfTheReviewer(int $uid): DispatchResult
+    {
+        self::givenPageAssets();
+        $this->journalSettings += ['rating_deadline' => '2 month'];
+        $this->invitedUid = $uid;
+
+        return $this->dispatch(AdministratepaperController::class, 'invitereviewer', $this->xhrPostRequest([
+            'docid' => (string)self::DOCID, 'reinvite_uid' => (string)$uid,
+        ]));
+    }
+
+    /**
+     * @param array<string, string> $journalSettings
+     */
+    #[DataProvider('reviewersTiedToThePaper')]
+    public function testReviewerWithAnAccountTiedToThePaperIsRefusedBeforeTheMailIsWritten(int $uid, array $journalSettings): void
+    {
+        $this->journalSettings = $journalSettings;
+
+        $result = $this->openInvitationOfTheReviewer($uid);
+
+        self::assertSame(200, $result->statusCode());
+        self::assertNull($result->view?->js_uid, 'the page opens on the choice of a reviewer');
+        self::assertSame(self::NOT_ELIGIBLE_MESSAGE, $result->view?->reinvitationRefusal);
+    }
+
+    public function testReviewerWithAnAccountWithoutTieToThePaperIsInvitedAgain(): void
+    {
+        $result = $this->openInvitationOfTheReviewer(self::REVIEWER_UID);
+
+        self::assertSame(self::REVIEWER_UID, $result->view?->js_uid);
+        $reviewers = json_decode((string)$result->view->allJsReviewers, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($reviewers);
+        self::assertSame([self::REVIEWER_UID], array_keys($reviewers));
+        self::assertNull($result->view->reinvitationRefusal);
     }
 
     private static function givenPageAssets(): void
