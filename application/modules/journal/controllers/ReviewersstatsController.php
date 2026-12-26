@@ -66,19 +66,13 @@ class ReviewersstatsController extends Zend_Controller_Action
             $this->coiFilter($rvid)
         );
 
-        $emails = [];
-        $itemIds = [];
+        $docIdsByEmail = [];
         foreach ($results['data'] as $row) {
             if (!empty($row['EMAIL'])) {
-                $emails[] = (string)$row['EMAIL'];
-            }
-            if (!empty($row['item_ids'])) {
-                foreach (explode(',', (string)$row['item_ids']) as $itemId) {
-                    $itemIds[] = (int)$itemId;
-                }
+                $docIdsByEmail[(string)$row['EMAIL']] = array_map('intval', array_filter(explode(',', (string)($row['item_ids'] ?? ''))));
             }
         }
-        $remindersCount = $queryService->getReminderCounts($rvid, $itemIds, $period, $emails);
+        $remindersCount = $queryService->getReminderCounts($rvid, $docIdsByEmail, $period);
 
         $totalPages = (int)ceil($results['total'] / self::LIMIT);
 

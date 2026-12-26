@@ -41,7 +41,8 @@ final class InvitationHistory
      * first, flagging every attempt except the current one (the attempt of the completed
      * report, else the latest) as superseded so the view can set them apart.
      *
-     * @param array<int, array<string, mixed>> $rows
+     * @param array<int, array<string, mixed>> $rows from StatsQuery::getReviewerInvitationDetails(), where
+     *     a report is only given to the attempt it belongs to
      * @param array<int, Episciences_Paper> $papers
      * @return array<int, array<string, mixed>>
      */
@@ -58,62 +59,27 @@ final class InvitationHistory
         }
         unset($row);
 
-        $latestDateByDocId = [];
+        $currentByDocId = [];
         $latestDateByConcept = [];
         foreach ($rows as $row) {
             $date = (string)($row['assignment_date'] ?? '');
             $docId = $row['docid'];
             $concept = $row['concept_identifier'];
-            if (!isset($latestDateByDocId[$docId]) || $date > $latestDateByDocId[$docId]) {
-                $latestDateByDocId[$docId] = $date;
+            // The attempt that led to a completed report stays the one to show: a later row (typically
+            // the reviewer unassigned when a new version is requested) must not hide the review.
+            // Several attempts can be created in the same second: the ID decides between them.
+            $rank = [(int)$row['review_status'] === self::REPORT_COMPLETED, $date, (int)$row['assignment_id']];
+            if (!isset($currentByDocId[$docId]) || $rank > $currentByDocId[$docId]) {
+                $currentByDocId[$docId] = $rank;
             }
             if (!isset($latestDateByConcept[$concept]) || $date > $latestDateByConcept[$concept]) {
                 $latestDateByConcept[$concept] = $date;
             }
         }
 
-        // REVIEWER_REPORT has no foreign key to a specific assignment attempt — only
-        // (UID, DOCID) — so joining it fans the *same* single report out across every
-        // attempt for that reviewer/paper: a paper re-invited/reassigned several times
-        // showed "completed review" on every attempt even though only one report was ever
-        // submitted. The most *recent* attempt is not necessarily the right owner either:
-        // a report can be completed while the first assignment is active, then a *later*,
-        // unrelated event (a new version requested) auto-unassigns the reviewer, creating one more row with no INVITATION_ID at all
-        // and the latest WHEN — naively picking "latest" attached the completed report to
-        // that unassignment row instead of the one actually active when it was submitted.
-        // The correct owner is the attempt with the latest WHEN that is still <= the
-        // report's own completion date; falls back to the latest attempt overall when the
-        // report isn't completed yet (no date to compare against).
-        $reportOwnerDateByDocId = [];
-        $completedDocIds = [];
-        foreach ($rows as $row) {
-            $reportDate = $row['review_update_date'] !== null ? (string)$row['review_update_date'] : null;
-            if ($reportDate === null) {
-                continue;
-            }
-            if ((int)$row['review_status'] === self::REPORT_COMPLETED) {
-                $completedDocIds[$row['docid']] = true;
-            }
-            $date = (string)($row['assignment_date'] ?? '');
-            $docId = $row['docid'];
-            if ($date <= $reportDate && (!isset($reportOwnerDateByDocId[$docId]) || $date > $reportOwnerDateByDocId[$docId])) {
-                $reportOwnerDateByDocId[$docId] = $date;
-            }
-        }
-
         foreach ($rows as &$row) {
             $docId = $row['docid'];
-            $date = (string)($row['assignment_date'] ?? '');
-            $reportOwnerDate = $reportOwnerDateByDocId[$docId] ?? $latestDateByDocId[$docId];
-            // The attempt that led to a completed report stays the one to show: a later row (typically
-            // the reviewer unassigned when a new version is requested) must not hide the review.
-            $currentDate = isset($completedDocIds[$docId]) ? $reportOwnerDate : $latestDateByDocId[$docId];
-            $row['is_superseded'] = $date !== $currentDate;
-            if ($date !== $reportOwnerDate) {
-                $row['review_status'] = null;
-                $row['review_update_date'] = null;
-            }
-
+            $row['is_superseded'] = (int)$row['assignment_id'] !== $currentByDocId[$docId][2];
             $row['status_code'] = self::statusCode($row, $papers[(int)$docId] ?? null);
 
             // A superseded attempt that was never individually resolved (no report of its
@@ -138,8 +104,8 @@ final class InvitationHistory
         unset($row);
 
         usort($rows, static function (array $a, array $b) use ($latestDateByConcept): int {
-            return [$latestDateByConcept[$b['concept_identifier']], $b['concept_identifier'], (float)$b['version'], (string)$b['assignment_date']]
-                <=> [$latestDateByConcept[$a['concept_identifier']], $a['concept_identifier'], (float)$a['version'], (string)$a['assignment_date']];
+            return [$latestDateByConcept[$b['concept_identifier']], $b['concept_identifier'], (float)$b['version'], (string)$b['assignment_date'], (int)$b['assignment_id']]
+                <=> [$latestDateByConcept[$a['concept_identifier']], $a['concept_identifier'], (float)$a['version'], (string)$a['assignment_date'], (int)$a['assignment_id']];
         });
 
         $previousConcept = null;

@@ -13,6 +13,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class InvitationHistoryGroupTest extends TestCase
 {
+    private int $lastAssignmentId = 0;
+
     /**
      * @param array<int, array<string, mixed>> $rows
      * @param array<int, FakeVersionedPaper> $papers
@@ -30,6 +32,7 @@ final class InvitationHistoryGroupTest extends TestCase
     private function row(array $overrides): array
     {
         return array_merge([
+            'assignment_id' => ++$this->lastAssignmentId,
             'docid' => 1,
             'assignment_status' => 'pending',
             'assignment_date' => '2026-01-01 00:00:00',
@@ -63,59 +66,41 @@ final class InvitationHistoryGroupTest extends TestCase
         self::assertTrue($superseded['2026-05-22 09:52:32']);
     }
 
-    public function testACompletedReportOnlyShowsOnItsOwningAttemptNotEveryOne(): void
+    public function testTheAttemptOfACompletedReportIsTheCurrentOneDespiteALaterUnassignment(): void
     {
-        // Regression guard: REVIEWER_REPORT has no foreign key to a specific assignment
-        // attempt, only (UID, DOCID) — joining it therefore attaches the *same* single
-        // completed report to every USER_ASSIGNMENT row for that reviewer/paper: a paper
-        // re-invited 3 times showed "completed review" 3 times even though only one report
-        // was ever submitted (one REVIEWER_REPORT row, three assignment attempts).
         $rows = [
-            $this->row(['docid' => 90101, 'assignment_date' => '2026-01-07 10:30:23', 'review_status' => 2, 'review_update_date' => '2026-05-06 12:05:21']),
+            $this->row(['docid' => 90101, 'assignment_date' => '2026-01-07 10:30:23']),
             $this->row(['docid' => 90101, 'assignment_date' => '2026-04-07 12:30:32', 'review_status' => 2, 'review_update_date' => '2026-05-06 12:05:21']),
-            $this->row(['docid' => 90101, 'assignment_date' => '2026-01-07 10:30:23', 'review_status' => 2, 'review_update_date' => '2026-05-06 12:05:21']),
+            // The reviewer unassigned when a new version was requested: later, and without invitation
+            $this->row(['docid' => 90101, 'assignment_date' => '2026-06-18 10:55:02']),
         ];
-        $papers = [90101 => new FakeVersionedPaper(2.0, 'concept-dichotomy')];
 
-        $grouped = $this->enrichAndGroupRows($rows, $papers);
+        $grouped = $this->enrichAndGroupRows($rows, [90101 => new FakeVersionedPaper(2.0, 'concept-dichotomy')]);
 
-        // Only the row whose own assignment_date is the latest one at-or-before the report's
-        // completion date is allowed to show it — here that's the 2026-04-07 attempt.
-        $completeRows = array_filter($grouped, static fn(array $r) => $r['status_code'] === Episciences_Reviewer_Reviewing::STATUS_COMPLETE);
-        self::assertCount(1, $completeRows);
-        self::assertSame(['2026-04-07 12:30:32'], array_column($completeRows, 'assignment_date'));
-    }
-
-    public function testACompletedReportIsNotAttachedToALaterUnrelatedUnassignment(): void
-    {
-        // Regression guard for a second, subtler bug on the same feature: the *most recent*
-        // assignment attempt is not necessarily the one the report belongs to. The report
-        // was completed while an earlier assignment was active, but a later, unrelated event
-        // (a new paper version requested) auto-unassigned the reviewer, creating one more USER_ASSIGNMENT row with no
-        // INVITATION_ID and a *later* WHEN than the completion date. Naively picking "the
-        // most recent attempt" attached the completed report to that unassignment row
-        // instead of the attempt that was actually current when it was submitted.
-        $rows = [
-            $this->row(['docid' => 90101, 'assignment_date' => '2026-01-07 10:30:23', 'review_status' => 2, 'review_update_date' => '2026-05-06 12:05:21']),
-            $this->row(['docid' => 90101, 'assignment_date' => '2026-04-07 12:30:32', 'review_status' => 2, 'review_update_date' => '2026-05-06 12:05:21']),
-            // The auto-unassignment row: created after the report was completed, no invitation.
-            $this->row(['docid' => 90101, 'assignment_date' => '2026-06-18 10:55:02', 'review_status' => 2, 'review_update_date' => '2026-05-06 12:05:21']),
-        ];
-        $papers = [90101 => new FakeVersionedPaper(2.0, 'concept-dichotomy')];
-
-        $grouped = $this->enrichAndGroupRows($rows, $papers);
-
+        self::assertSame(
+            ['2026-06-18 10:55:02' => true, '2026-04-07 12:30:32' => false, '2026-01-07 10:30:23' => true],
+            array_column($grouped, 'is_superseded', 'assignment_date')
+        );
         $statusByDate = array_column($grouped, 'status_code', 'assignment_date');
         self::assertSame(Episciences_Reviewer_Reviewing::STATUS_COMPLETE, $statusByDate['2026-04-07 12:30:32']);
         self::assertNotSame(Episciences_Reviewer_Reviewing::STATUS_COMPLETE, $statusByDate['2026-06-18 10:55:02']);
-        self::assertNotSame(Episciences_Reviewer_Reviewing::STATUS_COMPLETE, $statusByDate['2026-01-07 10:30:23']);
+    }
 
-        // Superseded attempts are hidden by default: the one of the completed report is the
-        // one to show, not the unassignment that came after it.
-        $supersededByDate = array_column($grouped, 'is_superseded', 'assignment_date');
-        self::assertTrue($supersededByDate['2026-06-18 10:55:02']);
-        self::assertFalse($supersededByDate['2026-04-07 12:30:32']);
-        self::assertTrue($supersededByDate['2026-01-07 10:30:23']);
+    public function testOnlyOneOfTheAttemptsOfTheSameSecondIsCurrent(): void
+    {
+        $date = '2026-01-07 10:30:23';
+        $rows = [
+            $this->row(['assignment_id' => 7, 'docid' => 1, 'assignment_date' => $date]),
+            $this->row(['assignment_id' => 8, 'docid' => 1, 'assignment_date' => $date]),
+            $this->row(['assignment_id' => 9, 'docid' => 2, 'assignment_date' => $date, 'review_status' => 2, 'review_update_date' => $date]),
+            $this->row(['assignment_id' => 10, 'docid' => 2, 'assignment_date' => $date]),
+        ];
+        $papers = [1 => new FakeVersionedPaper(1.0, 'concept-A'), 2 => new FakeVersionedPaper(1.0, 'concept-B')];
+
+        $superseded = array_column($this->enrichAndGroupRows($rows, $papers), 'is_superseded', 'assignment_id');
+        ksort($superseded);
+
+        self::assertSame([7 => true, 8 => false, 9 => false, 10 => true], $superseded);
     }
 
     public function testVersionsWithoutConceptIdentifierAreGroupedByPaper(): void

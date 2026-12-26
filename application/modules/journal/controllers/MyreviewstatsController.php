@@ -58,7 +58,7 @@ class MyreviewstatsController extends Zend_Controller_Action
         $itemIds = array_map('intval', array_filter(explode(',', (string)($stats['item_ids'] ?? ''))));
         $stats['reminders'] = $email === ''
             ? 0
-            : ($queryService->getReminderCounts($rvid, $itemIds, $periodMonths, [$email])[$email] ?? 0);
+            : ($queryService->getReminderCounts($rvid, [$email => $itemIds], $periodMonths)[$email] ?? 0);
 
         return $stats;
     }

@@ -130,9 +130,15 @@ reviewer and paper.
 (`USER_ASSIGNMENT.WHEN`) that is still `<=` the report's own `UPDATE_DATE` — i.e. the
 attempt that was current *at the time the report was completed*, not the latest attempt
 overall. Falls back to "latest attempt" only when the report isn't completed yet (no
-completion date to compare against). Every other attempt for that `(UID, DOCID)` must
-have its report fields nulled out before computing its display status. Implemented in
-`InvitationHistory::group()`.
+completion date to compare against). Two attempts can share the same `WHEN` (second
+precision): the highest `ID` wins. Every other attempt for that `(UID, DOCID)` gets no
+report at all. Implemented once, in `StatsQuery::reportPerAssignmentSql()`, on all the
+assignments and *before* the period and visibility rules: resolved afterwards, an old
+report would move to a later row that is still visible.
+
+The owning attempt is usually the row inserted by the acceptance: it has no
+`USER_INVITATION` of its own, so its answer and its sender are found through
+`USER_ASSIGNMENT.INVITATION_ID`, not through `USER_INVITATION.AID`.
 
 This is a two-step derivation and easy to get half-right — if you're about to attach a
 `REVIEWER_REPORT` row to a specific assignment anywhere else in the codebase, reuse this
@@ -299,10 +305,13 @@ them can ever show a reviewer or an invitation the others would hide:
 - **Rolling period (GDPR).** The managers' views are capped at 24 months:
   `COALESCE(ui.FIRST_SENDING_DATE, ua.WHEN) >= NOW() - INTERVAL n MONTH`, `n` ≤ 24 whatever
   the request says. `USER_ASSIGNMENT.STATUS` is deliberately *not* used to exempt "still
-  open" rows (see the staleness section). A reviewer's own `/myreviewstats` has no cap.
+  open" rows (see the staleness section). An unassignment row (no `INVITATION_ID`) following a
+  completed review takes the date of the attempt holding the report, so that it does not bring
+  an older review back into the period. A reviewer's own `/myreviewstats` has no cap.
 - **Restricted view.** Guest editors, editors when the journal setting
   `encapsulateEditors` is on, and any manager who ticks "only the papers I am responsible
-  for" only see reviewers they invited (`ui.SENDER_UID`) or assigned (`ua.FROM_UID`), even
+  for" only see reviewers they invited (`ui.SENDER_UID`, or
+  `origin.SENDER_UID` through `INVITATION_ID`) or assigned (`ua.FROM_UID`), even
   once unassigned from the paper, and the reviewers of papers they currently manage: their
   *latest* `USER_ASSIGNMENT` row on the same `ITEMID` with role `editor`, `guest_editor` or
   `chief_editor` must be `active` (the table is insert-only, an unassignment leaves the
@@ -331,8 +340,9 @@ them can ever show a reviewer or an invitation the others would hide:
   to the original `'pending'` row, not to the latest one).
 - Don't join `REVIEWER_REPORT` on `(UID, DOCID)` and assume the result belongs to
   whichever `USER_ASSIGNMENT` row you happened to be looking at — resolve ownership by
-  the "latest attempt at-or-before the report's completion date" rule first.
-- Group by `PAPERS.CONCEPT_IDENTIFIER`, not `DOCID`, when presenting "this reviewer's
+  the "latest attempt at-or-before the report's completion date" rule first
+  (`StatsQuery::reportPerAssignmentSql()`).
+- Group by `PAPERS.PAPERID` (then `CONCEPT_IDENTIFIER`, then `DOCID` if missing) when presenting "this reviewer's
   history for a paper" to a human.
 - When the derived data still looks wrong, check `PAPER_LOG` for the real chronological
   narrative before assuming another layer of the aggregation logic is at fault.

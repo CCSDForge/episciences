@@ -16,6 +16,13 @@ use Zend_Db_Table_Abstract;
  */
 class StatsQuery
 {
+    /**
+     * Date deciding whether an assignment is in the requested period. An unassignment (no invitation at
+     * all) following a completed review is as old as that review: it must not bring it back.
+     */
+    private const string PERIOD_DATE_SQL = 'COALESCE(ui.FIRST_SENDING_DATE,'
+        . ' CASE WHEN ua.INVITATION_ID IS NULL AND rr.REVIEW_ASSIGNED_AT < ua.WHEN THEN rr.REVIEW_ASSIGNED_AT END, ua.WHEN)';
+
     public const ACTION_REMINDER_SENT = 'reminder_sent';
 
     /**
@@ -283,6 +290,47 @@ class StatsQuery
     }
 
     /**
+     * The report of each assignment, keyed by AID. REVIEWER_REPORT only knows (UID, DOCID), while a
+     * reviewer can have several assignments for one document: the report is given to a single one, the
+     * latest at or before its completion, or the latest of all while it is not completed. Resolved on
+     * all the assignments, before any period or visibility rule: otherwise a later row (typically the
+     * unassignment made when a new version is requested) would inherit the report of a hidden one.
+     *
+     * REVIEW_ASSIGNED_AT is set on every assignment of a document whose report is completed: the date
+     * of the assignment holding it (see PERIOD_DATE_SQL). Binds :rvid.
+     */
+    private static function reportPerAssignmentSql(): string
+    {
+        return '(
+            SELECT
+                ranked.AID,
+                CASE WHEN ranked.rn = 1 THEN ranked.ID END AS ID,
+                CASE WHEN ranked.rn = 1 THEN ranked.STATUS END AS STATUS,
+                CASE WHEN ranked.rn = 1 THEN ranked.UPDATE_DATE END AS UPDATE_DATE,
+                CASE WHEN ranked.STATUS = 2 THEN ranked.OWNER_DATE END AS REVIEW_ASSIGNED_AT
+            FROM (
+                SELECT
+                    ra.ID AS AID,
+                    r.ID,
+                    r.STATUS,
+                    r.UPDATE_DATE,
+                    ROW_NUMBER() OVER attempts AS rn,
+                    FIRST_VALUE(ra.WHEN) OVER attempts AS OWNER_DATE
+                FROM `' . T_REVIEWER_REPORTS . '` r
+                JOIN `' . T_ASSIGNMENTS . '` ra ON ra.UID = r.UID AND ra.ITEMID = r.DOCID
+                WHERE ra.TMP_USER = 0
+                  AND ra.ITEM = \'paper\'
+                  AND ra.RVID = :rvid
+                  AND ra.ROLEID = \'' . Episciences_Acl::ROLE_REVIEWER . '\'
+                WINDOW attempts AS (
+                    PARTITION BY r.ID
+                    ORDER BY (r.STATUS = 2 AND ra.WHEN <= r.UPDATE_DATE) DESC, ra.WHEN DESC, ra.ID DESC
+                )
+            ) ranked
+        )';
+    }
+
+    /**
      * @return array{0: string, 1: array<string, int|string>}
      */
     private function buildCoreQuery(
@@ -335,7 +383,7 @@ class StatsQuery
                     THEN (COUNT(DISTINCT CASE WHEN uia.ANSWER = \'yes\' THEN uia.ID END) / COUNT(DISTINCT uia.ID)) * 100
                     ELSE 0 END AS acceptance_rate,
                 AVG(TIMESTAMPDIFF(SECOND, ui.FIRST_SENDING_DATE, uia.ANSWER_DATE)) AS avg_response_delay_seconds,
-                AVG(CASE WHEN rr.STATUS = 2 THEN TIMESTAMPDIFF(SECOND, uia.ANSWER_DATE, rr.UPDATE_DATE) END) AS avg_review_delay_seconds,
+                AVG(CASE WHEN rr.STATUS = 2 THEN TIMESTAMPDIFF(SECOND, accepted.ANSWER_DATE, rr.UPDATE_DATE) END) AS avg_review_delay_seconds,
                 COUNT(DISTINCT CASE WHEN ui.STATUS = \'pending\' AND ' . $isReviewableExpr . ' THEN ui.ID END) AS invitations_pending,
                 COUNT(DISTINCT CASE WHEN rr.STATUS IN (0, 1) AND ' . $isReviewableExpr . ' THEN rr.ID END) AS reviews_pending,
                 COUNT(DISTINCT CASE WHEN rr.STATUS = 2 THEN rr.ID END) AS reviews_completed,
@@ -351,7 +399,9 @@ class StatsQuery
             LEFT JOIN `' . T_TMP_USER . '` ut ON ua.TMP_USER = 1 AND ua.UID = ut.ID
             LEFT JOIN ' . self::latestInvitationPerAssignmentSql() . ' ui ON ua.ID = ui.AID
             LEFT JOIN ' . self::latestAnswerPerAssignmentSql() . ' uia ON ua.ID = uia.AID
-            LEFT JOIN `' . T_REVIEWER_REPORTS . '` rr ON ua.TMP_USER = 0 AND ua.UID = rr.UID AND ua.ITEMID = rr.DOCID
+            LEFT JOIN ' . self::reportPerAssignmentSql() . ' rr ON rr.AID = ua.ID
+            LEFT JOIN `' . T_USER_INVITATIONS . '` origin ON origin.ID = ua.INVITATION_ID
+            LEFT JOIN ' . self::latestAnswerPerAssignmentSql() . ' accepted ON accepted.AID = origin.AID AND accepted.ANSWER = \'yes\'
             LEFT JOIN `' . T_PAPERS . '` p ON ua.ITEMID = p.DOCID
             WHERE ua.RVID = :rvid
               AND ua.ROLEID = :role_reviewer
@@ -368,7 +418,7 @@ class StatsQuery
             // whose review report is already completed), so exempting them from the rolling
             // window used to leak arbitrarily old rows into a page captioned "24 months max".
             // Personal stats without period skip this entirely.
-            $sql .= ' AND COALESCE(ui.FIRST_SENDING_DATE, ua.WHEN) >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
+            $sql .= ' AND ' . self::PERIOD_DATE_SQL . ' >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
             $params['period_months'] = $periodMonths;
         }
 
@@ -400,7 +450,8 @@ class StatsQuery
      * USER_ASSIGNMENT is insert-only: an unassignment adds an 'inactive' row and leaves the
      * earlier 'active' one in place, so only the viewer's latest row per paper and role counts
      * (same rule as Episciences_PapersManager::allPapersAssignedToRole()). The invitations the
-     * viewer sent (ui.SENDER_UID) or the assignments they made (ua.FROM_UID) stay visible to
+     * viewer sent (ui.SENDER_UID, origin.SENDER_UID for the assignment created by the acceptance,
+     * which has no invitation of its own but holds the report) or the assignments they made (ua.FROM_UID) stay visible to
      * them even once they no longer manage the paper.
      */
     private static function restrictionClauseSql(): string
@@ -414,7 +465,7 @@ class StatsQuery
 
         // ROW_NUMBER() rather than a MAX(WHEN) self-join: a derived table MySQL cannot merge
         // into the outer query and re-evaluate per row.
-        return '(ui.SENDER_UID = :current_user_uid OR ua.FROM_UID = :current_user_uid OR ua.ITEMID IN (
+        return '(ui.SENDER_UID = :current_user_uid OR origin.SENDER_UID = :current_user_uid OR ua.FROM_UID = :current_user_uid OR ua.ITEMID IN (
             SELECT managed.ITEMID FROM (
                 SELECT ITEMID, STATUS, ROW_NUMBER() OVER (PARTITION BY ITEMID, ROLEID ORDER BY `WHEN` DESC, ID DESC) AS rn
                 FROM `' . T_ASSIGNMENTS . '`
@@ -480,6 +531,7 @@ class StatsQuery
 
         $sql = '
             SELECT
+                ua.ID AS assignment_id,
                 ua.ITEMID AS docid,
                 ua.UID AS uid,
                 ua.TMP_USER AS tmp_user,
@@ -497,7 +549,8 @@ class StatsQuery
             LEFT JOIN `' . T_TMP_USER . '` ut ON ua.TMP_USER = 1 AND ua.UID = ut.ID
             LEFT JOIN ' . self::latestInvitationPerAssignmentSql() . ' ui ON ua.ID = ui.AID
             LEFT JOIN ' . self::latestAnswerPerAssignmentSql() . ' uia ON ua.ID = uia.AID
-            LEFT JOIN `' . T_REVIEWER_REPORTS . '` rr ON ua.TMP_USER = 0 AND ua.UID = rr.UID AND ua.ITEMID = rr.DOCID
+            LEFT JOIN ' . self::reportPerAssignmentSql() . ' rr ON rr.AID = ua.ID
+            LEFT JOIN `' . T_USER_INVITATIONS . '` origin ON origin.ID = ua.INVITATION_ID
             LEFT JOIN `' . T_PAPERS . '` p ON ua.ITEMID = p.DOCID
             WHERE ua.RVID = :rvid
               AND ua.ROLEID = :role_reviewer
@@ -519,7 +572,7 @@ class StatsQuery
         }
 
         if ($periodMonths !== null) {
-            $sql .= ' AND COALESCE(ui.FIRST_SENDING_DATE, ua.WHEN) >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
+            $sql .= ' AND ' . self::PERIOD_DATE_SQL . ' >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
             $params['period_months'] = $periodMonths;
         }
 
@@ -566,24 +619,30 @@ class StatsQuery
 
     /**
      * Counts reminder emails actually sent (Episciences_Paper_Logger::CODE_REMINDER_SENT
-     * entries in the paper activity log) for a set of item IDs, matched against a set of
-     * reviewer emails. Replaces free-text matching over mail subjects/recipients, which
-     * is both unreliable (localized subjects, substring false positives) and duplicates
-     * a mechanism that already exists: scripts/reminders.php logs every reminder it sends.
+     * entries in the paper activity log) for each reviewer, on their own papers only: a
+     * page lists several reviewers, and a paper of one can have been another one's.
+     * Replaces free-text matching over mail subjects/recipients, which is both unreliable
+     * (localized subjects, substring false positives) and duplicates a mechanism that
+     * already exists: scripts/reminders.php logs every reminder it sends.
      *
      * @param int $rvid Current journal ID (RVID)
-     * @param array<int, int> $itemIds Paper/document IDs (DOCID) the reviewers are assigned to
+     * @param array<string, array<int, int>> $docIdsByEmail Reviewer email => DOCIDs they are assigned to
      * @param int|null $periodMonths Rolling history limit in months, or null for no limit
-     * @param array<int, string> $emails List of reviewer emails to count reminders for
      * @return array<string, int> Map of lowercased email => total reminders count
      */
-    public function getReminderCounts(int $rvid, array $itemIds, ?int $periodMonths, array $emails): array
+    public function getReminderCounts(int $rvid, array $docIdsByEmail, ?int $periodMonths): array
     {
-        $targetEmails = array_unique(array_map(static fn(string $e): string => strtolower(trim($e)), $emails));
-        $results = array_fill_keys($targetEmails, 0);
+        $results = [];
+        $assigned = [];
+        foreach ($docIdsByEmail as $email => $docIds) {
+            $email = strtolower(trim((string)$email));
+            $results[$email] = 0;
+            foreach ($docIds as $docId) {
+                $assigned[(int)$docId][$email] = true;
+            }
+        }
 
-        $itemIds = array_unique(array_map('intval', $itemIds));
-        if (empty($itemIds) || empty($targetEmails)) {
+        if ($assigned === []) {
             return $results;
         }
 
@@ -592,7 +651,7 @@ class StatsQuery
             FROM `' . T_LOGS . '`
             WHERE RVID = :rvid
               AND ACTION = :action
-              AND DOCID IN (' . implode(',', $itemIds) . ')
+              AND DOCID IN (' . implode(',', array_keys($assigned)) . ')
         ';
 
         $params = [
@@ -604,8 +663,6 @@ class StatsQuery
             $sql .= ' AND DATE >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
             $params['period_months'] = $periodMonths;
         }
-
-        $targetEmailsSet = array_fill_keys($targetEmails, true);
 
         foreach ($this->db->fetchAll($sql, $params) as $row) {
             $detail = json_decode((string)($row['DETAIL'] ?? ''), true);
@@ -620,7 +677,7 @@ class StatsQuery
 
             foreach ($recipients as $recipient) {
                 $email = self::extractEmail((string)$recipient);
-                if ($email !== null && isset($targetEmailsSet[$email])) {
+                if ($email !== null && isset($assigned[(int)$row['DOCID']][$email])) {
                     $results[$email]++;
                 }
             }

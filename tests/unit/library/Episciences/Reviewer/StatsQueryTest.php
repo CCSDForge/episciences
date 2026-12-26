@@ -115,7 +115,7 @@ final class StatsQueryTest extends TestCase
         (new StatsQuery($adapter))->getReviewersGlobalStats(1, true, 42, 12);
 
         $sql = $adapter->calls[0]['sql'];
-        self::assertStringContainsString('(ui.SENDER_UID = :current_user_uid OR ua.FROM_UID = :current_user_uid OR ua.ITEMID IN (', $sql);
+        self::assertStringContainsString('(ui.SENDER_UID = :current_user_uid OR origin.SENDER_UID = :current_user_uid OR ua.FROM_UID = :current_user_uid OR ua.ITEMID IN (', $sql);
     }
 
     public function testPendingInvitationsExcludeObsoletePapers(): void
@@ -337,7 +337,7 @@ final class StatsQueryTest extends TestCase
 
         self::assertStringContainsString('MIN(SENDING_DATE) OVER (PARTITION BY AID) AS FIRST_SENDING_DATE', $sql);
         self::assertStringNotContainsString('ui.SENDING_DATE', $sql);
-        self::assertStringContainsString('COALESCE(ui.FIRST_SENDING_DATE, ua.WHEN) >= DATE_SUB', $sql);
+        self::assertStringContainsString('rr.REVIEW_ASSIGNED_AT END, ua.WHEN) >= DATE_SUB', $sql);
     }
 
     // =========================================================================
@@ -401,7 +401,7 @@ final class StatsQueryTest extends TestCase
         $adapter = new StatsQueryTestAdapter([]);
         $query = new StatsQuery($adapter);
 
-        $result = $query->getReminderCounts(1, [], null, ['a@x.com']);
+        $result = $query->getReminderCounts(1, ['a@x.com' => []], null);
 
         self::assertSame(['a@x.com' => 0], $result);
         self::assertCount(0, $adapter->calls);
@@ -415,7 +415,7 @@ final class StatsQueryTest extends TestCase
         ]]);
         $query = new StatsQuery($adapter);
 
-        $result = $query->getReminderCounts(1, [10], null, ['jane@x.com']);
+        $result = $query->getReminderCounts(1, ['jane@x.com' => [10]], null);
 
         self::assertSame(2, $result['jane@x.com']);
     }
@@ -427,9 +427,23 @@ final class StatsQueryTest extends TestCase
         ]]);
         $query = new StatsQuery($adapter);
 
-        $result = $query->getReminderCounts(1, [10], null, ['jo@x.com']);
+        $result = $query->getReminderCounts(1, ['jo@x.com' => [10]], null);
 
         self::assertSame(0, $result['jo@x.com']);
+    }
+
+    public function testARemindedReviewerOnlyCountsTheRemindersOfTheirOwnPapers(): void
+    {
+        $adapter = new StatsQueryTestAdapter([[
+            ['DOCID' => 10, 'DETAIL' => json_encode(['mail' => ['To' => ['jane@x.com']]])],
+            // Paper of the other reviewer of the page, jane was reminded about it in the past
+            ['DOCID' => 20, 'DETAIL' => json_encode(['mail' => ['To' => ['jane@x.com']]])],
+            ['DOCID' => 20, 'DETAIL' => json_encode(['mail' => ['To' => ['ada@x.com']]])],
+        ]]);
+
+        $result = (new StatsQuery($adapter))->getReminderCounts(1, ['Jane@x.com' => [10], 'ada@x.com' => [20]], null);
+
+        self::assertSame(['jane@x.com' => 1, 'ada@x.com' => 1], $result);
     }
 
     public function testIgnoresMalformedDetailJson(): void
@@ -439,7 +453,7 @@ final class StatsQueryTest extends TestCase
         ]]);
         $query = new StatsQuery($adapter);
 
-        $result = $query->getReminderCounts(1, [10], null, ['jane@x.com']);
+        $result = $query->getReminderCounts(1, ['jane@x.com' => [10]], null);
 
         self::assertSame(0, $result['jane@x.com']);
     }
@@ -449,7 +463,7 @@ final class StatsQueryTest extends TestCase
         $adapter = new StatsQueryTestAdapter([[]]);
         $query = new StatsQuery($adapter);
 
-        $query->getReminderCounts(1, [10], 24, ['jane@x.com']);
+        $query->getReminderCounts(1, ['jane@x.com' => [10]], 24);
 
         self::assertStringContainsString('DATE >= DATE_SUB', $adapter->calls[0]['sql']);
         self::assertSame(24, $adapter->calls[0]['bind']['period_months']);
