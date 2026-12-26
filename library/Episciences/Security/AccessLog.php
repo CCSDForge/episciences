@@ -90,6 +90,9 @@ final class AccessLog
         self::MAIL_RECIPIENTS_REFUSED,
     ];
 
+    /** Route and query parameters holding personal data, of no use to analyse a denial (lowercase) */
+    private const array PERSONAL_PARAMS = ['email'];
+
     private const MAX_VALUE_LENGTH = 200;
     private const MAX_PARAMS = 50;
 
@@ -228,6 +231,11 @@ final class AccessLog
         }
 
         $params = array_diff_key($params, array_flip(self::ROUTE_KEYS));
+        foreach (array_keys($params) as $name) {
+            if (in_array(strtolower((string)$name), self::PERSONAL_PARAMS, true)) {
+                $params[$name] = ParamRedactor::MASK;
+            }
+        }
         $context['params'] = self::shorten(ParamRedactor::redact(array_slice($params, 0, self::MAX_PARAMS, true)));
 
         return $context;
