@@ -107,15 +107,40 @@ final class StatsQueryTest extends TestCase
         self::assertStringContainsString("managed.rn = 1 AND managed.STATUS = '" . Episciences_User_Assignment::STATUS_ACTIVE . "'", $sql);
     }
 
-    public function testViewerKeepsSeeingTheInvitationsTheySentOrTheAssignmentsTheyMade(): void
+    public function testHavingSentAnInvitationGivesNoAccess(): void
     {
-        // Even once unassigned from the paper: only the "papers I manage" branch depends on
-        // the viewer's current assignment.
         $adapter = new StatsQueryTestAdapter([0, []]);
         (new StatsQuery($adapter))->getReviewersGlobalStats(1, true, 42, 12);
 
         $sql = $adapter->calls[0]['sql'];
-        self::assertStringContainsString('(ui.SENDER_UID = :current_user_uid OR origin.SENDER_UID = :current_user_uid OR ua.FROM_UID = :current_user_uid OR ua.ITEMID IN (', $sql);
+        self::assertStringContainsString(' AND ua.ITEMID IN (', $sql);
+        self::assertStringNotContainsString('SENDER_UID', $sql);
+    }
+
+    /**
+     * @dataProvider bothQueriesProvider
+     */
+    public function testTheConflictsOfTheOriginalUserOfASwitchedSessionApplyToo(string $which): void
+    {
+        $adapter = new StatsQueryTestAdapter($which === 'list' ? [0, []] : [[]]);
+        $query = new StatsQuery($adapter);
+        if ($which === 'list') {
+            $query->getReviewersGlobalStats(1, false, 42, 12, coiFilter: StatsCoiFilter::ConfirmedNoConflictOnly, switchedFromUid: 77);
+        } else {
+            $query->getReviewerInvitationDetails(1, 'jane@x.com', 0, 0, false, 42, 24, StatsCoiFilter::ConfirmedNoConflictOnly, 77);
+        }
+
+        self::assertStringContainsString('spc.`by` = :switched_from_uid AND spc.answer = :switched_from_answer', $adapter->calls[0]['sql']);
+        self::assertSame(77, $adapter->calls[0]['bind']['switched_from_uid']);
+        self::assertSame(Episciences_Paper_Conflict::AVAILABLE_ANSWER['no'], $adapter->calls[0]['bind']['switched_from_answer']);
+    }
+
+    public function testTheOriginalUserIsIgnoredWithoutConflictManagement(): void
+    {
+        $adapter = new StatsQueryTestAdapter([0, []]);
+        (new StatsQuery($adapter))->getReviewersGlobalStats(1, false, 42, 12, switchedFromUid: 77);
+
+        self::assertArrayNotHasKey('switched_from_uid', $adapter->calls[0]['bind']);
     }
 
     public function testPendingInvitationsExcludeObsoletePapers(): void

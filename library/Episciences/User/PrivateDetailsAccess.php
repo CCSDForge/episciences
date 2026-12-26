@@ -27,22 +27,13 @@ final class PrivateDetailsAccess
         }
 
         return $card->uid === (int)Episciences_Auth::getUid()
-            || (self::managesJournalMembers($rvId) && (new Episciences_User())->hasRoles($card->uid, $rvId));
+            || (EditorialScope::managesEveryPaper(self::journal($rvId)) && (new Episciences_User())->hasRoles($card->uid, $rvId));
     }
 
-    private static function managesJournalMembers(int $rvId): bool
+    private static function journal(int $rvId): ?Episciences_Review
     {
-        if (Episciences_Auth::isSecretary()) {
-            return true;
-        }
-
-        if (!Episciences_Auth::isEditor($rvId, true)) {
-            return false;
-        }
-
         $journal = Episciences_ReviewsManager::find($rvId);
 
-        return $journal instanceof Episciences_Review
-            && !$journal->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS);
+        return $journal instanceof Episciences_Review ? $journal : null;
     }
 }

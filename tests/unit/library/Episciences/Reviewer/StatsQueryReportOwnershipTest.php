@@ -6,6 +6,7 @@ namespace unit\library\Episciences\Reviewer;
 
 use DateTimeImmutable;
 use Episciences\Reviewer\StatsQuery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Table_Abstract;
@@ -211,12 +212,133 @@ final class StatsQueryReportOwnershipTest extends TestCase
         self::assertSame(0, (int)($this->stats()['reviews_completed'] ?? -1));
     }
 
-    public function testTheSenderOfTheInvitationSeesTheReportWithoutManagingThePaper(): void
+    private function assignEditor(string $status, string $when, string $role): void
     {
+        $this->db->insert(T_ASSIGNMENTS, [
+            'RVID' => RVID,
+            'ITEMID' => self::DOCID,
+            'ITEM' => 'paper',
+            'UID' => self::EDITOR_UID,
+            'TMP_USER' => 0,
+            'ROLEID' => $role,
+            'STATUS' => $status,
+            'WHEN' => $when,
+        ]);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function editorRoles(): iterable
+    {
+        yield 'editor' => ['editor'];
+        yield 'guest editor' => ['guest_editor'];
+    }
+
+    #[DataProvider('editorRoles')]
+    public function testARestrictedEditorOnlySeesThePapersTheyAreAssignedTo(string $role): void
+    {
+        // The invitations are sent by this editor: it gives no access by itself
         $this->inviteAndAnswer('yes', self::monthsAgo(6), self::monthsAgo(5));
         $this->completeReport(self::monthsAgo(4));
+        self::assertNull($this->stats(24, true), 'never assigned');
+        self::assertSame([], $this->details(true));
 
+        $this->assignEditor('active', self::monthsAgo(3), $role);
         self::assertSame(1, (int)($this->stats(24, true)['reviews_completed'] ?? 0));
         self::assertCount(2, $this->details(true));
+
+        $this->assignEditor('inactive', self::monthsAgo(2), $role);
+        self::assertNull($this->stats(24, true), 'no longer assigned');
+        self::assertSame([], $this->details(true));
+    }
+
+    /** The paper itself, under review: the figures about what is left to do depend on its status */
+    private function addPaperUnderReview(): void
+    {
+        $row = ['DOCID' => self::DOCID, 'PAPERID' => self::DOCID, 'RVID' => RVID, 'STATUS' => 1, 'UID' => 1];
+        foreach ($this->db->describeTable(T_PAPERS) as $name => $column) {
+            if (isset($row[$name]) || $column['NULLABLE'] || $column['DEFAULT'] !== null || $column['IDENTITY']) {
+                continue;
+            }
+            $type = (string)$column['DATA_TYPE'];
+            $row[$name] = match (true) {
+                preg_match("/^enum\\('([^']+)/", $type, $matches) === 1 => $matches[1],
+                preg_match('/date|time/', $type) === 1 => self::monthsAgo(6),
+                preg_match('/int|float|double|decimal/', $type) === 1 => 0,
+                $type === 'json' => '{}',
+                default => '',
+            };
+        }
+        $this->db->insert(T_PAPERS, $row);
+    }
+
+    private function invitePending(string $sentAt): int
+    {
+        $id = $this->assign('pending', $sentAt);
+        $this->db->update(T_ASSIGNMENTS, ['INVITATION_ID' => $this->invite($id, 'pending', $sentAt)], ['ID = ?' => $id]);
+
+        return $id;
+    }
+
+    private function startReport(string $date): void
+    {
+        $this->db->insert(T_REVIEWER_REPORTS, [
+            'UID' => self::REVIEWER_UID, 'DOCID' => self::DOCID, 'STATUS' => 1, 'CREATION_DATE' => $date, 'UPDATE_DATE' => $date,
+        ]);
+    }
+
+    public function testAnExpiredInvitationIsNoLongerPendingOnceTheReviewerIsInvitedAgain(): void
+    {
+        $this->addPaperUnderReview();
+        $this->invitePending(self::monthsAgo(3));
+        self::assertSame(1, (int)($this->stats()['invitations_pending'] ?? -1));
+
+        $this->invitePending(self::monthsAgo(2));
+        self::assertSame(1, (int)($this->stats()['invitations_pending'] ?? -1), 'only the latest invitation is pending');
+
+        $this->inviteAndAnswer('yes', self::monthsAgo(1), self::monthsAgo(0, 15));
+        $this->startReport(self::monthsAgo(0, 10));
+        $stats = $this->stats();
+        self::assertSame(0, (int)($stats['invitations_pending'] ?? -1));
+        self::assertSame(1, (int)($stats['reviews_pending'] ?? -1));
+    }
+
+    public function testAnInvitationSentWithoutAccountIsReplacedByTheOneSentToTheAccount(): void
+    {
+        $this->addPaperUnderReview();
+        $this->db->insert(T_TMP_USER, ['EMAIL' => strtoupper(self::EMAIL), 'FIRSTNAME' => 'Ada', 'LASTNAME' => 'Lovelace', 'LANG' => 'en']);
+        $tmpId = (int)$this->db->lastInsertId();
+        $first = $this->invitePending(self::monthsAgo(3));
+        $this->db->update(T_ASSIGNMENTS, ['UID' => $tmpId, 'TMP_USER' => 1], ['ID = ?' => $first]);
+        $this->invitePending(self::monthsAgo(1));
+
+        self::assertSame(1, (int)($this->stats()['invitations_pending'] ?? -1));
+    }
+
+    public function testAReviewIsLateFromTheDayAfterItsDeadline(): void
+    {
+        $this->addPaperUnderReview();
+        $id = $this->assign('active', self::monthsAgo(1));
+        $this->startReport(self::monthsAgo(0, 10));
+        $today = (string)$this->db->fetchOne('SELECT CURDATE()');
+
+        $this->db->update(T_ASSIGNMENTS, ['DEADLINE' => $today . ' 00:00:00'], ['ID = ?' => $id]);
+        self::assertSame(0, (int)($this->stats()['reviews_overdue'] ?? -1));
+
+        $this->db->update(T_ASSIGNMENTS, ['DEADLINE' => (new DateTimeImmutable($today . ' -1 day'))->format('Y-m-d')], ['ID = ?' => $id]);
+        self::assertSame(1, (int)($this->stats()['reviews_overdue'] ?? -1));
+        self::assertSame(1, (int)($this->stats()['max_overdue_days'] ?? -1));
+    }
+
+    public function testTheAccountAnAssignmentWasLinkedFromGivesNoAccess(): void
+    {
+        // FROM_UID may be the id of a temporary user, equal to the UID of an unrelated guest editor
+        $id = $this->assign('active', self::monthsAgo(1));
+        $this->db->update(T_ASSIGNMENTS, ['FROM_UID' => self::EDITOR_UID], ['ID = ?' => $id]);
+
+        self::assertNull($this->stats(24, true));
+        self::assertSame([], $this->details(true));
+        self::assertSame([], (new StatsQuery($this->db))->getReviewerSuggestions(RVID, true, self::EDITOR_UID, 24, self::EMAIL));
     }
 }

@@ -11,8 +11,9 @@
  */
 
 use Episciences\Reviewer\ReviewingProgress;
+use Episciences\Reviewer\StatsCell;
 
-$emptyCell = '<span aria-hidden="true">-</span><span class="sr-only">' . $this->translate('Non renseigné') . '</span>';
+$emptyCell = StatsCell::empty($this->translate('Non renseigné'));
 
 $deadlineOf = function (?Episciences_User_Assignment $assignment): ?string {
     if ($assignment === null) {

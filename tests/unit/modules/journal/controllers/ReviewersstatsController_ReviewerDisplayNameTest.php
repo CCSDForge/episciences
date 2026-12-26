@@ -28,29 +28,20 @@ final class ReviewersstatsController_ReviewerDisplayNameTest extends TestCase
 
     /**
      * @param array<string, mixed>|null $profile
-     * @param array<int, array<string, mixed>> $rows
      */
-    private function displayName(?array $profile, array $rows, ?string $email): string
+    private function displayName(?array $profile): mixed
     {
-        return $this->method->invoke(null, $profile, $rows, $email, 1, 'Deleted account');
+        return $this->method->invoke(null, $profile, 1, 'Deleted account');
     }
 
     public function testNameComesFromTheVisibleReviewersProfile(): void
     {
-        $rows = [['uid' => 5, 'tmp_user' => 0]];
-
-        self::assertSame('Jane Doe', $this->displayName(['uid' => 5, 'SCREEN_NAME' => 'Jane Doe'], $rows, 'jane@x.com'));
+        self::assertSame('Ada Lovelace', $this->displayName(['uid' => 5, 'SCREEN_NAME' => 'Ada Lovelace']));
     }
 
     public function testRowsWithoutALoadableAccountShowTheDeletedLabel(): void
     {
-        self::assertSame('Deleted account', $this->displayName(null, [['uid' => 5, 'tmp_user' => 0]], null));
+        self::assertSame('Deleted account', $this->displayName(null));
+        self::assertSame('Deleted account', $this->displayName(['uid' => 5]));
     }
-
-    public function testNoVisibleRowOnlyEchoesTheSearchedEmail(): void
-    {
-        self::assertSame('jane@x.com', $this->displayName(null, [], 'jane@x.com'));
-        self::assertSame('', $this->displayName(null, [], null));
-    }
-
 }

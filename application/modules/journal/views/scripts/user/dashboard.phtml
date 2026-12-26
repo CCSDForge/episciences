@@ -1,6 +1,9 @@
-<?php use Episciences\Reviewer\ReviewingProgress; ?>
+<?php
+use Episciences\Reviewer\ReviewingProgress;
+use Episciences\User\EditorialScope;
+?>
 <?php // Bloc "Gérer la revue" ************************************************ ?>
-<?php $isAllowedToManegeReview = Episciences_Auth::isSecretary() || (Episciences_Auth::isEditor(RVID, true) && !$this->review->getSetting('encapsulateEditors')); ?>
+<?php $isAllowedToManegeReview = EditorialScope::managesEveryPaper($this->review); ?>
 <?php // Guest editors and encapsulated editors don't get the "Gérer la revue" panel above
 // (it exposes journal-wide paper/volume management they shouldn't have), but they still have
 // ACL access to /reviewersstats (their own restricted view of it) with no other link to reach

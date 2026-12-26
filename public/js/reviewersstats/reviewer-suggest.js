@@ -88,7 +88,8 @@ const ReviewerSuggest = {
     async fetchSuggestions(state, query) {
         // only the latest request counts: an older, slower answer must not overwrite it
         this.abort(state);
-        state.controller = new AbortController();
+        const controller = new AbortController();
+        state.controller = controller;
         try {
             const response = await fetch(this.buildUrl(state, query), {
                 credentials: 'same-origin',
@@ -96,12 +97,16 @@ const ReviewerSuggest = {
                     'X-Requested-With': 'XMLHttpRequest',
                     Accept: 'application/json',
                 },
-                signal: state.controller.signal,
+                signal: controller.signal,
             });
             if (!response.ok) {
                 throw new Error('HTTP ' + response.status);
             }
-            this.render(state, await response.json());
+            const suggestions = await response.json();
+            // closed meanwhile (Escape, blur): a late answer must not open the list again
+            if (!controller.signal.aborted) {
+                this.render(state, suggestions);
+            }
         } catch (error) {
             if (error.name !== 'AbortError') {
                 // suggestions are a convenience: the plain search keeps working
@@ -237,6 +242,7 @@ const ReviewerSuggest = {
 
     close(state) {
         clearTimeout(state.timer);
+        this.abort(state);
         state.list.hidden = true;
         state.active = -1;
         state.input.setAttribute('aria-expanded', 'false');

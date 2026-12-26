@@ -23,6 +23,8 @@ class StatsQuery
     private const string PERIOD_DATE_SQL = 'COALESCE(ui.FIRST_SENDING_DATE,'
         . ' CASE WHEN ua.INVITATION_ID IS NULL AND rr.REVIEW_ASSIGNED_AT < ua.WHEN THEN rr.REVIEW_ASSIGNED_AT END, ua.WHEN)';
 
+    private const string JOURNAL_REVIEWERS_SQL = 'ua.RVID = :rvid AND ua.ROLEID = :role_reviewer';
+
     public const ACTION_REMINDER_SENT = 'reminder_sent';
 
     /**
@@ -111,6 +113,7 @@ class StatsQuery
      * @param string $sort Sort key, must be a key of self::SORTABLE_COLUMNS (falls back to 'name' otherwise)
      * @param string $direction 'asc' or 'desc' (falls back to 'asc' otherwise)
      * @param StatsCoiFilter $coiFilter Conflict-of-interest rule of the viewer (ignored when $isPersonal is true)
+     * @param int|null $switchedFromUid Original user of a switched session, see PaperConflictChecker::switchedFromUid()
      * @return array{total: int, data: array<int, array<string, mixed>>}
      */
     public function getReviewersGlobalStats(
@@ -127,7 +130,8 @@ class StatsQuery
         int $offset = 0,
         string $sort = self::DEFAULT_SORT,
         string $direction = 'asc',
-        StatsCoiFilter $coiFilter = StatsCoiFilter::None
+        StatsCoiFilter $coiFilter = StatsCoiFilter::None,
+        ?int $switchedFromUid = null
     ): array {
         // GDPR: the rolling-history cap only binds the editors' view of someone else's data. Reviewers
         // see their whole history (null), or the period the editors see.
@@ -140,7 +144,8 @@ class StatsQuery
             $periodMonths,
             $search,
             $isPersonal,
-            $coiFilter
+            $coiFilter,
+            $switchedFromUid
         );
 
         $havingClauses = [];
@@ -202,7 +207,8 @@ class StatsQuery
         int $periodMonths,
         string $search,
         int $limit = 10,
-        StatsCoiFilter $coiFilter = StatsCoiFilter::None
+        StatsCoiFilter $coiFilter = StatsCoiFilter::None,
+        ?int $switchedFromUid = null
     ): array {
         [$coreSql, $params] = $this->buildCoreQuery(
             $rvid,
@@ -211,7 +217,8 @@ class StatsQuery
             min(24, max(1, $periodMonths)),
             $search,
             false,
-            $coiFilter
+            $coiFilter,
+            $switchedFromUid
         );
 
         $sql = $coreSql . ' GROUP BY identity_key ORDER BY no_identity ASC, SCREEN_NAME ASC LIMIT ' . max(1, min(20, $limit));
@@ -340,7 +347,8 @@ class StatsQuery
         ?int $periodMonths,
         ?string $search,
         bool $isPersonal,
-        StatsCoiFilter $coiFilter
+        StatsCoiFilter $coiFilter,
+        ?int $switchedFromUid
     ): array {
         // Use of backticks is mandatory (MySQL 8.4 compatibility, `USER` is a reserved keyword).
         // Identity columns are wrapped in MAX() because they are functionally single-valued
@@ -384,54 +392,33 @@ class StatsQuery
                     ELSE 0 END AS acceptance_rate,
                 AVG(TIMESTAMPDIFF(SECOND, ui.FIRST_SENDING_DATE, uia.ANSWER_DATE)) AS avg_response_delay_seconds,
                 AVG(CASE WHEN rr.STATUS = 2 THEN TIMESTAMPDIFF(SECOND, accepted.ANSWER_DATE, rr.UPDATE_DATE) END) AS avg_review_delay_seconds,
-                COUNT(DISTINCT CASE WHEN ui.STATUS = \'pending\' AND ' . $isReviewableExpr . ' THEN ui.ID END) AS invitations_pending,
+                COUNT(DISTINCT CASE WHEN ui.STATUS = \'pending\' AND ' . $isReviewableExpr . ' AND ' . self::notReplacedSql() . ' THEN ui.ID END) AS invitations_pending,
                 COUNT(DISTINCT CASE WHEN rr.STATUS IN (0, 1) AND ' . $isReviewableExpr . ' THEN rr.ID END) AS reviews_pending,
                 COUNT(DISTINCT CASE WHEN rr.STATUS = 2 THEN rr.ID END) AS reviews_completed,
-                COUNT(DISTINCT CASE WHEN rr.STATUS IN (0, 1) AND ' . $isReviewableExpr . ' AND ua.DEADLINE < NOW() THEN rr.ID END) AS reviews_overdue,
-                MAX(CASE WHEN rr.STATUS IN (0, 1) AND ' . $isReviewableExpr . ' AND ua.DEADLINE < NOW() THEN TIMESTAMPDIFF(DAY, ua.DEADLINE, NOW()) END) AS max_overdue_days,
+                COUNT(DISTINCT CASE WHEN rr.STATUS IN (0, 1) AND ' . $isReviewableExpr . ' AND ua.DEADLINE < CURDATE() THEN rr.ID END) AS reviews_overdue,
+                MAX(CASE WHEN rr.STATUS IN (0, 1) AND ' . $isReviewableExpr . ' AND ua.DEADLINE < CURDATE() THEN DATEDIFF(CURDATE(), ua.DEADLINE) END) AS max_overdue_days,
                 COUNT(DISTINCT CASE WHEN ui.FIRST_SENDING_DATE >= DATE_SUB(NOW(), INTERVAL 3 MONTH) THEN ui.ID END) AS recent_invitations_3m,
                 COUNT(DISTINCT CASE WHEN ui.FIRST_SENDING_DATE >= DATE_SUB(NOW(), INTERVAL 6 MONTH) THEN ui.ID END) AS recent_invitations_6m,
                 MAX(ui.FIRST_SENDING_DATE) AS last_invitation_date,
                 MAX(CASE WHEN rr.STATUS = 2 THEN rr.UPDATE_DATE END) AS last_review_completed_date,
                 GROUP_CONCAT(DISTINCT ua.ITEMID) AS item_ids
-            FROM `' . T_ASSIGNMENTS . '` ua
-            LEFT JOIN `' . T_USERS . '` u ON ua.TMP_USER = 0 AND ua.UID = u.UID AND u.IS_VALID = 1
-            LEFT JOIN `' . T_TMP_USER . '` ut ON ua.TMP_USER = 1 AND ua.UID = ut.ID
-            LEFT JOIN ' . self::latestInvitationPerAssignmentSql() . ' ui ON ua.ID = ui.AID
-            LEFT JOIN ' . self::latestAnswerPerAssignmentSql() . ' uia ON ua.ID = uia.AID
-            LEFT JOIN ' . self::reportPerAssignmentSql() . ' rr ON rr.AID = ua.ID
-            LEFT JOIN `' . T_USER_INVITATIONS . '` origin ON origin.ID = ua.INVITATION_ID
+            ' . self::assignmentsSql() . '
             LEFT JOIN ' . self::latestAnswerPerAssignmentSql() . ' accepted ON accepted.AID = origin.AID AND accepted.ANSWER = \'yes\'
-            LEFT JOIN `' . T_PAPERS . '` p ON ua.ITEMID = p.DOCID
-            WHERE ua.RVID = :rvid
-              AND ua.ROLEID = :role_reviewer
-        ';
+            WHERE ' . self::JOURNAL_REVIEWERS_SQL;
 
         $params = [
             'rvid' => $rvid,
             'role_reviewer' => Episciences_Acl::ROLE_REVIEWER,
         ];
 
-        if ($periodMonths !== null) {
-            // Strict cap: USER_ASSIGNMENT.STATUS is not a reliable signal for "still open" —
-            // many assignments stay stuck on 'pending' for years (including ones whose invitation was actually accepted and
-            // whose review report is already completed), so exempting them from the rolling
-            // window used to leak arbitrarily old rows into a page captioned "24 months max".
-            // Personal stats without period skip this entirely.
-            $sql .= ' AND ' . self::PERIOD_DATE_SQL . ' >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
-            $params['period_months'] = $periodMonths;
-        }
+        $sql .= self::appendPeriod($params, $periodMonths);
 
         if ($isPersonal) {
             // Strict check on TMP_USER = 0 for personal stats (registered user only).
             $sql .= ' AND ua.UID = :current_user_uid AND ua.TMP_USER = 0';
             $params['current_user_uid'] = $currentUserId;
         } else {
-            if ($isRestricted) {
-                $sql .= ' AND ' . self::restrictionClauseSql();
-                $params['current_user_uid'] = $currentUserId;
-            }
-            $sql .= self::appendPaperVisibility($params, $currentUserId, $coiFilter);
+            $sql .= self::appendViewerScope($params, $isRestricted, $currentUserId, $coiFilter, $switchedFromUid);
         }
 
         if (!empty($search)) {
@@ -443,16 +430,89 @@ class StatsQuery
     }
 
     /**
+     * Assignments (ua) and what the list, the suggestions and the drill-down read about them: account
+     * (u) or temporary user (ut), invitation (ui), answer (uia), report (rr), invitation at the origin
+     * of the assignment (origin) and paper (p).
+     */
+    private static function assignmentsSql(): string
+    {
+        return 'FROM `' . T_ASSIGNMENTS . '` ua
+            LEFT JOIN `' . T_USERS . '` u ON ua.TMP_USER = 0 AND ua.UID = u.UID AND u.IS_VALID = 1
+            LEFT JOIN `' . T_TMP_USER . '` ut ON ua.TMP_USER = 1 AND ua.UID = ut.ID
+            LEFT JOIN ' . self::latestInvitationPerAssignmentSql() . ' ui ON ua.ID = ui.AID
+            LEFT JOIN ' . self::latestAnswerPerAssignmentSql() . ' uia ON ua.ID = uia.AID
+            LEFT JOIN ' . self::reportPerAssignmentSql() . ' rr ON rr.AID = ua.ID
+            LEFT JOIN `' . T_USER_INVITATIONS . '` origin ON origin.ID = ua.INVITATION_ID
+            LEFT JOIN `' . T_PAPERS . '` p ON ua.ITEMID = p.DOCID';
+    }
+
+    /**
+     * Whether no later assignment of the same person to the same document replaces this one: an expired
+     * invitation stays 'pending' once the reviewer is invited again. The person may have been invited again
+     * with another identity (account created meanwhile): the e-mail tells. A later pending assignment counts
+     * only once its invitation is saved, see Episciences_User_AssignmentsManager::hasNewerReviewerAssignment().
+     */
+    private static function notReplacedSql(): string
+    {
+        return 'NOT EXISTS (
+            SELECT 1 FROM `' . T_ASSIGNMENTS . '` later
+            LEFT JOIN `' . T_USERS . '` lu ON later.TMP_USER = 0 AND later.UID = lu.UID AND lu.IS_VALID = 1
+            LEFT JOIN `' . T_TMP_USER . '` lut ON later.TMP_USER = 1 AND later.UID = lut.ID
+            WHERE later.ITEMID = ua.ITEMID AND later.ITEM = ua.ITEM AND later.RVID = ua.RVID AND later.ROLEID = ua.ROLEID
+              AND later.ID > ua.ID
+              AND (later.STATUS <> \'' . Episciences_User_Assignment::STATUS_PENDING . '\' OR later.INVITATION_ID IS NOT NULL)
+              AND ((later.UID = ua.UID AND later.TMP_USER = ua.TMP_USER)
+                OR LOWER(COALESCE(lu.EMAIL, lut.EMAIL)) = LOWER(NULLIF(COALESCE(u.EMAIL, ut.EMAIL), \'\')))
+        )';
+    }
+
+    /**
+     * Strict cap: USER_ASSIGNMENT.STATUS is not a reliable signal for "still open" (many assignments stay
+     * 'pending' for years, some with a completed report), so no row is exempted from the period.
+     *
+     * @param array<string, int|string> $params
+     * @param int|null $periodMonths null for the whole history
+     */
+    private static function appendPeriod(array &$params, ?int $periodMonths): string
+    {
+        if ($periodMonths === null) {
+            return '';
+        }
+        $params['period_months'] = $periodMonths;
+
+        return ' AND ' . self::PERIOD_DATE_SQL . ' >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
+    }
+
+    /**
+     * What the viewer may see, for the list, the suggestions and the drill-down.
+     *
+     * @param array<string, int|string> $params
+     */
+    private static function appendViewerScope(
+        array &$params,
+        bool $isRestricted,
+        int $viewerUid,
+        StatsCoiFilter $coiFilter,
+        ?int $switchedFromUid
+    ): string {
+        $sql = '';
+        if ($isRestricted) {
+            $sql = ' AND ' . self::restrictionClauseSql();
+            $params['current_user_uid'] = $viewerUid;
+        }
+
+        return $sql . self::appendPaperVisibility($params, $viewerUid, $coiFilter, $switchedFromUid);
+    }
+
+    /**
      * Same "does this editor manage this paper" test used by the restricted global view,
      * shared with getReviewerInvitationDetails() so a drill-down can never show more than
      * the aggregate row it was reached from. Binds :current_user_uid and :rvid.
      *
      * USER_ASSIGNMENT is insert-only: an unassignment adds an 'inactive' row and leaves the
      * earlier 'active' one in place, so only the viewer's latest row per paper and role counts
-     * (same rule as Episciences_PapersManager::allPapersAssignedToRole()). The invitations the
-     * viewer sent (ui.SENDER_UID, origin.SENDER_UID for the assignment created by the acceptance,
-     * which has no invitation of its own but holds the report) or the assignments they made (ua.FROM_UID) stay visible to
-     * them even once they no longer manage the paper.
+     * (same rule as Episciences_PapersManager::allPapersAssignedToRole()). Having sent the
+     * invitation gives no access: once unassigned, the viewer no longer sees the paper either.
      */
     private static function restrictionClauseSql(): string
     {
@@ -465,14 +525,14 @@ class StatsQuery
 
         // ROW_NUMBER() rather than a MAX(WHEN) self-join: a derived table MySQL cannot merge
         // into the outer query and re-evaluate per row.
-        return '(ui.SENDER_UID = :current_user_uid OR origin.SENDER_UID = :current_user_uid OR ua.FROM_UID = :current_user_uid OR ua.ITEMID IN (
+        return 'ua.ITEMID IN (
             SELECT managed.ITEMID FROM (
                 SELECT ITEMID, STATUS, ROW_NUMBER() OVER (PARTITION BY ITEMID, ROLEID ORDER BY `WHEN` DESC, ID DESC) AS rn
                 FROM `' . T_ASSIGNMENTS . '`
                 WHERE UID = :current_user_uid AND TMP_USER = 0 AND ITEM = \'paper\' AND RVID = :rvid AND ROLEID IN (' . $managerRoles . ')
             ) managed
             WHERE managed.rn = 1 AND managed.STATUS = \'' . Episciences_User_Assignment::STATUS_ACTIVE . '\'
-        ))';
+        )';
     }
 
     /**
@@ -484,7 +544,7 @@ class StatsQuery
      *
      * @param array<string, int|string> $params
      */
-    private static function appendPaperVisibility(array &$params, int $viewerUid, StatsCoiFilter $coiFilter): string
+    private static function appendPaperVisibility(array &$params, int $viewerUid, StatsCoiFilter $coiFilter, ?int $switchedFromUid): string
     {
         $params['viewer_uid'] = $viewerUid;
         $sql = ' AND (p.UID IS NULL OR p.UID <> :viewer_uid)';
@@ -495,6 +555,14 @@ class StatsQuery
 
         if ($coiFilter === StatsCoiFilter::None) {
             return $sql;
+        }
+
+        // Someone acting as another user keeps their own conflicts: same rule as PaperConflictChecker
+        if ($switchedFromUid !== null) {
+            $sql .= ' AND EXISTS (SELECT 1 FROM `' . T_PAPER_CONFLICTS . '` spc WHERE spc.paper_id = p.PAPERID'
+                . ' AND spc.`by` = :switched_from_uid AND spc.answer = :switched_from_answer)';
+            $params['switched_from_uid'] = $switchedFromUid;
+            $params['switched_from_answer'] = Episciences_Paper_Conflict::AVAILABLE_ANSWER['no'];
         }
 
         $conflictSql = 'SELECT 1 FROM `' . T_PAPER_CONFLICTS . '` pc WHERE pc.paper_id = p.PAPERID AND pc.`by` = :viewer_uid AND pc.answer = :coi_answer';
@@ -525,7 +593,8 @@ class StatsQuery
         bool $isRestricted,
         int $currentUserId,
         ?int $periodMonths = 24,
-        StatsCoiFilter $coiFilter = StatsCoiFilter::None
+        StatsCoiFilter $coiFilter = StatsCoiFilter::None,
+        ?int $switchedFromUid = null
     ): array {
         $periodMonths = $periodMonths !== null ? min(24, max(1, $periodMonths)) : null;
 
@@ -544,17 +613,8 @@ class StatsQuery
                 uia.ANSWER_DATE AS answer_date,
                 rr.STATUS AS review_status,
                 rr.UPDATE_DATE AS review_update_date
-            FROM `' . T_ASSIGNMENTS . '` ua
-            LEFT JOIN `' . T_USERS . '` u ON ua.TMP_USER = 0 AND ua.UID = u.UID AND u.IS_VALID = 1
-            LEFT JOIN `' . T_TMP_USER . '` ut ON ua.TMP_USER = 1 AND ua.UID = ut.ID
-            LEFT JOIN ' . self::latestInvitationPerAssignmentSql() . ' ui ON ua.ID = ui.AID
-            LEFT JOIN ' . self::latestAnswerPerAssignmentSql() . ' uia ON ua.ID = uia.AID
-            LEFT JOIN ' . self::reportPerAssignmentSql() . ' rr ON rr.AID = ua.ID
-            LEFT JOIN `' . T_USER_INVITATIONS . '` origin ON origin.ID = ua.INVITATION_ID
-            LEFT JOIN `' . T_PAPERS . '` p ON ua.ITEMID = p.DOCID
-            WHERE ua.RVID = :rvid
-              AND ua.ROLEID = :role_reviewer
-        ';
+            ' . self::assignmentsSql() . '
+            WHERE ' . self::JOURNAL_REVIEWERS_SQL;
 
         $params = [
             'rvid' => $rvid,
@@ -571,17 +631,8 @@ class StatsQuery
             $params['tmp_user'] = $tmpUser;
         }
 
-        if ($periodMonths !== null) {
-            $sql .= ' AND ' . self::PERIOD_DATE_SQL . ' >= DATE_SUB(NOW(), INTERVAL :period_months MONTH)';
-            $params['period_months'] = $periodMonths;
-        }
-
-        if ($isRestricted) {
-            $sql .= ' AND ' . self::restrictionClauseSql();
-            $params['current_user_uid'] = $currentUserId;
-        }
-
-        $sql .= self::appendPaperVisibility($params, $currentUserId, $coiFilter);
+        $sql .= self::appendPeriod($params, $periodMonths);
+        $sql .= self::appendViewerScope($params, $isRestricted, $currentUserId, $coiFilter, $switchedFromUid);
 
         $sql .= ' ORDER BY COALESCE(ui.FIRST_SENDING_DATE, ua.WHEN) DESC';
 

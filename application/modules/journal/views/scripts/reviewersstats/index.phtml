@@ -1,4 +1,8 @@
 <?php
+use Episciences\Reviewer\StatsCell;
+
+// Title of the document: this page has its own <h1>
+$this->layout()->documentTitle = $this->translate('Statistiques des relecteurs');
 $this->jQuery()->addJavascriptFile('/js/reviewersstats/reviewer-suggest.js');
 
 /** @var array<string, int|string|null> $baseParams */
@@ -36,15 +40,15 @@ $defaultSortDirection = [
     'avg_review_delay_seconds' => 'desc',
 ];
 
-$sortUrl = function (string $key) use ($baseParams, $defaultSortDirection) {
+// Query string rather than path segments: Apache refuses an encoded slash (search) in a path
+$pageLink = fn(string $action, array $query): string => $this->escape(
+    $this->url(['controller' => 'reviewersstats', 'action' => $action], null, true) . '?' . http_build_query($query)
+);
+
+$sortUrl = function (string $key) use ($baseParams, $defaultSortDirection, $pageLink) {
     $isActive = $this->sort === $key;
     $nextDir = $isActive ? ($this->direction === 'asc' ? 'desc' : 'asc') : $defaultSortDirection[$key];
-    return $this->escape($this->url(array_merge($baseParams, [
-        'controller' => 'reviewersstats',
-        'action' => 'index',
-        'sort' => $key,
-        'dir' => $nextDir,
-    ]), null, true));
+    return $pageLink('index', ['sort' => $key, 'dir' => $nextDir] + $baseParams);
 };
 
 // Decorative only: the sort state is conveyed to assistive technologies by aria-sort on the <th>
@@ -56,15 +60,7 @@ $sortIndicator = function (string $key) {
     return ' <span class="glyphicon ' . $icon . '" aria-hidden="true"></span>';
 };
 
-// Empty cells: a visual dash that screen readers don't spell out as "dash"
-$emptyCell = '<span aria-hidden="true">–</span><span class="sr-only">' . $this->translate('Non renseigné') . '</span>';
-
-$formatDate = static function (?string $date) use ($emptyCell): string {
-    if ($date === null || $date === '' || ($timestamp = strtotime($date)) === false) {
-        return $emptyCell;
-    }
-    return sprintf('<time datetime="%1$s">%1$s</time>', date('Y-m-d', $timestamp));
-};
+$emptyCell = StatsCell::empty($this->translate('Non renseigné'));
 
 // Counts: zeros recede, non-zero values stand out, so the eye lands on what needs attention
 $formatCount = static function ($value): string {
@@ -84,20 +80,7 @@ $ariaSort = function (string $key) {
     return $this->direction === 'asc' ? 'ascending' : 'descending';
 };
 
-$pageUrl = fn(int $p) => $this->escape($this->url(array_merge($baseParams, [
-    'controller' => 'reviewersstats',
-    'action' => 'index',
-    'sort' => $this->sort,
-    'dir' => $this->direction,
-    'page' => $p,
-]), null, true));
-
-$detailUrl = fn(array $row) => $this->escape($this->url(ReviewersstatsController::detailUrlParams(
-    $row,
-    (int)($baseParams['period'] ?? $this->period),
-    !empty($baseParams['only_my_responsibility']),
-    $this->translate('Compte supprimé')
-), null, true));
+$pageUrl = fn(int $p): string => $pageLink('index', ['sort' => $this->sort, 'dir' => $this->direction, 'page' => $p] + $baseParams);
 ?>
 <div class="row">
     <div class="col-md-12">
@@ -230,11 +213,16 @@ $detailUrl = fn(array $row) => $this->escape($this->url(ReviewersstatsController
                             <?php
                             $emailKey = strtolower($row['EMAIL'] ?? '');
                             $displayName = $row['SCREEN_NAME'] !== null && $row['SCREEN_NAME'] !== '' ? $row['SCREEN_NAME'] : $this->translate('Compte supprimé');
+                            $detailQuery = ReviewersstatsController::detailQuery($row, (int)$this->period, (bool)$this->onlyMyResponsibility);
                             $isOverdue = (int)$row['reviews_overdue'] > 0;
                             ?>
                             <tr>
                                 <th scope="row">
-                                    <a href="<?= $detailUrl($row) ?>"><?= $this->escape($displayName) ?></a>
+                                    <?php if ($detailQuery === null): ?>
+                                        <?= $this->escape($displayName) ?>
+                                    <?php else: ?>
+                                        <a href="<?= $pageLink('detail', $detailQuery) ?>"><?= $this->escape($displayName) ?></a>
+                                    <?php endif; ?>
                                     <?php if ($row['EMAIL']): ?>
                                         <span class="reviewers-stats-email"><?= $this->escape($row['EMAIL']) ?></span>
                                     <?php endif; ?>
@@ -253,8 +241,8 @@ $detailUrl = fn(array $row) => $this->escape($this->url(ReviewersstatsController
                                     <?= $isOverdue ? '<strong class="text-danger">' . (int)$row['max_overdue_days'] . '</strong>' : $emptyCell ?>
                                 </td>
                                 <td class="reviewers-stats-num"><?= $formatCount($this->remindersCount[$emailKey] ?? 0) ?></td>
-                                <td class="reviewers-stats-num"><?= $formatDate($row['last_invitation_date']) ?></td>
-                                <td class="reviewers-stats-num"><?= $formatDate($row['last_review_completed_date']) ?></td>
+                                <td class="reviewers-stats-num"><?= StatsCell::date($row['last_invitation_date'], $emptyCell) ?></td>
+                                <td class="reviewers-stats-num"><?= StatsCell::date($row['last_review_completed_date'], $emptyCell) ?></td>
                                 <td class="reviewers-stats-num"><?= $formatRate($row['response_rate'], $row['total_invitations']) ?></td>
                                 <td class="reviewers-stats-num"><?= $formatRate($row['acceptance_rate'], $row['total_responses']) ?></td>
                                 <td class="reviewers-stats-num">

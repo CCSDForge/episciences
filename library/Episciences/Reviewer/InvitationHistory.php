@@ -28,6 +28,9 @@ final class InvitationHistory
      */
     public const int STATUS_SUPERSEDED_REPLACED = 100;
 
+    /** Display-only pseudo status too: the journal removed the reviewer, nothing is expected from them */
+    public const int STATUS_CANCELLED = 101;
+
     /** REVIEWER_REPORT.STATUS of a submitted report */
     private const int REPORT_COMPLETED = 2;
 
@@ -119,10 +122,11 @@ final class InvitationHistory
     }
 
     /**
-     * Reproduces Episciences_Reviewer_Reviewing::loadStatus() exactly (same decision tree,
+     * Reproduces Episciences_Reviewer_Reviewing::loadStatus() (same decision tree,
      * same Episciences_User_Assignment::STATUS_DECLINED / Episciences_Paper::canBeReviewed()
      * checks) so the detail page uses the identical vocabulary as the "Mes relectures"
-     * dashboard panel, from a single raw SQL row instead of a hydrated Reviewing object.
+     * dashboard panel, from a single raw SQL row instead of a hydrated Reviewing object. Only the
+     * cancelled assignments are added: "Mes relectures" leaves them out.
      *
      * @param array<string, mixed> $row
      */
@@ -139,6 +143,10 @@ final class InvitationHistory
                 return Episciences_Reviewer_Reviewing::STATUS_NOT_NEED_REVIEWING;
             }
             return $reviewStatus === 1 ? Episciences_Reviewer_Reviewing::STATUS_WIP : Episciences_Reviewer_Reviewing::STATUS_PENDING;
+        }
+
+        if ($row['assignment_status'] === Episciences_User_Assignment::STATUS_CANCELLED) {
+            return self::STATUS_CANCELLED;
         }
 
         if (!$canBeReviewed) {

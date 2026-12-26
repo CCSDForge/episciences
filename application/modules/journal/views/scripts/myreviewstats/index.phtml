@@ -10,12 +10,13 @@
  */
 
 use Episciences\Reviewer\ReviewingProgress;
+use Episciences\Reviewer\StatsCell;
 
 $pageTitle = $this->translate('Mes statistiques de relecture');
 $this->layout()->pageTitle = $pageTitle;
 $this->layout()->description = $this->translate('Vos chiffres dans cette revue, leur mode de calcul et qui peut les voir');
 
-$emptyCell = '<span aria-hidden="true">–</span><span class="sr-only">' . $this->translate('Non renseigné') . '</span>';
+$emptyCell = StatsCell::empty($this->translate('Non renseigné'));
 $percent = new NumberFormatter(Episciences_Tools::getLocale(), NumberFormatter::PERCENT);
 
 $count = static fn(array $stats, string $key): int => (int)($stats[$key] ?? 0);

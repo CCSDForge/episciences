@@ -179,6 +179,35 @@ describe('reviewer-suggest.js', () => {
         expect(input.getAttribute('aria-expanded')).toBe('false');
     });
 
+    test.each(['Escape', 'blur'])(
+        'an answer received after %s does not open the list again',
+        async how => {
+            let answer;
+            global.fetch.mockReturnValue(
+                new Promise(resolve => {
+                    answer = resolve;
+                })
+            );
+            await typeAndWait(input, 'jane');
+            const { signal } = global.fetch.mock.calls[0][1];
+
+            // Escape while a previous list is open
+            list.hidden = false;
+            if (how === 'blur') {
+                input.dispatchEvent(new Event('blur'));
+            } else {
+                key(input, 'Escape');
+            }
+            answer({ ok: true, json: () => Promise.resolve(SUGGESTIONS) });
+            jest.useRealTimers();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(signal.aborted).toBe(true);
+            expect(list.hidden).toBe(true);
+            expect(input.getAttribute('aria-expanded')).toBe('false');
+        }
+    );
+
     test('no result: list stays closed, "no reviewer found" is announced', async () => {
         global.fetch.mockResolvedValue({
             ok: true,

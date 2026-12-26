@@ -52,12 +52,12 @@ final class ReviewersstatsControllerJournalScopeTest extends ControllerTestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, array<string, string>, string}>
+     * @return iterable<string, array{array<string, string>, array<string, string>}>
      */
     public static function identities(): iterable
     {
-        yield 'by uid' => [['uid' => (string)self::UNKNOWN_UID], ['uid' => (string)self::FOREIGN_UID], ''];
-        yield 'by e-mail' => [['email' => 'unknown@example.org'], ['email' => self::FOREIGN_EMAIL], self::FOREIGN_EMAIL];
+        yield 'by uid' => [['uid' => (string)self::UNKNOWN_UID], ['uid' => (string)self::FOREIGN_UID]];
+        yield 'by e-mail' => [['email' => 'unknown@example.org'], ['email' => self::FOREIGN_EMAIL]];
     }
 
     /**
@@ -65,19 +65,21 @@ final class ReviewersstatsControllerJournalScopeTest extends ControllerTestCase
      * @param array<string, string> $foreign
      */
     #[DataProvider('identities')]
-    public function testReviewerOfAnotherJournalLooksLikeAnUnknownOne(array $unknown, array $foreign, string $expectedName): void
+    public function testReviewerOfAnotherJournalLooksLikeAnUnknownOne(array $unknown, array $foreign): void
     {
         $unknownResult = $this->detail($unknown);
         $foreignResult = $this->detail($foreign);
 
-        self::assertSame($unknownResult->statusCode(), $foreignResult->statusCode());
+        self::assertSame(404, $unknownResult->statusCode());
+        self::assertSame(404, $foreignResult->statusCode());
         self::assertSame($unknownResult->redirectUrl(), $foreignResult->redirectUrl());
         $view = $foreignResult->view;
         self::assertInstanceOf(Zend_View::class, $view);
         self::assertSame([], $view->rows);
         self::assertNull($view->reviewerProfile);
-        // Only what was typed in the URL is echoed back
-        self::assertSame($expectedName, $view->reviewerName);
+        self::assertSame($unknownResult->view?->reviewerName, $view->reviewerName);
+        self::assertNotSame('', $view->reviewerName);
+        self::assertStringNotContainsString('@', $view->reviewerName);
     }
 
     public function testDetailQueryIsBoundToTheCurrentJournal(): void

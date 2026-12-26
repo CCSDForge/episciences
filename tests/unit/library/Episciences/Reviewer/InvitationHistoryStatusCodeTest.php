@@ -80,6 +80,16 @@ final class InvitationHistoryStatusCodeTest extends TestCase
         );
     }
 
+    public function testARemovedReviewerIsNotWaitedForAnAnswer(): void
+    {
+        foreach ([true, false] as $reviewable) {
+            self::assertSame(
+                InvitationHistory::STATUS_CANCELLED,
+                $this->statusCode($this->row(null, 'cancelled'), new FakeReviewableStatePaper($reviewable))
+            );
+        }
+    }
+
     public function testNoReportAndReviewablePaperIsUnanswered(): void
     {
         $paper = new FakeReviewableStatePaper(true);

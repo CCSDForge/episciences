@@ -2,7 +2,7 @@
 /**
  * Status of a review: icon, label and delay.
  *
- * @var int $this->status Episciences_Reviewer_Reviewing::STATUS_* or InvitationHistory::STATUS_SUPERSEDED_REPLACED
+ * @var int $this->status Episciences_Reviewer_Reviewing::STATUS_* or a pseudo status of InvitationHistory
  * @var int|null $this->overdueDays ReviewingProgress::overdueDays()
  */
 
@@ -18,6 +18,7 @@ $statusDisplay = [
     Episciences_Reviewer_Reviewing::STATUS_OBSOLETE => ['glyphicon-ban-circle', 'reviewers-stats-inactive'],
     Episciences_Reviewer_Reviewing::STATUS_DECLINED => ['glyphicon-remove', 'text-danger'],
     Episciences_Reviewer_Reviewing::STATUS_NOT_NEED_REVIEWING => ['glyphicon-ban-circle', 'reviewers-stats-inactive'],
+    InvitationHistory::STATUS_CANCELLED => ['glyphicon-ban-circle', 'reviewers-stats-inactive'],
     InvitationHistory::STATUS_SUPERSEDED_REPLACED => ['glyphicon-retweet', 'reviewers-stats-inactive'],
 ];
 // Not a real Episciences_Reviewer_Reviewing status: a superseded attempt that was never
@@ -26,6 +27,7 @@ $statusDisplay = [
 // reviewer/paper did complete a review.
 $statusLabels = Episciences_Reviewer_Reviewing::$_statusLabel;
 $statusLabels[InvitationHistory::STATUS_SUPERSEDED_REPLACED] = 'invitation remplacée';
+$statusLabels[InvitationHistory::STATUS_CANCELLED] = 'invitation annulée';
 
 $status = (int)$this->status;
 $overdueDays = $this->overdueDays;

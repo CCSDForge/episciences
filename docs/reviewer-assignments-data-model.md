@@ -308,14 +308,13 @@ them can ever show a reviewer or an invitation the others would hide:
   open" rows (see the staleness section). An unassignment row (no `INVITATION_ID`) following a
   completed review takes the date of the attempt holding the report, so that it does not bring
   an older review back into the period. A reviewer's own `/myreviewstats` has no cap.
-- **Restricted view.** Guest editors, editors when the journal setting
+- **Restricted view.** Guest editors (unless they are also editors), editors when the journal setting
   `encapsulateEditors` is on, and any manager who ticks "only the papers I am responsible
-  for" only see reviewers they invited (`ui.SENDER_UID`, or
-  `origin.SENDER_UID` through `INVITATION_ID`) or assigned (`ua.FROM_UID`), even
-  once unassigned from the paper, and the reviewers of papers they currently manage: their
+  for" only see the reviewers of papers they currently manage: their
   *latest* `USER_ASSIGNMENT` row on the same `ITEMID` with role `editor`, `guest_editor` or
   `chief_editor` must be `active` (the table is insert-only, an unassignment leaves the
-  older `active` row in place) — `StatsQuery::restrictionClauseSql()`.
+  older `active` row in place) - `StatsQuery::restrictionClauseSql()`. Having sent the
+  invitation (`SENDER_UID`) gives no access.
 - **Paper visibility.** Whatever their role, managers never see the reviewers of papers
   they submitted (`PAPERS.UID`) or co-author (a `coauthor` `USER_ASSIGNMENT` row on any
   version of the paper). When the journal has conflicts of interest enabled
@@ -324,8 +323,17 @@ them can ever show a reviewer or an invitation the others would hide:
   conflict) see every paper except those recorded with a conflict; root is exempt —
   `StatsQuery::appendPaperVisibility()` and `Episciences\Reviewer\StatsCoiFilter`. The
   detail page's profile card is only resolved from these visible rows, never from the URL.
+  Someone acting as another user (su) keeps their own conflicts too
+  (`PaperConflictChecker::switchedFromUid()`).
 - **Personal view.** `/myreviewstats` is limited to the logged-in user's registered
   identity (`ua.UID = :uid AND ua.TMP_USER = 0`) in the current journal.
+
+## `FROM_UID` is not who made the assignment
+
+`USER_ASSIGNMENT.FROM_UID` ("Linked from") is the invited account an assignment was moved from when the
+person answered with another account. For an invitation sent without account it is a `USER_TMP.ID`, which can
+be equal to the `UID` of an unrelated account: never compare it to the logged user to give an access. Who sent
+an invitation is `USER_INVITATION.SENDER_UID`.
 
 ## Practical checklist for new code touching assignments
 

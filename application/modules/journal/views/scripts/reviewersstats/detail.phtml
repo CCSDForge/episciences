@@ -1,5 +1,6 @@
 <?php
 use Episciences\Reviewer\ReviewingProgress;
+use Episciences\Reviewer\StatsCell;
 
 $backParams = array_filter([
     'period' => $this->period,
@@ -10,15 +11,7 @@ $backUrl = '/reviewersstats' . ($backParams !== [] ? '?' . http_build_query($bac
 $reviewerDisplayName = (string)$this->reviewerName;
 $this->headTitle($reviewerDisplayName . ' - ' . $this->translate('Statistiques des relecteurs'));
 
-// Empty cells: a visual dash that screen readers don't spell out as "dash"
-$emptyCell = '<span aria-hidden="true">–</span><span class="sr-only">' . $this->translate('Non renseigné') . '</span>';
-
-$formatDate = static function (?string $date) use ($emptyCell): string {
-    if ($date === null || $date === '' || ($timestamp = strtotime($date)) === false) {
-        return $emptyCell;
-    }
-    return sprintf('<time datetime="%s">%s</time>', date('Y-m-d', $timestamp), date('Y-m-d', $timestamp));
-};
+$emptyCell = StatsCell::empty($this->translate('Non renseigné'));
 
 $supersededCount = count(array_filter($this->rows, static fn(array $row): bool => (bool)$row['is_superseded']));
 $period = (int)$this->period;
@@ -122,12 +115,12 @@ $tableTitle = sprintf($this->translate(['Invitations de relecture du dernier moi
                                     <span class="reviewers-stats-superseded-note"><?= $this->translate('Remplacée par une autre tentative') ?></span>
                                 <?php endif; ?>
                             </th>
-                            <td><?= $formatDate($row['sending_date'] ?? null) ?></td>
+                            <td><?= StatsCell::date($row['sending_date'] ?? null, $emptyCell) ?></td>
                             <td>
                                 <?= $this->partial('partials/reviewing_status.phtml', ['status' => $statusCode, 'overdueDays' => $overdueDays]) ?>
                             </td>
-                            <td<?= $overdueDays !== null ? ' class="text-danger"' : '' ?>><?= $formatDate($row['deadline'] ?? null) ?></td>
-                            <td><?= $formatDate($completionDate) ?></td>
+                            <td<?= $overdueDays !== null ? ' class="text-danger"' : '' ?>><?= StatsCell::date($row['deadline'] ?? null, $emptyCell) ?></td>
+                            <td><?= StatsCell::date($completionDate, $emptyCell) ?></td>
                         </tr>
                     <?php endforeach; ?>
                     <?php if ($isGroupOpen): ?>

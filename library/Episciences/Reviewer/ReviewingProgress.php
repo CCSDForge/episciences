@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Reviewer;
 
+use DateTimeImmutable;
 use Episciences_Reviewer_Reviewing;
 
 /**
@@ -22,20 +23,21 @@ final class ReviewingProgress
         Episciences_Reviewer_Reviewing::STATUS_WIP,
     ];
 
-    private const int SECONDS_PER_DAY = 86400;
-
     /**
-     * Full days since the deadline of a review still to submit, null when it is not overdue.
+     * Days since the deadline of a review still to submit, null when it is not overdue. The day of the
+     * deadline is not late, same rule as StatsQuery.
      */
     public static function overdueDays(int $status, ?string $deadline): ?int
     {
-        $isInProgress = in_array($status, self::IN_PROGRESS, true);
         $timestamp = strtotime((string)$deadline);
-        if (!$isInProgress || $timestamp === false || $timestamp >= time()) {
+        if ($timestamp === false || !in_array($status, self::IN_PROGRESS, true)) {
             return null;
         }
 
-        return intdiv(time() - $timestamp, self::SECONDS_PER_DAY);
+        $dueDay = new DateTimeImmutable(date('Y-m-d', $timestamp));
+        $today = new DateTimeImmutable('today');
+
+        return $dueDay < $today ? (int)$dueDay->diff($today)->days : null;
     }
 
     /**
