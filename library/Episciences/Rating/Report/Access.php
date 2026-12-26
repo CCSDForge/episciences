@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\User\EditorialScope;
+
 /**
  * Access control for rating report attachments.
  *
@@ -219,7 +221,7 @@ class Episciences_Rating_Report_Access
     /**
      * Checks whether the user is part of editorial staff for the paper.
      *
-     * Respects encapsulation settings for editors and copy editors.
+     * Respects encapsulation settings for editors and copy editors (see EditorialScope::rolesHandleEveryPaper()).
      *
      * @param Episciences_Paper $paper The paper
      * @param int|null $uid The user ID
@@ -237,20 +239,13 @@ class Episciences_Rating_Report_Access
         bool $isEditor,
         bool $isCopyEditor
     ): bool {
-        // Secretary always has access
-        if ($isSecretary) {
-            return true;
-        }
-
-        // Editor: check encapsulation setting
-        $encapsulateEditors = $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS);
-        if (!$encapsulateEditors && $isEditor) {
-            return true;
-        }
-
-        // Copy editor: check encapsulation setting
-        $encapsulateCopyEditors = $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS);
-        if (!$encapsulateCopyEditors && $isCopyEditor) {
+        if (EditorialScope::rolesHandleEveryPaper(
+            $isSecretary,
+            $isEditor,
+            $isCopyEditor,
+            (bool)$review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS),
+            (bool)$review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS)
+        )) {
             return true;
         }
 

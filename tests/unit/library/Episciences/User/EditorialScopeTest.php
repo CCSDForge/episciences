@@ -6,6 +6,7 @@ namespace unit\library\Episciences\User;
 
 use Episciences\User\EditorialScope;
 use Episciences_Acl;
+use Episciences_Auth;
 use Episciences_Review;
 use Episciences_User;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -51,6 +52,23 @@ final class EditorialScopeTest extends TestCase
         $this->logInAs($roles);
 
         self::assertSame($expected, EditorialScope::managesEveryPaper($this->journal($encapsulateEditors)));
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProviderExternal(EditorialScopeCases::class, 'rolesWithCopyEditing')]
+    public function testRolesHandleEveryPaper(array $roles, string $encapsulateEditors, string $encapsulateCopyEditors, bool $expected): void
+    {
+        $this->logInAs($roles);
+
+        self::assertSame($expected, EditorialScope::rolesHandleEveryPaper(
+            Episciences_Auth::isSecretary(),
+            Episciences_Auth::isEditor(),
+            Episciences_Auth::isCopyEditor(),
+            (bool)$encapsulateEditors,
+            (bool)$encapsulateCopyEditors
+        ));
     }
 
     public function testEditorsAreNotEncapsulatedWhenTheSettingWasNeverSaved(): void
