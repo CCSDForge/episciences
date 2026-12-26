@@ -8,6 +8,7 @@ use Episciences_Section;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zend_Layout;
+use Zend_Navigation;
 use Zend_Registry;
 use Zend_Translate;
 use Zend_View;
@@ -135,5 +136,41 @@ final class PageTitleTest extends TestCase
 
         self::assertSame('Concurrency theory', $page['layout']->documentTitle);
         self::assertSame(1, substr_count($page['html'], '<h1'));
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, list<string>}>
+     */
+    public static function layoutHeadingProvider(): array
+    {
+        return [
+            'label of the active menu entry by default' => [[], ['Statistiques']],
+            'title of the page rather than the menu entry' => [['pageTitle' => 'Accès refusé'], ['Access denied']],
+            'page with its own heading' => [['documentTitle' => 'Maintenance en cours'], []],
+            'both titles' => [['pageTitle' => 'Accès refusé', 'documentTitle' => 'Maintenance en cours'], ['Access denied']],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $layoutVariables
+     * @param list<string> $headings
+     */
+    #[DataProvider('layoutHeadingProvider')]
+    public function testLayoutHeadingOfAPageOfTheMenu(array $layoutVariables, array $headings): void
+    {
+        $layout = new Zend_Layout();
+        $layout->assign($layoutVariables);
+        $view = new Zend_View();
+        $view->addHelperPath('Ccsd/View/Helper', 'Ccsd_View_Helper');
+        $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/layout');
+        $view->getHelper('layout')->setLayout($layout);
+        $view->getHelper('nav')->nav(new Zend_Navigation([
+            ['type' => 'uri', 'label' => 'Statistiques', 'uri' => '/stats', 'active' => true],
+        ]));
+
+        $html = $view->render('commons/page-heading.phtml');
+
+        preg_match_all('#<h1>(.*?)</h1>#', $html, $matches);
+        self::assertSame($headings, $matches[1]);
     }
 }

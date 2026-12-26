@@ -118,16 +118,8 @@ echo $this->doctype('HTML5');
                         echo $this->render('commons/breadcrumbs.phtml');
                     }
 
-                    if ($this->layout()->pageTitle != '') {
-                        $title = $this->layout()->pageTitle;
-                    } else {
-                        $active = $this->nav()->findActive($this->nav()->getContainer());
-                        $title = $active ? $active['page']->getLabel() : '';
-                    }
+                    echo $this->render('commons/page-heading.phtml');
                     ?>
-                    <?php if (trim($title) != '') : ?>
-                        <h1><?php echo $this->translate($title); ?></h1>
-                    <?php endif; ?>
 
                     <?php if ($this->layout()->description != '') { ?>
                         <blockquote><?php echo $this->translate($this->layout()->description); ?></blockquote>
