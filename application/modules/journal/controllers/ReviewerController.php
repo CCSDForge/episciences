@@ -36,6 +36,11 @@ class ReviewerController extends PaperDefaultController
         'AFFILIATIONS', 'SOCIAL_MEDIAS', 'WEB_SITES', 'BIOGRAPHY', 'LANGUEID',
     ];
 
+    /** Single-value text fields of the account form, stored as the form filtered them (never the password) */
+    private const array ACCOUNT_CREATION_TEXT_FIELDS = [
+        'USERNAME', 'FIRSTNAME', 'LASTNAME', 'SCREEN_NAME', 'ORCID', 'SOCIAL_MEDIAS', 'BIOGRAPHY',
+    ];
+
     /**
      * Set on the return from the login page, when the invitee clicked "accept" while logged out.
      * It only displays a message: the acceptance itself always takes a POST with the CSRF token.
@@ -879,7 +884,8 @@ class ReviewerController extends PaperDefaultController
     }
 
     /**
-     * Keeps only the fields of the account form (keys are matched case-insensitively)
+     * Keeps only the fields of the account form, under their exact names: the model ignores the case of the keys,
+     * so "username" would replace the USERNAME checked by the form with a value that was not
      *
      * @param array<array-key, mixed> $data
      * @return array<array-key, mixed>
@@ -890,7 +896,7 @@ class ReviewerController extends PaperDefaultController
 
         return array_filter(
             $data,
-            static fn($key): bool => isset($allowedFields[strtoupper((string)$key)]),
+            static fn($key): bool => isset($allowedFields[$key]),
             ARRAY_FILTER_USE_KEY
         );
     }
@@ -1089,6 +1095,11 @@ class ReviewerController extends PaperDefaultController
 
                     if ($refusedFormIsValid) {
                         $data = array_merge($data, $refuse_form->getValues());
+                    } elseif (isset($user_form)) {
+                        // stored as they were validated (trimmed, tags stripped), not as they were posted
+                        foreach (array_intersect(self::ACCOUNT_CREATION_TEXT_FIELDS, array_keys($data)) as $field) {
+                            $data[$field] = $user_form->getValue($field);
+                        }
                     }
 
                     $this->saveanswer($invitation, $assignment, $paper, $data);

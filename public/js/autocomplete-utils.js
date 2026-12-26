@@ -347,10 +347,15 @@ class ModernUserAutocomplete {
     }
 
     showError(message) {
+        // The technical detail is for the console: the user reads a translated message
+        console.warn('Autocomplete: ' + message);
         // Create DOM elements securely to prevent XSS
         const errorDiv = document.createElement('div');
         errorDiv.className = 'modern-autocomplete-error';
-        errorDiv.textContent = 'Erreur: ' + message;
+        errorDiv.setAttribute('role', 'alert');
+        errorDiv.textContent = translate(
+            "Une erreur interne s'est produite, veuillez recommencer."
+        );
         this.dropdown.innerHTML = '';
         this.dropdown.appendChild(errorDiv);
         this.openDropdown();

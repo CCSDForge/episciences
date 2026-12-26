@@ -7,6 +7,7 @@ use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
 use Episciences\Mail\HtmlBody;
+use Episciences\Mail\TemplateVariantManager;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LogLevel;
 
@@ -1942,7 +1943,62 @@ class Episciences_PapersManager
             ? (string)Episciences_Review::forYourInformation($default['id'], Episciences_Acl::ROLE_REVIEWER)
             : '';
 
-        return self::getDecisionForm($default, 'refuse', 'refusal-form', 'refusal', $bcc);
+        return self::getDecisionForm($default, 'refuse', 'refusal-form', 'refusal', $bcc, self::refusalTemplateElement($default));
+    }
+
+    /**
+     * Choice between the refusal template and its variants. Null when the journal has no variant.
+     *
+     * The texts are given to refusal-template-selector.js, which fills in the subject and the message. The posted id
+     * only tells which template was chosen, for the history of the paper (see AdministratepaperController::refuseAction()).
+     *
+     * @param array<string, mixed> $default
+     * @throws Zend_Exception
+     * @throws Zend_Form_Exception
+     */
+    private static function refusalTemplateElement(array $default): ?Ccsd_Form_Element_Select
+    {
+        $variants = $default['variants'] ?? [];
+
+        if ($variants === []) {
+            return null;
+        }
+
+        $translator = Zend_Registry::get('Zend_Translate');
+        $options = ['' => $translator->translate('Modèle principal')];
+        $texts = ['' => ['subject' => (string)$default['subject'], 'body' => (string)$default['body']]];
+        $disabled = [];
+
+        foreach ($variants as $variant) {
+            $id = $variant['id'];
+            $options[$id] = $variant['label'];
+            if ($variant['isTranslated']) {
+                $texts[$id] = ['subject' => $variant['subject'], 'body' => $variant['body']];
+            } else {
+                $options[$id] .= ' - ' . $translator->translate('non traduite');
+                $disabled[] = $id;
+            }
+        }
+
+        $element = new Ccsd_Form_Element_Select('refusal_template_id');
+        $element->setDisableTranslator(true)
+            ->setLabel($translator->translate('Modèle de refus'))
+            ->setDescription($translator->translate("Remplace le sujet et le message ci-dessous. Le type de refus du modèle est enregistré dans l'historique de l'article."))
+            ->setMultiOptions($options)
+            ->setAttribs([
+                'aria-describedby' => 'refusal_template_id-help',
+                // Otherwise a reloaded page could show a choice that is not the one of the displayed message
+                'autocomplete' => 'off',
+                'data-templates' => json_encode($texts, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT),
+            ]);
+
+        if ($disabled !== []) {
+            $element->setAttrib('disable', $disabled);
+        }
+
+        $element->getDecorator('Description')->setOption('id', 'refusal_template_id-help');
+
+        return $element;
     }
 
     /**
@@ -1952,9 +2008,10 @@ class Episciences_PapersManager
      * @param string $action action of the administratepaper controller; also names the form token
      * @param string $fieldPrefix prefix of the subject and message fields
      * @param string $bcc default Bcc recipients, separated by semicolons
+     * @param Zend_Form_Element|null $templateElement choice of the mail template, shown before the subject
      * @throws Zend_Form_Exception
      */
-    private static function getDecisionForm(array $default, string $action, string $formId, string $fieldPrefix, string $bcc = ''): \Ccsd_Form
+    private static function getDecisionForm(array $default, string $action, string $formId, string $fieldPrefix, string $bcc = '', ?Zend_Form_Element $templateElement = null): \Ccsd_Form
     {
         $docId = (int)$default['id'];
         $form = new Ccsd_Form([
@@ -1996,6 +2053,10 @@ class Episciences_PapersManager
                 'placeholder' => RVCODE . '@' . DOMAIN,
                 'value' => Episciences_Auth::getFullName() . ' <' . Episciences_Auth::getEmail() . '>'
             ]);
+        }
+
+        if ($templateElement !== null) {
+            $form->addElement($templateElement);
         }
 
         $form->addElement(new Ccsd_Form_Element_Text([
@@ -2885,6 +2946,10 @@ class Episciences_PapersManager
                 'coAuthor' => $paper->getCoAuthors()
             ];
 
+            if ($template_name === 'refuse') {
+                $templates[$template_name]['variants'] = self::getRefusalVariants($locale);
+            }
+
             if (
                 $template_name === 'refuse' &&
                 isset($options[Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS])
@@ -3004,19 +3069,75 @@ class Episciences_PapersManager
             $tags = [...$tags, ...$addTags];
 
 
-            if ($template['subject']) {
-                $template['subject'] = str_replace(array_keys($tags), array_values($tags), $template['subject']);
-                $template['subject'] = Ccsd_Tools::clear_nl($template['subject']);
-            }
+            $template = self::replaceTemplateTags($template, $tags);
 
-            if ($template['body']) {
-                // a template customised by the journal is already HTML: its line breaks are not converted
-                $template['body'] = HtmlBody::render($template['body'], $tags);
+            if ($name === 'refuse') {
+                // Here, as $tags changes with the next templates
+                $template['variants'] = array_map(static fn(array $variant): array => self::replaceTemplateTags($variant, $tags), $template['variants']);
             }
-
         }
 
         return $templates;
+    }
+
+    /**
+     * Subject and body of a template, with the values of the tags
+     *
+     * @param array<string, mixed> $template
+     * @param array<string, mixed> $tags
+     * @return array<string, mixed>
+     */
+    private static function replaceTemplateTags(array $template, array $tags): array
+    {
+        if ($template['subject']) {
+            $template['subject'] = Ccsd_Tools::clear_nl(str_replace(array_keys($tags), array_values($tags), $template['subject']));
+        }
+
+        if ($template['body']) {
+            // a template customised by the journal is already HTML: its line breaks are not converted
+            // HTML of the mail editor: the names and the title are shown as text
+            $template['body'] = HtmlBody::render($template['body'], HtmlBody::escapeTextTagsForEditor($tags));
+        }
+
+        return $template;
+    }
+
+    /**
+     * Variants of the refusal template of the current journal
+     *
+     * @param string $locale language of the mail
+     * @return list<array{id: int, label: string, subject: string, body: string, isTranslated: bool}>
+     * @throws Zend_Exception
+     */
+    private static function getRefusalVariants(string $locale): array
+    {
+        $manager = new TemplateVariantManager(Zend_Db_Table_Abstract::getDefaultAdapter());
+        $translator = Zend_Registry::get('Zend_Translate');
+        $variants = [];
+
+        foreach ($manager->findForJournal(Episciences_Mail_TemplatesManager::TYPE_PAPER_REFUSED, (int)RVID) as $template) {
+            $template->setLocale($locale);
+            $template->loadTranslations();
+
+            $label = (string)($template->getName(Episciences_Tools::getLocale()) ?: $template->getName());
+            $refusalType = $template->getRefusalType();
+            if ($refusalType !== null) {
+                $label .= ' (' . $translator->translate($refusalType->labelKey()) . ')';
+            }
+
+            $subject = (string)$template->getSubject();
+            $body = (string)$template->getBody();
+            $variants[] = [
+                'id' => (int)$template->getId(),
+                'label' => $label,
+                'subject' => $subject,
+                'body' => $body,
+                // A language can be added to the journal after the variant
+                'isTranslated' => $subject !== '' && $body !== '',
+            ];
+        }
+
+        return $variants;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\views;
 
 use PHPUnit\Framework\TestCase;
+use unit\modules\support\RecordingDbAdapter;
 use Zend_View;
 
 /**
@@ -16,6 +17,13 @@ final class AdminViewsOutputEscapingTest extends TestCase
     private const SCRIPTS = '/modules/journal/views/scripts/';
 
     private const PAYLOAD = '<img src=x onerror=alert(1)>';
+
+    #[\Override]
+    public static function setUpBeforeClass(): void
+    {
+        // the list of papers calls DefaultController::isConflictDetected()
+        require_once APPLICATION_PATH . '/modules/common/controllers/DefaultController.php';
+    }
 
     private function view(): Zend_View
     {
@@ -351,5 +359,187 @@ final class AdminViewsOutputEscapingTest extends TestCase
         // The layout prints the description as it is
         self::assertStringNotContainsString('<img', (string)$layout->description);
         self::assertStringEndsWith('#12 - &lt;img src=x onerror=alert(1)&gt;', (string)$layout->description);
+    }
+
+    public function testKnownReviewersListEscapesTheNamesAndLoginOfTheAccounts(): void
+    {
+        $reviewer = $this->createMock(\Episciences_Reviewer::class);
+        $reviewer->method('getUid')->willReturn(7);
+        $reviewer->method('getFirstname')->willReturn(self::PAYLOAD . ' first');
+        $reviewer->method('getLastname')->willReturn(self::PAYLOAD . ' last');
+        $reviewer->method('getEmail')->willReturn(self::PAYLOAD . ' email');
+        $reviewer->method('getUsername')->willReturn(self::PAYLOAD . ' login');
+        $reviewer->method('getLangueid')->willReturn('en');
+
+        $view = $this->view();
+        $view->paper = $this->paperWithTitle('Title');
+        $view->isExistingCriterionGrid = true;
+        $view->reviewers = [7 => $reviewer];
+        $view->referer = '/administratepaper/list';
+
+        $html = $this->renderWithRequest($view, 'partials/invitereviewer.phtml', 'administratepaper');
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        foreach (['first', 'last', 'email', 'login'] as $field) {
+            self::assertStringContainsString('<td>&lt;img src=x onerror=alert(1)&gt; ' . $field . '</td>', $html);
+        }
+    }
+
+    public function testReviewersSuggestedByTheAuthorAreEscaped(): void
+    {
+        $paper = $this->paperWithTitle('Title');
+        $paper->method('getSetting')->willReturnMap([
+            [\Episciences_Paper::SETTING_SUGGESTED_REVIEWER, self::PAYLOAD . ' suggested'],
+            [\Episciences_Paper::SETTING_UNWANTED_REVIEWER, self::PAYLOAD . ' unwanted'],
+        ]);
+
+        $view = $this->view();
+        $view->paper = $paper;
+        $view->isExistingCriterionGrid = true;
+        $view->reviewers = [];
+        $view->referer = '/administratepaper/list';
+
+        $html = $this->renderWithRequest($view, 'partials/invitereviewer.phtml', 'administratepaper');
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; suggested', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; unwanted', $html);
+    }
+
+    public function testListOfPapersEscapesTheNameOfTheContributor(): void
+    {
+        $view = $this->view();
+        $view->list = [$this->paperWithTitle('Title')];
+        $view->review = $this->createMock(\Episciences_Review::class);
+        $view->volumes = [];
+        $view->sections = [];
+
+        $html = $this->renderWithRequest($view, 'administratepaper/datatable_list.phtml', 'administratepaper');
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+    }
+
+    public function testTooltipOfThePaperTitleHoldsItAsText(): void
+    {
+        $view = $this->view();
+        $view->list = [$this->paperWithTitle(self::PAYLOAD . ' R&D')];
+        $view->review = $this->createMock(\Episciences_Review::class);
+        $view->volumes = [];
+        $view->sections = [];
+
+        $html = $this->renderWithRequest($view, 'administratepaper/datatable_list.phtml', 'administratepaper');
+
+        self::assertSame(1, preg_match('/view\?id=12"\s+data-toggle="tooltip"\s+title="([^"]*)"/', $html, $matches));
+        // the tooltip displays the decoded attribute as HTML
+        $tooltip = html_entity_decode($matches[1]);
+        self::assertStringNotContainsString('<img', $tooltip);
+        self::assertSame(self::PAYLOAD . ' R&D', html_entity_decode($tooltip));
+    }
+
+    public function testEditorsAskedForTheirOpinionAreEscaped(): void
+    {
+        $editor = $this->createMock(\Episciences_Editor::class);
+        $editor->method('getUid')->willReturn(7);
+        $editor->method('getFullname')->willReturn(self::PAYLOAD . ' name');
+        $editor->method('getEmail')->willReturn(self::PAYLOAD . ' email');
+        $form = new \Zend_Form();
+        $form->setDecorators([['ViewScript', ['viewScript' => 'administratepaper/askothereditors_form.phtml', 'editors' => [$editor]]]]);
+
+        $view = $this->view();
+        $view->paper = $this->paperWithTitle('Title');
+        $view->element = $form;
+
+        $html = $view->render('administratepaper/askothereditors_form.phtml');
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; name', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; email', $html);
+    }
+
+    public function testTooltipOfTheAssignedEditorsHoldsTheirNamesAsText(): void
+    {
+        $editor = $this->createMock(\Episciences_Editor::class);
+        $editor->method('getScreenName')->willReturn(self::PAYLOAD);
+
+        $view = $this->view();
+        $view->paper = $this->paperWithTitle('Title');
+        $view->users = [$editor, $editor];
+        $view->userRole = \Episciences_User_Assignment::ROLE_EDITOR;
+
+        $html = $view->render('partials/paper_assigned_editors_copyeditors.phtml');
+
+        self::assertSame(1, preg_match('/title="([^"]*)"/', $html, $matches));
+        // the tooltip displays the decoded attribute as HTML
+        $tooltip = html_entity_decode($matches[1]);
+        self::assertStringNotContainsString('<img', $tooltip);
+        self::assertStringContainsString('&lt;img', $tooltip);
+    }
+
+    public function testListOfPapersEscapesTheNamesOfTheReviewers(): void
+    {
+        $named = $this->createMock(\Episciences_User_Tmp::class);
+        $named->method('getScreenName')->willReturn(self::PAYLOAD . ' screen name');
+        // without screen name, the full name of the account is displayed
+        $unnamed = $this->createMock(\Episciences_User_Tmp::class);
+        $unnamed->method('getScreenName')->willReturn('');
+        $unnamed->method('getFullName')->willReturn(self::PAYLOAD . ' full name');
+
+        $paper = $this->paperWithTitle('Title');
+        $paper->method('getUid')->willReturn(5);
+        $paper->method('getReviewers')->willReturn([7 => $named, 8 => $unnamed]);
+
+        $view = $this->view();
+        $view->list = [$paper];
+        $view->review = $this->createMock(\Episciences_Review::class);
+        $view->volumes = [];
+        $view->sections = [];
+
+        // the reviewers are hidden from a visitor who is not logged in
+        $auth = \Zend_Auth::getInstance();
+        $previousStorage = $auth->getStorage();
+        $auth->setStorage(new \Zend_Auth_Storage_NonPersistent());
+        $auth->getStorage()->write(new \Episciences_User(['UID' => 100, 'SCREEN_NAME' => 'Editor']));
+        try {
+            $html = $this->renderWithRequest($view, 'administratepaper/datatable_list.phtml', 'administratepaper');
+        } finally {
+            $auth->setStorage($previousStorage);
+        }
+
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; screen name', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; full name', $html);
+    }
+
+    public function testRatingReportsEscapeTheNamesOfTheReviewerAndOfTheirSubstitute(): void
+    {
+        // the model removes the tags of a screen name, not its other special characters
+        \Episciences_User::setStaticCache(7, ['UID' => 7, 'LANGUEID' => 'en', 'uuid' => null, 'SCREEN_NAME' => 'Reviewer R&D']);
+        \Episciences_User::setStaticCache(8, ['UID' => 8, 'LANGUEID' => 'en', 'uuid' => null, 'SCREEN_NAME' => 'Substitute R&D']);
+        $previousAdapter = \Zend_Db_Table_Abstract::getDefaultAdapter();
+        \Zend_Db_Table_Abstract::setDefaultAdapter(new RecordingDbAdapter());
+
+        $paper = $this->paperWithTitle('Title');
+        $paper->method('getRatings')->willReturn([]);
+        $report = $this->createMock(\Episciences_Rating_Report::class);
+        $report->method('getUid')->willReturn(7);
+        $report->method('getOnbehalf_uid')->willReturn(8);
+        $report->method('getStatus')->willReturn(\Episciences_Rating_Report::STATUS_COMPLETED);
+        $report->method('getCriteria')->willReturn([]);
+
+        $view = $this->view();
+        $view->paper = $paper;
+        $view->reports = [7 => $report];
+        $view->isAllowedToSeeReportDetails = true;
+
+        try {
+            $html = $this->renderWithRequest($view, 'partials/paper_reports.phtml', 'administratepaper');
+        } finally {
+            \Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+            \Episciences_User::clearStaticCache();
+        }
+
+        self::assertStringContainsString('[ Reviewer R&amp;D ]', $html);
+        self::assertStringContainsString('[ Substitute R&amp;D ]', $html);
     }
 }

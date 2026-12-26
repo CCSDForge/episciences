@@ -65,7 +65,8 @@ class InitDevUsersCommand extends Command
                 try {
                     $firstname = $faker->firstName;
                     $lastname = $faker->lastName;
-                    $username = strtolower($firstname . '.' . $lastname . $faker->numberBetween(10, 99));
+                    // a login has no apostrophe (O'Connell): see Episciences\User\Validate\Username
+                    $username = str_replace("'", '', strtolower($firstname . '.' . $lastname . $faker->numberBetween(10, 99)));
                     $email = $faker->unique()->safeEmail;
 
                     $user = new Episciences_User();
