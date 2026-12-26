@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- [#1710](https://github.com/CCSDForge/episciences/pull/1710): Reviewer invitation: a new temporary account is no longer created for the e-mail address of an active account; the editor is asked to choose this account. The address of an account that may not review the paper (author, co-author, declared conflict of interest) is refused as soon as it is typed, or when the reviewer is invited again, even when this account is not activated yet.
 - [#1705](https://github.com/CCSDForge/episciences/pull/1705): Mail forms: searching for a recipient with an emoji no longer fails, it finds nobody; sending a mail to an address with a character that cannot be stored no longer fails either. Same fix for the login, lost password and lost login forms, which answer as for an unknown account.
 - [#1697](https://github.com/CCSDForge/episciences/pull/1697): User accounts: a name with a character that cannot be stored (e.g. an emoji) is refused with an error on the field, instead of an error page.
 - [#1696](https://github.com/CCSDForge/episciences/pull/1696): Lists of papers: the search accepts punctuation and emoji; `%` and `_` are searched as typed.

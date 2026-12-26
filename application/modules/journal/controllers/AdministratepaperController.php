@@ -1322,6 +1322,13 @@ class AdministratepaperController extends PaperDefaultController
                 $allJsReviewers[$uid]['email'] = $reviewer->getEMail();
             }
 
+            // A reviewer who may not review the paper is not invited again: the editor is told before writing the mail
+            $reinvitedUid = $this->view->js_uid;
+            if (is_int($reinvitedUid) && isset($allJsReviewers[$reinvitedUid]) && !$this->mayBeInvitedAgain($oPaper, $reinvitedUid, $allJsReviewers[$reinvitedUid])) {
+                $this->view->js_uid = null;
+                $this->view->reinvitationRefusal = 'Cette personne ne peut pas être invitée à relire cet article.';
+            }
+
             $this->view->allJsReviewers = Zend_Json::encode($allJsReviewers);
             // load templates
             for ($i = 1; $i <= 3; $i++) {
@@ -1767,6 +1774,20 @@ class AdministratepaperController extends PaperDefaultController
             return false;
         }
 
+        // The address of an account that may not review the paper, activated or not, is not invited either, with a new
+        // temporary account or an existing one
+        if ($isTmpReviewer && (new ReviewerCandidateSearch())->isAddressOfIneligibleAccount($paper, $recipient['email'], $this->conflictsOfInterestEnabled())) {
+            $this->refuseInvitedReviewer($paper, $reviewerId, $isTmpReviewer, 'reviewer_not_eligible', 'Cette personne ne peut pas être invitée à relire cet article.', $referer);
+            return false;
+        }
+
+        // No new temporary account for the address of an active account: this account is to be invited. An account not
+        // activated yet does not count: the invitation page offers its owner a new activation link
+        if ($reviewerId === 0 && Episciences_Reviewer_AccountResolver::findValidAccountUidByEmail(EmailPolicy::normalize($recipient['email'])) !== null) {
+            $this->refuseInvitedReviewer($paper, $reviewerId, $isTmpReviewer, 'reviewer_has_account', 'Un compte existe déjà avec cette adresse de courriel : veuillez choisir ce compte pour inviter cette personne.', $referer);
+            return false;
+        }
+
         // save temporary user in USER_TMP table
         if ($reviewerId === 0 && $isTmpReviewer) {
             $tmp_user = new Episciences_User_Tmp([
@@ -2186,6 +2207,23 @@ class AdministratepaperController extends PaperDefaultController
         }
 
         return $kept;
+    }
+
+    /**
+     * Whether a reviewer of the paper may be invited again; same checks as when the invitation is saved
+     * @param array<string, mixed> $reviewer type of invitation and e-mail address of the reviewer
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function mayBeInvitedAgain(Episciences_Paper $paper, int $uid, array $reviewer): bool
+    {
+        // a temporary account has its own ids: only its address tells whose it is
+        if ($reviewer['type'] === self::INVITATION_TYPE_NEW_USER) {
+            $email = is_string($reviewer['email']) ? $reviewer['email'] : '';
+
+            return !(new ReviewerCandidateSearch())->isAddressOfIneligibleAccount($paper, $email, $this->conflictsOfInterestEnabled());
+        }
+
+        return $this->findIneligibleUids($paper, [$uid], [$uid], Episciences_User_Assignment::ROLE_REVIEWER) === [];
     }
 
     /**
