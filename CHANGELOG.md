@@ -143,6 +143,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1533](https://github.com/CCSDForge/episciences/pull/1533): Author enrichment (`enrichment:creators`): update all author rows for a `paperid` when duplicate rows exist, instead of updating only the first row.
 - Document files of a paper (comments, copy-editing, data descriptor, temporary versions): reading follows the paper pages for deleted or removed papers and for the papers submitted by members of the editorial staff.
 - [#1671](https://github.com/CCSDForge/episciences/issues/1671): Mail history: the detail of a mail no longer shows some accented letters and special characters as HTML entities (e.g. `&eacute;`); the mails sent were correct.
+- [#1721](https://github.com/CCSDForge/episciences/issues/1721): Paper management: in the reassignment window, every occurrence of a tag is replaced (the second link to the paper was empty in the default mail); in the reviewer invitation window, a title or a name containing `$$` or `$&` is no longer altered
 
 ### Removed
 

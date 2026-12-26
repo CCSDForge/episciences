@@ -633,53 +633,34 @@ function replaceTags(string, reviewer, locale, asHtml = false) {
         paper_title = paper.title;
     }
 
-    string = string.replaceAll(
+    // a function as replacement: a "$" of the value is not a replacement pattern
+    const replace = (tag, v) => string.replaceAll(tag, () => value(v));
+
+    string = replace(
         '%%RATING_DEADLINE%%',
-        value(getLocaleDate(review['rating_deadline'], { language, country }))
+        getLocaleDate(review['rating_deadline'], { language, country })
     );
-    string = string.replaceAll(
+    string = replace(
         '%%INVITATION_DEADLINE%%',
-        value(
-            translateInvitationDeadline(review['invitation_deadline'], locale)
-        )
+        translateInvitationDeadline(review['invitation_deadline'], locale)
     );
-    string = string.replaceAll('%%REVIEW_CODE%%', value(review['code']));
-    string = string.replaceAll('%%REVIEW_NAME%%', value(review['name']));
+    string = replace('%%REVIEW_CODE%%', review['code']);
+    string = replace('%%REVIEW_NAME%%', review['name']);
     // if we don't have a screen_name, we use the full_name
-    string = reviewer.screen_name
-        ? string.replaceAll(
-              '%%RECIPIENT_SCREEN_NAME%%',
-              value(reviewer.screen_name)
-          )
-        : string.replaceAll(
-              '%%RECIPIENT_SCREEN_NAME%%',
-              value(reviewer.full_name)
-          );
-    string = string.replaceAll(
-        '%%RECIPIENT_USERNAME%%',
-        value(reviewer.user_name)
+    string = replace(
+        '%%RECIPIENT_SCREEN_NAME%%',
+        reviewer.screen_name ? reviewer.screen_name : reviewer.full_name
     );
-    string = string.replaceAll(
-        '%%RECIPIENT_FULL_NAME%%',
-        value(reviewer.full_name)
-    );
-    string = string.replaceAll('%%SENDER_FULL_NAME%%', value(editor.full_name));
-    string = string.replaceAll('%%SENDER_EMAIL%%', value(editor.email));
-    string = string.replaceAll('%%ARTICLE_ID%%', value(paper.id));
-    string = string.replaceAll(
-        '%%PERMANENT_ARTICLE_ID%%',
-        value(paper.paperId)
-    );
-    string = string.replaceAll('%%ARTICLE_TITLE%%', value(paper_title));
-    string = string.replaceAll(
-        '%%CONTRIBUTOR_FULL_NAME%%',
-        value(contributor.full_name)
-    );
-    string = string.replaceAll(
-        '%%CONTRIBUTOR_EMAIL%%',
-        value(contributor.email)
-    );
-    string = string.replaceAll('%%AUTHORS_NAMES%%', value(allAuthors));
+    string = replace('%%RECIPIENT_USERNAME%%', reviewer.user_name);
+    string = replace('%%RECIPIENT_FULL_NAME%%', reviewer.full_name);
+    string = replace('%%SENDER_FULL_NAME%%', editor.full_name);
+    string = replace('%%SENDER_EMAIL%%', editor.email);
+    string = replace('%%ARTICLE_ID%%', paper.id);
+    string = replace('%%PERMANENT_ARTICLE_ID%%', paper.paperId);
+    string = replace('%%ARTICLE_TITLE%%', paper_title);
+    string = replace('%%CONTRIBUTOR_FULL_NAME%%', contributor.full_name);
+    string = replace('%%CONTRIBUTOR_EMAIL%%', contributor.email);
+    string = replace('%%AUTHORS_NAMES%%', allAuthors);
 
     return string;
 }
