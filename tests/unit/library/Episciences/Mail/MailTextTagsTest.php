@@ -99,10 +99,10 @@ final class MailTextTagsTest extends TestCase
     public function testTheOtherTagsAreNotEscaped(): void
     {
         $mail = new Episciences_Mail('UTF-8');
-        $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_RATINGS, '<p><b>report</b></p>');
-        $mail->setRawBody('<div>%%PAPER_RATINGS%%</div>');
+        $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, 'https://example.org/paper?id=1&lang=en');
+        $mail->setRawBody('<div>%%PAPER_URL%%</div>');
 
-        self::assertStringContainsString('<p><b>report</b></p>', self::sentHtmlBody($mail));
+        self::assertSame('<div>https://example.org/paper?id=1&lang=en</div>', self::sentHtmlBody($mail));
     }
 
     /**
@@ -201,7 +201,15 @@ final class MailTextTagsTest extends TestCase
     public static function prefilledTagsAndValues(): array
     {
         $cases = [];
-        foreach ([Episciences_Mail_Tags::TAG_VOLUME_EDITORS, Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME] as $tag) {
+        $tags = [
+            Episciences_Mail_Tags::TAG_VOLUME_EDITORS,
+            Episciences_Mail_Tags::TAG_VOLUME_NAME,
+            Episciences_Mail_Tags::TAG_VOLUME_NUMBER,
+            Episciences_Mail_Tags::TAG_VOL_BIBLIOG_REF,
+            Episciences_Mail_Tags::TAG_SECTION_NAME,
+            Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,
+        ];
+        foreach ($tags as $tag) {
             foreach (self::valuesTypedByAUser() as $label => [$value]) {
                 $cases["$tag, $label"] = [$tag, $value];
             }

@@ -193,12 +193,32 @@ class Episciences_Mail_Tags
         self::TAG_ARTICLE_TITLE,
         // screen names of the volume editors, separated by ", " (Episciences_Volume::formatEditors())
         self::TAG_VOLUME_EDITORS,
+        // typed in the volume and section forms
+        self::TAG_VOLUME_NAME,
+        self::TAG_VOLUME_NUMBER,
+        self::TAG_VOL_BIBLIOG_REF,
+        self::TAG_SECTION_NAME,
         // usernames, one per line (UserDefaultController::sendLostLoginEmail()): the line breaks are kept
         self::TAG_MAIL_ACCOUNT_USERNAME_LIST,
         // free texts of the refusal form of an invitation (ReviewersManager::refuseInvitationForm()): the line breaks
         // are kept
         self::TAG_REVIEWER_SUGGESTION,
         self::TAG_REFUSAL_REASON,
+    ];
+
+    /**
+     * Tags holding the filtered HTML of a comment (Episciences_Comment::getMessage()) or of the review reports
+     * (partials/paper_report_mail_version.phtml): in the HTML body, Episciences_Mail::replaceTags() keeps their markup
+     * and escapes their entities once more
+     * (@see \Episciences\Mail\HtmlBody::escapeHtmlForDecodedHtmlBody())
+     */
+    public const array HTML_TAGS = [
+        self::TAG_COMMENT,
+        self::TAG_ANSWER,
+        self::TAG_REQUEST_MESSAGE,
+        self::TAG_REQUEST_ANSWER,
+        self::TAG_PAPER_RATING,
+        self::TAG_PAPER_RATINGS,
     ];
 
     /**

@@ -510,13 +510,16 @@ class Episciences_Mail extends Zend_Mail
 
     /**
      * Replaces the tags of the HTML body: the text tags (names, addresses, title… @see Episciences_Mail_Tags::TEXT_TAGS)
-     * are escaped for the body decoded by Episciences_Mail_Sender::send() (@see HtmlBody::escapeForDecodedHtmlBody())
+     * and the HTML tags (comments, reports, @see Episciences_Mail_Tags::HTML_TAGS) are escaped for the body decoded by
+     * Episciences_Mail_Sender::send() (@see HtmlBody::escapeForDecodedHtmlBody(), escapeHtmlForDecodedHtmlBody())
      * @param $text
      * @return mixed
      */
     public function replaceTags($text)
     {
-        return $this->renderTags($text, HtmlBody::escapeTextTagsForDecodedHtmlBody($this->getTags()));
+        $tags = HtmlBody::escapeTextTagsForDecodedHtmlBody($this->getTags());
+
+        return $this->renderTags($text, HtmlBody::escapeHtmlTagsForDecodedHtmlBody($tags));
     }
 
     /**
