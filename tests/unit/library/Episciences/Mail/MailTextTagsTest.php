@@ -205,6 +205,8 @@ final class MailTextTagsTest extends TestCase
             Episciences_Mail_Tags::TAG_VOLUME_EDITORS,
             Episciences_Mail_Tags::TAG_VOLUME_NAME,
             Episciences_Mail_Tags::TAG_VOLUME_NUMBER,
+            Episciences_Mail_Tags::TAG_VOLUME_YEAR,
+            Episciences_Mail_Tags::TAG_REVIEW_NAME,
             Episciences_Mail_Tags::TAG_VOL_BIBLIOG_REF,
             Episciences_Mail_Tags::TAG_SECTION_NAME,
             Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME,

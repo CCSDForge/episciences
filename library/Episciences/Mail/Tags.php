@@ -191,11 +191,13 @@ class Episciences_Mail_Tags
         self::TAG_NEW_EMAIL,
         self::TAG_FORMER_EMAIL,
         self::TAG_ARTICLE_TITLE,
+        self::TAG_REVIEW_NAME,
         // screen names of the volume editors, separated by ", " (Episciences_Volume::formatEditors())
         self::TAG_VOLUME_EDITORS,
-        // typed in the volume and section forms
+        // typed in the volume and section forms, or imported from a CSV file
         self::TAG_VOLUME_NAME,
         self::TAG_VOLUME_NUMBER,
+        self::TAG_VOLUME_YEAR,
         self::TAG_VOL_BIBLIOG_REF,
         self::TAG_SECTION_NAME,
         // usernames, one per line (UserDefaultController::sendLostLoginEmail()): the line breaks are kept
