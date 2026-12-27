@@ -44,7 +44,7 @@ $sid = $this->article->getSid();
         <?= $this->translate('Section :') ?>
     <?php endif; ?>
     <?php if ($sid && array_key_exists($sid, $this->sections)): ?>
-        <?= $this->translate($this->sections[$sid]->getNameKey()) ?>
+        <?= $this->escape($this->translate($this->sections[$sid]->getNameKey())) ?>
     <?php elseif (!$this->isPartial): ?>
         <?= $this->translate('Hors rubrique') ?>
     <?php endif; ?>

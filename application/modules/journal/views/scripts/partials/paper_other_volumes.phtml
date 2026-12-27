@@ -27,7 +27,7 @@ $othersVolumes = $article->getOtherVolumes();
 
             <li style="margin-bottom: 5px;">
                 <span class="sv-<?= $volume->getVid() ?>">
-                      <?= $volume->getNameKey() ?>
+                      <?= $this->escape($volume->getNameKey()) ?>
                       <?= $this->partial('partials/paper_volume_position.phtml', [
                           'docId' => $article->getDocid(),
                           'vid' => $currentVid,

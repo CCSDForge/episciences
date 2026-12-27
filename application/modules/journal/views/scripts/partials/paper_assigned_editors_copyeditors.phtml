@@ -33,7 +33,7 @@ $userRole = $this->userRole;
                     $sectionNames = array();
                     foreach ($sections as $section) {
                         /** @var  Episciences_Section $section */
-                        $sectionNames[] = '"' . $section->getNameKey() . '"';
+                        $sectionNames[] = '"' . $this->escape($section->getNameKey()) . '"'; // the tooltip displays HTML
                     }
                     $msg .= implode(', ', $sectionNames);
                 } else {
