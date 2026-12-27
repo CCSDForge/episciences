@@ -118,9 +118,9 @@ class Episciences_Rating_Report_Access
      * 1. Report author (reviewer who authored or on-behalf) — takes priority even
      *    when the same user also holds an editorial role, so authors always keep
      *    full access to their own report, including drafts (WIP).
-     * 2. Editorial staff (secretary, editor, copy editor, or editor / guest editor /
+     * 2. Paper author (depositor), whatever their other roles in the journal
+     * 3. Editorial staff (secretary, editor, copy editor, or editor / guest editor /
      *    copy editor assigned to the paper)
-     * 3. Paper author (depositor)
      *
      * Returns null for unauthenticated users or users with no recognized role.
      *
@@ -151,14 +151,14 @@ class Episciences_Rating_Report_Access
             }
         }
 
+        // Check paper author, as on the paper page (isOwner() also covers a user signed in as another one)
+        if ($uid !== null && $uid !== 0 && ((int)$paper->getUid() === $uid || $paper->isOwner())) {
+            return self::ROLE_PAPER_AUTHOR;
+        }
+
         // Check editorial staff
         if (self::isEditorialStaff($paper, $uid, $review, $isSecretary, $isEditor, $isCopyEditor)) {
             return self::ROLE_EDITORIAL_STAFF;
-        }
-
-        // Check paper author
-        if ($uid !== null && $uid !== 0 && (int)$paper->getUid() === $uid) {
-            return self::ROLE_PAPER_AUTHOR;
         }
 
         return null;
