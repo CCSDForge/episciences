@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <text>
+    <body>
+      <div xml:id="item_0" type="criterion">
+        <head><label xml:lang="en">Public criterion</label></head>
+        <ref type="attachment">public.pdf</ref>
+        <fs><f name="visibility"><symbol value="public"/></f></fs>
+      </div>
+      <div xml:id="item_1" type="criterion">
+        <head><label xml:lang="en">Criterion for the author</label></head>
+        <ref type="attachment">contributor.pdf</ref>
+        <fs><f name="visibility"><symbol value="contributor"/></f></fs>
+      </div>
+      <div xml:id="item_2" type="criterion">
+        <head><label xml:lang="en">Criterion for the editors</label></head>
+        <ref type="attachment">editors.pdf</ref>
+        <fs><f name="visibility"><symbol value="editors"/></f></fs>
+      </div>
+    </body>
+  </text>
+</TEI>
