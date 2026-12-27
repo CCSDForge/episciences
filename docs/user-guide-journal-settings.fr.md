@@ -106,7 +106,7 @@ Reprise dans le pied de page du site, les exports et les métadonnées diffusée
 
 | Réglage | Effet quand il est activé |
 |---|---|
-| Cloisonner les rédacteurs | Un rédacteur ne voit que les articles qui lui sont assignés. Dans les [statistiques des relecteurs](user-guide-reviewer-statistics.fr.md#qui-voit-quoi-), il ne voit que les relecteurs de ces articles. |
+| Cloisonner les rédacteurs | Un rédacteur ne voit que les articles qui lui sont assignés, même s'il est aussi préparateur de copie. Dans les [statistiques des relecteurs](user-guide-reviewer-statistics.fr.md#qui-voit-quoi-), il ne voit que les relecteurs de ces articles. |
 | Accepter / Refuser / Demander des modifications / Publier | Le rédacteur peut prendre lui-même ces décisions. Sinon, il peut seulement les suggérer. |
 | Abandonner le processus de publication | Le rédacteur peut retirer un article du processus. |
 | Modifier les templates de mails | Le rédacteur peut adapter les courriels automatiques. |

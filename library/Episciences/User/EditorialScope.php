@@ -32,4 +32,28 @@ final class EditorialScope
             && Episciences_Auth::isEditor(RVID, true)
             && !$journal->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS);
     }
+
+    /**
+     * Whether these roles handle every paper of a journal, the copy editors included: without it, only the assigned papers.
+     *
+     * The role of editor is checked first: the journal that encapsulates its editors also restricts those who are copy
+     * editors, even if it does not encapsulate its copy editors.
+     */
+    public static function rolesHandleEveryPaper(
+        bool $isSecretary,
+        bool $isEditor,
+        bool $isCopyEditor,
+        bool $encapsulateEditors,
+        bool $encapsulateCopyEditors
+    ): bool {
+        if ($isSecretary) {
+            return true;
+        }
+
+        if ($isEditor) {
+            return !$encapsulateEditors;
+        }
+
+        return $isCopyEditor && !$encapsulateCopyEditors;
+    }
 }
