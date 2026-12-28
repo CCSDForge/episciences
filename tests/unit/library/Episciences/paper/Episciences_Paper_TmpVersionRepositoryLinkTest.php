@@ -6,6 +6,7 @@ namespace unit\library\Episciences\paper;
 
 use Episciences_Paper;
 use Episciences_Repositories;
+use Episciences_ReviewsManager;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use ReflectionProperty;
@@ -19,11 +20,16 @@ use Zend_Registry;
  *
  * @covers Episciences_Paper::getDocUrl
  * @covers Episciences_Paper::findLatestRepositoryVersion
- * @covers Episciences_Paper::getRepositoryToJson
+ * @covers Episciences_Paper::toJson
  */
 final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
 {
     private const PAPER_ID = 999005;
+    private const JOURNAL_ID = 999005;
+    private const RECORD = '<record xmlns="http://www.openarchives.org/OAI/2.0/"><metadata>'
+        . '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        . '<dc:title>Title</dc:title><dc:creator>Doe, Jane</dc:creator><dc:language>en</dc:language>'
+        . '</oai_dc:dc></metadata></record>';
     private const TMP_IDENTIFIER = self::PAPER_ID . '/["a.pdf","b.pdf"]';
 
     private ?Zend_Db_Adapter_Abstract $db = null;
@@ -61,6 +67,14 @@ final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
 
         $this->db = $db;
         $this->db->beginTransaction();
+        $this->db->insert(T_REVIEW, [
+            'RVID' => self::JOURNAL_ID,
+            'CODE' => 'tmp-version-link-test',
+            'NAME' => 'Temporary version link test journal',
+            'STATUS' => 1,
+            'CREATION' => '2020-01-01 00:00:00',
+            'PIWIKID' => 0,
+        ]);
     }
 
     protected function tearDown(): void
@@ -70,6 +84,8 @@ final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
         }
 
         $this->db->rollBack();
+        // The test journal is rolled back: it must not stay in the cache for the next tests
+        Episciences_ReviewsManager::clearCache();
 
         if ($this->hadMetadataSources) {
             Zend_Registry::set('metadataSources', $this->originalMetadataSources);
@@ -156,40 +172,43 @@ final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
         self::assertCount(2, $tmp->getPreviousVersions() ?? []);
     }
 
-    public function testJsonRepositoryOfATemporaryVersion(): void
+    public function testJsonDocumentOfATemporaryVersion(): void
     {
         $this->insertVersion(1, 'hal-1', Episciences_Repositories::HAL_REPO_ID, '2020-01-01');
         $tmp = $this->insertVersion(1.01, self::TMP_IDENTIFIER, 0, '2020-01-02');
+
+        $current = $this->currentVersionOfJsonDocument($tmp);
 
         self::assertSame([
             'name' => 'Episciences',
             'type' => 'repository',
             'doc_url' => 'https://hal.science/hal-1v1',
             'paper_url' => null,
-        ], $this->repositoryToJson($tmp));
+        ], $current['repository']);
+        self::assertSame(['a.pdf', 'b.pdf'], array_column($current['files'], 'name'));
     }
 
-    public function testJsonRepositoryOfARepositoryVersionIsUnchanged(): void
+    public function testJsonDocumentOfARepositoryVersion(): void
     {
         $paper = $this->insertVersion(1, 'hal-1', Episciences_Repositories::HAL_REPO_ID, '2020-01-01');
 
-        $repository = $this->repositoryToJson($paper);
+        $repository = $this->currentVersionOfJsonDocument($paper)['repository'];
 
-        self::assertSame('https://hal.science/%%IDv%%VERSION', $repository['doc_url'] ?? null);
-        self::assertSame('https://hal.science/%%IDv%%VERSION/document', $repository['paper_url'] ?? null);
+        self::assertSame('https://hal.science/hal-1v1', $repository['doc_url']);
+        self::assertSame('https://hal.science/hal-1v1/document', $repository['paper_url']);
     }
 
     private function insertVersion(float $version, string $identifier, int|string $repoId, string $date): Episciences_Paper
     {
         $this->db?->insert(T_PAPERS, [
             'PAPERID' => self::PAPER_ID,
-            'RVID' => RVID,
+            'RVID' => self::JOURNAL_ID,
             'UID' => 1,
             'STATUS' => Episciences_Paper::STATUS_SUBMITTED,
             'IDENTIFIER' => $identifier,
             'VERSION' => $version,
             'REPOID' => $repoId,
-            'RECORD' => '<record/>',
+            'RECORD' => self::RECORD,
             'WHEN' => $date . ' 00:00:00',
             'SUBMISSION_DATE' => '2020-01-01 00:00:00',
         ]);
@@ -203,11 +222,15 @@ final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
     }
 
     /**
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    private function repositoryToJson(Episciences_Paper $paper): ?array
+    private function currentVersionOfJsonDocument(Episciences_Paper $paper): array
     {
-        return (new ReflectionMethod(Episciences_Paper::class, 'getRepositoryToJson'))->invoke($paper);
+        $json = $paper->toJson();
+        self::assertIsString($json);
+        $document = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+
+        return $document['database']['current'];
     }
 
     private function resetRepositoriesCache(): void
