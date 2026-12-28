@@ -1,3 +1,4 @@
+<?php $this->layout()->pageTitle = $this->translate('Erreur'); ?>
 <div class="es-block-focus es-block-focus-red fixed">
     <h4 class="text-danger" style="margin-bottom: 20px"><?php echo $this->escape($this->translate($this->message)) ?></h4>
     <?php if (isset($this->description)) : ?>

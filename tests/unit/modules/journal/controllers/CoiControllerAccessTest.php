@@ -72,6 +72,9 @@ final class CoiControllerAccessTest extends ControllerTestCase
 
     private bool $withCoAuthor = false;
 
+    /** Not computed from the record on the command line */
+    private string $paperXml = '';
+
     #[\Override]
     public static function setUpBeforeClass(): void
     {
@@ -627,6 +630,22 @@ final class CoiControllerAccessTest extends ControllerTestCase
         self::assertIsArray($result->view->metadata);
     }
 
+    public function testReportPageKeepsASingleMainHeading(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_EDITOR]);
+        $this->loggedConflictAnswer = Episciences_Paper_Conflict::AVAILABLE_ANSWER['later'];
+        $this->paperXml = '<record><metadata>'
+            . '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            . '<dc:title>Paper title</dc:title></oai_dc:dc></metadata></record>';
+
+        $result = $this->dispatch(CoiController::class, 'report', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        // the main heading of the page is in its view
+        $details = (string)$result->view?->paper->getXslt();
+        self::assertStringContainsString('<h2 class="panel-title"', $details);
+        self::assertStringNotContainsString('<h1', $details);
+    }
+
     public function testReportRejectsNonStringMessageViaFormValidation(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_EDITOR]);
@@ -715,6 +734,7 @@ final class CoiControllerAccessTest extends ControllerTestCase
                 'WHEN' => '2026-01-01 00:00:00',
                 'SUBMISSION_DATE' => '2026-01-01 00:00:00',
                 'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+                'XML' => $this->paperXml,
                 'RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
                     . '<dc:title>Paper title</dc:title><dc:creator>Lovelace, Ada</dc:creator></oai_dc:dc></metadata></record>',
             ];

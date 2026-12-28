@@ -1,6 +1,8 @@
 <?php
 
 if ($this->volumes) {
+    // the page title has markup, for the <h1> only
+    $this->headTitle(RVNAME . ' - ' . $this->translate('Volumes') . ' (' . count($this->volumes) . ')');
     $this->layout()->pageTitle = $this->translate('Volumes') . '<span class="badge badge-secondary" style="margin-left: 5px;">' . count($this->volumes) . '</span>';
 }
 

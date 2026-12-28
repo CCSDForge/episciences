@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\User\EditorialScope;
+
 require_once APPLICATION_PATH . '/modules/common/controllers/UserDefaultController.php';
 
 /**
@@ -28,7 +30,7 @@ class UserController extends UserDefaultController
         $this->view->user['editorSections'] = null;
 
         // Bloc "Gérer la revue"
-        if (Episciences_Auth::isSecretary() || (Episciences_Auth::isEditor(RVID, true) && !$review->getSetting('encapsulateEditors'))) {
+        if (EditorialScope::managesEveryPaper($review)) {
             $settings = [
                 'isNot' =>
                     [

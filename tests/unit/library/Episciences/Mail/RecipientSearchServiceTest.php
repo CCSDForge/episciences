@@ -96,6 +96,29 @@ final class RecipientSearchServiceTest extends TestCase
         self::assertSame([], $this->queries);
     }
 
+    /**
+     * The user tables cannot store these characters, and MySQL refuses the comparison
+     */
+    public function testAnEmojiDoesNotReachTheDatabase(): void
+    {
+        self::assertSame([], $this->service()->search(self::RVID, self::allUsers(), "ada \u{1F52C}"));
+        self::assertSame([], $this->queries);
+    }
+
+    public function testAMalformedTextDoesNotReachTheDatabase(): void
+    {
+        self::assertSame([], $this->service()->search(self::RVID, self::allUsers(), "ada \u{1F52C}\xFF"));
+        self::assertSame([], $this->service()->search(self::RVID, self::allUsers(), "\xFF\xFE"));
+        self::assertSame([], $this->queries);
+    }
+
+    public function testOtherAlphabetsAreSearched(): void
+    {
+        $this->service()->search(self::RVID, self::allUsers(), 'тест');
+
+        self::assertStringContainsString("u.LASTNAME LIKE 'тест%'", $this->lastQuery());
+    }
+
     public function testWildcardsAreSearchedLiterally(): void
     {
         $this->service()->search(self::RVID, self::allUsers(), '%%');
@@ -272,6 +295,22 @@ final class RecipientSearchServiceTest extends TestCase
     public function testResolveEmailsWithoutAddressDoesNotQuery(): void
     {
         self::assertSame([], $this->service()->resolveEmails(self::RVID, ['', '  ']));
+        self::assertSame([], $this->queries);
+    }
+
+    public function testResolveEmailsLeavesOutTheAddressesThatCannotBeStored(): void
+    {
+        $rows = [['UID' => '1', 'EMAIL' => 'ada@example.org']];
+
+        $resolved = $this->service([$rows])->resolveEmails(self::RVID, ["ada@\u{20BB7}.example", 'ada@example.org']);
+
+        self::assertSame(['ada@example.org' => 1], $resolved);
+        self::assertStringContainsString("u.EMAIL IN ('ada@example.org')", $this->lastQuery());
+    }
+
+    public function testResolveEmailsWithoutStorableAddressDoesNotQuery(): void
+    {
+        self::assertSame([], $this->service()->resolveEmails(self::RVID, ["ada@\u{20BB7}.example"]));
         self::assertSame([], $this->queries);
     }
 

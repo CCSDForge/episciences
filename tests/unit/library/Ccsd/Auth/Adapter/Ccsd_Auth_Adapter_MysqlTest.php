@@ -3,20 +3,23 @@
 namespace unit\library\Ccsd\Auth\Adapter;
 
 use Ccsd\Auth\Adapter\Mysql;
+use Ccsd_Db_Adapter_Cas;
 use Ccsd_User_Models_User;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use ReflectionProperty;
 use Zend_Auth_Exception;
+use Zend_Auth_Result;
 use Zend_Controller_Action;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
+use Zend_Db_Adapter_Pdo_Mysql;
 use Zend_View;
 
 /**
  * Unit tests for Ccsd\Auth\Adapter\Mysql
  *
- * authenticate() and logout() require DB/session — not tested here.
+ * The queries of authenticate() and logout() require DB/session: not tested here.
  * All pure-logic paths are covered.
  *
  * Bug fixes covered:
@@ -276,5 +279,43 @@ class Ccsd_Auth_Adapter_MysqlTest extends TestCase
     {
         $this->expectNotToPerformAssertions();
         $this->callSetCredential('S3cur3P@ssw0rd!');
+    }
+
+    // ------------------------------------------------------------------
+    // authenticate: username that the accounts table cannot store
+    // ------------------------------------------------------------------
+
+    /**
+     * @dataProvider usernamesThatCannotBeStored
+     */
+    public function testAUsernameThatCannotBeStoredIsRefusedWithoutQuery(string $username): void
+    {
+        $db = $this->createMock(Zend_Db_Adapter_Pdo_Mysql::class);
+        $db->expects($this->never())->method('select');
+        $db->expects($this->never())->method('fetchRow');
+        $property = new ReflectionProperty(Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
+        $previous = $property->getValue();
+        $property->setValue(null, $db);
+
+        try {
+            $this->callSetUsername($username);
+            $this->callSetCredential('secret');
+            $result = $this->adapter->authenticate();
+        } finally {
+            $property->setValue(null, $previous);
+        }
+
+        $this->assertFalse($result->isValid());
+        $this->assertSame(Zend_Auth_Result::FAILURE_CREDENTIAL_INVALID, $result->getCode());
+        $this->assertNull($result->getIdentity());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function usernamesThatCannotBeStored(): iterable
+    {
+        yield 'emoji' => ["ada\u{1F52C}"];
+        yield 'malformed UTF-8' => ["ada\xFF"];
     }
 }

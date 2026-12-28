@@ -129,7 +129,7 @@ Logs are retained for **180 days**.
 | `unknown_resource` | `AccessLog::UNKNOWN_RESOURCE` | XHR request targeting non-existent resource |
 | `http_forbidden` | `AccessLog::HTTP_FORBIDDEN` | 401/403 response not logged by a more specific event |
 | `access_redirected` | `AccessLog::ACCESS_REDIRECTED` | Access refused by redirecting the user elsewhere |
-| `not_found_masked` | `AccessLog::NOT_FOUND_MASKED` | Access refused by answering "not found", to hide that the resource exists (e.g. reviewer invitation of another journal) |
+| `not_found_masked` | `AccessLog::NOT_FOUND_MASKED` | Access refused by answering "not found", to hide that the resource exists (e.g. reviewer invitation of another journal, statistics of a reviewer the user may not see) |
 
 ### Checking the Log Locally
 
@@ -160,6 +160,8 @@ Each scenario uses its own User-Agent, so only the events of the run are read:
 ### Parameter Redaction (`ParamRedactor`)
 Sensitive query parameters (passwords, auth tokens, session cookies, API secrets) are stripped or masked before being written to disk.
 
+The security log also masks the `email` route and query parameters (`AccessLog::PERSONAL_PARAMS`): a page address may hold the e-mail of a person, which is of no use to analyse a denial. The rest of the event (user, page, reason, other parameters) is kept.
+
 ---
 
 ## 6. CSRF & Anti-Abuse Defenses
@@ -176,6 +178,7 @@ Sensitive query parameters (passwords, auth tokens, session cookies, API secrets
 | Rule | Class | Where it applies |
 | :--- | :--- | :--- |
 | First, middle and last names are plain text: no `<` or `>`, no control character, no HTML character reference, with or without its final semicolon. A lone `&` is allowed (`Smith & Sons`). | `Episciences\User\Validate\PersonName` | Account creation and edition forms, invitation of a new reviewer, account created when an invitation is accepted on behalf of a reviewer |
+| First, middle, last and displayed names, title and login have no character beyond U+FFFF (e.g. an emoji): the account tables are in `utf8mb3`. To remove once they are in `utf8mb4`. | `Episciences\User\Validate\SupportedCharacters` | Account creation and edition forms, account created when an invitation is accepted on behalf of a reviewer (first and last names) |
 | A login has 3 to 100 letters, digits, spaces and `_ - . @ +` | `Episciences\User\Validate\Username` | Account creation, account created on behalf of a reviewer |
 
 - **Existing accounts are not checked.** Some were created before these rules or by other applications, and they must keep working: validate a name where it is typed, never in the setters of the user models.
