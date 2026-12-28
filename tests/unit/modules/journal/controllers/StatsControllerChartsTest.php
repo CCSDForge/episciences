@@ -27,6 +27,7 @@ class StatsControllerChartsTest extends TestCase
     private const METADATA_SOURCES = [
         0 => ['id' => '0', 'name' => 'Episciences', 'type' => 'repository'],
         1 => ['id' => '1', 'name' => 'HAL', 'type' => 'repository'],
+        2 => ['id' => '2', 'name' => 'arXiv', 'type' => 'repository'],
     ];
 
     private bool $hadMetadataSources;
@@ -111,10 +112,10 @@ class StatsControllerChartsTest extends TestCase
 
         $this->assertSame(['2022', '2023', '2024'], $charts['years']);
         $this->assertSame([
-            ['label' => 'Submissions', 'data' => [3, 27, 29]],
-            ['label' => 'Accepted', 'data' => [0, 11, 13]],
-            ['label' => 'Refused', 'data' => [0, 8, 12]],
-            ['label' => 'Published', 'data' => [0, 5, 15]],
+            ['key' => 'submitted', 'label' => 'Submissions', 'data' => [3, 27, 29]],
+            ['key' => 'accepted', 'label' => 'Accepted', 'data' => [0, 11, 13]],
+            ['key' => 'refused', 'label' => 'Refused', 'data' => [0, 8, 12]],
+            ['key' => 'published', 'label' => 'Published', 'data' => [0, 5, 15]],
         ], $charts['byYear']['datasets']);
         $this->assertSame(['2023' => 423], $charts['byYear']['imported']);
     }
@@ -142,6 +143,60 @@ class StatsControllerChartsTest extends TestCase
 
         $this->assertSame([3, 27, 29], $byRepo['HAL']);
         $this->assertTrue(self::charts()['byRepo']['stacked']);
+    }
+
+    public function testBuildChartsData_ByRepository_SeveralYears_EveryRepositoryInTheTable(): void
+    {
+        $byYearAndRepo = [];
+
+        foreach (range(1, 14) as $i) {
+            $byYearAndRepo['Archive ' . $i] = ['submissions' => $i];
+        }
+
+        $byRepo = StatsController::buildChartsData(
+            ['nbSubmissions' => ['submissionsByRepo' => [2023 => $byYearAndRepo, 2024 => $byYearAndRepo]]],
+            [2023, 2024],
+            [],
+            self::LABELS + ['otherRepositories' => 'Others (%s repositories)']
+        )['byRepo'];
+
+        $this->assertSame(['2023', '2024'], $byRepo['labels']);
+        $this->assertCount(14, $byRepo['datasets']);
+        $this->assertCount(11, $byRepo['chartDatasets']);
+        // 1 + 2 + 3 + 4
+        $this->assertSame(['key' => 'others', 'label' => 'Others (4 repositories)', 'data' => [10, 10]], $byRepo['chartDatasets'][10]);
+    }
+
+    public function testBuildChartsData_ByRepository_SingleYear_OneBarByRepositorySorted(): void
+    {
+        $byRepo = StatsController::buildChartsData(
+            ['nbSubmissions' => ['submissionsByRepo' => [2024 => ['HAL' => ['submissions' => 9], 'arXiv' => ['submissions' => 12]]]]],
+            [2024],
+            [2024 => ['HAL' => 2]],
+            self::LABELS
+        )['byRepo'];
+
+        $this->assertFalse($byRepo['stacked']);
+        $this->assertSame(['arXiv', 'HAL'], $byRepo['labels']);
+        $this->assertSame([['key' => 'submitted', 'label' => 'Submissions', 'data' => [12, 7]]], $byRepo['datasets']);
+        $this->assertSame($byRepo['labels'], $byRepo['chartLabels']);
+        $this->assertSame($byRepo['datasets'], $byRepo['chartDatasets']);
+    }
+
+    public function testBuildChartsData_ByRepository_SingleYear_RepositoryWithoutSubmissionOnlyInTheTable(): void
+    {
+        // the papers of HAL are all imported
+        $byRepo = StatsController::buildChartsData(
+            ['nbSubmissions' => ['submissionsByRepo' => [2024 => ['HAL' => ['submissions' => 2], 'arXiv' => ['submissions' => 12]]]]],
+            [2024],
+            [2024 => ['HAL' => 2]],
+            self::LABELS
+        )['byRepo'];
+
+        $this->assertSame(['arXiv', 'HAL'], $byRepo['labels']);
+        $this->assertSame([12, 0], $byRepo['datasets'][0]['data']);
+        $this->assertSame(['arXiv'], $byRepo['chartLabels']);
+        $this->assertSame([12], $byRepo['chartDatasets'][0]['data']);
     }
 
     /**
@@ -336,7 +391,7 @@ class StatsControllerChartsTest extends TestCase
         $labels = StatsController::chartLabels(false);
 
         $this->assertSame('Soumissions', $labels['submitted']);
-        // the other series and their order (which gives their colour) are unchanged
+        // the other series and their order are unchanged
         $this->assertSame(array_keys(StatsController::CHART_LABELS), array_keys($labels));
         $this->assertSame(
             array_diff_key(StatsController::CHART_LABELS, ['submitted' => true]),

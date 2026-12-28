@@ -5,7 +5,11 @@
 const path = require('path');
 
 const {
-    STAT_SERIES_COLORS,
+    STAT_COLORS,
+    STAT_DEFAULT_COLOR,
+    STAT_OUTLINES,
+    statSeriesColor,
+    statHorizontalChartHeight,
     statGroupWidth,
     statChartMaxWidth,
     buildBarChartConfig,
@@ -22,7 +26,29 @@ function datasets() {
     ];
 }
 
+const STATUS_COLOURS = {
+    '--paper-status-4': '#99dd00',
+    '--paper-status-5': '#fe1b00',
+    '--paper-status-16': '#009527',
+};
+
+// the variables given by the stylesheet
+function setStatusColours() {
+    Object.entries(STATUS_COLOURS).forEach(([name, colour]) =>
+        document.documentElement.style.setProperty(name, colour)
+    );
+}
+
+function unsetStatusColours() {
+    Object.keys(STATUS_COLOURS).forEach(name =>
+        document.documentElement.style.removeProperty(name)
+    );
+}
+
 describe('buildBarChartConfig', function () {
+    beforeEach(setStatusColours);
+    afterEach(unsetStatusColours);
+
     afterEach(function () {
         delete global.ChartDataLabels;
     });
@@ -49,25 +75,58 @@ describe('buildBarChartConfig', function () {
         expect(config.plugins).toEqual([]);
     });
 
-    it('colours the series by their position, in the fixed order', function () {
-        const config = buildBarChartConfig(
+    it('colours the series by their key, whatever their position', function () {
+        const colours = datasets =>
+            buildBarChartConfig(['2022'], datasets).data.datasets.map(
+                d => d.backgroundColor
+            );
+        const refused = { key: 'refused', label: 'a', data: [1] };
+        const accepted = { key: 'accepted', label: 'b', data: [2] };
+
+        expect(colours([refused, accepted])).toEqual(['#fe1b00', '#99dd00']);
+        expect(colours([accepted])).toEqual(['#99dd00']);
+        expect(colours([{ label: 'Users', data: [3] }])).toEqual([
+            STAT_DEFAULT_COLOR,
+        ]);
+    });
+
+    it('never gives the same colour to two series of a chart, nor to a delay and a status', function () {
+        const colours = keys => keys.map(key => statSeriesColor(key));
+        const indicators = colours([
+            'submitted',
+            'accepted',
+            'refused',
+            'published',
+            'acceptanceDelay',
+            'publicationDelay',
+        ]);
+        const repositories = colours([
+            ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => 'repository' + i),
+            'others',
+        ]);
+
+        expect(new Set(indicators).size).toBe(6);
+        expect(new Set(repositories).size).toBe(12);
+    });
+
+    it('outlines the accepted papers only', function () {
+        const [accepted, published] = buildBarChartConfig(
             ['2022'],
             [
-                { label: 'a', data: [1] },
-                { label: 'b', data: [2] },
-                { label: 'c', data: [3] },
+                { key: 'accepted', label: 'a', data: [1] },
+                { key: 'published', label: 'b', data: [2] },
             ]
-        );
+        ).data.datasets;
 
-        expect(config.data.datasets.map(d => d.backgroundColor)).toEqual(
-            STAT_SERIES_COLORS.slice(0, 3)
-        );
-        expect(STAT_SERIES_COLORS.slice(0, 4)).toEqual([
-            '#2a78d6',
-            '#eb6834',
-            '#1baf7a',
-            '#eda100',
-        ]);
+        expect(accepted.borderColor).toBe(STAT_OUTLINES.accepted);
+        expect(accepted.borderWidth).toBe(1);
+        expect(published.borderColor).toBeUndefined();
+    });
+
+    it('keeps a visible colour without the stylesheet', function () {
+        unsetStatusColours();
+
+        expect(statSeriesColor('accepted')).toBe(STAT_DEFAULT_COLOR);
     });
 
     it('does not change the data nor the given datasets', function () {
@@ -286,6 +345,65 @@ describe('createBarChart', function () {
         expect(document.querySelector('.stat-chart').style.maxWidth).toBe(
             statChartMaxWidth(1, 2) + 'px'
         );
+    });
+
+    it('draws the grouped series, the table keeps them all', function () {
+        global.Chart = jest.fn();
+
+        createBarChart('by-year', ['2022', '2023', '2024'], datasets(), {
+            chartDatasets: [
+                { key: 'others', label: 'Others', data: [3, 38, 42] },
+            ],
+        });
+
+        expect(
+            global.Chart.mock.calls[0][1].data.datasets.map(d => d.label)
+        ).toEqual(['Others']);
+        expect(
+            document.querySelectorAll('.stat-chart-data thead th')
+        ).toHaveLength(3);
+    });
+
+    it('gives every horizontal bar its room', function () {
+        global.Chart = jest.fn();
+        document.body.innerHTML =
+            '<div class="stat-chart"><canvas id="repos"></canvas></div>';
+        const labels = Array.from({ length: 20 }, (_, i) => 'repo' + i);
+
+        createBarChart(
+            'repos',
+            labels,
+            [{ label: 'a', data: labels.map(() => 1) }],
+            {
+                horizontal: true,
+                fitHeight: true,
+            }
+        );
+
+        expect(document.querySelector('.stat-chart').style.height).toBe(
+            '660px'
+        );
+        expect(statHorizontalChartHeight(1)).toBe(160);
+    });
+
+    it('draws some of the categories only, the table keeps them all', function () {
+        global.Chart = jest.fn();
+
+        createBarChart(
+            'by-year',
+            ['HAL', 'arXiv'],
+            [{ label: 'a', data: [4, 0] }],
+            {
+                horizontal: true,
+                chartLabels: ['HAL'],
+                chartDatasets: [{ label: 'a', data: [4] }],
+            }
+        );
+
+        expect(global.Chart.mock.calls[0][1].data.labels).toEqual(['HAL']);
+        expect(
+            document.querySelectorAll('.stat-chart-data tbody tr')
+        ).toHaveLength(2);
     });
 
     it('does nothing without canvas or data', function () {

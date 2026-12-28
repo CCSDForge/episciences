@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Api\DelegatedTokenClient;
+use Episciences\Statistics\RepositorySeries;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
@@ -9,7 +10,7 @@ use Psr\Log\NullLogger;
 
 class StatsController extends Zend_Controller_Action
 {
-    // series of the charts (translated), in their order: the colour of a series is given by its position
+    // series of the charts (translated), in their order; their key gives their colour (public/js/stats/common.js)
     public const CHART_LABELS = [
         'submitted' => 'Soumissions (hors imports)',
         'accepted' => 'Acceptés',
@@ -18,6 +19,7 @@ class StatsController extends Zend_Controller_Action
         'acceptanceDelay' => 'Dépôt → acceptation',
         'publicationDelay' => 'Dépôt → publication',
         'users' => "Nombre d'utilisateurs",
+        'otherRepositories' => 'Autres (%s archives)',
     ];
 
     public const ACCEPTED_SUBMISSIONS = Episciences_Paper::ACCEPTED_SUBMISSIONS;
@@ -482,6 +484,7 @@ class StatsController extends Zend_Controller_Action
 
         foreach (['submitted' => null, 'accepted' => 'accepted', 'refused' => 'refused', 'published' => 'published'] as $series => $key) {
             $yearsDatasets[] = [
+                'key' => $series,
                 'label' => $labels[$series] ?? $series,
                 'data' => array_map(
                     static fn($year) => $key === null ? max(0, $count($year, 'submissions') - $count($year, 'imported')) : $count($year, $key),
@@ -490,7 +493,7 @@ class StatsController extends Zend_Controller_Action
             ];
         }
 
-        // repositories in a stable order (their identifier), so that each one keeps its colour
+        // repositories in a stable order (their identifier)
         $repositories = [];
 
         foreach ($years as $year) {
@@ -508,10 +511,11 @@ class StatsController extends Zend_Controller_Action
         $ids = array_map(static fn($label) => (int)($repositoryIds[$label]['id'] ?? PHP_INT_MAX), $repositories);
         array_multisort($ids, SORT_NUMERIC, $repositories);
 
-        $repoDatasets = [];
+        $repoSeries = [];
 
-        foreach ($repositories as $repository) {
-            $repoDatasets[] = [
+        foreach ($repositories as $i => $repository) {
+            $repoSeries[] = [
+                'id' => $ids[$i],
                 'label' => (string)$repository,
                 'data' => array_map(
                     static fn($year) => max(0, (int)($byRepo[$year][$repository]['submissions'] ?? 0) - (int)($importedByYearAndRepo[$year][$repository] ?? 0)),
@@ -537,14 +541,15 @@ class StatsController extends Zend_Controller_Action
         ));
         // counts: the number of articles of each delay (null when the API does not give it)
         $articles = static fn(string $key, $year) => isset($details[$key][$year]['delay']['count']) ? (int)$details[$key][$year]['delay']['count'] : null;
-        $delayDataset = static fn(string $label, string $key): array => [
-            'label' => $label,
+        $delayDataset = static fn(string $series, string $key): array => [
+            'key' => $series,
+            'label' => $labels[$series] ?? $series,
             'data' => array_map(static fn($year) => $delay($key, $year), $delayYears),
             'counts' => array_map(static fn($year) => $articles($key, $year), $delayYears),
         ];
         $delayDatasets = static fn(string $acceptanceKey, string $publicationKey): array => [
-            $delayDataset($labels['acceptanceDelay'] ?? 'acceptanceDelay', $acceptanceKey),
-            $delayDataset($labels['publicationDelay'] ?? 'publicationDelay', $publicationKey),
+            $delayDataset('acceptanceDelay', $acceptanceKey),
+            $delayDataset('publicationDelay', $publicationKey),
         ];
         // unit of the delays given by the API (DAY by default)
         $delayUnit = 'DAY';
@@ -563,7 +568,7 @@ class StatsController extends Zend_Controller_Action
         return [
             'years' => $years,
             'byYear' => ['datasets' => $yearsDatasets, 'imported' => $imported],
-            'byRepo' => ['datasets' => $repoDatasets, 'imported' => $imported, 'stacked' => true],
+            'byRepo' => self::buildRepositoriesChartData($repoSeries, $years, $labels) + ['imported' => $imported],
             'delays' => [
                 'years' => $delayYears,
                 'unit' => $delayUnit,
@@ -571,6 +576,46 @@ class StatsController extends Zend_Controller_Action
                 // null when the API does not give the median by year: the chart keeps the mean
                 'medianDatasets' => $hasMedian ? $delayDatasets(self::SUBMISSION_ACCEPTANCE_MEDIAN_DELAY, self::SUBMISSION_PUBLICATION_MEDIAN_DELAY) : null,
             ],
+        ];
+    }
+
+    /**
+     * Submissions by repository, whatever the number of repositories
+     * Several years: stacked bars, with the main repositories and the other ones added up (chartDatasets); the table view
+     * and the CSV export keep them all (datasets).
+     * A single year: a bar by repository, sorted from the largest number, without any colour to tell apart; the
+     * repositories without submission are only in the table view and in the CSV export.
+     * @param list<array{id: int, label: string, data: list<int>}> $series
+     * @param string[] $years
+     * @param array<string, string> $labels translated CHART_LABELS
+     * @return array{labels: string[], chartLabels: string[], datasets: list<array<string, mixed>>, chartDatasets: list<array<string, mixed>>, stacked: bool}
+     */
+    private static function buildRepositoriesChartData(array $series, array $years, array $labels): array
+    {
+        if (count($years) === 1) {
+            usort($series, static fn(array $a, array $b): int => $b['data'][0] <=> $a['data'][0] ?: strcmp($a['label'], $b['label']));
+            $used = array_values(array_filter($series, static fn(array $one): bool => $one['data'][0] > 0));
+            $dataset = static fn(array $bars): array => $bars === [] ? [] : [[
+                'key' => 'submitted',
+                'label' => $labels['submitted'] ?? 'submitted',
+                'data' => array_map(static fn(array $one): int => $one['data'][0], $bars),
+            ]];
+
+            return [
+                'labels' => array_column($series, 'label'),
+                'chartLabels' => array_column($used, 'label'),
+                'datasets' => $dataset($series),
+                'chartDatasets' => $dataset($used),
+                'stacked' => false,
+            ];
+        }
+
+        return [
+            'labels' => $years,
+            'chartLabels' => $years,
+            'datasets' => array_map(static fn(array $one): array => ['label' => $one['label'], 'data' => $one['data']], $series),
+            'chartDatasets' => RepositorySeries::fold($series, $labels['otherRepositories'] ?? self::CHART_LABELS['otherRepositories']),
+            'stacked' => true,
         ];
     }
 

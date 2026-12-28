@@ -2440,6 +2440,7 @@ return array(
     'Indicateurs de statistiques pour la revue' => 'Statistical indicators for the journal',
     'La répartition des soumissions par statut' => 'The breakdown of submissions by status',
     'Répartition des soumissions par archive' => 'The breakdown of submissions by repository',
+    'Autres (%s archives)' => 'Others (%s repositories)',
     "Une erreur s'est produite lors de la récupération des statistiques. Nous vous suggérons de ré-essayer dans quelques instants. Si le problème persiste vous devriez contacter le support de la revue." => "An error occurred when retrieving the statistics. We suggest you try again in a few moments. If doesn't work after a few minutes please contact the support . ",
     "Cette fonctionnalité est en cours de développement et n'est pas encore disponible. Veuillez réessayer plus tard ou contacter le support technique pour plus d'informations . " => "This feature is a work is progress and not yet available, please retry later or contact support for more information . ",
     "Le nombre d'utilisateurs par rôles" => "Number of users by roles",

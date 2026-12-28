@@ -1,19 +1,40 @@
 /**
  * Charts of the statistics page (Chart.js 4)
  *
- * Categorical colours: validated palette (light surface), always in this order and never cycled,
- * so that a series keeps its colour. Two of them are below 3:1 on white: every chart has a table view.
+ * The colour follows the series (its key), not its position: a colour has a single meaning in a chart, and an
+ * indicator always has the same one. The palettes are checked for colour vision deficiencies on a white surface; some
+ * colours are below 3:1 on white, and green / red are close for some readers: every chart has a legend and a table view.
  */
-const STAT_SERIES_COLORS = [
-    '#2a78d6', // blue
-    '#eb6834', // orange
-    '#1baf7a', // aqua
-    '#eda100', // yellow
-    '#e87ba4', // magenta
-    '#008300', // green
-    '#6250d6', // violet
-    '#e34948', // red
-];
+const STAT_COLORS = {
+    // every submission, whatever its current status: not the colour of the status "submitted"
+    submitted: '#2a78d6', // blue
+    // delays
+    acceptanceDelay: '#eb6834', // orange
+    publicationDelay: '#1baf7a', // aqua
+    // repositories: every pair is checked, not only the neighbours in the bars (see Episciences\Statistics\RepositorySeries: HAL, arXiv, Zenodo, then bioRxiv and medRxiv)
+    repository1: '#2a78d6', // blue
+    repository2: '#eb6834', // orange
+    repository3: '#1baf7a', // aqua
+    repository4: '#7c3064', // dark purple
+    repository5: '#ac48ac', // light purple
+    repository6: '#bbbb00', // olive yellow
+    repository7: '#4433bb', // indigo
+    repository8: '#ff88cc', // pink
+    repository9: '#226611', // dark green
+    repository10: '#77bbff', // light blue
+    repository11: '#cc0044', // crimson
+    others: '#787878', // neutral
+};
+// the decisions have the colour of their status in the application: sass/components/_paper-status-colors.scss
+const STAT_STATUS_VARIABLES = {
+    accepted: '--paper-status-4',
+    refused: '--paper-status-5',
+    published: '--paper-status-16',
+};
+// the green of the accepted papers is too light on white: its bars are outlined
+const STAT_OUTLINES = { accepted: '#4d6f00' };
+// a series without a key of its own (e.g. the users)
+const STAT_DEFAULT_COLOR = '#2a78d6';
 const STAT_TEXT_COLOR = '#52514e';
 const STAT_GRID_COLOR = '#e8e7e3';
 
@@ -72,12 +93,35 @@ function statChartMaxWidth(categoryCount, seriesCount) {
 }
 
 /**
- * A bar series, coloured by its position
+ * Colour of a series
+ * @param {string} [key]
+ * @returns {string}
  */
-function statBarDataset(dataset, index) {
-    return Object.assign({}, dataset, {
-        backgroundColor:
-            STAT_SERIES_COLORS[Math.min(index, STAT_SERIES_COLORS.length - 1)],
+function statSeriesColor(key) {
+    const variable = STAT_STATUS_VARIABLES[key];
+
+    if (variable) {
+        const color = window
+            .getComputedStyle(document.documentElement)
+            .getPropertyValue(variable)
+            .trim();
+
+        return color || STAT_DEFAULT_COLOR;
+    }
+
+    return STAT_COLORS[key] || STAT_DEFAULT_COLOR;
+}
+
+/**
+ * A bar series, with the colour of its key
+ */
+function statBarDataset(dataset) {
+    const outline = STAT_OUTLINES[dataset.key]
+        ? { borderColor: STAT_OUTLINES[dataset.key], borderWidth: 1 }
+        : {};
+
+    return Object.assign({}, dataset, outline, {
+        backgroundColor: statSeriesColor(dataset.key),
         borderRadius: 4,
         borderSkipped: 'start', // rounded end, anchored to the baseline
         barPercentage: 0.94, // ~2px between the bars of a group
@@ -111,16 +155,16 @@ function buildBarChartConfig(labels, datasets, options = {}) {
         type: 'bar',
         data: {
             labels: labels,
-            datasets: datasets.map((dataset, index) =>
+            datasets: datasets.map(dataset =>
                 stacked
-                    ? Object.assign(statBarDataset(dataset, index), {
+                    ? Object.assign(statBarDataset(dataset), {
                           borderRadius: 0,
                           // 2px surface gap between the segments
                           borderWidth: { top: 2 },
                           borderColor: '#fff',
                           borderSkipped: false,
                       })
-                    : statBarDataset(dataset, index)
+                    : statBarDataset(dataset)
             ),
         },
         options: {
@@ -297,7 +341,17 @@ function buildChartCsvRows(categoryLabel, labels, datasets, footerRows = []) {
 }
 
 /**
+ * Height of a chart of horizontal bars: every category keeps its room, whatever their number
+ */
+function statHorizontalChartHeight(categoryCount) {
+    return Math.max(160, categoryCount * 30 + 60);
+}
+
+/**
  * Draws a bar chart in its canvas, and its table view in the panel
+ * options.chartDatasets, options.chartLabels: the series and the categories to draw, when they are not the ones of the
+ * table view and of the CSV export
+ * options.fitHeight: the height follows the number of categories (horizontal bars)
  * @returns {Chart|null}
  */
 function createBarChart(canvasId, labels, datasets, options = {}) {
@@ -353,16 +407,34 @@ function createBarChart(canvasId, labels, datasets, options = {}) {
             ) + 'px';
     }
 
+    const chartLabels = options.chartLabels || labels;
+
+    if (options.horizontal && options.fitHeight && canvas.parentElement) {
+        canvas.parentElement.style.height =
+            statHorizontalChartHeight(chartLabels.length) + 'px';
+    }
+
     if (typeof Chart === 'undefined') {
         return null;
     }
 
-    return new Chart(canvas, buildBarChartConfig(labels, datasets, options));
+    return new Chart(
+        canvas,
+        buildBarChartConfig(
+            chartLabels,
+            options.chartDatasets || datasets,
+            options
+        )
+    );
 }
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-        STAT_SERIES_COLORS,
+        STAT_COLORS,
+        STAT_DEFAULT_COLOR,
+        STAT_OUTLINES,
+        statSeriesColor,
+        statHorizontalChartHeight,
         statGroupWidth,
         statChartMaxWidth,
         statArticlesText,
