@@ -173,7 +173,7 @@ On every web server, set `READ_ONLY_MODE_START` and `READ_ONLY_MODE_END` in `con
 1. Suspend the scheduled jobs (infrastructure crontab), then **wait for running executions to finish**. Jobs that write to the database include `scripts/send_mails.php`, `scripts/reminders.php`, `notify:process-inbox` / `scripts/InboxNotifications.php`, `doi:manage` / `scripts/getDoi.php`, `stats:import-logs`, `stats:process`, `enrichment:*`, `papers:*`, `import:*` (see [Console Commands](./console-commands.md)).
 2. Stop the Messenger workers:
    ```bash
-   sudo systemctl stop episciences-worker@solr episciences-worker@next
+   sudo systemctl stop episciences-worker@solr episciences-worker@next episciences-worker@tca
    ```
 3. On **every web server**, set `READ_ONLY_MODE` to `true` in `config/pwd.json`. Validate the JSON.
 4. Enforce it at the database level as a safety net:
@@ -213,7 +213,7 @@ Run the planned operations (schema migrations, MySQL upgrade, switchover, restor
    SET GLOBAL read_only = OFF;
    ```
 2. Set `READ_ONLY_MODE` back to `false` on every web server (and empty the schedule).
-3. Restart the workers: `sudo systemctl start episciences-worker@solr episciences-worker@next`.
+3. Restart the workers: `sudo systemctl start episciences-worker@solr episciences-worker@next episciences-worker@tca`.
 4. Re-enable the scheduled jobs.
 
 ---

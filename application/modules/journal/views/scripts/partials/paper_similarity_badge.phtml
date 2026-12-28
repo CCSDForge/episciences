@@ -1,0 +1,38 @@
+<?php
+/**
+ * Turnitin similarity check of a version in the paper list (spec §6.5): score with its level, or the state.
+ * A paper whose check the user may not see says so; the buttons are on the paper page.
+ *
+ * @var Episciences\Tca\Ui\SimilarityPanel|null $panel
+ */
+
+use Episciences\Tca\Ui\PanelStatus;
+
+$panel = $this->panel;
+
+$states = [
+    PanelStatus::NOT_CHECKED->value => ['Non analysé', 'text-muted'],
+    PanelStatus::PURGED->value => ['Supprimée', 'text-muted'],
+    PanelStatus::RUNNING->value => ["En cours d'analyse", 'text-info'],
+    PanelStatus::ERROR->value => ['Erreur', 'text-danger'],
+    PanelStatus::BLOCKED->value => ['Interrompue', 'text-danger'],
+    PanelStatus::COMPLETE->value => ['Terminée', 'text-muted'],
+];
+?>
+<?php if ($panel === null) : ?>
+    <span aria-hidden="true">—</span>
+    <span class="sr-only"><?= $this->escape($this->translate('Non disponible')) ?></span>
+<?php elseif ($panel->score !== null && $panel->band() !== null) : ?>
+    <span class="similarity-check-score similarity-check-score-<?= $this->escape($panel->band()) ?>">
+        <?= $this->escape(sprintf('%d %%', (int)round($panel->score))) ?>
+        (<?= $this->escape($this->translate((string)$panel->bandLabel())) ?>)
+    </span>
+<?php else : ?>
+    <?php [$label, $class] = $states[$panel->status->value]; ?>
+    <span class="<?= $this->escape($class) ?>"<?= $panel->message !== null ? ' title="' . $this->escape($this->translate($panel->message)) . '"' : '' ?>>
+        <?= $this->escape($this->translate($label)) ?>
+        <?php if ($panel->status === PanelStatus::ERROR && $panel->message !== null) : // the title is not read by every user ?>
+            <span class="sr-only">: <?= $this->escape($this->translate($panel->message)) ?></span>
+        <?php endif; ?>
+    </span>
+<?php endif; ?>
