@@ -19,9 +19,9 @@ use Zend_Db_Table_Abstract;
  * @covers Episciences_Paper::getPreviousVersions
  * @covers Episciences_Paper::getPreviousVersionsToJson
  */
-final class Episciences_Paper_PreviousVersionsTest extends TestCase
+final class PaperPreviousVersionsTest extends TestCase
 {
-    private const VERSIONS = [
+    private const array VERSIONS = [
         10 => ['VERSION' => 1, 'REPOID' => 1, 'WHEN' => '2020-01-01 00:00:00'],
         11 => ['VERSION' => 1.01, 'REPOID' => 0, 'WHEN' => '2020-01-02 00:00:00'],
         12 => ['VERSION' => 1.02, 'REPOID' => 0, 'WHEN' => '2020-01-03 00:00:00'],
@@ -29,24 +29,27 @@ final class Episciences_Paper_PreviousVersionsTest extends TestCase
     ];
 
     private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
-    private Zend_Db_Adapter_Pdo_Sqlite $db;
+    private ?Zend_Db_Adapter_Pdo_Sqlite $db = null;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
-        $this->db = new Zend_Db_Adapter_Pdo_Sqlite(['dbname' => ':memory:']);
-        $this->db->query(sprintf(
+        $db = new Zend_Db_Adapter_Pdo_Sqlite(['dbname' => ':memory:']);
+        $db->query(sprintf(
             'CREATE TABLE %s (DOCID INTEGER PRIMARY KEY, PAPERID INTEGER, VERSION REAL, REPOID INTEGER, `WHEN` TEXT)',
-            $this->db->quoteIdentifier(T_PAPERS)
+            $db->quoteIdentifier(T_PAPERS)
         ));
 
         foreach (self::VERSIONS as $docId => $version) {
-            $this->db->insert(T_PAPERS, ['DOCID' => $docId, 'PAPERID' => 10] + $version);
+            $db->insert(T_PAPERS, ['DOCID' => $docId, 'PAPERID' => 10] + $version);
         }
 
-        Zend_Db_Table_Abstract::setDefaultAdapter($this->db);
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
+        $this->db = $db;
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
@@ -83,7 +86,7 @@ final class Episciences_Paper_PreviousVersionsTest extends TestCase
     {
         $paper = $this->version(13);
         $versions = $paper->getPreviousVersions();
-        $this->db->delete(T_PAPERS);
+        $this->db?->delete(T_PAPERS);
 
         self::assertSame($versions, $paper->getPreviousVersions());
     }

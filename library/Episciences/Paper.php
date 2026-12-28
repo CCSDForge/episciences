@@ -1130,7 +1130,7 @@ class Episciences_Paper
 
     /**
      * Latest version of this paper submitted from a repository, up to this version.
-     * Not based on getPreviousVersions(), which keeps its first result whatever its parameters.
+     * Not based on getPreviousVersions(), which builds every version and excludes the ones with the same date.
      * @return Episciences_Paper|null
      * @throws Zend_Db_Statement_Exception
      */
