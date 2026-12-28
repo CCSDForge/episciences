@@ -59,7 +59,7 @@ final class PaperSimilarityPanelTest extends TestCase
         self::assertStringContainsString('similarity-check-score-medium', $html);
         self::assertMatchesRegularExpression('/23 %\s*\(modéré\)/', $html, 'the level is written, not only coloured');
         self::assertStringContainsString('data-similarity-action="viewer"', $html);
-        self::assertStringContainsString('href="/similaritycheck/pdf?docid=4242"', $html);
+        self::assertStringContainsString('href="' . PREFIX_URL . 'similaritycheck/pdf?docid=4242"', $html);
         self::assertStringNotContainsString('data-similarity-action="start"', $html);
     }
 

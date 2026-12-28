@@ -56,7 +56,7 @@ $band = $panel->band();
                 </button>
             <?php endif; ?>
             <?php if ($panel->offers(PanelAction::DOWNLOAD_PDF)) : ?>
-                <a class="btn btn-default btn-sm" href="/similaritycheck/pdf?docid=<?= $docId ?>">
+                <a class="btn btn-default btn-sm" href="<?= PREFIX_URL ?>similaritycheck/pdf?docid=<?= $docId ?>">
                     <span class="fas fa-file-pdf" aria-hidden="true"></span>
                     <?= $this->escape($this->translate('Télécharger le rapport PDF')) ?>
                 </a>

@@ -8,13 +8,17 @@
 (function () {
     'use strict';
 
-    const ENDPOINT = '/similaritycheck/';
     /** Delay between two status requests while Turnitin works. */
     const POLL_DELAY_MS = 30000;
 
     let pollTimer = null;
     /** Status request in flight, aborted when a button is used: its answer would be older. */
     let pollRequest = null;
+
+    /** JS_PREFIX_URL is read here and not when the script loads: the layout declares it after this file. */
+    function endpoint(action) {
+        return JS_PREFIX_URL + 'similaritycheck/' + action;
+    }
 
     function csrfToken() {
         const meta = document.querySelector('meta[name="csrf-token"]');
@@ -45,7 +49,7 @@
             credentials: 'same-origin',
             signal,
         };
-        let url = ENDPOINT + action;
+        let url = endpoint(action);
 
         if (change) {
             headers['Content-Type'] = 'application/x-www-form-urlencoded';

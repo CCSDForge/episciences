@@ -8,6 +8,7 @@
 'use strict';
 
 global.sanitizeHTML = jest.fn(html => html);
+global.JS_PREFIX_URL = '/dev/';
 
 const {
     init,
@@ -104,7 +105,7 @@ describe('similarity-check.js', () => {
         await settle();
 
         const [url, options] = global.fetch.mock.calls[0];
-        expect(url).toBe('/similaritycheck/start');
+        expect(url).toBe('/dev/similaritycheck/start');
         expect(options.method).toBe('POST');
         expect(options.headers['X-CSRF-Token']).toBe('token-123');
         expect(options.headers['X-Requested-With']).toBe('XMLHttpRequest');
@@ -163,7 +164,7 @@ describe('similarity-check.js', () => {
         await settle();
         expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(global.fetch.mock.calls[0][0]).toBe(
-            '/similaritycheck/status?docid=4242'
+            '/dev/similaritycheck/status?docid=4242'
         );
         expect(global.fetch.mock.calls[0][1].method).toBe('GET');
 
