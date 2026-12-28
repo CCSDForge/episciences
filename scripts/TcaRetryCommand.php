@@ -47,8 +47,11 @@ class TcaRetryCommand extends AbstractTcaCommand
         $all = (bool)$input->getOption('all-failed');
         $limit = self::positiveInt($input->getOption('limit'));
 
-        if (($docId !== null) === $all || ($all && $input->getOption('force')) || ($docId !== null && self::positiveInt($docId) === null) || $limit === null) {
-            $io->error('Give either a DOCID (with --force if needed), or --all-failed [--limit=<n>], as positive integers.');
+        $dryRun = (bool)$input->getOption('dry-run');
+
+        // --dry-run only lists the checks of --all-failed: with a DOCID it would be ignored and the check resumed
+        if (($docId !== null) === $all || ($all && $input->getOption('force')) || ($docId !== null && $dryRun) || ($docId !== null && self::positiveInt($docId) === null) || $limit === null) {
+            $io->error('Give either a DOCID (with --force if needed), or --all-failed [--limit=<n>] [--dry-run], as positive integers.');
             return Command::INVALID;
         }
 
@@ -57,7 +60,7 @@ class TcaRetryCommand extends AbstractTcaCommand
         }
 
         return $all
-            ? $this->retryAll($io, $limit, (bool)$input->getOption('dry-run'))
+            ? $this->retryAll($io, $limit, $dryRun)
             : $this->retryOne($io, (int)$docId, (bool)$input->getOption('force'));
     }
 

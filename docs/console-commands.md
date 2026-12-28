@@ -1684,7 +1684,8 @@ stopped) is queued again.
 A check blocked **during the creation** of its Turnitin submission, or left in
 `CREATING` for more than 12 hours, may be billed already (`tca:status` shows a caution):
 check the Turnitin console, then resume it with `--force`, which creates a new
-submission. `--all-failed` never forces.
+submission. `--all-failed` never forces. `--dry-run` only applies to
+`--all-failed`: with a DOCID it is refused, as the check would be resumed.
 
 ```bash
 php scripts/console.php tca:retry <docid> [--force]

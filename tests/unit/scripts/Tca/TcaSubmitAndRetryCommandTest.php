@@ -142,7 +142,7 @@ final class TcaSubmitAndRetryCommandTest extends TcaCommandTestCase
 
     public function testRetryRefusesAmbiguousOptions(): void
     {
-        foreach ([[], ['docid' => '1', '--all-failed' => true], ['--all-failed' => true, '--force' => true], ['docid' => '1x'], ['--all-failed' => true, '--limit' => '0']] as $input) {
+        foreach ([[], ['docid' => '1', '--all-failed' => true], ['--all-failed' => true, '--force' => true], ['docid' => '1x'], ['--all-failed' => true, '--limit' => '0'], ['docid' => '1', '--dry-run' => true], ['docid' => '1', '--force' => true, '--dry-run' => true]] as $input) {
             self::assertSame(Command::INVALID, $this->execute(new TcaRetryCommand($this->services()), $input)->getStatusCode());
         }
     }
