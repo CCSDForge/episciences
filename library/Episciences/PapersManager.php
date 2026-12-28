@@ -184,7 +184,8 @@ class Episciences_PapersManager
             ->where('tca_latest.rvid = ?', RVID)
             ->group('tca_latest.docid');
         $scores = $db->select()
-            ->from(['tca_check' => $table], ['docid', 'sort_score' => 'overall_match_percentage'])
+            // Named sort_docid, not docid: the list filters write DOCID without a table prefix, which would be ambiguous
+            ->from(['tca_check' => $table], ['sort_docid' => 'docid', 'sort_score' => 'overall_match_percentage'])
             ->join(['tca_latest' => $latest], 'tca_latest.id = tca_check.id', [])
             ->where('tca_check.owner_uid IS NULL OR tca_check.owner_uid <> ?', (int)Episciences_Auth::getUid());
 
@@ -204,7 +205,7 @@ class Episciences_PapersManager
      */
     public static function similaritySortCondition(Zend_Db_Adapter_Abstract $db, array $conflictingAnswers): string
     {
-        $condition = 'papers.DOCID = sort_similarity.docid';
+        $condition = 'papers.DOCID = sort_similarity.sort_docid';
 
         foreach ($conflictingAnswers as $uid => $answers) {
             $answer = $db->quoteInto(

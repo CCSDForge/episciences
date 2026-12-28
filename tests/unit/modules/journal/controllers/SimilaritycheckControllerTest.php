@@ -252,7 +252,7 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
     {
         $sql = (string)Episciences_PapersManager::getListQuery(['order' => ['similarity_sort DESC']]);
 
-        self::assertStringContainsString('LEFT JOIN (SELECT `tca_check`.`docid`', $sql);
+        self::assertStringContainsString('LEFT JOIN (SELECT `tca_check`.`docid` AS `sort_docid`', $sql);
         self::assertStringContainsString('MAX(tca_latest.id)', $sql);
         self::assertStringContainsString('(tca_latest.rvid = ' . RVID . ')', $sql);
         self::assertStringContainsString('GROUP BY `tca_latest`.`docid`', $sql);
@@ -264,7 +264,7 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
     {
         $db = \Zend_Db_Table_Abstract::getDefaultAdapter();
 
-        self::assertSame('papers.DOCID = sort_similarity.docid', Episciences_PapersManager::similaritySortCondition($db, []));
+        self::assertSame('papers.DOCID = sort_similarity.sort_docid', Episciences_PapersManager::similaritySortCondition($db, []));
 
         $condition = Episciences_PapersManager::similaritySortCondition($db, [42 => ['yes', 'later'], 7 => ['yes']]);
         self::assertStringContainsString('pc.paper_id = papers.PAPERID AND pc.`by` = 42', $condition);
