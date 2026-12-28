@@ -167,31 +167,44 @@ final class PendingChecksPollerTest extends OperationsTestCase
         self::assertFalse($this->logs()->hasCriticalRecords());
     }
 
-    public function testMoreThanTenWebhooksMissingInOneRunRaisesACriticalAlert(): void
+    /** A single step finished without its webhook is enough, when no webhook at all arrived for 24 hours. */
+    public function testAStepWithoutItsWebhookAndNoWebhookFor24HoursRaisesACriticalAlert(): void
     {
-        for ($docId = 1; $docId <= 11; $docId++) {
-            $this->checkOfDocId($docId, SubmissionState::UPLOADED);
-            $this->turnitinAnswers(self::submissionJson('COMPLETE'));
-        }
+        $this->events()->record('SUBMISSION_COMPLETE', 'submission-99', '{"id":"submission-99"}');
+        $this->later('PT24H');
+        $this->checkOfDocId(1, SubmissionState::UPLOADED);
+        $this->turnitinAnswers(self::submissionJson('COMPLETE'));
 
         $this->later('PT1H');
         $report = $this->runBackstop();
 
-        self::assertSame([11, 11], [$report->progressed, $report->missingWebhooks]);
+        self::assertSame([1, 1], [$report->progressed, $report->missingWebhooks]);
         self::assertTrue($this->logs()->hasCriticalThatContains('webhooks are not received'));
     }
 
-    public function testTenMissingWebhooksAreNotAnAlert(): void
+    public function testAMissingWebhookWhileOthersStillArriveIsNotAnAlert(): void
     {
-        for ($docId = 1; $docId <= 10; $docId++) {
-            $this->checkOfDocId($docId, SubmissionState::UPLOADED);
-            $this->turnitinAnswers(self::submissionJson('COMPLETE'));
-        }
-
+        $this->checkOfDocId(1, SubmissionState::UPLOADED);
+        $this->turnitinAnswers(self::submissionJson('COMPLETE'));
         $this->later('PT1H');
+        $this->events()->record('SUBMISSION_COMPLETE', 'submission-99', '{"id":"submission-99"}');
+        $this->later('PT23H');
+
+        $report = $this->runBackstop();
+
+        self::assertSame(1, $report->missingWebhooks);
+        self::assertFalse($this->logs()->hasCriticalRecords(), 'a webhook arrived 23 hours ago');
+    }
+
+    public function testNoWebhookFor24HoursWithoutAMissingOneIsNotAnAlert(): void
+    {
+        $this->checkOfDocId(1, SubmissionState::UPLOADED);
+        $this->turnitinAnswers(self::submissionJson('PROCESSING'));
+        $this->later('PT25H');
+
         $this->runBackstop();
 
-        self::assertFalse($this->logs()->hasCriticalRecords());
+        self::assertFalse($this->logs()->hasCriticalRecords(), 'nothing finished: no webhook was due');
     }
 
     public function testChecksWaitingForTheWorkerAreReportedButLeftAsTheyAre(): void

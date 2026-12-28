@@ -301,7 +301,10 @@ php scripts/console.php tca:retry <docid> --force
 
 ### Webhooks do not arrive
 
-Checks still finish, but slowly. In order:
+Alerted by `Turnitin webhooks are not received` (`CRITICAL`, repeated at each run of `tca:check-pending`): a step
+finished at Turnitin without its webhook, and no webhook was received for 24 hours. A partial loss (some webhooks
+still arriving) does not raise it. Checks still finish, but slowly: each step waits 30 to 40 minutes for polling.
+In order:
 
 1. Send the [unsigned test request](#5-register-the-webhook) from outside the network. It must answer `403`.
 2. Check the certificate, firewall and proxy.

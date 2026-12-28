@@ -1700,8 +1700,9 @@ Polling backstop of the webhooks (spec §4.9), every 10 minutes by cron. A check
 waiting for a webhook for 30 minutes is asked to Turnitin, then every 30 minutes; when
 Turnitin has finished the step, the message the webhook would have triggered is
 queued. After 48 hours without progress at Turnitin, the check is marked `STALLED`.
-More than 10 steps found finished in one run without their webhook having arrived log a
-`CRITICAL` entry: the webhooks do not reach the platform (certificate, firewall, proxy).
+A step found finished without its webhook, while no webhook at all was received for 24
+hours, logs a `CRITICAL` entry at each run: the webhooks do not reach the platform
+(certificate, firewall, proxy). It is only a line of the TCA log: watch the log.
 A transient Turnitin failure never stalls a check. Checks waiting for the worker
 for more than 12 hours are logged (is the `tca` worker running?) but left as they are.
 Does nothing in maintenance mode.

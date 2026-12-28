@@ -46,8 +46,12 @@ final readonly class PendingChecksPoller
     public const string STALL_AFTER = 'PT48H';
     /** Beyond the Messenger retries (8 hours) and the redelivery delay (4 hours): the message is probably lost. */
     public const string WORKER_WAIT = 'PT12H';
-    /** More finished steps without their webhook in one run: the webhook route is probably broken (spec §4.9). */
-    public const int MISSING_WEBHOOKS_ALERT = 10;
+    /**
+     * A step found finished without its webhook, and no webhook received for this long: the webhook route is probably
+     * broken (certificate, firewall, proxy). Counting the missing webhooks of one run instead (more than 10, spec §4.9)
+     * would hardly ever alert: a run covers 10 minutes, and a platform starts a few checks a day.
+     */
+    public const string WEBHOOK_SILENCE_ALERT = 'PT24H';
 
     /** Webhook announcing the end of the step each state waits for. */
     private const array AWAITED_EVENT = [
@@ -100,9 +104,10 @@ final readonly class PendingChecksPoller
             }
         }
 
-        if ($missing > self::MISSING_WEBHOOKS_ALERT) {
+        if ($missing > 0 && !$this->events->anyReceivedSince($this->now()->sub(new DateInterval(self::WEBHOOK_SILENCE_ALERT)))) {
             $this->logger->critical('Turnitin webhooks are not received: check the callback route (certificate, firewall, proxy)', [
                 'steps_finished_without_webhook' => $missing,
+                'no_webhook_received_for' => self::WEBHOOK_SILENCE_ALERT,
             ]);
         }
 

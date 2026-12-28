@@ -112,6 +112,17 @@ class WebhookEventRepository
      * Whether an event of this type was received for the submission since the date: the polling backstop then knows
      * the webhook is not missing, only waiting in the queue.
      */
+    /** Whether any webhook was received since $since (only signed webhooks are recorded). */
+    public function anyReceivedSince(DateTimeImmutable $since): bool
+    {
+        $select = $this->db()->select()
+            ->from(self::TABLE, ['id'])
+            ->where('received_at >= ?', UtcDateTime::format($since))
+            ->limit(1);
+
+        return $this->db()->fetchOne($select) !== false;
+    }
+
     public function receivedSince(string $submissionId, string $eventType, DateTimeImmutable $since): bool
     {
         $select = $this->db()->select()
