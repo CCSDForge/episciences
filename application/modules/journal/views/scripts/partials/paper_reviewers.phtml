@@ -127,6 +127,7 @@ try {
                                             <button
                                                 class="btn btn-default fas fa-ellipsis-v popover-link context-button"
                                                 role="button"
+                                                aria-label="<?= $this->escape(sprintf($this->translate('Actions pour %s'), (string)$invitation['reviewer']['fullname'])) ?>"
                                                 data-paper_status="<?= $paper->getStatus() ?>"
                                                 data-can_be_reviewed="<?= $jsonCanBeReviewed ?>"
                                                 data-docid="<?= $paper->getDocid() ?>"

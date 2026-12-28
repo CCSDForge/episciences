@@ -23,6 +23,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * - deposit identical to the last one sent  -> ack, nothing sent
  * - deposit sent                            -> ack (doi:manage --check confirms it)
  * - HTTP error                              -> RuntimeException: bounded retry, the XML is generated again
+ * - reference API not answering            -> RuntimeException too: the update would drop the references
  * - deposit refused or invalid XML          -> UnrecoverableMessageHandlingException: straight to
  *                                              messenger_failed, a retry would give the same result
  *
@@ -73,7 +74,7 @@ final class UpdateDoiMetadataMessageHandler
 
         match ($result->status) {
             DoiSubmitStatus::Submitted, DoiSubmitStatus::Unchanged => null,
-            DoiSubmitStatus::HttpError, DoiSubmitStatus::Busy => throw new RuntimeException($failure),
+            DoiSubmitStatus::HttpError, DoiSubmitStatus::Busy, DoiSubmitStatus::ReferencesUnavailable => throw new RuntimeException($failure),
             DoiSubmitStatus::Refused, DoiSubmitStatus::InvalidXml => throw new UnrecoverableMessageHandlingException($failure),
             // Sent: a retry would send it again; the failed message keeps the paper visible for the reconciliation
             DoiSubmitStatus::SentNotRecorded => throw new UnrecoverableMessageHandlingException(sprintf(

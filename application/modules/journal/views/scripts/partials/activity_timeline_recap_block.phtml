@@ -42,7 +42,7 @@ $entryId = 'activity-recap-' . $category . '-' . $version;
         <ul class="activity-recap-block-list">
             <?php foreach ($logs as $log) : ?>
                 <?php
-                ['detail' => $itemDetail, 'status' => $itemStatus, 'statusCode' => $itemStatusCode, 'fullName' => $itemFullName, 'tag' => $itemTag] = Episciences_Paper_Logger::extractLogDisplayData($log);
+                ['detail' => $itemDetail, 'status' => $itemStatus, 'statusCode' => $itemStatusCode, 'refusalLabel' => $itemRefusalLabel, 'fullName' => $itemFullName, 'tag' => $itemTag] = Episciences_Paper_Logger::extractLogDisplayData($log);
                 $itemAction = $log['ACTION'];
                 $itemLabel = isset(Episciences_Paper_Logger::$_label[$itemAction]) ? $this->translate(Episciences_Paper_Logger::$_label[$itemAction]) : $this->translate($itemAction);
                 $itemHasDetails = Episciences_Paper_Logger::hasDetailModal($itemAction);
@@ -56,6 +56,7 @@ $entryId = 'activity-recap-' . $category . '-' . $version;
                     'log' => $log,
                     'detail' => $itemDetail,
                     'status' => $itemStatus,
+                    'refusalLabel' => $itemRefusalLabel,
                     'fullName' => $itemFullName,
                     'tag' => $itemTag,
                 ]);
@@ -81,10 +82,10 @@ $entryId = 'activity-recap-' . $category . '-' . $version;
                         </span>
                     <?php endif; ?>
                     <?php // the status is already fully expressed by the badge above — showing the
-                    // body too would just repeat the exact same word (paper_history_logs_status.phtml).
+                    // body too would just repeat the exact same word (paper_history_logs_status.phtml). Only the type of refusal is added.
                     // Kept in the markup even when empty so it still reserves the flexible space
                     // that pushes the date to the right, exactly like every other item ?>
-                    <span class="activity-recap-block-item-body"><?= $itemIsStatusChange ? '' : $itemBody ?></span>
+                    <span class="activity-recap-block-item-body"><?php if (!$itemIsStatusChange) : ?><?= $itemBody ?><?php elseif ($itemRefusalLabel !== null) : ?><?= $this->escape($itemRefusalLabel) ?><?php endif; ?></span>
                     <time class="activity-recap-block-date" datetime="<?= date('c', strtotime($log['DATE'])) ?>">
                         <?= $itemDateLabel ?>
                     </time>

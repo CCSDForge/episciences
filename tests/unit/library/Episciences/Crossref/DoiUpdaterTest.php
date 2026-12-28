@@ -299,6 +299,31 @@ final class DoiUpdaterTest extends TestCase
         self::assertSame([], $repository->loggedDeposits);
     }
 
+    public function testAnUpdateIsHeldBackWhenTheReferencesAreUnavailable(): void
+    {
+        $repository = $this->repositoryWithoutReferences(Episciences_Paper_DoiQueue::STATUS_PUBLIC);
+
+        $result = $this->submit($this->updater($repository, [new Response(200)]), DoiDepositOperation::Update);
+
+        self::assertSame(DoiSubmitStatus::ReferencesUnavailable, $result->status);
+        $this->assertNothingSent($repository);
+    }
+
+    public function testARegistrationIsSentWhenTheReferencesAreUnavailable(): void
+    {
+        $repository = $this->repositoryWithoutReferences(Episciences_Paper_DoiQueue::STATUS_ASSIGNED);
+
+        self::assertTrue($this->submit($this->updater($repository, [new Response(200)]))->isSubmitted());
+    }
+
+    private function repositoryWithoutReferences(string $status): InMemoryDoiDepositRepository
+    {
+        $paper = CrossrefTestFixtures::publishedPaper();
+        (new \ReflectionProperty(Episciences_Paper::class, 'bibRefUnavailable'))->setValue($paper, true);
+
+        return new InMemoryDoiDepositRepository(CrossrefTestFixtures::doiQueue($status), $paper);
+    }
+
     public function testAStatusThatCannotBeSavedIsReportedAsSentNotRecorded(): void
     {
         $repository = $this->repository();

@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Search\Solr\JsonResponse;
+
 class Episciences_Website_Navigation_Page_BrowseLatest extends Episciences_Website_Navigation_Page
 {
     protected $_controller = 'browse';
@@ -19,14 +21,14 @@ class Episciences_Website_Navigation_Page_BrowseLatest extends Episciences_Websi
         $limit = is_numeric($page->getNbResults()) ? $page->getNbResults() : 10;
 
         $query = 'q=*%3A*';
-        $query .= '&sort=publication_date_tdate+desc&rows=' . $limit . '&wt=phps&omitHeader=true';
+        $query .= '&sort=publication_date_tdate+desc&rows=' . $limit . '&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true';
 
         if (RVID && RVID != 0) {
             $query .= '&fq=revue_id_i:' . RVID;
         }
 
         $res = Episciences_Tools::solrCurl($query);
-        $latestPublications = $res ? unserialize($res, ['allowed_classes' => false]) : '';
+        $latestPublications = JsonResponse::decode($res);
         return $latestPublications;
     }
 

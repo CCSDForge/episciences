@@ -17,6 +17,7 @@ use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Episciences\Paper\Spdx\NewVersionLicense;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
+use Episciences\Search\Solr\JsonResponse;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 use Psr\Log\LogLevel;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
@@ -517,6 +518,10 @@ class Episciences_Paper
     private $_licence;
     /** @var Episciences_Paper_Projects $_fundings */
     private $_fundings;
+
+    /** @var array<string, array<int, array<string, mixed>>> references returned by the API, by PDF URL */
+    private array $bibRefByUrl = [];
+    private bool $bibRefUnavailable = false;
     /** @var list<FundingReference>|null normalized fundings, valid while the paper_projects rows ($_fundingReferencesSource) are unchanged */
     private ?array $_fundingReferences = null;
     private ?array $_fundingReferencesSource = null;
@@ -1101,6 +1106,8 @@ class Episciences_Paper
     }
 
     /**
+     * URL of the document page in its repository. A temporary version has no page of its own: the link leads
+     * to the repository version it was made from (e.g. 2.01 => version 2).
      * @return mixed
      * @throws Zend_Db_Statement_Exception
      */
@@ -1108,28 +1115,49 @@ class Episciences_Paper
     {
         if (!$this->_docUrl) {
 
-            if (!$this->isTmp()) {
-                $this->setDocUrl(Episciences_Repositories::getDocUrl($this->getRepoid(), $this->getIdentifier(), $this->getVersion()));
+            $paper = $this->isTmp() ? $this->findLatestRepositoryVersion() : $this;
+
+            if ($paper) {
+                $this->setDocUrl(Episciences_Repositories::getDocUrl($paper->getRepoid(), $paper->getIdentifier(), $paper->getVersion()));
             } else {
-
-                $paper = Episciences_PapersManager::get($this->getPaperid(), false);
-
-                if ($paper) {
-                    $this->setDocUrl(Episciences_Repositories::getDocUrl(
-                        $paper->getRepoid(),
-                        $paper->getIdentifier(),
-                        (int)$this->getVersion()
-                    ));
-
-                } else {
-                    trigger_error('The original version no longer exists!?');
-                }
-
+                trigger_error('The original version no longer exists!?');
             }
 
         }
 
         return $this->_docUrl;
+    }
+
+    /**
+     * Latest version of this paper submitted from a repository, up to this version.
+     * Not based on getPreviousVersions(), which keeps its first result whatever its parameters.
+     * @return Episciences_Paper|null
+     * @throws Zend_Db_Statement_Exception
+     */
+    protected function findLatestRepositoryVersion(): ?Episciences_Paper
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_PAPERS)
+            ->where('PAPERID = ?', $this->getPaperid())
+            ->where('REPOID != 0')
+            ->order(['WHEN DESC', 'DOCID DESC'])
+            ->limit(1);
+
+        // Inclusive: a temporary version not saved yet still has the date of the version it was copied from
+        if ($this->getWhen()) {
+            $select->where('`WHEN` <= ?', $this->getWhen());
+        }
+
+        // `WHEN` is precise to the second: a later version may have the same date
+        if ($this->getDocid()) {
+            $select->where('DOCID < ?', $this->getDocid());
+        }
+
+        $row = $db->fetchRow($select);
+
+        // Only the repository, the identifier and the version are read: no need to build the XML
+        return $row ? new Episciences_Paper(['withxsl' => false] + $row) : null;
     }
 
     /**
@@ -1577,7 +1605,7 @@ class Episciences_Paper
                         'url' => $journal->getUrl(),
                     ],
 
-                    'repository' => Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null,
+                    'repository' => $this->getRepositoryToJson(),
                     'cited_by' => $citedBy,
                     'classifications' => $classifications,
                     'graphical_abstract_file' => $this->getGraphicalAbstractFileToJson(),
@@ -1637,6 +1665,26 @@ class Episciences_Paper
         $identifier = str_replace('"', '\"', $this->getIdentifier());
         $xmlToArray = null;
         return str_replace(array('"#"', '%%ID', '%%VERSION'), array('"value"', $identifier, $this->getVersion()), $result);
+    }
+
+    /**
+     * Repository of the paper, exposed under database.current.repository. The "%%ID" and "%%VERSION" placeholders
+     * of its URLs are replaced by toJson(). The identifier of a temporary version holds the names of its files, it
+     * cannot be part of a URL: the document link is the one of the repository version, and there is no PDF link
+     * (see database.current.files).
+     * @return array<string, mixed>|null
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function getRepositoryToJson(): ?array
+    {
+        $repository = Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null;
+
+        if ($repository !== null && $this->isTmp()) {
+            $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+            $repository[Episciences_Repositories::REPO_PAPERURL] = null;
+        }
+
+        return $repository;
     }
 
     /**
@@ -3751,7 +3799,7 @@ class Episciences_Paper
         ) {
 
             // nombre de rédacteurs du volume spécial qui ne sont pas déjà assignés à l'article
-            $volume_editors = $oVolume->getEditors();
+            $volume_editors = $oVolume->getAssignableEditors();
             $paper_editors = $this->getEditors();
             $available_editors = 0;
             /** @var Episciences_Editor $editor */
@@ -3836,11 +3884,11 @@ class Episciences_Paper
             return false;
         }
 
-        $query = 'q=*%3A*&wt=phps&omitHeader=true&fq=docid:' . $this->getDocid();
+        $query = 'q=*%3A*&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true&fq=docid:' . $this->getDocid();
         $res = Episciences_Tools::solrCurl($query);
         if ($res) {
-            $solrData = unserialize($res, ['allowed_classes' => false]);
-            $solrData = array_shift($solrData['response']['docs']);
+            $docs = JsonResponse::decode($res)['response']['docs'] ?? [];
+            $solrData = array_shift($docs);
             $this->setSolrData($solrData);
             return true;
         }
@@ -5665,18 +5713,37 @@ class Episciences_Paper
             $rvCode &&
             (isset(EPISCIENCES_BIBLIOREF['ENABLE']) && EPISCIENCES_BIBLIOREF['ENABLE']) &&
             $this->getDocid() &&
-            (
-                $this->getStatus() === self::STATUS_CE_READY_TO_PUBLISH ||
-                $this->getStatus() === self::STATUS_PUBLISHED
-            )
+            ($this->isReadyToPublish() || $this->isPublished())
         ) {
             $path = Episciences_ReviewsManager::isNewFrontSwitched($this->getRvid())
                 ? '/articles/' . $this->getDocid() . '/download'
                 : '/' . $this->getDocid() . '/pdf';
             $urlPdf = SERVER_PROTOCOL . '://' . $rvCode . '.' . DOMAIN . $path;
-            return Episciences_BibliographicalsReferencesTools::getBibRefFromApi($urlPdf);
+            // Several exports of the same paper need the references: call the API only once, even when it fails
+            return $this->bibRefByUrl[$urlPdf] ??= $this->fetchBibRef($urlPdf);
         }
         return [];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchBibRef(string $urlPdf): array
+    {
+        try {
+            return Episciences_BibliographicalsReferencesTools::getBibRefFromApiOrFail($urlPdf);
+        } catch (\Episciences\Api\BiblioRefUnavailableException) {
+            $this->bibRefUnavailable = true;
+            return [];
+        }
+    }
+
+    /**
+     * True when getBibRef() returned no reference because the API did not answer.
+     */
+    public function isBibRefUnavailable(): bool
+    {
+        return $this->bibRefUnavailable;
     }
 
     public function getTypeWithKey(string $key = null): string

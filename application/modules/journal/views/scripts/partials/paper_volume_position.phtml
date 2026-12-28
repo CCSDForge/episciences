@@ -16,8 +16,9 @@
                class="btn btn-default btn-xs"
                data-toggle="tooltip"
                data-placement="top"
-               title="<?= $this->escape($this->translate("Propriétés du volume et ordre des articles")) ?>">
-                <i class="fa-solid fa-arrow-down-1-9"></i>
+               title="<?= $this->escape($this->translate("Propriétés du volume et ordre des articles")) ?>"
+               aria-label="<?= $this->escape($this->translate("Propriétés du volume et ordre des articles")) ?>">
+                <i class="fa-solid fa-arrow-down-1-9" aria-hidden="true"></i>
             </a>
         <?php endif; ?>
     </span>

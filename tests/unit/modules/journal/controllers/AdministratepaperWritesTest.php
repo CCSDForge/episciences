@@ -476,6 +476,34 @@ final class AdministratepaperWritesTest extends ControllerTestCase
         self::assertSame([], $this->loggedEvents());
     }
 
+    /**
+     * The mail editor escapes the text it shows once (a name prefilled by the invitation window, or typed):
+     * the sent invitation shows it as written, never as live HTML
+     */
+    public function testReviewerInvitationKeepsTheTextOfTheMailEditor(): void
+    {
+        $this->logInAsSecretary();
+        $this->givenPaper(RVID, [], ['invitation_deadline' => '1 month']);
+        $this->givenReviewerAccount(77, 'account@example.org');
+
+        $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $this->invitationRequest(false, [
+            'body' => '<p>Dear &lt;img src=x onerror=alert(1)&gt; O\'Brien &amp; Co,</p>',
+        ]));
+
+        $contents = array_values(array_map(
+            static fn(array $insert): string => (string)$insert['values']['CONTENT'],
+            array_filter($this->db->inserts(), static fn(array $insert): bool => $insert['table'] === T_MAIL_LOG)
+        ));
+        self::assertCount(1, $contents);
+        // the mail file holds the logged body escaped once, the sender decodes it twice
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8"><body>' . htmlspecialchars_decode($contents[0]) . '</body>', LIBXML_NOERROR);
+        $paragraph = $dom->getElementsByTagName('p')->item(0);
+        self::assertNotNull($paragraph);
+        self::assertSame(1, $paragraph->childNodes->length, 'no element injected in the invitation');
+        self::assertSame("Dear <img src=x onerror=alert(1)> O'Brien & Co,", $paragraph->textContent);
+    }
+
     public function testReviewerInvitationToAnUnknownAccount(): void
     {
         $this->logInAsSecretary();

@@ -16,9 +16,11 @@ use Episciences_User_Assignment;
 use Episciences_User_AssignmentsManager;
 use PaperController;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use ReflectionProperty;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
+use unit\modules\support\EditorialScopeCases;
 use Zend_Controller_Front;
 use Zend_Registry;
 
@@ -376,6 +378,40 @@ final class PaperControllerLookupAndAttachmentTest extends ControllerTestCase
         self::assertSame(200, $result->statusCode());
         self::assertSame(self::LATEST_DOCID, $result->json()['docid'] ?? null);
         self::assertSame('administratepaper', $result->json()['controller'] ?? null);
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProviderExternal(EditorialScopeCases::class, 'roles')]
+    public function testPaperLookupFromManageFollowsTheEditorialScope(array $roles, string $encapsulateEditors, bool $expected): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_ENCAPSULATE_EDITORS => $encapsulateEditors]);
+        $this->givenLookupPaper();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, ...$roles]);
+
+        $result = $this->dispatch(
+            PaperController::class,
+            'ajaxgetlastpaperid',
+            $this->ajaxPost(['id' => (string)self::DOCID, 'from' => ''])
+        );
+
+        self::assertSame($expected ? 200 : 404, $result->statusCode());
+    }
+
+    public function testPaperLookupRestrictsTheEditorsWhenTheJournalIsNotFound(): void
+    {
+        $this->givenLookupPaper();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_EDITOR]);
+
+        $result = $this->dispatch(
+            PaperController::class,
+            'ajaxgetlastpaperid',
+            $this->ajaxPost(['id' => (string)self::DOCID, 'from' => ''])
+        );
+
+        self::assertSame(404, $result->statusCode());
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_lookup_not_allowed']], $this->loggedEvents());
     }
 
     // ==================================================================

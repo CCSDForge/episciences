@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Mail\Template;
 
+use Episciences\Mail\TemplateVariantManager;
 use Episciences_Mail_Tags;
 use Episciences_Mail_Template;
 use Episciences_Mail_TemplatesManager as TemplatesManager;
@@ -11,7 +12,7 @@ use Zend_Translate;
 
 /**
  * Mail templates grouped by category, in display order. A customised template keeps the place of
- * the default one.
+ * the default one, its variants follow it.
  */
 final readonly class TemplateListBuilder
 {
@@ -28,7 +29,12 @@ final readonly class TemplateListBuilder
      */
     public function build(array $rows): array
     {
-        $items = array_map($this->item(...), array_values($rows));
+        $variantCounts = array_count_values(array_map(
+            static fn(array $row): int => (int)($row['PARENTID'] ?? 0),
+            array_filter($rows, self::isVariant(...))
+        ));
+        $items = array_map(fn(array $row): TemplateListItem => $this->item($row, $variantCounts), array_values($rows));
+        // The sort is stable: the variants stay after their template, as in the rows
         usort($items, static fn(TemplateListItem $a, TemplateListItem $b): int => [TemplateClassification::rankOf($a->key), $a->key]
             <=> [TemplateClassification::rankOf($b->key), $b->key]);
 
@@ -50,12 +56,23 @@ final readonly class TemplateListBuilder
     /**
      * @param array<string, int|string|null> $row
      */
-    private function item(array $row): TemplateListItem
+    private static function isVariant(array $row): bool
+    {
+        return (int)($row['IS_VARIANT'] ?? 0) === 1;
+    }
+
+    /**
+     * @param array<string, int|string|null> $row
+     * @param array<int, int> $variantCounts number of variants, by id of their default template
+     */
+    private function item(array $row, array $variantCounts): TemplateListItem
     {
         $template = Episciences_Mail_Template::fromRow($row);
         $key = (string)($row['KEY'] ?? '');
         $baseKey = TemplatesManager::baseKey($key);
         $texts = TemplatesManager::TEMPLATE_DESCRIPTION_AND_RECIPIENT[$baseKey] ?? [];
+        $defaultId = (int)(($row['PARENTID'] ?? null) ?: ($row['ID'] ?? 0));
+        $hasVariants = !$template->isVariant() && in_array($baseKey, TemplateVariantManager::VARIANT_ENABLED_KEYS, true);
 
         return new TemplateListItem(
             id: (int)($row['ID'] ?? 0),
@@ -68,6 +85,10 @@ final readonly class TemplateListBuilder
             tags: $this->tags($template),
             isCustom: $template->isCustom(),
             isAutomatic: in_array($baseKey, TemplatesManager::AUTOMATIC_TEMPLATES, true),
+            isVariant: $template->isVariant(),
+            refusalType: $template->getRefusalType(),
+            variantParentId: $hasVariants ? $defaultId : null,
+            isVariantLimitReached: ($variantCounts[$defaultId] ?? 0) >= TemplateVariantManager::MAX_VARIANTS,
         );
     }
 

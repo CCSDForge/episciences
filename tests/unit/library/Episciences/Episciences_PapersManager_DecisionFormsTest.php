@@ -6,6 +6,7 @@ namespace unit\library\Episciences;
 
 use Ccsd_Form;
 use Ccsd_User_Models_UserMapper;
+use DOMDocument;
 use Episciences_PapersManager;
 use Episciences_Review;
 use Episciences_User;
@@ -15,6 +16,8 @@ use ReflectionProperty;
 use unit\modules\ControllerTestCase;
 use Zend_Form_Element;
 use Zend_Registry;
+use Zend_Translate;
+use Zend_View;
 
 require_once dirname(__DIR__, 2) . '/modules/ControllerTestCase.php';
 
@@ -193,5 +196,52 @@ final class Episciences_PapersManager_DecisionFormsTest extends ControllerTestCa
     private static function accountCache(array $accounts): void
     {
         (new ReflectionProperty(Ccsd_User_Models_UserMapper::class, '_cache'))->setValue(null, $accounts);
+    }
+
+    // ------------------------------------------------------------------
+    // Choice of the refusal template
+    // ------------------------------------------------------------------
+
+    public function testRefusalFormOffersNoChoiceWithoutVariant(): void
+    {
+        self::assertNull(self::form('refuse', self::template(['variants' => []]))->getElement('refusal_template_id'));
+    }
+
+    public function testRefusalFormOffersTheMainTemplateThenTheVariants(): void
+    {
+        Zend_Registry::set('Zend_Translate', new Zend_Translate(['adapter' => 'array', 'content' => ['x' => 'x'], 'locale' => 'en', 'disableNotices' => true]));
+        $body = '<p title="a \'quoted\' text">Out of scope</p>';
+
+        $form = self::form('refuse', self::template(['variants' => [
+            ['id' => 42, 'label' => 'Scope <b>1</b>', 'subject' => 'Scope', 'body' => $body, 'isTranslated' => true],
+            ['id' => 43, 'label' => 'Quality', 'subject' => '', 'body' => '', 'isTranslated' => false],
+        ]]));
+
+        $names = array_keys($form->getElements());
+        self::assertSame('refusalsubject', $names[(int)array_search('refusal_template_id', $names, true) + 1], 'chosen before the texts it replaces');
+
+        $html = (string)$form->getElement('refusal_template_id')?->render(new Zend_View());
+        $document = new DOMDocument();
+        self::assertTrue($document->loadHTML('<?xml encoding="UTF-8"><body>' . $html . '</body>'));
+        $select = $document->getElementsByTagName('select')->item(0);
+        self::assertNotNull($select);
+        self::assertSame('refusal_template_id', $select->getAttribute('name'));
+        self::assertSame('off', $select->getAttribute('autocomplete'));
+        self::assertNotNull($document->getElementById($select->getAttribute('aria-describedby')), 'the help text is linked');
+        self::assertSame($select->getAttribute('id'), $document->getElementsByTagName('label')->item(0)?->getAttribute('for'));
+        self::assertSame(
+            ['' => ['subject' => 'The subject', 'body' => '<p>The message</p>'], 42 => ['subject' => 'Scope', 'body' => $body]],
+            json_decode($select->getAttribute('data-templates'), true)
+        );
+
+        $options = [];
+        foreach ($document->getElementsByTagName('option') as $option) {
+            $options[$option->getAttribute('value')] = [$option->textContent, $option->hasAttribute('disabled')];
+        }
+        self::assertSame([
+            '' => ['Modèle principal', false],
+            42 => ['Scope <b>1</b>', false],
+            43 => ['Quality - non traduite', true],
+        ], $options);
     }
 }

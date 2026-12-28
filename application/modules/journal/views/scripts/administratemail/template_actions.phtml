@@ -6,18 +6,19 @@
  * @var string $this->csrfToken
  */
 $item = $this->item;
-$revertLabel = $this->translate('Rétablir');
+$deleteText = $this->translate($item->isVariant ? 'Supprimer' : 'Rétablir');
+$deleteLabel = $this->translate($item->isVariant ? 'Supprimer la variante' : 'Rétablir');
 $tagsLabel = $this->translate('Tags disponibles');
 ?>
 <?php // "Edit" last: it stays aligned from one row to the next ?>
 <div class="mail-template-actions">
     <?php if ($this->canEdit && $item->isCustom) : ?>
         <form class="delete-template-form" method="post" action="/administratemail/deletetemplate"
-              data-name="<?= $this->escape($item->name) ?>">
+              data-name="<?= $this->escape($item->name) ?>" data-variant="<?= $item->isVariant ? '1' : '0' ?>">
             <input type="hidden" name="id" value="<?= $item->id ?>">
             <input type="hidden" name="csrf_token" value="<?= $this->escape($this->csrfToken) ?>">
             <button type="submit" class="btn btn-link btn-sm"
-                    aria-label="<?= $this->escape($revertLabel . ' - ' . $item->name) ?>"><?= $this->escape($revertLabel) ?></button>
+                    aria-label="<?= $this->escape($deleteLabel . ' - ' . $item->name) ?>"><?= $this->escape($deleteText) ?></button>
         </form>
     <?php endif; ?>
     <a class="btn btn-link btn-sm" href="/administratemail/tagslist#<?= $this->escape($item->key) ?>" data-keep-filters
