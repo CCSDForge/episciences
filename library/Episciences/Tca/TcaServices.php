@@ -36,6 +36,7 @@ use Episciences\Tca\Operations\CheckPurger;
 use Episciences\Tca\Operations\CheckRetrier;
 use Episciences\Tca\Operations\CheckStarter;
 use Episciences\Tca\Operations\PendingChecksPoller;
+use Episciences\Tca\Operations\RunLock;
 use Episciences\Tca\Report\JournalFilesReportStorage;
 use Episciences\Tca\Repository\DefaultDbAdapter;
 use Episciences\Tca\Repository\SubmissionRepository;
@@ -148,6 +149,12 @@ final class TcaServices
     public function submissions(): SubmissionRepository
     {
         return $this->submissions ??= new SubmissionRepository($this->db);
+    }
+
+    /** Lock of the cron commands that must not overlap (tca:check-pending). */
+    public function runLock(): RunLock
+    {
+        return new RunLock($this->db);
     }
 
     public function webhookEvents(): WebhookEventRepository

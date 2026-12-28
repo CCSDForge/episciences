@@ -1705,6 +1705,11 @@ More than 10 steps found finished in one run without their webhook having arrive
 A transient Turnitin failure never stalls a check. Checks waiting for the worker
 for more than 12 hours are logged (is the `tca` worker running?) but left as they are.
 Does nothing in maintenance mode.
+Runs never overlap: a run started while the previous one is still going stops at once
+(MySQL lock `GET_LOCK`, named after the database, so shared by every host). Each check
+is asked once, without the retries of the client: during a Turnitin outage, a run would
+otherwise last longer than the 10 minutes between two runs. A check not answered is
+asked again 30 minutes later.
 
 ```bash
 php scripts/console.php tca:check-pending [--limit=200]

@@ -20,6 +20,7 @@ final class TcaTestDatabase
     public static function create(): Zend_Db_Adapter_Pdo_Sqlite
     {
         $db = new Zend_Db_Adapter_Pdo_Sqlite(['dbname' => ':memory:']);
+        self::addLockFunctions($db);
 
         $db->query(
             'CREATE TABLE tca_submissions (
@@ -88,5 +89,43 @@ final class TcaTestDatabase
         );
 
         return $db;
+    }
+
+    /**
+     * GET_LOCK(name, timeout) and RELEASE_LOCK(name) of MySQL (RunLock), for this connection: a lock taken by
+     * holdLockElsewhere() is held by another session, GET_LOCK answers 0.
+     */
+    private static function addLockFunctions(Zend_Db_Adapter_Pdo_Sqlite $db): void
+    {
+        $pdo = $db->getConnection();
+        $locks = new \ArrayObject();
+        $pdo->sqliteCreateFunction('GET_LOCK', static function (string $name) use ($locks): int {
+            if (($locks[$name] ?? null) === 'elsewhere') {
+                return 0;
+            }
+            $locks[$name] = 'here';
+
+            return 1;
+        }, 2);
+        $pdo->sqliteCreateFunction('RELEASE_LOCK', static function (string $name) use ($locks): ?int {
+            if (($locks[$name] ?? null) !== 'here') {
+                return ($locks[$name] ?? null) === null ? null : 0;
+            }
+            unset($locks[$name]);
+
+            return 1;
+        }, 1);
+        $pdo->sqliteCreateFunction('HOLD_LOCK_ELSEWHERE', static function (string $name) use ($locks): int {
+            $locks[$name] = 'elsewhere';
+
+            return 1;
+        }, 1);
+        $pdo->sqliteCreateFunction('IS_USED_LOCK', static fn(string $name): ?int => isset($locks[$name]) ? 1 : null, 1);
+    }
+
+    /** Takes the lock RunLock would take for $name, as another session (another run of the command) would. */
+    public static function holdLockElsewhere(Zend_Db_Adapter_Pdo_Sqlite $db, string $scopedName): void
+    {
+        $db->fetchOne('SELECT HOLD_LOCK_ELSEWHERE(?)', [$scopedName]);
     }
 }

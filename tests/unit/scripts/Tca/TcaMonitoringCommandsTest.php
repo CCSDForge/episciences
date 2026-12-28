@@ -10,6 +10,8 @@ use Episciences\Tca\Repository\SubmissionState;
 use GuzzleHttp\Psr7\Response;
 use Symfony\Component\Console\Command\Command;
 use TcaCheckPendingCommand;
+use unit\library\Episciences\Tca\Repository\TcaTestDatabase;
+use Zend_Db_Adapter_Pdo_Sqlite;
 use TcaMaintenanceCommand;
 use TcaStatusCommand;
 
@@ -130,6 +132,32 @@ final class TcaMonitoringCommandsTest extends TcaCommandTestCase
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         self::assertStringContainsString('Polled: 1, finished at Turnitin: 1', self::printed($tester));
         self::assertEquals([new SimilarityCompletedMessage(self::SUBMISSION_ID)], $this->bus()->dispatched);
+    }
+
+    public function testCheckPendingStopsWhileAnotherRunIsInProgress(): void
+    {
+        $checkId = $this->checkInState(SubmissionState::REPORT_REQUESTED);
+        $db = $this->db();
+        self::assertInstanceOf(Zend_Db_Adapter_Pdo_Sqlite::class, $db);
+        TcaTestDatabase::holdLockElsewhere($db, $this->services()->runLock()->scoped(TcaCheckPendingCommand::LOCK));
+
+        $tester = $this->execute(new TcaCheckPendingCommand($this->services()));
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString('Another tca:check-pending run is in progress: nothing polled', self::printed($tester));
+        self::assertSame([], $this->calls(), 'Turnitin not asked');
+        self::assertSame(SubmissionState::REPORT_REQUESTED, $this->stateOf($checkId));
+    }
+
+    public function testCheckPendingReleasesItsLockAfterARun(): void
+    {
+        $this->checkInState(SubmissionState::REPORT_REQUESTED);
+        $this->turnitinAnswers(self::similarityJson('PROCESSING'), self::similarityJson('PROCESSING'));
+        $command = new TcaCheckPendingCommand($this->services());
+
+        $this->execute($command);
+
+        self::assertTrue($this->services()->runLock()->acquire(TcaCheckPendingCommand::LOCK), 'released by the run');
     }
 
     public function testCheckPendingPausesInMaintenanceMode(): void
