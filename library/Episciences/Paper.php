@@ -1148,9 +1148,15 @@ class Episciences_Paper
             $select->where('`WHEN` <= ?', $this->getWhen());
         }
 
+        // `WHEN` is precise to the second: a later version may have the same date
+        if ($this->getDocid()) {
+            $select->where('DOCID < ?', $this->getDocid());
+        }
+
         $row = $db->fetchRow($select);
 
-        return $row ? new Episciences_Paper($row) : null;
+        // withxsl comes first: options are applied in order, and setting the record would build the XML
+        return $row ? new Episciences_Paper(['withxsl' => false] + $row) : null;
     }
 
     /**

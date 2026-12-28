@@ -92,6 +92,26 @@ final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
         self::assertSame('https://hal.science/hal-1v2', $third->getDocUrl());
     }
 
+    public function testIgnoresALaterVersionWithTheSameDate(): void
+    {
+        $this->insertVersion(1, 'hal-1', Episciences_Repositories::HAL_REPO_ID, '2020-01-01');
+        $tmp = $this->insertVersion(1.01, self::TMP_IDENTIFIER, 0, '2020-01-02');
+        $this->insertVersion(2, 'hal-1', Episciences_Repositories::HAL_REPO_ID, '2020-01-02');
+
+        self::assertSame('https://hal.science/hal-1v1', $tmp->getDocUrl());
+    }
+
+    public function testDoesNotBuildTheXmlOfTheLinkedVersion(): void
+    {
+        $this->insertVersion(1, 'hal-1', Episciences_Repositories::HAL_REPO_ID, '2020-01-01');
+        $tmp = $this->insertVersion(1.01, self::TMP_IDENTIFIER, 0, '2020-01-02');
+
+        $linked = (new ReflectionMethod(Episciences_Paper::class, 'findLatestRepositoryVersion'))->invoke($tmp);
+
+        self::assertInstanceOf(Episciences_Paper::class, $linked);
+        self::assertFalse($linked->getWithxsl());
+    }
+
     public function testUsesTheIdentifierOfTheVersionWhenEachVersionHasItsOwn(): void
     {
         $this->insertVersion(1, '1000', Episciences_Repositories::ZENODO_REPO_ID, '2020-01-01');
