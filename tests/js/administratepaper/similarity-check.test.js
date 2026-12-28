@@ -441,4 +441,96 @@ describe('similarity-check.js', () => {
             panel.querySelector('[data-similarity-action="viewer"]')
         ).not.toBeNull();
     });
+
+    test('keeps asking for the status after a server error or a lost connection', async () => {
+        setUpPage(true, []);
+        global.fetch
+            .mockReturnValueOnce(answer(503, null))
+            .mockImplementationOnce(() =>
+                Promise.reject(new TypeError('offline'))
+            )
+            .mockReturnValueOnce(
+                answer(200, { waiting: false, panel: body(false, ['viewer']) })
+            );
+
+        for (let i = 0; i < 3; i++) {
+            jest.advanceTimersByTime(POLL_DELAY_MS);
+            await settle();
+        }
+
+        expect(global.fetch).toHaveBeenCalledTimes(3);
+        expect(
+            document.querySelector('[data-similarity-action="viewer"]')
+        ).not.toBeNull();
+    });
+
+    test('stops asking for the status while the page is hidden, and asks at once when it is shown again', async () => {
+        let hidden = false;
+        Object.defineProperty(document, 'hidden', {
+            configurable: true,
+            get: () => hidden,
+        });
+        setUpPage(true, []);
+        // Every test runs init(): the listeners of earlier tests ask too, so every answer is the same
+        global.fetch.mockImplementation(() =>
+            answer(200, { waiting: false, panel: body(false, ['viewer']) })
+        );
+
+        hidden = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        jest.advanceTimersByTime(POLL_DELAY_MS * 2);
+        await settle();
+        expect(global.fetch).not.toHaveBeenCalled();
+
+        hidden = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        await settle();
+        expect(global.fetch).toHaveBeenCalled();
+        expect(
+            document.querySelector('[data-similarity-action="viewer"]')
+        ).not.toBeNull();
+    });
+
+    test('says the network error when a refused answer is not JSON', async () => {
+        const panel = setUpPage(false, ['start']);
+        global.fetch.mockReturnValueOnce(
+            Promise.resolve({
+                ok: false,
+                status: 400,
+                json: () => Promise.reject(new SyntaxError('not JSON')),
+            })
+        );
+
+        click('start');
+        await settle();
+
+        expect(
+            panel.querySelector('.similarity-check-message').textContent
+        ).toBe('Network error');
+    });
+
+    test('shows the panel as text when the sanitizer is not loaded', async () => {
+        const sanitizer = global.sanitizeHTML;
+        delete global.sanitizeHTML;
+        try {
+            const panel = setUpPage(false, ['start']);
+            global.fetch.mockReturnValueOnce(
+                answer(200, {
+                    done: true,
+                    panel: '<img src="x" onerror="alert(1)">',
+                })
+            );
+
+            click('start');
+            await settle();
+
+            const panelBody = panel.querySelector('.similarity-check-body');
+            expect(panelBody.querySelector('img')).toBeNull();
+            expect(panelBody.textContent).toBe(
+                '<img src="x" onerror="alert(1)">'
+            );
+        } finally {
+            global.sanitizeHTML = sanitizer;
+        }
+    });
 });
