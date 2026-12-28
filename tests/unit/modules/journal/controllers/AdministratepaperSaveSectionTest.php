@@ -171,6 +171,8 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
         $paper->method('isDeleted')->willReturn($state['deleted'] ?? false);
         $paper->method('isRemoved')->willReturn($state['removed'] ?? false);
         $paper->method('isOwner')->willReturn($state['owner'] ?? false);
+        $paper->method('isCoauthor')->willReturn($state['coAuthor'] ?? false);
+        $paper->method('isOwnerOrCoAuthor')->willReturn(($state['owner'] ?? false) || ($state['coAuthor'] ?? false));
         $paper->method('isAssignedEditorOrCopyEditor')->willReturn($state['assigned'] ?? false);
         $paper->method('checkConflictResponse')->willReturn($state['conflict'] ?? Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']);
 
@@ -242,6 +244,7 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
             'paper deleted by its author' => [['deleted' => true], ManagementRefusal::DELETED_OR_REMOVED],
             'paper removed by the journal' => [['removed' => true], ManagementRefusal::DELETED_OR_REMOVED],
             'own submission' => [['owner' => true], ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT],
+            'co-authored paper' => [['coAuthor' => true], ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT],
             'conflict of interest declared' => [
                 ['conflict' => Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes']],
                 ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT,

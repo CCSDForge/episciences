@@ -13,7 +13,10 @@ foreach ($this->list as $paper) : ?>
     <?php
 
     $href ='/' . $controller . '/view?id=' . $paper->getDocid();
-    $canBeReviewed = (Episciences_Auth::isSecretary() || $paper->getEditor(Episciences_Auth::getUid())) && (Episciences_Auth::getUid() !== $paper->getUid()) && $paper->canBeReviewed();
+    $isOwner = $paper->getUid() === $loggedUid;
+    // the submitter and the co-authors never handle their paper, whatever their roles
+    $isAuthor = $isOwner || isset($this->coAuthoredDocIds[(int)$paper->getDocid()]);
+    $canBeReviewed = (Episciences_Auth::isSecretary() || $paper->getEditor(Episciences_Auth::getUid())) && !$isAuthor && $paper->canBeReviewed();
 
     try {
         $editors = $paper->getEditors();
@@ -38,7 +41,7 @@ foreach ($this->list as $paper) : ?>
     try {
         $isAllowed = (
             ($isSecretary || $paper->getEditor($loggedUid)) &&
-            ($loggedUid !== $paper->getUid())
+            !$isAuthor
         );
     } catch (Zend_Db_Statement_Exception $e) {
         $isAllowed = false;
@@ -114,13 +117,13 @@ foreach ($this->list as $paper) : ?>
             </a>
         </td>
         <?php // article volume ***************************************** ?>
-        <td<?php if ($paper->getUid() === $loggedUid) :
+        <td<?php if ($isAuthor) :
             ?> style="background: #fcfcfc"
             data-toggle="tooltip"
-            data-original-title="<?= $this->translate("Vous ne pouvez pas voir le volume d'un article que vous avez déposé vous-même") ?>"
+            data-original-title="<?= $this->translate($isOwner ? "Vous ne pouvez pas voir le volume d'un article que vous avez déposé vous-même" : "Vous ne pouvez pas voir le volume d'un article dont vous êtes co-auteur") ?>"
         <?php endif; ?>>
             <?php
-            if ($paper->getUid() !== $loggedUid) {
+            if (!$isAuthor) {
                 echo $this->partial('partials/paper_volumes.phtml',
                     [
                         'article' => $paper,
@@ -134,13 +137,13 @@ foreach ($this->list as $paper) : ?>
         </td>
         <?php // article section ******************************************* ?>
         <td
-            <?php if ($paper->getUid() === $loggedUid) {
-                echo " style='background: #fcfcfc' data-toggle='tooltip' data-original-title=\"" . $this->translate("Vous ne pouvez pas voir la rubrique d'un article que vous avez déposé vous-même") . '"';
+            <?php if ($isAuthor) {
+                echo " style='background: #fcfcfc' data-toggle='tooltip' data-original-title=\"" . $this->translate($isOwner ? "Vous ne pouvez pas voir la rubrique d'un article que vous avez déposé vous-même" : "Vous ne pouvez pas voir la rubrique d'un article dont vous êtes co-auteur") . '"';
             }
             ?>
         >
             <?php
-            if ($paper->getUid() !== $loggedUid) {
+            if (!$isAuthor) {
                 echo $this->partial('partials/paper_section.phtml',
                     [
                         'article' => $paper,
@@ -161,7 +164,7 @@ foreach ($this->list as $paper) : ?>
 
             <?php // echo $this->partial('partials/paper_reviewers.phtml', array('article'=>$paper, 'isPartial'=>true)); ?>
             <?php // user can't see reviewers for his own submissions ?>
-            <?php if (!$isConflictDetected && $paper->getUid() !== $loggedUid ) : ?>
+            <?php if (!$isConflictDetected && !$isAuthor) : ?>
                 <?php
                 try {
                     $reviewers = $paper->getReviewers();
@@ -265,15 +268,15 @@ foreach ($this->list as $paper) : ?>
 
         </td>
         <?php // article editors ******************************************* ?>
-        <?php if ($paper->getUid() === $loggedUid) : ?>
+        <?php if ($isAuthor) : ?>
             <td style="background: #fcfcfc" data-toggle="tooltip"
-                data-original-title="<?= $this->translate("Vous ne pouvez pas voir les rédacteurs d'un article que vous avez déposé vous-même") ?>">
+                data-original-title="<?= $this->translate($isOwner ? "Vous ne pouvez pas voir les rédacteurs d'un article que vous avez déposé vous-même" : "Vous ne pouvez pas voir les rédacteurs d'un article dont vous êtes co-auteur") ?>">
             </td>
         <?php else : ?>
             <td id="editors_block_<?= (int) $paper->getDocid() ?>">
                 <?= $this->partial('partials/partial_paper_editors.phtml', ['paper' => $paper, 'users' => $editors]) ?>
             </td>
-        <?php endif; // endif (Episciences_Auth::getUid() != $paper->getUid()) ?>
+        <?php endif; // endif ($isAuthor) ?>
 
         <?php // Copy editors column : do not hide them from the author, no secret here ?>
         <td>

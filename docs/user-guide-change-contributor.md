@@ -26,6 +26,7 @@ When this option is **checked**:
 - The former contributor is added as a co-author of the paper
 - They will continue to receive notifications about the paper
 - They can still view the paper in their author space
+- If they also have an editorial role in the journal (administrator, chief editor, secretary, editor...), they cannot manage this paper, like any author: uncheck the option when the person who submitted the paper on behalf of the author must handle it afterwards
 
 When this option is **unchecked**:
 - The former contributor is not added as a co-author

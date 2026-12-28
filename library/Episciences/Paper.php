@@ -2769,15 +2769,18 @@ class Episciences_Paper
                     Episciences_Rating_Criterion::VISIBILITY_CONTRIBUTOR
                 ];
             } elseif (
-                Episciences_Auth::isChiefEditor() ||
-                Episciences_Auth::isSecretary() ||
-                // last, as it may query the assignments
-                $this->isEditorForReportVisibility(
-                    $user,
-                    $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS) == 1
-                )
+                (
+                    Episciences_Auth::isChiefEditor() ||
+                    Episciences_Auth::isSecretary() ||
+                    // last, as it may query the assignments
+                    $this->isEditorForReportVisibility(
+                        $user,
+                        $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS) == 1
+                    )
+                ) &&
+                !$this->isCoauthor()
             ) {
-                // user is an editor
+                // user is an editor, and not a co-author of the paper
                 $visibility = [
                     Episciences_Rating_Criterion::VISIBILITY_PUBLIC,
                     Episciences_Rating_Criterion::VISIBILITY_CONTRIBUTOR,

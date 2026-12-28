@@ -7,6 +7,7 @@ namespace unit\modules\journal\controllers;
 use Ccsd_User_Models_UserMapper;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
+use Episciences_CommentsManager;
 use Episciences_Paper;
 use Episciences_Paper_Authors_Repository;
 use Episciences_Repositories;
@@ -140,6 +141,69 @@ final class PaperControllerPreviousVersionAccessTest extends ControllerTestCase
 
         self::assertSame($expectedNoPublicDetails, $view->isAllowedToSeeNoPublicDetails);
         self::assertSame($expectedReportDetails, $view->isAllowedToSeeReportDetails);
+    }
+
+    #[DataProvider('coAuthorRoles')]
+    public function testCoAuthorDoesNotSeeTheReportsAsEditorialStaff(string $role): void
+    {
+        $this->givenEncapsulatedJournal();
+        $this->assignments[] = ['docid' => self::PREVIOUS_DOCID, 'uid' => self::STAFF_UID, 'role' => $role];
+        $this->assignments[] = ['docid' => self::PREVIOUS_DOCID, 'uid' => self::STAFF_UID, 'role' => Episciences_Acl::ROLE_CO_AUTHOR];
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, $role], self::STAFF_UID);
+
+        $view = $this->viewPreviousVersion();
+
+        self::assertNull($view->reports, 'the reports must not be loaded');
+        self::assertNotTrue($view->isAllowedToSeeReportDetails);
+    }
+
+    /**
+     * @return iterable<string, array{bool, string}>
+     */
+    public static function readersOfTheComments(): iterable
+    {
+        yield 'secretary' => [false, 'relecteur 1 : Name of the reviewer'];
+        yield 'secretary who is a co-author' => [true, 'relecteur 1'];
+    }
+
+    #[DataProvider('readersOfTheComments')]
+    public function testCoAuthorDoesNotSeeTheNameOfTheReviewers(bool $isCoAuthor, string $expectedName): void
+    {
+        Episciences_CommentsManager::getCachePool()->clear();
+        // before the rules of the journal: the query of the comments also reads the assignments
+        $this->db->respondTo('/' . preg_quote(T_PAPER_COMMENTS, '/') . '/', [[
+            'PCID' => 1,
+            'PARENTID' => null,
+            'TYPE' => Episciences_CommentsManager::TYPE_INFO_REQUEST,
+            'DOCID' => self::PREVIOUS_DOCID,
+            'UID' => 7,
+            'MESSAGE' => 'Question',
+            'FILE' => null,
+            'WHEN' => '2026-01-02 00:00:00',
+            'DEADLINE' => null,
+            'OPTIONS' => null,
+            'ALIAS' => 1,
+            'SCREEN_NAME' => 'Name of the reviewer',
+        ]]);
+        $this->givenEncapsulatedJournal();
+        if ($isCoAuthor) {
+            $this->assignments[] = ['docid' => self::PREVIOUS_DOCID, 'uid' => self::STAFF_UID, 'role' => Episciences_Acl::ROLE_CO_AUTHOR];
+        }
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY], self::STAFF_UID);
+
+        $comments = $this->viewPreviousVersion()->comments;
+        Episciences_CommentsManager::getCachePool()->clear();
+
+        self::assertSame([$expectedName], array_values(array_column($comments, 'SCREEN_NAME')));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function coAuthorRoles(): iterable
+    {
+        yield 'secretary' => [Episciences_Acl::ROLE_SECRETARY];
+        yield 'assigned editor' => [Episciences_Acl::ROLE_EDITOR];
     }
 
     /**

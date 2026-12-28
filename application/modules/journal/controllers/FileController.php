@@ -173,7 +173,8 @@ class FileController extends DefaultController
 
             // As on the paper pages: a deleted or removed paper is closed to its author, co-authors and reviewers
             $isClosed = self::isDeletedOrRemoved($paper);
-            $isOwnerOrCoAuthor = !$isClosed && $paper->isOwnerOrCoAuthor();
+            $isAuthor = $paper->isOwnerOrCoAuthor();
+            $isOwnerOrCoAuthor = !$isClosed && $isAuthor;
             $isReviewer = !$isClosed && array_key_exists($uid, $paper->getReviewers());
 
             // The author and the reviewers only see some of the comments: the type of the comment carrying the file decides
@@ -186,8 +187,8 @@ class FileController extends DefaultController
                 $paper->isPublished(),
                 $isOwnerOrCoAuthor,
                 static::isConflictDetected($paper, $review),
-                // As on the administration page (findManagementRefusal()), the author never handles their own paper
-                !$paper->isOwner() && static::isEditorialStaff($paper, $review->getSettings()),
+                // As on the administration page (findManagementRefusal()), the authors never handle their own paper
+                !$isAuthor && static::isEditorialStaff($paper, $review->getSettings()),
                 $isReviewer,
                 $commentTypes
             );
@@ -241,10 +242,11 @@ class FileController extends DefaultController
                 // Reading follows the paper pages: a deleted or removed version is closed to its author, co-authors
                 // and reviewers (see isAllowedToReadDocumentFile())
                 $isClosed = !$toWrite && self::isDeletedOrRemoved($paper);
-                $isOwnerOrCoAuthor = !$isClosed && $paper->isOwnerOrCoAuthor();
+                $isAuthor = $paper->isOwnerOrCoAuthor();
+                $isOwnerOrCoAuthor = !$isClosed && $isAuthor;
                 // Not isAssignedEditorOrCopyEditor(), which loads the latest version again: it is one of the versions.
-                // The author never handles their own paper (findManagementRefusal()).
-                $isEditorialStaff = !$paper->isOwner()
+                // The authors never handle their own paper (findManagementRefusal()).
+                $isEditorialStaff = !$isAuthor
                     && ($isStaffOfEveryPaper || $paper->getEditor($uid) || $paper->getCopyEditor($uid));
 
                 // Only withdraws the access of the editorial staff: not looked up for the others. Declared for the

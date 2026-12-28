@@ -309,12 +309,19 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
         self::assertTrue($this->isAllowed($this->controller($this->paper(['owner' => true])), 'copy_editing_sources'));
     }
 
-    public function testEditorialStaffCoAuthorReadsEveryFile(): void
+    /** As for the paper management page, a co-author reads the files of an author, whatever their roles */
+    public function testEditorialStaffCoAuthorReadsTheFilesOfAnAuthorOnly(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
-        $controller = $this->controller($this->paper(['author' => true]), [], [Episciences_CommentsManager::TYPE_EDITOR_COMMENT]);
 
-        self::assertTrue($this->isAllowed($controller, 'comments'));
+        self::assertFalse($this->isAllowed(
+            $this->controller($this->paper(['author' => true]), [], [Episciences_CommentsManager::TYPE_EDITOR_COMMENT]),
+            'comments'
+        ));
+        self::assertTrue($this->isAllowed(
+            $this->controller($this->paper(['author' => true]), [], [Episciences_CommentsManager::TYPE_AUTHOR_COMMENT]),
+            'comments'
+        ));
     }
 
     // deleted or removed paper

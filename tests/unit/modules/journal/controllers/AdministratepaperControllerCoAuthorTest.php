@@ -230,6 +230,7 @@ final class AdministratepaperControllerCoAuthorTest extends TestCase
         $paper->method('isDeleted')->willReturn($isDeleted);
         $paper->method('isRemoved')->willReturn(false);
         $paper->method('isOwner')->willReturn($isOwner);
+        $paper->method('isOwnerOrCoAuthor')->willReturn($isOwner);
         $paper->method('checkConflictResponse')->willReturn($conflictResponse);
         $paper->method('isAssignedEditorOrCopyEditor')->willReturnCallback(
             static fn(int $uid) => $uid === $assignedEditorUid
