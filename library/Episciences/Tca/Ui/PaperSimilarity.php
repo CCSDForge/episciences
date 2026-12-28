@@ -85,7 +85,8 @@ final readonly class PaperSimilarity
 
     /**
      * Badges of a page of the paper list: the state and score of the current check of each version, null for a
-     * paper whose check the user may not see (SimilarityAccess). One query for the page.
+     * paper whose check the user may not see (SimilarityAccess). One query for the checks of the page, one for the
+     * versions the user is a co-author of.
      *
      * @param list<Episciences_Paper> $papers
      * @param (Closure(Episciences_Paper): bool)|null $hidden papers whose check is hidden whatever the role, as the
@@ -94,13 +95,15 @@ final readonly class PaperSimilarity
      */
     public function listBadges(array $papers, ?Closure $hidden = null): array
     {
-        $checks = $this->services->submissions()->latestForDocIds(array_map(static fn(Episciences_Paper $paper): int => (int)$paper->getDocid(), $papers));
+        $docIds = array_map(static fn(Episciences_Paper $paper): int => (int)$paper->getDocid(), $papers);
+        $checks = $this->services->submissions()->latestForDocIds($docIds);
+        $coAuthored = SimilarityAccess::coAuthoredAmong($docIds);
         $badges = [];
 
         foreach ($papers as $paper) {
             $docId = (int)$paper->getDocid();
             // Only the state and the score are shown: the buttons are on the paper page
-            $visible = SimilarityAccess::allowsInList($paper) && (!$hidden instanceof Closure || !$hidden($paper));
+            $visible = SimilarityAccess::allowsInList($paper, isset($coAuthored[$docId])) && (!$hidden instanceof Closure || !$hidden($paper));
             $badges[$docId] = $visible ? SimilarityPanel::of($checks[$docId] ?? null, new PanelContext(true)) : null;
         }
 

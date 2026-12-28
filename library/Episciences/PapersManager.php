@@ -171,8 +171,8 @@ class Episciences_PapersManager
     /**
      * Sort by the overall score of the current (latest) Turnitin check of each version; versions never checked, and
      * checks without a score, have none (first in ascending order, last in descending order). The user's own
-     * submissions have none either: their score is hidden to them, and so is its rank; nor the papers they are in
-     * conflict of interest with.
+     * submissions have none either: their score is hidden to them, and so is its rank; nor the versions they are a
+     * co-author of, nor the papers they are in conflict of interest with.
      */
     private static function applySimilaritySortJoin(Zend_Db_Select $select, string $dir): Zend_Db_Select
     {
@@ -188,6 +188,11 @@ class Episciences_PapersManager
             ->from(['tca_check' => $table], ['sort_docid' => 'docid', 'sort_score' => 'overall_match_percentage'])
             ->join(['tca_latest' => $latest], 'tca_latest.id = tca_check.id', [])
             ->where('tca_check.owner_uid IS NULL OR tca_check.owner_uid <> ?', (int)Episciences_Auth::getUid());
+        $coAuthored = \Episciences\Tca\Ui\SimilarityAccess::coAuthoredQuery();
+        if ($coAuthored instanceof Zend_Db_Select) {
+            // Nor the versions the user is a co-author of: their badge shows no score either
+            $scores->where('tca_check.docid NOT IN (?)', $coAuthored);
+        }
 
         $fromParts = $select->getPart(Zend_Db_Select::FROM);
         if (!isset($fromParts['sort_similarity'])) {

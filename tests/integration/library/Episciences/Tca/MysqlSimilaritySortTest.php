@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace integration\library\Episciences\Tca;
 
 use Episciences\Tca\Repository\SubmissionRepository;
+use Episciences_Acl;
 use Episciences_PapersManager;
+use Episciences_User;
+use Episciences_User_Assignment;
+use Zend_Auth;
 use PHPUnit\Framework\TestCase;
 use Zend_Db_Adapter_Pdo_Mysql;
 use Zend_Db_Table_Abstract;
@@ -89,6 +93,32 @@ final class MysqlSimilaritySortTest extends TestCase
             [self::ID_OFFSET + 2],
             $this->sortedDocIds(['is' => ['docid' => array_keys(self::SCORES)], 'list_search' => (string)(self::ID_OFFSET + 2)], true)
         );
+    }
+
+    /** The versions the user is a co-author of get no score: their rank would reveal it */
+    public function testTheVersionsTheUserIsACoAuthorOfAreNotRankedByScore(): void
+    {
+        $uid = self::ID_OFFSET;
+        $this->db()->insert(T_ASSIGNMENTS, [
+            'RVID' => RVID,
+            'ITEMID' => self::ID_OFFSET + 2,
+            'ITEM' => Episciences_User_Assignment::ITEM_PAPER,
+            'UID' => $uid,
+            'ROLEID' => Episciences_Acl::ROLE_CO_AUTHOR,
+            'STATUS' => Episciences_User_Assignment::STATUS_ACTIVE,
+            'WHEN' => '2020-01-01 00:00:00',
+        ]);
+        $user = new Episciences_User();
+        $user->setUid($uid);
+        Zend_Auth::getInstance()->getStorage()->write($user);
+
+        try {
+            $sorted = $this->sortedDocIds(['is' => ['docid' => array_keys(self::SCORES)]]);
+        } finally {
+            Zend_Auth::getInstance()->clearIdentity();
+        }
+
+        self::assertSame([self::ID_OFFSET + 4, self::ID_OFFSET + 1, self::ID_OFFSET + 2, self::ID_OFFSET + 3], $sorted);
     }
 
     /**

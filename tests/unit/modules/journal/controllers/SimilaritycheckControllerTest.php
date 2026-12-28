@@ -234,6 +234,12 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $hidden = static fn(Episciences_Paper $listed): bool => (int)$listed->getDocid() === self::DOCID;
         self::assertSame([self::DOCID => null], $this->paperSimilarity()->listBadges([$paper], $hidden), 'own submission or conflict: no score');
+
+        $this->givenCoAuthorOfThePaper(self::UID);
+        $coAuthorQueries = fn(): int => count(array_filter($this->db->selects(), static fn(string $sql): bool => str_contains($sql, "ROLEID = 'coauthor'")));
+        $before = $coAuthorQueries();
+        self::assertSame([self::DOCID => null], $this->paperSimilarity()->listBadges([$paper, $paper]), 'co-author: no score');
+        self::assertSame($before + 1, $coAuthorQueries(), 'one query for the page');
     }
 
     public function testTheListIsSortedByScoreOnlyByThoseWhoSeeEveryScore(): void
@@ -250,6 +256,7 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
 
     public function testTheSortByScoreJoinsTheLatestCheckOfEachVersionOfTheJournal(): void
     {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $sql = (string)Episciences_PapersManager::getListQuery(['order' => ['similarity_sort DESC']]);
 
         self::assertStringContainsString('LEFT JOIN (SELECT `tca_check`.`docid` AS `sort_docid`', $sql);
@@ -258,6 +265,7 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
         self::assertStringContainsString('GROUP BY `tca_latest`.`docid`', $sql);
         self::assertStringContainsString('ORDER BY `sort_similarity`.`sort_score` DESC', $sql);
         self::assertStringContainsString('tca_check.owner_uid <> ', $sql, 'the rank of the own submissions is hidden too');
+        self::assertMatchesRegularExpression("/tca_check\\.docid NOT IN \\(+SELECT `USER_ASSIGNMENT`\\.`ITEMID`.*ROLEID = 'coauthor'.*UID IN \\(" . self::UID . '\\)/s', $sql, 'and of the versions the user is a co-author of');
     }
 
     public function testTheSortByScoreLeavesOutThePapersInConflictOfInterest(): void
@@ -296,6 +304,44 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
             : []);
 
         self::assertSame(403, $this->askStatus()->statusCode());
+    }
+
+    /**
+     * A co-author is refused whatever their role (the submitter is refused by the paper access rules of the page),
+     * even when the journal does not use the conflict of interest declarations.
+     */
+    #[DataProvider('actionsProvider')]
+    public function testEveryActionIsRefusedToACoAuthorOfThePaper(string $action, bool $change): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+        $this->completeCheck();
+        $this->givenCoAuthorOfThePaper(self::UID);
+        $request = match (true) {
+            $change => $this->xhrPostRequest(['docid' => self::DOCID], true),
+            $action === 'pdf' => $this->getRequest(['docid' => self::DOCID]),
+            default => $this->xhrGet(),
+        };
+
+        $result = $this->dispatch(ServicesStubSimilaritycheckController::class, $action, $request);
+
+        self::assertSame(403, $result->statusCode());
+        self::assertSame([], $this->bus?->dispatched);
+        self::assertNull(ServicesStubSimilaritycheckController::$sentReport);
+    }
+
+    public function testACoAuthorOfThePaperGetsNoPanelOnThePaperPage(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+        $this->completeCheck();
+        $paper = Episciences_PapersManager::get(self::DOCID, false);
+        self::assertInstanceOf(Episciences_Paper::class, $paper);
+        self::assertNotNull($this->paperSimilarity()->forPaperPage($paper), 'not a co-author: the panel is shown');
+
+        $this->givenCoAuthorOfThePaper(self::UID);
+
+        self::assertNull($this->paperSimilarity()->forPaperPage($paper));
     }
 
     public function testAReviewerAndTheAuthorAreRefused(): void
@@ -474,6 +520,13 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
 
             return $scopedRvid === null || $scopedRvid === $rvid ? [$row] : [];
         });
+    }
+
+    private function givenCoAuthorOfThePaper(int $uid): void
+    {
+        $this->db->respondTo('/FROM `USER_ASSIGNMENT`/', static fn(string $sql): array => str_contains($sql, "ROLEID = 'coauthor'") && str_contains($sql, "UID IN ($uid)")
+            ? [['ITEMID' => self::DOCID]]
+            : []);
     }
 
     private function givenEditorOfThePaper(int $uid): void
