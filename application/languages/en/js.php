@@ -344,6 +344,7 @@ return [
     'Délais médians' => 'Median delays',
     'Année' => 'Year',
     'Rôle' => 'Role',
+    'Archive' => 'Repository',
     'Indicateur' => 'Indicator',
     'Valeur' => 'Value',
     'Importé' => 'Imported',

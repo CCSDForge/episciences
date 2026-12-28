@@ -68,6 +68,13 @@ $status-colors: (
         33 : $sage-green
 );
 
+// read by the charts of the statistics page (public/js/stats/common.js): accepted, refused, published
+:root {
+  @each $status-code in (4, 5, 16) {
+    --paper-status-#{$status-code}: #{map-get($status-colors, $status-code)};
+  }
+}
+
 @each $status-code, $status-color in $status-colors {
   .status-#{$status-code} {
     color: $status-color;

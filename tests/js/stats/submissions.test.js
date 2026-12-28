@@ -10,6 +10,7 @@ const {
     initStatsDelayMode,
     currentStatsDelayMode,
     createDelayChart,
+    createRepositoryChart,
 } = require(path.join(__dirname, '../../../public/js/stats/submissions.js'));
 
 describe('initStatsDelayMode', function () {
@@ -205,6 +206,18 @@ describe('createDelayChart', function () {
         expect(document.querySelector('.collapseButton')).not.toBeNull();
     });
 
+    it('shows the values above the bars for a single year only', function () {
+        createDelayChart('submissions-delay-chart', delays)('median');
+        expect(createBarChart.mock.calls[0][3].valueLabels).toBe(false);
+
+        createDelayChart('submissions-delay-chart', {
+            years: ['2024'],
+            datasets: [{ label: 'Acceptance', data: [0] }],
+            medianDatasets: [{ label: 'Acceptance', data: [0] }],
+        })('median');
+        expect(createBarChart.mock.calls[1][3].valueLabels).toBe(true);
+    });
+
     it('keeps the mean without the median by year', function () {
         const show = createDelayChart(
             'submissions-delay-chart',
@@ -306,5 +319,56 @@ describe('delay value kept from a page to another', function () {
 
         getItem.mockRestore();
         setItem.mockRestore();
+    });
+});
+
+describe('createRepositoryChart', function () {
+    afterEach(function () {
+        delete global.createBarChart;
+        delete global.statTranslate;
+    });
+
+    function draw(byRepo) {
+        global.statTranslate = key => key;
+        global.createBarChart = jest.fn();
+        createRepositoryChart('repos', byRepo);
+        return global.createBarChart.mock.calls[0];
+    }
+
+    it('stacks the grouped repositories by year', function () {
+        const chartDatasets = [{ key: 'others', label: 'Others', data: [2] }];
+        const [, labels, datasets, options] = draw({
+            labels: ['2023', '2024'],
+            chartLabels: ['2023', '2024'],
+            datasets: [],
+            chartDatasets,
+            stacked: true,
+        });
+
+        expect(labels).toEqual(['2023', '2024']);
+        expect(datasets).toEqual([]);
+        expect(options).toEqual({
+            stacked: true,
+            categoryLabel: 'Année',
+            chartLabels: ['2023', '2024'],
+            chartDatasets,
+        });
+    });
+
+    it('draws a horizontal bar by repository for a single year', function () {
+        const [, labels, , options] = draw({
+            labels: ['arXiv', 'HAL'],
+            chartLabels: ['arXiv'],
+            datasets: [],
+            chartDatasets: [],
+            stacked: false,
+        });
+
+        expect(labels).toEqual(['arXiv', 'HAL']);
+        expect(options.chartLabels).toEqual(['arXiv']);
+        expect(options.horizontal).toBe(true);
+        expect(options.fitHeight).toBe(true);
+        expect(options.legend).toBe(false);
+        expect(options.categoryLabel).toBe('Archive');
     });
 });
