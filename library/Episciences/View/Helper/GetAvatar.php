@@ -89,20 +89,17 @@ class Episciences_View_Helper_GetAvatar extends Zend_View_Helper_Abstract
         }
 
         // Cast to int to prevent path traversal via a crafted $paperStatus value
-        $paperStatusAvatarFileName = (int)$paperStatus . '.' . $lang . '.svg';
+        // The label and the colours are part of the name: the file is written again when one of them changes
+        $textColor = self::getPaperStatusTextColor((int)$paperStatus);
+        $contentHash = substr(hash('sha256', $stringToMakeAvatar . '|' . $backgroundColor[0] . '|' . $textColor), 0, 8);
+        $paperStatusAvatarFileName = (int)$paperStatus . '.' . $lang . '.' . $contentHash . '.svg';
         $paperStatusAvatarFileNamePath = $paperStatusAvatarDir . '/' . $paperStatusAvatarFileName;
 
         if (!is_readable($paperStatusAvatarFileNamePath)) {
 
-            $foregrounds = ["#FFFFFF"];
-
-            if ((int)$paperStatus === 7) {
-                $foregrounds = ["#000000"];
-            }
-
             $options = ['shape' => 'square', 'chars' => 3, 'theme' => 'colorful', 'width' => 30, 'height' => 30, 'fontSize' => 14,
                 'backgrounds' => $backgroundColor,
-                'foregrounds' => $foregrounds
+                'foregrounds' => [$textColor]
             ];
 
 
@@ -115,6 +112,28 @@ class Episciences_View_Helper_GetAvatar extends Zend_View_Helper_Abstract
         return '/public/' . 'paper-status' . '/' . $paperStatusAvatarFileName;
 
 
+    }
+
+    /**
+     * Text colour on the colour of a status: white, or black when white has a contrast below 4.5:1 (WCAG 2.1 AA).
+     * Same rule for the badges: sass/components/_paper-status-colors.scss
+     */
+    public static function getPaperStatusTextColor(int $paperStatus): string
+    {
+        $hex = ltrim((string)(self::getPaperStatusColors()[$paperStatus] ?? '#000000'), '#');
+
+        if (strlen($hex) === 3) {
+            $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+        }
+
+        $luminance = 0.0;
+
+        foreach ([0.2126, 0.7152, 0.0722] as $index => $weight) {
+            $value = hexdec(substr($hex, $index * 2, 2)) / 255;
+            $luminance += $weight * ($value <= 0.04045 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4);
+        }
+
+        return 1.05 / ($luminance + 0.05) < 4.5 ? '#000000' : '#FFFFFF';
     }
 
     /**

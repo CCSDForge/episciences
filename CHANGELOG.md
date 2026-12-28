@@ -101,6 +101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Paper page, copy editing: the badge of each request and answer now has the colour of the matching paper status (e.g. sources requested, final version submitted). It had the colour of an unrelated status, such as published or abandoned.
+- Paper statuses: the text of the badges, and the initials of the status icons in the paper lists, are black when white is not readable enough on the colour of the status (WCAG 2.1 AA). The colours of the statuses do not change. The icon files are named after their content (`paper-status/<status>.<language>.<hash>.svg`): the former ones are no longer used and can be deleted. Run `yarn build` when deploying.
 - Solr indexing and Crossref deposit workers: the journal settings, volumes, sections and user names kept in memory are cleared before each message, so that a change is not missed until the worker restarts.
 - [#1707](https://github.com/CCSDForge/episciences/pull/1707): Paper page: the title of the paper is now the main heading of the page, for screen readers. Its appearance does not change.
 - [#1700](https://github.com/CCSDForge/episciences/pull/1700): Login button: the page to return to is given only once in the URL, and is kept when the button is used again from the login page.
