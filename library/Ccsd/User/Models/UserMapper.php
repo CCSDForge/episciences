@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\User\Validate\SupportedCharacters;
+
 /**
  * Mapper pour le modèle de la table utilisateurs CCSD
  * @author rtournoy
@@ -235,6 +237,11 @@ class Ccsd_User_Models_UserMapper {
      * @throws Exception
      */
     public function findLoginByEmail(string $email) :?Zend_Db_Table_Rowset {
+        // MySQL refuses to compare the column with a value that it cannot store: no account can match
+        if (!(new SupportedCharacters())->isValid($email)) {
+            return null;
+        }
+
         $select = $this->getDbTable()->select()->where('EMAIL = ?', $email)->order(array(
             'VALID DESC',
             'USERNAME ASC'
@@ -320,6 +327,11 @@ class Ccsd_User_Models_UserMapper {
      */
     public function usernameExists(string $username): bool
     {
+        // MySQL refuses to compare the column with a value that it cannot store: no account can match
+        if (!(new SupportedCharacters())->isValid($username)) {
+            return false;
+        }
+
         $select = $this->getDbTable()->select()
             ->from($this->getDbTable(), ['UID'])
             ->where('USERNAME = ?', $username)
@@ -387,6 +399,11 @@ class Ccsd_User_Models_UserMapper {
      */
     public function findByUsernameIncludingInactive(string $username): ?array
     {
+        // MySQL refuses to compare the column with a value that it cannot store: no account can match
+        if (!(new SupportedCharacters())->isValid($username)) {
+            return null;
+        }
+
         $table = $this->getDbTable();
         $select = $table->select()
             ->from($table, ['UID', 'USERNAME', 'EMAIL', 'CIV', 'FIRSTNAME', 'MIDDLENAME', 'LASTNAME', 'VALID'])

@@ -114,6 +114,13 @@ final class DoiUpdater
             return DoiSubmitResult::invalidXml((string) $xmlRefusal);
         }
 
+        // A first registration has no reference to lose: it is sent without them
+        if ($operation === DoiDepositOperation::Update && $publishedVersion->isBibRefUnavailable()) {
+            $reason = 'the bibliographic reference API did not answer';
+            $this->logger->error(sprintf('Paper #%d: update held back, nothing sent to Crossref: %s', $paperId, $reason));
+            return DoiSubmitResult::referencesUnavailable($reason);
+        }
+
         $hash = $this->inspector->depositHash($xml);
         if ($skipIfUnchanged && $hash === $doiQueue->getLast_deposit_hash()) {
             $this->logger->info(sprintf('Paper #%d: deposit identical to the last one sent, nothing sent to Crossref', $paperId));

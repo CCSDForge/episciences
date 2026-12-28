@@ -588,7 +588,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
 
         self::assertSame($expectedTabs, $this->tabUrls($html));
         self::assertSame([$activeUrl], $this->activeTabUrls($html));
-        self::assertLessThan(strpos($html, 'journal-settings-intro'), strpos($html, 'journal-settings-tabs'), 'the tabs come first');
+        self::assertLessThan(strpos($html, 'journal-settings-intro'), strpos($html, 'page-tabs'), 'the tabs come first');
         self::assertStringContainsString('<p class="journal-settings-unsaved alert alert-warning" role="status" hidden>', $html);
         self::assertContains('/js/review/settings.js', $view->jQuery()->getJavascriptFiles());
     }
@@ -618,7 +618,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
      */
     private function tabUrls(string $html): array
     {
-        preg_match('#<nav class="journal-settings-tabs".*?</nav>#s', $html, $nav);
+        preg_match('#<nav class="page-tabs".*?</nav>#s', $html, $nav);
         preg_match_all('#<a href="([^"]+)"#', $nav[0] ?? '', $matches);
 
         return $matches[1];

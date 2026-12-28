@@ -1,0 +1,18 @@
+<?php
+/**
+ * Links to the categories of a page of mail templates
+ * @var list<\Episciences\Mail\Template\TemplateGroup> $this->groups
+ */
+?>
+<nav class="mail-templates-nav" aria-label="<?= $this->escape($this->translate('Catégories de templates')) ?>">
+    <ul class="nav nav-pills nav-stacked">
+        <?php foreach ($this->groups as $group) : ?>
+            <li>
+                <a href="#<?= $this->escape($group->category->anchor()) ?>">
+                    <?= $this->escape($this->translate($group->category->label())) ?>
+                    <span class="badge"><?= count($group->items) ?></span>
+                </a>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+</nav>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-24T10:44:43Z</responseDate>
+                <request verb="GetRecord" identifier="oai:arXiv.org:1503.04069" metadataPrefix="arXivRaw">http://oaipmh.arxiv.org/oai</request>
+
+
+    <GetRecord>
+                <record>
+                <header>
+        <identifier>oai:arXiv.org:1503.04069</identifier>
+        <datestamp>2017-10-05</datestamp>
+            <setSpec>cs:cs:NE</setSpec>
+            <setSpec>cs:cs:LG</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1503.04069</id>
+        <submitter>Klaus Greff</submitter>
+            <version version="v1">
+                <date>Fri, 13 Mar 2015 14:01:38 GMT</date>
+                <size>1305kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Wed, 04 Oct 2017 11:40:31 GMT</date>
+                <size>5793kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>LSTM: A Search Space Odyssey</title>
+        <authors>Klaus Greff, Rupesh Kumar Srivastava, Jan Koutn\&#39;ik, Bas R. Steunebrink, J\&#34;urgen Schmidhuber</authors>
+        <categories>cs.NE cs.LG</categories>
+            <comments>12 pages, 6 figures</comments>
+            <acm-class>I.2.6; I.2.7; I.5.1; H.5.5</acm-class>
+            <msc-class>68T10</msc-class>
+            <journal-ref>IEEE Transactions on Neural Networks and Learning Systems ( Volume: 28, Issue: 10, Oct. 2017 ) Pages: 2222 - 2232</journal-ref>
+            <doi>10.1109/TNNLS.2016.2582924</doi>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>Several variants of the Long Short-Term Memory (LSTM) architecture for recurrent neural networks have been proposed since its inception in 1995. In recent years, these networks have become the state-of-the-art models for a variety of machine learning problems. This has led to a renewed interest in understanding the role and utility of various computational components of typical LSTM variants. In this paper, we present the first large-scale analysis of eight LSTM variants on three representative tasks: speech recognition, handwriting recognition, and polyphonic music modeling. The hyperparameters of all LSTM variants for each task were optimized separately using random search, and their importance was assessed using the powerful fANOVA framework. In total, we summarize the results of 5400 experimental runs ($\approx 15$ years of CPU time), which makes our study the largest of its kind on LSTM networks. Our results show that none of the variants can improve upon the standard LSTM architecture significantly, and demonstrate the forget gate and the output activation function to be its most critical components. We further observe that the studied hyperparameters are virtually independent and derive guidelines for their efficient adjustment.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+
+    </GetRecord>
+</OAI-PMH>

@@ -394,6 +394,24 @@ class ProcessInboxNotificationsCommandTest extends TestCase
         $this->assertTrue($this->testHandler->hasInfoThatContains('is newer than paper #12 (status 19)'));
     }
 
+    public function testAnticipatedVersionEditorEmailGivesThePlatformSupportAddress(): void
+    {
+        $method = new \ReflectionMethod(ProcessInboxNotificationsCommand::class, 'withPlatformSupportEmail');
+
+        $this->assertSame(
+            [
+                \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
+                \Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL => EPISCIENCES_SUPPORT,
+            ],
+            $method->invoke($this->command, [\Episciences_Mail_Tags::TAG_ARTICLE_ID => 12], $this->logger)
+        );
+        $this->assertContains(
+            \Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL,
+            \Episciences_Mail_TemplatesManager::inbox_anticipated_version_editor_copy_tags
+        );
+        $this->assertArrayHasKey(\Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL, \Episciences_Mail_Tags::TAG_DESCRIPTION);
+    }
+
     public function testExcludeNotificationStoresTheUnsolicitedStatus(): void
     {
         $repository = $this->createMock(\Episciences\Notify\NotificationsRepository::class);

@@ -20,15 +20,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Submissions by repository (without the imported papers)
     if (charts.byRepo) {
-        createBarChart(
-            'submissions-by-repo-chart',
-            years,
-            charts.byRepo.datasets,
-            {
-                stacked: charts.byRepo.stacked === true,
-                categoryLabel: statTranslate('Année'),
-            }
-        );
+        createRepositoryChart('submissions-by-repo-chart', charts.byRepo);
     }
 
     // Delays by year, in days: the mean or the median, following the selector of the delay table
@@ -177,6 +169,35 @@ function currentStatsDelayMode() {
 }
 
 /**
+ * Chart of the submissions by repository: stacked bars by year, or a bar by repository on the page of a year
+ * @param {string} canvasId
+ * @param {{labels: string[], chartLabels: string[], datasets: Array, chartDatasets: Array, stacked: boolean}} byRepo
+ *        labels, datasets: every repository (table view, CSV); chartLabels, chartDatasets: what is drawn
+ * @returns {Chart|null}
+ */
+function createRepositoryChart(canvasId, byRepo) {
+    const options = byRepo.stacked
+        ? { stacked: true, categoryLabel: statTranslate('Année') }
+        : {
+              horizontal: true,
+              fitHeight: true,
+              valueLabels: true,
+              legend: false,
+              categoryLabel: statTranslate('Archive'),
+          };
+
+    return createBarChart(
+        canvasId,
+        byRepo.labels,
+        byRepo.datasets,
+        Object.assign(options, {
+            chartLabels: byRepo.chartLabels,
+            chartDatasets: byRepo.chartDatasets,
+        })
+    );
+}
+
+/**
  * Chart of the delays by year, which can show the mean or the median
  * @param {string} canvasId
  * @param {{years: string[], datasets: Array, medianDatasets: ?Array, titles: ?{mean: string, median: string}}} delays
@@ -227,6 +248,8 @@ function createDelayChart(canvasId, delays) {
                     shownMode === 'median' ? 'Délais médians' : 'Délais moyens'
                 ),
                 categoryLabel: statTranslate('Année'),
+                // a single year: the values above the bars, as a delay of 0 day has no visible bar
+                valueLabels: delays.years.length === 1,
                 format: value =>
                     value === null || value === undefined
                         ? '–'
@@ -245,5 +268,6 @@ if (typeof module !== 'undefined' && module.exports) {
         initStatsDelayMode,
         currentStatsDelayMode,
         createDelayChart,
+        createRepositoryChart,
     };
 }

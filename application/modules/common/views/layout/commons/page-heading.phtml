@@ -1,0 +1,14 @@
+<?php
+// Heading of the page: its pageTitle, or by default the label of the active menu entry.
+if ($this->layout()->pageTitle != '') {
+    $title = $this->layout()->pageTitle;
+} elseif ($this->layout()->documentTitle != '') {
+    $title = ''; // the page has its own <h1>
+} else {
+    $active = $this->nav()->findActive($this->nav()->getContainer());
+    $title = $active ? $active['page']->getLabel() : '';
+}
+?>
+<?php if (trim($title) != '') : ?>
+    <h1><?php echo $this->translate($title); ?></h1>
+<?php endif; ?>

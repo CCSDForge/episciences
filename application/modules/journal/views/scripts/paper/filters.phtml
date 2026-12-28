@@ -1,6 +1,3 @@
-<?php
-$actionName = Zend_Controller_Front::getInstance()->getRequest()->getActionName();
-?>
 <div class="panel panel-default collapsable">
     <div class="panel-heading">
         <h2 class="panel-title"><?= $this->translate('Filtres') ?></h2>
@@ -15,12 +12,6 @@ $actionName = Zend_Controller_Front::getInstance()->getRequest()->getActionName(
                 <?php if (isset($this->element->status)) : ?>
                     <div class="col-sm-4">
                         <?= $this->element->status ?>
-                    </div>
-                <?php endif; ?>
-
-                <?php if (isset($this->element->ratingStatus) && $actionName === 'ratings') : ?>
-                    <div class="col-sm-4">
-                        <?= $this->element->ratingStatus ?>
                     </div>
                 <?php endif; ?>
 

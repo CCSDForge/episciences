@@ -24,8 +24,11 @@ use Episciences\Paper\Review\RatingAccessRefusal;
 use Episciences\Paper\RevisionAnswerContext;
 use Episciences\Paper\RevisionRequests;
 use Episciences\Reviewer\InvitationToken;
+use Episciences\Reviewer\ReviewingProgress;
+use Episciences\Reviewer\StatsQuery;
 use Episciences\Security\AccessLog;
 use Episciences\Submit\SubmittedRecord;
+use Episciences\User\EditorialScope;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 
@@ -1844,13 +1847,7 @@ class PaperController extends PaperDefaultController
         $tmpPaper = $this->initializeTmpPaper($paper, $status, (string)$answerComment->getFile());
 
         // save tmp version
-        if ($tmpPaper->save()) {
-
-            GraphicalAbstractRepository::copyToVersion($paperDocId, (int)$tmpPaper->getDocid());
-
-            if ($tmpPaper->getOtherVolumes()) {
-                $tmpPaper->saveOtherVolumes();
-            }
+        if ($this->saveTmpPaper($tmpPaper, $paperDocId)) {
 
             $tmpPaperStatusDetails = [self::STATUS => $status];
 
@@ -2066,6 +2063,44 @@ class PaperController extends PaperDefaultController
     }
 
     /**
+     * Save a temporary version with the data of the version it was copied from, then rebuild its JSON document
+     * (nothing else does: a temporary version has no repository processing, see Episciences_Submit::processSavedPaper())
+     * @throws Zend_Db_Adapter_Exception
+     */
+    private function saveTmpPaper(Episciences_Paper $tmpPaper, int $previousDocId): bool
+    {
+        if (!$tmpPaper->save()) {
+            return false;
+        }
+
+        GraphicalAbstractRepository::copyToVersion($previousDocId, (int)$tmpPaper->getDocid());
+
+        if ($tmpPaper->getOtherVolumes()) {
+            $tmpPaper->saveOtherVolumes();
+        }
+
+        Episciences_Submit::refreshJsonDocument($tmpPaper);
+
+        return true;
+    }
+
+    /**
+     * Mail tags describing the article in the reinvitation of a reviewer.
+     * The submission date is the one of the article, common to all its versions, as in the other mails.
+     * @return array<string, mixed>
+     */
+    private function reinvitationArticleTags(Episciences_Paper $previousVersion, Episciences_Paper $newVersion, ?string $locale): array
+    {
+        return [
+            Episciences_Mail_Tags::TAG_ARTICLE_ID => $newVersion->getDocid(),
+            Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID => $newVersion->getPaperid(),
+            Episciences_Mail_Tags::TAG_ARTICLE_TITLE => $previousVersion->getTitle($locale, true),
+            Episciences_Mail_Tags::TAG_AUTHORS_NAMES => $previousVersion->formatAuthorsMetadata(),
+            Episciences_Mail_Tags::TAG_PAPER_SUBMISSION_DATE => $this->view->Date($previousVersion->getSubmission_date(), $locale),
+        ];
+    }
+
+    /**
      * reinvite reviewers from a paper to another
      * @param $reviewers array of Episciences_Reviewer
      * @param Episciences_Paper $paper1
@@ -2145,11 +2180,9 @@ class PaperController extends PaperDefaultController
 
             $mail = new Episciences_Mail(self::ENCODING_TYPE);
             $mail->setDocid($paper2->getDocid());
-            $mail->addTag(Episciences_Mail_Tags::TAG_ARTICLE_ID, $paper2->getDocid());
-            $mail->addTag(Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID, $paper2->getPaperid());
-            $mail->addTag(Episciences_Mail_Tags::TAG_ARTICLE_TITLE, $paper1->getTitle($locale, true));
-            $mail->addTag(Episciences_Mail_Tags::TAG_AUTHORS_NAMES, $paper1->formatAuthorsMetadata());
-            $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_SUBMISSION_DATE, $this->view->Date($paper1->getWhen(), $locale));
+            foreach ($this->reinvitationArticleTags($paper1, $paper2, $locale) as $tag => $value) {
+                $mail->addTag($tag, $value);
+            }
             $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, $paper1_url);
             $mail->addTag(Episciences_Mail_Tags::TAG_INVITATION_URL, $invitation_url);
             $mail->addTag(Episciences_Mail_Tags::TAG_INVITATION_DEADLINE, $this->view->Date($invitation_deadline, $locale));
@@ -3203,7 +3236,7 @@ class PaperController extends PaperDefaultController
             $post = $request->getParams();
             $limit = Ccsd_Tools::ifsetor($post['length'], '10');
             $offset = Ccsd_Tools::ifsetor($post['start'], '0');
-            $list_search = Ccsd_Tools::ifsetor($post['search']['value'], '');
+            $list_search = $post['search']['value'] ?? '';
             // L'ordre est un tableau de tableaux, chaque tableau intérieur étant composé de deux éléments:
             // index de la colonne et la direction
             $requestOrder = Ccsd_Tools::ifsetor($post[self::ORDER_STR], []);
@@ -3232,7 +3265,7 @@ class PaperController extends PaperDefaultController
                 $settings[self::SECTIONS_STR] = $sections;
             }
 
-            $list_search = trim($list_search);
+            $list_search = is_string($list_search) ? trim($list_search) : '';
 
             if ($list_search !== '') {
                 $settings['list_search'] = $list_search;
@@ -3267,38 +3300,23 @@ class PaperController extends PaperDefaultController
         /** @var Zend_Controller_Request_Http $request */
         $request = $this->getRequest();
 
+        $this->view->ratingStatuses = ReviewingProgress::statusesFromRequest($request->getParam('ratingStatus'));
+
         if ($request->isXmlHttpRequest()) {
 
             $this->_helper->layout()->disableLayout();
             $this->_helper->viewRenderer->setNoRender();
 
-            $dataTableColumns = [
-                '0' => '', // ***
-                '1' => '', // ***
-                '2' => '', // ***
-                '3' => self::DOC_ID_STR,
-                '4' => '', //( *** )désactiver dans js/paper/submitted.js, sinon prévoir une jointure si nécessaire
-                '5' => '',
-                '6' => 'vid',
-                '7' => 'sid',
-                '8' => 'when'
-
-            ];
-
             $post = $request->getParams();
             $limit = Ccsd_Tools::ifsetor($post['length'], '10');
             $offset = Ccsd_Tools::ifsetor($post['start'], '0');
-            $list_search = Ccsd_Tools::ifsetor($post['search']['value'], '');
+            $list_search = $post['search']['value'] ?? '';
             $ratingStatus = Ccsd_Tools::ifsetor($post['ratingStatus'], []);
-
-            // L'ordre est un tableau de tableaux, chaque tableau intérieur étant composé de deux éléments:
-            // index de la colonne et la direction
-            $requestOrder = Ccsd_Tools::ifsetor($post[self::ORDER_STR], []);
 
             $settings = [
                 'is' => ['rvid' => RVID] + Episciences_PapersManager::getFiltersParams(),
                 'limit' => $limit,
-                '$offset' => $offset
+                'offset' => $offset
             ];
 
             $journal = Episciences_ReviewsManager::find(RVID);
@@ -3319,22 +3337,18 @@ class PaperController extends PaperDefaultController
                 $settings['sections'] = $sections;
             }
 
-            if (!empty($requestOrder)) {
-                $settings[self::ORDER_STR] = Episciences_Tools::dataTableOrder($requestOrder, $dataTableColumns);
-            }
-
             if (!empty($ratingStatus)) {
                 $settings['ratingStatus'] = $ratingStatus;
             }
 
-            $list_search = trim($list_search);
+            $list_search = is_string($list_search) ? trim($list_search) : '';
 
             if ($list_search !== '') {
                 $settings['list_search'] = $list_search;
             }
 
             // Total des articles assignés
-            $allPapersCount = count($reviewer->getAssignedPapers($settings, true));
+            $allPapersCount = count($reviewer->getAssignedPapers($settings, true, false, false));
             // Total des articles assignés après filtrage
             $allPapersFiltredCount = count($reviewer->getAssignedPapers($settings, true, true, false));
 
@@ -3357,7 +3371,11 @@ class PaperController extends PaperDefaultController
                     'papers' => $papers,
                     self::VOLUMES_STR => $volumes,
                     self::SECTIONS_STR => $sections,
-                    'review_deadline' => $journal->getSetting('rating_deadline')
+                    'review_deadline' => $journal->getSetting('rating_deadline'),
+                    'publishedDocIds' => (new StatsQuery())->getPublishedDocIds(
+                        (int)RVID,
+                        array_values(array_map(static fn(Episciences_Paper $paper): int => (int)$paper->getPaperid(), $papers))
+                    )
                 ]) :
                 '';
 
@@ -4653,12 +4671,6 @@ class PaperController extends PaperDefaultController
         }
 
         $uid = (int)Episciences_Auth::getUid();
-        $isEncapsulated = $review instanceof Episciences_Review
-            && (bool)$review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS);
-
-        $canManageEveryPaper = Episciences_Auth::isSecretary()
-            || (Episciences_Auth::isEditor(RVID, true) && !$isEncapsulated);
-
         $isAssignedToPaper = (bool)$paper->getEditor($uid)
             || (bool)$paper->getCopyEditor($uid)
             || (bool)$lastPaper->getEditor($uid)
@@ -4667,7 +4679,7 @@ class PaperController extends PaperDefaultController
         return new PaperLookupContext(
             origin: $origin,
             isOwnerOrCoAuthor: $paper->isOwnerOrCoAuthor() || $lastPaper->isOwnerOrCoAuthor(),
-            canManageEveryPaper: $canManageEveryPaper,
+            canManageEveryPaper: EditorialScope::managesEveryPaper($review instanceof Episciences_Review ? $review : null),
             isAssignedToPaper: $isAssignedToPaper,
             hasDeclaredConflict: $review instanceof Episciences_Review && self::hasDeclaredPaperConflict($paper, $review),
         );

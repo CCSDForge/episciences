@@ -112,6 +112,21 @@ final class SubmitControllerTest extends ControllerTestCase
         self::assertNull($repoId->getAttrib('disabled'));
     }
 
+    public function testTheTitleOfTheFoundDocumentIsNotAMainHeading(): void
+    {
+        $controller = new SubmitController($this->postRequest(), new Zend_Controller_Response_HttpTestCase());
+        $record = '<record><metadata>'
+            . '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            . '<dc:title>Notes on the Analytical Engine</dc:title></oai_dc:dc></metadata></record>';
+
+        $response = (new ReflectionMethod(SubmitController::class, 'prepareRecord'))
+            ->invoke($controller, ['record' => $record], ['repoId' => '0', 'docId' => 'x', 'version' => 1.0]);
+
+        self::assertIsArray($response);
+        self::assertStringContainsString('<h2 class="panel-title"', $response['xslt']);
+        self::assertStringNotContainsString('<h1', $response['xslt']);
+    }
+
     private function handleCoverLetterValidation(Zend_Form $form): bool
     {
         $controller = new SubmitController($this->postRequest(), new Zend_Controller_Response_HttpTestCase());

@@ -120,6 +120,63 @@ function createExternalAccount(username, email, password, { active = false } = {
     );
 }
 
+/**
+ * The invitee of a new temporary account, whose address has an account not activated yet, activates this account
+ * from the invitation, then accepts with it.
+ * @param {Object} fixtures
+ * @param {import('@playwright/test').Page} fixtures.page page without any session
+ * @param {import('../../helpers/mailpit-client').MailpitClient} fixtures.mailpit
+ * @param {Object} invitation
+ * @param {string} invitation.invitationPath
+ * @param {string} invitation.invitedEmail
+ * @param {string} invitation.username login of the account not activated yet
+ */
+async function activateAccountThenAccept({ page, mailpit }, { invitationPath, invitedEmail, username }) {
+    await test.step('the invitee asks for a new activation link from the invitation', async () => {
+        await page.goto(invitationPath);
+        await expect(page.getByText('but it is not activated yet')).toBeVisible();
+        await expect(page.locator('#accept-button')).toHaveCount(0);
+
+        await page.getByRole('button', { name: 'Send me a new activation link' }).click();
+        // The toast and its screen reader announcer both carry the message
+        await expect(page.getByText(`An activation link has been sent to ${invitedEmail}`).first()).toBeVisible();
+
+        // The page was displayed again with a GET: refreshing it does not ask for another link
+        await page.reload();
+        await expect(page.getByText('An activation link has been sent')).toHaveCount(0);
+        await expect(page.getByText('An activation link was already sent')).toHaveCount(0);
+    });
+
+    await test.step('the invitee activates the account by choosing its password', async () => {
+        const email = await mailpit.waitForEmail({ to: invitedEmail, subjectContains: ['Registration validation'] });
+        const activationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'user/resetpassword'));
+        expect(activationUrl).toBeTruthy();
+
+        await page.goto(toAppPath(activationUrl));
+        await expect(page.getByRole('heading', { name: 'Account activation' })).toBeVisible();
+        await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
+        await page.getByRole('button', { name: 'Activate my account' }).click();
+        await expect(page.getByText('Your account is activated: you can sign in with this password.')).toBeVisible();
+    });
+
+    await test.step('accepting goes through signing in, then back to the invitation to confirm', async () => {
+        await page.goto(invitationPath);
+        await expect(page.getByText('An account already exists for the address this invitation was sent to.')).toBeVisible();
+
+        await page.locator('#accept-button').click();
+        await expect(page).toHaveURL(/user\/login/);
+        await signIn(page, username, E2E_NEW_PASSWORD);
+
+        // The account has no Episciences profile yet: it is completed first, then the invitation is back
+        await expect(page).toHaveURL(/user\/edit/);
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        await expect(page).toHaveURL(/reviewer\/invitation/);
+        await expect(page.getByText('You are now signed in: please confirm your acceptance below.')).toBeVisible();
+
+        await page.locator('#submitaccept').click();
+    });
+}
+
 test.describe('Reviewer invitation answer', () => {
     test('only the answer form accepts an invitation, including after logging in', async ({
         browser,
@@ -791,51 +848,53 @@ test.describe('Reviewer invitation answer', () => {
         const context = await newLoggedOutContext(browser, baseURL);
         const page = await context.newPage();
         try {
-            await test.step('the invitee asks for a new activation link from the invitation', async () => {
-                await page.goto(invitationPath);
-                await expect(page.getByText('but it is not activated yet')).toBeVisible();
-                await expect(page.locator('#accept-button')).toHaveCount(0);
+            await activateAccountThenAccept({ page, mailpit }, { invitationPath, invitedEmail, username });
 
-                await page.getByRole('button', { name: 'Send me a new activation link' }).click();
-                // The toast and its screen reader announcer both carry the message
-                await expect(page.getByText(`An activation link has been sent to ${invitedEmail}`).first()).toBeVisible();
+            await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
+            await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
+        } finally {
+            await context.close();
+        }
+    });
 
-                // The page was displayed again with a GET: refreshing it does not ask for another link
-                await page.reload();
-                await expect(page.getByText('An activation link has been sent')).toHaveCount(0);
-                await expect(page.getByText('An activation link was already sent')).toHaveCount(0);
+    test('an address whose account is not activated yet is invited as a new reviewer, who activates this account, then accepts with it', async ({
+        browser,
+        baseURL,
+        authorPage,
+        adminPage,
+        mailpit,
+    }) => {
+        test.setTimeout(240000);
+        const suffix = Date.now();
+        const invitedEmail = `e2e-inactive-reviewer-${suffix}@example.org`;
+        const username = `e2e_inactive_${suffix}`;
+        let docid;
+        let invitationPath;
+
+        // Created before the invitation: the account is not offered, and does not prevent the invitation
+        createExternalAccount(username, invitedEmail, `Someone-else-${suffix}`);
+
+        await test.step('the editorial team invites a new reviewer at the address of this account', async () => {
+            docid = await submitArxivPaper(authorPage, { arxivId: '1503.04069' });
+            // Accepting an invitation creates the rating report from the grid of the paper's volume
+            const vid = await createVolume(adminPage, `E2E Inactive account volume ${suffix}`);
+            await createVolumeGrid(adminPage, vid);
+            await assignMasterVolume(adminPage, docid, vid);
+            await inviteNewReviewer(adminPage, docid, {
+                email: invitedEmail,
+                firstname: 'E2E',
+                lastname: `Inactivereviewer${suffix}`,
             });
+            invitationPath = await receivedInvitationPath(mailpit, docid, invitedEmail);
+        });
 
-            await test.step('the invitee activates the account by choosing its password', async () => {
-                const email = await mailpit.waitForEmail({ to: invitedEmail, subjectContains: ['Registration validation'] });
-                const activationUrl = mailpit.extractLinks(email.Text).find(link => linksToAction(link, 'user/resetpassword'));
-                expect(activationUrl).toBeTruthy();
+        const context = await newLoggedOutContext(browser, baseURL);
+        const page = await context.newPage();
+        try {
+            await activateAccountThenAccept({ page, mailpit }, { invitationPath, invitedEmail, username });
 
-                await page.goto(toAppPath(activationUrl));
-                await expect(page.getByRole('heading', { name: 'Account activation' })).toBeVisible();
-                await page.locator('input[name="PASSWORD"]').fill(E2E_NEW_PASSWORD);
-                await page.getByRole('button', { name: 'Activate my account' }).click();
-                await expect(page.getByText('Your account is activated: you can sign in with this password.')).toBeVisible();
-            });
-
-            await test.step('accepting goes through signing in, then back to the invitation to confirm', async () => {
-                await page.goto(invitationPath);
-                await expect(page.getByText('An account already exists for the address this invitation was sent to.')).toBeVisible();
-
-                await page.locator('#accept-button').click();
-                await expect(page).toHaveURL(/user\/login/);
-                await signIn(page, username, E2E_NEW_PASSWORD);
-
-                // The account has no Episciences profile yet: it is completed first, then the invitation is back
-                await expect(page).toHaveURL(/user\/edit/);
-                await page.getByRole('button', { name: 'Save changes' }).click();
-                await expect(page).toHaveURL(/reviewer\/invitation/);
-                await expect(page.getByText('You are now signed in: please confirm your acceptance below.')).toBeVisible();
-
-                await page.locator('#submitaccept').click();
-                await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
-                await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
-            });
+            await expect(page).toHaveURL(actionUrlPattern('paper/rating', docid));
+            await expect(page.getByText('Your answer has been saved.').first()).toBeVisible();
         } finally {
             await context.close();
         }

@@ -65,3 +65,31 @@ describe('user autocomplete search URL', () => {
         );
     });
 });
+
+describe('user autocomplete errors', () => {
+    beforeEach(() => {
+        renderInput();
+        global.translate = jest.fn(text =>
+            text === "Une erreur interne s'est produite, veuillez recommencer."
+                ? 'An internal error has occurred, please try again.'
+                : text
+        );
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        delete global.translate;
+        jest.restoreAllMocks();
+    });
+
+    test('announces a translated message, the technical detail goes to the console', () => {
+        const autocomplete = createUserAutocomplete({ inputId: 'autocomplete' });
+
+        autocomplete.showError('Failed to parse response');
+
+        const message = document.querySelector('.modern-autocomplete-error');
+        expect(message.getAttribute('role')).toBe('alert');
+        expect(message.textContent).toBe('An internal error has occurred, please try again.');
+        expect(console.warn).toHaveBeenCalledWith('Autocomplete: Failed to parse response');
+    });
+});

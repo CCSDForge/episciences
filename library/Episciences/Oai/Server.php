@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Paper\Export;
+use Episciences\Search\Solr\JsonResponse;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 
@@ -264,7 +265,7 @@ class Episciences_Oai_Server extends Ccsd_Oai_Server
     }
 
     /**
-     * Executes a Solr query and returns the raw serialized response.
+     * Executes a Solr query and returns the raw JSON response.
      *
      * Extracted as a protected method to allow mocking in unit tests.
      */
@@ -333,10 +334,10 @@ class Episciences_Oai_Server extends Ccsd_Oai_Server
         $queryString .= "&rows=" . (($method === self::OAI_VERB_LISTIDS) ? self::LIMIT_IDENTIFIERS : self::LIMIT_RECORDS);
         // orderby
         $queryString .= "&sort=docid+desc";
-        $queryString .= "&fl=docid&wt=phps";
+        $queryString .= '&fl=docid&' . JsonResponse::QUERY_PARAMETERS;
 
         $solrResponse = $this->executeSolrQuery($queryString);
-        $result = $solrResponse !== false ? unserialize($solrResponse, ['allowed_classes' => false]) : false;
+        $result = JsonResponse::decode($solrResponse);
         if (isset($result['response'], $result['response']['numFound']) && is_array($result['response'])) {
             if ($result['response']['numFound'] == 0) {
                 return 0;

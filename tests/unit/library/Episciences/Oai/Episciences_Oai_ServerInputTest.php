@@ -136,7 +136,7 @@ final class Episciences_Oai_ServerInputTest extends TestCase
         $unpublished->method('isPublished')->willReturn(false);
         $unpublished->expects(self::never())->method('getOaiHeader');
 
-        $solr = serialize([
+        $solr = json_encode([
             'response' => [
                 'numFound' => 2,
                 'docs' => [['docid' => 10], ['docid' => 11]],

@@ -340,6 +340,11 @@ class Episciences_Paper_Tei
         $edition->appendChild($ref);
         $es->appendChild($edition);
 
+        // No contributor to name: the account is unknown locally, or has no name
+        if (trim($submitter->getFirstname() . $submitter->getLastname()) === '') {
+            return $es;
+        }
+
         // ** respStmt ****************************************
         $respStmt = $xml->createElement('respStmt');
         $respStmt->appendChild($xml->createElement('resp', 'contributor'));
@@ -356,14 +361,13 @@ class Episciences_Paper_Tei
     }
 
     /**
+     * Read from the local USER table only: the exports must not depend on the CAS database.
+     *
      * @return Episciences_User
      */
     public function getSubmitter()
     {
-        $submitter = new Episciences_User();
-        $submitter->findWithCAS($this->getPaper()->getUid());
-
-        return $submitter;
+        return $this->getPaper()->getOwner() ?? new Episciences_User();
     }
 
     /**

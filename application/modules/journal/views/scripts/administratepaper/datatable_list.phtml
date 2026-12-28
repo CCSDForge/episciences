@@ -102,9 +102,10 @@ foreach ($this->list as $paper) : ?>
         ?>
 
         <td>
+            <?php // escaped twice: for the attribute, then for the tooltip, which displays it as HTML ?>
             <a href="<?= $href ?>"
                data-toggle="tooltip"
-               title="<?= htmlspecialchars(Episciences_Tools::decodeLatex($title)) ?>"
+               title="<?= $this->escape($this->escape((string)Episciences_Tools::decodeLatex($title))) ?>"
             >
                 <strong><?= htmlspecialchars(Ccsd_Tools::truncate(Episciences_Tools::decodeLatex($title), 75)) ?></strong>
                 <?php if ($paper->getMetadata('version') && (int)$paper->getMetadata('version') !== 1) : ?>
@@ -233,9 +234,9 @@ foreach ($this->list as $paper) : ?>
                                         } catch (Exception $e) {
                                             trigger_error($e->getMessage());
                                         }
-                                        echo $reviewer->getFullName();
+                                        echo $this->escape((string)$reviewer->getFullName());
                                     } else {
-                                        echo $reviewer->getScreenName();
+                                        echo $this->escape((string)$reviewer->getScreenName());
                                     }
                                     ?>
                                 </span>
@@ -298,7 +299,7 @@ foreach ($this->list as $paper) : ?>
         <?php // contributor name ************************************************** ?>
         <td>
             <?php if ($paper->getSubmitter()) {
-                echo ($paper->getSubmitter()->getFullname()) ?: $paper->getSubmitter()->getScreenName();
+                echo $this->escape((string)($paper->getSubmitter()->getFullname() ?: $paper->getSubmitter()->getScreenName()));
             }
             ?>
         </td>

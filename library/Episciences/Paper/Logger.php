@@ -1,5 +1,7 @@
 <?php
 
+use Episciences\Mail\RefusalType;
+
 class Episciences_Paper_Logger
 {
     public const CODE_STATUS = 'status';
@@ -480,11 +482,11 @@ class Episciences_Paper_Logger
     }
 
     /**
-     * Decode a PAPER_LOG row's DETAIL JSON and extract the (status, statusCode, fullName, tag)
+     * Decode a PAPER_LOG row's DETAIL JSON and extract the (status, statusCode, refusalLabel, fullName, tag)
      * used to display it. Shared by the "Historique" panel and the activity timeline, so both
      * interpret log entries the exact same way.
      * @param array<string, mixed> $log a PAPER_LOG row (as returned by Episciences_Paper::getHistory())
-     * @return array{detail: array<string, mixed>, status: string, statusCode: int|null, fullName: string, tag: string}
+     * @return array{detail: array<string, mixed>, status: string, statusCode: int|null, refusalLabel: string|null, fullName: string, tag: string}
      */
     public static function extractLogDisplayData(array $log): array
     {
@@ -508,6 +510,8 @@ class Episciences_Paper_Logger
             ? $translate(Episciences_Paper::$_statusLabel[$statusCode])
             : $translate('undefined status');
 
+        $refusalLabel = self::refusalLabel($detail, $translate, (string)$translator?->getLocale());
+
         $fullName = 'undefined';
         if (isset($detail['user']['fullname'])) {
             $fullName = $detail['user']['fullname'];
@@ -521,9 +525,45 @@ class Episciences_Paper_Logger
             'detail' => $detail,
             'status' => $status,
             'statusCode' => $statusCode,
+            'refusalLabel' => $refusalLabel,
             'fullName' => $fullName,
             'tag' => $tag,
         ];
+    }
+
+    /**
+     * Type of a refusal and name of the variant used, for instance "Desk reject - Out of scope". Both come from the log:
+     * the template may have been changed or deleted since.
+     *
+     * @param array<string, mixed> $detail
+     * @param Closure(string): string $translate
+     */
+    private static function refusalLabel(array $detail, Closure $translate, string $locale): ?string
+    {
+        $type = is_string($detail['refusal_type'] ?? null) ? RefusalType::tryFrom($detail['refusal_type']) : null;
+        $typeLabel = $type === null ? null : $translate($type->labelKey());
+        $name = self::localizedName($detail['template_name'] ?? null, $locale);
+
+        if ($typeLabel === null || $name === null) {
+            return $typeLabel ?? $name;
+        }
+
+        return "$typeLabel - $name";
+    }
+
+    /**
+     * @param mixed $names name in each language of the journal when the paper was refused
+     * @return string|null name in the given language, else in English, else in the first language that has one
+     */
+    private static function localizedName(mixed $names, string $locale): ?string
+    {
+        if (!is_array($names)) {
+            return null;
+        }
+
+        $names = array_filter($names, static fn(mixed $name): bool => is_string($name) && trim($name) !== '');
+
+        return $names[$locale] ?? $names['en'] ?? array_values($names)[0] ?? null;
     }
 
     /**

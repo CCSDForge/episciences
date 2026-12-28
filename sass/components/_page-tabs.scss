@@ -1,0 +1,59 @@
+// Tabs linking pages which go together (partials/page_tabs.phtml)
+.page-tabs {
+  // Visible while scrolling, below the fixed navbar
+  position: sticky;
+  top: $navbar-fixed-height;
+  z-index: 3;
+  margin-bottom: 1.2em;
+  padding-top: 0.5em;
+  background: $white;
+
+  @media print {
+    display: none;
+  }
+
+  .fa-solid {
+    margin-right: 0.35em;
+  }
+
+  .nav-tabs {
+    border-bottom: 2px solid $light-blue;
+  }
+
+  .nav-tabs > li {
+    margin-bottom: 0;
+  }
+
+  // Grey for the other pages, filled with the main color for the current one
+  .nav-tabs > li > a {
+    margin-right: 4px;
+    color: #212529;
+    background: #e9ecef;
+    border: 1px solid #ced4da;
+    border-bottom: 0;
+
+    &:hover,
+    &:focus {
+      color: #005a87;
+      background: #d4e9f5;
+      border-color: $light-blue;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #005a87;
+      outline-offset: 2px;
+    }
+  }
+
+  .nav-tabs > li.active > a {
+    &,
+    &:hover,
+    &:focus {
+      font-weight: bold;
+      color: $white;
+      background: $light-blue;
+      border: 1px solid $light-blue;
+      border-bottom: 0;
+    }
+  }
+}

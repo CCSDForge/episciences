@@ -432,7 +432,7 @@ final class ReviewerControllerRefusalFormTest extends TestCase
     {
         $previousStorage = \Zend_Auth::getInstance()->getStorage();
         \Zend_Auth::getInstance()->setStorage(new \Zend_Auth_Storage_NonPersistent());
-        \Zend_Auth::getInstance()->getStorage()->write(new \Episciences_User(['UID' => 100, 'EMAIL' => 'logged@example.org', 'SCREEN_NAME' => 'Logged']));
+        \Zend_Auth::getInstance()->getStorage()->write(new \Episciences_User(['UID' => 100, 'EMAIL' => 'r&d@example.org', 'SCREEN_NAME' => 'Logged R&D']));
         try {
             $view = $this->view();
             $view->isAlreadyInvited = false;
@@ -444,5 +444,6 @@ final class ReviewerControllerRefusalFormTest extends TestCase
 
         self::assertStringContainsString('<input type="hidden" name="csrf_token" value="link-token">', $html);
         self::assertDoesNotMatchRegularExpression('#<form[^>]*\saction=#', $html, 'posted to the current URL, which holds the link token');
+        self::assertStringContainsString('Logged R&amp;D < r&amp;d@example.org >', $html, 'the account is displayed as plain text');
     }
 }

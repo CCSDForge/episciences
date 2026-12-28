@@ -36,6 +36,9 @@
     }
 
     /**
+     * The checkbox of the ALTCHA widget is left out: the widget renders it, and the form has no
+     * error text to link to it with aria-describedby.
+     *
      * @param {Element} el
      * @returns {boolean}
      */
@@ -44,7 +47,8 @@
             el instanceof HTMLElement &&
             el.matches(
                 'input:not([type="hidden"]):not([type="submit"]), select, textarea'
-            )
+            ) &&
+            el.closest('altcha-widget') === null
         );
     }
 

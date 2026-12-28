@@ -96,6 +96,66 @@ final class NavbarTest extends TestCase
         self::assertStringNotContainsString('MyS3cret-password', $html);
     }
 
+    /**
+     * The page to return to comes from the query string (login form) or from the route (redirection to the login page)
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    public function testLoginPageKeepsThePageToReturnTo(bool $isInQuery): void
+    {
+        $request = $this->loginPageRequest();
+        foreach (['forward-controller' => 'reviewer', 'forward-action' => 'invitation', 'id' => '12'] as $name => $value) {
+            $isInQuery ? $request->setQuery($name, $value) : $request->setParam($name, $value);
+        }
+
+        $html = $this->render(['isLogged' => false]);
+
+        self::assertSame(['reviewer'], self::hiddenValues($html, 'forward-controller'));
+        self::assertSame(['invitation'], self::hiddenValues($html, 'forward-action'));
+        self::assertSame(['12'], self::hiddenValues($html, 'id'));
+    }
+
+    public function testLoginFormIgnoresAPageToReturnToThatIsNotText(): void
+    {
+        $request = $this->loginPageRequest();
+        $request->setQuery('forward-controller', ['paper']);
+        $request->setQuery('forward-action', 'view');
+
+        $html = $this->render(['isLogged' => false]);
+
+        self::assertSame(['user'], self::hiddenValues($html, 'forward-controller'));
+        self::assertSame(['login'], self::hiddenValues($html, 'forward-action'));
+        self::assertStringNotContainsString('forward-controller[]', $html);
+    }
+
+    public function testThePageToReturnToIsEscaped(): void
+    {
+        $request = $this->loginPageRequest();
+        $request->setQuery('forward-controller', 'a"b');
+        $request->setQuery('forward-action', 'view');
+
+        self::assertStringContainsString('name="forward-controller" value="a&quot;b"', $this->render(['isLogged' => false]));
+    }
+
+    private function loginPageRequest(): Zend_Controller_Request_Http
+    {
+        /** @var Zend_Controller_Request_Http $request */
+        $request = Zend_Controller_Front::getInstance()->getRequest();
+        $request->setControllerName('user')->setActionName('login');
+
+        return $request;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function hiddenValues(string $html, string $name): array
+    {
+        preg_match_all('#<input type="hidden" name="' . preg_quote($name, '#') . '" value="([^"]*)"#', $html, $matches);
+
+        return $matches[1];
+    }
+
     public function testVisitorGetsNoLoginFormWithoutAccountActions(): void
     {
         $html = $this->render(['isLogged' => false, 'accountActions' => false]);

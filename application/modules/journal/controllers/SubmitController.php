@@ -615,7 +615,8 @@ class SubmitController extends DefaultController
         // Apply XSLT transformation
         $response['xslt'] = Ccsd_Tools::xslt(
             $response['record'],
-            APPLICATION_PUBLIC_PATH . '/xsl/full_paper.xsl'
+            APPLICATION_PUBLIC_PATH . '/xsl/full_paper.xsl',
+            ['titleTag' => 'h2'] // shown inside the submission page
         );
 
         return $response;
@@ -704,7 +705,7 @@ class SubmitController extends DefaultController
                 $response['status'] = 1;
                 $response['vid'] = $vid;
                 $response['volume'] = $volume->getName();
-                $response['editors'] = $this->compileEditors($volume->getEditors());
+                $response['editors'] = $this->compileEditors($volume->getAssignableEditors());
                 if ($volume->getSetting(Episciences_Volume::SETTING_SPECIAL_ISSUE)) {
                     $response['allEditorsSelected'] = $review->getSetting(Episciences_Review::SETTING_SYSTEM_CAN_ASSIGN_SPECIAL_VOLUME_EDITORS) == Episciences_Review::ENABLED;
                 }

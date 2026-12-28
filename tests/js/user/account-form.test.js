@@ -231,6 +231,27 @@ describe('Account creation form progressive UX and a11y', () => {
         delete window.translate;
     });
 
+    it('leaves the checkbox of the ALTCHA widget to the widget', () => {
+        document.body.innerHTML = `
+            <form id="accountcreate" data-account-form="1">
+                <div class="form-group">
+                    <altcha-widget><input id="altcha" type="checkbox" required /></altcha-widget>
+                </div>
+            </form>
+        `;
+        init(document);
+
+        const checkbox = document.getElementById('altcha');
+        checkbox.dispatchEvent(new Event('invalid'));
+        checkbox.dispatchEvent(new Event('input', { bubbles: true }));
+        checkbox.dispatchEvent(new Event('blur'));
+
+        expect(checkbox.hasAttribute('aria-invalid')).toBe(false);
+        expect(
+            checkbox.closest('.form-group').classList.contains('has-error')
+        ).toBe(false);
+    });
+
     it('enhances any marked account form, such as the password change form', () => {
         document.body.innerHTML = `
             <div id="changepassword-error-summary" role="alert" tabindex="-1" data-error-summary>Errors</div>

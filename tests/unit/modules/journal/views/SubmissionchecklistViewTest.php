@@ -242,12 +242,12 @@ final class SubmissionchecklistViewTest extends TestCase
     {
         $html = $this->render(['isCustomised' => false, 'rows' => [self::DEFAULT_ROW], 'editorOpen' => false]);
 
-        preg_match('#<nav class="journal-settings-tabs".*?</nav>#s', $html, $nav);
+        preg_match('#<nav class="page-tabs".*?</nav>#s', $html, $nav);
         self::assertNotEmpty($nav, 'the tabs of the journal settings are shown');
         preg_match_all('#<a href="([^"]+)"#', $nav[0], $links);
         self::assertSame(['/review/settings', '/review/licenses', '/submissionchecklist'], $links[1]);
         self::assertMatchesRegularExpression('#<li class="active">\s*<a href="/submissionchecklist" aria-current="page">#', $nav[0]);
-        self::assertLessThan(strpos($html, 'class="submission-checklist"'), strpos($html, 'journal-settings-tabs'), 'the tabs come first');
+        self::assertLessThan(strpos($html, 'class="submission-checklist"'), strpos($html, 'page-tabs'), 'the tabs come first');
     }
 
     public function testTheDoiTabIsShownToThoseWhoCanEditTheDoiSettings(): void

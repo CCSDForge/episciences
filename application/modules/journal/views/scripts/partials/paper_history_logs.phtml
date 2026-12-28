@@ -8,7 +8,7 @@ $this->jQuery()->addStylesheet("/css/log-history.css"); ?>
 
     <?php
     // Decode JSON details + extract status/fullName/tag once per log entry (shared with activity timeline)
-    ['detail' => $detail, 'status' => $status, 'fullName' => $fullName, 'tag' => $tag] = Episciences_Paper_Logger::extractLogDisplayData($log);
+    ['detail' => $detail, 'status' => $status, 'refusalLabel' => $refusalLabel, 'fullName' => $fullName, 'tag' => $tag] = Episciences_Paper_Logger::extractLogDisplayData($log);
 
     // Check if this log has detailed modal view
     $hasDetails = Episciences_Paper_Logger::hasDetailModal($log['ACTION']);
@@ -41,6 +41,7 @@ $this->jQuery()->addStylesheet("/css/log-history.css"); ?>
                 'log' => $log,
                 'detail' => $detail,
                 'status' => $status,
+                'refusalLabel' => $refusalLabel,
                 'fullName' => $fullName,
                 'tag' => $tag
             ]) ?>

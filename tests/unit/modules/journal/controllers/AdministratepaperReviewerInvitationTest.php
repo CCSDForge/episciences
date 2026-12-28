@@ -241,6 +241,32 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
     }
 
     /**
+     * @return iterable<string, array{string, mixed}>
+     */
+    public static function refusedNamesOfNewReviewers(): iterable
+    {
+        yield 'first name' => ['firstname', '<b>Ada</b>'];
+        yield 'last name' => ['lastname', '<b>Lovelace</b>'];
+        yield 'full name, used by the mail' => ['full_name', 'Ada &lt;Lovelace'];
+        yield 'not a text' => ['lastname', ['Lovelace']];
+    }
+
+    #[DataProvider('refusedNamesOfNewReviewers')]
+    public function testNewReviewerWhoseNameIsNotPlainTextIsRefused(string $field, mixed $value): void
+    {
+        $reviewer = [$field => $value] + ['id' => null, 'invitation_type' => 3, 'email' => 'ada@example.org', 'firstname' => '', 'lastname' => 'Lovelace', 'full_name' => 'Lovelace', 'locale' => 'en'];
+
+        $result = $this->invite(json_encode($reviewer, JSON_THROW_ON_ERROR));
+
+        self::assertSame('/administratepaper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame(
+            ['Un nom ou un prénom ne peut contenir ni les signes < et >, ni code HTML, ni caractère de contrôle.'],
+            self::takeFlashMessages(Ccsd_View_Helper_Message::MSG_ERROR)
+        );
+        self::assertSame([], $this->db->inserts());
+    }
+
+    /**
      * Invitation posted with a token that is not the one of the session (session renewed meanwhile)
      *
      * @param array<string, string> $fields posted fields replacing the default ones

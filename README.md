@@ -37,10 +37,11 @@ See the [Developer Setup Guide](./docs/dev-setup.md) for the full onboarding wal
 | Document | Description |
 |----------|-------------|
 | [Developer Setup](./docs/dev-setup.md) | Docker-based local environment setup, services, credentials, and troubleshooting |
+| [Property-Based UI Testing (Bombadil)](./docs/bombadil-ui-testing.md) | Exploratory UI fuzzing with Bombadil: local usage, trace inspection, writing new specs, and async CI workflow |
 | [Console Commands](./docs/console-commands.md) | Full reference for all `scripts/console.php` CLI commands |
 | [Multi-Tenancy & Journal Storage](./docs/multi-tenancy-and-storage.md) | Virtual host resolution, database scoping, filesystem layout in `data/<rvcode>/`, and role isolation |
 | [Journal Provisioning](./docs/journal-provisioning.md) | Procedure and CLI tooling for creating and provisioning new journals |
-| [Authentication & Security](./docs/auth-and-security.md) | Dual DB auth, single-use link tokens, reviewer HMAC secrets, impersonation audit, and security logs |
+| [Authentication & Security](./docs/auth-and-security.md) | Dual DB auth, single-use link tokens, reviewer HMAC secrets, impersonation audit, security logs, and escaping in mails |
 | [Read-Only Maintenance Mode](./docs/read-only-mode.md) | Public consultation with zero database writes during maintenance: configuration, architecture, operating procedure |
 | [Statistics Pipeline](./docs/statistics-update-readme.md) | Full stats pipeline: Apache logs → `STAT_TEMP` → `PAPER_STAT` → KPI JSON |
 | [Metadata Enrichment Pipeline](./docs/metadata-enrichment.md) | External scholarly metadata harvesting (OpenAIRE, Crossref, OpenCitations, zbMATH, Scholexplorer) |
@@ -54,6 +55,8 @@ See the [Developer Setup Guide](./docs/dev-setup.md) for the full onboarding wal
 | [Messenger & Async Queues](./docs/messenger-and-queues.md) | Symfony Messenger architecture, Doctrine DBAL transport, retries, and worker daemons |
 | [Next.js Cache Revalidation](./docs/next-revalidation.md) | On-demand ISR cache invalidation architecture and messenger transport |
 | [COAR Notify Protocol](./docs/coar-notify.md) | Decentralized Linked Data Notifications (LDN) with preprint repositories (HAL) |
+| [Reviewer Assignments Data Model](./docs/reviewer-assignments-data-model.md) | How reviewer invitations, answers and reports are stored, and the rules behind the reviewer statistics |
+| [Reviewer Statistics Guide](./docs/user-guide-reviewer-statistics.en.md) | User guide of the reviewer statistics: figures, statuses, who can see what ([French](./docs/user-guide-reviewer-statistics.fr.md)) |
 | [Change Contributor Guide](./docs/user-guide-change-contributor.md) | User guide for transferring paper ownership to another contributor |
 
 ### Changelog

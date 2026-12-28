@@ -557,4 +557,54 @@ final class Episciences_Paper_LoggerTest extends TestCase
 
         Zend_Registry::getInstance()->offsetUnset('Zend_Translate');
     }
+
+    /**
+     * Details of the log, language of the reader, expected label
+     *
+     * @return array<string, array{array<string, mixed>, string, ?string}>
+     */
+    public static function refusals(): array
+    {
+        $names = ['fr' => 'Hors périmètre', 'en' => 'Out of scope'];
+        $variant = ['refusal_type' => 'desk_reject', 'template_name' => $names];
+        $type = 'Rejet sans évaluation (desk reject)';
+
+        return [
+            'variant, reader in English' => [$variant, 'en', "$type - Out of scope"],
+            'variant, reader in French' => [$variant, 'fr', "$type - Hors périmètre"],
+            'name missing in the language of the reader: English' => [$variant, 'es', "$type - Out of scope"],
+            'name missing in English too: first language' => [['template_name' => ['fr' => 'Hors périmètre']] + $variant, 'es', "$type - Hors périmètre"],
+            'empty name in the language of the reader' => [['template_name' => ['fr' => ' ', 'en' => 'Out of scope']] + $variant, 'fr', "$type - Out of scope"],
+            'name without type' => [['template_name' => $names], 'en', 'Out of scope'],
+            'main template with a type' => [['refusal_type' => 'desk_reject', 'template_name' => null], 'en', $type],
+            'main template without type' => [['refusal_type' => null, 'template_name' => null], 'en', null],
+            'refusal logged without these details' => [[], 'en', null],
+            'unknown type' => [['refusal_type' => 'forged'], 'en', null],
+            'unexpected values' => [['refusal_type' => ['desk_reject'], 'template_name' => ['en' => ['x']]], 'en', null],
+            'name that is not a list of languages' => [['template_name' => 'Out of scope'], 'en', null],
+        ];
+    }
+
+    /**
+     * @dataProvider refusals
+     * @param array<string, mixed> $detail
+     */
+    public function testExtractLogDisplayDataGivesTheRefusalInTheLanguageOfTheReader(array $detail, string $locale, ?string $expected): void
+    {
+        $previous = \Zend_Registry::get('Zend_Translate');
+        $translator = new \Zend_Translate(['adapter' => 'array', 'content' => ['x' => 'x'], 'locale' => $locale, 'disableNotices' => true]);
+        \Zend_Registry::set('Zend_Translate', $translator);
+
+        try {
+            $data = Episciences_Paper_Logger::extractLogDisplayData([
+                'ACTION' => Episciences_Paper_Logger::CODE_STATUS,
+                'DETAIL' => json_encode(['status' => \Episciences_Paper::STATUS_REFUSED] + $detail),
+            ]);
+        } finally {
+            \Zend_Registry::set('Zend_Translate', $previous);
+        }
+
+        self::assertSame($expected, $data['refusalLabel']);
+        self::assertSame(\Episciences_Paper::STATUS_REFUSED, $data['statusCode']);
+    }
 }
