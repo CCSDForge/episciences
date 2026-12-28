@@ -1,0 +1,31 @@
+<?php
+/**
+ * Turnitin similarity check panel of the paper page (spec §6.3, §6.4).
+ * Shown only to the users SimilarityAccess allows, for a journal that switched the check on or a version already
+ * checked. The body is rendered again by similaritycheck/status after each button.
+ *
+ * @var Episciences\Tca\Ui\SimilarityPanel $panel
+ * @var int $docId
+ */
+$panel = $this->panel;
+$docId = (int)$this->docId;
+
+$this->jQuery()->addStylesheet('/css/administratepaper/similarity-check.css');
+$this->jQuery()->addJavascriptFile('/js/administratepaper/similarity-check.js');
+?>
+<div id="similarity-check" class="panel panel-default collapsable"
+     data-docid="<?= $docId ?>"
+     data-popup-blocked="<?= $this->escape($this->translate("Le navigateur a bloqué l'ouverture du rapport dans un nouvel onglet. Autorisez les fenêtres de ce site puis réessayez.")) ?>"
+     data-network-error="<?= $this->escape($this->translate("La demande n'a pas pu aboutir. Vérifiez votre connexion puis réessayez.")) ?>"
+     data-confirm-start="<?= $this->escape($this->translate("Chaque analyse est facturée. Lancer l'analyse anti-plagiat de cette version ?")) ?>">
+    <div class="panel-heading">
+        <h2 class="panel-title"><?= $this->escape($this->translate('Contrôle de similarité Turnitin')) ?></h2>
+    </div>
+    <div class="panel-body in">
+        <?php // tabindex: the focus goes there when the button used is replaced (similarity-check.js) ?>
+        <div class="similarity-check-body" tabindex="-1">
+            <?= $this->partial('partials/paper_similarity_body.phtml', ['panel' => $panel, 'docId' => $docId]) ?>
+        </div>
+        <p class="similarity-check-message" role="status" aria-live="polite"></p>
+    </div>
+</div>

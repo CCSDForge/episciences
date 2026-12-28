@@ -355,7 +355,8 @@ abstract class ControllerTestCase extends TestCase
         return is_array($current) ? $current : [];
     }
 
-    private function replaceHelper(string $name, Zend_Controller_Action_Helper_Abstract $helper): void
+    /** Replaces an action helper for the test; the previous one is put back after it. */
+    protected function replaceHelper(string $name, Zend_Controller_Action_Helper_Abstract $helper): void
     {
         $this->previousHelpers[$name] = Zend_Controller_Action_HelperBroker::hasHelper($name)
             ? Zend_Controller_Action_HelperBroker::getExistingHelper($name)
