@@ -166,6 +166,37 @@ describe('buildBarChartConfig', function () {
         expect(config.options.plugins.datalabels.anchor).toBe('end');
     });
 
+    it('keeps the values above the bars out of the legend', function () {
+        global.ChartDataLabels = { id: 'datalabels' };
+
+        const { scales, layout } = buildBarChartConfig(['2025'], datasets(), {
+            valueLabels: true,
+        }).options;
+
+        expect(scales.y.grace).toBe('10%');
+        expect(scales.x.grace).toBeUndefined();
+        expect(layout).toBeUndefined();
+    });
+
+    it('keeps room at the end of the horizontal bars for their values', function () {
+        global.ChartDataLabels = { id: 'datalabels' };
+
+        const { scales, layout } = buildBarChartConfig(['Member'], datasets(), {
+            horizontal: true,
+            valueLabels: true,
+        }).options;
+
+        expect(layout).toEqual({ padding: { right: 32 } });
+        expect(scales.x.grace).toBeUndefined();
+        expect(scales.y.grace).toBeUndefined();
+    });
+
+    it('does not extend the axis of a chart without value labels', function () {
+        const { scales } = buildBarChartConfig(['2025'], datasets()).options;
+
+        expect(scales.y.grace).toBeUndefined();
+    });
+
     it('formats the values above the bars, a value of 0 included', function () {
         global.ChartDataLabels = { id: 'datalabels' };
 
