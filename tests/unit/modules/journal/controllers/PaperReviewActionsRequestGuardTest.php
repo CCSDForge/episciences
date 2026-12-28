@@ -342,6 +342,34 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
         self::assertSame([], $this->loggedEvents());
     }
 
+    public function testTheEditorWhoReassignsAPaperReceivesAValidLinkToIt(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR])->setEmail('editor@example.org');
+        $this->givenReassignableSpecialIssuePaper([self::UID]);
+        // Template customised by the journal: the link is in its subject, which is kept in the mail log
+        $key = 'custom_' . \Episciences_Mail_TemplatesManager::TYPE_PAPER_EDITOR_UNASSIGN;
+        $this->db->respondTo("/FROM `MAIL_TEMPLATE` WHERE \\(`KEY` = '" . $key . "'/", [
+            ['ID' => 2, 'PARENTID' => 1, 'RVID' => RVID, 'RVCODE' => RVCODE, 'KEY' => $key, 'TYPE' => 'paper_editor_assign'],
+        ]);
+        \Zend_Registry::set('Zend_Locale', new \Zend_Locale('en'));
+        \Zend_Registry::set('languages', ['en']);
+        \Zend_Registry::set('Zend_Translate', new \Zend_Translate([
+            'adapter' => \Zend_Translate::AN_ARRAY,
+            'content' => [$key . \Episciences_Mail_TemplatesManager::SUFFIX_TPL_SUBJECT => 'Link: %%PAPER_URL%%'],
+            'locale' => 'en',
+        ]));
+
+        $this->dispatchValidReassignment();
+
+        $subjects = [];
+        foreach ($this->db->inserts() as $insert) {
+            if ($insert['table'] === T_MAIL_LOG) {
+                $subjects[] = $insert['values']['SUBJECT'] ?? null;
+            }
+        }
+        self::assertSame(['Link: ' . APPLICATION_URL . '/administratepaper/view/id/' . self::DOCID], $subjects);
+    }
+
     public function testSaveReassignmentByUnassignedSecretaryOnlyAddsTheTargetEditor(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
