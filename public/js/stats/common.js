@@ -255,7 +255,12 @@ function buildBarChartConfig(labels, datasets, options = {}) {
                     : options.format(value);
         }
 
-        config.options.layout = { padding: { right: 32, top: 16 } };
+        if (horizontal) {
+            config.options.layout = { padding: { right: 32 } };
+        } else {
+            // room above the highest bar: a layout padding would be above the legend, not between the legend and the bars
+            valueAxis.grace = '10%';
+        }
     }
 
     return config;
