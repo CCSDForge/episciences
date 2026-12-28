@@ -55,6 +55,8 @@ See the [Developer Setup Guide](./docs/dev-setup.md) for the full onboarding wal
 | [Messenger & Async Queues](./docs/messenger-and-queues.md) | Symfony Messenger architecture, Doctrine DBAL transport, retries, and worker daemons |
 | [Next.js Cache Revalidation](./docs/next-revalidation.md) | On-demand ISR cache invalidation architecture and messenger transport |
 | [COAR Notify Protocol](./docs/coar-notify.md) | Decentralized Linked Data Notifications (LDN) with preprint repositories (HAL) |
+| [Reviewer Assignments Data Model](./docs/reviewer-assignments-data-model.md) | How reviewer invitations, answers and reports are stored, and the rules behind the reviewer statistics |
+| [Reviewer Statistics Guide](./docs/user-guide-reviewer-statistics.en.md) | User guide of the reviewer statistics: figures, statuses, who can see what ([French](./docs/user-guide-reviewer-statistics.fr.md)) |
 | [Change Contributor Guide](./docs/user-guide-change-contributor.md) | User guide for transferring paper ownership to another contributor |
 
 ### Changelog

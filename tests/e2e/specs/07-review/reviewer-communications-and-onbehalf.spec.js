@@ -16,8 +16,7 @@ const REVIEWER_EMAIL = 'e2e_reviewer@example.org';
 const REVIEWER_NAME = /E2E Reviewer/i;
 
 /**
- * Row of a paper in My Reviews (paper/ratings): matched on its document id cell, the other cells
- * (dates, versions, titles) may contain the same digits
+ * Row of a paper in My Reviews (paper/ratings): matched on the link to its review
  * @param {import('@playwright/test').Page} page reviewer page
  * @param {number} docid
  * @returns {import('@playwright/test').Locator}
@@ -25,7 +24,7 @@ const REVIEWER_NAME = /E2E Reviewer/i;
 function myReviewsRow(page, docid) {
     return page
         .locator('table#papers tbody tr')
-        .filter({ has: page.locator('td:nth-child(4)').filter({ hasText: new RegExp(`^\\s*${docid}\\s*$`) }) });
+        .filter({ has: page.locator(`a[href$="/paper/rating?id=${docid}"]`) });
 }
 
 test.describe('Reviewer on-behalf rating, communications and dashboard', () => {

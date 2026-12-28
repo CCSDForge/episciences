@@ -120,7 +120,9 @@ class Episciences_GridsManager
 
     /**
      * update rating criterion positions
-     * @param $params
+     * Nothing is saved unless each criterion of the grid is listed exactly once: the saved grid
+     * only contains the listed criteria, the others would be lost.
+     * @param array{rgid: int|string, sorted: array<string>, rvid?: int} $params
      * @return bool
      */
     public static function sortCriterion($params)
@@ -130,14 +132,23 @@ class Episciences_GridsManager
             return false;
         }
 
-        $criteria = [];
-        foreach ($params['sorted'] as $i => $item) {
-            preg_match("#grid_(.*)_criterion_(.*)#", $item, $matches);
-            if (empty($matches)) {
-                continue;
+        $ids = [];
+        foreach ($params['sorted'] as $item) {
+            if (preg_match('#^grid_\d+_criterion_(?:item_)?(\d+)$#', $item, $matches) === 1) {
+                $ids[] = (int)$matches[1];
             }
-            $id = filter_var($matches[2], FILTER_SANITIZE_NUMBER_INT);
-            $criterion = $grid->getCriterion($id);
+        }
+
+        $currentCriteria = $grid->getCriteria() ?? [];
+        $sortedIds = $ids;
+        sort($sortedIds);
+        if ($sortedIds !== array_keys($currentCriteria)) {
+            return false;
+        }
+
+        $criteria = [];
+        foreach ($ids as $id) {
+            $criterion = $currentCriteria[$id];
             $criterion->setId('item_' . $id);
             $criteria[] = $criterion;
         }

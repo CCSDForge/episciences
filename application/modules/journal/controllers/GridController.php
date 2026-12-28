@@ -713,8 +713,13 @@ class GridController extends Episciences_Controller_Action
             return;
         }
 
-        $respond = Episciences_GridsManager::sortCriterion(['rgid' => $rgid, 'sorted' => $sorted, 'rvid' => RVID]);
-        echo $respond;
+        if (!Episciences_GridsManager::sortCriterion(['rgid' => $rgid, 'sorted' => $sorted, 'rvid' => RVID])) {
+            // the page does not list the current criteria of the grid
+            $this->getResponse()->setHttpResponseCode(409);
+            return;
+        }
+
+        echo true;
     }
 
 }

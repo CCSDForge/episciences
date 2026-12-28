@@ -147,6 +147,18 @@ final class AccessLogTest extends TestCase
         self::assertSame('***', $params['authToken']);
     }
 
+    public function testEmailParametersAreMasked(): void
+    {
+        $request = $this->currentRequest();
+        $request->setParam('email', 'ada.lovelace@example.org');
+        $request->setQuery('Email', ['ada.lovelace@example.org']);
+        $request->setQuery('period', '12');
+
+        AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'reviewer_not_visible');
+
+        self::assertSame(['email' => '***', 'Email' => '***', 'period' => '12'], $this->onlyRecord()->context['params']);
+    }
+
     public function testLongParameterValuesAreTruncated(): void
     {
         $this->currentRequest()->setParam('q', str_repeat('a', 1000));

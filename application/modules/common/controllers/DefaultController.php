@@ -2,6 +2,7 @@
 use Episciences\Security\AccessLog;
 use Episciences\Trait\UrlBuilder;
 use Episciences\Upload\SafeFileName;
+use Episciences\User\EditorialScope;
 use Episciences\Http\PublicAddressGuard;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
@@ -182,9 +183,9 @@ class DefaultController extends Episciences_Controller_Action
     /**
      * The logged user handles the paper for the journal: secretaries and administrators, the editors and copy
      * editors assigned to the paper, the editors and copy editors of a journal that does not restrict them to
-     * their assigned papers. Only a non-empty encapsulation setting (e.g. '1') restricts them, matching
-     * PaperController and Episciences_Auth::isAllowedToListOnlyAssignedPapers() (legacy journals may have '' or
-     * no row stored for unchecked checkboxes).
+     * their assigned papers (see EditorialScope::rolesHandleEveryPaper() for the users with both roles). Only a
+     * non-empty encapsulation setting (e.g. '1') restricts them (legacy journals may have '' or no row stored for
+     * unchecked checkboxes).
      *
      * @param array<string, mixed> $journalSettings
      * @throws Zend_Db_Statement_Exception
@@ -203,9 +204,13 @@ class DefaultController extends Episciences_Controller_Action
      */
     protected static function isEditorialStaffOfEveryPaper(array $journalSettings): bool
     {
-        return Episciences_Auth::isSecretary() ||
-            (empty($journalSettings[Episciences_Review::SETTING_ENCAPSULATE_EDITORS]) && Episciences_Auth::isEditor()) ||
-            (empty($journalSettings[Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS]) && Episciences_Auth::isCopyEditor());
+        return EditorialScope::rolesHandleEveryPaper(
+            Episciences_Auth::isSecretary(),
+            Episciences_Auth::isEditor(),
+            Episciences_Auth::isCopyEditor(),
+            !empty($journalSettings[Episciences_Review::SETTING_ENCAPSULATE_EDITORS]),
+            !empty($journalSettings[Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS])
+        );
     }
 
     protected function redirectWithFlashMessageIfPaperIsRemovedOrDeleted(Episciences_Paper $paper, bool $forceRedirection = true): void

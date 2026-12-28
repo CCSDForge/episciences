@@ -1,5 +1,7 @@
 <?php
 if ($this->sections) {
+    // the page title has markup, for the <h1> only
+    $this->headTitle(RVNAME . ' - ' . $this->translate('Rubriques') . ' (' . count($this->sections) . ')');
     $this->layout()->pageTitle = $this->translate('Rubriques') . '<span class="badge badge-secondary" style="margin-left: 5px;">' . count($this->sections) . '</span>';
 }
 $this->jQuery()->addJavascriptFile(VENDOR_JQUERY_DATATABLES);

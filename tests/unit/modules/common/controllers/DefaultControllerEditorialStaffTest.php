@@ -9,8 +9,10 @@ use Episciences_Paper;
 use Episciences_Review;
 use Episciences_User;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use unit\modules\support\EditorialScopeCases;
 use Zend_Auth;
 
 /**
@@ -85,6 +87,25 @@ final class DefaultControllerEditorialStaffTest extends TestCase
         $this->logInAs([$role]);
 
         self::assertSame($expected, $this->isEditorialStaff($journalSettings));
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProviderExternal(EditorialScopeCases::class, 'rolesWithCopyEditing')]
+    public function testUnassignedStaffFollowsTheEncapsulationOfBothRoles(array $roles, string $editors, string $copyEditors, bool $expected): void
+    {
+        $this->logInAs($roles);
+        $settings = [
+            Episciences_Review::SETTING_ENCAPSULATE_EDITORS => $editors,
+            Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS => $copyEditors,
+        ];
+
+        self::assertSame($expected, $this->isEditorialStaff($settings));
+
+        if (array_diff($roles, [Episciences_Acl::ROLE_MEMBER]) !== []) {
+            self::assertTrue($this->isEditorialStaff($settings, true), 'an assigned paper stays accessible');
+        }
     }
 
     public function testEditorsSettingDoesNotOpenAccessToCopyEditors(): void

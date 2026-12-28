@@ -122,7 +122,8 @@ Supported variables for `make test-bombadil`:
 # Open interactive trace viewer (screenshots, before/after state, timeline) at http://localhost:1073
 make test-bombadil-inspect TRACE=/work/out-anonymous-0.bin
 
-# Print a Markdown summary table across all traces in tmp/bombadil/
+# Print a Markdown summary table across all traces in tmp/bombadil/, then the violations with
+# each distinct item (failed resource, message, form...) and the first state showing it
 node tests/bombadil/summarize.mjs
 # (or without episciences-infrastructure:)
 DOCKER_MODE=direct OUT_DIR=tmp/bombadil node tests/bombadil/summarize.mjs
@@ -177,6 +178,8 @@ make test-bombadil-shrink TRACE=/work/out-anonymous-0.bin \
 | `tests/bombadil/specs/secretary-isolation.ts` | Secretary deep exploration + active ACL probes on epiadmin-only routes |
 | `tests/bombadil/specs/manager-secretary-isolation.ts` | Extends `secretary-isolation.ts` with `manager-urls.ts` |
 | `tests/bombadil/run.mjs` | Orchestrator: acquires host cookies for authenticated roles, routes profiles, runs Bombadil via Compose or direct Docker |
+| `tests/bombadil/helpers/subresource-failure.cjs` | Tells the server errors (5xx) from the other failures of the subresources |
+| `tests/bombadil/violation-items.cjs` | Finds what a violation is about in the snapshots of its state (add the properties reporting a list of items there) |
 | `tests/bombadil/summarize.mjs` | Reads `.bin` traces via `bombadil trace --json` and prints Markdown summaries (also used for `$GITHUB_STEP_SUMMARY`) |
 
 Properties exported today:
@@ -186,8 +189,10 @@ Properties exported today:
   - `noPhpFatalOrWarningInDom`: rejects PHP fatal/parse/warning/notice, `PDOException`, `SQLSTATE[`, `Zend_Db_Statement_Exception`, `Solarium\Exception`, `TypeError:`, or ZF1 `Application error` text in `document.body.innerText`.
   - `noPhpDeprecationInDom`: isolates PHP `Deprecated:` messages rendered in the DOM for clean triage.
   - `hasNonEmptyTitle`: verifies every loaded page has a non-empty `<title>` (WCAG 2.4.2).
+  - `titleHasNoMarkup`: detects HTML markup in the `<title>`, which browsers show as is.
   - `noBrokenImages`: rejects visible loaded `<img>` elements with `naturalWidth === 0`.
-  - `noBrokenSameOriginSubresources`: inspects `performance.getEntriesByType("resource")` and rejects same-origin subresources returning HTTP 5xx, 404, or 4xx on static assets (`script`, `link`, `img`, `css`) and AJAX calls (`xmlhttprequest`, `fetch`), skipping `/stats` endpoints where the external API is absent locally/CI.
+  - `noServerErrorSubresources`: inspects `performance.getEntriesByType("resource")` and rejects AJAX calls and other same-origin subresources returning HTTP 5xx, with the same `/stats` exception as below.
+  - `noBrokenSameOriginSubresources`: rejects same-origin subresources returning HTTP 404, or 4xx on static assets (`script`, `link`, `img`, `css`) and AJAX calls (`xmlhttprequest`, `fetch`), skipping `/stats` endpoints where the external API is absent locally/CI.
   - `noDuplicateForwardParams`: rejects URLs carrying duplicate `forward-controller` or `forward-action` query parameters.
   - `ajaxLoadersAlwaysSettle`: temporal property requiring visible DataTables/modal AJAX loaders to clear within `5` seconds.
   - `noOrphanModalBackdrop`: temporal property requiring `.modal-backdrop` overlays to clear within `3` seconds when no modal/dialog is open.
@@ -195,7 +200,7 @@ Properties exported today:
   - `noInjectedProbeRendered`: rejects inert HTML probe markers (`[data-bombadil-probe]`) injected via form fields or search queries.
   - `noMissingAltImages` / `noInvalidFieldsWithoutDescribedBy`: always-on WCAG checks for missing image `alt` attributes and invalid form fields lacking `aria-describedby`.
   - `htmlHasLangAttribute`: verifies loaded pages declare a non-empty `lang` attribute on `<html>` (WCAG 3.1.1).
-  - `collectA11yMetrics`: observational snapshot recording `unlabeledIconButtons`, `missingAltImages`, `emptyLinks`, `invalidFieldsWithoutDescribedBy`, and `missingMainHeading` without failing states (`PROFILE=a11y` turns `unlabeledIconButtons`, `emptyLinks`, and `missingMainHeading` into strict assertions).
+  - `collectA11yMetrics`: observational snapshot recording `unlabeledIconButtons`, `missingAltImages`, `emptyLinks`, `invalidFieldsWithoutDescribedBy`, and `missingMainHeading` without failing states (`PROFILE=a11y` turns `unlabeledIconButtons`, `emptyLinks`, and `missingMainHeading` into strict assertions). Links and buttons kept for the mouse only (`tabindex="-1"` inside `aria-hidden="true"`) are left out.
 - **`helpers/manager-urls.ts` (included by all `manager-*` specs):**
   - `staysInManagerPrefix`: verifies `window.location.pathname` stays under `/dev/`.
   - `noDoubleManagerPrefix`: rejects `/dev/dev/` in `window.location.pathname`, `<a href>`, and `<form action>`.
@@ -204,7 +209,7 @@ Properties exported today:
   - `noLegacyJournalHostLinks`: rejects links/forms pointing back to the legacy non-manager journal host (e.g. `dev.episciences.org` while browsing `manager-dev.episciences.org`).
 - **`helpers/authenticated-base.ts`:**
   - `staysAuthenticated`: verifies the browser is not redirected to `/user/login` (or `/dev/user/login` in manager mode).
-  - `allAuthenticatedPostFormsHaveCsrf`: verifies visible submittable POST forms (excluding login/logout, the read-only `/administratepaper/invitereviewer` navigation form, the button switching an editorial page to edit mode and `#post-orcid-author`, sent with XHR and the session token) carry a CSRF token or Zend hash hidden field.
+  - `allAuthenticatedPostFormsHaveCsrf`: verifies visible submittable POST forms (excluding login/logout, the read-only `/administratepaper/invitereviewer` navigation form, the button switching an editorial page to edit mode, and the forms sent with XHR and the session token: `#post-orcid-author`, `/volume/saveeditors` and `/section/saveeditors`) carry a CSRF token or Zend hash hidden field.
 - **Role isolation & active ACL probes (`helpers/role-isolation.ts`):**
   - Every isolation spec actively navigates to restricted routes using `createActiveAclProbeActions(...)` and verifies refusals with `createAclAwareHttpProperty(...)` (allows 403/404/405 only on restricted paths; 5xx always fail). `createRestrictedAccessProperty(...)` fails on a restricted path answering with any other status, whatever the text of the page. For anonymous visitors only, the login form displayed at the requested URL (HTTP 200) counts as a refusal.
   - `anonymous.ts`: `noAnonymousAdminAccess`.
