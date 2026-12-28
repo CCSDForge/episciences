@@ -32,6 +32,10 @@ if (!isset($cleanMessage)) {
 
 // Check if this is a final version submission (TYPE 19) - displays as link instead of badge
 $isFinalVersion = (int)$item['TYPE'] === Episciences_CommentsManager::TYPE_CE_AUTHOR_FINAL_VERSION_SUBMITTED;
+
+// The badge has the colour of the status given to the paper by the comment
+$badgeStatus = Episciences_CommentsManager::COPY_EDITING_PAPER_STATUS[(int)$item['TYPE']] ?? null;
+$badgeClass = $badgeStatus === null ? 'label-default' : 'label-status-' . $badgeStatus;
 ?>
 <article class="timeline-item <?= $isReply ? 'timeline-item--reply' : 'timeline-item--demand' ?>">
 
@@ -66,7 +70,7 @@ $isFinalVersion = (int)$item['TYPE'] === Episciences_CommentsManager::TYPE_CE_AU
                 </a>
             <?php else: ?>
                 <!-- Other types: display as status badge -->
-                <span class="label label-status-<?= $item['TYPE'] ?>">
+                <span class="label <?= $badgeClass ?>">
                     <?= $this->translate(Episciences_CommentsManager::$_typeLabel[$item['TYPE']]) ?>
                 </span>
             <?php endif; ?>
