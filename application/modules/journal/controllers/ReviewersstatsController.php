@@ -172,7 +172,7 @@ class ReviewersstatsController extends Zend_Controller_Action
         $assignmentId = PositiveId::from($this->getRequest()->getParam('assignment'));
 
         if ($assignmentId === null) {
-            $this->_helper->redirector->gotoUrl('/reviewersstats');
+            $this->_helper->redirector->gotoUrl($this->view->url(['controller' => 'reviewersstats']));
             return;
         }
 

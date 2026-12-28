@@ -61,7 +61,7 @@ use Episciences\User\EditorialScope;
             <a class="btn btn-default btn-sm" href="<?= $this->url(['controller' => 'grid', 'action' => 'list'])?>"><span
                         class="glyphicon glyphicon-tasks"></span> <?= $this->translate("Grilles de relecture") ?>
             </a>&nbsp;
-            <a class="btn btn-default btn-sm" href="/reviewersstats"><span
+            <a class="btn btn-default btn-sm" href="<?= $this->url(['controller' => 'reviewersstats']) ?>"><span
                         class="glyphicon glyphicon-stats"></span> <?= $this->translate("Statistiques des relecteurs") ?>
             </a>&nbsp;
             <?php if (Episciences_Auth::isSecretary()) : ?>
@@ -113,7 +113,7 @@ use Episciences\User\EditorialScope;
                 </a>&nbsp;
             <?php endif; ?>
             <?php if ($showsStatsWithAssignedPapers) : ?>
-                <a class="btn btn-default btn-sm" href="/reviewersstats">
+                <a class="btn btn-default btn-sm" href="<?= $this->url(['controller' => 'reviewersstats']) ?>">
                     <span class="glyphicon glyphicon-stats" aria-hidden="true"></span> <?= $this->translate('Statistiques des relecteurs') ?>
                 </a>
             <?php endif; ?>

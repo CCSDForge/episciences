@@ -6,7 +6,7 @@ $backParams = array_filter([
     'period' => $this->period,
     'only_my_responsibility' => $this->onlyMyResponsibility ? 1 : null,
 ], static fn($value) => $value !== null);
-$backUrl = '/reviewersstats' . ($backParams !== [] ? '?' . http_build_query($backParams) : '');
+$backUrl = $this->url(['controller' => 'reviewersstats']) . ($backParams !== [] ? '?' . http_build_query($backParams) : '');
 
 $reviewerDisplayName = (string)$this->reviewerName;
 $this->headTitle($reviewerDisplayName . ' - ' . $this->translate('Statistiques des relecteurs'));
@@ -98,7 +98,7 @@ $tableTitle = sprintf($this->translate(['Invitations de relecture du dernier moi
                                 <tr class="reviewers-stats-group-header">
                                     <th colspan="5" scope="rowgroup">
                                         <?php if ($paper !== null): ?>
-                                            <a href="/administratepaper/view?id=<?= $docId ?>"><?= $this->escape($paper->getTitle()) ?></a>
+                                            <a href="<?= $this->url(['controller' => 'administratepaper', 'action' => 'view', 'id' => $docId]) ?>"><?= $this->escape($paper->getTitle()) ?></a>
                                         <?php endif; ?>
                                         <span class="reviewers-stats-docid">#<?= $docId ?></span>
                                     </th>

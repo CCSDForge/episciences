@@ -92,7 +92,7 @@ $pageUrl = fn(int $p): string => $pageLink('index', ['sort' => $this->sort, 'dir
         // still carries stale filter values as ZF1 default-route path segments (e.g. after
         // following a sort link), Zend_Controller_Request_Http::getParam() reads those stale
         // route params *before* the fresh query string this form just submitted. ?>
-        <form method="get" action="/reviewersstats" class="panel panel-default reviewers-stats-filters" autocomplete="off">
+        <form method="get" action="<?= $this->url(['controller' => 'reviewersstats']) ?>" class="panel panel-default reviewers-stats-filters" autocomplete="off">
             <div class="panel-body">
                 <div class="row">
                     <div class="col-sm-6 form-group reviewer-suggest">
@@ -105,7 +105,7 @@ $pageUrl = fn(int $p): string => $pageLink('index', ['sort' => $this->sort, 'dir
                                    value="<?= $this->escape($this->search ?? '') ?>"
                                    placeholder="<?= $this->translate('Nom, email...') ?>"
                                    aria-describedby="search-help"
-                                   data-suggest-url="/reviewersstats/suggest"
+                                   data-suggest-url="<?= $this->url(['controller' => 'reviewersstats', 'action' => 'suggest']) ?>"
                                    data-label-overdue="<?= $this->escape($this->translate('En retard')) ?>"
                                    data-label-none="<?= $this->escape($this->translate('Aucun relecteur trouvé')) ?>"
                                    data-label-one="<?= $this->escape($this->translate('1 suggestion, flèches haut et bas pour parcourir')) ?>"
@@ -166,7 +166,7 @@ $pageUrl = fn(int $p): string => $pageLink('index', ['sort' => $this->sort, 'dir
                     <input type="hidden" name="sort" value="<?= $this->escape($this->sort) ?>">
                     <input type="hidden" name="dir" value="<?= $this->escape($this->direction) ?>">
                     <?php if ($hasActiveFilters): ?>
-                        <a class="btn btn-link" href="/reviewersstats"><span class="glyphicon glyphicon-remove" aria-hidden="true"></span> <?= $this->translate('Réinitialiser les filtres') ?></a>
+                        <a class="btn btn-link" href="<?= $this->url(['controller' => 'reviewersstats']) ?>"><span class="glyphicon glyphicon-remove" aria-hidden="true"></span> <?= $this->translate('Réinitialiser les filtres') ?></a>
                     <?php endif; ?>
                     <button type="submit" class="btn btn-primary"><span class="glyphicon glyphicon-filter" aria-hidden="true"></span> <?= $this->translate('Filtrer') ?></button>
                 </div>

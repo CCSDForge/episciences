@@ -44,7 +44,9 @@ $deadlineOf = function (?Episciences_User_Assignment $assignment): ?string {
     $actionLabel = ReviewingProgress::actionLabel($status);
     $isInvitation = $invitation
         && in_array($status, [Episciences_Reviewer_Reviewing::STATUS_UNANSWERED, Episciences_Reviewer_Reviewing::STATUS_DECLINED], true);
-    $url = $isInvitation ? '/reviewer/invitation/id/' . $invitation->getId() : '/paper/rating?id=' . $docId;
+    $url = $isInvitation
+        ? $this->url(['controller' => 'reviewer', 'action' => 'invitation', 'id' => $invitation->getId()])
+        : $this->url(['controller' => 'paper', 'action' => 'rating', 'id' => $docId]);
 
     $title = $this->escape($paper->getTitle());
     $volume = $this->volumes[$paper->getVid()] ?? null;
