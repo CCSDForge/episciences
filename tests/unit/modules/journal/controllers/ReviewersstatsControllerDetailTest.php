@@ -122,6 +122,6 @@ final class ReviewersstatsControllerDetailTest extends ControllerTestCase
     {
         $result = $this->dispatch(ReviewersstatsController::class, 'detail', $this->getRequest($query));
 
-        self::assertSame('/reviewersstats', $result->redirectUrl());
+        self::assertSame(PREFIX_URL . 'reviewersstats/', $result->redirectUrl());
     }
 }

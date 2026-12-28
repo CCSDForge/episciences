@@ -156,7 +156,7 @@ final class MyReviewStatsViewTest extends ControllerTestCase
      */
     public static function reviewActions(): iterable
     {
-        yield 'invitation' => [Episciences_Reviewer_Reviewing::STATUS_UNANSWERED, 'Répondre à l’invitation', '/reviewer/invitation/id/5'];
+        yield 'invitation' => [Episciences_Reviewer_Reviewing::STATUS_UNANSWERED, 'Répondre à l’invitation', '/reviewer/invitation?id=5'];
         yield 'to start' => [Episciences_Reviewer_Reviewing::STATUS_PENDING, 'Commencer la relecture', '/paper/rating?id=12'];
         yield 'completed' => [Episciences_Reviewer_Reviewing::STATUS_COMPLETE, 'Voir ma relecture', '/paper/rating?id=12'];
     }
@@ -233,7 +233,7 @@ final class MyReviewStatsViewTest extends ControllerTestCase
     {
         $status = Episciences_Reviewer_Reviewing::STATUS_COMPLETE;
 
-        self::assertSame(1, self::countNodes($this->renderReviewRow($status, null, ['publishedDocIds' => [10 => 14]]), '//a[@href="/paper/view/id/14"]'));
+        self::assertSame(1, self::countNodes($this->renderReviewRow($status, null, ['publishedDocIds' => [10 => 14]]), '//a[@href="/paper/view?id=14"]'));
         self::assertSame(0, self::countNodes($this->renderReviewRow($status, null, ['publishedDocIds' => []]), '//a[contains(@href, "/paper/view")]'));
     }
 

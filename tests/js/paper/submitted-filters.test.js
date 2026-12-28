@@ -9,6 +9,8 @@
 const fs = require('fs');
 const path = require('path');
 
+global.JS_PREFIX_URL = '/';
+
 // submitted.js registers a jQuery document-ready handler at load time. A no-op `ready`
 // keeps that handler from running so the top-level function declarations can be evaluated
 // without a DOM or a real jQuery.
