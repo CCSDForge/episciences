@@ -248,6 +248,8 @@ function createDelayChart(canvasId, delays) {
                     shownMode === 'median' ? 'Délais médians' : 'Délais moyens'
                 ),
                 categoryLabel: statTranslate('Année'),
+                // a single year: the values above the bars, as a delay of 0 day has no visible bar
+                valueLabels: delays.years.length === 1,
                 format: value =>
                     value === null || value === undefined
                         ? '–'

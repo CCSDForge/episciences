@@ -463,7 +463,7 @@ class StatsController extends Zend_Controller_Action
      * @param array $years years of the charts
      * @param array<int|string, array<string, int>> $importedByYearAndRepo year => repository label => imported papers
      * @param array<string, string> $labels translated CHART_LABELS
-     * @return array{years: string[], byYear: array, byRepo: array, delays: array}
+     * @return array{years: string[], byYear: array, byRepo: array, delays: array} hasData, for each chart: false when there is nothing to draw
      */
     public static function buildChartsData(array $details, array $years, array $importedByYearAndRepo, array $labels): array
     {
@@ -565,18 +565,37 @@ class StatsController extends Zend_Controller_Action
 
         $hasMedian = isset($details[self::SUBMISSION_ACCEPTANCE_MEDIAN_DELAY]) || isset($details[self::SUBMISSION_PUBLICATION_MEDIAN_DELAY]);
 
+        $repositoriesChart = self::buildRepositoriesChartData($repoSeries, $years, $labels);
+
         return [
             'years' => $years,
-            'byYear' => ['datasets' => $yearsDatasets, 'imported' => $imported],
-            'byRepo' => self::buildRepositoriesChartData($repoSeries, $years, $labels) + ['imported' => $imported],
+            'byYear' => ['datasets' => $yearsDatasets, 'imported' => $imported, 'hasData' => self::hasCounts($yearsDatasets)],
+            'byRepo' => $repositoriesChart + ['imported' => $imported, 'hasData' => self::hasCounts($repositoriesChart['datasets'])],
             'delays' => [
                 'years' => $delayYears,
+                // a delay of 0 is a value: only the years without any delay are left out
+                'hasData' => $delayYears !== [],
                 'unit' => $delayUnit,
                 'datasets' => $delayDatasets(self::SUBMISSION_ACCEPTANCE_DELAY, self::SUBMISSION_PUBLICATION_DELAY),
                 // null when the API does not give the median by year: the chart keeps the mean
                 'medianDatasets' => $hasMedian ? $delayDatasets(self::SUBMISSION_ACCEPTANCE_MEDIAN_DELAY, self::SUBMISSION_PUBLICATION_MEDIAN_DELAY) : null,
             ],
         ];
+    }
+
+    /**
+     * Whether a chart of numbers of papers has something to draw: at least one number other than 0
+     * @param array<array{data: int[]}> $datasets
+     */
+    private static function hasCounts(array $datasets): bool
+    {
+        foreach ($datasets as $dataset) {
+            if (array_filter($dataset['data']) !== []) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

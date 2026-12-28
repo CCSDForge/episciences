@@ -165,6 +165,22 @@ describe('buildBarChartConfig', function () {
         expect(config.options.plugins.datalabels.display).toBe(true);
         expect(config.options.plugins.datalabels.anchor).toBe('end');
     });
+
+    it('formats the values above the bars, a value of 0 included', function () {
+        global.ChartDataLabels = { id: 'datalabels' };
+
+        const { formatter } = buildBarChartConfig(
+            ['2024'],
+            [
+                { label: 'Acceptance', data: [0] },
+                { label: 'Publication', data: [null] },
+            ],
+            { valueLabels: true, format: value => value + ' jours' }
+        ).options.plugins.datalabels;
+
+        expect(formatter(0)).toBe('0 jours');
+        expect(formatter(null)).toBeNull();
+    });
 });
 
 describe('statChartMaxWidth', function () {

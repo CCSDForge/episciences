@@ -2400,6 +2400,7 @@ return array(
     'Dépôt → acceptation' => 'Submission → acceptance',
     'Dépôt → publication' => 'Submission → publication',
     '%s en %s' => '%s in %s',
+    'Aucune donnée disponible.' => 'No data available.',
     'Articles importés non représentés : %s.' => 'Imported articles not shown: %s.',
     'Voir les articles (%s)' => 'View the articles (%s)',
     // Statistics: lists of the reviews (invitations, reports)

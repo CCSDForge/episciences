@@ -133,7 +133,7 @@ function statBarDataset(dataset) {
  * @param {string[]} labels categories (years, roles…)
  * @param {object[]} datasets [{label, data, counts}]: counts, the number of articles of each value (optional)
  * @param {object} options horizontal: bars along the x axis; valueLabels: the values at the end of the bars
- *                         (only for a single series); legend: false to hide it; format: of a value
+ *                         (only when there is room: a single series, or a single year); legend: false to hide it; format: of a value
  */
 function buildBarChartConfig(labels, datasets, options = {}) {
     const horizontal = options.horizontal === true;
@@ -246,6 +246,15 @@ function buildBarChartConfig(labels, datasets, options = {}) {
             color: '#0b0b0b',
             font: { size: 11 },
         };
+
+        if (options.format) {
+            // no label for a series without value
+            config.options.plugins.datalabels.formatter = value =>
+                value === null || value === undefined
+                    ? null
+                    : options.format(value);
+        }
+
         config.options.layout = { padding: { right: 32, top: 16 } };
     }
 

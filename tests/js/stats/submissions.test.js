@@ -206,6 +206,18 @@ describe('createDelayChart', function () {
         expect(document.querySelector('.collapseButton')).not.toBeNull();
     });
 
+    it('shows the values above the bars for a single year only', function () {
+        createDelayChart('submissions-delay-chart', delays)('median');
+        expect(createBarChart.mock.calls[0][3].valueLabels).toBe(false);
+
+        createDelayChart('submissions-delay-chart', {
+            years: ['2024'],
+            datasets: [{ label: 'Acceptance', data: [0] }],
+            medianDatasets: [{ label: 'Acceptance', data: [0] }],
+        })('median');
+        expect(createBarChart.mock.calls[1][3].valueLabels).toBe(true);
+    });
+
     it('keeps the mean without the median by year', function () {
         const show = createDelayChart(
             'submissions-delay-chart',

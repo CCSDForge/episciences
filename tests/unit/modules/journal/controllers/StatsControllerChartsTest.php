@@ -319,6 +319,50 @@ class StatsControllerChartsTest extends TestCase
         $this->assertSame([], $charts['delays']['years']);
     }
 
+    public function testBuildChartsData_HasData(): void
+    {
+        $charts = self::charts();
+
+        $this->assertTrue($charts['byYear']['hasData']);
+        $this->assertTrue($charts['byRepo']['hasData']);
+        $this->assertTrue($charts['delays']['hasData']);
+    }
+
+    public function testBuildChartsData_HasData_NoDetails(): void
+    {
+        $charts = StatsController::buildChartsData([], [2023, 2024], [], self::LABELS);
+
+        $this->assertFalse($charts['byYear']['hasData']);
+        $this->assertFalse($charts['byRepo']['hasData']);
+        $this->assertFalse($charts['delays']['hasData']);
+    }
+
+    /**
+     * Only imported papers, which are left out of the charts: nothing to draw, on the page of a year as on the other one
+     */
+    public function testBuildChartsData_HasData_ImportedPapersOnly(): void
+    {
+        $details = ['nbSubmissions' => [
+            'submissionsByYear' => [2023 => ['submissions' => 5, 'imported' => 5]],
+            'submissionsByRepo' => [2023 => ['HAL' => ['submissions' => 5]]],
+        ]];
+
+        foreach ([[2023], [2022, 2023]] as $years) {
+            $charts = StatsController::buildChartsData($details, $years, [2023 => ['HAL' => 5]], self::LABELS);
+
+            $this->assertFalse($charts['byYear']['hasData']);
+            $this->assertFalse($charts['byRepo']['hasData']);
+            $this->assertSame(['2023' => 5], $charts['byYear']['imported']);
+        }
+    }
+
+    public function testBuildChartsData_HasData_DelayOfZeroIsAValue(): void
+    {
+        $details = ['submissionAcceptanceTime' => [2024 => ['delay' => ['value' => 0]]]];
+
+        $this->assertTrue(StatsController::buildChartsData($details, [2024], [], self::LABELS)['delays']['hasData']);
+    }
+
     public function testGetExportName(): void
     {
         $this->assertSame('statistiques-dev-tout', StatsController::getExportName('dev', null));
