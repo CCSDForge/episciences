@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Tca\Messenger;
 
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Episciences\Tca\Client;
@@ -44,6 +45,8 @@ abstract class HandlerTestCase extends TestCase
     protected ?SpyMessageBus $bus = null;
     protected ?InMemoryMaintenanceSwitch $maintenance = null;
     protected ?TestHandler $logs = null;
+    /** Current time of the repositories and of the handlers: later() moves it on */
+    protected ?DateTimeImmutable $now = null;
     /** @var list<RequestInterface> */
     protected array $sent = [];
     /** @var list<string> */
@@ -51,14 +54,27 @@ abstract class HandlerTestCase extends TestCase
 
     protected function setUp(): void
     {
-        $now = new DateTimeImmutable('2026-11-24 10:00:00', new DateTimeZone('UTC'));
+        $this->now = new DateTimeImmutable('2026-11-24 10:00:00', new DateTimeZone('UTC'));
+        $clock = fn(): DateTimeImmutable => $this->now();
         $this->db = TcaTestDatabase::create();
-        $this->checks = new SubmissionRepository($this->db, static fn(): DateTimeImmutable => $now);
-        $this->events = new WebhookEventRepository($this->db, static fn(): DateTimeImmutable => $now);
+        $this->checks = new SubmissionRepository($this->db, $clock);
+        $this->events = new WebhookEventRepository($this->db, $clock);
         $this->turnitin = new MockHandler();
         $this->bus = new SpyMessageBus();
         $this->maintenance = new InMemoryMaintenanceSwitch();
         $this->logs = new TestHandler();
+    }
+
+    protected function now(): DateTimeImmutable
+    {
+        self::assertNotNull($this->now);
+
+        return $this->now;
+    }
+
+    protected function later(string $interval): void
+    {
+        $this->now = $this->now()->add(new DateInterval($interval));
     }
 
     protected function context(): HandlerContext
@@ -71,7 +87,8 @@ abstract class HandlerTestCase extends TestCase
             Client::create(self::tcaConfig(), $logger, $this->recorder(), new RetryPolicy(maxAttempts: 1)),
             self::queueOver($this->bus(), logger: $logger),
             $this->maintenance(),
-            $logger
+            $logger,
+            $this->now(...)
         );
     }
 

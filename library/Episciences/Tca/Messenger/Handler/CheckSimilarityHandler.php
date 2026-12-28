@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Tca\Messenger\Handler;
 
+use DateInterval;
 use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Contract\ManuscriptFile;
 use Episciences\Tca\Contract\ManuscriptSourceInterface;
@@ -34,6 +35,14 @@ use Episciences\Tca\Submission\SubmissionRequestBuilder;
  */
 final class CheckSimilarityHandler extends AbstractTcaHandler
 {
+    /**
+     * How long a creation may last: POST /submissions with the retries of the client, at most
+     * RetryPolicy::MAX_ATTEMPTS attempts of Client::CONNECT_TIMEOUT + Client::TIMEOUT (5 × 70 s) and
+     * RetryPolicy::MAX_ATTEMPTS - 1 waits of RetryPolicy::MAX_DELAY (4 × 600 s, a Retry-After header included):
+     * about 46 minutes. To raise if these delays are raised (a test compares them).
+     */
+    public const int CREATION_TIMEOUT_SECONDS = 3600;
+
     public function __construct(
         HandlerContext $context,
         private readonly ManuscriptSourceInterface $manuscripts,
@@ -59,12 +68,28 @@ final class CheckSimilarityHandler extends AbstractTcaHandler
         match ($check->state) {
             SubmissionState::QUEUED => $this->run($check, fn() => $this->createAndUpload($check)),
             SubmissionState::CREATED => $this->run($check, fn() => $this->resumeUpload($check)),
-            SubmissionState::CREATING => $this->fail($check, new OutcomeUnknownException(
-                'POST /submissions: interrupted, the submission may have been created',
-                'POST /submissions'
-            )),
+            SubmissionState::CREATING => $this->interruptedOrCreatingElsewhere($check, $message),
             default => $this->context->logger->info('Turnitin check already past this step', $check->logContext()),
         };
+    }
+
+    /**
+     * A check in CREATING: another worker may be creating its submission right now (a second message for the same
+     * check, sent by tca:retry, taken by another worker while the first one waits for POST /submissions), or the
+     * creation was interrupted (worker killed). Only past CREATION_TIMEOUT_SECONDS is it surely interrupted, and
+     * blocked for a manual check: the submission may have been created and billed.
+     */
+    private function interruptedOrCreatingElsewhere(SubmissionRecord $check, CheckSimilarityMessage $message): void
+    {
+        $timeout = new DateInterval('PT' . self::CREATION_TIMEOUT_SECONDS . 'S');
+
+        if ($check->statusChangedAt > $this->context->now()->sub($timeout)) {
+            $this->context->queue->defer($message, self::CREATION_TIMEOUT_SECONDS);
+            $this->context->logger->info('Turnitin check being created, maybe by another worker: message deferred', $check->logContext());
+            return;
+        }
+
+        $this->fail($check, new OutcomeUnknownException('POST /submissions: interrupted, the submission may have been created', 'POST /submissions'));
     }
 
     private function createAndUpload(SubmissionRecord $check): void

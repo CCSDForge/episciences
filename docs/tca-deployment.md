@@ -113,5 +113,7 @@ submissions at Turnitin (GDPR erasure, 5-year retention).
 - **Worker stop**: no clean stop on `SIGTERM` (section 4). Handling it belongs to `episciences:worker`, shared by
   every queue.
 - **One worker**: retries of Turnitin calls wait inside the worker (up to about 2.5 minutes per call), so a slow
-  Turnitin or repository delays the checks of every journal. A second `tca` worker should be possible (the database
-  guarantees one open check per paper version, and every state change is conditional), but it has not been tested.
+  Turnitin or repository delays the checks of every journal. Several `tca` workers are supported: the database
+  guarantees one open check per paper version, every state change is conditional, and a second message for a check
+  whose submission is being created (`CREATING` for less than an hour) is put back in the queue for an hour instead
+  of blocking the check. This is covered by tests simulating two workers, not yet by a run with two real workers.

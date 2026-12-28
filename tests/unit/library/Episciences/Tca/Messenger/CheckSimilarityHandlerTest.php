@@ -6,15 +6,17 @@ namespace unit\library\Episciences\Tca\Messenger;
 
 use Closure;
 use DateTimeImmutable;
+use Episciences\Tca\Client;
 use Episciences\Tca\Config\JournalSettings;
 use Episciences\Tca\Config\JournalSettingsRepository;
 use Episciences\Tca\Contract\ManuscriptFile;
 use Episciences\Tca\Contract\ManuscriptSourceInterface;
 use Episciences\Tca\Contract\ManuscriptTemporarilyUnavailableException;
 use Episciences\Tca\Contract\ManuscriptTooLargeException;
-use Episciences\Tca\Exception\TransientApiException;
-use Episciences\Tca\Messenger\Handler\CheckSimilarityHandler;
 use Episciences\Tca\Dto\SubmissionErrorCode;
+use Episciences\Tca\Exception\TransientApiException;
+use Episciences\Tca\Http\RetryPolicy;
+use Episciences\Tca\Messenger\Handler\CheckSimilarityHandler;
 use Episciences\Tca\Messenger\Message\CheckSimilarityMessage;
 use Episciences\Tca\Repository\SubmissionRecord;
 use Episciences\Tca\Repository\SubmissionState;
@@ -190,11 +192,70 @@ final class CheckSimilarityHandlerTest extends HandlerTestCase
     public function testAMessageInterruptedDuringTheCreationNeverCreatesASecondSubmission(): void
     {
         $checkId = $this->checkInState(SubmissionState::CREATING);
+        $this->later('PT' . CheckSimilarityHandler::CREATION_TIMEOUT_SECONDS . 'S');
 
         $this->handle($checkId);
 
         self::assertSame([], $this->calls());
-        self::assertTrue($this->checks()->get($checkId)->needsManualCheck());
+        self::assertTrue($this->checks()->get($checkId)->needsManualCheck(), 'in CREATING for the whole timeout: interrupted');
+        self::assertSame([], $this->bus()->dispatched);
+    }
+
+    /** A creation more recent than the timeout may be running on another worker: the message comes back later. */
+    public function testAMessageForACheckBeingCreatedIsDeferred(): void
+    {
+        $checkId = $this->checkInState(SubmissionState::CREATING);
+        $this->later('PT' . (CheckSimilarityHandler::CREATION_TIMEOUT_SECONDS - 1) . 'S');
+
+        $this->handle($checkId);
+
+        self::assertSame([], $this->calls());
+        $check = $this->checks()->get($checkId);
+        self::assertSame(SubmissionState::CREATING, $check->state);
+        self::assertFalse($check->needsManualCheck());
+        $deferred = $this->bus()->dispatched[0] ?? null;
+        self::assertInstanceOf(Envelope::class, $deferred);
+        self::assertSame(CheckSimilarityHandler::CREATION_TIMEOUT_SECONDS * 1000, $deferred->last(DelayStamp::class)?->getDelay());
+        self::assertEquals(new CheckSimilarityMessage($checkId, 5678), $deferred->getMessage());
+    }
+
+    /**
+     * Two workers: the second message of a check (tca:retry while it was queued) is taken by worker B while worker A
+     * waits for POST /submissions. The check is not blocked: A uploads, B's message comes back later and finds the
+     * check past this step.
+     */
+    public function testASecondMessageDuringTheCreationLetsTheFirstWorkerFinish(): void
+    {
+        $checkId = $this->checkInState(SubmissionState::QUEUED);
+        $this->turnitinAnswers(
+            function () use ($checkId): Response {
+                $this->handle($checkId);
+
+                return new Response(201, [], self::CREATED);
+            },
+            new Response(202)
+        );
+
+        $this->handle($checkId);
+
+        self::assertSame(SubmissionState::UPLOADED, $this->stateOf($checkId));
+        self::assertSame(['POST /api/v1/submissions', 'PUT /api/v1/submissions/' . self::SUBMISSION_ID . '/original'], $this->calls());
+        $deferred = $this->bus()->dispatched[0] ?? null;
+        self::assertInstanceOf(Envelope::class, $deferred, "the second message is put back in the queue");
+        self::assertNotNull($deferred->last(DelayStamp::class));
+
+        $this->later('PT' . CheckSimilarityHandler::CREATION_TIMEOUT_SECONDS . 'S');
+        $this->handle($checkId);
+        self::assertSame(SubmissionState::UPLOADED, $this->stateOf($checkId), 'handled again later: past this step');
+    }
+
+    /** The timeout must stay above the longest POST /submissions the client may make, retries included. */
+    public function testTheCreationTimeoutCoversTheRetriesOfTheClient(): void
+    {
+        $longestCreation = RetryPolicy::MAX_ATTEMPTS * (Client::CONNECT_TIMEOUT + Client::TIMEOUT)
+            + (RetryPolicy::MAX_ATTEMPTS - 1) * RetryPolicy::MAX_DELAY * (1 + RetryPolicy::JITTER_RATIO);
+
+        self::assertGreaterThan($longestCreation, CheckSimilarityHandler::CREATION_TIMEOUT_SECONDS);
     }
 
     public function testAResumedCheckUploadsToTheSameSubmission(): void

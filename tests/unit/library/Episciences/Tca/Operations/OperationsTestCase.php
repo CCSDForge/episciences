@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Tca\Operations;
 
-use DateInterval;
-use DateTimeImmutable;
-use DateTimeZone;
 use Episciences\Tca\Operations\PendingChecksPoller;
-use Episciences\Tca\Repository\SubmissionRepository;
 use Episciences\Tca\Repository\SubmissionState;
-use Episciences\Tca\Repository\WebhookEventRepository;
 use GuzzleHttp\Psr7\Response;
 use Monolog\Logger;
 use unit\library\Episciences\Tca\Messenger\HandlerTestCase;
@@ -20,33 +15,11 @@ use unit\library\Episciences\Tca\Messenger\HandlerTestCase;
  */
 abstract class OperationsTestCase extends HandlerTestCase
 {
-    protected ?DateTimeImmutable $now = null;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->now = new DateTimeImmutable('2026-11-24 10:00:00', new DateTimeZone('UTC'));
-        $clock = fn(): DateTimeImmutable => $this->now();
-        $this->checks = new SubmissionRepository($this->db(), $clock);
-        $this->events = new WebhookEventRepository($this->db(), $clock);
-    }
 
     /** A check of the DOCID with its own paper (1000 + DOCID) and Turnitin submission ("submission-<docid>"). */
     protected function checkOfDocId(int $docId, SubmissionState $state): int
     {
         return $this->checkInState($state, $docId, 'submission-' . $docId, 1000 + $docId);
-    }
-
-    protected function later(string $interval): void
-    {
-        $this->now = $this->now()->add(new DateInterval($interval));
-    }
-
-    protected function now(): DateTimeImmutable
-    {
-        self::assertNotNull($this->now);
-
-        return $this->now;
     }
 
     protected function poller(): PendingChecksPoller
