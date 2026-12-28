@@ -1155,7 +1155,7 @@ class Episciences_Paper
 
         $row = $db->fetchRow($select);
 
-        // withxsl comes first: options are applied in order, and setting the record would build the XML
+        // Only the repository, the identifier and the version are read: no need to build the XML
         return $row ? new Episciences_Paper(['withxsl' => false] + $row) : null;
     }
 
