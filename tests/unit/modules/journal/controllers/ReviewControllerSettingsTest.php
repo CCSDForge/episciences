@@ -16,6 +16,8 @@ use Episciences_Review_DoiSettings;
 use Episciences_ReviewsManager;
 use ReflectionProperty;
 use ReviewController;
+use Episciences\Tca\Config\JournalSettings;
+use unit\modules\support\UnconfiguredTcaReviewController;
 use unit\modules\ControllerTestCase;
 use unit\modules\support\WrittenReviewSettings;
 use Zend_Controller_Action_Helper_FlashMessenger;
@@ -37,6 +39,7 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
     public static function setUpBeforeClass(): void
     {
         self::loadController('journal', 'ReviewController');
+        require_once dirname(__DIR__, 2) . '/support/UnconfiguredTcaReviewController.php';
     }
 
     /**
@@ -289,9 +292,9 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
      * @param array<string, mixed> $values
      * @return array<string, string> written settings
      */
-    private function save(array $values = []): array
+    private function save(array $values = [], string $controller = ReviewController::class): array
     {
-        $result = $this->dispatch(ReviewController::class, 'settings', $this->postRequest($this->validPost($values), true));
+        $result = $this->dispatch($controller, 'settings', $this->postRequest($this->validPost($values), true));
 
         self::assertSame([], $this->warnings(), 'the form is valid');
         self::assertSame(
@@ -737,6 +740,38 @@ final class ReviewControllerSettingsTest extends ControllerTestCase
         self::assertSame('12', $written[Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES] ?? null);
         self::assertSame('0', $written[Episciences_Review::SETTING_TCA_ADD_TO_INDEX] ?? null, 'unchecked: switched off');
         self::assertSame('0', $written[Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES] ?? null, 'unchecked: switched off');
+    }
+
+    /**
+     * Without Turnitin configuration the section is not in the form: its checkboxes are not posted, and must not be
+     * taken as unchecked.
+     */
+    public function testWithoutTurnitinConfigurationSavingStoresNoSimilarityCheckSetting(): void
+    {
+        $this->givenJournal([]);
+
+        $written = $this->save([], UnconfiguredTcaReviewController::class);
+
+        self::assertSame([], array_intersect_key($written, array_flip(JournalSettings::NAMES)));
+    }
+
+    public function testWithoutTurnitinConfigurationSavingKeepsTheSimilarityCheckSettings(): void
+    {
+        $saved = [
+            Episciences_Review::SETTING_TCA_ENABLED => '1',
+            Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS => '1',
+            Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES => '0',
+            Episciences_Review::SETTING_TCA_EXCLUDE_SMALL_MATCHES => '12',
+        ];
+        $this->givenJournal($saved);
+
+        $written = $this->save([], UnconfiguredTcaReviewController::class);
+
+        $kept = array_intersect_key($written, $saved);
+        ksort($kept);
+        ksort($saved);
+        self::assertSame($saved, $kept);
+        self::assertArrayNotHasKey(Episciences_Review::SETTING_TCA_ADD_TO_INDEX, $written, 'never saved: nothing written');
     }
 
     public function testSavingAnotherPageNeverStoresEmptySimilarityCheckSettings(): void

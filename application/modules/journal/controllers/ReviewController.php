@@ -14,6 +14,18 @@ class ReviewController extends Zend_Controller_Action
     public const SETTING_JOURNAL_PUBLISHER_LOC = 'journalPublisherLoc';
 
     /**
+     * Checkboxes of the Turnitin section: only in the form when Turnitin is configured on the platform. Otherwise they
+     * are not posted, and taking them as unchecked would store 0 (exclusions off, check switched off).
+     */
+    private const array TCA_CHECKBOX_SETTINGS = [
+        Episciences_Review::SETTING_TCA_ENABLED,
+        Episciences_Review::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY,
+        Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES,
+        Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS,
+        Episciences_Review::SETTING_TCA_ADD_TO_INDEX,
+    ];
+
+    /**
      * Settings of the journal settings form made of several checkboxes
      */
     public const MULTI_CHECKBOX_SETTINGS = [
@@ -41,7 +53,7 @@ class ReviewController extends Zend_Controller_Action
         $review = Episciences_ReviewsManager::find(RVID);
         $review->loadSettings();
         $reviewDefaults = JournalSettings::withFormDefaults($review->getSettings());
-        $tcaConfigured = self::tcaConfigured();
+        $tcaConfigured = $this->tcaConfigured();
         $tcaFeatures = $tcaConfigured ? self::cachedTcaFeatures() : null;
 
         $isSubmitted = $request->isPost() && array_key_exists('submit', $request->getPost());
@@ -97,6 +109,7 @@ class ReviewController extends Zend_Controller_Action
                     Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS,
                     Episciences_Review::SETTING_ARXIV_PAPER_PASSWORD,
                     Episciences_Review::SETTING_DISPLAY_STATISTICS,
+                    ...($tcaConfigured ? self::TCA_CHECKBOX_SETTINGS : []),
                     Episciences_Review::SETTING_REFUSED_ARTICLE_AUTHORS_MESSAGE_AUTOMATICALLY_SENT_TO_REVIEWERS,
                     Episciences_Review::SETTING_TO_REQUIRE_REVISION_DEADLINE,
                     Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED,
@@ -104,11 +117,6 @@ class ReviewController extends Zend_Controller_Action
                     Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION,
                     Episciences_Review::SETTING_DISPLAY_EMPTY_VOLUMES,
                     Episciences_Review::SETTING_ALLOW_EDIT_VOLUME_TITLE_WITH_PUBLISHED_ARTICLES,
-                    Episciences_Review::SETTING_TCA_ENABLED,
-                    Episciences_Review::SETTING_TCA_EXCLUDE_BIBLIOGRAPHY,
-                    Episciences_Review::SETTING_TCA_EXCLUDE_QUOTES,
-                    Episciences_Review::SETTING_TCA_EXCLUDE_PREPRINTS,
-                    Episciences_Review::SETTING_TCA_ADD_TO_INDEX,
                 ];
 
                 foreach ($checkboxSettings as $checkboxSetting) {
@@ -184,7 +192,8 @@ class ReviewController extends Zend_Controller_Action
      * Whether the platform has a Turnitin configuration (TCA section of pwd.json): without it, the similarity check
      * section is not shown, since switching the check on would do nothing.
      */
-    private static function tcaConfigured(): bool
+    /** Overridden by the tests: the result depends on the TCA section of pwd.json. */
+    protected function tcaConfigured(): bool
     {
         try {
             TcaServices::fromConstants();
