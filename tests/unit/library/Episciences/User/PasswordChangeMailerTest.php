@@ -23,7 +23,7 @@ final class PasswordChangeMailerTest extends TestCase
     private const SUPPORT = 'support@journal.example.org';
     private const LOST_PASSWORD = 'https://journal.example.org/user/lostpassword';
 
-    /** @var list<array{email: string, type: string, tags: array<string, string>, screenName: string, username: string}> */
+    /** @var list<array{email: string, type: string, tags: array<string, string>, screenName: string, username: string, recipient: Episciences_User}> */
     private array $sent = [];
     private ?Zend_Exception $sendFailure = null;
 
@@ -42,6 +42,7 @@ final class PasswordChangeMailerTest extends TestCase
                     'tags' => $tags,
                     'screenName' => $recipient->getScreenName(),
                     'username' => (string)$recipient->getUsername(),
+                    'recipient' => $recipient,
                 ];
                 return true;
             },
@@ -75,14 +76,14 @@ final class PasswordChangeMailerTest extends TestCase
         $account = $this->account();
         $account->setScreenName('&lt;a href="https://evil.example"&gt;x&lt;/a&gt;');
         $account->setUsername('<b>someone</b>');
+        $storedScreenName = $account->getScreenName();
 
         $this->mailer()->notifyChanged($account, '192.0.2.10');
 
-        // Sender::send() runs htmlspecialchars_decode() on the HTML body
-        $screenName = htmlspecialchars_decode($this->sent[0]['screenName']);
-        self::assertStringNotContainsString('<', $screenName);
-        self::assertStringContainsString('&amp;lt;a href=', $screenName, 'shown as the text stored in the account');
-        self::assertSame('&lt;b&gt;someone&lt;/b&gt;', htmlspecialchars_decode($this->sent[0]['username']));
+        // the recipient holds the raw values: Episciences_Mail::replaceTags() escapes them for the HTML body
+        self::assertSame($storedScreenName, $this->sent[0]['screenName']);
+        self::assertSame('<b>someone</b>', $this->sent[0]['username']);
+        self::assertSame([$storedScreenName, '<b>someone</b>'], self::sentRecipientTexts($this->sent[0]['recipient']));
         self::assertSame('<b>someone</b>', $account->getUsername(), 'the account itself is not changed');
     }
 
@@ -121,5 +122,30 @@ final class PasswordChangeMailerTest extends TestCase
 
         self::assertContains($type, Episciences_Mail_TemplatesManager::AUTOMATIC_TEMPLATES);
         self::assertContains(Episciences_Mail_Tags::TAG_LOST_PASSWORD_LINK, Episciences_Mail_TemplatesManager::user_password_changed_tags);
+    }
+
+    /**
+     * HTML body of a mail sent to $recipient (Episciences_Mail_Send::sendMailFromReview() calls setTo()), as
+     * Episciences_Mail_Sender::send() sends it: the mail file written by Episciences_Mail::write(), decoded once more
+     *
+     * @return list<string> text of the paragraphs holding the screen name and the username
+     */
+    private static function sentRecipientTexts(Episciences_User $recipient): array
+    {
+        $mail = new \Episciences_Mail('UTF-8');
+        $mail->setTo($recipient);
+        $mail->setRawBody('<p>%%RECIPIENT_SCREEN_NAME%%</p><p>%%RECIPIENT_USERNAME%%</p>');
+        $xml = simplexml_load_string('<mail><bodyHtml>' . $mail->getBody() . '</bodyHtml></mail>');
+        self::assertNotFalse($xml);
+
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8"><body>' . htmlspecialchars_decode((string)$xml->bodyHtml) . '</body>', LIBXML_NOERROR);
+        $texts = [];
+        foreach ($dom->getElementsByTagName('p') as $paragraph) {
+            self::assertSame(1, $paragraph->childNodes->length, 'no element injected in the paragraph');
+            $texts[] = (string)$paragraph->textContent;
+        }
+
+        return $texts;
     }
 }

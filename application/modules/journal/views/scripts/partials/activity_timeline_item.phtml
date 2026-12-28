@@ -9,7 +9,7 @@
 $log = $this->log;
 $action = $log['ACTION'];
 
-['detail' => $detail, 'status' => $status, 'fullName' => $fullName, 'tag' => $tag] = Episciences_Paper_Logger::extractLogDisplayData($log);
+['detail' => $detail, 'status' => $status, 'refusalLabel' => $refusalLabel, 'fullName' => $fullName, 'tag' => $tag] = Episciences_Paper_Logger::extractLogDisplayData($log);
 
 $cssColor = Episciences_Paper_Logger::$_css[$action] ?? Episciences_Paper_Logger::INFO;
 $label = isset(Episciences_Paper_Logger::$_label[$action]) ? $this->translate(Episciences_Paper_Logger::$_label[$action]) : $this->translate($action);
@@ -55,6 +55,7 @@ $entryId = 'activity-event-' . $log['LOGID'];
                 'log' => $log,
                 'detail' => $detail,
                 'status' => $status,
+                'refusalLabel' => $refusalLabel,
                 'fullName' => $fullName,
                 'tag' => $tag,
             ]) ?>

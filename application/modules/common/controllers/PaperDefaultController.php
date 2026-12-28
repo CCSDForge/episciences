@@ -155,7 +155,7 @@ class PaperDefaultController extends DefaultController
 
         $mail->setTo($submitter);
         $mail->setSubject($subject);
-        $mail->setRawBody(HtmlBody::toOneLine($message));
+        $mail->setRawBody(HtmlBody::fromEditor($message));
         if (isset($data[Episciences_Mail_Send::ATTACHMENTS])) {
             $path = Episciences_Tools::getAttachmentsPath();
             $attachments = Episciences_Tools::arrayFilterEmptyValues($data[Episciences_Mail_Send::ATTACHMENTS]);

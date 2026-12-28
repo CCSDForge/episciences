@@ -2412,7 +2412,7 @@ class Episciences_Submit
 
         $shouldAssign = ($isSpecialIssue && $canAssignSpecial) || (!$isSpecialIssue && $canAssignRegular);
 
-        return $shouldAssign ? $volume->getEditors() : [];
+        return $shouldAssign ? $volume->getAssignableEditors() : [];
     }
 
     /**

@@ -3,7 +3,7 @@
 // Columns of a row, on the right of the name
 $mail-template-gap: 20px;
 $mail-template-audiences-width: 150px;
-$mail-template-actions-width: 270px;
+$mail-template-actions-width: 300px;
 // Space on the left of a tag for its mark, border included
 $mail-template-tag-margin: 11px;
 
@@ -123,6 +123,11 @@ $mail-template-tag-margin: 11px;
   }
 }
 
+// Below its template
+.mail-template-variant:not([hidden]) {
+  padding-left: 45px;
+}
+
 .mail-template-texts {
   flex: 1 1 300px;
   min-width: 0;
@@ -133,6 +138,11 @@ $mail-template-tag-margin: 11px;
 .mail-template-description {
   font-size: 12px;
   color: $dark-grey;
+}
+
+// Under the description, aligned with it
+.mail-template-add-variant {
+  padding-left: 0;
 }
 
 // Aligned from one row to the next

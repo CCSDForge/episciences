@@ -66,17 +66,25 @@ $isTagsPage = $this->page === 'tagslist';
                     <h2><?= $this->escape($categoryLabel) ?></h2>
                     <ul class="list-unstyled" role="list">
                         <?php foreach ($group->items as $item) : ?>
-                            <li id="<?= $this->escape($item->key) ?>" class="mail-template" data-key="<?= $this->escape($item->key) ?>"
+                            <li id="<?= $this->escape($item->anchor()) ?>" class="mail-template<?= $item->isVariant ? ' mail-template-variant' : '' ?>" data-key="<?= $this->escape($item->anchor()) ?>"
                                 data-search="<?= $this->escape($categoryLabel . ' ' . ($isTagsPage ? $item->searchTextWithTags() : $item->searchText())) ?>"
                                 data-audiences="<?= $this->escape($item->audienceValues()) ?>"
                                 data-custom="<?= $item->isCustom ? '1' : '0' ?>">
                                 <div class="mail-template-texts">
                                     <h3><?= $this->escape($item->name) ?></h3>
-                                    <?php if ($item->isCustom) : ?>
-                                        <span class="badge text-bg-light"><?= $this->escape($this->translate('Personnalisé')) ?></span>
+                                    <?php if ($item->isCustom && !$item->isVariant) : ?>
+                                        <span class="badge rounded-pill text-bg-light"><span class="fa-solid fa-pen" aria-hidden="true"></span> <?= $this->escape($this->translate('Personnalisé')) ?></span>
+                                    <?php endif; ?>
+                                    <?php if ($item->refusalType !== null) : ?>
+                                        <span class="badge text-bg-secondary">
+                                            <span class="sr-only"><?= $this->escape($this->translate('Type de refus')) ?> - </span><?= $this->escape($this->translate($item->refusalType->labelKey())) ?>
+                                        </span>
                                     <?php endif; ?>
                                     <?php if ($item->description !== '') : ?>
                                         <div class="mail-template-description"><?= $this->escape(ucfirst($item->description)) ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!$isTagsPage && $this->canEdit && $item->variantParentId !== null) : ?>
+                                        <?= $this->partial('administratemail/template_add_variant.phtml', ['item' => $item]) ?>
                                     <?php endif; ?>
                                 </div>
                                 <?php if ($item->audiences !== []) : ?>
@@ -99,9 +107,12 @@ $isTagsPage = $this->page === 'tagslist';
 $this->jQuery()->addJavascriptFile('/js/administratemail/templates.js');
 
 if ($this->canEdit) {
+    $this->jQuery()->addJavascriptFile('/js/library/episciences.copy-to-clipboard.js');
+    $this->jQuery()->addJavascriptFile('/js/administratemail/template-form.js');
+    $this->jQuery()->addJavascriptFile('/js/administratemail/template-required-fields.js');
     // Editor of the edit form, which is loaded in the modal box
     $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE_JQUERY);
     $this->jQuery()->addJavascriptFile(VENDOR_TINYMCE);
     $this->jQuery()->addJavascriptFile(TINYMCE_DIR . 'tinymce_patch.js');
-    echo $this->partial('partials/modal.phtml', ['style' => ['width' => '50%']]);
+    echo $this->partial('partials/modal.phtml');
 }

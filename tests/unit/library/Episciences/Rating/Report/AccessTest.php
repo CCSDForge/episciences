@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Rating\Report;
 
+use Episciences_Auth;
 use Episciences_Paper;
 use Episciences_Rating_Criterion;
 use Episciences_Rating_Report;
 use Episciences_Rating_Report_Access;
 use Episciences_Review;
+use Episciences_User;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
+use unit\modules\support\EditorialScopeCases;
+use Zend_Auth;
 
 /**
  * Unit tests for Episciences_Rating_Report_Access.
@@ -239,6 +245,107 @@ class AccessTest extends TestCase
             'assigned, not encapsulated' => [true, false, Episciences_Rating_Report_Access::ROLE_EDITORIAL_STAFF],
             'not assigned, encapsulated' => [false, true, null],
             'not assigned, not encapsulated' => [false, false, null],
+        ];
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProviderExternal(EditorialScopeCases::class, 'rolesWithCopyEditing')]
+    public function testUnassignedStaffFollowsTheEncapsulationOfBothRoles(array $roles, string $editors, string $copyEditors, bool $expected): void
+    {
+        $user = new Episciences_User(['UID' => self::UID_UNRELATED]);
+        $user->setRoles([RVID => $roles]);
+        Zend_Auth::getInstance()->getStorage()->write($user);
+        try {
+            // As FileController::reportAction() resolves them
+            $flags = [Episciences_Auth::isSecretary(), Episciences_Auth::isEditor(), Episciences_Auth::isCopyEditor()];
+        } finally {
+            Zend_Auth::getInstance()->clearIdentity();
+        }
+
+        $report = $this->createMock(Episciences_Rating_Report::class);
+        $report->method('getUid')->willReturn(self::UID_REPORT_AUTHOR);
+        $review = $this->createMock(Episciences_Review::class);
+        $review->method('getSetting')->willReturnMap([
+            [Episciences_Review::SETTING_ENCAPSULATE_EDITORS, $editors],
+            [Episciences_Review::SETTING_ENCAPSULATE_COPY_EDITORS, $copyEditors],
+        ]);
+
+        foreach ([[false, $expected], [true, true]] as [$isAssigned, $isStaff]) {
+            $paper = $this->createMock(Episciences_Paper::class);
+            $paper->method('isAssignedEditorOrCopyEditor')->willReturn($isAssigned);
+            $paper->method('getUid')->willReturn(self::UID_PAPER_AUTHOR);
+
+            self::assertSame(
+                $isStaff ? Episciences_Rating_Report_Access::ROLE_EDITORIAL_STAFF : null,
+                Episciences_Rating_Report_Access::resolveRole($paper, $report, self::UID_UNRELATED, $review, ...$flags),
+                $isAssigned ? 'assigned' : 'not assigned'
+            );
+        }
+    }
+
+    /**
+     * The author of the paper keeps the author role, whatever their other roles in the journal.
+     */
+    #[DataProvider('paperAuthorWithStaffRoleProvider')]
+    public function testPaperAuthorRoleComesBeforeStaffRoles(
+        int $uid,
+        bool $isOwner,
+        bool $isSecretary,
+        bool $isEditor,
+        bool $isCopyEditor,
+        bool $isAssigned
+    ): void {
+        $paper = $this->createMock(Episciences_Paper::class);
+        $paper->method('getUid')->willReturn(self::UID_PAPER_AUTHOR);
+        $paper->method('isOwner')->willReturn($isOwner);
+        $paper->method('isAssignedEditorOrCopyEditor')->willReturn($isAssigned);
+
+        $criteria = [];
+        foreach ([
+            'public.pdf' => Episciences_Rating_Criterion::VISIBILITY_PUBLIC,
+            'editors.pdf' => Episciences_Rating_Criterion::VISIBILITY_EDITORS,
+        ] as $file => $visibility) {
+            $criterion = $this->createMock(Episciences_Rating_Criterion::class);
+            $criterion->method('getAttachment')->willReturn($file);
+            $criterion->method('getVisibility')->willReturn($visibility);
+            $criteria[] = $criterion;
+        }
+
+        $report = $this->createMock(Episciences_Rating_Report::class);
+        $report->method('getUid')->willReturn(self::UID_REPORT_AUTHOR);
+        $report->method('getStatus')->willReturn(Episciences_Rating_Report::STATUS_COMPLETED);
+        $report->method('getCriteria')->willReturn($criteria);
+
+        $review = $this->createMock(Episciences_Review::class);
+        $flags = [$isSecretary, $isEditor, $isCopyEditor];
+
+        self::assertSame(
+            Episciences_Rating_Report_Access::ROLE_PAPER_AUTHOR,
+            Episciences_Rating_Report_Access::resolveRole($paper, $report, $uid, $review, ...$flags)
+        );
+
+        foreach ([['public.pdf', true, true], ['public.pdf', false, false], ['editors.pdf', true, false]] as [$file, $reportsVisible, $expected]) {
+            self::assertSame(
+                $expected,
+                Episciences_Rating_Report_Access::mayDownloadAttachment($paper, $report, $file, $uid, $review, ...[...$flags, $reportsVisible]),
+                $file . ($reportsVisible ? ', reports visible' : ', reports not visible')
+            );
+        }
+    }
+
+    /**
+     * @return array<string, array{int, bool, bool, bool, bool, bool}> uid, isOwner(), secretary, editor, copy editor, assigned
+     */
+    public static function paperAuthorWithStaffRoleProvider(): array
+    {
+        return [
+            'secretary' => [self::UID_PAPER_AUTHOR, true, true, false, false, false],
+            'editor' => [self::UID_PAPER_AUTHOR, true, false, true, false, false],
+            'copy editor' => [self::UID_PAPER_AUTHOR, true, false, false, true, false],
+            'assigned to the paper' => [self::UID_PAPER_AUTHOR, true, false, false, false, true],
+            'signed in as a secretary' => [self::UID_UNRELATED, true, true, false, false, false],
         ];
     }
 

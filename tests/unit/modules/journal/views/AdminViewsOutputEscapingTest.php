@@ -309,6 +309,7 @@ final class AdminViewsOutputEscapingTest extends TestCase
 
         $view = $this->view();
         $view->paper = $this->paperWithTitle(self::PAYLOAD);
+        $view->reinvitationRefusal = 'Not invited <again>';
         $view->registerHelper($layoutHelper, 'layout');
         // The scripts and the invitation forms are not under test
         $view->registerHelper(new class extends \Zend_View_Helper_Abstract {
@@ -347,7 +348,7 @@ final class AdminViewsOutputEscapingTest extends TestCase
         $auth->getStorage()->write($editor);
 
         try {
-            $view->render('administratepaper/invitereviewer.phtml');
+            $html = $view->render('administratepaper/invitereviewer.phtml');
         } finally {
             $auth->clearIdentity();
             $auth->setStorage($previousStorage);
@@ -359,6 +360,7 @@ final class AdminViewsOutputEscapingTest extends TestCase
         // The layout prints the description as it is
         self::assertStringNotContainsString('<img', (string)$layout->description);
         self::assertStringEndsWith('#12 - &lt;img src=x onerror=alert(1)&gt;', (string)$layout->description);
+        self::assertStringContainsString('role="alert">Not invited &lt;again&gt;</div>', $html);
     }
 
     public function testKnownReviewersListEscapesTheNamesAndLoginOfTheAccounts(): void

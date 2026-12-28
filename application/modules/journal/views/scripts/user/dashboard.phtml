@@ -1,5 +1,14 @@
+<?php
+use Episciences\Reviewer\ReviewingProgress;
+use Episciences\User\EditorialScope;
+?>
 <?php // Bloc "Gérer la revue" ************************************************ ?>
-<?php $isAllowedToManegeReview = Episciences_Auth::isSecretary() || (Episciences_Auth::isEditor(RVID, true) && !$this->review->getSetting('encapsulateEditors')); ?>
+<?php $isAllowedToManegeReview = EditorialScope::managesEveryPaper($this->review); ?>
+<?php // Guest editors and encapsulated editors don't get the "Gérer la revue" panel above
+// (it exposes journal-wide paper/volume management they shouldn't have), but they still have
+// ACL access to /reviewersstats (their own restricted view of it) with no other link to reach
+// it from the dashboard: it is shown with their assigned papers. ?>
+<?php $showsStatsWithAssignedPapers = !$isAllowedToManegeReview && (Episciences_Auth::isGuestEditor() || Episciences_Auth::isEditor()); ?>
 <?php if (isset($this->onlyEditablePapersWithoutEditors) && !empty($this->onlyEditablePapersWithoutEditors) && Episciences_Auth::isSecretary()) : ?>
 
     <?php //Alert on the existence of papers without assigned editors ?>
@@ -44,6 +53,9 @@
             <a class="btn btn-default btn-sm" href="/grid/list"><span
                         class="glyphicon glyphicon-tasks"></span> <?= $this->translate("Grilles de relecture") ?>
             </a>&nbsp;
+            <a class="btn btn-default btn-sm" href="/reviewersstats"><span
+                        class="glyphicon glyphicon-stats"></span> <?= $this->translate("Statistiques des relecteurs") ?>
+            </a>&nbsp;
             <?php if (Episciences_Auth::isSecretary()) : ?>
                 <a class="btn btn-default btn-sm" href="/review/settings"><span
                             class="glyphicon glyphicon-cog"></span> <?= $this->translate("Paramètres de la revue") ?>
@@ -55,7 +67,7 @@
 <?php endif; ?>
 
 <?php // Bloc "Articles assignés" ************************************************ ?>
-<?php if ($this->assignedPapers) : ?>
+<?php if ($this->assignedPapers || $showsStatsWithAssignedPapers) : ?>
     <?php
     $assignedUrl = $this->url(['controller' => 'administratepaper', 'action' => 'assigned']);
     $assignedMsg = $this->translate('Articles assignés');
@@ -64,10 +76,12 @@
 
         <div class="panel-heading dashboard-panel-header">
             <h2 class="panel-title dashboard-panel-title"><?= $assignedMsg ?></h2>
-            <?= $this->partial('partials/dashboard_paper_search.phtml', [
-                    'from' => UserController::ASSIGNED_ARTICLES_STR,
-                    'title' => "Accès à un article assigné"
-            ]) ?>
+            <?php if ($this->assignedPapers) : ?>
+                <?= $this->partial('partials/dashboard_paper_search.phtml', [
+                        'from' => UserController::ASSIGNED_ARTICLES_STR,
+                        'title' => "Accès à un article assigné"
+                ]) ?>
+            <?php endif; ?>
         </div>
 
         <div class="panel-body in">
@@ -76,7 +90,7 @@
                 <?= $this->partial('partials/user_dashboard.phtml', [
                     'controllerName' => 'administratepaper',
                     'actionName' => 'assigned',
-                    'papers' => $this->assignedPapers
+                    'papers' => $this->assignedPapers ?: []
                 ])
                 ?>
 
@@ -85,9 +99,16 @@
         </div>
 
         <div class="panel-footer">
-            <a class="btn btn-default btn-sm" href="<?= $assignedUrl ?>" role="button">
-                <span class="glyphicon glyphicon-file"></span> <?= $assignedMsg ?>
-            </a>&nbsp;
+            <?php if ($this->assignedPapers) : ?>
+                <a class="btn btn-default btn-sm" href="<?= $assignedUrl ?>">
+                    <span class="glyphicon glyphicon-file" aria-hidden="true"></span> <?= $assignedMsg ?>
+                </a>&nbsp;
+            <?php endif; ?>
+            <?php if ($showsStatsWithAssignedPapers) : ?>
+                <a class="btn btn-default btn-sm" href="/reviewersstats">
+                    <span class="glyphicon glyphicon-stats" aria-hidden="true"></span> <?= $this->translate('Statistiques des relecteurs') ?>
+                </a>
+            <?php endif; ?>
         </div>
     </div>
 <?php endif; ?>
@@ -166,121 +187,34 @@
         <div class="panel-body in">
 
             <?php if ($this->reviewings) : ?>
-                <p>
-
-                    <?php // Relectures en attente (non commencées) ********************************************* ?>
-                    <?php $count = Episciences_Reviewer_ReviewingsManager::countByStatus($this->reviewings, Episciences_Reviewer_Reviewing::STATUS_PENDING); ?>
-                    <?php if ($count) : ?>
-                        <a href="<?= $this->url([
-                            'controller' => 'paper',
-                            'action' => 'ratings',
-                            'ratingStatus' => Episciences_Reviewer_Reviewing::STATUS_PENDING])
-                        ?>"><strong><?= $count ?></strong>
-                            <?= $this->translate(($count === 1) ? 'relecture non commencée' : 'relectures non commencées') ?>
-                        </a><br/>
-                    <?php endif; ?>
-
-                    <?php // Relectures en cours ****************************************************************** ?>
-                    <?php $count = Episciences_Reviewer_ReviewingsManager::countByStatus($this->reviewings, Episciences_Reviewer_Reviewing::STATUS_WIP); ?>
-                    <?php if ($count) : ?>
-                        <a href="<?= $this->url([
-                            'controller' => 'paper',
-                            'action' => 'ratings',
-                            'ratingStatus' => Episciences_Reviewer_Reviewing::STATUS_WIP])
-                        ?>"><strong><?= $count ?></strong>
-                            <?= $this->translate(($count === 1) ? 'relecture en cours' : 'relectures en cours') ?>
-                        </a><br/>
-                    <?php endif; ?>
-
-                    <?php // Relectures terminées ****************************************************************** ?>
-                    <?php $count = Episciences_Reviewer_ReviewingsManager::countByStatus($this->reviewings, Episciences_Reviewer_Reviewing::STATUS_COMPLETE); ?>
-                    <?php if ($count) : ?>
-                        <a href="<?= $this->url([
-                            'controller' => 'paper',
-                            'action' => 'ratings',
-                            'ratingStatus' => Episciences_Reviewer_Reviewing::STATUS_COMPLETE])
-                        ?>"><strong><?= $count ?></strong>
-                            <?= $this->translate(($count === 1) ? 'relecture terminée' : 'relectures terminées') ?>
-                        </a><br/>
-                    <?php endif; ?>
-
-                    <?php // Relectures en attente de réponse ****************************************************************** ?>
-                    <?php $count = Episciences_Reviewer_ReviewingsManager::countByStatus($this->reviewings, Episciences_Reviewer_Reviewing::STATUS_UNANSWERED); ?>
-                    <?php if ($count) : ?>
-                        <a href="<?= $this->url([
-                            'controller' => 'paper',
-                            'action' => 'ratings',
-                            'ratingStatus' => Episciences_Reviewer_Reviewing::STATUS_UNANSWERED])
-                        ?>"><strong><?= $count ?></strong>
-                            <?= $this->translate(($count === 1) ? 'invitation en attente' : 'invitations en attente') ?>
-                        </a><br/>
-                    <?php endif; ?>
-
-                    <?php // Relectures obsolètes ?>
-                    <?php $count = Episciences_Reviewer_ReviewingsManager::countByStatus($this->reviewings, Episciences_Reviewer_Reviewing::STATUS_OBSOLETE); ?>
-                    <?php if ($count) : ?>
-                        <a href="<?= $this->url([
-                            'controller' => 'paper',
-                            'action' => 'ratings',
-                            'ratingStatus' => Episciences_Reviewer_Reviewing::STATUS_OBSOLETE])
-                        ?>"><strong><?= $count ?></strong>
-                            <?= $this->translate(($count === 1) ? 'invitation obsolète' : 'invitations obsolètes') ?>
-                        </a><br/>
-                    <?php endif; ?>
-
-                    <?php // Relectures déclinées ?>
-                    <?php $count = Episciences_Reviewer_ReviewingsManager::countByStatus($this->reviewings, Episciences_Reviewer_Reviewing::STATUS_DECLINED); ?>
-                    <?php if ($count) : ?>
-                        <a href="<?= $this->url([
-                            'controller' => 'paper',
-                            'action' => 'ratings',
-                            'ratingStatus' => Episciences_Reviewer_Reviewing::STATUS_DECLINED]) ?>"><strong><?= $count ?></strong>
-                            <?= $this->translate(($count === 1) ? 'relecture déclinée' : 'relectures déclinées') ?>
-                        </a><br/>
-                    <?php endif; ?>
-
-                    <?php // new version requested, not need reviewing anymore ?>
-                    <?php $count = Episciences_Reviewer_ReviewingsManager::countByStatus($this->reviewings, Episciences_Reviewer_Reviewing::STATUS_NOT_NEED_REVIEWING); ?>
-                    <?php if ($count) : ?>
-                        <a href="<?= $this->url([
-                            'controller' => 'paper',
-                            'action' => 'ratings',
-                            'ratingStatus' => Episciences_Reviewer_Reviewing::STATUS_NOT_NEED_REVIEWING
-                        ])
-                        ?>"><strong><?= $count ?></strong>
-                            <?= ($count === 1) ?
-                                $this->translate('relecture obsolète') . '<span class="badge alert-info" style="margin-left: 5px;">' . $this->translate('nouvelle version demandée') . '</span>' :
-                                $this->translate('relectures obsolètes') . '<span class="badge alert-info" style="margin-left: 5px;">' . $this->translate('nouvelles versions demandées') . '</span>'
-                            ?>
-                        </a><br/>
-                    <?php endif; ?>
-
-                    <?php // Toutes les relectures ********************************************************************* ?>
-                    <?php $count = count($this->reviewings); ?>
-                    <?php if ($count) : ?>
-                        <br/>
-                        <strong><?= $this->translate('Total') ?> : </strong>
-                        <a href="<?= $this->url([
-                            'controller' => 'paper',
-                            'action' => 'ratings'])
-                        ?>"><strong><?= $count ?></strong>
-                            <?= $this->translate(($count === 1) ? 'relecture' : 'relectures') ?></a><br/>
-                    <?php endif; ?>
-                </p>
-
+                <div class="col-md-12">
+                    <?= $this->partial('partials/dashboard_reviews.phtml', ['reviewings' => $this->reviewings]) ?>
+                </div>
             <?php else : ?>
                 <p><?= $this->translate("Vous n'avez rien à relire pour le moment.") ?></p>
             <?php endif; ?>
 
         </div>
 
-        <?php if ($this->reviewings && (Episciences_Auth::isReviewer() || Episciences_Auth::isAllowedToUploadPaperReport())) : ?>
+        <?php $canOpenReviewings = $this->reviewings && (Episciences_Auth::isReviewer() || Episciences_Auth::isAllowedToUploadPaperReport()); ?>
+        <?php if ($canOpenReviewings || Episciences_Auth::isReviewer()) : ?>
             <div class="panel-footer">
-                <div class="small">
-                    <a href="/paper/ratings" class="btn btn-default btn-sm" role="button">
-                        <span class="glyphicon glyphicon-file"></span> <?= $this->translate("Relire les articles") ?>
+                <?php $toDoCount = Episciences_Reviewer_ReviewingsManager::countByStatus($this->reviewings ?: [], ReviewingProgress::TO_DO); ?>
+                <?php if ($canOpenReviewings && $toDoCount > 0) : ?>
+                    <a href="<?= $this->escape('/paper/ratings?' . http_build_query(['ratingStatus' => ReviewingProgress::TO_DO])) ?>" class="btn btn-primary btn-sm">
+                        <span class="glyphicon glyphicon-check" aria-hidden="true"></span> <?= $this->translate('À faire') ?> <span class="badge"><?= $toDoCount ?></span>
+                    </a>&nbsp;
+                <?php endif; ?>
+                <?php if ($canOpenReviewings) : ?>
+                    <a href="/paper/ratings" class="btn btn-default btn-sm">
+                        <span class="glyphicon glyphicon-file" aria-hidden="true"></span> <?= $this->translate('Voir toutes mes relectures') ?>
+                    </a>&nbsp;
+                <?php endif; ?>
+                <?php if (Episciences_Auth::isReviewer()) : ?>
+                    <a href="/myreviewstats" class="btn btn-default btn-sm">
+                        <span class="glyphicon glyphicon-stats" aria-hidden="true"></span> <?= $this->translate('Mes statistiques') ?>
                     </a>
-                </div>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 
@@ -295,7 +229,7 @@
     </div>
 
     <div class="panel-body in">
-        <?= $this->partial('user/user_profile.phtml', ['user' => $this->user]) ?>
+        <?= $this->partial('user/profile_card.phtml', ['user' => $this->user, 'headingLevel' => 3, 'withPrivateDetails' => true]) ?>
     </div>
 
     <?php if (!Episciences_Auth::isImpersonating()): ?>

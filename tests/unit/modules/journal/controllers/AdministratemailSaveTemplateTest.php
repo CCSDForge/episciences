@@ -199,6 +199,35 @@ final class AdministratemailSaveTemplateTest extends ControllerTestCase
         self::assertMatchesRegularExpression('/\(RVID IS NULL OR RVID = ' . RVID . '\)/', $this->db->selects()[0]);
     }
 
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function incompletePosts(): array
+    {
+        $valid = self::validPost();
+        $empty = ['name' => '', 'subject' => '', 'body' => ''];
+
+        return [
+            'everything empty' => [['en' => $empty, 'fr' => $empty]],
+            'empty name' => [['en' => ['name' => ''] + $valid['en']] + $valid],
+            'blank subject' => [['en' => ['subject' => '  '] + $valid['en']] + $valid],
+            'emptied editor' => [['en' => ['body' => '<p>&nbsp;</p>'] + $valid['en']] + $valid],
+            'one language only' => [['en' => $valid['en']]],
+            'missing field' => [['en' => ['name' => 'Accepted', 'subject' => 'Your article']] + $valid],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     */
+    #[DataProvider('incompletePosts')]
+    public function testSaveRequiresEveryTextInEveryLanguage(array $post): void
+    {
+        $this->givenDefaultTemplate();
+
+        $this->assertRefusedWithoutWrite($this->save($post));
+    }
+
     public function testSaveCustomisesADefaultTemplateInEveryJournalLanguage(): void
     {
         $this->givenDefaultTemplate();

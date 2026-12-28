@@ -2,9 +2,12 @@
 /**
  * Log Detail Partial: Status
  * Handles: CODE_STATUS, CODE_RESTORATION_OF_STATUS
- * Display: translated status label
+ * Display: translated status label, followed by the type of refusal, if any
+ *
+ * Expected view vars: status (string), refusalLabel (string|null, type of refusal and name of the template)
  */
 ?>
 <span class="log-status" aria-label="<?= $this->translate('Status') ?>">
-    <?= ucfirst($this->status) ?>
+    <?= ucfirst($this->status) ?><?php if ($this->refusalLabel !== null) : ?> - <?= $this->escape($this->refusalLabel) ?><?php endif; ?>
+
 </span>

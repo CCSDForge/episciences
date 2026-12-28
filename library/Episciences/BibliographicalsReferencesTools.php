@@ -47,6 +47,15 @@ class Episciences_BibliographicalsReferencesTools
 
     /**
      * @return array<int, array<string, mixed>>
+     * @throws \Episciences\Api\BiblioRefUnavailableException temporary failure of the API
+     */
+    public static function getBibRefFromApiOrFail(string $pdf): array
+    {
+        return self::getClient()->fetchBibRefOrFail($pdf);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
      */
     public static function referencesToArray(string $rawCitations): array
     {

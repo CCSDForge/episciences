@@ -19,9 +19,11 @@ echo $this->doctype('HTML5');
     <?php endif; ?>
     <?php
     // set head title **********************
-    if ($this->headTitle()->getContainer() == '' && $this->layout()->pageTitle) {
+    // documentTitle: set by the pages that have their own <h1>, pageTitle being displayed as the <h1> below
+    $documentTitle = $this->layout()->documentTitle ?: $this->layout()->pageTitle;
+    if ($this->headTitle()->getContainer() == '' && $documentTitle) {
         // if there is no headtitle but a pagetitle, use it as headtitle
-        $this->headTitle(RVNAME . ' - ' . $this->layout()->pageTitle);
+        $this->headTitle(RVNAME . ' - ' . $documentTitle);
     } elseif ($this->headTitle()->getContainer() == '' && $this->nav()->findActive($this->nav()->getContainer())) {
         // if possible, create a head title from navigation title
         $active = $this->nav()->findActive($this->nav()->getContainer());
@@ -116,16 +118,8 @@ echo $this->doctype('HTML5');
                         echo $this->render('commons/breadcrumbs.phtml');
                     }
 
-                    if ($this->layout()->pageTitle != '') {
-                        $title = $this->layout()->pageTitle;
-                    } else {
-                        $active = $this->nav()->findActive($this->nav()->getContainer());
-                        $title = $active ? $active['page']->getLabel() : '';
-                    }
+                    echo $this->render('commons/page-heading.phtml');
                     ?>
-                    <?php if (trim($title) != '') : ?>
-                        <h1><?php echo $this->translate($title); ?></h1>
-                    <?php endif; ?>
 
                     <?php if ($this->layout()->description != '') { ?>
                         <blockquote><?php echo $this->translate($this->layout()->description); ?></blockquote>

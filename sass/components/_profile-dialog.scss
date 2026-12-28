@@ -31,30 +31,3 @@
     overflow-wrap: anywhere;
   }
 }
-
-// Profile card (user/profile_card.phtml): photo on the left, details in their own column on its right
-.profile-card {
-  .media-left {
-    padding-right: 15px;
-  }
-
-  .profile-card-orcid,
-  .profile-card-roles {
-    margin-bottom: 5px;
-  }
-
-  .profile-card-links {
-    p {
-      margin: 5px 0 0;
-    }
-
-    .fa-brands {
-      margin-left: 0 !important;
-    }
-  }
-}
-
-// Circular crop of any photo, whatever its proportions
-.profile-card-photo {
-  @include circular-avatar(96px);
-}

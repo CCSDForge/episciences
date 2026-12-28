@@ -1,6 +1,6 @@
 /**
  * Pages of the mail templates: search, filters and edition (modal) on both, return to the default
- * template on the list.
+ * template and variants on the list.
  */
 
 const RETURN_STORAGE_KEY = 'mailTemplates.return';
@@ -300,7 +300,7 @@ function initEdition(container) {
 }
 
 /**
- * Return to the default template, after confirmation
+ * Return to the default template or deletion of a variant, after confirmation
  * @param {HTMLElement} container
  */
 function initRevert(container) {
@@ -316,7 +316,9 @@ function initRevert(container) {
         // bootbox reads a string as HTML: the name goes through a text node
         const message = document.createElement('p');
         message.textContent = translate(
-            'Rétablir le template par défaut « %name% » ? Votre version personnalisée sera supprimée dans toutes les langues.'
+            form.dataset.variant === '1'
+                ? 'Supprimer la variante « %name% » ? Ses textes seront supprimés dans toutes les langues.'
+                : 'Rétablir le template par défaut « %name% » ? Votre version personnalisée sera supprimée dans toutes les langues.'
         ).replace('%name%', () => form.dataset.name);
 
         bootbox.setDefaults({ locale: locale });
@@ -346,7 +348,8 @@ function initTemplates() {
         const row = findRow(container, previous.key);
 
         if (row && !row.hidden) {
-            row.querySelector('[data-edit-url]')?.focus();
+            // Not the button adding a variant
+            row.querySelector('[data-edit-url*="/edittemplate"]')?.focus();
             row.scrollIntoView({ block: 'center' });
         } else {
             // Left out by the filters, e.g. no longer customised after a revert

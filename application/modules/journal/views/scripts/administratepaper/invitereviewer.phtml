@@ -24,6 +24,10 @@ $description .= ' - ' . $this->escape($this->paper->getTitle());
 ?>
 <?php $this->layout()->description = $description; ?>
 
+    <?php if ($this->reinvitationRefusal) : ?>
+        <div class="alert alert-danger" role="alert"><?= $this->escape($this->translate($this->reinvitationRefusal)) ?></div>
+    <?php endif; ?>
+
     <?php echo $this->partial(
         'partials/invitereviewer.phtml', [
             'paper' => $this->paper,

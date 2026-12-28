@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Episciences\Mail\Template;
 
+use Episciences\Mail\RefusalType;
+
 /**
  * A mail template as displayed in the lists, with its texts in the current language
  */
@@ -13,6 +15,7 @@ final readonly class TemplateListItem
      * @param string $key base key, without the prefix of the customised templates
      * @param list<TemplateAudience> $audiences
      * @param array<string, string> $tags descriptions by tag
+     * @param int|null $variantParentId default template a variant can be added to from this one, null when there is none
      */
     public function __construct(
         public int $id,
@@ -25,7 +28,19 @@ final readonly class TemplateListItem
         public array $tags,
         public bool $isCustom,
         public bool $isAutomatic,
+        public bool $isVariant,
+        public ?RefusalType $refusalType,
+        public ?int $variantParentId,
+        public bool $isVariantLimitReached,
     ) {
+    }
+
+    /**
+     * Identifies the template in a page: a variant has the same key as its template
+     */
+    public function anchor(): string
+    {
+        return $this->isVariant ? $this->key . '_v' . $this->id : $this->key;
     }
 
     /**

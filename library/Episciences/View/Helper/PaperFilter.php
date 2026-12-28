@@ -58,25 +58,6 @@ class Episciences_View_Helper_PaperFilter extends Zend_View_Helper_Abstract
                 'decorators'	=> $decorators
         )));
 
-        // rating status
-        if ($action === 'ratings') {
-
-            $options = [''	=>	$this->view->translate('Tous')];
-            foreach (Episciences_Reviewer_Reviewing::getStatusList() as $value=>$label) {
-                $options[$value] = ucfirst($this->view->translate($label));
-            }
-
-            $form->addElement(new Zend_Form_Element_Multiselect(array(
-                    'name'			=> 'ratingStatus',
-                    'label'			=> 'État de ma relecture',
-                    'class'			=> 'form-control',
-                    'multiOptions'	=> $options,
-                    'value'			=>	'',
-                    'required'		=> true,
-                    'decorators'	=> $decorators
-            )));
-        }
-
         // volumes
         $options = [''	=>	$this->view->translate('Tous')];
         foreach($review->getVolumes() as $oVolume) {
