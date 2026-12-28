@@ -120,18 +120,29 @@ class SimilaritycheckController extends PaperDefaultController
     }
 
     /**
-     * Sends the report file, kept out of shared caches (a confidential report); replaced in tests.
+     * Headers of the report download, kept out of shared caches (a confidential report): the cache headers of a
+     * file download are replaced by "private, no-store".
+     *
+     * @return list<string>
+     */
+    final protected static function reportHeaders(string $path, string $filename): array
+    {
+        $headers = array_filter(
+            self::buildFileHeaders($filename, 'application/pdf', (int)filesize($path), true),
+            static fn(string $header): bool => preg_match('/^(Pragma|Cache-Control|Expires):/i', $header) !== 1
+        );
+
+        return [...array_values($headers), 'Cache-Control: private, no-store'];
+    }
+
+    /**
+     * Sends the report file; replaced in tests.
      *
      * @param string $filename name offered to the browser
      */
     protected function sendReport(string $path, string $filename): void
     {
-        $headers = array_filter(
-            self::buildFileHeaders($filename, 'application/pdf', (int)filesize($path), true),
-            static fn(string $header): bool => !preg_match('/^(Pragma|Cache-Control|Expires):/i', $header)
-        );
-
-        foreach ([...$headers, 'Cache-Control: private, no-store'] as $header) {
+        foreach (self::reportHeaders($path, $filename) as $header) {
             header($header);
         }
 

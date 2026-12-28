@@ -90,12 +90,15 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
             new JournalFilesReportStorage(fn(int $rvId): ?string => $this->journalFiles)
         );
         ServicesStubSimilaritycheckController::$sentReport = null;
+        ServicesStubSimilaritycheckController::$sentHeaders = null;
+        ServicesStubSimilaritycheckController::$unconfigured = false;
     }
 
     #[\Override]
     protected function tearDown(): void
     {
         ServicesStubSimilaritycheckController::$services = null;
+        ServicesStubSimilaritycheckController::$unconfigured = false;
         Episciences_User_AssignmentsManager::setCachePool(new ArrayAdapter(0, false));
         if ($this->previousReviewSettings === null) {
             Zend_Registry::getInstance()->offsetUnset('reviewSettings');
@@ -481,6 +484,52 @@ final class SimilaritycheckControllerTest extends ControllerTestCase
 
         self::assertSame($path, ServicesStubSimilaritycheckController::$sentReport);
         self::assertSame('similarity-report-' . self::DOCID . '.pdf', ServicesStubSimilaritycheckController::$sentFilename);
+    }
+
+    public function testTheViewerIsRefusedWithAReasonUntilTheReportIsReady(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+
+        $result = $this->dispatch(ServicesStubSimilaritycheckController::class, 'viewer', $this->xhrPostRequest(['docid' => self::DOCID], true));
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['done' => false, 'message' => PaperSimilarity::REPORT_UNAVAILABLE], $result->json());
+        self::assertSame(0, $this->turnitin?->count(), 'Turnitin is not called for a report that does not exist');
+    }
+
+    public function testThePdfIsSentAsADownloadKeptOutOfSharedCaches(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+        $path = $this->completeCheck();
+        file_put_contents($path, '%PDF-1.7');
+
+        $this->dispatch(ServicesStubSimilaritycheckController::class, 'pdf', $this->getRequest(['docid' => self::DOCID]));
+
+        $headers = ServicesStubSimilaritycheckController::$sentHeaders ?? [];
+        self::assertContains('Content-Type: application/pdf', $headers);
+        self::assertContains('Content-Length: 8', $headers);
+        self::assertContains('Content-Disposition: attachment;filename="similarity-report-' . self::DOCID . '.pdf"', $headers);
+        $cacheHeaders = array_values(array_filter($headers, static fn(string $header): bool => preg_match('/^(Pragma|Cache-Control|Expires):/i', $header) === 1));
+        self::assertSame(['Cache-Control: private, no-store'], $cacheHeaders);
+    }
+
+    /** A platform without Turnitin configuration (no API key) answers every action, and calls nothing. */
+    #[DataProvider('actionsProvider')]
+    public function testEveryActionIsUnavailableOnAPlatformWithoutTurnitin(string $action, bool $change): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+        $this->givenPaper();
+        ServicesStubSimilaritycheckController::$unconfigured = true;
+        $request = $change ? $this->xhrPostRequest(['docid' => self::DOCID], true) : $this->xhrGet();
+
+        $result = $this->dispatch(ServicesStubSimilaritycheckController::class, $action, $request);
+
+        self::assertSame(503, $result->statusCode());
+        self::assertSame(['done' => false, 'message' => "Le contrôle de similarité n'est pas disponible sur cette plateforme."], $result->json());
+        self::assertSame([], $this->bus?->dispatched);
+        self::assertNull(ServicesStubSimilaritycheckController::$sentReport);
     }
 
     // Fixtures --------------------------------------------------------------------------------------------------
