@@ -129,6 +129,30 @@ final class AdministratemailSaveTemplateTest extends ControllerTestCase
     }
 
     /**
+     * @return iterable<string, array{string|list<string>, string}>
+     */
+    public static function returnPageProvider(): iterable
+    {
+        yield 'list' => ['templates', '/administratemail/templates'];
+        yield 'tags' => ['tagslist', '/administratemail/tagslist'];
+        yield 'other page' => ['//example.org', '/administratemail/templates'];
+        yield 'array' => [['tagslist'], '/administratemail/templates'];
+    }
+
+    /**
+     * @param string|list<string> $page
+     */
+    #[DataProvider('returnPageProvider')]
+    public function testSaveLeadsBackToThePageOfTheForm(string|array $page, string $expected): void
+    {
+        $this->givenDefaultTemplate();
+
+        $url = (string)$this->save(self::validPost(), ['id' => '7', 'page' => $page])->redirectUrl();
+
+        self::assertSame($expected, substr($url, (int)strpos($url, '/administratemail')));
+    }
+
+    /**
      * @return array<string, array{array<string, mixed>}>
      */
     public static function invalidIdProvider(): array
@@ -173,6 +197,35 @@ final class AdministratemailSaveTemplateTest extends ControllerTestCase
         $this->assertRefusedWithoutWrite($result);
         self::assertCount(1, $this->db->selects());
         self::assertMatchesRegularExpression('/\(RVID IS NULL OR RVID = ' . RVID . '\)/', $this->db->selects()[0]);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function incompletePosts(): array
+    {
+        $valid = self::validPost();
+        $empty = ['name' => '', 'subject' => '', 'body' => ''];
+
+        return [
+            'everything empty' => [['en' => $empty, 'fr' => $empty]],
+            'empty name' => [['en' => ['name' => ''] + $valid['en']] + $valid],
+            'blank subject' => [['en' => ['subject' => '  '] + $valid['en']] + $valid],
+            'emptied editor' => [['en' => ['body' => '<p>&nbsp;</p>'] + $valid['en']] + $valid],
+            'one language only' => [['en' => $valid['en']]],
+            'missing field' => [['en' => ['name' => 'Accepted', 'subject' => 'Your article']] + $valid],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     */
+    #[DataProvider('incompletePosts')]
+    public function testSaveRequiresEveryTextInEveryLanguage(array $post): void
+    {
+        $this->givenDefaultTemplate();
+
+        $this->assertRefusedWithoutWrite($this->save($post));
     }
 
     public function testSaveCustomisesADefaultTemplateInEveryJournalLanguage(): void

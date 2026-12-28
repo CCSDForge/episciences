@@ -1,0 +1,212 @@
+// Mail templates: list (administratemail/templates) and available tags (administratemail/tagslist)
+
+// Columns of a row, on the right of the name
+$mail-template-gap: 20px;
+$mail-template-audiences-width: 150px;
+$mail-template-actions-width: 300px;
+// Space on the left of a tag for its mark, border included
+$mail-template-tag-margin: 11px;
+
+.mail-templates-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+
+  @media (min-width: 992px) {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+}
+
+.mail-templates-nav {
+  @media (min-width: 992px) {
+    position: sticky;
+    top: $navbar-fixed-height + 10px;
+    align-self: start;
+    max-height: calc(100vh - #{$navbar-fixed-height + 20px});
+    overflow-y: auto;
+  }
+
+  // Category without result: Bootstrap displays the items of .nav as blocks
+  .nav > li[hidden] {
+    display: none;
+  }
+
+  .nav > li > a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+  }
+}
+
+// Anchors stay below the fixed navbar; rows and focused controls, below the sticky category too
+.mail-templates,
+.mail-templates-category {
+  scroll-margin-top: $navbar-fixed-height;
+}
+
+.mail-template,
+.mail-template :is(a, button) {
+  scroll-margin-top: $navbar-fixed-height + 50px;
+}
+
+// Space below, not above: the categories before may be hidden by the filters
+.mail-templates-category {
+  margin-bottom: 40px;
+
+  h2 {
+    margin: 0;
+    padding: 10px 18px;
+    @include accent-panel;
+    font-size: 20px;
+    font-weight: 700;
+
+    // The current category stays visible while its templates scroll
+    @media (min-width: 992px) {
+      position: sticky;
+      top: $navbar-fixed-height;
+      z-index: 1;
+    }
+  }
+
+  h3 {
+    display: inline;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: inherit;
+  }
+}
+
+// The title of the current category already stays below the navbar
+.mail-templates .page-tabs {
+  position: static;
+}
+
+.mail-templates-filters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 20px;
+
+  .mail-templates-search {
+    flex: 1 1 300px;
+  }
+
+  // Aligned with the fields, below their labels
+  .btn {
+    margin-top: 25px;
+  }
+
+  .checkbox {
+    margin-top: 32px;
+  }
+
+  // Nothing to clear: Bootstrap displays .btn as an inline block
+  .btn[hidden] {
+    display: none;
+  }
+}
+
+.mail-template:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px $mail-template-gap;
+  padding: 10px 0 10px 22px;
+  border-bottom: 1px solid $lighter-grey;
+
+  // Reached from the other page
+  &:target {
+    box-shadow: inset 4px 0 $blue;
+  }
+}
+
+// Below its template
+.mail-template-variant:not([hidden]) {
+  padding-left: 45px;
+}
+
+.mail-template-texts {
+  flex: 1 1 300px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// Secondary: read once the name has been found
+.mail-template-description {
+  font-size: 12px;
+  color: $dark-grey;
+}
+
+// Under the description, aligned with it
+.mail-template-add-variant {
+  padding-left: 0;
+}
+
+// Aligned from one row to the next
+.mail-template-audiences {
+  flex: 0 0 $mail-template-audiences-width;
+}
+
+.mail-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 5px;
+
+  // Same width with or without "Revert", so that the recipients stay aligned
+  @media (min-width: 1200px) {
+    flex: 0 0 $mail-template-actions-width;
+  }
+}
+
+// Under the name, over the whole width of the row
+.mail-template-tags {
+  flex: 1 0 100%;
+  min-width: 0;
+
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 8px $mail-template-gap;
+    // The tags are aligned with the name, their mark is in the margin
+    margin: 10px 0 0 (-$mail-template-tag-margin);
+
+    // The second column starts under the recipients
+    @media (min-width: 1200px) {
+      grid-template-columns:
+        minmax(0, 1fr)
+        ($mail-template-audiences-width + $mail-template-gap + $mail-template-actions-width + $mail-template-tag-margin);
+    }
+  }
+}
+
+.mail-template-tag {
+  padding-left: $mail-template-tag-margin - 3px;
+  border-left: 3px solid transparent;
+  overflow-wrap: anywhere;
+
+  // One click selects the whole tag, ready to be copied
+  dt {
+    font-family: Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 400;
+    user-select: all;
+  }
+
+  dd {
+    font-size: 12px;
+    color: $dark-grey;
+  }
+
+  &.is-match {
+    border-left-color: $blue;
+
+    dt {
+      font-weight: 700;
+    }
+  }
+}

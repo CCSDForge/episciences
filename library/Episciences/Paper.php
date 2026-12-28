@@ -17,6 +17,7 @@ use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Episciences\Paper\Spdx\NewVersionLicense;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
+use Episciences\Search\Solr\JsonResponse;
 use Psr\Cache\InvalidArgumentException as InvalidArgumentExceptionAlias;
 use Psr\Log\LogLevel;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
@@ -516,6 +517,10 @@ class Episciences_Paper
     private $_licence;
     /** @var Episciences_Paper_Projects $_fundings */
     private $_fundings;
+
+    /** @var array<string, array<int, array<string, mixed>>> references returned by the API, by PDF URL */
+    private array $bibRefByUrl = [];
+    private bool $bibRefUnavailable = false;
     /** @var list<FundingReference>|null normalized fundings, valid while the paper_projects rows ($_fundingReferencesSource) are unchanged */
     private ?array $_fundingReferences = null;
     private ?array $_fundingReferencesSource = null;
@@ -3743,7 +3748,7 @@ class Episciences_Paper
         ) {
 
             // nombre de rédacteurs du volume spécial qui ne sont pas déjà assignés à l'article
-            $volume_editors = $oVolume->getEditors();
+            $volume_editors = $oVolume->getAssignableEditors();
             $paper_editors = $this->getEditors();
             $available_editors = 0;
             /** @var Episciences_Editor $editor */
@@ -3828,11 +3833,11 @@ class Episciences_Paper
             return false;
         }
 
-        $query = 'q=*%3A*&wt=phps&omitHeader=true&fq=docid:' . $this->getDocid();
+        $query = 'q=*%3A*&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true&fq=docid:' . $this->getDocid();
         $res = Episciences_Tools::solrCurl($query);
         if ($res) {
-            $solrData = unserialize($res, ['allowed_classes' => false]);
-            $solrData = array_shift($solrData['response']['docs']);
+            $docs = JsonResponse::decode($res)['response']['docs'] ?? [];
+            $solrData = array_shift($docs);
             $this->setSolrData($solrData);
             return true;
         }
@@ -4839,7 +4844,7 @@ class Episciences_Paper
 
     /**
      * fetch reviewer invitations
-     * @param null $status
+     * @param string|string[]|null $status
      * @param bool $sorted
      * @param int $rvId
      * @return array
@@ -5657,18 +5662,37 @@ class Episciences_Paper
             $rvCode &&
             (isset(EPISCIENCES_BIBLIOREF['ENABLE']) && EPISCIENCES_BIBLIOREF['ENABLE']) &&
             $this->getDocid() &&
-            (
-                $this->getStatus() === self::STATUS_CE_READY_TO_PUBLISH ||
-                $this->getStatus() === self::STATUS_PUBLISHED
-            )
+            ($this->isReadyToPublish() || $this->isPublished())
         ) {
             $path = Episciences_ReviewsManager::isNewFrontSwitched($this->getRvid())
                 ? '/articles/' . $this->getDocid() . '/download'
                 : '/' . $this->getDocid() . '/pdf';
             $urlPdf = SERVER_PROTOCOL . '://' . $rvCode . '.' . DOMAIN . $path;
-            return Episciences_BibliographicalsReferencesTools::getBibRefFromApi($urlPdf);
+            // Several exports of the same paper need the references: call the API only once, even when it fails
+            return $this->bibRefByUrl[$urlPdf] ??= $this->fetchBibRef($urlPdf);
         }
         return [];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchBibRef(string $urlPdf): array
+    {
+        try {
+            return Episciences_BibliographicalsReferencesTools::getBibRefFromApiOrFail($urlPdf);
+        } catch (\Episciences\Api\BiblioRefUnavailableException) {
+            $this->bibRefUnavailable = true;
+            return [];
+        }
+    }
+
+    /**
+     * True when getBibRef() returned no reference because the API did not answer.
+     */
+    public function isBibRefUnavailable(): bool
+    {
+        return $this->bibRefUnavailable;
     }
 
     public function getTypeWithKey(string $key = null): string

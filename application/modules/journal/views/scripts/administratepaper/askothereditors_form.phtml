@@ -20,8 +20,8 @@
                             echo '';
                         } ?>
                     />
-                    <?php echo $editor->getFullname(); ?>
-                    &lt;<?php echo $editor->getEmail() ?>&gt;
+                    <?php echo $this->escape((string)$editor->getFullname()); ?>
+                    &lt;<?php echo $this->escape((string)$editor->getEmail()) ?>&gt;
                 </label>
             </div>
         <?php endforeach ?>

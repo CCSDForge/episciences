@@ -74,6 +74,15 @@ final class Episciences_Paper_TeiEditionStmtTest extends TestCase
         self::assertSame('Ada', $xpath->evaluate('string(/editionStmt/respStmt/name/persName/forename)'));
         self::assertSame('Lovelace', $xpath->evaluate('string(/editionStmt/respStmt/name/persName/surname)'));
     }
+
+    public function testEditionStmtHasNoContributorWithoutName(): void
+    {
+        $xml = new DOMDocument('1.0', 'utf-8');
+        $editionStmt = $this->buildTei(new Episciences_User())->editionStmt($xml);
+
+        self::assertSame(1, $editionStmt->getElementsByTagName('edition')->length);
+        self::assertSame(0, $editionStmt->getElementsByTagName('respStmt')->length);
+    }
 }
 
 final class StubbedEditionStmtTei extends Episciences_Paper_Tei

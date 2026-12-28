@@ -1004,23 +1004,24 @@ final class AdministratepaperResidualWorkflowAndViewsTest extends ControllerTest
     // Turnitin similarity column (spec §6.5)
     // ------------------------------------------------------------------
 
-    /** @return iterable<string, array{list<string>, bool, bool}> */
+    /** @return iterable<string, array{list<string>, string, bool, bool}> */
     public static function similarityColumnRoles(): iterable
     {
-        yield 'secretary: shown, sorted by score' => [[Episciences_Acl::ROLE_SECRETARY], true, true];
-        yield 'editor: shown, not sorted by score' => [[Episciences_Acl::ROLE_EDITOR], true, false];
-        yield 'copy editor: not shown' => [[Episciences_Acl::ROLE_COPY_EDITOR], false, false];
+        yield 'secretary: shown, sorted by score' => [[Episciences_Acl::ROLE_SECRETARY], 'list', true, true];
+        yield 'editor: shown, not sorted by score' => [[Episciences_Acl::ROLE_EDITOR], 'list', true, false];
+        // Redirected from the list of all papers to the assigned ones (EditorialScope)
+        yield 'copy editor: not shown' => [[Episciences_Acl::ROLE_COPY_EDITOR], 'assigned', false, false];
     }
 
     /** @param list<string> $roles */
     #[DataProvider('similarityColumnRoles')]
-    public function testTheListPagesShowTheSimilarityColumnByRole(array $roles, bool $shown, bool $sortable): void
+    public function testTheListPagesShowTheSimilarityColumnByRole(array $roles, string $action, bool $shown, bool $sortable): void
     {
         $this->logInAs($roles);
         $this->givenSimilarityServices(true);
 
-        // The assigned list renders the same view through the same method (showSimilarityColumn())
-        $view = $this->dispatch(ServicesStubAdministratepaperController::class, 'list', $this->getRequest())->view;
+        // Both lists render the same view through the same method (showSimilarityColumn())
+        $view = $this->dispatch(ServicesStubAdministratepaperController::class, $action, $this->getRequest())->view;
 
         self::assertSame($shown, $view?->similarityColumn);
         self::assertSame($sortable, $view?->similaritySortable);

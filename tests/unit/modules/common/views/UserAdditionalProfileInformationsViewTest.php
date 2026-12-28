@@ -59,4 +59,18 @@ final class UserAdditionalProfileInformationsViewTest extends TestCase
         self::assertStringContainsString('O&amp;Brien', $html);
         self::assertStringNotContainsString('&amp;amp;', $html);
     }
+
+    public function testAHandleWithoutProfileIsShownAsText(): void
+    {
+        $view = new Zend_View();
+        $view->setScriptPath(APPLICATION_PATH . '/modules/common/views/scripts/');
+
+        $html = $view->partial('user/user_additional_profile_informations.phtml', [
+            'webSites' => [],
+            'socialMedias' => ['https://social.example.org/about'],
+        ]);
+
+        self::assertStringContainsString('https://social.example.org/about', $html);
+        self::assertStringNotContainsString('<a ', $html);
+    }
 }

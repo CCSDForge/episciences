@@ -46,12 +46,27 @@ final class PaperConflictChecker
     }
 
     /**
+     * User acting as another one (su) whose own conflicts of interest apply too, null when there is none:
+     * the root and the users who are only administrators do not declare conflicts.
+     */
+    public static function switchedFromUid(): ?int
+    {
+        $original = Episciences_Auth::getOriginalIdentity();
+
+        return $original instanceof Episciences_User
+            && (int)$original->getUid() !== (int)Episciences_Auth::getUid()
+            && !$original->isRoot()
+            && !$original->hasOnlyAdministratorRole()
+                ? (int)$original->getUid()
+                : null;
+    }
+
+    /**
      * The same rules as evaluate(), for SQL filters over many papers: per uid, the answers that put a paper in
      * conflict for the logged-in user. A paper without an answer of that uid counts as answered "later", as in
      * Episciences_Paper::checkConflictResponse(). A paper is in conflict when one of the uids has one of its answers.
      *
-     * @param int|null $suUid the original identity of a switch-user session, unless it is root or administrator only
-     *                        (its answer then never counts, see isDetected())
+     * @param int|null $suUid see switchedFromUid()
      * @return array<int, list<string>> uid => answers
      */
     public static function conflictingAnswers(
@@ -101,20 +116,13 @@ final class PaperConflictChecker
             }
         }
 
-        $loggedUid = (int)Episciences_Auth::getUid();
-        $suUser = Episciences_Auth::getOriginalIdentity();
-        $suUid = $suUser instanceof Episciences_User && (int)$suUser->getUid() !== $loggedUid
-            && !$suUser->isRoot() && !$suUser->hasOnlyAdministratorRole()
-            ? (int)$suUser->getUid()
-            : null;
-
         return self::conflictingAnswers(
             isCoiEnabled: $review instanceof Episciences_Review
                 && (bool)$review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED),
             isAllowedToDeclareConflict: Episciences_Auth::isAllowedToDeclareConflict(),
             hasOnlyAdministratorRole: Episciences_Auth::hasOnlyAdministratorRole(),
-            loggedUid: $loggedUid,
-            suUid: $suUid,
+            loggedUid: (int)Episciences_Auth::getUid(),
+            suUid: self::switchedFromUid(),
         );
     }
 
@@ -148,8 +156,10 @@ final class PaperConflictChecker
         $suUser = Episciences_Auth::getOriginalIdentity();
         $isSignedInAs = $suUser instanceof Episciences_User && (int)$suUser->getUid() !== $loggedUid;
 
-        $suAnswer = ($isSignedInAs && !$suUser->isRoot() && !$suUser->hasOnlyAdministratorRole())
-            ? $paper->checkConflictResponse((int)$suUser->getUid())
+        $switchedFromUid = self::switchedFromUid();
+
+        $suAnswer = $switchedFromUid !== null
+            ? $paper->checkConflictResponse($switchedFromUid)
             : Episciences_Paper_Conflict::AVAILABLE_ANSWER['no'];
 
         $authAnswer = $paper->checkConflictResponse($loggedUid);

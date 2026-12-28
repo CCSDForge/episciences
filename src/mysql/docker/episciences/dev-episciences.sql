@@ -7711,10 +7711,12 @@ CREATE TABLE `MAIL_LOG` (
 CREATE TABLE `MAIL_TEMPLATE` (
                                  `ID` int UNSIGNED NOT NULL,
                                  `PARENTID` int UNSIGNED DEFAULT NULL,
+                                 `IS_VARIANT` tinyint UNSIGNED NOT NULL DEFAULT '0',
                                  `RVID` int UNSIGNED DEFAULT NULL,
                                  `RVCODE` varchar(25) DEFAULT NULL,
                                  `KEY` varchar(255) NOT NULL,
                                  `TYPE` varchar(255) NOT NULL,
+                                 `REFUSAL_TYPE` varchar(32) DEFAULT NULL,
                                  `POSITION` int UNSIGNED DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
 

@@ -1421,18 +1421,18 @@ final class Episciences_Mail_ReminderTest extends TestCase
 
     /**
      * The tags are inserted as is in the HTML body: a reviewer name or email, or a paper title, is displayed as typed
-     * in the sent mail; the mail history shows it escaped once, as the account values
-     * (@see \Episciences\User\MailRecipient)
+     * in the sent mail; the mail history shows it escaped once, as every text tag
+     * (@see \Episciences_Mail_Tags::TEXT_TAGS)
      *
      * @return array<string, array{0: string, 1: string}> (reviewer name or email, history text)
      */
     public static function reviewerValuesToEscape(): array
     {
         return [
-            'tag' => ['<a href="https://example.org">Name</a>', '&lt;a href="https://example.org"&gt;Name&lt;/a&gt;'],
+            'tag' => ['<a href="https://example.org">Name</a>', '&lt;a href=&quot;https://example.org&quot;&gt;Name&lt;/a&gt;'],
             'entity-encoded tag' => ['&lt;img src=x onerror=alert(1)&gt;', '&amp;lt;img src=x onerror=alert(1)&amp;gt;'],
             'entity-like sequence in an address' => ['a&amp@example.org', 'a&amp;amp@example.org'],
-            'apostrophe and ampersand' => ["O'Brien & Co", "O'Brien &amp; Co"],
+            'apostrophe and ampersand' => ["O'Brien & Co", 'O&#039;Brien &amp; Co'],
             'accented name' => ['Élodie Durand', 'Élodie Durand'],
         ];
     }
@@ -1442,7 +1442,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
      */
     public function testExpiredInvitationReviewerNameAndEmailAndPaperTitleStayTextInTheSentMail(string $value, string $historyText): void
     {
-        $recipient = $this->escapedExpiredInvitationRecipient($value);
+        $recipient = $this->expiredInvitationRecipient($value);
 
         $mail = new \Episciences_Mail('UTF-8');
         $mail->addTag(\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME, $recipient['tags'][\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
@@ -1481,15 +1481,9 @@ final class Episciences_Mail_ReminderTest extends TestCase
      */
     public function testExpiredInvitationSubjectShowsTheValuesAsTyped(string $value): void
     {
-        $recipient = $this->escapedExpiredInvitationRecipient($value);
+        $recipient = $this->expiredInvitationRecipient($value);
 
-        $mail = new \Episciences_Mail('UTF-8');
-        foreach ($recipient['tags'] as $name => $tagValue) {
-            $mail->addTag($name, $tagValue);
-        }
-        foreach ($recipient['subject_tags'] as $name => $tagValue) {
-            $mail->addSubjectTag($name, $tagValue);
-        }
+        $mail = $this->reminderMail($recipient);
         $mail->setSubject(implode(' | ', [
             \Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME,
             \Episciences_Mail_Tags::TAG_REVIEWER_MAIL,
@@ -1503,11 +1497,8 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $xml = simplexml_load_string('<mail><subject>' . htmlspecialchars($mail->getDecodedSubject()) . '</subject></mail>');
         $this->assertNotFalse($xml);
         $this->assertSame($expected, htmlspecialchars_decode((string)$xml->subject));
-        // the body keeps the value escaped for the HTML body
-        $this->assertSame(
-            \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody($value),
-            $mail->getTags()[\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]
-        );
+        // the mail holds the raw value: Episciences_Mail::replaceTags() escapes it for the HTML body only
+        $this->assertSame($value, $mail->getTags()[\Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME]);
     }
 
     /**
@@ -1536,14 +1527,12 @@ final class Episciences_Mail_ReminderTest extends TestCase
      */
     public function testTextTagsStayTextInTheSentReminder(string $value): void
     {
-        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
-            'tags' => array_fill_keys(Episciences_Mail_Reminder::HTML_TEXT_TAGS, $value),
-        ]);
+        $recipient = ['tags' => array_fill_keys(\Episciences_Mail_Tags::TEXT_TAGS, $value)];
 
         $mail = $this->reminderMail($recipient);
         $mail->setRawBody(implode('', array_map(
             static fn(string $tag): string => "<p>$tag</p>",
-            Episciences_Mail_Reminder::HTML_TEXT_TAGS
+            \Episciences_Mail_Tags::TEXT_TAGS
         )));
 
         // the mail file written by Episciences_Mail::write(), read by Episciences_Mail_Sender::send()
@@ -1552,7 +1541,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $sentHtml = htmlspecialchars_decode((string)$xml->bodyHtml);
 
         $this->assertSame(
-            array_fill(0, count(Episciences_Mail_Reminder::HTML_TEXT_TAGS), $value),
+            array_fill(0, count(\Episciences_Mail_Tags::TEXT_TAGS), $value),
             $this->paragraphTexts($sentHtml)
         );
     }
@@ -1564,15 +1553,13 @@ final class Episciences_Mail_ReminderTest extends TestCase
      */
     public function testTextTagsAreRawInTheReminderSubject(string $value): void
     {
-        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
-            'tags' => array_fill_keys(Episciences_Mail_Reminder::HTML_TEXT_TAGS, $value),
-        ]);
+        $recipient = ['tags' => array_fill_keys(\Episciences_Mail_Tags::TEXT_TAGS, $value)];
 
         $mail = $this->reminderMail($recipient);
-        $mail->setSubject(implode(' | ', Episciences_Mail_Reminder::HTML_TEXT_TAGS));
+        $mail->setSubject(implode(' | ', \Episciences_Mail_Tags::TEXT_TAGS));
 
         $this->assertSame(
-            implode(' | ', array_fill(0, count(Episciences_Mail_Reminder::HTML_TEXT_TAGS), $value)),
+            implode(' | ', array_fill(0, count(\Episciences_Mail_Tags::TEXT_TAGS), $value)),
             $mail->getDecodedSubject()
         );
     }
@@ -1592,7 +1579,7 @@ final class Episciences_Mail_ReminderTest extends TestCase
             \Episciences_Mail_Tags::TAG_AUTHOR_EMAIL,
             \Episciences_Mail_Tags::TAG_ARTICLE_TITLE,
         ];
-        $recipient = Episciences_Mail_Reminder::escapeRecipientTags(['tags' => array_fill_keys($tagNames, $value)]);
+        $recipient = ['tags' => array_fill_keys($tagNames, $value)];
 
         $mail = $this->reminderMail($recipient);
         $mail->setRawBody(implode('', array_map(static fn(string $tag): string => "<p>$tag</p>", $tagNames)));
@@ -1618,27 +1605,26 @@ final class Episciences_Mail_ReminderTest extends TestCase
     }
 
     /**
-     * The recipient holds raw values and escapeRecipientTags() escapes them once: the sent body shows the value as
-     * typed, as text, and the subject gets the raw value
+     * The recipient holds raw values and Episciences_Mail::replaceTags() escapes them for the body: the sent body
+     * shows the value as typed, as text, and the subject gets the raw value
      *
      * @dataProvider reminderTextTagCases
      */
     public function testReminderTextTagIsEscapedOnceAndStaysText(string $type, string $tag, string $value): void
     {
         $recipient = match ($type) {
-            'expired' => $this->escapedExpiredInvitationRecipient($value),
+            'expired' => $this->expiredInvitationRecipient($value),
             // tags of an editor built by getUnansweredInvitationRecipients()
-            'unanswered' => Episciences_Mail_Reminder::escapeRecipientTags(['tags' => [
+            'unanswered' => ['tags' => [
                 \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
                 \Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'Title',
                 \Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => $value,
                 \Episciences_Mail_Tags::TAG_REVIEWER_MAIL => 'reviewer@example.org',
                 \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'Editor',
-            ]]),
+            ]],
         };
 
-        $this->assertSame(\Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody($value), $recipient['tags'][$tag]);
-        $this->assertSame($value, $recipient['subject_tags'][$tag]);
+        $this->assertSame($value, $recipient['tags'][$tag]);
 
         $mail = $this->reminderMail($recipient);
         $mail->setRawBody("<p>$tag</p>");
@@ -1664,42 +1650,8 @@ final class Episciences_Mail_ReminderTest extends TestCase
         $this->assertArrayNotHasKey('subject_tags', $recipient);
     }
 
-    public function testEscapeRecipientTagsLeavesTheOtherTagsAndKeepsTheSubjectTags(): void
-    {
-        $recipient = Episciences_Mail_Reminder::escapeRecipientTags([
-            'uid' => 1,
-            'fullname' => 'A & B',
-            'tags' => [
-                \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'A & B',
-                \Episciences_Mail_Tags::TAG_PAPER_URL => 'https://example.org/a?b=1&c=2',
-                \Episciences_Mail_Tags::TAG_ARTICLE_ID => 12,
-            ],
-            'subject_tags' => [\Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'Title & co'],
-        ]);
-
-        $this->assertSame('A &amp;amp; B', $recipient['tags'][\Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME]);
-        // tags holding no text (link, id), and the fields used for the address, are not changed
-        $this->assertSame('https://example.org/a?b=1&c=2', $recipient['tags'][\Episciences_Mail_Tags::TAG_PAPER_URL]);
-        $this->assertSame(12, $recipient['tags'][\Episciences_Mail_Tags::TAG_ARTICLE_ID]);
-        $this->assertSame('A & B', $recipient['fullname']);
-        // a recipient tag the reminder does not fill is not added
-        $this->assertArrayNotHasKey(\Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME, $recipient['tags']);
-        $this->assertSame([
-            \Episciences_Mail_Tags::TAG_ARTICLE_TITLE => 'Title & co',
-            \Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => 'A & B',
-        ], $recipient['subject_tags']);
-    }
-
-    public function testEscapeRecipientTagsAcceptsARecipientWithoutTags(): void
-    {
-        $recipient = Episciences_Mail_Reminder::escapeRecipientTags(['uid' => 1]);
-
-        $this->assertSame([], $recipient['tags']);
-        $this->assertSame([], $recipient['subject_tags']);
-    }
-
     /**
-     * Mail filled as scripts/reminders.php does: body tags, then subject tags
+     * Mail filled as scripts/reminders.php does: the raw tags of the recipient
      *
      * @param array<string, mixed> $recipient
      */
@@ -1709,28 +1661,24 @@ final class Episciences_Mail_ReminderTest extends TestCase
         foreach ($recipient['tags'] as $name => $tagValue) {
             $mail->addTag($name, $tagValue);
         }
-        foreach ($recipient['subject_tags'] as $name => $tagValue) {
-            $mail->addSubjectTag($name, $tagValue);
-        }
 
         return $mail;
     }
 
     /**
-     * Expired invitation recipient as scripts/reminders.php sends it: built, then escaped by escapeRecipientTags()
-     * (reviewer name and email, paper title: $value)
+     * Expired invitation recipient as scripts/reminders.php sends it (reviewer name and email, paper title: $value)
      *
      * @return array<string, mixed>
      */
-    private function escapedExpiredInvitationRecipient(string $value): array
+    private function expiredInvitationRecipient(string $value): array
     {
-        return Episciences_Mail_Reminder::escapeRecipientTags(Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
+        return Episciences_Mail_Reminder::buildExpiredInvitationRecipient(
             $this->createSupervisorMock(1, 'editor@example.com'),
             $this->createPaperMock($value),
             ['uid' => 200, 'email' => $value, 'fullname' => $value],
             self::EXPIRED_INVITATION_ROW,
             self::PAPER_MANAGEMENT_URL
-        ));
+        );
     }
 
     /**

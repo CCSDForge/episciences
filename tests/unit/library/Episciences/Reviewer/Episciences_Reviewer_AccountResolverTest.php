@@ -82,6 +82,15 @@ class Episciences_Reviewer_AccountResolverTest extends TestCase
         self::assertSame('fzanasi', $login);
     }
 
+    public function testShortOrLongLoginBaseIsAValidLogin(): void
+    {
+        self::assertSame('joreviewer', Episciences_Reviewer_AccountResolver::generateLoginBase('John', 'O', 'j@example.org'));
+        self::assertSame('abreviewer', Episciences_Reviewer_AccountResolver::generateLoginBase('', 'Doe', 'ab@example.org'));
+
+        $long = Episciences_Reviewer_AccountResolver::generateLoginBase('John', str_repeat('a', 100), 'j@example.org');
+        self::assertTrue((new \Episciences\User\Validate\Username())->isValid($long . PHP_INT_MAX), 'room is left for a suffix');
+    }
+
     public function testResolveAvailableLoginIncrementsUntilFree(): void
     {
         $taken = ['fzanasi', 'fzanasi1', 'fzanasi2'];
@@ -170,6 +179,35 @@ class Episciences_Reviewer_AccountResolverTest extends TestCase
         } catch (EmailAlreadyInUseException $e) {
             self::assertSame(42, $e->getUid());
         }
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function refusedNamesProvider(): array
+    {
+        return [
+            'first name' => ['<b>Fabio</b>', 'Zanasi'],
+            'last name' => ['Fabio', '&lt;b&gt;Zanasi'],
+            'first name with an emoji' => ["Fabio \u{1F600}", 'Zanasi'],
+            'last name with an emoji' => ['Fabio', "Zanasi \u{1F600}"],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedNamesProvider')]
+    public function testCreateReviewerAccountRefusesNamesThatTheAccountFormsRefuse(string $firstname, string $lastname): void
+    {
+        $this->expectException(\Episciences\User\InvalidPersonNameException::class);
+
+        Episciences_Reviewer_AccountResolver::createReviewerAccount(
+            $firstname,
+            $lastname,
+            'fabio@example.org',
+            'en',
+            'fzanasi',
+            'irrelevant-password',
+            static fn(string $email): array => []
+        );
     }
 
     public function testCreateReviewerAccountPassesNormalizedEmailToConflictFinder(): void

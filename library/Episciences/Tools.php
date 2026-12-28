@@ -389,6 +389,11 @@ class Episciences_Tools
             $bytesWritten = fwrite($target, $result);
             $totalBytesWritten += $bytesWritten;
             fclose($target);
+
+            // The file is read again by the next request: opcache would answer its former content for a while
+            if (function_exists('opcache_invalidate')) {
+                opcache_invalidate($filePath, true);
+            }
         }
 
         return $totalBytesWritten;
@@ -521,8 +526,8 @@ class Episciences_Tools
 
     /** return requested translations, in every language
      * @param $path
-     * @param null $file
-     * @param bool $pattern
+     * @param string|null $file
+     * @param string|bool $pattern
      * @return array
      */
     public static function getTranslations($path, $file = null, $pattern = false): array
@@ -575,8 +580,8 @@ class Episciences_Tools
         $translations = static::getTranslations($path, $file);
         // Filtre les traductions en fonction du pattern
         if (!empty($translations)) {
-            foreach ($translations as $lang => $currentTranslations) {
-                self::processTranslations($currentTranslations, $lang, $file, $pattern);
+            foreach (array_keys($translations) as $lang) {
+                self::processTranslations($translations[$lang], $lang, $file, $pattern);
             }
         }
 
@@ -1862,35 +1867,6 @@ class Episciences_Tools
         return $cipherText;
 
     }
-
-    /**
-     * @param string $string
-     * @return string
-     */
-    public static function getMastodonUrl(string $string): string
-    {
-        $explode = self::getMastodonSeparatedInfo($string);
-        return "https://" . $explode[2] . "/@" . $explode[1];
-    }
-
-    public static function getBlueskyUrl(string $socialMedia): string
-    {
-        if (str_starts_with($socialMedia, 'https://bsky.app/profile/')) {
-            return $socialMedia;
-        }
-        $socialMedia = str_replace('@', '', $socialMedia);
-        return 'https://bsky.app/profile/' . $socialMedia;
-    }
-
-    /**
-     * @param string $string
-     * @return array
-     */
-    public static function getMastodonSeparatedInfo(string $string): array
-    {
-        return explode('@', $string, 3);
-    }
-
 
     /**
      * retrieves from the session the last randomly generated path of the attached files for the current mail

@@ -144,10 +144,10 @@ test.describe('Paper management endpoints by role', () => {
             await expectNoLeak(await xhrGet(guestEditorPage, `administratepaper/log?id=${logId}`), needles);
         });
 
-        await test.step('a reviewer account is not resolved from a posted uid', async () => {
+        await test.step('the reviewer accounts of the paper are not searched', async () => {
             const response = await xhrPost(guestEditorPage, 'administratepaper/displayccsdusers', {
                 paper_id: docid,
-                post: JSON.stringify([{ UID: 1, LASTNAME: 'Doe' }]),
+                email: REVIEWER_EMAIL,
             });
             await expectNoLeak(response, [SECRETARY_EMAIL, ...needles]);
         });

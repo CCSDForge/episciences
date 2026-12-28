@@ -32,7 +32,7 @@ final class SitemapControllerTest extends ControllerTestCase
 
     public function testIndexActionOutputsEscapedXmlForPositiveDocIdsAndCachesEntries(): void
     {
-        self::$solrData = serialize([
+        self::$solrData = json_encode([
             'response' => [
                 'docs' => [
                     ['docid' => 42],
@@ -55,7 +55,7 @@ final class SitemapControllerTest extends ControllerTestCase
         self::assertCount(1, self::$fetchedQueries);
 
         // Second request must be served from cache without calling Solr again
-        self::$solrData = serialize(['response' => ['docs' => [['docid' => 1000]]]]);
+        self::$solrData = json_encode(['response' => ['docs' => [['docid' => 1000]]]]);
         $second = $this->dispatch(TestableSitemapController::class, 'index', $this->getRequest());
 
         self::assertCount(1, self::$fetchedQueries);
@@ -69,11 +69,11 @@ final class SitemapControllerTest extends ControllerTestCase
         $this->dispatch(TestableSitemapController::class, 'index', $this->getRequest());
         self::assertCount(1, self::$fetchedQueries);
 
-        self::$solrData = serialize(['error' => ['msg' => 'Temporary Solr error']]);
+        self::$solrData = json_encode(['error' => ['msg' => 'Temporary Solr error']]);
         $this->dispatch(TestableSitemapController::class, 'index', $this->getRequest());
         self::assertCount(2, self::$fetchedQueries);
 
-        self::$solrData = serialize(['response' => ['docs' => [['docid' => 77]]]]);
+        self::$solrData = json_encode(['response' => ['docs' => [['docid' => 77]]]]);
         $second = $this->dispatch(TestableSitemapController::class, 'index', $this->getRequest());
         self::assertCount(3, self::$fetchedQueries);
         self::assertStringContainsString('/77</loc>', $second->body());

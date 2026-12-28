@@ -241,7 +241,7 @@ The report is generated in `phpmetrics/report/index.html`. Open it in your brows
 
 ## Testing
 
-The project uses PHPUnit for backend tests and Jest for frontend tests.
+The project uses PHPUnit for backend tests, Jest for frontend tests, Playwright for scripted end-to-end workflows (`tests/e2e/`), and Bombadil for exploratory property-based UI testing (`tests/bombadil/`). See [tests/README.md](../tests/README.md) and [Property-Based UI Testing (Bombadil)](./bombadil-ui-testing.md).
 
 ```bash
 # Run all tests (PHP + JS)
@@ -261,6 +261,15 @@ make test-php
 
 # Run only JS tests
 make test-js
+
+# Run Playwright E2E tests
+make test-e2e
+
+# Run exploratory Bombadil UI fuzzing (auto-prepares container in episciences-infrastructure)
+make test-bombadil-anon DURATION=2m
+make test-bombadil-manager DURATION=1m
+make test-bombadil-summary
+make test-bombadil-inspect TRACE=out-anonymous-0.bin
 ```
 
 PHP Clover coverage is generated in `build/coverage.xml` using Xdebug (pre-installed in `php-fpm`, enabled via `XDEBUG_MODE=coverage`); add `HTML=1` to `make test-php-coverage` for an HTML report in `build/coverage-html/index.html`.

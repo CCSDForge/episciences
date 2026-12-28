@@ -14,6 +14,9 @@
 
     <xsl:output method="html" encoding="utf-8" indent="yes"/>
 
+    <!-- Tag of the paper title: the main heading of the page, or h2 in a page which already has one -->
+    <xsl:param name="titleTag" select="'h1'"/>
+
     <xsl:template match="record">
         <xsl:variable name="rightOrcid" select="episciences/rightOrcid/text()"/>
         <xsl:if test="$rightOrcid = '1'">
@@ -62,8 +65,9 @@
             </xsl:choose>
         </xsl:variable>
 
-        <!-- The author of a submission not handled yet (first version) can delete it -->
-        <xsl:variable name="canRemoveSubmission" select="(episciences/status = '0') and (episciences/uid = php:function('Episciences_Auth::getUid') and episciences/hasOtherVersions = '0')"/>
+        <!-- The author of a submission not handled yet (first version) can delete it.
+             The paper XML writes 0 as an empty element (Ccsd_DOMDocument): accept both forms -->
+        <xsl:variable name="canRemoveSubmission" select="(episciences/status = '' or episciences/status = '0') and (episciences/hasOtherVersions = '' or episciences/hasOtherVersions = '0') and (episciences/uid = php:function('Episciences_Auth::getUid'))"/>
         <xsl:if test="$canRemoveSubmission">
             <xsl:call-template name="remove-submission-modal">
                 <xsl:with-param name="title" select="$title"/>
@@ -73,7 +77,9 @@
         <div class="panel panel-default collapsable" style="margin-top: 20px">
 
             <div class="panel-heading">
-                <h2 class="panel-title" style="margin-bottom: 5px">
+                <xsl:element name="{$titleTag}">
+                    <xsl:attribute name="class">panel-title</xsl:attribute>
+                    <xsl:attribute name="style">margin-bottom: 5px</xsl:attribute>
 
                     <span class="darkgrey">
                         <!-- Show first 5 authors, or all 6 if exactly 6 -->
@@ -102,7 +108,7 @@
                     <xsl:value-of select="php:function('Episciences_Tools::decodeLatex', string($title))"/>
 
 
-                </h2>
+                </xsl:element>
 
                 <xsl:if test="episciences/paperId and episciences/paperId != ''">
                     <xsl:value-of select="episciences/review_code"/>:<xsl:value-of select="episciences/paperId"/> -
@@ -341,14 +347,14 @@
                 </xsl:if>
 
                 <!-- Only show HR if there are buttons to display -->
-                <xsl:if test="((episciences/status = '0') and (episciences/uid = php:function('Episciences_Auth::getUid')) and (episciences/hasOtherVersions = '0')) or (episciences and not(episciences/tmp/text() = '1') and (($rightOrcid = '1') or (episciences/isAllowedToListAssignedPapers/text() = '1'))) or (episciences/uid = php:function('Episciences_Auth::getUid'))">
+                <xsl:if test="$canRemoveSubmission or (episciences and not(episciences/tmp/text() = '1') and (($rightOrcid = '1') or (episciences/isAllowedToListAssignedPapers/text() = '1'))) or (episciences/uid = php:function('Episciences_Auth::getUid'))">
                     <hr />
                 </xsl:if>
                 <xsl:if test="$canRemoveSubmission">
                     <!-- The removal cannot be undone: the button opens a confirmation dialog, which posts the form -->
                     <button type="button" id="remove-submission-button" class="btn btn-danger btn-sm" style="margin-right: 5px"
                             data-toggle="modal" data-target="#remove-submission-modal">
-                        <span class="glyphicon glyphicon-remove-circle" style="margin-right: 5px"/>
+                        <span class="glyphicon glyphicon-remove-circle" aria-hidden="true" style="margin-right: 5px"/>
                         <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Supprimer la soumission')"/>
                     </button>
                 </xsl:if>
@@ -529,10 +535,10 @@
                             </xsl:attribute>
                             <span aria-hidden="true">&#215;</span>
                         </button>
-                        <h4 class="modal-title text-danger" id="remove-submission-modal-title">
+                        <h2 class="modal-title h4 text-danger" id="remove-submission-modal-title">
                             <span class="glyphicon glyphicon-warning-sign" aria-hidden="true" style="margin-right: 8px"/>
                             <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Supprimer la soumission')"/>
-                        </h4>
+                        </h2>
                     </div>
                     <div class="modal-body" id="remove-submission-modal-description">
                         <p>
@@ -545,7 +551,8 @@
                                 <xsl:value-of select="$title"/>
                             </blockquote>
                         </xsl:if>
-                        <div class="alert alert-warning" role="alert" style="margin-bottom: 0">
+                        <!-- No role="alert": the warning is already read with the description of the dialog -->
+                        <div class="alert alert-warning" style="margin-bottom: 0">
                             <strong>
                                 <xsl:value-of select="php:function('Ccsd_Tools::translate', 'Cette action est irréversible.')"/>
                             </strong>

@@ -94,6 +94,8 @@ class Episciences_Mail_Tags
     public const TAG_FORMER_EMAIL = '%%FORMER_EMAIL%%';
     public const TAG_REQUEST_IP = '%%REQUEST_IP%%';
     public const TAG_SUPPORT_EMAIL = '%%SUPPORT_EMAIL%%';
+    // Always the platform support, unlike TAG_SUPPORT_EMAIL
+    public const TAG_EPISCIENCES_SUPPORT_EMAIL = '%%EPISCIENCES_SUPPORT_EMAIL%%';
     public const TAG_LINK_VALIDITY = '%%LINK_VALIDITY%%';
     public const TAG_CANCEL_LINK = '%%CANCEL_LINK%%';
     // Password change of an account
@@ -158,6 +160,48 @@ class Episciences_Mail_Tags
     ];
 
     /**
+     * Tags holding a plain text typed by a user or imported from a repository (names, usernames, e-mail addresses,
+     * article title, authors, free texts of a form): escaped for the HTML body by Episciences_Mail::replaceTags(),
+     * raw in the subject (@see \Episciences\Mail\HtmlBody::escapeForDecodedHtmlBody())
+     */
+    public const array TEXT_TAGS = [
+        self::TAG_SENDER_FULL_NAME,
+        self::TAG_SENDER_SCREEN_NAME,
+        self::TAG_SENDER_EMAIL,
+        self::TAG_SENDER_FIRST_NAME,
+        self::TAG_SENDER_LAST_NAME,
+        self::TAG_RECIPIENT_FULL_NAME,
+        self::TAG_RECIPIENT_SCREEN_NAME,
+        self::TAG_RECIPIENT_USERNAME,
+        self::TAG_RECIPIENT_EMAIL,
+        self::TAG_RECIPIENT_FIRST_NAME,
+        self::TAG_RECIPIENT_LAST_NAME,
+        self::TAG_REVIEWER_FULLNAME,
+        self::TAG_REVIEWER_SCREEN_NAME,
+        self::TAG_REVIEWER_MAIL,
+        self::TAG_AUTHOR_FULL_NAME,
+        self::TAG_AUTHOR_SCREEN_NAME,
+        self::TAG_AUTHOR_EMAIL,
+        self::TAG_AUTHORS_NAMES,
+        self::TAG_CONTRIBUTOR_FULL_NAME,
+        self::TAG_EDITOR_FULL_NAME,
+        self::TAG_EDITOR_SCREEN_NAME,
+        self::TAG_COI_EDITOR_FULL_NAME,
+        self::TAG_REQUESTER_SCREEN_NAME,
+        self::TAG_NEW_EMAIL,
+        self::TAG_FORMER_EMAIL,
+        self::TAG_ARTICLE_TITLE,
+        // screen names of the volume editors, separated by ", " (Episciences_Volume::formatEditors())
+        self::TAG_VOLUME_EDITORS,
+        // usernames, one per line (UserDefaultController::sendLostLoginEmail()): the line breaks are kept
+        self::TAG_MAIL_ACCOUNT_USERNAME_LIST,
+        // free texts of the refusal form of an invitation (ReviewersManager::refuseInvitationForm()): the line breaks
+        // are kept
+        self::TAG_REVIEWER_SUGGESTION,
+        self::TAG_REFUSAL_REASON,
+    ];
+
+    /**
      * Tags that can be overridden even if already set (e.g., for anonymization purposes)
      */
     public const OVERRIDABLE_TAGS = [
@@ -184,6 +228,7 @@ class Episciences_Mail_Tags
         self::TAG_FORMER_EMAIL => "ancienne adresse e-mail du compte",
         self::TAG_REQUEST_IP => "adresse IP depuis laquelle la demande a été faite",
         self::TAG_SUPPORT_EMAIL => "courriel du support technique de la revue (à défaut, celui de la plateforme)",
+        self::TAG_EPISCIENCES_SUPPORT_EMAIL => "courriel du support Episciences",
         self::TAG_LINK_VALIDITY => "durée de validité du lien (e.g. : 24 heures)",
         self::TAG_CANCEL_LINK => "lien d'annulation de la demande",
         self::TAG_LOST_PASSWORD_LINK => "lien de la page de réinitialisation du mot de passe",

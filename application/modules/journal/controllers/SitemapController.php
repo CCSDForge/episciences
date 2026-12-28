@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Http\PositiveId;
+use Episciences\Search\Solr\JsonResponse;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 
@@ -48,7 +49,7 @@ class SitemapController extends Zend_Controller_Action
         }
 
         $query = 'q=*%3A*';
-        $query .= '&sort=publication_date_tdate+desc&wt=phps&omitHeader=true&rows=50000&fl=docid,publication_date_tdate';
+        $query .= '&sort=publication_date_tdate+desc&' . JsonResponse::QUERY_PARAMETERS . '&omitHeader=true&rows=50000&fl=docid,publication_date_tdate';
 
         if ($rvid > 0) {
             $query .= '&fq=revue_id_i:' . $rvid;
@@ -59,8 +60,8 @@ class SitemapController extends Zend_Controller_Action
             return '';
         }
 
-        $decoded = unserialize($result, ['allowed_classes' => false]);
-        if (!is_array($decoded) || !isset($decoded['response']['docs']) || !is_array($decoded['response']['docs'])) {
+        $decoded = JsonResponse::decode($result);
+        if (!isset($decoded['response']['docs']) || !is_array($decoded['response']['docs'])) {
             return '';
         }
 

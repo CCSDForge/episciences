@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Paper\AssignmentEligibilityService;
 use Episciences_Paper;
 use Episciences_User_Assignment;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -96,11 +97,11 @@ final class AdministratepaperOngoingInvitationTest extends ControllerTestCase
 
     public function testTheIgnoreListHoldsTheUserIdsOfTheOngoingInvitationsOnly(): void
     {
-        self::assertSame([10, 20], $this->invokePrivate('ongoingInvitationUserIds', self::invitations()));
+        self::assertSame([10, 20], AssignmentEligibilityService::ongoingInvitationUids(self::invitations()));
     }
 
     public function testTheIgnoreListIsEmptyWithoutInvitation(): void
     {
-        self::assertSame([], $this->invokePrivate('ongoingInvitationUserIds', []));
+        self::assertSame([], AssignmentEligibilityService::ongoingInvitationUids([]));
     }
 }

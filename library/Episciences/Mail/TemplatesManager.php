@@ -1,8 +1,11 @@
 <?php
 
+use Episciences\Mail\RefusalType;
+use Episciences\Mail\TemplateVariantManager;
+
 class Episciences_Mail_TemplatesManager
 {
-    private const CUSTOM_KEY_PREFIX = 'custom_';
+    public const CUSTOM_KEY_PREFIX = 'custom_';
 
     public const SUFFIX_TPL_NAME = '_tpl_name';
     public const SUFFIX_TPL_SUBJECT = '_mail_subject';
@@ -836,6 +839,7 @@ class Episciences_Mail_TemplatesManager
         Episciences_Mail_Tags::TAG_AUTHORS_NAMES,
         Episciences_Mail_Tags::TAG_PAPER_URL,
         Episciences_Mail_Tags::TAG_PAPER_REPO_URL,
+        Episciences_Mail_Tags::TAG_EPISCIENCES_SUPPORT_EMAIL,
     ];
 
     public const paper_submission_editor_copy_tags = [
@@ -1760,6 +1764,8 @@ class Episciences_Mail_TemplatesManager
         self::TYPE_PAPER_ASK_OTHER_EDITORS => [self::DESCRIPTION => "demande d'avis d'un rédacteur sur l'article", self::RECIPIENT => 'rédacteurs'],
         self::TYPE_PAPER_COMMENT_ANSWER_REVIEWER_COPY => [self::DESCRIPTION => "notification informant le relecteur de la réponse de l'auteur suite à son commentaire", self::RECIPIENT => "relecteur (demandeur)"],
         self::TYPE_PAPER_COMMENT_FROM_EDITOR_TO_AUTHOR_AUTHOR_COPY => [self::DESCRIPTION => "notification informant l'auteur d'un message de l'éditeur", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
+        self::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_EDITOR_COPY => [self::DESCRIPTION => "notification informant les rédacteurs d'un message de l'auteur", self::RECIPIENT => self::EDITORS_RECEP_EXP],
+        self::TYPE_PAPER_COMMENT_FROM_AUTHOR_TO_EDITOR_COAUTHOR_COPY => [self::DESCRIPTION => "notification informant les co-auteurs d'un message envoyé aux rédacteurs", self::RECIPIENT => "les co-auteurs de l'article"],
         self::TYPE_PAPER_COMMENT_ANSWER_EDITOR_COPY => [self::DESCRIPTION => "notification informant le comité éditorial quand un rédacteur commente un article", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
         self::TYPE_PAPER_COMMENT_FROM_REVIEWER_TO_CONTRIBUTOR_AUTHOR_COPY => [self::DESCRIPTION => "notification informant l'auteur quand un relecteur poste un commentaire sur la page de son article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
         self::TYPE_PAPER_COMMENT_FROM_REVIEWER_TO_CONTRIBUTOR_EDITOR_COPY => [self::DESCRIPTION => "notification informant le comité éditorial quand un relecteur poste un commentaire sur la page de l'article", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
@@ -1767,7 +1773,7 @@ class Episciences_Mail_TemplatesManager
                 self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l'auteur ne veut pas apporter de modifications",
                 self::RECIPIENT => self::MANAGERS_RECEP_EXP
         ],
-        self::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la nouvelle version de l'article", self::RECIPIENT => self::AUTHOR_RECEP_EXP],
+        self::TYPE_PAPER_NEW_VERSION_REVIEWER_REINVITATION => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la nouvelle version de l'article", self::RECIPIENT => 'relecteur'],
         self::TYPE_PAPER_TMP_VERSION_REVIEWER_REASSIGN => [self::DESCRIPTION => "notification informant le relecteur de sa réassignation à la version temporaire de l'article", self::RECIPIENT => "tous les relecteurs assignés à l'article si l'option 'Réassigner automatiquement les mêmes relecteurs quand une nouvelle version est soumise' est activée"],
         self::TYPE_PAPER_TMP_VERSION_SUBMITTED => [self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l’auteur propose une version temporaire", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
         self::TYPE_PAPER_NEW_VERSION_SUBMITTED => [self::DESCRIPTION => "réponse de l'auteur à une demande de modifications émise par le comité éditorial : l'auteur propose une nouvelle version", self::RECIPIENT => self::MANAGERS_COPY_EDITORS_EXCEPTED_EXP],
@@ -1950,72 +1956,66 @@ class Episciences_Mail_TemplatesManager
     /**
      * @param Episciences_Mail_Template $template
      * @param array|null $langs
+     * @param string|null $action URL the form is sent to, by default the one saving this template
      * @return Zend_Form
      * @throws Zend_Exception
      * @throws Zend_Form_Exception
      */
-    public static function getTemplateForm(Episciences_Mail_Template $template, array $langs = null): Zend_Form
+    public static function getTemplateForm(Episciences_Mail_Template $template, array $langs = null, ?string $action = null): Zend_Form
     {
         $id = (int) $template->getId();
         $form = new Zend_Form();
         $form->setAttrib('id', 'template-' . $id);
-        $form->setAction('/administratemail/savetemplate?id=' . $id);
-        $form->setDecorators(array(
-            'FormElements',
-            array('HtmlTag', array('tag' => 'div', 'class' => 'tab-content')),
-            'Form',
-        ));
+        $form->setAction($action ?? '/administratemail/savetemplate?id=' . $id);
+        // The language tabs are added by the view (see edittemplate.phtml)
+        $form->setDecorators(['FormElements', 'Form']);
 
         if (!$langs) {
             $langs = Episciences_Tools::getLanguages();
         }
         $translator = Zend_Registry::get("Zend_Translate");
-        $locale = $translator->getLocale();
-        $defaultLang = (array_key_exists($locale, $langs)) ? $locale : 'fr';
-        $tags = $template->getTags();
-        $tagList = '<div style="width:auto">';
-        foreach ($tags as $tag) {
-            $tagList .= sprintf('<span style="display: inline-block" class="label label-dark">%s</span>&nbsp;', $tag);
+        $shownLanguage = self::shownLanguage($langs);
+        $description = self::availableTags($template);
+
+        // Checked before the form is sent (see template-required-fields.js)
+        $form->setAttrib('data-required-fields', 'true');
+
+        if ($template->hasRefusalType()) {
+            $form->addElement(self::refusalTypeElement($template));
         }
-        $tagList.= '</div>';
-        $description = $translator->translate('Tags disponibles : ', $locale) . $tagList;
 
         foreach ($langs as $code => $lang) {
 
             $subform = new Zend_Form_SubForm();
 
-            $class = 'tab-pane fade';
-
-            if (
-                $code === $defaultLang ||
-                count($langs) === 1
-            ) {
-                $class .= ' in active';
+            $pane = ['tag' => 'div', 'id' => $code . '_form', 'class' => (string)$code === $shownLanguage ? 'tab-pane active' : 'tab-pane'];
+            if (count($langs) > 1) {
+                $pane += ['role' => 'tabpanel', 'aria-labelledby' => $code . '_tab'];
             }
-
-            $subform->setDecorators(array(
-                'FormElements',
-                array('HtmlTag', array('tag' => 'div', 'class' => $class, 'id' => $code . '_form')),
-            ));
+            $subform->setDecorators(['FormElements', ['HtmlTag', $pane]]);
 
             // Template name
             $name = new Zend_Form_Element_Text('name');
-            $name->setLabel(Zend_Registry::get("Zend_Translate")->translate('Nom du template'));
-            $name->setAttribs(array('style' => 'width:538px'));
+            $name->setLabel($translator->translate('Nom du template'));
+            $name->setAttribs(['class' => 'form-control', 'lang' => $code]);
+            $name->setDecorators(self::fieldDecorators());
             $subform->addElement($name);
 
             // Mail subject
             $subject = new Zend_Form_Element_Text('subject');
-            $subject->setLabel(Zend_Registry::get("Zend_Translate")->translate('Sujet du mail'));
-            $subject->setAttribs(array('style' => 'width:538px'));
+            $subject->setLabel($translator->translate('Sujet du mail'));
+            $subject->setAttribs(['class' => 'form-control', 'lang' => $code]);
+            $subject->setDecorators(self::fieldDecorators());
             $subform->addElement($subject);
 
             $body = new Zend_Form_Element_Textarea('body');
-            $body->setLabel(Zend_Registry::get("Zend_Translate")->translate('Corps du message'));
+            $body->setLabel($translator->translate('Corps du message'));
             $body->setDescription($description);
-            $body->getDecorator('Description')->setOption('escape', false);
-            $body->setAttribs(array('rows' => 10, 'style' => 'width:auto'));
+            $body->setAttribs(['class' => 'form-control', 'rows' => 10, 'lang' => $code]);
+            $body->setDecorators(self::fieldDecorators(['tag' => 'div', 'class' => 'template-tags', 'style' => 'margin-top: 15px', 'escape' => false]));
             $subform->addElement($body);
+
+            self::markAsRequired($name, $subject, $body);
 
             $form->addSubForm($subform, $code);
         }
@@ -2025,6 +2025,101 @@ class Episciences_Mail_TemplatesManager
         $defaults = self::getTemplateFormDefaults($template, $langs);
         $form->setDefaults($defaults);
         return $form;
+    }
+
+    /**
+     * Language shown first in the form of a template: that of the interface if the journal has it, else its first one
+     *
+     * @param array<string, string> $langs names of the languages of the journal, by code
+     * @throws Zend_Exception
+     */
+    public static function shownLanguage(array $langs): string
+    {
+        $locale = (string)Zend_Registry::get('Zend_Translate')->getLocale();
+
+        return array_key_exists($locale, $langs) ? $locale : (string)array_key_first($langs);
+    }
+
+    /**
+     * @throws Zend_Exception
+     */
+    private static function availableTags(Episciences_Mail_Template $template): string
+    {
+        $translator = Zend_Registry::get('Zend_Translate');
+        $copy = htmlspecialchars($translator->translate('Copier'), ENT_QUOTES);
+        $copied = htmlspecialchars($translator->translate('Copié !'), ENT_QUOTES);
+        $items = '';
+        foreach ((array)$template->getTags() as $tag) {
+            $tag = htmlspecialchars((string)$tag, ENT_QUOTES);
+            // Copied by episciences.copy-to-clipboard.js; the feedback covers the button, so that the list does not move
+            $items .= '<li style="position: relative">'
+                . '<button type="button" class="btn btn-default btn-sm copy-btn" style="font-size: 14px" data-copy-value="' . $tag . '" aria-label="' . $copy . ' ' . $tag . '">'
+                . $tag . ' <span class="fa-regular fa-copy" aria-hidden="true"></span></button>'
+                . '<span class="copy-feedback text-bg-success" style="display: none; position: absolute; inset: 0; border-radius: 3px; line-height: 30px; text-align: center" aria-hidden="true">' . $copied . '</span>'
+                . '</li>';
+        }
+
+        return '<p>' . $translator->translate('Tags disponibles : ') . '</p><ul class="list-unstyled" style="display: flex; flex-wrap: wrap; gap: 8px 12px">' . $items . '</ul>';
+    }
+
+    /**
+     * Decorators of a field of the template form: label, field, then help text
+     *
+     * @param array<string, mixed>|null $description options of the help text, if the field has one
+     * @return list<string|array{string, array<string, mixed>}>
+     */
+    private static function fieldDecorators(?array $description = null): array
+    {
+        return [
+            'ViewHelper',
+            ...($description === null ? [] : [['Description', $description]]),
+            'Label',
+            ['HtmlTag', ['tag' => 'div', 'class' => 'form-group']],
+        ];
+    }
+
+    /**
+     * Type of refusal of the refusal template (optional) or of one of its variants (required)
+     *
+     * @throws Zend_Exception
+     * @throws Zend_Form_Exception
+     */
+    private static function refusalTypeElement(Episciences_Mail_Template $template): Zend_Form_Element_Select
+    {
+        $translator = Zend_Registry::get('Zend_Translate');
+        $options = ['' => $translator->translate($template->isVariant() ? 'Sélectionnez un type de refus' : 'Non spécifié')];
+
+        foreach (RefusalType::cases() as $refusalType) {
+            $options[$refusalType->value] = $translator->translate($refusalType->labelKey());
+        }
+
+        $element = new Zend_Form_Element_Select('refusal_type');
+        $element->setLabel($translator->translate('Type de refus'))
+            ->setDescription($translator->translate("Enregistré dans l'historique de l'article lorsque ce modèle est utilisé. Il n'apparaît pas dans le courriel."))
+            ->setMultiOptions($options)
+            ->setValue($template->getRefusalType()->value ?? '')
+            ->setAttribs(['class' => 'form-control', 'style' => 'width: auto', 'aria-describedby' => 'refusal_type-help'])
+            ->setDecorators(self::fieldDecorators(['tag' => 'p', 'class' => 'help-block', 'id' => 'refusal_type-help']));
+
+        // Already translated: the view helper would look the labels up again
+        $element->setDisableTranslator(true);
+
+        if ($template->isVariant()) {
+            self::markAsRequired($element);
+        }
+
+        return $element;
+    }
+
+    /**
+     * Required for the user (label, assistive technologies). There is no "required" attribute: the fields of the
+     * hidden language tabs could not be focused by the browser, which would not send the form nor say why.
+     */
+    private static function markAsRequired(Zend_Form_Element ...$elements): void
+    {
+        foreach ($elements as $element) {
+            $element->setRequired(true)->setAttrib('aria-required', 'true');
+        }
     }
 
     /**
@@ -2039,7 +2134,7 @@ class Episciences_Mail_TemplatesManager
             $defaults[$code]['name'] = $template->getName($code);
             $defaults[$code]['subject'] = $template->getSubject($code);
             // if template is default, nltobr
-            $defaults[$code]['body'] = ($template->getParentid()) ? $template->getBody($code) : nl2br($template->getBody($code));
+            $defaults[$code]['body'] = ($template->getParentid()) ? $template->getBody($code) : nl2br((string)$template->getBody($code));
         }
 
         return $defaults;
@@ -2133,13 +2228,8 @@ class Episciences_Mail_TemplatesManager
         return $result;
     }
 
-    public static function getDefaultList(): array
-    {
-        return self::getList();
-    }
-
     /**
-     * @param array $withoutKeys
+     * @param list<string> $withoutKeys base keys of the templates to leave out, customised versions included
      * @param int|null $rvId
      * @return array
      */
@@ -2158,10 +2248,8 @@ class Episciences_Mail_TemplatesManager
                     !isset($journalSettings[Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION]) ||
                     (int)$journalSettings[Episciences_Review::SETTING_SYSTEM_PAPER_FINAL_DECISION_ALLOW_REVISION] === 0) {
 
-                    $withoutKeys = [
-                        self::TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION,
-                        self::TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION
-                    ];
+                    $withoutKeys[] = self::TYPE_PAPER_ACCEPTED_ASK_FINAL_AUTHORS_VERSION;
+                    $withoutKeys[] = self::TYPE_PAPER_FORMATTED_BY_JOURNAL_WAITING_AUTHOR_VALIDATION;
 
                 }
             } catch (Exception $e) {
@@ -2176,9 +2264,9 @@ class Episciences_Mail_TemplatesManager
 
 
         if (!empty($withoutKeys)) {
-            foreach ($withoutKeys as $key) {
-                $select->where($db->quoteIdentifier('KEY') . ' !=  ?', $key);
-            }
+            // Neither the default templates nor their customised versions
+            $customKeys = array_map(static fn(string $key): string => self::CUSTOM_KEY_PREFIX . $key, $withoutKeys);
+            $select->where($db->quoteIdentifier('KEY') . ' NOT IN (?)', array_merge($withoutKeys, $customKeys));
         }
 
         $select->order('TYPE');
@@ -2198,13 +2286,6 @@ class Episciences_Mail_TemplatesManager
              'paper_final_decision');
         */
 
-        // On retire de la liste les templates par défaut qui ont une version modifiée
-        foreach ($templates as $template) {
-            if ($template['PARENTID']) {
-                unset($templates[$template['PARENTID']]);
-            }
-        }
-
         // Tri des templates
         /*
         usort($templates, function($a, $b) use($order) {
@@ -2216,7 +2297,65 @@ class Episciences_Mail_TemplatesManager
         });
         */
 
-        return $templates;
+        return self::arrangeCustomTemplates($templates);
+    }
+
+    /**
+     * Templates to list: the customised version of a default template replaces it, the variants of a template
+     * follow it, whether it is customised or not.
+     *
+     * @param array<int|string, array<string, mixed>> $templates rows of the templates, keyed by id
+     * @return array<int|string, array<string, mixed>>
+     */
+    private static function arrangeCustomTemplates(array $templates): array
+    {
+        $variants = [];
+
+        foreach ($templates as $id => $template) {
+            if (!$template['PARENTID']) {
+                continue;
+            }
+
+            if ((int)($template['IS_VARIANT'] ?? 0) === 1) {
+                $variants[(int)$template['PARENTID']][$id] = $template;
+                unset($templates[$id]);
+            } else {
+                unset($templates[$template['PARENTID']]);
+            }
+        }
+
+        $arranged = [];
+
+        foreach ($templates as $id => $template) {
+            $arranged[$id] = $template;
+            $templateVariants = $variants[(int)($template['PARENTID'] ?: $template['ID'])] ?? [];
+            ksort($templateVariants);
+            $arranged += $templateVariants;
+        }
+
+        return $arranged;
+    }
+
+    /**
+     * Key of the default template a key comes from: "custom_paper_refused" (customised version) and
+     * "custom_paper_refused_v42" (variant) both give "paper_refused".
+     */
+    public static function baseKey(string $key): string
+    {
+        if (!str_starts_with($key, self::CUSTOM_KEY_PREFIX)) {
+            return $key;
+        }
+
+        $baseKey = substr($key, strlen(self::CUSTOM_KEY_PREFIX));
+
+        if (
+            preg_match('/^(.+)_v\d+\z/', $baseKey, $matches) === 1
+            && in_array($matches[1], TemplateVariantManager::VARIANT_ENABLED_KEYS, true)
+        ) {
+            return $matches[1];
+        }
+
+        return $baseKey;
     }
 
     /**
@@ -2227,7 +2366,7 @@ class Episciences_Mail_TemplatesManager
      */
     public static function getAvailableTagsByKey(string $key, bool $withoutCommunTags = false): array
     {
-        $key = str_replace('custom_', '', $key); // Custom key = 'custom_' . $this->getKey();
+        $key = self::baseKey($key);
 
         if (!$withoutCommunTags) {
             $tags = self::COMMON_TAGS;

@@ -21,4 +21,10 @@ final class ServicesStubAdministratepaperController extends AdministratepaperCon
     {
         return self::$services ?? throw new RuntimeException('Turnitin services unavailable.');
     }
+
+    /** assignedAction() renders the view itself: the tests read the values given to the view, not the page. */
+    #[\Override]
+    public function render($action = null, $name = null, $noController = false): void
+    {
+    }
 }

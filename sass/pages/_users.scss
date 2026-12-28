@@ -33,10 +33,7 @@
 .account-intro {
   margin-bottom: 1.5em;
   padding: 14px 18px;
-  background-color: $almost-white;
-  border-left: 4px solid $blue;
-  border-radius: 4px;
-  color: $darker-grey;
+  @include accent-panel;
 
   // Info icon of the title or of the text (user/account_intro.phtml)
   i {
