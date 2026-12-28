@@ -163,6 +163,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Document files of a paper (comments, copy-editing, data descriptor, temporary versions): reading follows the paper pages for deleted or removed papers and for the papers submitted by members of the editorial staff.
 - Temporary versions: the repository link leads to the repository version they were made from (e.g. 2.01 to version 2), with its own identifier and repository. In the JSON document of the paper, read by the API, `repository.doc_url` is this link and `repository.paper_url` is `null`; both held a malformed URL. Run `papers:update-document` to refresh the stored documents.
 - [#1671](https://github.com/CCSDForge/episciences/issues/1671): Mail history: the detail of a mail no longer shows some accented letters and special characters as HTML entities (e.g. `&eacute;`); the mails sent were correct.
+- New versions received through the inbox notifications, and refused papers submitted again: the linked data of the previous version are copied to the new one, as for the other new versions.
 
 ### Removed
 
