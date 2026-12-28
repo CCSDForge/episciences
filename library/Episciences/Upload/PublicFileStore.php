@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Upload;
 
+use Episciences\AppRegistry;
 use Symfony\Component\String\UnicodeString;
 
 /**
@@ -14,6 +15,31 @@ use Symfony\Component\String\UnicodeString;
  */
 final class PublicFileStore
 {
+    /**
+     * The web server serves these files itself: they must be readable by everyone
+     */
+    private const int FILE_MODE = 0644;
+
+    /**
+     * Moves a temporary file to a directory served to the public.
+     *
+     * PHP creates the uploaded files with the mode 0600 and rename() keeps it, so the mode is set explicitly.
+     *
+     * @return bool false when the file was not moved
+     */
+    public static function move(string $source, string $destination): bool
+    {
+        if (!rename($source, $destination)) {
+            return false;
+        }
+
+        if (!chmod($destination, self::FILE_MODE)) {
+            AppRegistry::getMonoLogger()?->warning('Unable to set the mode of a public file', ['file' => basename($destination)]);
+        }
+
+        return true;
+    }
+
     /**
      * Real path of the temporary file, only if it is inside the directory where the uploads are parked.
      *

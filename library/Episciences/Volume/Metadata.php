@@ -356,8 +356,7 @@ class Episciences_Volume_Metadata
 
             // Déplacer le fichier dans son dossier final
             if (file_exists($file['tmp_name'])) {
-                rename($file['tmp_name'], $path . $filename);
-                chmod($path . $filename, 0644);
+                PublicFileStore::move($file['tmp_name'], $path . $filename);
             }
 
             // On enregistre le nom du fichier

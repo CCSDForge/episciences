@@ -42,6 +42,14 @@ final class DataDirectoryProvisioner
     public const DIRECTORIES = ['config', 'files', 'languages', 'layout', 'public', 'tmp'];
 
     /**
+     * The web server serves public/ itself: it must be able to go through the journal directory
+     * (without listing it) and to read public/. The other directories stay private.
+     */
+    private const int JOURNAL_DIRECTORY_MODE = 0751;
+    private const int PUBLIC_DIRECTORY_MODE = 0755;
+    private const int PRIVATE_DIRECTORY_MODE = 0770;
+
+    /**
      * Subset of DIRECTORIES whose contents are safe to blanket-copy from a template: small,
      * genuinely journal-level configuration (config/navigation.json, languages/<lang>/*.php
      * translation overrides), never per-paper or per-volume generated content.
@@ -71,6 +79,23 @@ final class DataDirectoryProvisioner
     }
 
     /**
+     * Creates one of the DIRECTORIES of a journal, and the journal directory itself if needed.
+     * The mode of an existing directory is left unchanged.
+     *
+     * @param string $journalPath path of the journal directory, with or without a trailing slash
+     */
+    public static function createDirectory(string $journalPath, string $directory): void
+    {
+        $journalPath = rtrim($journalPath, '/');
+
+        self::mkdir($journalPath, self::JOURNAL_DIRECTORY_MODE);
+        self::mkdir(
+            $journalPath . '/' . $directory,
+            $directory === 'public' ? self::PUBLIC_DIRECTORY_MODE : self::PRIVATE_DIRECTORY_MODE
+        );
+    }
+
+    /**
      * @param string[] $created out-parameter, appended to as paths are created — passed by
      *                          reference so the caller still has the paths created so far even
      *                          if this method throws partway through (e.g. one mkdir() in a
@@ -87,7 +112,7 @@ final class DataDirectoryProvisioner
             if (!is_dir($path)) {
                 $created[] = $path;
                 if (!$dryRun) {
-                    $this->mkdir($path);
+                    self::createDirectory($target, $dir);
                 }
             }
         }
@@ -125,7 +150,7 @@ final class DataDirectoryProvisioner
                 if (!is_dir($destination)) {
                     $created[] = $destination;
                     if (!$dryRun) {
-                        $this->mkdir($destination);
+                        self::mkdir($destination, self::PRIVATE_DIRECTORY_MODE);
                     }
                 }
                 continue;
@@ -145,7 +170,7 @@ final class DataDirectoryProvisioner
             }
 
             if (!is_dir(dirname($destination))) {
-                $this->mkdir(dirname($destination));
+                self::mkdir(dirname($destination), self::PRIVATE_DIRECTORY_MODE);
             }
 
             // Only reported as created once the copy actually succeeds, so a disk-full or
@@ -171,9 +196,9 @@ final class DataDirectoryProvisioner
         return false;
     }
 
-    private function mkdir(string $path): void
+    private static function mkdir(string $path, int $mode): void
     {
-        if (!is_dir($path) && !mkdir($path, 0770, true) && !is_dir($path)) {
+        if (!is_dir($path) && !mkdir($path, $mode, true) && !is_dir($path)) {
             throw new RuntimeException("Directory \"$path\" was not created");
         }
     }

@@ -178,6 +178,39 @@ final class UploadFormsMimeValidationTest extends TestCase
         }
     }
 
+    public function testPageFileIsStoredReadableByTheWebServer(): void
+    {
+        $directory = REVIEW_PATH . 'public/';
+        $createdDirectory = !is_dir($directory) && mkdir($directory, 0755, true);
+        $path = (string)tempnam(sys_get_temp_dir(), 'page'); // mode 0600, as the files uploaded by PHP
+        file_put_contents($path, "plain text\n");
+        $name = 'page-' . bin2hex(random_bytes(6)) . '.txt';
+
+        $page = new Episciences_Website_Navigation_Page_File();
+        $page->setPageId(987655);
+        $page->setSrc($name);
+        $_FILES['pages_987655'] = [
+            'error' => ['src' => UPLOAD_ERR_OK],
+            'tmp_name' => ['src' => $path],
+            'name' => ['src' => $name],
+        ];
+
+        try {
+            $page->saveFile();
+
+            self::assertFileDoesNotExist($path);
+            self::assertFileExists($directory . $page->getSrc());
+            self::assertSame(0644, fileperms($directory . $page->getSrc()) & 0777);
+        } finally {
+            unset($_FILES['pages_987655']);
+            @unlink($path);
+            @unlink($directory . $page->getSrc());
+            if ($createdDirectory) {
+                @rmdir($directory);
+            }
+        }
+    }
+
     /**
      * @return \Generator<string, string> path => source
      */

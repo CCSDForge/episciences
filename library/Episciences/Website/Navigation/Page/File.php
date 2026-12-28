@@ -168,7 +168,7 @@ class Episciences_Website_Navigation_Page_File extends Episciences_Website_Navig
 
             if (isset($_FILES['pages_' . $this->getPageId()]['tmp_name']['src']) && is_file($_FILES['pages_' . $this->getPageId()]['tmp_name']['src'])) {
                 $this->setSrc(Ccsd_Tools::getNewFileName(PublicFileStore::storedName($this->getSrc()), REVIEW_PATH . 'public/'));
-                rename($_FILES['pages_' . $this->getPageId()]['tmp_name']['src'], REVIEW_PATH . 'public/' . $this->getSrc());
+                PublicFileStore::move($_FILES['pages_' . $this->getPageId()]['tmp_name']['src'], REVIEW_PATH . 'public/' . $this->getSrc());
             }
         }
     }

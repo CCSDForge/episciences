@@ -292,7 +292,7 @@ class Ccsd_Website_Header
             // Only the file of an image logo is stored, under the name set by setHeader()
             $isImageLogo = ($logo['type'] ?? null) === self::LOGO_IMG && ($files[$logoid]['name']['img'] ?? '') !== '';
             if ($isImageLogo && isset($logo['img']) && isset($files[$logoid]['tmp_name']['img']) && is_file($files[$logoid]['tmp_name']['img'])) {
-                rename($files[$logoid]['tmp_name']['img'], $this->_publicDir . $logo['img']);
+                PublicFileStore::move($files[$logoid]['tmp_name']['img'], $this->_publicDir . $logo['img']);
             }
         }
         $this->createHeader();

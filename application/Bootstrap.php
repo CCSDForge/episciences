@@ -1,5 +1,6 @@
 <?php
 
+use Episciences\Journal\Provisioning\DataDirectoryProvisioner;
 use Episciences\Maintenance\ReadOnlyMode;
 use Episciences\MonoLog\MonologFactory;
 
@@ -259,17 +260,12 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
         }
 
         // Verification de l'existence des dossiers de stockage, creation si necessaire
-        $folders = [
-            REVIEW_PATH . 'config',
-            REVIEW_PATH . 'files',
-            REVIEW_PATH . 'languages',
-            REVIEW_PATH . 'layout',
-            REVIEW_PATH . 'public',
-            REVIEW_PATH . 'tmp'];
-        foreach ($folders as $folder) {
+        foreach (DataDirectoryProvisioner::DIRECTORIES as $directory) {
+            $folder = REVIEW_PATH . $directory;
             if (!file_exists($folder)) {
-                $resMkdir = mkdir($folder, Episciences_Tools::DEFAULT_MKDIR_PERMISSIONS, true);
-                if (!$resMkdir) {
+                try {
+                    DataDirectoryProvisioner::createDirectory(REVIEW_PATH, $directory);
+                } catch (RuntimeException) {
                     $errorMessage = 'Fatal error, no configuration folder and unable to create folder: ' . $folder;
                     echo $errorMessage;
                     trigger_error($errorMessage, E_USER_ERROR);
