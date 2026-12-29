@@ -26,7 +26,6 @@
             </xsl:choose>
         </xsl:variable>
         <xsl:variable name="docUrl" select="episciences/docURL"/>
-        <xsl:variable name="docId" select="episciences/id"/>
 
         <div class="panel panel-default collapsable" style="margin-top: 20px">
 
@@ -112,10 +111,8 @@
 
                 <div class="small">
                     <xsl:choose>
-                        <xsl:when test="episciences/tmp/text() = '1'">
-                            <xsl:variable name="docUrls" select="php:function('Episciences_Tools::buildHtmlTmpDocUrls', $docId)"/>
-                            <xsl:value-of select=" $docUrls" disable-output-escaping="yes"/>
-                        </xsl:when>
+                        <!-- files of a temporary version: listed by the invitation page, with the links of the invitee -->
+                        <xsl:when test="episciences/tmp/text() = '1'"/>
                         <xsl:otherwise>
                             <a target="_blank">
                                 <xsl:attribute name="href">
