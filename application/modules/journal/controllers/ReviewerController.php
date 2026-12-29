@@ -3,6 +3,7 @@
 use Episciences\AppRegistry;
 use Episciences\Http\PositiveId;
 use Episciences\Paper\Files\DocumentFilePolicy;
+use Episciences\Paper\TemporaryVersion\FileList;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Reviewer\InvitedAccountState;
 use Episciences\Security\AccessLog;
@@ -46,6 +47,12 @@ class ReviewerController extends PaperDefaultController
      * It only displays a message: the acceptance itself always takes a POST with the CSRF token.
      */
     private const CONFIRM_ACCEPTANCE_PARAM = 'confirm-acceptance';
+
+    /** Position (from 1) of a file among those of the temporary version to review */
+    private const string VERSION_FILE_PARAM = 'file';
+
+    /** Directory of the temporary version files, in the one of the paper */
+    private const string VERSION_FILES_FOLDER = 'tmp';
 
     private const INVITATION_NOT_FOUND = "Cette invitation n'existe pas !";
 
@@ -181,6 +188,7 @@ class ReviewerController extends PaperDefaultController
             ]);
 
         $this->view->author_comments = $this->withInvitationFileUrls($author_comments, $invitation);
+        $this->view->versionFiles = $this->invitedVersionFiles($paper, $invitation);
 
         // check if paper still needs to be reviewed
         $error = $this->checkPaperStatus($paper);
@@ -194,7 +202,7 @@ class ReviewerController extends PaperDefaultController
     }
 
     /**
-     * File of the author's cover letter, shown on the invitation page.
+     * File shown on the invitation page: the author's cover letter, or a file of the temporary version to review.
      *
      * The invitee has not answered yet, so the reviewer rights of /docfiles do not apply to them, and a reviewer
      * without an account cannot log in: the invitation link is the proof, as for the invitation page itself.
@@ -222,7 +230,7 @@ class ReviewerController extends PaperDefaultController
 
         $filePath = $file === null
             ? null
-            : $this->resolveSafePath($this->documentPath($file['docId']), DocumentFilePolicy::FOLDER_COMMENTS . '/' . $file['name']);
+            : $this->resolveSafePath($this->documentPath($file['docId']), $file['folder'] . '/' . $file['name']);
 
         if ($filePath === null || !is_readable($filePath)) {
             $this->getResponse()->setHttpResponseCode(404);
@@ -233,10 +241,10 @@ class ReviewerController extends PaperDefaultController
     }
 
     /**
-     * The cover letter file asked for by the request (invitation id, comment id, link token), null when it may not
-     * have it
+     * The file asked for by the request (invitation id, link token, and the comment id of a cover letter or the
+     * position of a file of the temporary version), null when it may not have it
      *
-     * @return array{docId: int, name: string}|null
+     * @return array{docId: int, folder: string, name: string}|null
      */
     private function findRequestedInvitationFile(Zend_Controller_Request_Http $request): ?array
     {
@@ -247,22 +255,20 @@ class ReviewerController extends PaperDefaultController
         }
 
         [$invitation, $assignment] = $found;
-        $tmpUser = !Episciences_Auth::isLogged() && $assignment->isTmp_user()
-            ? $this->findTmpUser((int)$assignment->getUid())
-            : null;
+        $tmpUser = $assignment->isTmp_user() ? $this->findTmpUser((int)$assignment->getUid()) : null;
 
-        return $this->findInvitationCoverLetter($request, $invitation, $assignment, $tmpUser);
+        return $this->findInvitationFile($request, $invitation, $assignment, $tmpUser);
     }
 
     /**
-     * The cover letter file asked for by the invitee, null when the request may not have it.
+     * The file asked for by the invitee, null when the request may not have it.
      *
-     * Same conditions as the display of the cover letter on the invitation page: an open invitation, a paper still
-     * to be reviewed, and a cover letter comment of the invited version.
+     * Same conditions as the display of the files on the invitation page: an open invitation, a paper still to be
+     * reviewed, and a file of the invited version.
      *
-     * @return array{docId: int, name: string}|null
+     * @return array{docId: int, folder: string, name: string}|null
      */
-    private function findInvitationCoverLetter(
+    private function findInvitationFile(
         Zend_Controller_Request_Http $request,
         Episciences_User_Invitation  $invitation,
         Episciences_User_Assignment  $assignment,
@@ -281,6 +287,30 @@ class ReviewerController extends PaperDefaultController
         }
 
         $pcid = $request->getParam('pcid');
+        $position = $request->getParam(self::VERSION_FILE_PARAM);
+
+        $file = $pcid === null && $position !== null
+            ? $this->findInvitedVersionFile($paper, $assignment, $position)
+            : $this->findInvitationCoverLetter($docId, $pcid);
+
+        if ($file === null) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'invitation_file', [
+                'invitation_id' => (int)$invitation->getId(),
+                'pcid' => is_scalar($pcid) ? (string)$pcid : null,
+                'position' => is_scalar($position) ? (string)$position : null,
+            ]);
+        }
+
+        return $file;
+    }
+
+    /**
+     * The cover letter file of a comment, null when the comment is not a cover letter of the invited version
+     *
+     * @return array{docId: int, folder: string, name: string}|null
+     */
+    private function findInvitationCoverLetter(int $docId, mixed $pcid): ?array
+    {
         $commentId = PositiveId::from($pcid);
         $comment = $commentId !== null ? $this->findComment($commentId) : null;
         $name = $comment['FILE'] ?? null;
@@ -291,20 +321,64 @@ class ReviewerController extends PaperDefaultController
             (int)$comment['TYPE'] !== Episciences_CommentsManager::TYPE_AUTHOR_COMMENT ||
             !SafeFileName::isBare($name)
         ) {
-            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'invitation_file', [
-                'invitation_id' => (int)$invitation->getId(),
-                'pcid' => is_scalar($pcid) ? (string)$pcid : null,
-            ]);
             return null;
         }
 
-        return ['docId' => $docId, 'name' => $name];
+        return ['docId' => $docId, 'folder' => DocumentFilePolicy::FOLDER_COMMENTS, 'name' => $name];
+    }
+
+    /**
+     * A file of the temporary version to review, null when the version has no such file.
+     *
+     * The files of all the temporary versions of a paper are stored together: the file is designated by its position
+     * among those of the invited version, so that no other version can be reached.
+     *
+     * @return array{docId: int, folder: string, name: string}|null
+     */
+    private function findInvitedVersionFile(Episciences_Paper $paper, Episciences_User_Assignment $assignment, mixed $position): ?array
+    {
+        $files = self::temporaryVersionFiles($paper);
+        $position = PositiveId::from($position);
+        $name = $files !== null && $position !== null ? $files->names[$position - 1] ?? null : null;
+
+        if ($files === null || $name === null || $this->isBarredFromReviewing($paper, $assignment)) {
+            return null;
+        }
+
+        return ['docId' => $files->paperId, 'folder' => self::VERSION_FILES_FOLDER, 'name' => $name];
+    }
+
+    /**
+     * Files of a temporary version, null for a version from a repository or an identifier that does not match the paper
+     */
+    private static function temporaryVersionFiles(Episciences_Paper $paper): ?FileList
+    {
+        $files = $paper->isTmp() ? FileList::fromIdentifier((string)$paper->getIdentifier()) : null;
+
+        return $files?->paperId === (int)$paper->getPaperid() ? $files : null;
+    }
+
+    /**
+     * Whether the logged account, other than the invited one, is refused by the invitation page: an author of the
+     * paper, or an account in conflict of interest (see checkAndProcessLinkedInvitation())
+     */
+    private function isBarredFromReviewing(Episciences_Paper $paper, Episciences_User_Assignment $assignment): bool
+    {
+        $uid = (int)Episciences_Auth::getUid();
+
+        if (!Episciences_Auth::isLogged() || (!$assignment->isTmp_user() && (int)$assignment->getUid() === $uid)) {
+            return false;
+        }
+
+        return (int)$paper->getUid() === $uid
+            || $paper->isCoAuthorByUid($uid)
+            || $this->hasDeclaredConflict($paper, $uid);
     }
 
     /**
      * Whether the request may read the files shown on the invitation page: the page conditions, plus an invitation
-     * still open. A legacy invitation of a reviewer with an account is open to anyone holding its id, so its files
-     * are kept for the invitee once logged in.
+     * still open. The files of a legacy invitation (no link token) are kept for the invitee: once logged in, or with
+     * the invitation link for a reviewer without an account.
      */
     private function isInvitationFileRequestAuthorized(
         Zend_Controller_Request_Http $request,
@@ -323,11 +397,17 @@ class ReviewerController extends PaperDefaultController
             return false;
         }
 
-        if ($invitation->getToken() === null && !$assignment->isTmp_user()) {
-            return Episciences_Auth::isLogged() && (int)$assignment->getUid() === (int)Episciences_Auth::getUid();
+        if ($invitation->getToken() !== null) {
+            return true;
         }
 
-        return true;
+        if ($assignment->isTmp_user()) {
+            $linkParam = $request->getParam('tmp');
+
+            return $tmpUser !== null && is_string($linkParam) && hash_equals(md5((string)$tmpUser->getEmail()), $linkParam);
+        }
+
+        return Episciences_Auth::isLogged() && (int)$assignment->getUid() === (int)Episciences_Auth::getUid();
     }
 
     /**
@@ -351,6 +431,31 @@ class ReviewerController extends PaperDefaultController
         }
 
         return $comments;
+    }
+
+    /**
+     * Files of the temporary version to review, linked to the invitation (see invitationfileAction()): the invitee has
+     * not answered yet, so the reviewer rights of /tmp_files do not apply to them
+     *
+     * @return list<array{name: string, url: string}>
+     */
+    private function invitedVersionFiles(Episciences_Paper $paper, Episciences_User_Invitation $invitation): array
+    {
+        $linkParams = $this->invitationLinkParams($invitation);
+        $files = [];
+
+        foreach (self::temporaryVersionFiles($paper)->names ?? [] as $index => $name) {
+            $files[] = [
+                'name' => $name,
+                'url' => $this->view->url(
+                    ['controller' => 'reviewer', 'action' => 'invitationfile', self::VERSION_FILE_PARAM => $index + 1] + $linkParams,
+                    null,
+                    true
+                ),
+            ];
+        }
+
+        return $files;
     }
 
     protected function findInvitedPaper(int $docId): ?Episciences_Paper
