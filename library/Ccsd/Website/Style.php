@@ -343,7 +343,7 @@ class Ccsd_Website_Style
                     $storedName = PublicFileStore::uniqueSanitizedName(PublicFileStore::storedName($originalName), $this->_dirname);
                     $value = $storedName;
                     $this->_tags[$tag] = $storedName;
-                    rename($sourcePath, rtrim($this->_dirname, '/') . '/' . $storedName);
+                    PublicFileStore::move($sourcePath, rtrim($this->_dirname, '/') . '/' . $storedName);
                 }
             } elseif ($tag === 'bg_img_file' && !self::isAllowedStoredImageName($value)) {
                 // Stored name not allowed (path, other extension): drop this setting only.

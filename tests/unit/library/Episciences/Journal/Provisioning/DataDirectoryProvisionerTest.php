@@ -91,6 +91,36 @@ class DataDirectoryProvisionerTest extends TestCase
         $this->assertDirectoryDoesNotExist(DataDirectoryProvisioner::pathFor(self::FIXTURE_RVCODE));
     }
 
+    public function testOnlyThePublicDirectoryIsReadableByTheWebServer(): void
+    {
+        $base = DataDirectoryProvisioner::pathFor(self::FIXTURE_RVCODE);
+        $created = [];
+        $previousUmask = umask(0022);
+
+        try {
+            (new DataDirectoryProvisioner())->provision(self::FIXTURE_RVCODE, null, false, $created);
+        } finally {
+            umask($previousUmask);
+        }
+
+        $this->assertSame(0751, fileperms($base) & 0777, 'can be gone through, not listed');
+        foreach (DataDirectoryProvisioner::DIRECTORIES as $directory) {
+            $expected = $directory === 'public' ? 0755 : 0750;
+            $this->assertSame($expected, fileperms($base . $directory) & 0777, $directory);
+            $this->assertContains($base . $directory, $created);
+        }
+    }
+
+    public function testTheModeOfAnExistingDirectoryIsLeftUnchanged(): void
+    {
+        $base = DataDirectoryProvisioner::pathFor(self::FIXTURE_RVCODE);
+        mkdir($base . 'public', 0700, true);
+
+        DataDirectoryProvisioner::createDirectory($base, 'public');
+
+        $this->assertSame(0700, fileperms($base . 'public') & 0777);
+    }
+
     private function removeDirRecursive(string $dir): void
     {
         if (!is_dir($dir)) {
