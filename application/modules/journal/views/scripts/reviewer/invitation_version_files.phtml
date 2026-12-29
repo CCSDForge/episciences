@@ -1,0 +1,26 @@
+<?php
+/**
+ * Files of the temporary version to review, on the invitation page (see ReviewerController::invitedVersionFiles())
+ * @var Zend_View $this
+ */
+/** @var list<array{name: string, url: string}> $files */
+$files = $this->files ?? [];
+
+if ($files === []) {
+    return;
+}
+?>
+<div class="panel panel-default collapsable" id="invitation-version-files">
+    <div class="panel-heading">
+        <h2 class="panel-title"><?= $this->translate('Fichiers') ?></h2>
+    </div>
+    <div class="panel-body in">
+        <ul class="list-unstyled">
+            <?php foreach ($files as $file) : ?>
+                <li>
+                    <a href="<?= $this->escape($file['url']) ?>" target="_blank" rel="noopener"><?= $this->escape($file['name']) ?></a>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+</div>

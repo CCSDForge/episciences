@@ -32,6 +32,7 @@ $displayInvitationDetails = $this->displayInvitationDetails ?? false;
 
     <div>
         <?= $this->paper->getXslt() ?>
+        <?= $this->partial('reviewer/invitation_version_files.phtml', ['files' => $this->versionFiles ?? []]) ?>
         <?= $this->partial('paper/paper_files.phtml', ['paper' => $this->paper]) ?>
         <?= $this->partial('paper/paper_datasets.phtml', ['paper' => $this->paper, 'metadata' => $this->metadata]) ?>
     </div>
