@@ -255,9 +255,7 @@ class ReviewerController extends PaperDefaultController
         }
 
         [$invitation, $assignment] = $found;
-        $tmpUser = !Episciences_Auth::isLogged() && $assignment->isTmp_user()
-            ? $this->findTmpUser((int)$assignment->getUid())
-            : null;
+        $tmpUser = $assignment->isTmp_user() ? $this->findTmpUser((int)$assignment->getUid()) : null;
 
         return $this->findInvitationFile($request, $invitation, $assignment, $tmpUser);
     }
@@ -379,8 +377,8 @@ class ReviewerController extends PaperDefaultController
 
     /**
      * Whether the request may read the files shown on the invitation page: the page conditions, plus an invitation
-     * still open. A legacy invitation of a reviewer with an account is open to anyone holding its id, so its files
-     * are kept for the invitee once logged in.
+     * still open. The files of a legacy invitation (no link token) are kept for the invitee: once logged in, or with
+     * the invitation link for a reviewer without an account.
      */
     private function isInvitationFileRequestAuthorized(
         Zend_Controller_Request_Http $request,
@@ -399,11 +397,17 @@ class ReviewerController extends PaperDefaultController
             return false;
         }
 
-        if ($invitation->getToken() === null && !$assignment->isTmp_user()) {
-            return Episciences_Auth::isLogged() && (int)$assignment->getUid() === (int)Episciences_Auth::getUid();
+        if ($invitation->getToken() !== null) {
+            return true;
         }
 
-        return true;
+        if ($assignment->isTmp_user()) {
+            $linkParam = $request->getParam('tmp');
+
+            return $tmpUser !== null && is_string($linkParam) && hash_equals(md5((string)$tmpUser->getEmail()), $linkParam);
+        }
+
+        return Episciences_Auth::isLogged() && (int)$assignment->getUid() === (int)Episciences_Auth::getUid();
     }
 
     /**

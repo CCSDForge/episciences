@@ -31,6 +31,11 @@ final class InvitationVersionFilesPartialTest extends TestCase
         self::assertInstanceOf(DOMElement::class, $first);
         self::assertSame('main <b>é</b>.pdf', $first->textContent);
         self::assertSame('/reviewer/invitationfile/file/1/id/7?a=1&b="2"', $first->getAttribute('href'));
+
+        $second = $links->item(1);
+        self::assertInstanceOf(DOMElement::class, $second);
+        self::assertSame('answer.pdf', $second->textContent);
+        self::assertSame('/reviewer/invitationfile/file/2/id/7', $second->getAttribute('href'));
     }
 
     public function testNothingIsShownWithoutFile(): void

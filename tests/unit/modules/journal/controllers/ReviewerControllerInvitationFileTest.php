@@ -214,7 +214,7 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
     /**
      * Requests the cover letter file of the invitation
      *
-     * @param array<string, string> $params link parameters (token, tmp), besides the invitation and comment ids
+     * @param array<string, mixed> $params link parameters (token, tmp), besides the invitation and comment ids
      */
     private function requestFile(
         Episciences_User_Invitation $invitation,
@@ -303,6 +303,27 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
 
         $this->assertServed($this->requestFile($invitation, $assignment, ['tmp' => md5(self::TMP_EMAIL)], $this->tmpUser()));
         $this->assertRefused($this->requestFile($invitation, $assignment, ['tmp' => md5('other@example.org')], $this->tmpUser()));
+    }
+
+    /**
+     * The link is required whether the visitor is logged in or not
+     */
+    public function testLegacyInvitationWithoutAccountRequiresItsLinkFromALoggedAccount(): void
+    {
+        $class = $this->controllerClass;
+        $class::$paper = $this->temporaryVersion();
+        $invitation = $this->invitation(rowSecret: null);
+        $assignment = $this->assignment(tmpUser: true);
+        $this->logInAs([], self::OTHER_UID);
+
+        foreach ([[], ['tmp' => md5('other@example.org')], ['tmp' => [md5(self::TMP_EMAIL)]]] as $params) {
+            $this->assertRefused($this->requestFile($invitation, $assignment, $params, $this->tmpUser()));
+            $this->assertRefused($this->requestVersionFile('1', $params, $invitation, $assignment, $this->tmpUser()));
+        }
+
+        $link = ['tmp' => md5(self::TMP_EMAIL)];
+        $this->assertServed($this->requestFile($invitation, $assignment, $link, $this->tmpUser()));
+        $this->assertVersionFileServed('main.pdf', $this->requestVersionFile('1', $link, $invitation, $assignment, $this->tmpUser()));
     }
 
     /**
