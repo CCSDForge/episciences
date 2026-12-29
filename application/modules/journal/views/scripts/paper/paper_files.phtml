@@ -7,11 +7,12 @@ use Episciences\Paper\Files\FilesPanel;
  * Options:
  *  - withChoice, off by default: let the allowed users designate the main file (needs /js/paper/edit_master_file.js)
  *  - isReadable: whether the user may read the files of a temporary version, looked up when not given
+ *  - fileUrls: links to the files of a temporary version, by name, in place of the usual ones (invitation page)
  */
 
 /** @var Episciences_Paper $paper */
 $paper = $this->paper;
-$panel = FilesPanel::forPaper($paper, (bool)$this->withChoice, $this->isReadable);
+$panel = FilesPanel::forPaper($paper, (bool)$this->withChoice, $this->isReadable, $this->fileUrls);
 
 if ($panel === null) {
     return;

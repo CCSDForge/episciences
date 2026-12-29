@@ -33,12 +33,15 @@ final readonly class FilesPanel
     /**
      * @param bool $withChoice offer the choice of the main file to the users allowed to make it
      * @param bool|null $isReadable whether the user may read the files of a temporary version, looked up when null
+     * @param array<string, string>|null $fileUrls links to the files of a temporary version, by name, in place of
+     *        their usual links and of the check of the access to them (e.g. links of an invitation)
      * @return self|null null when there is nothing to list
      */
     public static function forPaper(
         Episciences_Paper $paper,
         bool $withChoice,
-        ?bool $isReadable = null
+        ?bool $isReadable = null,
+        ?array $fileUrls = null
     ): ?self {
         $isTemporaryVersion = $paper->isTmp();
 
@@ -48,7 +51,7 @@ final readonly class FilesPanel
 
         $isChoiceOffered = $withChoice && $paper->isEligibleForMasterFileChoice();
         $rows = $isTemporaryVersion
-            ? self::temporaryVersionRows($paper, $isChoiceOffered, $isReadable)
+            ? self::temporaryVersionRows($paper, $isChoiceOffered, $isReadable, $fileUrls)
             : self::repositoryRows($paper, $isChoiceOffered);
 
         return $rows === [] ? null : new self($rows, $isTemporaryVersion, $isChoiceOffered);
@@ -77,12 +80,14 @@ final readonly class FilesPanel
     }
 
     /**
+     * @param array<string, string>|null $fileUrls
      * @return list<FilesPanelRow>
      */
     private static function temporaryVersionRows(
         Episciences_Paper $paper,
         bool $isChoiceOffered,
-        ?bool $isReadable
+        ?bool $isReadable,
+        ?array $fileUrls
     ): array {
         $files = FileList::fromIdentifier((string) $paper->getIdentifier());
 
@@ -90,12 +95,12 @@ final readonly class FilesPanel
             return [];
         }
 
-        $isReadable ??= FileAccess::isReadableByLoggedUser($files->paperId);
+        $fileUrls ??= self::usualFileUrls($files, $isReadable ?? FileAccess::isReadableByLoggedUser($files->paperId));
         $manuscript = (new ManuscriptDesignation())->find($paper);
         $rows = [];
 
         foreach ($files->names as $name) {
-            $url = $isReadable ? Episciences_Tools::buildTmpFileUrl($files->paperId, $name) : null;
+            $url = $fileUrls[$name] ?? null;
             $rows[] = new FilesPanelRow(
                 key: $name,
                 name: $name,
@@ -107,6 +112,20 @@ final readonly class FilesPanel
         }
 
         return $rows;
+    }
+
+    /**
+     * @return array<string, string> by name, empty when the user may not read the files
+     */
+    private static function usualFileUrls(FileList $files, bool $isReadable): array
+    {
+        $urls = [];
+
+        foreach ($isReadable ? $files->names : [] as $name) {
+            $urls[$name] = Episciences_Tools::buildTmpFileUrl($files->paperId, $name);
+        }
+
+        return $urls;
     }
 
     /**

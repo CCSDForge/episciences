@@ -38,5 +38,8 @@ Tant qu'aucun manuscrit n'est désigné parmi plusieurs fichiers, « Aucun manus
 Le bouton **Télécharger le manuscrit**, en haut de la page, ouvre le manuscrit. Il n'apparaît qu'une fois le manuscrit connu ;
 les autres fichiers se téléchargent depuis le bloc **Fichiers**.
 
-Les personnes qui n'ont pas accès aux fichiers (conflit d'intérêts, relecteur qui n'a pas encore accepté l'invitation)
-voient leurs noms, sans bouton ni lien.
+Un relecteur invité à relire une version temporaire trouve le bouton et le bloc **Fichiers** sur la page d'invitation :
+il peut lire les fichiers avant de répondre.
+
+Les personnes qui n'ont pas accès aux fichiers (conflit d'intérêts, par exemple) voient leurs noms, sans bouton ni
+lien.

@@ -70,6 +70,19 @@ final class PaperFilesPartialTest extends TestCase
         self::assertSame(0, $this->countNodes($xpath, '//a'));
     }
 
+    public function testTheGivenLinksReplaceTheUsualOnesWithoutLookingUpTheAccess(): void
+    {
+        $xpath = $this->xpath($this->render(
+            $this->temporaryVersion(self::TWO_FILES),
+            ['isReadable' => null, 'fileUrls' => ['main.pdf' => '/reviewer/invitationfile/file/1/id/7?a=1&b="2"']]
+        ));
+
+        // Link on the name and download button; no link is made up for the file without one
+        self::assertSame(2, $this->countNodes($xpath, '//a'));
+        self::assertSame(2, $this->countNodes($xpath, '//a[@href=\'/reviewer/invitationfile/file/1/id/7?a=1&b="2"\']'));
+        self::assertSame(2, $this->countNodes($xpath, '//tr[@class="paper-file"]'));
+    }
+
     public function testTheNamesAreEscapedAndTheLinksEncoded(): void
     {
         $xpath = $this->xpath($this->render($this->temporaryVersion(self::TWO_FILES), self::CHOICE));
@@ -160,7 +173,7 @@ final class PaperFilesPartialTest extends TestCase
     }
 
     /**
-     * @param array<string, bool> $options
+     * @param array<string, bool|array<string, string>|null> $options
      */
     private function render(Episciences_Paper $paper, array $options = []): string
     {

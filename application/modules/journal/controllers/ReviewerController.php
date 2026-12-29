@@ -188,7 +188,7 @@ class ReviewerController extends PaperDefaultController
             ]);
 
         $this->view->author_comments = $this->withInvitationFileUrls($author_comments, $invitation);
-        $this->view->versionFiles = $this->invitedVersionFiles($paper, $invitation);
+        $this->view->versionFileUrls = $this->invitedVersionFileUrls($paper, $invitation);
 
         // check if paper still needs to be reviewed
         $error = $this->checkPaperStatus($paper);
@@ -437,25 +437,22 @@ class ReviewerController extends PaperDefaultController
      * Files of the temporary version to review, linked to the invitation (see invitationfileAction()): the invitee has
      * not answered yet, so the reviewer rights of /tmp_files do not apply to them
      *
-     * @return list<array{name: string, url: string}>
+     * @return array<string, string> links by file name
      */
-    private function invitedVersionFiles(Episciences_Paper $paper, Episciences_User_Invitation $invitation): array
+    private function invitedVersionFileUrls(Episciences_Paper $paper, Episciences_User_Invitation $invitation): array
     {
         $linkParams = $this->invitationLinkParams($invitation);
-        $files = [];
+        $urls = [];
 
         foreach (self::temporaryVersionFiles($paper)->names ?? [] as $index => $name) {
-            $files[] = [
-                'name' => $name,
-                'url' => $this->view->url(
-                    ['controller' => 'reviewer', 'action' => 'invitationfile', self::VERSION_FILE_PARAM => $index + 1] + $linkParams,
-                    null,
-                    true
-                ),
-            ];
+            $urls[$name] = $this->view->url(
+                ['controller' => 'reviewer', 'action' => 'invitationfile', self::VERSION_FILE_PARAM => $index + 1] + $linkParams,
+                null,
+                true
+            );
         }
 
-        return $files;
+        return $urls;
     }
 
     protected function findInvitedPaper(int $docId): ?Episciences_Paper

@@ -20,8 +20,9 @@ final readonly class ManuscriptDownloadButton
 
     /**
      * @param bool|null $isReadable whether the user may read the files, looked up when null
-     * @return string HTML, empty for a version without files or for a user who may not read them. The button is hidden as long as no manuscript is
-     *         designated: public/js/paper/edit_master_file.js shows it once the choice is made.
+     * @return string HTML, empty for a version without files or for a user who may not read them. The button is hidden
+     *         as long as no manuscript is designated: public/js/paper/edit_master_file.js shows it once the choice is
+     *         made.
      */
     public function render(Episciences_Paper $paper, ?bool $isReadable = null): string
     {
@@ -36,11 +37,34 @@ final readonly class ManuscriptDownloadButton
         }
 
         $manuscript = $this->designation->find($paper);
-        $attributes = $manuscript === null
+
+        return self::link($manuscript === null ? null : Episciences_Tools::buildTmpFileUrl($files->paperId, $manuscript));
+    }
+
+    /**
+     * Button of a page with its own links to the files (e.g. an invitation) and without the choice of the manuscript
+     *
+     * @param array<string, string> $fileUrls links to the files, by name
+     * @return string HTML, empty when no manuscript is designated
+     */
+    public function renderWithUrls(Episciences_Paper $paper, array $fileUrls): string
+    {
+        $manuscript = $paper->isTmp() ? $this->designation->find($paper) : null;
+        $url = $manuscript === null ? null : ($fileUrls[$manuscript] ?? null);
+
+        return $url === null ? '' : self::link($url);
+    }
+
+    /**
+     * @param string|null $url null for a hidden button
+     */
+    private static function link(?string $url): string
+    {
+        $attributes = $url === null
             ? 'class="btn btn-primary main-file-download hidden"'
             : sprintf(
                 'class="btn btn-primary main-file-download" href="%s"',
-                htmlspecialchars(Episciences_Tools::buildTmpFileUrl($files->paperId, $manuscript), ENT_QUOTES, 'UTF-8')
+                htmlspecialchars($url, ENT_QUOTES, 'UTF-8')
             );
 
         return sprintf(

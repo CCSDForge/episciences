@@ -36,5 +36,7 @@ manuscript is designated among several files, "No manuscript designated." is dis
 The **Download manuscript** button, at the top of the page, opens the manuscript. It only appears once the manuscript is
 known; the other files are downloaded from the **Files** panel.
 
-Users without access to the files (conflict of interest, reviewer who has not accepted the invitation yet) see their
-names, without any button or link.
+A reviewer invited to review a temporary version finds the button and the **Files** panel on the invitation page: they can
+read the files before answering.
+
+Users without access to the files (e.g. conflict of interest) see their names, without any button or link.

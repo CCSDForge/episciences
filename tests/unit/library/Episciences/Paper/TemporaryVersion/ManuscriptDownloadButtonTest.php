@@ -58,17 +58,58 @@ final class ManuscriptDownloadButtonTest extends TestCase
         self::assertSame('', $this->render('12/["a.pdf"]', null, isReadable: false));
     }
 
+    public function testLeadsToTheGivenLinkOfTheManuscript(): void
+    {
+        $html = $this->button('b.pdf')->renderWithUrls(
+            $this->paper('12/["a.pdf","b.pdf"]'),
+            ['a.pdf' => '/invitation/1', 'b.pdf' => '/invitation/2?x="1"&y=2']
+        );
+
+        self::assertSame('/invitation/2?x="1"&y=2', $this->link($html)->getAttribute('href'));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, array<string, string>, int}>
+     */
+    public static function withoutGivenLinkProvider(): iterable
+    {
+        $urls = ['a.pdf' => '/invitation/1', 'b.pdf' => '/invitation/2'];
+        yield 'no manuscript designated' => ['12/["a.pdf","b.pdf"]', null, $urls, 0];
+        yield 'manuscript without a link' => ['12/["a.pdf","b.pdf"]', 'b.pdf', [], 0];
+        yield 'not a temporary version' => ['12/a.pdf', null, $urls, 1];
+    }
+
+    /**
+     * @param array<string, string> $urls
+     */
+    #[DataProvider('withoutGivenLinkProvider')]
+    public function testNoButtonWithoutALinkToTheManuscript(string $identifier, ?string $chosen, array $urls, int $repoId): void
+    {
+        self::assertSame('', $this->button($chosen)->renderWithUrls($this->paper($identifier, $repoId), $urls));
+    }
+
     private function render(string $identifier, ?string $chosen, int $repoId = 0, bool $isReadable = true): string
     {
+        return $this->button($chosen)->render($this->paper($identifier, $repoId), $isReadable);
+    }
+
+    private function button(?string $chosen): ManuscriptDownloadButton
+    {
         $file = $chosen === null ? null : new Episciences_Paper_File(['file_name' => $chosen]);
+
+        return new ManuscriptDownloadButton(
+            new ManuscriptDesignation(static fn(int $docId): ?Episciences_Paper_File => $file)
+        );
+    }
+
+    private function paper(string $identifier, int $repoId = 0): Episciences_Paper
+    {
         $paper = new Episciences_Paper();
         $paper->setDocid(34);
         $paper->setRepoid($repoId);
         $paper->setIdentifier($identifier);
 
-        return (new ManuscriptDownloadButton(
-            new ManuscriptDesignation(static fn(int $docId): ?Episciences_Paper_File => $file)
-        ))->render($paper, $isReadable);
+        return $paper;
     }
 
     private function link(string $html): DOMElement
