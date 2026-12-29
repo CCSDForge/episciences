@@ -41,6 +41,13 @@ class UserDefaultController extends Zend_Controller_Action
 
     public const DEFAULT_IMG_PATH = '/../public/img/user.svg';
     private const ERROR_ERROR_PHTML = 'error/error.phtml';
+
+    /**
+     * Route of the page a user returns to after logging in, named by its controller and action: the route of the
+     * page asked for may not build URLs (file links)
+     */
+    private const string RETURN_PAGE_ROUTE = 'default';
+
     private const IMAGE_SVG_XML = 'image/svg+xml';
     // User images may be SVG served from the application origin: forbid any active content
     private const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
@@ -588,7 +595,8 @@ class UserDefaultController extends Zend_Controller_Action
                 // For MySQL adapter, redisplay login form with error message
                 if ($adapter instanceof \Ccsd\Auth\Adapter\Mysql) {
                     $form = new \Ccsd_User_Form_Login();
-                    $form->setAction($this->view->url());
+                    // Posted to the current page, as the first display (see Mysql::pre_auth())
+                    $form->setAction('');
                     $form->setActions(true)->createSubmitButton("Connexion");
 
                     // Add error message using Zend_Translate
@@ -669,7 +677,7 @@ class UserDefaultController extends Zend_Controller_Action
                     // the parameters of the return page are kept (e.g. the invitation id and its link token)
                     $this->redirect($this->view->url(
                         ['controller' => $controller, 'action' => $action] + $this->forwardedUrlParams(),
-                        null,
+                        self::RETURN_PAGE_ROUTE,
                         true
                     ));
                     return;
@@ -688,15 +696,15 @@ class UserDefaultController extends Zend_Controller_Action
                         $params['action'] = $this->sanitizeForwardRouteSegment($this->_request->getParam('forward-action'), 'dashboard');
 
                         if ($params['action'] === 'lostpassword' || $params['action'] === 'resetpassword') {
-                            $uri = $this->view->url(['controller' => 'user', 'action' => 'dashboard'], null, true);
+                            $uri = $this->view->url(['controller' => 'user', 'action' => 'dashboard'], self::RETURN_PAGE_ROUTE, true);
                         } else {
-                            $uri = $this->view->url($params, null, true);
+                            $uri = $this->view->url($params, self::RETURN_PAGE_ROUTE, true);
                         }
                     } else {
                         // pas d'action
                         $uri = $this->view->url([
                             'controller' => $this->sanitizeForwardRouteSegment($this->_request->getParam('forward-controller'), 'user')
-                        ], null, true);
+                        ], self::RETURN_PAGE_ROUTE, true);
                     }
                     $this->redirect($uri);
                     return;
@@ -706,7 +714,7 @@ class UserDefaultController extends Zend_Controller_Action
                 $this->redirect($this->view->url([
                     'controller' => 'user',
                     'action' => 'dashboard'
-                ], null, true));
+                ], self::RETURN_PAGE_ROUTE, true));
         }
     }
 
