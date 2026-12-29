@@ -1,66 +1,87 @@
 <?php
+
+use Episciences\Paper\Files\FilesPanel;
+
+/**
+ * Files of a paper, with the main one.
+ * Options, both off by default:
+ *  - withTemporaryVersion: list the files of a temporary version (pages of the users who may read them)
+ *  - withChoice: let the allowed users designate the main file (needs /js/paper/edit_master_file.js)
+ */
+
 /** @var Episciences_Paper $paper */
 $paper = $this->paper;
-$action = 'oafiles';
-$files = $paper->getFiles();
-$hideSizeAndChecksumColumns = array_filter($files, static fn($f): bool => $f->getFileSize() > 0);
+$panel = FilesPanel::forPaper($paper, (bool)$this->withTemporaryVersion, (bool)$this->withChoice);
+
+if ($panel === null) {
+    return;
+}
+
+$hasSizes = $panel->hasSizes();
+$mainLabel = $this->translate($panel->isTemporaryVersion ? 'Manuscrit' : 'Fichier principal');
+$choiceLabel = $this->translate($panel->isTemporaryVersion ? 'Définir comme manuscrit' : 'Définir comme fichier principal');
+$successMessage = $this->translate($panel->isTemporaryVersion
+    ? '« %s » est maintenant le manuscrit.'
+    : '« %s » est maintenant le fichier principal.');
 ?>
-<?php if ($paper->hasFilesEnrichment() && $files): ?>
-    <div class="panel panel-default collapsable" id="paper-files">
-        <div class="panel-heading">
-            <h2 class="panel-title"><?= $this->translate('Fichiers') ?></h2>
-        </div>
-        <div class="panel-body in">
-            <table class="table table-striped">
-                <thead>
-                <tr class="">
-                    <th> <?= $this->translate('Nom') ?></th>
-                    <?php if ($hideSizeAndChecksumColumns): ?>
-                        <th> <?= $this->translate('Taille') ?></th>
-                    <?php endif; ?>
-                </tr>
-                </thead>
-                <tbody>
-                <?php /** @var  Episciences_Paper_File $oFile */ ?>
-                <?php foreach ($files as $oFile) : ?>
-                    <tr>
-                        <td id="td-<?= $oFile->getId()?>">
-                            <a href="<?= $oFile->getSelfLink() ?>" target="_blank"><?= $oFile->getName() ?></a>
-                            <?php if ($oFile->getChecksum() !== ''): ?>
-                                <br/>
-                                <small class="label label-default"> <?= $oFile->getChecksumType() ?><?= $this->translate(' :') . ' ' ?><?= $oFile->getChecksum() ?>
-                                </small>
-                                <?php if($oFile->isMain()):?>
-                                    <i  class="fa-solid fa-user-check" style="margin-left: 5px; cursor: help;" title="<?= $this->translate('Fichier principal')?>"></i>
-                                <?php endif;?>
-                            <?php endif; ?>
-                        </td>
-                        <?php if ($hideSizeAndChecksumColumns): ?>
-                            <td> <?= Episciences_Tools::toHumanReadable($oFile->getFileSize()) ?></td>
-                        <?php endif; ?>
-                        <td>
-                    <span class="pull-right">
-                        <a class="btn btn-xs btn-default" href="<?= $oFile->getDownloadLike() ?>" data-toggle="tooltip"
-                           title="<?= $this->translate('Télécharger le fichier') ?>">
-                           <i class="fas fa-file-download"></i>
-                        </a>
-                    </span>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-
-                <?php if($paper->isEligibleForMasterFileChoice()): ?>
-                    <button
-                            id="btn-edit-master-file"
-                            data-docid="<?= $paper->getDocid()?>"
-                            class="btn btn-default btn-xs popover-link edit-main-file pull-right">
-                        <i class="fa-solid fa-pen-to-square" style="margin-right: 5px"></i>
-                        <?= $this->translate('Opter pour un autre fichier principal')?>
-                    </button>
-                <?php endif;?>
-
-        </div>
+<div class="panel panel-default collapsable" id="paper-files"
+     data-docid="<?= (int)$paper->getDocid() ?>"
+     data-success-message="<?= $this->escape($successMessage) ?>">
+    <div class="panel-heading">
+        <h2 class="panel-title"><?= $this->translate('Fichiers') ?></h2>
     </div>
-<?php endif; ?>
+    <div class="panel-body in">
+        <table class="table table-striped">
+            <thead>
+            <tr>
+                <th scope="col"><?= $this->translate('Nom') ?></th>
+                <?php if ($hasSizes): ?>
+                    <th scope="col"><?= $this->translate('Taille') ?></th>
+                <?php endif; ?>
+                <th scope="col"><span class="sr-only"><?= $this->translate('Actions') ?></span></th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($panel->rows as $row): ?>
+                <tr class="paper-file">
+                    <td>
+                        <a href="<?= $this->escape($row->url) ?>" target="_blank" rel="noopener noreferrer"><?= $this->escape($row->name) ?></a>
+                        <?php if ($row->isMain || $row->canBeMain): ?>
+                            <span class="label label-primary main-file-label<?= $row->isMain ? '' : ' hidden' ?>" tabindex="-1"><?= $this->escape($mainLabel) ?></span>
+                        <?php endif; ?>
+                        <?php if ($row->checksum !== ''): ?>
+                            <br/>
+                            <small class="label label-default"><?= $this->escape($row->checksumType) ?><?= $this->translate(' :') . ' ' ?><?= $this->escape($row->checksum) ?></small>
+                        <?php endif; ?>
+                    </td>
+                    <?php if ($hasSizes): ?>
+                        <td><?= Episciences_Tools::toHumanReadable($row->size) ?></td>
+                    <?php endif; ?>
+                    <td class="text-right">
+                        <?php if ($row->canBeMain): ?>
+                            <button type="button"
+                                    class="btn btn-xs btn-default main-file-choice<?= $row->isMain ? ' hidden' : '' ?>"
+                                    data-file="<?= $this->escape($row->key) ?>"
+                                    data-name="<?= $this->escape($row->name) ?>"><?= $this->escape($choiceLabel) ?><span class="sr-only"> : <?= $this->escape($row->name) ?></span></button>
+                        <?php endif; ?>
+                        <a class="btn btn-xs btn-default" href="<?= $this->escape($row->downloadUrl) ?>" data-toggle="tooltip"
+                           title="<?= $this->escape($this->translate('Télécharger le fichier')) ?>"
+                           aria-label="<?= $this->escape($this->translate('Télécharger le fichier') . ' : ' . $row->name) ?>">
+                            <i class="fas fa-file-download" aria-hidden="true"></i>
+                        </a>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+
+        <?php if ($panel->isTemporaryVersion && !$panel->hasMainFile()): ?>
+            <p class="main-file-missing"><?= $this->translate('Aucun manuscrit désigné.') ?></p>
+        <?php endif; ?>
+
+        <?php if ($panel->isChoiceOffered): ?>
+            <p class="main-file-status text-success" role="status"></p>
+            <p class="main-file-error text-danger" role="alert"></p>
+        <?php endif; ?>
+    </div>
+</div>
