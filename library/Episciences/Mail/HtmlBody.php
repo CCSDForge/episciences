@@ -53,7 +53,28 @@ final class HtmlBody
      */
     public static function escapeTextTagsForDecodedHtmlBody(array $tags): array
     {
-        return self::escapeTextTags($tags, self::escapeForDecodedHtmlBody(...));
+        return self::escapeTags($tags, Episciences_Mail_Tags::TEXT_TAGS, self::escapeForDecodedHtmlBody(...));
+    }
+
+    /**
+     * Escapes an HTML whose text is already escaped once: Episciences_Mail_Sender::send() decodes the HTML body once,
+     * so each "&" is escaped again. The markup is kept, the text is never turned into live HTML.
+     */
+    public static function escapeHtmlForDecodedHtmlBody(string $html): string
+    {
+        return str_replace('&', '&amp;', $html);
+    }
+
+    /**
+     * The HTML tags (@see Episciences_Mail_Tags::HTML_TAGS) escaped for the HTML body of a mail
+     * (@see escapeHtmlForDecodedHtmlBody()); the other tags are left as is
+     *
+     * @param array<string, mixed> $tags value of each tag
+     * @return array<string, mixed>
+     */
+    public static function escapeHtmlTagsForDecodedHtmlBody(array $tags): array
+    {
+        return self::escapeTags($tags, Episciences_Mail_Tags::HTML_TAGS, self::escapeHtmlForDecodedHtmlBody(...));
     }
 
     /**
@@ -65,17 +86,17 @@ final class HtmlBody
      */
     public static function escapeTextTagsForEditor(array $tags): array
     {
-        return self::escapeTextTags($tags, self::escapeForEditor(...));
+        return self::escapeTags($tags, Episciences_Mail_Tags::TEXT_TAGS, self::escapeForEditor(...));
     }
 
     /**
      * HTML posted by the mail editor of a window, as the raw body of the mail. The editor escapes the text it shows
-     * once (&lt;); Episciences_Mail_Sender::send() decodes the HTML body once more than that: each "&" is escaped
-     * again so that the sent mail shows the text as written in the editor, never as live HTML.
+     * once (&lt;): it is escaped again (@see escapeHtmlForDecodedHtmlBody()) so that the sent mail shows the text as
+     * written in the editor.
      */
     public static function fromEditor(string $html): string
     {
-        return str_replace('&', '&amp;', self::toOneLine($html));
+        return self::escapeHtmlForDecodedHtmlBody(self::toOneLine($html));
     }
 
     public static function isHtml(string $text): bool
@@ -122,12 +143,13 @@ final class HtmlBody
 
     /**
      * @param array<string, mixed> $tags
+     * @param array<string> $names tags to escape
      * @param \Closure(string): string $escape
      * @return array<string, mixed>
      */
-    private static function escapeTextTags(array $tags, \Closure $escape): array
+    private static function escapeTags(array $tags, array $names, \Closure $escape): array
     {
-        foreach (Episciences_Mail_Tags::TEXT_TAGS as $name) {
+        foreach ($names as $name) {
             if (array_key_exists($name, $tags)) {
                 $tags[$name] = $escape(self::toText($tags[$name]));
             }
