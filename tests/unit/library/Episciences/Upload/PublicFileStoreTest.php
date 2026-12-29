@@ -196,4 +196,19 @@ final class PublicFileStoreTest extends TestCase
         self::assertFalse(@PublicFileStore::move($this->uploads . '/missing', $this->root . '/logo.png'));
         self::assertFileDoesNotExist($this->root . '/logo.png');
     }
+
+    public function testStoredNameConvertsToAsciiBeforeRemovingTheDots(): void
+    {
+        foreach (["report\u{FF0E}v2.png", "report\u{FF0F}v2.png", "report\u{2024}v2.png"] as $name) {
+            $stored = PublicFileStore::storedName($name);
+
+            self::assertSame('report_v2.png', $stored);
+            self::assertSame('report_v2.png', PublicFileStore::uniqueSanitizedName($stored));
+        }
+    }
+
+    public function testStoredNameAcceptsANameThatIsNotUtf8(): void
+    {
+        self::assertStringEndsWith('.png', PublicFileStore::storedName("caf\xE9.png"));
+    }
 }

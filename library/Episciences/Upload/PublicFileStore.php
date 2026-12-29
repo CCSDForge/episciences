@@ -66,7 +66,9 @@ final class PublicFileStore
     public static function storedName(string $originalName): string
     {
         $extension = MimeTypePolicy::extensionOf($originalName);
-        $base = str_replace('.', '_', pathinfo($originalName, PATHINFO_FILENAME));
+        // Converted to ASCII first: some characters become a dot or a slash (e.g. the full width forms)
+        $base = (new UnicodeString(mb_scrub(pathinfo($originalName, PATHINFO_FILENAME), 'UTF-8')))->ascii()->toString();
+        $base = str_replace(['.', '/'], '_', $base);
 
         if (trim($base, '_ ') === '') {
             $base = 'file';
