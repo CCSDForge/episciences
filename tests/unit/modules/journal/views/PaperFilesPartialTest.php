@@ -132,6 +132,15 @@ final class PaperFilesPartialTest extends TestCase
         self::assertSame(0, $this->countNodes($xpath, '//p[contains(@class, "main-file-missing")]'));
     }
 
+    public function testAPdfWithAnUppercaseExtensionIsAPdf(): void
+    {
+        $xpath = $this->xpath($this->render($this->repositoryPaper(pdfType: 'PDF'), ['withChoice' => true]));
+
+        self::assertSame(1, $this->countNodes($xpath, '//button[@data-file="1" and not(contains(@class, "hidden"))]'));
+        self::assertSame(1, $this->countNodes($xpath, '//button[@data-file="2" and contains(@class, "hidden")]'));
+        self::assertSame(0, $this->countNodes($xpath, '//button[@data-file="3"]'));
+    }
+
     public function testTheDesignatedFileOfARepositoryIsTheMainOne(): void
     {
         $xpath = $this->xpath($this->render($this->repositoryPaper(mainId: 1), ['withChoice' => true]));
@@ -152,10 +161,10 @@ final class PaperFilesPartialTest extends TestCase
         return $paper;
     }
 
-    private function repositoryPaper(?int $mainId = null): Episciences_Paper
+    private function repositoryPaper(?int $mainId = null, string $pdfType = 'pdf'): Episciences_Paper
     {
         $files = [];
-        foreach ([[1, 'pdf', 100], [2, 'pdf', 200], [3, 'zip', 900]] as [$id, $type, $size]) {
+        foreach ([[1, $pdfType, 100], [2, $pdfType, 200], [3, 'zip', 900]] as [$id, $type, $size]) {
             $files[$id] = new Episciences_Paper_File([
                 'id' => $id, 'doc_id' => 34, 'source' => 4, 'file_name' => "file-$id.$type", 'checksum' => '',
                 'checksum_type' => 'md5', 'self_link' => "https://example.org/$id", 'file_size' => $size,

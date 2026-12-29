@@ -149,7 +149,7 @@ final readonly class FilesPanel
                 checksum: $file->getChecksum(),
                 checksumType: $file->getChecksumType(),
                 isMain: $file->getId() === $mainId,
-                canBeMain: $isChoiceOffered && $file->getFileType() === self::PDF
+                canBeMain: $isChoiceOffered && self::isPdf($file)
             );
         }
 
@@ -170,11 +170,19 @@ final readonly class FilesPanel
                 return $file->getId();
             }
 
-            if ($file->getFileType() === self::PDF && $file->getFileSize() > ($largestPdf?->getFileSize() ?? -1)) {
+            if (self::isPdf($file) && $file->getFileSize() > ($largestPdf?->getFileSize() ?? -1)) {
                 $largestPdf = $file;
             }
         }
 
         return $largestPdf?->getId();
+    }
+
+    /**
+     * The type is the extension given by the repository, in its own case (ARTICLE.PDF): the database ignores the case
+     */
+    private static function isPdf(Episciences_Paper_File $file): bool
+    {
+        return strtolower($file->getFileType()) === self::PDF;
     }
 }
