@@ -124,6 +124,68 @@ class Episciences_User_AssignmentsManager
     }
 
     /**
+     * Cancels a reviewer assignment and the invitation it comes from. Both tables are insert-only: a cancelled
+     * invitation row (same AID) is inserted, then a cancelled assignment row referring to it. All or nothing: the
+     * rows are written in one transaction, the one of the caller if there is one.
+     * @param Episciences_User_Assignment $assignment the current assignment of the reviewer
+     * @param Episciences_User_Invitation|null $invitation null for a reviewer assigned without invitation
+     * @return Episciences_User_Assignment the cancelled assignment
+     * @throws Throwable the writes failed: nothing is cancelled
+     */
+    public static function cancelReviewerAssignment(Episciences_User_Assignment $assignment, ?Episciences_User_Invitation $invitation = null): Episciences_User_Assignment
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter() ?? throw new RuntimeException('No database adapter');
+
+        // PDO refuses a transaction in another one: the caller's transaction is left to the caller
+        $connection = $db->getConnection();
+        if ($connection instanceof PDO && $connection->inTransaction()) {
+            return self::insertCancelledRows($assignment, $invitation);
+        }
+
+        $db->beginTransaction();
+
+        try {
+            $cancelledAssignment = self::insertCancelledRows($assignment, $invitation);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        return $cancelledAssignment;
+    }
+
+    /**
+     * @throws Zend_Db_Adapter_Exception
+     */
+    private static function insertCancelledRows(Episciences_User_Assignment $assignment, ?Episciences_User_Invitation $invitation): Episciences_User_Assignment
+    {
+        if ($invitation !== null) {
+            $invitation->setStatus(Episciences_User_Invitation::STATUS_CANCELLED);
+            $invitation->save();
+        }
+
+        $params = [
+            'itemid' => $assignment->getItemid(),
+            'item' => Episciences_User_Assignment::ITEM_PAPER,
+            'roleid' => Episciences_User_Assignment::ROLE_REVIEWER,
+            'status' => Episciences_User_Assignment::STATUS_CANCELLED,
+            'tmp_user' => $assignment->isTmp_user(),
+            'rvid' => $assignment->getRvid()
+        ];
+
+        /** @var Episciences_User_Assignment $cancelledAssignment */
+        $cancelledAssignment = Episciences_UsersManager::unassign($assignment->getUid(), $params)[0];
+
+        if ($invitation !== null) {
+            $cancelledAssignment->setInvitation_id($invitation->getId());
+            $cancelledAssignment->save();
+        }
+
+        return $cancelledAssignment;
+    }
+
+    /**
      * Met à jour l'UID de l'utilisateur
      * @param int $oldUid : l'UID à supprimer
      * @param int $newUid : Nouvel UID
