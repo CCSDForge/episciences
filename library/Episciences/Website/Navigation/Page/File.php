@@ -141,9 +141,22 @@ class Episciences_Website_Navigation_Page_File extends Episciences_Website_Navig
 
         return UploadChecker::firstPublicFileError(
             (string)($uploads['tmp_name']['src'] ?? ''),
-            (string)($uploads['name']['src'] ?? ''),
+            self::uploadedName($uploads),
             $uploadError
         );
+    }
+
+    /**
+     * Name of the file sent through the form of a page, the one checked by validateUpload()
+     *
+     * @param array<string, mixed>|null $uploads entry of $_FILES for the page
+     * @return string empty if no file was sent
+     */
+    public static function uploadedName(?array $uploads): string
+    {
+        $name = $uploads['name']['src'] ?? '';
+
+        return is_string($name) ? $name : '';
     }
 
     public function setUploadError(?string $uploadError): self
@@ -166,9 +179,10 @@ class Episciences_Website_Navigation_Page_File extends Episciences_Website_Navig
                 return;
             }
 
-            if (isset($_FILES['pages_' . $this->getPageId()]['tmp_name']['src']) && is_file($_FILES['pages_' . $this->getPageId()]['tmp_name']['src'])) {
-                $this->setSrc(Ccsd_Tools::getNewFileName(PublicFileStore::storedName($this->getSrc()), REVIEW_PATH . 'public/'));
-                PublicFileStore::move($_FILES['pages_' . $this->getPageId()]['tmp_name']['src'], REVIEW_PATH . 'public/' . $this->getSrc());
+            $temporaryFile = $uploads['tmp_name']['src'] ?? '';
+            if (is_file($temporaryFile)) {
+                $this->setSrc(Ccsd_Tools::getNewFileName(PublicFileStore::storedName(self::uploadedName($uploads)), REVIEW_PATH . 'public/'));
+                PublicFileStore::move($temporaryFile, REVIEW_PATH . 'public/' . $this->getSrc());
             }
         }
     }

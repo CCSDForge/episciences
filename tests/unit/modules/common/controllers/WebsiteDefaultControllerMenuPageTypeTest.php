@@ -9,6 +9,7 @@ use Episciences_Csrf_Helper;
 use Episciences_Website_Navigation_Page;
 use Episciences_Website_Navigation_Page_About;
 use Episciences_Website_Navigation_Page_Custom;
+use Episciences_Website_Navigation_Page_File;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use unit\modules\common\controllers\support\WebsiteControllerTestTrait;
@@ -171,5 +172,45 @@ final class WebsiteDefaultControllerMenuPageTypeTest extends TestCase
         ]);
 
         self::assertSame(['en' => 'My page'], $saved['labels']);
+    }
+
+    public function testCheckedOptionsHaveASingleSpelling(): void
+    {
+        $page = $this->createMock(Episciences_Website_Navigation_Page_Custom::class);
+        $page->method('getPermalien')->willReturn('my-page');
+        $page->method('getForm')->willReturn($this->validForm());
+
+        $saved = $this->postPage($page, [
+            'permalien' => 'my-page',
+            'Permalien' => 'other-page',
+            'LABELS' => ['en' => 'Other title'],
+            'nbResults' => '10',
+        ]);
+
+        self::assertSame(['permalien' => 'my-page', 'nbResults' => '10'], $saved);
+    }
+
+    public function testFilePageOnlyTakesTheNameOfItsFileFromTheUpload(): void
+    {
+        $path = (string)tempnam(sys_get_temp_dir(), 'page');
+        file_put_contents($path, "plain text\n");
+        $_FILES['pages_1'] = [
+            'error' => ['src' => UPLOAD_ERR_OK, 'SRC' => UPLOAD_ERR_NO_FILE],
+            'tmp_name' => ['src' => $path, 'SRC' => ''],
+            'name' => ['src' => 'document.txt', 'SRC' => 'other.txt', 'target' => '_blank'],
+        ];
+
+        try {
+            $saved = $this->postPage(new Episciences_Website_Navigation_Page_File(), [
+                'target' => '_self',
+                'src' => 'field.txt',
+                'Src' => 'field.txt',
+            ]);
+        } finally {
+            unset($_FILES['pages_1']);
+            unlink($path);
+        }
+
+        self::assertSame(['target' => '_self', 'src' => 'document.txt'], $saved);
     }
 }

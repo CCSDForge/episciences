@@ -184,11 +184,11 @@ final class UploadFormsMimeValidationTest extends TestCase
         $createdDirectory = !is_dir($directory) && mkdir($directory, 0755, true);
         $path = (string)tempnam(sys_get_temp_dir(), 'page'); // mode 0600, as the files uploaded by PHP
         file_put_contents($path, "plain text\n");
-        $name = 'page-' . bin2hex(random_bytes(6)) . '.txt';
+        $name = 'page_' . bin2hex(random_bytes(6)) . '.txt';
 
         $page = new Episciences_Website_Navigation_Page_File();
         $page->setPageId(987655);
-        $page->setSrc($name);
+        $page->setSrc('previous.pdf');
         $_FILES['pages_987655'] = [
             'error' => ['src' => UPLOAD_ERR_OK],
             'tmp_name' => ['src' => $path],
@@ -199,6 +199,7 @@ final class UploadFormsMimeValidationTest extends TestCase
             $page->saveFile();
 
             self::assertFileDoesNotExist($path);
+            self::assertStringEndsWith('-' . $name, $page->getSrc(), 'the file is stored under the name that was sent');
             self::assertFileExists($directory . $page->getSrc());
             self::assertSame(0644, fileperms($directory . $page->getSrc()) & 0777);
         } finally {
