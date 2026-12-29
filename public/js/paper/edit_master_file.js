@@ -61,6 +61,19 @@ function showMainFile(panel, chosenButton) {
 }
 
 /**
+ * The download button of the paper header leads to the chosen file
+ * @param {string} url
+ */
+function updateDownloadButton(url) {
+    const link = document.querySelector('a.main-file-download');
+
+    if (link) {
+        link.href = url;
+        link.classList.remove('hidden');
+    }
+}
+
+/**
  * @param {HTMLElement} panel
  * @param {HTMLButtonElement} button
  * @returns {Promise<void>}
@@ -79,6 +92,7 @@ async function chooseMainFile(panel, button) {
     try {
         await saveMainFile(panel.dataset.docid, button.dataset.file);
         showMainFile(panel, button);
+        updateDownloadButton(button.dataset.url);
         // Before the message: a live region is not announced while its container is busy
         panel.removeAttribute('aria-busy');
         status.textContent = panel.dataset.successMessage.replace(

@@ -20,7 +20,7 @@ use Zend_View;
 final class PaperFilesPartialTest extends TestCase
 {
     private const string TWO_FILES = '12/["main.pdf","a <b> & \"c\".docx"]';
-    private const array CHOICE = ['withTemporaryVersion' => true, 'withChoice' => true];
+    private const array CHOICE = ['withChoice' => true];
 
     private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
     private RecordingDbAdapter $db;
@@ -37,22 +37,37 @@ final class PaperFilesPartialTest extends TestCase
         Zend_Db_Table_Abstract::setDefaultAdapter($this->previousAdapter);
     }
 
-    public function testTheFilesOfATemporaryVersionAreNotListedUnlessAskedFor(): void
+    public function testNothingIsShownWithoutFiles(): void
     {
-        $paper = $this->temporaryVersion(self::TWO_FILES);
-
-        self::assertSame('', trim($this->render($paper)));
-        self::assertSame('', trim($this->render($paper, ['withChoice' => true])));
+        self::assertSame('', trim($this->render($this->temporaryVersion('12/'))));
+        self::assertSame('', trim($this->render($this->temporaryVersion('12/[]'))));
     }
 
     public function testAReaderSeesTheFilesWithoutAnyButton(): void
     {
-        $xpath = $this->xpath($this->render($this->temporaryVersion(self::TWO_FILES), ['withTemporaryVersion' => true]));
+        $xpath = $this->xpath($this->render($this->temporaryVersion(self::TWO_FILES)));
 
         self::assertSame(2, $this->countNodes($xpath, '//tr[@class="paper-file"]'));
         self::assertSame(0, $this->countNodes($xpath, '//button'));
         self::assertSame(0, $this->countNodes($xpath, '//*[@role="status"]'));
         self::assertSame(1, $this->countNodes($xpath, '//p[contains(@class, "main-file-missing")]'));
+    }
+
+    public function testOnlyTheNamesAreShownToAUserWhoMayNotReadTheFiles(): void
+    {
+        $xpath = $this->xpath($this->render($this->temporaryVersion(self::TWO_FILES), ['isReadable' => false]));
+
+        self::assertSame(2, $this->countNodes($xpath, '//tr[@class="paper-file"]'));
+        self::assertStringContainsString('a <b> & "c".docx', $xpath->evaluate('string(//tbody)'));
+        self::assertSame(0, $this->countNodes($xpath, '//a'));
+    }
+
+    public function testTheFilesAreNotLinkedForAVisitorWhoIsNotLoggedIn(): void
+    {
+        $xpath = $this->xpath($this->render($this->temporaryVersion(self::TWO_FILES), ['isReadable' => null]));
+
+        self::assertSame(2, $this->countNodes($xpath, '//tr[@class="paper-file"]'));
+        self::assertSame(0, $this->countNodes($xpath, '//a'));
     }
 
     public function testTheNamesAreEscapedAndTheLinksEncoded(): void
@@ -152,7 +167,7 @@ final class PaperFilesPartialTest extends TestCase
         $view = new Zend_View();
         $view->setScriptPath(APPLICATION_PATH . '/modules/journal/views/scripts');
 
-        return (string)$view->partial('paper/paper_files.phtml', ['paper' => $paper] + $options);
+        return (string)$view->partial('paper/paper_files.phtml', ['paper' => $paper] + $options + ['isReadable' => true]);
     }
 
     private function xpath(string $html): DOMXPath

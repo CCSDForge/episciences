@@ -4,14 +4,14 @@ use Episciences\Paper\Files\FilesPanel;
 
 /**
  * Files of a paper, with the main one.
- * Options, both off by default:
- *  - withTemporaryVersion: list the files of a temporary version (pages of the users who may read them)
- *  - withChoice: let the allowed users designate the main file (needs /js/paper/edit_master_file.js)
+ * Options:
+ *  - withChoice, off by default: let the allowed users designate the main file (needs /js/paper/edit_master_file.js)
+ *  - isReadable: whether the user may read the files of a temporary version, looked up when not given
  */
 
 /** @var Episciences_Paper $paper */
 $paper = $this->paper;
-$panel = FilesPanel::forPaper($paper, (bool)$this->withTemporaryVersion, (bool)$this->withChoice);
+$panel = FilesPanel::forPaper($paper, (bool)$this->withChoice, $this->isReadable);
 
 if ($panel === null) {
     return;
@@ -45,7 +45,11 @@ $successMessage = $this->translate($panel->isTemporaryVersion
             <?php foreach ($panel->rows as $row): ?>
                 <tr class="paper-file">
                     <td>
-                        <a href="<?= $this->escape($row->url) ?>" target="_blank" rel="noopener noreferrer"><?= $this->escape($row->name) ?></a>
+                        <?php if ($row->url === null): ?>
+                            <?= $this->escape($row->name) ?>
+                        <?php else: ?>
+                            <a href="<?= $this->escape($row->url) ?>" target="_blank" rel="noopener noreferrer"><?= $this->escape($row->name) ?></a>
+                        <?php endif; ?>
                         <?php if ($row->isMain || $row->canBeMain): ?>
                             <span class="label label-primary main-file-label<?= $row->isMain ? '' : ' hidden' ?>" tabindex="-1"><?= $this->escape($mainLabel) ?></span>
                         <?php endif; ?>
@@ -62,13 +66,16 @@ $successMessage = $this->translate($panel->isTemporaryVersion
                             <button type="button"
                                     class="btn btn-xs btn-default main-file-choice<?= $row->isMain ? ' hidden' : '' ?>"
                                     data-file="<?= $this->escape($row->key) ?>"
-                                    data-name="<?= $this->escape($row->name) ?>"><?= $this->escape($choiceLabel) ?><span class="sr-only"> : <?= $this->escape($row->name) ?></span></button>
+                                    data-name="<?= $this->escape($row->name) ?>"
+                                    data-url="<?= $this->escape($row->downloadUrl) ?>"><?= $this->escape($choiceLabel) ?><span class="sr-only"> : <?= $this->escape($row->name) ?></span></button>
                         <?php endif; ?>
+                        <?php if ($row->downloadUrl !== null): ?>
                         <a class="btn btn-xs btn-default" href="<?= $this->escape($row->downloadUrl) ?>" data-toggle="tooltip"
                            title="<?= $this->escape($this->translate('Télécharger le fichier')) ?>"
                            aria-label="<?= $this->escape($this->translate('Télécharger le fichier') . ' : ' . $row->name) ?>">
                             <i class="fas fa-file-download" aria-hidden="true"></i>
                         </a>
+                        <?php endif; ?>
                     </td>
                 </tr>
             <?php endforeach; ?>

@@ -5,12 +5,13 @@ const { chooseMainFile } = require('../../../public/js/paper/edit_master_file');
 function buildPanel() {
     document.head.innerHTML = '<meta name="csrf-token" content="token">';
     document.body.innerHTML = `
+        <a class="btn main-file-download hidden">Télécharger</a>
         <div id="paper-files" data-docid="42" data-success-message="« %s » est maintenant le manuscrit.">
             <table><tbody>
                 <tr class="paper-file"><td><span class="main-file-label" tabindex="-1">Manuscrit</span>
-                    <button class="main-file-choice hidden" data-file="a.pdf" data-name="a.pdf">Définir</button></td></tr>
+                    <button class="main-file-choice hidden" data-file="a.pdf" data-name="a.pdf" data-url="/tmp_files/1/a.pdf">Définir</button></td></tr>
                 <tr class="paper-file"><td><span class="main-file-label hidden" tabindex="-1">Manuscrit</span>
-                    <button class="main-file-choice" data-file="$&amp;.pdf" data-name="$&amp;.pdf"><span>Définir</span></button></td></tr>
+                    <button class="main-file-choice" data-file="$&amp;.pdf" data-name="$&amp;.pdf" data-url="/tmp_files/1/b.pdf"><span>Définir</span></button></td></tr>
                 <tr class="paper-file"><td>readme.zip</td></tr>
             </tbody></table>
             <p class="main-file-missing">Aucun</p>
@@ -70,6 +71,24 @@ describe('chooseMainFile', () => {
         expect(panel.hasAttribute('aria-busy')).toBe(false);
     });
 
+    test('shows the download button of the header, leading to the chosen file', async () => {
+        const link = document.querySelector('.main-file-download');
+
+        await chooseMainFile(panel, buttons[1]);
+
+        expect(isHidden(link)).toBe(false);
+        expect(link.getAttribute('href')).toBe('/tmp_files/1/b.pdf');
+    });
+
+    test('does without a download button in the header', async () => {
+        document.querySelector('.main-file-download').remove();
+
+        await chooseMainFile(panel, buttons[1]);
+
+        expect(error()).toBe('');
+        expect(isHidden(labels[1])).toBe(false);
+    });
+
     test.each([
         ['the message of the server', () => Promise.resolve(answer({ success: false, message: 'Page expirée' }, false)), 'Page expirée'],
         ['a generic message without one', () => Promise.resolve(answer({ success: false }, false)), 'Une erreur est survenue.'],
@@ -83,6 +102,7 @@ describe('chooseMainFile', () => {
         expect(error()).toBe(message);
         expect(status()).toBe('');
         expect([...labels].map(isHidden)).toEqual([false, true]);
+        expect(isHidden(document.querySelector('.main-file-download'))).toBe(true);
         expect(panel.hasAttribute('aria-busy')).toBe(false);
     });
 

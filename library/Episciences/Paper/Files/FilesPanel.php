@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Episciences\Paper\Files;
 
+use Episciences\Paper\TemporaryVersion\FileAccess;
 use Episciences\Paper\TemporaryVersion\FileList;
 use Episciences\Paper\TemporaryVersion\ManuscriptDesignation;
 use Episciences_Paper;
@@ -30,25 +31,24 @@ final readonly class FilesPanel
     }
 
     /**
-     * @param bool $withTemporaryVersion list the files of a temporary version, on the pages of the users who may read them
      * @param bool $withChoice offer the choice of the main file to the users allowed to make it
+     * @param bool|null $isReadable whether the user may read the files of a temporary version, looked up when null
      * @return self|null null when there is nothing to list
      */
     public static function forPaper(
         Episciences_Paper $paper,
-        bool $withTemporaryVersion,
         bool $withChoice,
-        ?ManuscriptDesignation $designation = null
+        ?bool $isReadable = null
     ): ?self {
         $isTemporaryVersion = $paper->isTmp();
 
-        if ($isTemporaryVersion ? !$withTemporaryVersion : !$paper->hasFilesEnrichment()) {
+        if (!$isTemporaryVersion && !$paper->hasFilesEnrichment()) {
             return null;
         }
 
         $isChoiceOffered = $withChoice && $paper->isEligibleForMasterFileChoice();
         $rows = $isTemporaryVersion
-            ? self::temporaryVersionRows($paper, $isChoiceOffered, $designation ?? new ManuscriptDesignation())
+            ? self::temporaryVersionRows($paper, $isChoiceOffered, $isReadable)
             : self::repositoryRows($paper, $isChoiceOffered);
 
         return $rows === [] ? null : new self($rows, $isTemporaryVersion, $isChoiceOffered);
@@ -82,19 +82,20 @@ final readonly class FilesPanel
     private static function temporaryVersionRows(
         Episciences_Paper $paper,
         bool $isChoiceOffered,
-        ManuscriptDesignation $designation
+        ?bool $isReadable
     ): array {
         $files = FileList::fromIdentifier((string) $paper->getIdentifier());
 
-        if ($files === null) {
+        if ($files === null || $files->names === []) {
             return [];
         }
 
-        $manuscript = $designation->find($paper);
+        $isReadable ??= FileAccess::isReadableByLoggedUser($files->paperId);
+        $manuscript = (new ManuscriptDesignation())->find($paper);
         $rows = [];
 
         foreach ($files->names as $name) {
-            $url = Episciences_Tools::buildTmpFileUrl($files->paperId, $name);
+            $url = $isReadable ? Episciences_Tools::buildTmpFileUrl($files->paperId, $name) : null;
             $rows[] = new FilesPanelRow(
                 key: $name,
                 name: $name,

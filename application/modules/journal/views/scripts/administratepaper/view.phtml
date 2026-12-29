@@ -60,7 +60,7 @@ $isRequiredRevisionDeadline = Zend_Json::encode((bool)$this->review->getSetting(
         <?= $this->render('paper/info-license-box.phtml') ?>
         <?php // Data Descriptor ?>
         <?= $this->render('partials/paper_data_descriptor_bloc.phtml') ?>
-        <?= $this->partial('paper/paper_files.phtml', ['paper' => $paper, 'withChoice' => true, 'withTemporaryVersion' => true]) ?>
+        <?= $this->partial('paper/paper_files.phtml', ['paper' => $paper, 'withChoice' => true]) ?>
         <?php // paper status + versions side by side ***************************************************** ?>
         <div class="row" id="status-versions-row">
             <div class="col-sm-7 col-status">

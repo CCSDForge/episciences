@@ -506,6 +506,7 @@ return array(
     'Manuscrit' => 'Manuscript',
     'Définir comme manuscrit' => 'Set as manuscript',
     '« %s » est maintenant le manuscrit.' => '“%s” is now the manuscript.',
+    'Télécharger le manuscrit' => 'Download manuscript',
     'Aucun manuscrit désigné.' => 'No manuscript designated.',
     // proceedings
     "Nom de la conférence" => 'Conference title',

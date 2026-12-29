@@ -34,3 +34,9 @@ conflit d'intérêts. Les relecteurs voient l'étiquette, sans pouvoir la change
 
 Une version temporaire contient souvent l'article et la réponse aux relecteurs. L'étiquette évite de les confondre.
 Tant qu'aucun manuscrit n'est désigné parmi plusieurs fichiers, « Aucun manuscrit désigné. » est affiché.
+
+Le bouton **Télécharger le manuscrit**, en haut de la page, ouvre le manuscrit. Il n'apparaît qu'une fois le manuscrit connu ;
+les autres fichiers se téléchargent depuis le bloc **Fichiers**.
+
+Les personnes qui n'ont pas accès aux fichiers (conflit d'intérêts, relecteur qui n'a pas encore accepté l'invitation)
+voient leurs noms, sans bouton ni lien.
