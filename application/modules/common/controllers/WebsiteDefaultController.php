@@ -7,6 +7,11 @@ use Episciences\Upload\UploadChecker;
 
 class WebsiteDefaultController extends Zend_Controller_Action
 {
+    /**
+     * Options of a menu page checked by menuAction() before they are given to the page
+     */
+    private const array CHECKED_PAGE_OPTIONS = ['src', 'permalien', 'labels'];
+
     protected $_session = null;
 
     public function init()
@@ -351,12 +356,10 @@ class WebsiteDefaultController extends Zend_Controller_Action
 
                 $pageid = str_replace('pages_', '', $id);
 
+                $options = self::normalizePageOptions($options);
+
                 // The file of a page only comes from an upload, never from a field of the form
                 unset($options['src']);
-
-                if (isset($_FILES[$id]['name']) && is_array($_FILES[$id]['name'])) {
-                    $options = array_merge($options, $_FILES[$id]['name']);
-                }
 
                 //Cas particulier des filtres
                 if (isset($options['filter']) && is_array($options['filter'])) {
@@ -368,9 +371,9 @@ class WebsiteDefaultController extends Zend_Controller_Action
                 $isFilePage = $currentPage instanceof Episciences_Website_Navigation_Page_File;
                 $uploadError = $isFilePage ? Episciences_Website_Navigation_Page_File::validateUpload($_FILES[$id] ?? null) : null;
 
-                if ($uploadError !== null) {
-                    // Keep the file that was already attached to the page
-                    unset($options['src']);
+                // Without a new valid file, the page keeps the one already attached
+                if ($isFilePage && $uploadError === null) {
+                    $options['src'] = Episciences_Website_Navigation_Page_File::uploadedName($_FILES[$id] ?? null);
                 }
 
                 // Validate permalink before setPage() to avoid file renaming on error
@@ -439,6 +442,24 @@ class WebsiteDefaultController extends Zend_Controller_Action
         $this->view->order = $this->_session->website->getOrder();
         $this->view->pageTypes = $this->_session->website->getPageTypes(true);
 
+    }
+
+    /**
+     * The pages read their options whatever the case of the names: keep a single spelling of the checked ones
+     *
+     * @param array<array-key, mixed> $options
+     * @return array<array-key, mixed>
+     */
+    private static function normalizePageOptions(array $options): array
+    {
+        return array_filter(
+            $options,
+            static function (int|string $name): bool {
+                $lowerName = strtolower((string)$name);
+                return $lowerName === (string)$name || !in_array($lowerName, self::CHECKED_PAGE_OPTIONS, true);
+            },
+            ARRAY_FILTER_USE_KEY
+        );
     }
 
     /**

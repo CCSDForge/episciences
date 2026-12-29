@@ -4,6 +4,8 @@ namespace unit\library\Ccsd\Website;
 
 use Ccsd_Website_Header;
 use PHPUnit\Framework\TestCase;
+use Zend_Db_Adapter_Pdo_Mysql;
+use Zend_Db_Table_Abstract;
 
 /**
  * Unit tests for Ccsd_Website_Header::createHeader() output escaping.
@@ -276,5 +278,53 @@ class Ccsd_Website_HeaderTest extends TestCase
         ]);
 
         self::assertMatchesRegularExpression('/<img[^>]*\salt="[^"]*"/', $html);
+    }
+
+    public function testUploadedLogoIsReadableByTheWebServer(): void
+    {
+        $previousAdapter = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $db = $this->getMockBuilder(Zend_Db_Adapter_Pdo_Mysql::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['_connect', 'delete', 'insert'])
+            ->getMock();
+        Zend_Db_Table_Abstract::setDefaultAdapter($db);
+
+        mkdir($this->layoutDir);
+        $upload = $this->layoutDir . 'upload';
+        file_put_contents($upload, 'image');
+        chmod($upload, 0600); // mode of the files uploaded by PHP
+
+        try {
+            $header = new Ccsd_Website_Header(1, $this->layoutDir, '/public/', $this->layoutDir);
+            $header->setLanguages(['en']);
+            $header->_logos = ['logo_0' => [
+                'type' => 'img',
+                'align' => 'left',
+                'img' => 'logo.png',
+                'img_href' => '',
+                'img_width' => '',
+                'img_height' => '',
+                'img_alt' => '',
+            ]];
+            $header->save([], ['logo_0' => ['name' => ['img' => 'logo.png'], 'tmp_name' => ['img' => $upload]]]);
+        } finally {
+            if ($previousAdapter !== null) {
+                Zend_Db_Table_Abstract::setDefaultAdapter($previousAdapter);
+            }
+        }
+
+        self::assertFileDoesNotExist($upload);
+        self::assertSame(0644, fileperms($this->layoutDir . 'logo.png') & 0777);
+    }
+
+    public function testStoredLogoNameOnlyKeepsItsLastExtension(): void
+    {
+        $header = new Ccsd_Website_Header(1, $this->layoutDir);
+        $header->setHeader(
+            ['logo_0' => ['type' => Ccsd_Website_Header::LOGO_IMG, 'img_tmp' => '']],
+            ['logo_0' => ['name' => ['img' => 'logo.v2.png']]]
+        );
+
+        self::assertSame('logo_v2.png', $header->_logos['logo_0']['img']);
     }
 }

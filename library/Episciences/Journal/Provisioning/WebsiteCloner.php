@@ -217,9 +217,7 @@ final class WebsiteCloner
             return;
         }
 
-        if (!is_dir($targetPublicDir) && !mkdir($targetPublicDir, 0770, true) && !is_dir($targetPublicDir)) {
-            throw new RuntimeException("Directory \"$targetPublicDir\" was not created");
-        }
+        DataDirectoryProvisioner::createDirectory(dirname($targetPublicDir), basename($targetPublicDir));
 
         if (!copy($sourceFile, $targetFile)) {
             throw new RuntimeException("Failed to copy logo file \"$sourceFile\" to \"$targetFile\"");

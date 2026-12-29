@@ -176,4 +176,39 @@ final class PublicFileStoreTest extends TestCase
         self::assertSame('report_2.pdf', PublicFileStore::uniqueSanitizedName('report.pdf', $this->uploads, true));
         self::assertSame('report.pdf', PublicFileStore::uniqueSanitizedName('report.pdf', $this->uploads, false));
     }
+
+    public function testMovedFileIsReadableByTheWebServer(): void
+    {
+        $source = $this->uploads . '/upload';
+        $destination = $this->root . '/logo.png';
+        file_put_contents($source, 'content');
+        chmod($source, 0600);
+
+        self::assertTrue(PublicFileStore::move($source, $destination));
+
+        self::assertFileDoesNotExist($source);
+        self::assertStringEqualsFile($destination, 'content');
+        self::assertSame(0644, fileperms($destination) & 0777);
+    }
+
+    public function testMoveReportsAMissingSource(): void
+    {
+        self::assertFalse(@PublicFileStore::move($this->uploads . '/missing', $this->root . '/logo.png'));
+        self::assertFileDoesNotExist($this->root . '/logo.png');
+    }
+
+    public function testStoredNameConvertsToAsciiBeforeRemovingTheDots(): void
+    {
+        foreach (["report\u{FF0E}v2.png", "report\u{FF0F}v2.png", "report\u{2024}v2.png"] as $name) {
+            $stored = PublicFileStore::storedName($name);
+
+            self::assertSame('report_v2.png', $stored);
+            self::assertSame('report_v2.png', PublicFileStore::uniqueSanitizedName($stored));
+        }
+    }
+
+    public function testStoredNameAcceptsANameThatIsNotUtf8(): void
+    {
+        self::assertStringEndsWith('.png', PublicFileStore::storedName("caf\xE9.png"));
+    }
 }

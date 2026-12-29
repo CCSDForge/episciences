@@ -89,7 +89,7 @@ class Episciences_HTMLPurifier extends HTMLPurifier
 
         $commonOptions = [
             'Core.Encoding' => self:: $CORE_ENCODING,
-            'Cache.SerializerPath' =>'/tmp/HTMLPurifier/DefinitionCache'
+            'Cache.SerializerPath' => rtrim(sys_get_temp_dir(), '/') . '/HTMLPurifier/DefinitionCache'
         ];
 
         $defaultOptions = [

@@ -235,6 +235,7 @@ final class Ccsd_Website_StyleSaveTest extends TestCase
 
         $firstTmp = $this->uploadDir . 'png_1';
         file_put_contents($firstTmp, $bytes);
+        chmod($firstTmp, 0600); // mode of the files uploaded by PHP
         $this->styleWithUploadedFile($firstTmp)->save([
             'navigation' => 'tabs',
             'type' => 'form',
@@ -252,6 +253,7 @@ final class Ccsd_Website_StyleSaveTest extends TestCase
         ]);
 
         self::assertSame(['my_php.png', 'my_php_1.png', 'style.css'], $this->publicFiles());
+        self::assertSame(0644, fileperms($this->publicDir . 'my_php.png') & 0777, 'readable by the web server');
         $bgRows = array_values(array_filter(
             array_column($this->insertedRows, 'bind'),
             static fn(array $row): bool => ($row['SETTING'] ?? '') === 'bg_img_file'

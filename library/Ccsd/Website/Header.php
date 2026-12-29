@@ -292,7 +292,7 @@ class Ccsd_Website_Header
             // Only the file of an image logo is stored, under the name set by setHeader()
             $isImageLogo = ($logo['type'] ?? null) === self::LOGO_IMG && ($files[$logoid]['name']['img'] ?? '') !== '';
             if ($isImageLogo && isset($logo['img']) && isset($files[$logoid]['tmp_name']['img']) && is_file($files[$logoid]['tmp_name']['img'])) {
-                rename($files[$logoid]['tmp_name']['img'], $this->_publicDir . $logo['img']);
+                PublicFileStore::move($files[$logoid]['tmp_name']['img'], $this->_publicDir . $logo['img']);
             }
         }
         $this->createHeader();
@@ -328,7 +328,7 @@ class Ccsd_Website_Header
         foreach ($this->_logos as $logoid => $logo) {
             //Logo image
             if (isset($logo['type']) && $logo['type'] == self::LOGO_IMG && isset($files[$logoid]['name']['img']) && $files[$logoid]['name']['img'] != '') {
-                $this->_logos[$logoid]['img'] = PublicFileStore::uniqueSanitizedName((string)$files[$logoid]['name']['img'], (string)$this->_publicDir);
+                $this->_logos[$logoid]['img'] = PublicFileStore::uniqueSanitizedName(PublicFileStore::storedName((string)$files[$logoid]['name']['img']), (string)$this->_publicDir);
             }
         }
 
