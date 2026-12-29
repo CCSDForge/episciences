@@ -6,7 +6,7 @@ namespace unit\modules\journal\views;
 
 use Episciences_Paper;
 use Episciences_Review;
-use PHPUnit\Framework\TestCase;
+use unit\modules\ControllerTestCase;
 use Zend_Controller_Front;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_View;
@@ -16,32 +16,16 @@ use Zend_View;
  * users allowed to answer (see PaperController::isAllowedToAnswerRevisionRequest()), and the temporary version only to
  * the users allowed to record it (see PaperController::isAllowedToWriteTemporaryVersion()).
  */
-final class AnswerRevisionRequestFormTest extends TestCase
+final class AnswerRevisionRequestFormTest extends ControllerTestCase
 {
     private const PCID = 33;
 
-    private ?\Zend_Controller_Request_Abstract $previousRequest = null;
-
     protected function setUp(): void
     {
-        $front = Zend_Controller_Front::getInstance();
-        $this->previousRequest = $front->getRequest();
-
         // The partial only offers the answers on the paper page
         $request = new Zend_Controller_Request_HttpTestCase();
         $request->setControllerName('paper')->setActionName('view');
-        $front->setRequest($request);
-    }
-
-    protected function tearDown(): void
-    {
-        $front = Zend_Controller_Front::getInstance();
-
-        if ($this->previousRequest) {
-            $front->setRequest($this->previousRequest);
-        } else {
-            $front->resetInstance();
-        }
+        Zend_Controller_Front::getInstance()->setRequest($request);
     }
 
     private function render(?bool $isAllowedToWriteTemporaryVersion, bool $isTmpVersionEnabled = true, ?bool $isAllowedToAnswer = true): string
