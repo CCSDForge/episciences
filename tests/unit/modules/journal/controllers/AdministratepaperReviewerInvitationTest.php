@@ -8,6 +8,7 @@ use AdministratepaperController;
 use Ccsd_Db_Adapter_Cas;
 use Ccsd_User_Models_UserMapper;
 use Ccsd_View_Helper_Message;
+use Episciences\Reviewer\InvitationToken;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Mail;
@@ -186,7 +187,7 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         return array_values($messages);
     }
 
-    private function invite(string $reviewer): DispatchResult
+    private function invite(string $reviewer, string $body = 'Would you review paper %%PERMANENT_ARTICLE_ID%%?'): DispatchResult
     {
 
         $request = $this->postRequest([
@@ -195,7 +196,7 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
             'reviewer' => $reviewer,
             'deadline' => '2026-03-01',
             'subject' => 'Invitation for paper %%PERMANENT_ARTICLE_ID%%',
-            'body' => 'Would you review paper %%PERMANENT_ARTICLE_ID%%?',
+            'body' => $body,
         ], false, ['docid' => (string)self::DOCID]);
 
         return $this->dispatch(AdministratepaperController::class, 'savereviewerinvitation', $request);
@@ -547,5 +548,40 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
         $mails = $this->loggedMails();
         self::assertCount(1, $mails);
         self::assertStringContainsString('review paper ' . self::PAPERID . '?', (string)($mails[0]['bodyText'] ?? ''));
+    }
+
+    /**
+     * The invitation link holds the token that gives access to the invitation: it must never lead to another site
+     */
+    public function testInvitationMailLinksToTheJournalWhateverTheHostOfTheRequest(): void
+    {
+        if (!(new InvitationToken())->isConfigured()) {
+            self::markTestSkipped('REVIEWER_INVITATION_HMAC_SECRET not configured.');
+        }
+
+        $previousHost = $_SERVER['HTTP_HOST'] ?? null;
+        $_SERVER['HTTP_HOST'] = 'forged-host.example.org';
+        try {
+            $this->invite(
+                json_encode(['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en'], JSON_THROW_ON_ERROR),
+                '<p>%%INVITATION_URL%%</p><p>%%PAPER_URL%%</p><p>%%RECIPIENT_USERNAME_LOST_LOGIN%%</p><p>%%RECIPIENT_FORGOTTEN_USERNAME_LINK%%</p>'
+            );
+        } finally {
+            if ($previousHost === null) {
+                unset($_SERVER['HTTP_HOST']);
+            } else {
+                $_SERVER['HTTP_HOST'] = $previousHost;
+            }
+        }
+
+        $mails = $this->loggedMails();
+        self::assertCount(1, $mails);
+        $site = preg_quote(rtrim(APPLICATION_URL, '/'), '~');
+        self::assertMatchesRegularExpression(
+            "~^<p>$site/reviewer/invitation/id/\\d+(?:/lang/en)?/token/[0-9a-f]{64}</p>"
+            . "<p>$site/paper/view/id/" . self::DOCID . '</p>'
+            . "<p>$site/user/lostlogin</p><p>$site/user/lostlogin</p>$~",
+            (string)($mails[0]['bodyHtml'] ?? '')
+        );
     }
 }

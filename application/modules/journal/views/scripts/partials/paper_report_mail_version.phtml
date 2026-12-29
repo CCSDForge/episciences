@@ -37,7 +37,8 @@
                 <?php if ($criterion->hasAttachment()) :
                     ?><strong><?= $this->translate('Fichier'); ?></strong>
                     <div>
-                        <a href="<?= SERVER_PROTOCOL . '://' . $_SERVER['HTTP_HOST'] . '/' . $this->report->getDocid() . '/report/' . $this->report->getId() . '/' . $criterion->getAttachment() ?>" target="_blank">
+                        <?php // trusted APPLICATION_URL, not the Host header of the request ?>
+                        <a href="<?= $this->escape(rtrim(APPLICATION_URL, '/') . '/' . $this->report->getDocid() . '/report/' . $this->report->getId() . '/' . $criterion->getAttachment()) ?>" target="_blank">
                             <?= $this->translate('Télécharger le fichier', $this->locale) ?>
                         </a>
                     </div>
