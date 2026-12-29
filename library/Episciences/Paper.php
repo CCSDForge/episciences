@@ -471,7 +471,8 @@ class Episciences_Paper
      * @var array
      */
     private $_versionsIds;
-    private $_previousVersions;
+    /** @var array<int, array<int, Episciences_Paper>> previous versions, by filter: 1 with the temporary versions, 0 without */
+    private array $_previousVersions = [];
     private $_metadata;
     /** @var Episciences_User */
     private $_submitter;
@@ -1129,7 +1130,7 @@ class Episciences_Paper
 
     /**
      * Latest version of this paper submitted from a repository, up to this version.
-     * Not based on getPreviousVersions(), which keeps its first result whatever its parameters.
+     * Not based on getPreviousVersions(), which builds every version and excludes the ones with the same date.
      * @return Episciences_Paper|null
      * @throws Zend_Db_Statement_Exception
      */
@@ -1973,16 +1974,10 @@ class Episciences_Paper
         $tmp = null;
         $sPreviousVersions = null;
 
-        $aOPreviousVersions = $this->getPreviousVersions() ?? [];
-        if ($aOPreviousVersions === null) {
-            return null;
-        }
+        // Only the versions submitted from a repository: a temporary version has no repository identifier
+        $aOPreviousVersions = $this->getPreviousVersions(false, false) ?? [];
         /** @var Episciences_Paper $oPaper */
         foreach ($aOPreviousVersions as $oPaper) {
-
-            if ($oPaper->isTmp()) {
-                $this->processTmpVersion($oPaper);
-            }
 
             $tmp = [
                 'identifiers' => [
@@ -2024,39 +2019,52 @@ class Episciences_Paper
      */
     public function getPreviousVersions(bool $isCurrentVersionIncluded = false, bool $includeTempVersions = true): ?array
     {
-        if (($isCurrentVersionIncluded || !isset($this->_previousVersions)) && $this->getPaperid() !== $this->getDocid()) {
-
-            $this->_previousVersions = null;
-            $parentId = $this->getPaperid();
-
-            if ($parentId) {
-
-                $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-                $sql = $db->select()
-                    ->from(T_PAPERS)
-                    ->where('PAPERID = ?', $parentId);
-
-                if (!$includeTempVersions) {
-                    $sql->where('REPOID != 0');
-                }
-
-                !$isCurrentVersionIncluded ? $sql->where('`WHEN` < ?', $this->getWhen()) : $sql->where('`WHEN` <= ?', $this->getWhen());
-
-                $sql->order('WHEN DESC');
-
-                $results = $db->fetchAssoc($sql);
-                $papers = [];
-
-                if ($results) {
-                    foreach ($results as $paperId => $result) {
-                        $papers[$paperId] = new Episciences_Paper($result);
-                    }
-                    $this->_previousVersions = $papers;
-                }
-            }
+        if ($this->getPaperid() === $this->getDocid()) {
+            return null;
         }
 
-        return $this->_previousVersions;
+        $filter = (int)$includeTempVersions;
+
+        // The list with the current version is never kept: it is not the list of the previous versions
+        if (!$isCurrentVersionIncluded && isset($this->_previousVersions[$filter])) {
+            return $this->_previousVersions[$filter];
+        }
+
+        $papers = $this->fetchVersions($isCurrentVersionIncluded, $includeTempVersions);
+
+        if (empty($papers)) {
+            return null;
+        }
+
+        if (!$isCurrentVersionIncluded) {
+            $this->_previousVersions[$filter] = $papers;
+        }
+
+        return $papers;
+    }
+
+    /**
+     * @return array<int, Episciences_Paper> versions of this paper by docid, up to this one, latest first
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function fetchVersions(bool $isCurrentVersionIncluded, bool $includeTempVersions): array
+    {
+        if (!$this->getPaperid()) {
+            return [];
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $sql = $db->select()
+            ->from(T_PAPERS)
+            ->where('PAPERID = ?', $this->getPaperid())
+            ->where($isCurrentVersionIncluded ? '`WHEN` <= ?' : '`WHEN` < ?', $this->getWhen())
+            ->order('WHEN DESC');
+
+        if (!$includeTempVersions) {
+            $sql->where('REPOID != 0');
+        }
+
+        return array_map(static fn(array $row): Episciences_Paper => new Episciences_Paper($row), $db->fetchAssoc($sql));
     }
 
     /**
