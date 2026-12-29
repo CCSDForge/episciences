@@ -328,7 +328,7 @@ class Ccsd_Website_Header
         foreach ($this->_logos as $logoid => $logo) {
             //Logo image
             if (isset($logo['type']) && $logo['type'] == self::LOGO_IMG && isset($files[$logoid]['name']['img']) && $files[$logoid]['name']['img'] != '') {
-                $this->_logos[$logoid]['img'] = PublicFileStore::uniqueSanitizedName((string)$files[$logoid]['name']['img'], (string)$this->_publicDir);
+                $this->_logos[$logoid]['img'] = PublicFileStore::uniqueSanitizedName(PublicFileStore::storedName((string)$files[$logoid]['name']['img']), (string)$this->_publicDir);
             }
         }
 

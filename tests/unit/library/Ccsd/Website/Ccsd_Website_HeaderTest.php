@@ -316,4 +316,15 @@ class Ccsd_Website_HeaderTest extends TestCase
         self::assertFileDoesNotExist($upload);
         self::assertSame(0644, fileperms($this->layoutDir . 'logo.png') & 0777);
     }
+
+    public function testStoredLogoNameOnlyKeepsItsLastExtension(): void
+    {
+        $header = new Ccsd_Website_Header(1, $this->layoutDir);
+        $header->setHeader(
+            ['logo_0' => ['type' => Ccsd_Website_Header::LOGO_IMG, 'img_tmp' => '']],
+            ['logo_0' => ['name' => ['img' => 'logo.v2.png']]]
+        );
+
+        self::assertSame('logo_v2.png', $header->_logos['logo_0']['img']);
+    }
 }
