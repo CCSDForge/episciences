@@ -81,6 +81,24 @@ describe('reassign-editor replaceTags', () => {
         );
     });
 
+    test('every occurrence of a tag is replaced', () => {
+        // the default assignment mail links twice to the paper
+        const container = document.createElement('div');
+        container.innerHTML = replaceTags(
+            '<a href="%%PAPER_URL%%">#%%ARTICLE_ID%%</a> <a href="%%PAPER_URL%%">this page</a> %%ARTICLE_ID%%',
+            editor,
+            'en',
+            true
+        );
+
+        expect(
+            [...container.querySelectorAll('a')].map(a =>
+                a.getAttribute('href')
+            )
+        ).toEqual([paper.url, paper.url]);
+        expect(container.textContent).toBe('#42 this page 42');
+    });
+
     test('the subject gets the raw values', () => {
         expect(
             replaceTags(

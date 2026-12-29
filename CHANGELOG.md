@@ -166,6 +166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mail reinviting a reviewer to a new version: `%%PAPER_SUBMISSION_DATE%%` is the submission date of the article, as in the other mails, instead of the date of the previous version.
 - Temporary versions: the repository link leads to the repository version they were made from (e.g. 2.01 to version 2), with its own identifier and repository. In the JSON document of the paper, read by the API, `repository.doc_url` is this link and `repository.paper_url` is `null`; both held a malformed URL. Run `papers:update-document` to refresh the stored documents.
 - [#1671](https://github.com/CCSDForge/episciences/issues/1671): Mail history: the detail of a mail no longer shows some accented letters and special characters as HTML entities (e.g. `&eacute;`); the mails sent were correct.
+- [#1721](https://github.com/CCSDForge/episciences/issues/1721): Paper management: in the reassignment window, every occurrence of a tag is replaced (the second link to the paper was empty in the default mail); in the reviewer invitation window, a title or a name containing `$$` or `$&` is no longer altered
 
 ### Removed
 
