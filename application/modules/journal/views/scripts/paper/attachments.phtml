@@ -41,7 +41,7 @@ $isFileRequired = isset($attribsForm['data-file-required']);
                 <span id="help-block-<?= $pcId; ?>" class="help-block text-info"><?= $description; ?></span>
                 <button type="button" id="upload_button_<?= $pcId; ?>" class="upload_button btn btn-default btn-xs select-files"
                         aria-describedby="<?= $isFileRequired ? "file-required-$pcId file-required-error-$pcId " : '' ?>help-block-<?= $pcId; ?>">
-                    <span class="glyphicon glyphicon-folder-open" aria-hidden="true"></span>
+                    <span class="fa-solid fa-folder-open" aria-hidden="true"></span>
                     <?= $this->translate('Ajouter des fichiers') . '...'; ?>
                 </button>
                 <input id="upload_input_<?= $pcId; ?>" class="upload_input" type="file" multiple/>
