@@ -1030,9 +1030,11 @@ class Episciences_Submit
 
             if ($isNewVersion) {
                 $docId = null; // validation
+            } else {
+                // Already submitted: the author may replace it. A new version requested by the journal is not a duplicate
+                $result['status'] = 2;
             }
 
-            $result['status'] = 2;
             $result['hookVersion'] = $previousPaper->getVersion() + 1;
         }
     }

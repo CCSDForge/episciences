@@ -105,6 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cryptology ePrint: the author can answer a revision request with a new version again. The form reported the document as already submitted and could not be sent.
 - Solr indexing and Crossref deposit workers: the journal settings, volumes, sections and user names kept in memory are cleared before each message, so that a change is not missed until the worker restarts.
 - [#1707](https://github.com/CCSDForge/episciences/pull/1707): Paper page: the title of the paper is now the main heading of the page, for screen readers. Its appearance does not change.
 - [#1700](https://github.com/CCSDForge/episciences/pull/1700): Login button: the page to return to is given only once in the URL, and is kept when the button is used again from the login page.
