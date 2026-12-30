@@ -179,5 +179,10 @@
   "NEXT": {
     "BASE_URL": "https://next.example.org",
     "REVALIDATION_SECRET": "generate-a-long-random-secret-eg-openssl-rand-hex-32"
+  },
+  "TCA": {
+    "BASE_URL": "https://episciences.turnitin.com",
+    "API_KEY": "YOUR-TURNITIN-API-KEY",
+    "WEBHOOK_SECRET": ""
   }
 }

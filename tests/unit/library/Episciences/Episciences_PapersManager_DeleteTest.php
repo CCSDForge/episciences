@@ -61,6 +61,11 @@ final class Episciences_PapersManager_DeleteTest extends TestCase
         'solr_enqueue_failures',
         // Failed Crossref update enqueues: the worker sends nothing for a paper that no longer exists
         'crossref_deposit_enqueue_failures',
+        // Turnitin checks outlive the paper: they hold the Turnitin submission ids that the GDPR erasure and the
+        // retention purge (5 years after the check for a deleted paper) need to delete the manuscript at Turnitin
+        'tca_submissions',
+        // Failed Turnitin enqueues: the worker stops a check whose paper no longer exists
+        'tca_enqueue_failures',
     ];
 
     private const SHARED_TABLES = [

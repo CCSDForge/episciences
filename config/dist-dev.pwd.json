@@ -134,5 +134,10 @@
   },
   "UPLOADED_FILE": {
     "HMAC_SECRET": "four other random words"
+  },
+  "TCA": {
+    "BASE_URL": "https://<tenant>.tii-sandbox.com",
+    "API_KEY": "",
+    "WEBHOOK_SECRET": ""
   }
 }

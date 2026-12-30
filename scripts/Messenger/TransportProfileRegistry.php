@@ -6,6 +6,7 @@ require_once __DIR__ . '/TransportProfileInterface.php';
 require_once __DIR__ . '/SolrIndexProfile.php';
 require_once __DIR__ . '/NextRevalidationProfile.php';
 require_once __DIR__ . '/CrossrefDepositProfile.php';
+require_once __DIR__ . '/TcaProfile.php';
 
 /**
  * Maps a --transport name to its TransportProfileInterface. Deliberately
@@ -54,6 +55,7 @@ final class TransportProfileRegistry
             'solr_index' => new SolrIndexProfile(),
             'next_revalidation' => new NextRevalidationProfile(),
             'crossref_deposit' => new CrossrefDepositProfile(),
+            'tca' => new TcaProfile(),
         ];
     }
 }

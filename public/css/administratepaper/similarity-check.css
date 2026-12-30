@@ -1,0 +1,32 @@
+/* Turnitin similarity check panel of the paper page (spec §6.3).
+   Score badge: green below 15 %, orange from 15 to 30 %, red above 30 %.
+   The colours keep a contrast of at least 4.5:1 with their text (WCAG 2.1 AA), and the badge also says the level. */
+.similarity-check-score {
+    display: inline-block;
+    padding: 0.2em 0.6em;
+    border-radius: 0.25em;
+    font-weight: bold;
+}
+
+.similarity-check-score-low {
+    background-color: #1e7b34;
+    color: #fff;
+}
+
+.similarity-check-score-medium {
+    background-color: #f0ad4e;
+    color: #212529;
+}
+
+.similarity-check-score-high {
+    background-color: #b52b27;
+    color: #fff;
+}
+
+.similarity-check-actions .btn {
+    margin: 0.5em 0.5em 0 0;
+}
+
+.similarity-check-body:focus {
+    outline: none;
+}

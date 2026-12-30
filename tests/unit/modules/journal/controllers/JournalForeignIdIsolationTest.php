@@ -268,6 +268,12 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'website-news' => \unit\modules\common\controllers\WebsiteDefaultControllerNewsTest::class,
         'website-public' => \unit\modules\common\controllers\WebsiteDefaultControllerMenuAccessTest::class,
         'website-style' => \unit\modules\common\controllers\WebsiteDefaultControllerStyleTest::class,
+        'similaritycheck-pdf' => SimilaritycheckControllerTest::class,
+        'similaritycheck-refresh' => SimilaritycheckControllerTest::class,
+        'similaritycheck-retry' => SimilaritycheckControllerTest::class,
+        'similaritycheck-start' => SimilaritycheckControllerTest::class,
+        'similaritycheck-status' => SimilaritycheckControllerTest::class,
+        'similaritycheck-viewer' => SimilaritycheckControllerTest::class,
     ];
 
     /**

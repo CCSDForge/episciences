@@ -415,6 +415,11 @@ function fixUndefinedConstantsForCodeAnalysis(): void
         define('NEXT_BASE_URL', '');
         define('NEXT_REVALIDATION_SECRET', '');
 
+        // Turnitin Core API (similarity check)
+        define('TCA_BASE_URL', '');
+        define('TCA_API_KEY', '');
+        define('TCA_WEBHOOK_SECRET', '');
+
         // Reviewer invitation link token
         define('REVIEWER_INVITATION_HMAC_SECRET', '');
 

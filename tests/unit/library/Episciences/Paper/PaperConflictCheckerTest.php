@@ -32,6 +32,45 @@ final class PaperConflictCheckerTest extends TestCase
         yield 'switched user answered no while logged no' => [true, true, false, true, $no, $no, false];
     }
 
+    /**
+     * conflictingAnswers() gives, for each case of evaluate(), the same verdict: a paper is in conflict when the
+     * answer of a listed uid is one of its answers.
+     */
+    #[DataProvider('evaluationCases')]
+    public function testConflictingAnswersAgreeWithEvaluate(
+        bool $isCoiEnabled,
+        bool $isAllowedToDeclareConflict,
+        bool $hasOnlyAdministratorRole,
+        bool $isSignedInAs,
+        string $authAnswer,
+        string $suAnswer,
+        bool $expected,
+    ): void {
+        $byUid = PaperConflictChecker::conflictingAnswers(
+            isCoiEnabled: $isCoiEnabled,
+            isAllowedToDeclareConflict: $isAllowedToDeclareConflict,
+            hasOnlyAdministratorRole: $hasOnlyAdministratorRole,
+            loggedUid: 10,
+            suUid: $isSignedInAs ? 20 : null,
+        );
+        $answerOf = [10 => $authAnswer, 20 => $suAnswer];
+        $inConflict = false;
+        foreach ($byUid as $uid => $answers) {
+            $inConflict = $inConflict || in_array($answerOf[$uid], $answers, true);
+        }
+
+        self::assertSame($expected, $inConflict);
+    }
+
+    public function testAPaperWithoutAnswerCountsAsLaterExceptForAnAdministratorOnly(): void
+    {
+        $later = Episciences_Paper_Conflict::AVAILABLE_ANSWER['later'];
+
+        self::assertContains($later, PaperConflictChecker::conflictingAnswers(true, true, false, 10, null)[10]);
+        self::assertNotContains($later, PaperConflictChecker::conflictingAnswers(true, false, true, 10, null)[10]);
+        self::assertSame([], PaperConflictChecker::conflictingAnswers(true, false, false, 10, null), 'cannot declare a conflict');
+    }
+
     #[DataProvider('evaluationCases')]
     public function testEvaluateMatchesConflictRules(
         bool $isCoiEnabled,
