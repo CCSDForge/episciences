@@ -6,6 +6,7 @@ const {
     inviteKnownReviewer,
     acceptReviewInvitation,
 } = require('../../helpers/editorial-workflow');
+const { waitForModalOpened } = require('../../helpers/modal');
 
 const REVIEWER_EMAIL = 'e2e_reviewer@example.org';
 const REVIEWER_NAME = /E2E Reviewer/i;
@@ -47,6 +48,7 @@ async function createReviewerReminder(page, type) {
     await page.locator('#addreminder').click();
     const modal = page.locator('#modal-box');
     await expect(modal.locator('#reminder_form')).toBeVisible();
+    await waitForModalOpened(modal);
     await modal.locator('#type').selectOption(type);
     await modal.locator('#recipient').selectOption('reviewer');
     // The form only accepts a delay of one day or more
@@ -119,6 +121,7 @@ test.describe('Automatic reviewer reminders', () => {
                 const deadlineInput = modal.locator('#deadline-id');
                 // The modal content is loaded over AJAX
                 await expect(deadlineInput).toBeVisible({ timeout: 15000 });
+                await waitForModalOpened(modal);
                 await adminPage.waitForFunction(() => Boolean(window.tinymce?.get('body')?.initialized));
 
                 // The new deadline has to stay within the bounds the journal allows around the current one
