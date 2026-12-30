@@ -4,7 +4,6 @@ namespace unit\library\Episciences;
 
 use Episciences_Tools;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
 
 
 class Episciences_ToolsTest extends TestCase
@@ -49,14 +48,13 @@ class Episciences_ToolsTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // Security S5 — XSS in getTmpFilesLinks() (source inspection)
+    // Security S5 — XSS in the links to the files of the temporary versions
     // -------------------------------------------------------------------------
 
     /**
      * Regression S5: $fileName from JSON payload injected into href and link text
      * without encoding — allows XSS and path traversal.
-     * The fix encodes the file name in the href (buildTmpFileUrl(), see testBuildTmpFileUrl*()) and uses
-     * htmlspecialchars() for the href and the display text.
+     * The fix encodes the file name in the href (buildTmpFileUrl()). See also ManuscriptDownloadButtonTest.
      */
     public function testBuildTmpFileUrlLinksWithThePaperId(): void
     {
@@ -71,30 +69,6 @@ class Episciences_ToolsTest extends TestCase
             Episciences_Tools::buildTmpFileUrl(10, 'réponse #2?%".pdf')
         );
     }
-
-    public function testBuildHtmlTmpDocUrlsEscapesFileName(): void
-    {
-        $method = new ReflectionMethod(Episciences_Tools::class, 'buildHtmlTmpDocUrls');
-        $lines = file($method->getFileName());
-        $source = implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
-
-        self::assertStringContainsString(
-            'self::buildTmpFileUrl(',
-            $source,
-            'Security S5: $fileName must be encoded by buildTmpFileUrl() in the href attribute'
-        );
-        self::assertMatchesRegularExpression(
-            '/htmlspecialchars\s*\(\s*\$href/',
-            $source,
-            'Security S5: href must be escaped with htmlspecialchars() before HTML injection'
-        );
-        self::assertMatchesRegularExpression(
-            '/htmlspecialchars\s*\(\s*\$fileName/',
-            $source,
-            'Security S5: $fileName must be escaped with htmlspecialchars() in the link text'
-        );
-    }
-
 
     private function makeAttachmentSandbox(): array
     {

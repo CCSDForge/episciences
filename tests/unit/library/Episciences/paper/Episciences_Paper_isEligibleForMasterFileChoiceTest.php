@@ -6,6 +6,7 @@ namespace unit\library\Episciences\paper;
 
 use Episciences_Paper;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -107,5 +108,27 @@ final class Episciences_Paper_isEligibleForMasterFileChoiceTest extends TestCase
         $result = $this->paper->isEligibleForMasterFileChoice();
 
         self::assertFalse($result);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, bool}>
+     */
+    public static function temporaryVersionProvider(): iterable
+    {
+        yield 'several files' => ['12/["a.pdf","b.docx"]', true, true];
+        yield 'several files, user not allowed' => ['12/["a.pdf","b.docx"]', false, false];
+        yield 'single file: nothing to choose' => ['12/["a.pdf"]', true, false];
+        yield 'malformed identifier' => ['a.pdf', true, false];
+    }
+
+    #[DataProvider('temporaryVersionProvider')]
+    public function testTemporaryVersion(string $identifier, bool $isAllowed, bool $expected): void
+    {
+        $this->paper->method('hasFilesEnrichment')->willReturn(false);
+        $this->paper->method('isAllowedToEditMasterFile')->willReturn($isAllowed);
+        $this->paper->setRepoid(0);
+        $this->paper->setIdentifier($identifier);
+
+        self::assertSame($expected, $this->paper->isEligibleForMasterFileChoice());
     }
 }

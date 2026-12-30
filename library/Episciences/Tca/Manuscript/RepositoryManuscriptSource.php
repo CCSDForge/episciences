@@ -10,6 +10,8 @@ use Episciences\Http\PublicAddressGuard;
 use Episciences\Http\RefusedAddressException;
 use Episciences\Http\UnresolvedHostException;
 use Episciences\Log\LoggerFactory;
+use Episciences\Paper\TemporaryVersion\FileList;
+use Episciences\Paper\TemporaryVersion\ManuscriptDesignation;
 use Episciences\Tca\Contract\ManuscriptFile;
 use Episciences\Tca\Contract\ManuscriptSourceInterface;
 use Episciences\Tca\Contract\ManuscriptTemporarilyUnavailableException;
@@ -51,8 +53,8 @@ use Throwable;
  * after the similarity check.
  *
  * Temporary versions are the other exception: their files are uploaded to Episciences, never to a repository,
- * and read from the journal files. Nothing designates the manuscript among several attached files
- * (the article and the answer to the reviewers, for instance): only a temporary version with a single file is checked.
+ * and read from the journal files. Among several attached files (the article and the answer to the reviewers,
+ * for instance), only the one designated as the manuscript is checked (see ManuscriptDesignation).
  * Remote files are streamed to a temporary file (never fully loaded in memory), which gives
  * the exact size required by the Turnitin upload. Redirects are followed by hand so that
  * the body of an intermediate response never ends up in the downloaded file, and so that
@@ -150,6 +152,7 @@ final readonly class RepositoryManuscriptSource implements ManuscriptSourceInter
      * @param Closure(): float|null $clock current time in seconds, microtime(true) by default
      * @param Closure(Episciences_Paper): ?string|null $journalFilesDirectory files directory of the journal
      *        of a paper (data/{journal code}/files), holding the files of its temporary versions
+     * @param ManuscriptDesignation $designation which file of a temporary version is the manuscript
      */
     public function __construct(
         private ClientInterface $httpClient,
@@ -161,7 +164,8 @@ final readonly class RepositoryManuscriptSource implements ManuscriptSourceInter
         ?PublicAddressGuard $addressGuard = null,
         ?Closure $dataDescriptorLoader = null,
         ?Closure $clock = null,
-        ?Closure $journalFilesDirectory = null
+        ?Closure $journalFilesDirectory = null,
+        private ManuscriptDesignation $designation = new ManuscriptDesignation()
     ) {
         $this->paperLoader = $paperLoader ?? $this->defaultPaperLoader(...);
         $this->mainFileLoader = $mainFileLoader ?? $this->defaultMainFileLoader(...);
@@ -286,23 +290,25 @@ final readonly class RepositoryManuscriptSource implements ManuscriptSourceInter
     }
 
     /**
-     * The single file attached to a temporary version, uploaded to Episciences: no download.
+     * The manuscript of a temporary version, uploaded to Episciences: no download.
      *
      * @throws ManuscriptTooLargeException
      */
     private function fromTemporaryVersion(Episciences_Paper $paper): ?ManuscriptFile
     {
         $docId = (int) $paper->getDocid();
-        $files = self::temporaryVersionFiles((string) $paper->getIdentifier());
+        $files = FileList::fromIdentifier((string) $paper->getIdentifier());
 
-        if ($files === null || $files['names'] === []) {
+        if ($files === null || $files->names === []) {
             $this->logUnavailable($docId, 'temporary version without usable file', ['identifier' => $paper->getIdentifier()]);
             return null;
         }
 
+        $manuscript = $this->designation->find($paper);
+
         // The manuscript cannot be told from the other files (answer to the reviewers, sources...)
-        if (count($files['names']) > 1) {
-            $this->logUnavailable($docId, 'temporary version with several files, none designated as the manuscript', ['files' => $files['names']]);
+        if ($manuscript === null) {
+            $this->logUnavailable($docId, 'temporary version with several files, none designated as the manuscript', ['files' => $files->names]);
             return null;
         }
 
@@ -315,40 +321,9 @@ final readonly class RepositoryManuscriptSource implements ManuscriptSourceInter
 
         return $this->fromLocalFile(
             $docId,
-            sprintf('%s/%d/tmp/%s', rtrim($directory, '/'), $files['paperId'], $files['names'][0]),
+            sprintf('%s/%d/tmp/%s', rtrim($directory, '/'), $files->paperId, $manuscript),
             'temporary version file'
         );
-    }
-
-    /**
-     * The identifier of a temporary version is "{paperid}/" followed by the JSON list of its file names,
-     * or by a single file name for the oldest versions. Versions recorded before the names were reindexed hold
-     * a JSON object instead of a list ({"1":"article.pdf"} when the first upload failed): only the names count.
-     *
-     * @return array{paperId: int, names: list<string>}|null null when the identifier is malformed
-     *         or a name has a directory part
-     */
-    private static function temporaryVersionFiles(string $identifier): ?array
-    {
-        [$paperId, $files] = array_pad(explode('/', $identifier, 2), 2, '');
-
-        if (!ctype_digit($paperId) || (int) $paperId <= 0 || $files === '') {
-            return null;
-        }
-
-        $isJson = (str_starts_with($files, '[') || str_starts_with($files, '{')) && json_validate($files);
-        $decoded = $isJson ? json_decode($files, true) : [$files];
-        $names = array_values(is_array($decoded) ? $decoded : []);
-
-        foreach ($names as $name) {
-            // The name is joined to a directory: no directory part allowed
-            if (!SafeFileName::isBare($name)) {
-                return null;
-            }
-        }
-
-        /** @var list<string> $names */
-        return ['paperId' => (int) $paperId, 'names' => $names];
     }
 
     /**

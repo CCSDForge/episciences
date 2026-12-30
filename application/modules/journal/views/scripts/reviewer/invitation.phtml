@@ -1,4 +1,8 @@
-<?php $this->layout()->pageTitle = $this->translate("Invitation à la relecture d'un article");
+<?php
+
+use Episciences\Paper\TemporaryVersion\ManuscriptDownloadButton;
+
+$this->layout()->pageTitle = $this->translate("Invitation à la relecture d'un article");
 $canLinkInvitation = isset($this->displayLinkedInvitationForm) && $this->displayLinkedInvitationForm;
 $displayInvitationDetails = $this->displayInvitationDetails ?? false;
 ?>
@@ -32,8 +36,12 @@ $displayInvitationDetails = $this->displayInvitationDetails ?? false;
 
     <div>
         <?= $this->paper->getXslt() ?>
-        <?= $this->partial('reviewer/invitation_version_files.phtml', ['files' => $this->versionFiles ?? []]) ?>
-        <?= $this->partial('paper/paper_files.phtml', ['paper' => $this->paper]) ?>
+        <?php // Temporary version: the links are those of the invitation, the invitee has no other access to the files ?>
+        <?php $manuscriptButton = (new ManuscriptDownloadButton())->renderWithUrls($this->paper, $this->versionFileUrls ?? []); ?>
+        <?php if ($manuscriptButton !== '') : ?>
+            <p><?= $manuscriptButton ?></p>
+        <?php endif; ?>
+        <?= $this->partial('paper/paper_files.phtml', ['paper' => $this->paper, 'fileUrls' => $this->versionFileUrls ?? []]) ?>
         <?= $this->partial('paper/paper_datasets.phtml', ['paper' => $this->paper, 'metadata' => $this->metadata]) ?>
     </div>
 

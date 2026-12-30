@@ -116,7 +116,6 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         'paper-ajaxgetlastpaperid',
         'paper-continuepublicationprocess',
         'paper-deleteattachmentreport',
-        'paper-getmasterfileform',
         'paper-pdf',
         'paper-postorcidauthor',
         'paper-remove',
@@ -716,7 +715,6 @@ final class JournalForeignIdIsolationTest extends ControllerTestCase
         yield 'paper-updaterecorddata' => [$pc, 'updaterecorddata', 'POST', true, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
         yield 'paper-abandonpublicationprocess' => [$pc, 'abandonpublicationprocess', 'GET', false, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
         yield 'paper-continuepublicationprocess' => [$pc, 'continuepublicationprocess', 'GET', false, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
-        yield 'paper-getmasterfileform' => [$pc, 'getmasterfileform', 'POST', true, ['docid' => (string)self::UNKNOWN_DOCID], ['docid' => (string)self::FOREIGN_DOCID]];
         yield 'paper-pdf' => [$pc, 'pdf', 'GET', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
         yield 'paper-remove' => [$pc, 'remove', 'POST', false, ['id' => (string)self::UNKNOWN_DOCID], ['id' => (string)self::FOREIGN_DOCID]];
         yield 'paper-postorcidauthor' => [$pc, 'postorcidauthor', 'POST', true, ['_raw_json' => ['docid' => self::UNKNOWN_DOCID]], ['_raw_json' => ['docid' => self::FOREIGN_DOCID]]];

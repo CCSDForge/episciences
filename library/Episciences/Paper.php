@@ -15,6 +15,7 @@ use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Episciences\Paper\Spdx\NewVersionLicense;
+use Episciences\Paper\TemporaryVersion\FileList;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
 use Episciences\Search\Solr\JsonResponse;
@@ -6565,10 +6566,18 @@ class Episciences_Paper
         return PaperConflictChecker::isDetected($this);
     }
 
+    /**
+     * Files mirrored from the repository, or several files attached to a temporary version
+     */
     public function isEligibleForMasterFileChoice(): bool
     {
+        if (!$this->hasFilesEnrichment()) {
+            return $this->isTmp()
+                && FileList::fromIdentifier((string)$this->getIdentifier())?->hasSeveralFiles() === true
+                && $this->isAllowedToEditMasterFile();
+        }
+
         return
-            $this->hasFilesEnrichment() &&
             !$this->isDataSetOrSoftware() &&
             count($this->getFiles()) > 0 &&
             $this->isAllowedToEditMasterFile();
