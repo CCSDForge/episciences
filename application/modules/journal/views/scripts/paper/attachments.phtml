@@ -35,7 +35,7 @@ $isFileRequired = isset($attribsForm['data-file-required']);
                 <?php if ($isFileRequired): ?>
                     <p id="file-required-<?= $pcId; ?>">
                         <strong><?= $this->escape($this->translate('Fichier obligatoire :')) ?></strong>
-                        <?= $this->escape($this->translate('joignez votre manuscrit révisé et, si besoin, d\'autres fichiers (réponse aux relecteurs, figures…).')) ?>
+                        <?= $this->escape($this->translate('joignez le manuscrit révisé et, si besoin, d\'autres fichiers (réponse aux relecteurs, figures…).')) ?>
                     </p>
                 <?php endif; ?>
                 <span id="help-block-<?= $pcId; ?>" class="help-block text-info"><?= $description; ?></span>

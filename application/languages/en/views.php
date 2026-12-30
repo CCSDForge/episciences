@@ -3025,7 +3025,7 @@ return array(
     // Tmp version: required file
     "Joignez au moins un fichier : une version temporaire ne peut pas être envoyée sans fichier." => "Attach at least one file: a temporary version cannot be sent without a file.",
     "Fichier obligatoire :" => "File required:",
-    "joignez votre manuscrit révisé et, si besoin, d'autres fichiers (réponse aux relecteurs, figures…)." => "attach your revised manuscript and, if needed, other files (response to the reviewers, figures…).",
+    "joignez le manuscrit révisé et, si besoin, d'autres fichiers (réponse aux relecteurs, figures…)." => "attach the revised manuscript and, if needed, other files (response to the reviewers, figures…).",
     // Tmp version: upload failures
     "Votre version temporaire n'a pas été enregistrée : le téléversement d'au moins un fichier joint a échoué." => "Your temporary version has not been saved: the upload of at least one attached file failed.",
     "Votre réponse n'a pas été enregistrée : le téléversement d'au moins un fichier joint a échoué." => "Your answer has not been saved: the upload of at least one attached file failed.",
