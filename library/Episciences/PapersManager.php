@@ -3,6 +3,7 @@
 use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Hal\HalTeiSource;
 use Episciences\Mail\RecipientFieldDecorator;
+use Episciences\Paper\CoAuthoredPapers;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
@@ -356,6 +357,11 @@ class Episciences_PapersManager
             ->where("DOCID IN (?)", $subQuery)
             ->where("DOCID NOT IN (?)", Episciences_UserManager::getSubmittedPapersQuery(Episciences_Auth::getUid())); //git #148 : L'auteur peut deviner les rédcateurs en charge de son article
 
+        $coAuthoredPapers = CoAuthoredPapers::docIdsQuery($select->getAdapter());
+
+        if ($coAuthoredPapers !== null) {
+            $select->where('DOCID NOT IN (?)', $coAuthoredPapers); // nor a co-author
+        }
 
         if ($roleId === Episciences_User_Assignment::ROLE_REVIEWER) {
 

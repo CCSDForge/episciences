@@ -18,7 +18,7 @@ if ($controller === PaperDefaultController::ADMINISTRATE_PAPER_CONTROLLER) {
     $message = "Aller à la page publique de cet article";
     $url = '/paper/view?id=' . $docId;
 
-} elseif (Episciences_Auth::isAllowedToManageDoi() && !$paper->isOwnerOrCoAuthor()) {
+} elseif (Episciences_Auth::isAllowedToManageDoi() && !$paper->isOwnerOrCoAuthorOfAnyVersion()) {
 
     $message = "Aller à la page de gestion de cet article";
     $url = '/' . PaperDefaultController::ADMINISTRATE_PAPER_CONTROLLER . '/view?id=' . $docId;

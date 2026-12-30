@@ -340,7 +340,7 @@ class AccessTest extends TestCase
     {
         $paper = $this->createMock(Episciences_Paper::class);
         $paper->method('getUid')->willReturn(self::UID_PAPER_AUTHOR);
-        $paper->method('isCoauthor')->willReturn(true);
+        $paper->method('isCoAuthorOfAnyVersion')->willReturn(true);
         $report = $this->createMock(Episciences_Rating_Report::class);
         $report->method('getUid')->willReturn(self::UID_REPORT_AUTHOR);
         $review = $this->createMock(Episciences_Review::class);

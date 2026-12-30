@@ -160,7 +160,7 @@ class Episciences_Rating_Report_Access
         }
 
         // A co-author never reads the reports as editorial staff, whatever their other roles in the journal
-        if ($uid !== null && $uid !== 0 && $paper->isCoauthor()) {
+        if ($uid !== null && $uid !== 0 && $paper->isCoAuthorOfAnyVersion()) {
             return null;
         }
 

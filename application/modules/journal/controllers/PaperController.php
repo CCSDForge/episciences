@@ -211,7 +211,8 @@ class PaperController extends PaperDefaultController
 
         // Computed once: for a non-owner, each call queries the co-authors (not for an anonymous visitor)
         $isOwnerOrCoAuthor = Episciences_Auth::isLogged() && $paper->isOwnerOrCoAuthor();
-        $isCoAuthor = $isOwnerOrCoAuthor && !$paper->isOwner();
+        // Of any version: only withdraws what the editorial staff sees
+        $isCoAuthor = Episciences_Auth::isLogged() && !$paper->isOwner() && $paper->isCoAuthorOfAnyVersion();
 
         // ratings **************************************************
         //[#169]: https://github.com/CCSDForge/episciences/issues/169
@@ -223,7 +224,7 @@ class PaperController extends PaperDefaultController
         if ($isVisibleRatings) {
             $paper->loadRatings();
             $this->view->reports = $paper->getRatings(null, Episciences_Rating_Report::STATUS_COMPLETED, Episciences_Auth::getUser());
-            $this->view->isAllowedToSeeReportDetails = !$isOwnerOrCoAuthor && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
+            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && !$isCoAuthor && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
 
         }
 
@@ -303,7 +304,7 @@ class PaperController extends PaperDefaultController
 
         // reviewers comments **************************************************
         $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $isOwnerOrCoAuthor);
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $isCoAuthor || $paper->isOwner());
         $this->view->comments = $comments;
 
 
@@ -3518,7 +3519,7 @@ class PaperController extends PaperDefaultController
     {
         // fetch reviewers comments
         $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwnerOrCoAuthor());
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwnerOrCoAuthorOfAnyVersion());
 
         $this->view->comments = $comments;
 

@@ -144,11 +144,14 @@ final class PaperControllerPreviousVersionAccessTest extends ControllerTestCase
     }
 
     #[DataProvider('coAuthorRoles')]
-    public function testCoAuthorDoesNotSeeTheReportsAsEditorialStaff(string $role): void
+    public function testCoAuthorDoesNotSeeTheReportsAsEditorialStaff(string $role, bool $isCoAuthorOfThisVersion): void
     {
         $this->givenEncapsulatedJournal();
         $this->assignments[] = ['docid' => self::PREVIOUS_DOCID, 'uid' => self::STAFF_UID, 'role' => $role];
-        $this->assignments[] = ['docid' => self::PREVIOUS_DOCID, 'uid' => self::STAFF_UID, 'role' => Episciences_Acl::ROLE_CO_AUTHOR];
+        if ($isCoAuthorOfThisVersion) {
+            $this->assignments[] = ['docid' => self::PREVIOUS_DOCID, 'uid' => self::STAFF_UID, 'role' => Episciences_Acl::ROLE_CO_AUTHOR];
+        }
+        $this->coAuthoredDocIds = [self::PREVIOUS_DOCID];
         $this->logInAs([Episciences_Acl::ROLE_MEMBER, $role], self::STAFF_UID);
 
         $view = $this->viewPreviousVersion();
@@ -187,7 +190,7 @@ final class PaperControllerPreviousVersionAccessTest extends ControllerTestCase
         ]]);
         $this->givenEncapsulatedJournal();
         if ($isCoAuthor) {
-            $this->assignments[] = ['docid' => self::PREVIOUS_DOCID, 'uid' => self::STAFF_UID, 'role' => Episciences_Acl::ROLE_CO_AUTHOR];
+            $this->coAuthoredDocIds = [self::PREVIOUS_DOCID];
         }
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY], self::STAFF_UID);
 
@@ -198,12 +201,14 @@ final class PaperControllerPreviousVersionAccessTest extends ControllerTestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, bool}>
      */
     public static function coAuthorRoles(): iterable
     {
-        yield 'secretary' => [Episciences_Acl::ROLE_SECRETARY];
-        yield 'assigned editor' => [Episciences_Acl::ROLE_EDITOR];
+        yield 'secretary' => [Episciences_Acl::ROLE_SECRETARY, true];
+        yield 'assigned editor' => [Episciences_Acl::ROLE_EDITOR, true];
+        yield 'secretary, co-author of another version' => [Episciences_Acl::ROLE_SECRETARY, false];
+        yield 'assigned editor, co-author of another version' => [Episciences_Acl::ROLE_EDITOR, false];
     }
 
     /**

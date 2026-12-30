@@ -15,7 +15,7 @@ use Zend_View;
 
 /**
  * What the editorial staff see of a paper they submitted or co-author: in the paper list, neither its reviewers nor
- * its editors, volume and section; on the paper page, no link to its management page.
+ * its editors (nor its volume and section for the submitter); on the paper page, no link to its management page.
  */
 final class CoAuthoredPaperInListTest extends ControllerTestCase
 {
@@ -55,6 +55,7 @@ final class CoAuthoredPaperInListTest extends ControllerTestCase
         $paper->method('getWhen')->willReturn('2026-10-01 10:00:00');
         $paper->method('getReviewers')->willReturn([7 => $reviewer]);
         $paper->method('isOwnerOrCoAuthor')->willReturn($isCoAuthor || $uid === self::UID);
+        $paper->method('isOwnerOrCoAuthorOfAnyVersion')->willReturn($isCoAuthor || $uid === self::UID);
 
         return $paper;
     }
@@ -101,8 +102,20 @@ final class CoAuthoredPaperInListTest extends ControllerTestCase
 
         self::assertStringNotContainsString(self::REVIEWER, $html);
         self::assertStringNotContainsString('id="editors_block_', $html);
-        self::assertSame(3, substr_count($html, 'dont vous êtes co-auteur'), 'volume, section and editors');
+        self::assertSame(1, substr_count($html, 'dont vous êtes co-auteur'), 'editors');
         self::assertStringNotContainsString('déposé vous-même', $html);
+    }
+
+    public function testCoAuthorReadsTheVolumeAndTheSectionWithoutChangingThem(): void
+    {
+        $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
+
+        $html = $this->renderList(5, [self::DOCID => true]);
+
+        self::assertStringContainsString('id="master_volume_name_' . self::DOCID . '"', $html);
+        self::assertStringContainsString('id="section_block_' . self::DOCID . '"', $html);
+        self::assertMatchesRegularExpression('/<button[^>]* disabled\s[^>]*data-modal="master-volume"/', $html);
+        self::assertStringNotContainsString('data-modal="section"', $html);
     }
 
     public function testSubmitterKeepsTheirOwnExplanation(): void

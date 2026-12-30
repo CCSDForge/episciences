@@ -172,7 +172,9 @@ final class AdministratepaperSaveSectionTest extends ControllerTestCase
         $paper->method('isRemoved')->willReturn($state['removed'] ?? false);
         $paper->method('isOwner')->willReturn($state['owner'] ?? false);
         $paper->method('isCoauthor')->willReturn($state['coAuthor'] ?? false);
+        $paper->method('isCoAuthorOfAnyVersion')->willReturn($state['coAuthor'] ?? false);
         $paper->method('isOwnerOrCoAuthor')->willReturn(($state['owner'] ?? false) || ($state['coAuthor'] ?? false));
+        $paper->method('isOwnerOrCoAuthorOfAnyVersion')->willReturn(($state['owner'] ?? false) || ($state['coAuthor'] ?? false));
         $paper->method('isAssignedEditorOrCopyEditor')->willReturn($state['assigned'] ?? false);
         $paper->method('checkConflictResponse')->willReturn($state['conflict'] ?? Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']);
 

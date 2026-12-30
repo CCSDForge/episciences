@@ -79,6 +79,7 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
         $paper->method('isPublished')->willReturn($state['published'] ?? false);
         // The owner is an author; the other authors are co-authors
         $paper->method('isOwnerOrCoAuthor')->willReturn(($state['author'] ?? false) || ($state['owner'] ?? false));
+        $paper->method('isOwnerOrCoAuthorOfAnyVersion')->willReturn(($state['author'] ?? false) || ($state['owner'] ?? false));
         $paper->method('isOwner')->willReturn($state['owner'] ?? false);
         $paper->method('isDeleted')->willReturn($state['deleted'] ?? false);
         $paper->method('isRemoved')->willReturn($state['removed'] ?? false);

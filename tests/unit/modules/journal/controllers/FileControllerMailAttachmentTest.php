@@ -88,7 +88,9 @@ final class FileControllerMailAttachmentTest extends ControllerTestCase
         $paper->method('getDocid')->willReturn(self::DOCID);
         $paper->method('isOwner')->willReturn($state['owner'] ?? false);
         $paper->method('isCoauthor')->willReturn($state['coAuthor'] ?? false);
+        $paper->method('isCoAuthorOfAnyVersion')->willReturn($state['coAuthor'] ?? false);
         $paper->method('isOwnerOrCoAuthor')->willReturn(($state['owner'] ?? false) || ($state['coAuthor'] ?? false));
+        $paper->method('isOwnerOrCoAuthorOfAnyVersion')->willReturn(($state['owner'] ?? false) || ($state['coAuthor'] ?? false));
         $paper->method('isAssignedEditorOrCopyEditor')->willReturn($state['assigned'] ?? false);
         $paper->method('isDeleted')->willReturn($state['deleted'] ?? false);
         $paper->method('isRemoved')->willReturn($state['removed'] ?? false);

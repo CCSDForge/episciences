@@ -6,13 +6,10 @@ namespace unit\modules\journal\controllers;
 
 use ActivityController;
 use AdministratepaperController;
-use Ccsd_User_Models_UserMapper;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
-use Episciences_User_AssignmentsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ReflectionProperty;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 
@@ -28,7 +25,6 @@ final class PaperManagementPagesAccessTest extends ControllerTestCase
 
     private const DOCID = 12;
     private const AUTHOR_UID = 99;
-    private const int CO_AUTHOR_UID = 98;
 
     public static function setUpBeforeClass(): void
     {
@@ -47,14 +43,7 @@ final class PaperManagementPagesAccessTest extends ControllerTestCase
 
     protected function setUp(): void
     {
-        Episciences_User_AssignmentsManager::getCachePool()->clear();
         $this->givenJournal();
-    }
-
-    protected function tearDown(): void
-    {
-        (new ReflectionProperty(Ccsd_User_Models_UserMapper::class, '_cache'))->setValue(null, []);
-        Episciences_User_AssignmentsManager::getCachePool()->clear();
     }
 
     /**
@@ -90,8 +79,9 @@ final class PaperManagementPagesAccessTest extends ControllerTestCase
     public function testCoAuthorWithAnEditorialRoleIsSentToThePaperPage(string $controller, string $role): void
     {
         $this->givenPaper(Episciences_Paper::STATUS_SUBMITTED);
-        $this->givenCoAuthor();
-        $this->logInAs([$role], self::CO_AUTHOR_UID);
+        // Of this version or of another one: the rule is the same
+        $this->coAuthoredDocIds = [self::DOCID];
+        $this->logInAs([$role]);
 
         $result = $this->dispatch($controller, 'view', $this->getRequest([], ['id' => self::DOCID]));
 
@@ -127,46 +117,6 @@ final class PaperManagementPagesAccessTest extends ControllerTestCase
 
         self::assertStringContainsString('/administratepaper/assigned', (string)$result->redirectUrl());
         self::assertContains([AccessLog::ACCESS_REDIRECTED, 'paper_permissions'], $this->loggedEvents());
-    }
-
-    private function givenCoAuthor(): void
-    {
-        $this->db->respondTo(
-            '/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`/',
-            static fn(string $sql): array => str_contains($sql, "'" . Episciences_Acl::ROLE_CO_AUTHOR . "'") ? [[
-                'ID' => 1,
-                'RVID' => RVID,
-                'ITEMID' => self::DOCID,
-                'ITEM' => 'paper',
-                'UID' => self::CO_AUTHOR_UID,
-                'TMP_USER' => 0,
-                'ROLEID' => Episciences_Acl::ROLE_CO_AUTHOR,
-                'STATUS' => 'active',
-                'WHEN' => '2026-01-01 00:00:00',
-                'DEADLINE' => null,
-            ]] : []
-        );
-        $this->db->respondTo('/FROM `' . preg_quote(T_USERS, '/') . '`/', [[
-            'UID' => self::CO_AUTHOR_UID,
-            'uuid' => '00000000-0000-4000-8000-000000000098',
-            'LANGUEID' => 'en',
-            'SCREEN_NAME' => 'Co-author',
-            'EMAIL' => 'co-author@example.org',
-            'FIRSTNAME' => 'Ada',
-            'LASTNAME' => 'Lovelace',
-        ]]);
-        (new ReflectionProperty(Ccsd_User_Models_UserMapper::class, '_cache'))->setValue(null, [self::CO_AUTHOR_UID => [
-            'UID' => self::CO_AUTHOR_UID,
-            'USERNAME' => 'co_author',
-            'EMAIL' => 'co-author@example.org',
-            'CIV' => '',
-            'FIRSTNAME' => 'Ada',
-            'MIDDLENAME' => '',
-            'LASTNAME' => 'Lovelace',
-            'TIME_REGISTERED' => '2026-01-01 00:00:00',
-            'TIME_MODIFIED' => '2026-01-01 00:00:00',
-            'VALID' => 1,
-        ]]);
     }
 
     private function givenPaper(int $status): void

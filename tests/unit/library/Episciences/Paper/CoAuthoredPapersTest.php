@@ -13,16 +13,17 @@ final class CoAuthoredPapersTest extends ControllerTestCase
     public function testCoAuthoredVersionsAreFoundInOneQuery(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
-        $this->db->respondTo('/FROM `' . preg_quote(T_ASSIGNMENTS, '/') . '`/', [['ITEMID' => '12']]);
+        $this->coAuthoredDocIds = [12];
 
         self::assertSame([12 => true], CoAuthoredPapers::among([11, 12]));
 
         $selects = $this->db->selects();
         self::assertCount(1, $selects);
+        self::assertStringContainsString('paper.RVID = ' . RVID, $selects[0]);
         self::assertStringContainsString("ITEM = 'paper'", $selects[0]);
         self::assertStringContainsString("ROLEID = '" . Episciences_Acl::ROLE_CO_AUTHOR . "'", $selects[0]);
         self::assertStringContainsString('UID IN (' . self::UID . ')', $selects[0]);
-        self::assertStringContainsString('ITEMID IN (11, 12)', $selects[0]);
+        self::assertStringContainsString('paper.DOCID IN (11, 12)', $selects[0]);
     }
 
     public function testOriginalIdentityIsLookedUpToo(): void

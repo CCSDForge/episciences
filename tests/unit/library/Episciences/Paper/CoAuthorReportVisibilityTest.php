@@ -42,9 +42,9 @@ final class CoAuthorReportVisibilityTest extends ControllerTestCase
         $user = $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
         $paper = $this->getMockBuilder(Episciences_Paper::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['isCoauthor', 'getUid'])
+            ->onlyMethods(['isCoAuthorOfAnyVersion', 'getUid'])
             ->getMock();
-        $paper->method('isCoauthor')->willReturn($isCoAuthor);
+        $paper->method('isCoAuthorOfAnyVersion')->willReturn($isCoAuthor);
         $paper->method('getUid')->willReturn(99);
 
         $reports = $paper->filterReportsByUserRole([self::REVIEWER_UID => $this->report()], $user);

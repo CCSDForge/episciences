@@ -272,7 +272,9 @@ final class Episciences_Paper_AccessControlControllerTraitTest extends TestCase
         $paper->method('isApprovedByAuthor')->willReturn($isApprovedByAuthor);
         $paper->method('isOwner')->willReturn($isOwner);
         $paper->method('isCoauthor')->willReturn($isCoAuthor);
+        $paper->method('isCoAuthorOfAnyVersion')->willReturn($isCoAuthor);
         $paper->method('isOwnerOrCoAuthor')->willReturn($isOwner || $isCoAuthor);
+        $paper->method('isOwnerOrCoAuthorOfAnyVersion')->willReturn($isOwner || $isCoAuthor);
         $paper->method('getRvid')->willReturn(RVID);
         $paper->method('getDocid')->willReturn($docId);
         $paper->method('checkConflictResponse')->willReturn($conflictResponse);

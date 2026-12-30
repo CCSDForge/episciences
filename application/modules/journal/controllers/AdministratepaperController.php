@@ -883,7 +883,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $isRequiredReviewersOk = (int)$review->getSetting('requiredReviewers') <= count($paper->getRatings(null, Episciences_Rating_Report::STATUS_COMPLETED));
         $this->view->isRequiredReviewersOk = $isRequiredReviewersOk;
-        $this->view->isAllowedToSeeReportDetails = !$paper->isOwnerOrCoAuthor() && (
+        $this->view->isAllowedToSeeReportDetails = !$paper->isOwnerOrCoAuthorOfAnyVersion() && (
                 Episciences_Auth::isSecretary() ||
                 Episciences_Auth::isEditor() ||
                 Episciences_Auth::isGuestEditor() ||

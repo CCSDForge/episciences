@@ -3,6 +3,7 @@
 use Episciences\AppRegistry;
 use Episciences\Classification\jel;
 use Episciences\Classification\msc2020;
+use Episciences\Paper\CoAuthoredPapers;
 use Episciences\Paper\DataDescriptorManager;
 use Episciences\Paper\Export;
 use Episciences\Paper\Funding\FundingReference;
@@ -2779,7 +2780,7 @@ class Episciences_Paper
                         $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS) == 1
                     )
                 ) &&
-                !$this->isCoauthor()
+                !$this->isCoAuthorOfAnyVersion()
             ) {
                 // user is an editor, and not a co-author of the paper
                 $visibility = [
@@ -5610,6 +5611,23 @@ class Episciences_Paper
     public function isOwnerOrCoAuthor(): bool
     {
         return $this->isOwner() || $this->isCoauthor();
+    }
+
+    /**
+     * The logged user is a co-author of this version or of another one of the paper: they never handle it as editorial
+     * staff, whatever their roles. Not a right of the author on this version (see isCoauthor()).
+     */
+    public function isCoAuthorOfAnyVersion(): bool
+    {
+        return CoAuthoredPapers::among([(int)$this->getDocid()]) !== [];
+    }
+
+    /**
+     * See isCoAuthorOfAnyVersion(); the versions of a paper all have the same submitter.
+     */
+    public function isOwnerOrCoAuthorOfAnyVersion(): bool
+    {
+        return $this->isOwner() || $this->isCoAuthorOfAnyVersion();
     }
 
     /**

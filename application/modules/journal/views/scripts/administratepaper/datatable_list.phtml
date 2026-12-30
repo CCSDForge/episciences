@@ -116,14 +116,14 @@ foreach ($this->list as $paper) : ?>
                 <?php endif; ?>
             </a>
         </td>
-        <?php // article volume ***************************************** ?>
-        <td<?php if ($isAuthor) :
+        <?php // article volume: a co-author reads it, as on the paper page, without changing it ($isAllowed) ?>
+        <td<?php if ($isOwner) :
             ?> style="background: #fcfcfc"
             data-toggle="tooltip"
-            data-original-title="<?= $this->translate($isOwner ? "Vous ne pouvez pas voir le volume d'un article que vous avez déposé vous-même" : "Vous ne pouvez pas voir le volume d'un article dont vous êtes co-auteur") ?>"
+            data-original-title="<?= $this->translate("Vous ne pouvez pas voir le volume d'un article que vous avez déposé vous-même") ?>"
         <?php endif; ?>>
             <?php
-            if (!$isAuthor) {
+            if (!$isOwner) {
                 echo $this->partial('partials/paper_volumes.phtml',
                     [
                         'article' => $paper,
@@ -137,13 +137,13 @@ foreach ($this->list as $paper) : ?>
         </td>
         <?php // article section ******************************************* ?>
         <td
-            <?php if ($isAuthor) {
-                echo " style='background: #fcfcfc' data-toggle='tooltip' data-original-title=\"" . $this->translate($isOwner ? "Vous ne pouvez pas voir la rubrique d'un article que vous avez déposé vous-même" : "Vous ne pouvez pas voir la rubrique d'un article dont vous êtes co-auteur") . '"';
+            <?php if ($isOwner) {
+                echo " style='background: #fcfcfc' data-toggle='tooltip' data-original-title=\"" . $this->translate("Vous ne pouvez pas voir la rubrique d'un article que vous avez déposé vous-même") . '"';
             }
             ?>
         >
             <?php
-            if (!$isAuthor) {
+            if (!$isOwner) {
                 echo $this->partial('partials/paper_section.phtml',
                     [
                         'article' => $paper,

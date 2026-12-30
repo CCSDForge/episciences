@@ -78,7 +78,7 @@ trait Episciences_Paper_AccessControlControllerTrait
     private function findEditorialRefusal(Episciences_Review $review, Episciences_Paper $paper): ?ManagementRefusal
     {
         return match (true) {
-            $paper->isOwnerOrCoAuthor() || self::isConflictDetected($paper, $review) => ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT,
+            $paper->isOwnerOrCoAuthorOfAnyVersion() || self::isConflictDetected($paper, $review) => ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT,
             $this->buildPermissionRedirection($review, $paper) !== [] => ManagementRefusal::PERMISSIONS,
             default => null,
         };
@@ -381,7 +381,7 @@ trait Episciences_Paper_AccessControlControllerTrait
             $this->logPaperRedirection('own_submission', $paper);
             $message = $this->buildOwnSubmissionRedirectMessage('Vous avez été redirigé, car vous ne pouvez pas gérer un article que vous avez vous-même déposé');
             $url = '/paper/view?id=' . $docId;
-        } elseif ($paper->isCoauthor()) {
+        } elseif ($paper->isCoAuthorOfAnyVersion()) {
             $this->logPaperRedirection('co_author', $paper);
             $message = $this->buildOwnSubmissionRedirectMessage('Vous avez été redirigé, car vous ne pouvez pas gérer un article dont vous êtes co-auteur');
             $url = '/paper/view?id=' . $docId;
@@ -407,7 +407,7 @@ trait Episciences_Paper_AccessControlControllerTrait
     protected function refuseManagement(ManagementRefusal $refusal, Episciences_Paper $paper, bool $redirected): string
     {
         $isOwner = $paper->isOwner();
-        $isCoAuthor = $refusal === ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT && !$isOwner && $paper->isCoauthor();
+        $isCoAuthor = $refusal === ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT && !$isOwner && $paper->isCoAuthorOfAnyVersion();
         $event = match (true) {
             $redirected => AccessLog::ACCESS_REDIRECTED,
             $refusal === ManagementRefusal::OTHER_JOURNAL => AccessLog::NOT_FOUND_MASKED,

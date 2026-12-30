@@ -174,8 +174,7 @@ class FileController extends DefaultController
 
             // As on the paper pages: a deleted or removed paper is closed to its author, co-authors and reviewers
             $isClosed = self::isDeletedOrRemoved($paper);
-            $isAuthor = $paper->isOwnerOrCoAuthor();
-            $isOwnerOrCoAuthor = !$isClosed && $isAuthor;
+            $isOwnerOrCoAuthor = !$isClosed && $paper->isOwnerOrCoAuthor();
             $isReviewer = !$isClosed && array_key_exists($uid, $paper->getReviewers());
 
             // The author and the reviewers only see some of the comments: the type of the comment carrying the file decides
@@ -189,7 +188,7 @@ class FileController extends DefaultController
                 $isOwnerOrCoAuthor,
                 static::isConflictDetected($paper, $review),
                 // As on the administration page (findManagementRefusal()), the authors never handle their own paper
-                !$isAuthor && static::isEditorialStaff($paper, $review->getSettings()),
+                !$paper->isOwnerOrCoAuthorOfAnyVersion() && static::isEditorialStaff($paper, $review->getSettings()),
                 $isReviewer,
                 $commentTypes
             );

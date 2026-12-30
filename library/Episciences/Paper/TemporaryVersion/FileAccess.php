@@ -46,11 +46,10 @@ final class FileAccess
         // Reading follows the paper pages: a deleted or removed version is closed to its author, co-authors and
         // reviewers
         $isClosed = !$toWrite && ($version->isDeleted() || $version->isRemoved());
-        $isAuthor = $version->isOwnerOrCoAuthor();
-        $isOwnerOrCoAuthor = !$isClosed && $isAuthor;
+        $isOwnerOrCoAuthor = !$isClosed && $version->isOwnerOrCoAuthor();
         // Not isAssignedEditorOrCopyEditor(), which loads the latest version again: it is one of the versions.
         // The authors never handle their own paper (findManagementRefusal()).
-        $isEditorialStaff = !$isAuthor
+        $isEditorialStaff = !$version->isOwnerOrCoAuthorOfAnyVersion()
             && ($this->isStaffOfEveryPaper || $version->getEditor($this->uid) || $version->getCopyEditor($this->uid));
 
         // Only withdraws the access of the editorial staff: not looked up for the others

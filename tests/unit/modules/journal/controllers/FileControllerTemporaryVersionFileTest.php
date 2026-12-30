@@ -51,6 +51,7 @@ final class FileControllerTemporaryVersionFileTest extends ControllerTestCase
     {
         $paper = $this->createMock(Episciences_Paper::class);
         $paper->method('isOwnerOrCoAuthor')->willReturn(($state['author'] ?? false) || ($state['owner'] ?? false));
+        $paper->method('isOwnerOrCoAuthorOfAnyVersion')->willReturn(($state['author'] ?? false) || ($state['owner'] ?? false));
         $paper->method('isOwner')->willReturn($state['owner'] ?? false);
         $paper->method('isDeleted')->willReturn($state['deleted'] ?? false);
         $paper->method('isRemoved')->willReturn($state['removed'] ?? false);
