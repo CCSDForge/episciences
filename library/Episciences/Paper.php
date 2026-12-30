@@ -1100,7 +1100,7 @@ class Episciences_Paper
     public function getOALink()
     {
         if ($this->_repoId && $this->_identifier) {
-            return Episciences_Repositories::getDocUrl($this->_repoId, $this->getIdentifier());
+            return Episciences_Repositories::getDocUrl($this->_repoId, $this->getIdentifier(), record: (string)$this->getRecord());
         }
 
         return false;

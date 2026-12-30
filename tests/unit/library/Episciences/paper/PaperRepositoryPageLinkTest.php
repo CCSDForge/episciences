@@ -14,6 +14,7 @@ use Zend_Registry;
  * Link of a paper to its page in the repository, whether or not it follows the URL template of the repository.
  *
  * @covers Episciences_Paper::getDocUrl
+ * @covers Episciences_Paper::getOALink
  * @covers Episciences_Repositories::getDocUrl
  */
 final class PaperRepositoryPageLinkTest extends TestCase
@@ -68,6 +69,7 @@ final class PaperRepositoryPageLinkTest extends TestCase
         $paper->setRecord('<record><dc:date>2026-08-11T01:18:04Z</dc:date><dc:date>2026-10-26T07:41:26Z</dc:date></record>');
 
         self::assertSame('https://eprint.iacr.org/archive/2026/1654/20260916:083329', $paper->getDocUrl());
+        self::assertSame('https://eprint.iacr.org/archive/2026/1654/20260916:083329', $paper->getOALink());
     }
 
     public function testRefusedEprintPaperLinksToItsGeneralPage(): void
