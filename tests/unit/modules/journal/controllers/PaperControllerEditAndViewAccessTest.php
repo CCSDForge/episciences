@@ -1000,6 +1000,23 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
         $this->assertNothingWritten();
     }
 
+    public function testViewShowsTheSummaryToStaffCoAuthorOfAnotherVersionWithoutConflictAnswer(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->coAuthoredDocIds = [self::DOCID]; // no co-author assignment on this version
+        $this->givenZenodoPaperWithFiles(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        self::assertNull($result->redirectUrl());
+        self::assertStringContainsString('id="paper-files"', $result->body());
+        self::assertNull($result->view?->versions);
+        self::assertNull($result->view?->reports);
+        self::assertNull($result->view?->author_comments);
+        $this->assertNothingWritten();
+    }
+
     public function testViewSwitchesBackToTheOriginalAccountExpectedToAnswerTheDeclaration(): void
     {
         $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);

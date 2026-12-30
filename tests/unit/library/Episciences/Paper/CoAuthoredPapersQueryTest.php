@@ -14,6 +14,7 @@ use Zend_Auth;
 use Zend_Db_Adapter_Abstract;
 use Zend_Db_Select;
 use Zend_Db_Table_Abstract;
+use Zend_Registry;
 
 /**
  * Papers with several versions, in the database: a co-author of the second version is one of the paper.
@@ -32,6 +33,8 @@ final class CoAuthoredPapersQueryTest extends TestCase
 
     private mixed $previousIdentity = null;
 
+    private mixed $previousCoiSetting = null;
+
     protected function setUp(): void
     {
         $db = Zend_Db_Table_Abstract::getDefaultAdapter();
@@ -43,6 +46,9 @@ final class CoAuthoredPapersQueryTest extends TestCase
         $user = new Episciences_User();
         $user->setUid(self::UID);
         Episciences_Auth::setIdentity($user);
+        // when enabled, the filter by reviewer also requires an answer to the conflict of interest declaration
+        $this->previousCoiSetting = Zend_Registry::isRegistered('isCoiEnabled') ? Zend_Registry::get('isCoiEnabled') : null;
+        Zend_Registry::set('isCoiEnabled', false);
         $this->db->beginTransaction();
 
         $this->givenVersion(self::FIRST_VERSION, self::FIRST_VERSION);
@@ -57,6 +63,9 @@ final class CoAuthoredPapersQueryTest extends TestCase
     protected function tearDown(): void
     {
         $this->db->rollBack();
+        $this->previousCoiSetting === null
+            ? Zend_Registry::getInstance()->offsetUnset('isCoiEnabled')
+            : Zend_Registry::set('isCoiEnabled', $this->previousCoiSetting);
         $storage = Zend_Auth::getInstance()->getStorage();
         $this->previousIdentity === null ? $storage->clear() : $storage->write($this->previousIdentity);
     }

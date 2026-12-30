@@ -506,17 +506,20 @@ class PaperController extends PaperDefaultController
     /**
      * For an unpublished version on which a conflict of interest applies to the logged user: the editorial staff
      * answers the declaration first, then sees what the declaration page shows (see coi/report.phtml).
+     * A co-author of another version only has nothing to declare: the management pages send them here.
      *
      * @return bool true when the request is answered (declaration form or summary page)
      * @throws Zend_Db_Statement_Exception
      */
     private function showConflictViewIfRequired(Episciences_Paper $paper, Episciences_Review $review, int $loggedUid): bool
     {
+        $isDeclarationPending = $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
+            || self::isOriginalAccountDeclarationPending();
+
         $mode = PaperViewPolicy::decide(new PaperViewContext(
             $paper->isOwnerOrCoAuthor() || array_key_exists($loggedUid, $paper->getReviewers()),
             self::isEditorialStaff($paper, $review->getSettings()),
-            $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
-            || self::isOriginalAccountDeclarationPending()
+            $isDeclarationPending && !$paper->isCoAuthorOfAnyVersion()
         ));
 
         return match ($mode) {
