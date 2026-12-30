@@ -33,6 +33,11 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
     protected function setUp(): void
     {
         self::loadController('journal', 'AdministratepaperController');
+        // The links of the mails are built with the default route
+        $router = \Zend_Controller_Front::getInstance()->getRouter();
+        if (!$router->hasRoute('default')) {
+            $router->addDefaultRoutes();
+        }
         $this->logInAs([Episciences_Acl::ROLE_GUEST_EDITOR]);
     }
 
@@ -367,7 +372,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
                 $subjects[] = $insert['values']['SUBJECT'] ?? null;
             }
         }
-        self::assertSame(['Link: ' . APPLICATION_URL . '/administratepaper/view/id/' . self::DOCID], $subjects);
+        self::assertSame(['Link: ' . APPLICATION_URL . '/paper/view/id/' . self::DOCID], $subjects);
     }
 
     public function testSaveReassignmentByUnassignedSecretaryOnlyAddsTheTargetEditor(): void
