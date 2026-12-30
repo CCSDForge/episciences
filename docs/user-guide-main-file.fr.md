@@ -33,7 +33,7 @@ conflit d'intérêts. Les relecteurs voient l'étiquette, sans pouvoir la change
 ## Pourquoi désigner le manuscrit d'une version temporaire ?
 
 Une version temporaire contient souvent l'article et la réponse aux relecteurs. L'étiquette évite de les confondre.
-Tant qu'aucun manuscrit n'est désigné parmi plusieurs fichiers, « Aucun manuscrit désigné. » est affiché.
+Tant qu'aucun manuscrit n'est désigné parmi plusieurs fichiers, « Aucun fichier n'est défini comme manuscrit. » est affiché.
 
 Le bouton **Télécharger le manuscrit**, en haut de la page, ouvre le manuscrit. Il n'apparaît qu'une fois le manuscrit connu ;
 les autres fichiers se téléchargent depuis le bloc **Fichiers**.

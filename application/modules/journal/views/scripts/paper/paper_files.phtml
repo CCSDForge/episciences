@@ -84,7 +84,7 @@ $successMessage = $this->translate($panel->isTemporaryVersion
         </table>
 
         <?php if ($panel->isTemporaryVersion && !$panel->hasMainFile()): ?>
-            <p class="main-file-missing"><?= $this->translate('Aucun manuscrit désigné.') ?></p>
+            <p class="main-file-missing"><?= $this->translate("Aucun fichier n'est défini comme manuscrit.") ?></p>
         <?php endif; ?>
 
         <?php if ($panel->isChoiceOffered): ?>

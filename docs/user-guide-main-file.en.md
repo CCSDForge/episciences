@@ -31,7 +31,7 @@ have a conflict of interest. Reviewers see the label but cannot change it.
 ## Why designate the manuscript of a temporary version?
 
 A temporary version often holds the paper and the answer to the reviewers. The label tells them apart. As long as no
-manuscript is designated among several files, "No manuscript designated." is displayed.
+manuscript is designated among several files, "No file is set as the manuscript." is displayed.
 
 The **Download manuscript** button, at the top of the page, opens the manuscript. It only appears once the manuscript is
 known; the other files are downloaded from the **Files** panel.
