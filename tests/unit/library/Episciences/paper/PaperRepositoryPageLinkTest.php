@@ -62,6 +62,14 @@ final class PaperRepositoryPageLinkTest extends TestCase
         self::assertSame('https://eprint.iacr.org/2026/1614', $paper->getDocUrl());
     }
 
+    public function testReplacedRevisionOnEprintLinksToItsOwnPage(): void
+    {
+        $paper = $this->paper(self::EPRINT_REPO_ID, '2026/1654/20260916:083329');
+        $paper->setRecord('<record><dc:date>2026-08-11T01:18:04Z</dc:date><dc:date>2026-10-26T07:41:26Z</dc:date></record>');
+
+        self::assertSame('https://eprint.iacr.org/archive/2026/1654/20260916:083329', $paper->getDocUrl());
+    }
+
     public function testRefusedEprintPaperLinksToItsGeneralPage(): void
     {
         $paper = $this->paper(

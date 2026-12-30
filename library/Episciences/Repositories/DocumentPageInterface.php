@@ -12,6 +12,7 @@ interface DocumentPageInterface
 {
     /**
      * @param string $identifier identifier of the paper, as stored
+     * @param string $record metadata record stored with the paper, empty when it is not known
      */
-    public static function getDocumentPageUrl(string $identifier): string;
+    public static function getDocumentPageUrl(string $identifier, string $record = ''): string;
 }

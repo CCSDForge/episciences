@@ -1119,7 +1119,12 @@ class Episciences_Paper
             $paper = $this->isTmp() ? $this->findLatestRepositoryVersion() : $this;
 
             if ($paper) {
-                $this->setDocUrl(Episciences_Repositories::getDocUrl($paper->getRepoid(), $paper->getIdentifier(), $paper->getVersion()));
+                $this->setDocUrl(Episciences_Repositories::getDocUrl(
+                    $paper->getRepoid(),
+                    $paper->getIdentifier(),
+                    $paper->getVersion(),
+                    record: (string)$paper->getRecord()
+                ));
             } else {
                 trigger_error('The original version no longer exists!?');
             }

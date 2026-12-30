@@ -165,15 +165,16 @@ class Episciences_Repositories
      * @param int|string $identifier
      * @param int|string|float|null $version
      * @param int|string $versionMinorNumber
+     * @param string $record metadata record stored with the paper: the page may depend on it (DocumentPageInterface)
      * @return string|null
      */
-    public static function getDocUrl($repoId, $identifier, $version = null, $versionMinorNumber = Episciences_Repositories_Dataverse_Hooks::VERSION_MINOR_NUMBER)
+    public static function getDocUrl($repoId, $identifier, $version = null, $versionMinorNumber = Episciences_Repositories_Dataverse_Hooks::VERSION_MINOR_NUMBER, string $record = '')
 
     {
         $hooks = self::hasHook((int)$repoId);
 
         if (is_a($hooks, DocumentPageInterface::class, true)) {
-            return $hooks::getDocumentPageUrl((string)$identifier);
+            return $hooks::getDocumentPageUrl((string)$identifier, $record);
         }
 
         if ($version && self::isDataverse($repoId)) {
