@@ -141,6 +141,44 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         self::assertStringContainsString('name="csrf_token"', $html);
         self::assertStringContainsString('id="attachments-' . self::PCID . '"', $html);
         self::assertStringContainsString('paperCommentId = ' . self::PCID . ';', $html);
+
+        // The required file is announced on the button adding the files
+        self::assertStringContainsString('data-file-required="1"', $html);
+        self::assertStringContainsString(
+            'aria-describedby="file-required-' . self::PCID . ' file-required-error-' . self::PCID . ' help-block-' . self::PCID . '"',
+            $html
+        );
+        self::assertStringContainsString('id="file-required-' . self::PCID . '"', $html);
+        self::assertStringContainsString('id="file-required-error-' . self::PCID . '"', $html);
+        self::assertStringContainsString('data-message="' . PaperController::TMP_VERSION_FILE_REQUIRED_MESSAGE . '"', $html);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}> posted attachments
+     */
+    public static function missingTmpVersionFiles(): iterable
+    {
+        yield 'no attachments' => [[]];
+        yield 'empty list' => [['attachments' => []]];
+        yield 'not a list' => [['attachments' => 'article.pdf']];
+    }
+
+    /**
+     * @dataProvider missingTmpVersionFiles
+     * @param array<string, mixed> $attachments
+     */
+    public function testTmpVersionWithoutFileIsNotRecorded(array $attachments): void
+    {
+        $this->givenRevisionRequestOfOwnPaper();
+
+        $request = $this->postRequest(['comment' => 'My answer'] + $attachments, true)->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
+
+        $result = $this->dispatch(PaperController::class, 'savetmpversion', $request);
+
+        self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame([PaperController::TMP_VERSION_FILE_REQUIRED_MESSAGE], $this->flashMessages(PaperController::ERROR));
+        self::assertSame([], $this->db->inserts(), 'no answer nor version is inserted');
+        self::assertSame([], $this->db->updates(), 'the previous version stays current');
     }
 
     public function testCopyEditingReplyFormIncludesTokenWithoutBreakingAttachmentIds(): void
