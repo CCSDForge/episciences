@@ -162,8 +162,8 @@ final class ReviewerControllerInvitationActionTest extends ControllerTestCase
 
         self::assertSame(['main.pdf', 'answer.pdf'], array_keys($urls));
         foreach (array_values($urls) as $index => $url) {
-            self::assertStringContainsString('/reviewer/invitationfile/file/' . ($index + 1) . '/id/' . self::INVITATION_ID, $url);
-            self::assertStringContainsString('/tmp/linkvalue', $url);
+            self::assertStringContainsString('/reviewer/invitationfile?file=' . ($index + 1) . '&id=' . self::INVITATION_ID, $url);
+            self::assertStringContainsString('&tmp=linkvalue', $url);
         }
     }
 

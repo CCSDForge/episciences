@@ -91,7 +91,7 @@ final class UserDefaultControllerLoginFormTest extends ControllerTestCase
             new Zend_Auth_Result(Zend_Auth_Result::SUCCESS, $user)
         );
 
-        self::assertSame('/file/tmp/docId/42/filename/article/extension/pdf', $result->redirectUrl());
+        self::assertSame('/file/tmp?docId=42&filename=article&extension=pdf', $result->redirectUrl());
     }
 
     /**
