@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace unit\modules\journal\controllers;
 
 use Episciences\Security\AccessLog;
+use Episciences_Paper;
 use Episciences_User_AssignmentsManager;
 use Episciences_User_Invitation;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -142,6 +143,28 @@ final class ReviewerControllerInvitationActionTest extends ControllerTestCase
         self::assertTrue($view->displayInvitationDetails);
         self::assertNull($view->paper);
         self::assertSame([], $this->paperQueries());
+    }
+
+    /**
+     * Called directly: the action first builds the notice of the paper, which is not done in CLI
+     */
+    public function testTheFilesOfATemporaryVersionAreLinkedToTheInvitation(): void
+    {
+        $request = $this->getRequest(params: ['tmp' => 'linkvalue']);
+        $controller = new ReviewerController($request, new Zend_Controller_Response_HttpTestCase());
+        $paper = new Episciences_Paper();
+        $paper->setPaperid(self::DOCID);
+        $paper->setRepoid(0);
+        $paper->setIdentifier(self::DOCID . '/["main.pdf","answer.pdf"]');
+
+        $urls = (new ReflectionMethod(ReviewerController::class, 'invitedVersionFileUrls'))
+            ->invoke($controller, $paper, new Episciences_User_Invitation(['id' => self::INVITATION_ID]));
+
+        self::assertSame(['main.pdf', 'answer.pdf'], array_keys($urls));
+        foreach (array_values($urls) as $index => $url) {
+            self::assertStringContainsString('/reviewer/invitationfile/file/' . ($index + 1) . '/id/' . self::INVITATION_ID, $url);
+            self::assertStringContainsString('/tmp/linkvalue', $url);
+        }
     }
 
     private function openInvitation(?string $requestedId = null): DispatchResult
