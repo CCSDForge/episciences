@@ -473,6 +473,9 @@ class Episciences_Submit
 
         }
 
+        // A temporary version is made of its files: see js/paper/tmp-version-file-required.js
+        $form->setAttrib('data-file-required', '1');
+
         // attachments
         $form->setDecorators([[
             'ViewScript', [
