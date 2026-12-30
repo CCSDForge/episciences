@@ -171,6 +171,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local authentication (`MYSQL` adapter): a link to a file opened while logged out displays the login form instead of an error page, and leads to the file after logging in.
 - Journal pages: a heading typed on several lines is saved as a single heading, instead of being cut or displayed with a `<br>` tag on the public site.
 - Temporary versions: a reviewer invited to review a temporary version can open its files from the invitation page before answering, with or without an account, in the same "Files" panel and with the same "Download manuscript" button as on the page of the paper.
+- New versions received through the inbox notifications, and refused papers submitted again: the linked data of the previous version are copied to the new one, as for the other new versions.
 
 ### Removed
 
