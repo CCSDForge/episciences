@@ -510,7 +510,10 @@ final class ReviewerControllerInvitationAnswerTest extends ControllerTestCase
         // no account uses the login nor the address
         $casAdapter = new \ReflectionProperty(\Ccsd_Db_Adapter_Cas::class, 'cas_adapter');
         $previous = $casAdapter->getValue();
-        $casAdapter->setValue(null, new \unit\modules\support\RecordingDbAdapter());
+        // the accounts table is described here: the test must not depend on another one having described it
+        $casAdapter->setValue(null, (new \unit\modules\support\RecordingDbAdapter())->respondTo('/^DESCRIBE\b/i', [
+            ['Field' => 'UID', 'Type' => 'int unsigned', 'Null' => 'NO', 'Key' => 'PRI', 'Default' => null, 'Extra' => 'auto_increment'],
+        ]));
 
         try {
             $this->answer($this->postRequest([

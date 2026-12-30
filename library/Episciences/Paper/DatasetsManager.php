@@ -389,15 +389,18 @@ class Episciences_Paper_DatasetsManager
     }
 
     /**
+     * Copy the linked data of the previous version to a new version that has just been inserted
      * @param Episciences_Paper $paper
      * @return void
      */
     public static function updateAllByDocId(Episciences_Paper $paper): void
     {
-        $docIdsInfos = $paper->getPreviousVersions(true);
         $newDocId = $paper->getDocid();
-        if ($docIdsInfos !== null) {
-            $lastDocId = array_key_first($docIdsInfos);
+        // The list includes the versions of the same date: a new version may still have the date of the one it was
+        // copied from. With its own date, it is in the list too and must be left out
+        $previousVersions = array_diff_key($paper->getPreviousVersions(true) ?? [], [$newDocId => true]);
+        $lastDocId = array_key_first($previousVersions);
+        if ($lastDocId !== null) {
             $allLdArray = self::getByDocId($lastDocId);
             if (!empty($allLdArray)) {
                 foreach ($allLdArray as $ld) {
