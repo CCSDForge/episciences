@@ -7,6 +7,7 @@ namespace Episciences\Paper\Files;
 use Episciences\Paper\TemporaryVersion\FileAccess;
 use Episciences\Paper\TemporaryVersion\FileList;
 use Episciences\Paper\TemporaryVersion\ManuscriptDesignation;
+use Episciences\Trait\UrlBuilder;
 use Episciences_Paper;
 use Episciences_Paper_File;
 use Episciences_Tools;
@@ -17,6 +18,8 @@ use Episciences_Tools;
  */
 final readonly class FilesPanel
 {
+    use UrlBuilder;
+
     private const string PDF = 'pdf';
 
     /**
@@ -122,7 +125,7 @@ final readonly class FilesPanel
         $urls = [];
 
         foreach ($isReadable ? $files->names : [] as $name) {
-            $urls[$name] = Episciences_Tools::buildTmpFileUrl($files->paperId, $name);
+            $urls[$name] = self::prefixPath(Episciences_Tools::buildTmpFileUrl($files->paperId, $name));
         }
 
         return $urls;

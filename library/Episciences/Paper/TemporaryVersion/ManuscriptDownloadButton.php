@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Episciences\Paper\TemporaryVersion;
 
 use Ccsd_Tools;
+use Episciences\Trait\UrlBuilder;
 use Episciences_Paper;
 use Episciences_Tools;
 
@@ -14,6 +15,8 @@ use Episciences_Tools;
  */
 final readonly class ManuscriptDownloadButton
 {
+    use UrlBuilder;
+
     public function __construct(private ManuscriptDesignation $designation = new ManuscriptDesignation())
     {
     }
@@ -38,7 +41,9 @@ final readonly class ManuscriptDownloadButton
 
         $manuscript = $this->designation->find($paper);
 
-        return self::link($manuscript === null ? null : Episciences_Tools::buildTmpFileUrl($files->paperId, $manuscript));
+        return self::link(
+            $manuscript === null ? null : self::prefixPath(Episciences_Tools::buildTmpFileUrl($files->paperId, $manuscript))
+        );
     }
 
     /**
