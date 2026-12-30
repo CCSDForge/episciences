@@ -6,7 +6,6 @@
 tests/unit/library/Episciences/Episciences_ReviewersManagerTest.php
 tests/unit/library/Episciences/Episciences_ReviewerTest.php
 tests/unit/library/Episciences/Episciences_ReviewTest.php
-tests/unit/library/Episciences/Episciences_ToolsTest.php
 tests/unit/library/Episciences/Episciences_UserSaveGuardTest.php
 tests/unit/library/Episciences/Episciences_UserSaveRolesFilterTest.php
 tests/unit/library/Episciences/Mail/Episciences_Mail_CoiNotificationTest.php

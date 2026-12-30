@@ -23,6 +23,7 @@ use Episciences\Paper\Review\RatingAccessPolicy;
 use Episciences\Paper\Review\RatingAccessRefusal;
 use Episciences\Paper\RevisionAnswerContext;
 use Episciences\Paper\RevisionRequests;
+use Episciences\Paper\TemporaryVersion\ManuscriptDesignation;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Reviewer\ReviewingProgress;
 use Episciences\Reviewer\StatsQuery;
@@ -5563,64 +5564,6 @@ class PaperController extends PaperDefaultController
     }
 
 
-    /**
-     * @return void
-     * @throws Zend_Controller_Response_Exception
-     * @throws Zend_Db_Statement_Exception
-     */
-
-    public function getmasterfileformAction(): void
-    {
-        $this->_helper->layout->disableLayout();
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-
-        if (!$request->isXmlHttpRequest()) {
-            $this->getResponse()->setHttpResponseCode(404);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        if (!$request->isPost()) {
-            $this->getResponse()->setHttpResponseCode(405);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        $docId = PositiveId::from($request->getPost('docid'));
-
-        if ($docId === null) {
-            $this->getResponse()->setHttpResponseCode(400);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        $paper = Episciences_PapersManager::get($docId, false, RVID);
-
-        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
-            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
-            $this->getResponse()->setHttpResponseCode(404);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        $refusal = PaperEditAccessPolicy::checkMasterFileEdit($this->buildPaperEditContext($paper));
-        if ($refusal !== null || !$paper->isEligibleForMasterFileChoice()) {
-            AccessLog::denied(
-                AccessLog::HTTP_FORBIDDEN,
-                $refusal !== null ? $refusal->value : 'master_file_not_eligible',
-                static::paperLogContext($paper)
-            );
-            $this->getResponse()->setHttpResponseCode(403);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        $this->view->docId = $paper->getDocid();
-        $this->view->masterFile = Episciences_Paper_FilesManager::getMainFile($paper->getDocid());
-        $this->renderScript('paper/edit-master-file-form.phtml');
-    }
-
     public function savemasterfileAction(): void
     {
         // Disable layout & view rendering
@@ -5693,6 +5636,11 @@ class PaperController extends PaperDefaultController
             return;
         }
 
+        if ($paper->isTmp()) {
+            $this->jsonEncodedResult($this->saveTemporaryVersionManuscript($paper, $request->getPost('master-file')));
+            return;
+        }
+
         // Retrieve the requested new master file ID
         $currentMasterFileId = PositiveId::from($request->getPost('master-file'));
 
@@ -5719,6 +5667,9 @@ class PaperController extends PaperDefaultController
         $previousMasterFile = Episciences_Paper_FilesManager::getMainFile($paper->getDocid(), true);
 
         if ($previousMasterFile && $previousMasterFile->getId() === $targetFile->getId()) {
+            // Page opened before the choice was made: nothing to change, the request is satisfied
+            $result['success'] = true;
+            $result['targetId'] = $targetFile->getId();
             $this->jsonEncodedResult($result);
             return;
         }
@@ -5743,6 +5694,37 @@ class PaperController extends PaperDefaultController
         $this->jsonEncodedResult($result);
     }
 
+    /**
+     * The main PDF URL of the JSON document is left alone: a temporary version has none (see getMainPaperUrl())
+     *
+     * @param mixed $fileName posted name of the file
+     * @return array{success: bool, targetId?: string}
+     */
+    private function saveTemporaryVersionManuscript(Episciences_Paper $paper, mixed $fileName): array
+    {
+        if (!is_string($fileName) || $fileName === '') {
+            $this->getResponse()->setHttpResponseCode(400);
+            return ['success' => false];
+        }
+
+        $directory = Episciences_PapersManager::buildDocumentPath((int)$paper->getPaperid()) . '/tmp';
+
+        try {
+            $isDesignated = (new ManuscriptDesignation())->designate($paper, $fileName, $directory);
+        } catch (RuntimeException $e) {
+            AppRegistry::getMonoLogger()?->error($e->getMessage(), ['docid' => $paper->getDocid(), 'exception' => $e]);
+            $this->getResponse()->setHttpResponseCode(500);
+            return ['success' => false];
+        }
+
+        if (!$isDesignated) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'file_not_in_paper', static::paperLogContext($paper));
+            $this->getResponse()->setHttpResponseCode(404);
+            return ['success' => false];
+        }
+
+        return ['success' => true, 'targetId' => $fileName];
+    }
 
     private function jsonEncodedResult(array $result): void
     {

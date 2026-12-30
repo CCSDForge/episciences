@@ -103,10 +103,23 @@ class Episciences_Page
         $converter->getEnvironment()->addConverter(new TableConverter());
         if (is_array($content)) {
             foreach ($content as $language => $value) {
-                $content[$language] = $converter->convert($value);
+                $content[$language] = $converter->convert(self::withSingleLineHeadings($value));
             }
         }
         $this->content = $serialize && is_array($content) ? json_encode($content, JSON_UNESCAPED_UNICODE) : $content;
+    }
+
+    /**
+     * A Markdown heading holds on one line: its line breaks would be kept as HTML tags, displayed as text by the
+     * public site
+     */
+    private static function withSingleLineHeadings(string $html): string
+    {
+        return preg_replace_callback(
+            '#<h([1-6])\b[^>]*>.*?</h\1>#is',
+            static fn(array $heading): string => preg_replace('#[ \t\r\n]*<br\b[^>]*>[ \t\r\n]*#i', ' ', $heading[0]) ?? $heading[0],
+            $html
+        ) ?? $html;
     }
 
     public function getVisibility(bool $deserialize = false): string|array

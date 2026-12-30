@@ -8,6 +8,7 @@ use Episciences\Reviewer\InvitationToken;
 use Episciences\Security\AccessLog;
 use Episciences_CommentsManager;
 use Episciences_Paper;
+use Episciences_Paper_Conflict;
 use Episciences_User_Assignment;
 use Episciences_User_Invitation;
 use Episciences_User_Tmp;
@@ -26,7 +27,7 @@ use Zend_Registry;
 require_once dirname(__DIR__, 3) . '/library/Episciences/Security/SecurityLogCaptureTrait.php';
 
 /**
- * Cover letter file of the reviewer invitation page (ReviewerController::invitationfileAction()): the invitee has
+ * Files of the reviewer invitation page, cover letter and temporary version (ReviewerController::invitationfileAction()): the invitee has
  * not answered yet, so the invitation link, not the reviewer rights, gives access to it - including to a reviewer
  * without an account. Any refusal answers 404.
  *
@@ -45,6 +46,7 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
     private const DOCID = 19693;
     private const PCID = 37525;
     private const FILE = 'Response_and_highlighted_changes_.pdf';
+    private const PAPERID = 19000;
     private const TMP_EMAIL = 'invited@example.org';
 
     /** @var class-string<\ReviewerController> */
@@ -60,6 +62,11 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
         mkdir($this->documentsDir . self::DOCID . '/comments', 0777, true);
         file_put_contents($this->documentsDir . self::DOCID . '/comments/' . self::FILE, '%PDF-1.4');
 
+        mkdir($this->documentsDir . self::PAPERID . '/tmp', 0777, true);
+        foreach (['main.pdf', 'answer.pdf', 'previous-version.pdf'] as $name) {
+            file_put_contents($this->documentsDir . self::PAPERID . '/tmp/' . $name, '%PDF-1.4');
+        }
+
         $this->controllerClass = get_class(new class (new Zend_Controller_Request_HttpTestCase(), new Zend_Controller_Response_HttpTestCase()) extends \ReviewerController {
             /** @var array{Episciences_User_Invitation, Episciences_User_Assignment}|null */
             public static ?array $found = null;
@@ -71,6 +78,12 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
             public static ?RuntimeException $failure = null;
             /** @var list<array{string, bool}> */
             public static array $served = [];
+            public static bool $conflictsEnabled = false;
+
+            protected function conflictsOfInterestEnabled(): bool
+            {
+                return self::$conflictsEnabled;
+            }
 
             protected function getInvitationToken(): InvitationToken
             {
@@ -120,10 +133,16 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
         $class::$documentsDir = $this->documentsDir;
         $class::$failure = null;
         $class::$served = [];
+        $class::$conflictsEnabled = false;
     }
 
     protected function tearDown(): void
     {
+        foreach (glob($this->documentsDir . self::PAPERID . '/tmp/*') ?: [] as $file) {
+            unlink($file);
+        }
+        rmdir($this->documentsDir . self::PAPERID . '/tmp');
+        rmdir($this->documentsDir . self::PAPERID);
         foreach (glob($this->documentsDir . self::DOCID . '/comments/*') ?: [] as $file) {
             unlink($file);
         }
@@ -195,7 +214,7 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
     /**
      * Requests the cover letter file of the invitation
      *
-     * @param array<string, string> $params link parameters (token, tmp), besides the invitation and comment ids
+     * @param array<string, mixed> $params link parameters (token, tmp), besides the invitation and comment ids
      */
     private function requestFile(
         Episciences_User_Invitation $invitation,
@@ -284,6 +303,27 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
 
         $this->assertServed($this->requestFile($invitation, $assignment, ['tmp' => md5(self::TMP_EMAIL)], $this->tmpUser()));
         $this->assertRefused($this->requestFile($invitation, $assignment, ['tmp' => md5('other@example.org')], $this->tmpUser()));
+    }
+
+    /**
+     * The link is required whether the visitor is logged in or not
+     */
+    public function testLegacyInvitationWithoutAccountRequiresItsLinkFromALoggedAccount(): void
+    {
+        $class = $this->controllerClass;
+        $class::$paper = $this->temporaryVersion();
+        $invitation = $this->invitation(rowSecret: null);
+        $assignment = $this->assignment(tmpUser: true);
+        $this->logInAs([], self::OTHER_UID);
+
+        foreach ([[], ['tmp' => md5('other@example.org')], ['tmp' => [md5(self::TMP_EMAIL)]]] as $params) {
+            $this->assertRefused($this->requestFile($invitation, $assignment, $params, $this->tmpUser()));
+            $this->assertRefused($this->requestVersionFile('1', $params, $invitation, $assignment, $this->tmpUser()));
+        }
+
+        $link = ['tmp' => md5(self::TMP_EMAIL)];
+        $this->assertServed($this->requestFile($invitation, $assignment, $link, $this->tmpUser()));
+        $this->assertVersionFileServed('main.pdf', $this->requestVersionFile('1', $link, $invitation, $assignment, $this->tmpUser()));
     }
 
     /**
@@ -394,5 +434,161 @@ final class ReviewerControllerInvitationFileTest extends ControllerTestCase
 
         $this->assertRefused($result);
         self::assertTrue($logHandler->hasWarningThatContains('Invitation file access check failed'));
+    }
+
+    // -------------------------------------------------------------------------
+    // files of the temporary version to review
+    // -------------------------------------------------------------------------
+
+    /**
+     * @return MockObject&Episciences_Paper
+     */
+    private function temporaryVersion(string $identifier = self::PAPERID . '/["main.pdf","answer.pdf"]', bool $isTmp = true, bool $accepted = false)
+    {
+        $paper = $this->paper($accepted);
+        $paper->method('isTmp')->willReturn($isTmp);
+        $paper->method('getPaperid')->willReturn(self::PAPERID);
+        $paper->method('getIdentifier')->willReturn($identifier);
+
+        return $paper;
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     */
+    private function requestVersionFile(
+        mixed                        $position,
+        array                        $params = [],
+        ?Episciences_User_Invitation $invitation = null,
+        ?Episciences_User_Assignment $assignment = null,
+        ?Episciences_User_Tmp        $tmpUser = null
+    ): DispatchResult
+    {
+        $class = $this->controllerClass;
+        $class::$found = [$invitation ?? $this->invitation(), $assignment ?? $this->assignment()];
+        $class::$tmpUser = $tmpUser;
+        $class::$served = [];
+
+        return $this->dispatch(
+            $this->controllerClass,
+            'invitationfile',
+            $this->getRequest([], $params + ['id' => (string)self::INVITATION_ID, 'file' => $position])
+        );
+    }
+
+    private function assertVersionFileServed(string $name, DispatchResult $result): void
+    {
+        $class = $this->controllerClass;
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame([[realpath($this->documentsDir . self::PAPERID . '/tmp/' . $name), false]], $class::$served);
+    }
+
+    public function testLoggedInviteeWhoHasNotAnsweredGetsTheFilesOfTheVersion(): void
+    {
+        $class = $this->controllerClass;
+        $class::$paper = $this->temporaryVersion();
+        $this->logInAs([], self::INVITED_UID);
+
+        $this->assertVersionFileServed('main.pdf', $this->requestVersionFile('1'));
+        $this->assertVersionFileServed('answer.pdf', $this->requestVersionFile('2'));
+    }
+
+    public function testReviewerWithoutAccountGetsTheFilesOfTheVersionWithTheInvitationLink(): void
+    {
+        $class = $this->controllerClass;
+        $class::$paper = $this->temporaryVersion();
+        $assignment = $this->assignment(tmpUser: true);
+
+        $this->assertVersionFileServed(
+            'main.pdf',
+            $this->requestVersionFile('1', ['token' => self::linkToken()], assignment: $assignment, tmpUser: $this->tmpUser())
+        );
+        $this->assertRefused($this->requestVersionFile('1', ['token' => 'forged'], assignment: $assignment, tmpUser: $this->tmpUser()));
+        $this->assertRefused($this->requestVersionFile('1', [], assignment: $assignment, tmpUser: $this->tmpUser()));
+    }
+
+    public function testFilesOfTheVersionAreClosedWithTheInvitation(): void
+    {
+        $class = $this->controllerClass;
+        $class::$paper = $this->temporaryVersion();
+        $this->logInAs([], self::INVITED_UID);
+
+        $cancelled = $this->invitation();
+        $cancelled->method('isCancelled')->willReturn(true);
+
+        $this->assertRefused($this->requestVersionFile('1', invitation: $this->invitation(expired: true)));
+        $this->assertRefused($this->requestVersionFile('1', invitation: $this->invitation(answered: true)));
+        $this->assertRefused($this->requestVersionFile('1', invitation: $cancelled));
+
+        $class::$paper = $this->temporaryVersion(accepted: true);
+        $this->assertRefused($this->requestVersionFile('1'));
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function unknownPositionProvider(): array
+    {
+        return [
+            'after the last file of the version' => ['3'],
+            'zero' => ['0'],
+            'negative' => ['-1'],
+            'file name' => ['previous-version.pdf'],
+            'path' => ['../comments/x.pdf'],
+            'array' => [['1']],
+        ];
+    }
+
+    #[DataProvider('unknownPositionProvider')]
+    public function testOnlyTheFilesOfTheInvitedVersionAreServed(mixed $position): void
+    {
+        $class = $this->controllerClass;
+        $class::$paper = $this->temporaryVersion();
+        $this->logInAs([], self::INVITED_UID);
+
+        $this->assertRefused($this->requestVersionFile($position));
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'invitation_file']], $this->loggedEvents());
+    }
+
+    public function testVersionWithoutItsOwnFilesIsRefused(): void
+    {
+        $class = $this->controllerClass;
+        $this->logInAs([], self::INVITED_UID);
+
+        foreach ([
+            $this->temporaryVersion(isTmp: false),
+            $this->temporaryVersion((self::PAPERID + 1) . '/["main.pdf"]'),
+            $this->temporaryVersion(self::PAPERID . '/["../main.pdf"]'),
+            $this->temporaryVersion(self::PAPERID . '/["missing.pdf"]'),
+        ] as $paper) {
+            $class::$paper = $paper;
+            $this->assertRefused($this->requestVersionFile('1'));
+        }
+    }
+
+    /**
+     * Same refusals as the invitation page for an account other than the invited one
+     */
+    public function testOtherAccountBarredFromReviewingIsRefused(): void
+    {
+        $class = $this->controllerClass;
+        $link = ['token' => self::linkToken()];
+        $this->logInAs([], self::OTHER_UID);
+
+        $class::$paper = $this->temporaryVersion();
+        $this->assertVersionFileServed('main.pdf', $this->requestVersionFile('1', $link));
+
+        $class::$paper->method('isCoAuthorByUid')->willReturn(true);
+        $this->assertRefused($this->requestVersionFile('1', $link));
+
+        $class::$paper = $this->temporaryVersion();
+        $class::$paper->method('getUid')->willReturn(self::OTHER_UID);
+        $this->assertRefused($this->requestVersionFile('1', $link));
+
+        $class::$paper = $this->temporaryVersion();
+        $class::$paper->method('checkConflictResponse')->willReturn(Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes']);
+        $class::$conflictsEnabled = true;
+        $this->assertRefused($this->requestVersionFile('1', $link));
     }
 }
