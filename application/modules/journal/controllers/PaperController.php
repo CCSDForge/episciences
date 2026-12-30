@@ -210,16 +210,22 @@ class PaperController extends PaperDefaultController
 
         $this->view->versions = array_reverse($versions, true);
 
+        // Computed once: for a non-owner, each call queries the co-authors (not for an anonymous visitor)
+        $isOwnerOrCoAuthor = Episciences_Auth::isLogged() && $paper->isOwnerOrCoAuthor();
+        // Of any version: only withdraws what the editorial staff sees
+        $isCoAuthor = Episciences_Auth::isLogged() && !$paper->isOwner() && $paper->isCoAuthorOfAnyVersion();
+
         // ratings **************************************************
         //[#169]: https://github.com/CCSDForge/episciences/issues/169
-        $isVisibleRatings = (Episciences_Auth::isSecretary() || $paper->isAssignedEditorOrCopyEditor($loggedUid)) ||
+        // A co-author never sees the reports as editorial staff, whatever their roles
+        $isVisibleRatings = (!$isCoAuthor && (Episciences_Auth::isSecretary() || $paper->isAssignedEditorOrCopyEditor($loggedUid))) ||
             $paper->isReportsVisibleToAuthor() ||
             ($review->getSetting(Episciences_Review::SETTING_SHOW_RATINGS) && $paper->isPublished());
 
         if ($isVisibleRatings) {
             $paper->loadRatings();
             $this->view->reports = $paper->getRatings(null, Episciences_Rating_Report::STATUS_COMPLETED, Episciences_Auth::getUser());
-            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
+            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && !$isCoAuthor && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
 
         }
 
@@ -247,10 +253,6 @@ class PaperController extends PaperDefaultController
 
 
         $this->view->isAllowedToSeeNoPublicDetails = $isAllowedToSeeNoPublicDetails;
-
-        // Computed once: for a non-owner, each call queries the co-authors (not for an anonymous visitor)
-        $isOwnerOrCoAuthor = Episciences_Auth::isLogged() && $paper->isOwnerOrCoAuthor();
-
 
         $isAllowedToAnswerNewVersion =
             Episciences_Auth::isLogged() &&
@@ -303,7 +305,7 @@ class PaperController extends PaperDefaultController
 
         // reviewers comments **************************************************
         $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwner());
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $isCoAuthor || $paper->isOwner());
         $this->view->comments = $comments;
 
 
@@ -505,17 +507,20 @@ class PaperController extends PaperDefaultController
     /**
      * For an unpublished version on which a conflict of interest applies to the logged user: the editorial staff
      * answers the declaration first, then sees what the declaration page shows (see coi/report.phtml).
+     * A co-author of another version only has nothing to declare: the management pages send them here.
      *
      * @return bool true when the request is answered (declaration form or summary page)
      * @throws Zend_Db_Statement_Exception
      */
     private function showConflictViewIfRequired(Episciences_Paper $paper, Episciences_Review $review, int $loggedUid): bool
     {
+        $isDeclarationPending = $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
+            || self::isOriginalAccountDeclarationPending();
+
         $mode = PaperViewPolicy::decide(new PaperViewContext(
             $paper->isOwnerOrCoAuthor() || array_key_exists($loggedUid, $paper->getReviewers()),
             self::isEditorialStaff($paper, $review->getSettings()),
-            $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
-            || self::isOriginalAccountDeclarationPending()
+            $isDeclarationPending && !$paper->isCoAuthorOfAnyVersion()
         ));
 
         return match ($mode) {
@@ -3525,7 +3530,7 @@ class PaperController extends PaperDefaultController
     {
         // fetch reviewers comments
         $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwner());
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwnerOrCoAuthorOfAnyVersion());
 
         $this->view->comments = $comments;
 
@@ -5476,7 +5481,7 @@ class PaperController extends PaperDefaultController
                 $formName .= ' : ' . $this->view->translate('vous');
             } elseif (Episciences_Auth::isSecretary() || Episciences_Auth::isEditor()) {
 
-                if (!$isOwner) { // Never show Screen Name for the paper's submitter
+                if (!$isOwner) { // Never show Screen Name to the paper's submitter and co-authors
                     $formName .= ' : ' . $this->view->escape($comment['SCREEN_NAME']);
                 }
             }

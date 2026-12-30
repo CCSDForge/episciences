@@ -9,6 +9,7 @@ use AdministratepaperController;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_Paper;
+use PHPUnit\Framework\Attributes\DataProvider;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
 
@@ -57,6 +58,35 @@ final class PaperManagementPagesAccessTest extends ControllerTestCase
         $result = $this->dispatch($controller, 'view', $this->getRequest([], ['id' => self::DOCID]));
 
         self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
+    }
+
+    /**
+     * @return iterable<string, array{class-string<\Zend_Controller_Action>, string}>
+     */
+    public static function pagesAndStaffRoles(): iterable
+    {
+        foreach (self::paperManagementPages() as $page => [$controller]) {
+            foreach ([Episciences_Acl::ROLE_SECRETARY, Episciences_Acl::ROLE_CHIEF_EDITOR, Episciences_Acl::ROLE_EDITOR] as $role) {
+                yield "$page, $role" => [$controller, $role];
+            }
+        }
+    }
+
+    /**
+     * @param class-string<\Zend_Controller_Action> $controller
+     */
+    #[DataProvider('pagesAndStaffRoles')]
+    public function testCoAuthorWithAnEditorialRoleIsSentToThePaperPage(string $controller, string $role): void
+    {
+        $this->givenPaper(Episciences_Paper::STATUS_SUBMITTED);
+        // Of this version or of another one: the rule is the same
+        $this->coAuthoredDocIds = [self::DOCID];
+        $this->logInAs([$role]);
+
+        $result = $this->dispatch($controller, 'view', $this->getRequest([], ['id' => self::DOCID]));
+
+        self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertContains([AccessLog::ACCESS_REDIRECTED, 'co_author'], $this->loggedEvents());
     }
 
     /**

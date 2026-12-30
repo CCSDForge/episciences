@@ -26,6 +26,8 @@ use Episciences\User\EditorialScope;
  *   when the paper status allows it (after an editorial decision). Access
  *   is limited to criteria with PUBLIC or CONTRIBUTOR visibility.
  *
+ * - Co-author of the paper: no access, whatever their other roles in the journal.
+ *
  * - Anonymous user: no access (authentication required).
  *
  * @see AdministratepaperController::isAllowedToSeeReportDetails() for editorial staff access
@@ -119,7 +121,8 @@ class Episciences_Rating_Report_Access
      *    when the same user also holds an editorial role, so authors always keep
      *    full access to their own report, including drafts (WIP).
      * 2. Paper author (depositor), whatever their other roles in the journal
-     * 3. Editorial staff (secretary, editor, copy editor, or editor / guest editor /
+     * 3. Co-author: no role, whatever their other roles in the journal
+     * 4. Editorial staff (secretary, editor, copy editor, or editor / guest editor /
      *    copy editor assigned to the paper)
      *
      * Returns null for unauthenticated users or users with no recognized role.
@@ -154,6 +157,11 @@ class Episciences_Rating_Report_Access
         // Check paper author, as on the paper page (isOwner() also covers a user signed in as another one)
         if ($uid !== null && $uid !== 0 && ((int)$paper->getUid() === $uid || $paper->isOwner())) {
             return self::ROLE_PAPER_AUTHOR;
+        }
+
+        // A co-author never reads the reports as editorial staff, whatever their other roles in the journal
+        if ($uid !== null && $uid !== 0 && $paper->isCoAuthorOfAnyVersion()) {
+            return null;
         }
 
         // Check editorial staff

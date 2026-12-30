@@ -48,8 +48,8 @@ final class FileAccess
         $isClosed = !$toWrite && ($version->isDeleted() || $version->isRemoved());
         $isOwnerOrCoAuthor = !$isClosed && $version->isOwnerOrCoAuthor();
         // Not isAssignedEditorOrCopyEditor(), which loads the latest version again: it is one of the versions.
-        // The author never handles their own paper (findManagementRefusal()).
-        $isEditorialStaff = !$version->isOwner()
+        // The authors never handle their own paper (findManagementRefusal()).
+        $isEditorialStaff = !$version->isOwnerOrCoAuthorOfAnyVersion()
             && ($this->isStaffOfEveryPaper || $version->getEditor($this->uid) || $version->getCopyEditor($this->uid));
 
         // Only withdraws the access of the editorial staff: not looked up for the others
