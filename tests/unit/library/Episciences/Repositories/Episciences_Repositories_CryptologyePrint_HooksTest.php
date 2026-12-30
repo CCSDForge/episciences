@@ -172,4 +172,31 @@ class Episciences_Repositories_CryptologyePrint_HooksTest extends TestCase
 
         self::assertSame('2024/192/', $result);
     }
+
+    // =========================================================================
+    // getDocumentPageUrl()
+    // =========================================================================
+
+    /**
+     * @dataProvider documentPageProvider
+     */
+    public function testGetDocumentPageUrlLeadsToTheGeneralPage(string $identifier): void
+    {
+        self::assertSame(
+            'https://eprint.iacr.org/2026/1614',
+            Episciences_Repositories_CryptologyePrint_Hooks::getDocumentPageUrl($identifier)
+        );
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function documentPageProvider(): array
+    {
+        return [
+            'with the date of a version' => ['2026/1614/20260910:123652'],
+            'without date' => ['2026/1614'],
+            'with a trailing slash' => ['2026/1614/'],
+        ];
+    }
 }

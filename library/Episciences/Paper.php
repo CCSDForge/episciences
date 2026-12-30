@@ -1680,8 +1680,14 @@ class Episciences_Paper
     {
         $repository = Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null;
 
-        if ($repository !== null && $this->isTmp()) {
-            $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+        if ($repository === null) {
+            return null;
+        }
+
+        // Not left to the replacement of the placeholders: the page of a paper may not follow the URL template
+        $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+
+        if ($this->isTmp()) {
             $repository[Episciences_Repositories::REPO_PAPERURL] = null;
         }
 

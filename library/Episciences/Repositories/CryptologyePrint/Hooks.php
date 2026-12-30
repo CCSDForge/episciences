@@ -2,10 +2,11 @@
 
 use Episciences\Repositories\CommonHooksInterface;
 use Episciences\Repositories\ConceptIdentifierInterface;
+use Episciences\Repositories\DocumentPageInterface;
 use Episciences\Repositories\FilesEnrichmentInterface;
 use Episciences\Repositories\InputSanitizerInterface;
 
-class Episciences_Repositories_CryptologyePrint_Hooks implements CommonHooksInterface, InputSanitizerInterface, FilesEnrichmentInterface, ConceptIdentifierInterface
+class Episciences_Repositories_CryptologyePrint_Hooks implements CommonHooksInterface, InputSanitizerInterface, FilesEnrichmentInterface, ConceptIdentifierInterface, DocumentPageInterface
 {
     public const SELF_URL = 'https://eprint.iacr.org/';
     public const SHORT_URL = 'https://ia.cr/';
@@ -121,5 +122,15 @@ class Episciences_Repositories_CryptologyePrint_Hooks implements CommonHooksInte
     public static function hookIsIdentifierCommonToAllVersions(): array
     {
         return ['result' => true];
+    }
+
+    /**
+     * General page of the paper, which shows its latest version. The page of a given version
+     * (/archive/<id>/<date>) is not used: ePrint does not archive the versions of every paper, even a revised one.
+     */
+    #[\Override]
+    public static function getDocumentPageUrl(string $identifier): string
+    {
+        return self::SELF_URL . rtrim(Episciences_Repositories_Common::removeDateTimePattern($identifier), '/');
     }
 }

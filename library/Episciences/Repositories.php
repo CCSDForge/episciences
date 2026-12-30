@@ -1,6 +1,7 @@
 <?php
 
 use Episciences\Repositories\ConceptIdentifierInterface;
+use Episciences\Repositories\DocumentPageInterface;
 use Episciences\Repositories\FilesEnrichmentInterface;
 use Episciences\Repositories\LinkedDataEnrichmentInterface;
 
@@ -169,6 +170,12 @@ class Episciences_Repositories
     public static function getDocUrl($repoId, $identifier, $version = null, $versionMinorNumber = Episciences_Repositories_Dataverse_Hooks::VERSION_MINOR_NUMBER)
 
     {
+        $hooks = self::hasHook((int)$repoId);
+
+        if (is_a($hooks, DocumentPageInterface::class, true)) {
+            return $hooks::getDocumentPageUrl((string)$identifier);
+        }
+
         if ($version && self::isDataverse($repoId)) {
             $exploded = explode('.', (string)$version);
             $version = (int)$exploded[0];
