@@ -105,6 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Document withdrawn from its open archive (OAI-PMH record with the `deleted` status): updating the metadata of the paper no longer replaces them with an empty record; they are kept, and the user is told that the document was withdrawn. The date of the withdrawal is no longer offered as a new version (Cryptology ePrint), and the submission of a withdrawn document is refused with a clear message.
 - Solr indexing and Crossref deposit workers: the journal settings, volumes, sections and user names kept in memory are cleared before each message, so that a change is not missed until the worker restarts.
 - [#1707](https://github.com/CCSDForge/episciences/pull/1707): Paper page: the title of the paper is now the main heading of the page, for screen readers. Its appearance does not change.
 - [#1700](https://github.com/CCSDForge/episciences/pull/1700): Login button: the page to return to is given only once in the URL, and is kept when the button is used again from the login page.

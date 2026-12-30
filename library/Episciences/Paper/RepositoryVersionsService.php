@@ -329,10 +329,17 @@ class RepositoryVersionsService
 
     private function getVersionsFromHook(Episciences_Paper $paper, int $repoId): array
     {
-        $hookApiRecord = ($this->hookCaller)('hookApiRecords', [
-            'identifier' => $paper->getConcept_identifier(),
-            'repoId' => $paper->getRepoid()
-        ]);
+        try {
+            $hookApiRecord = ($this->hookCaller)('hookApiRecords', [
+                'identifier' => $paper->getConcept_identifier(),
+                'repoId' => $paper->getRepoid()
+            ]);
+        } catch (Ccsd_Error $e) {
+            // Withdrawn document (no version to offer) or repository that does not answer
+            $this->repositoryUnavailable = Ccsd_Oai_Client::isTransientFailure($e);
+            trigger_error($e->getMessage());
+            return [];
+        }
 
         if ((int)Episciences_Repositories::CRYPTOLOGY_EPRINT !== $repoId) {
             return [];

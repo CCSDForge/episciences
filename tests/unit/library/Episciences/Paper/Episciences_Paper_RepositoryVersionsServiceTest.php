@@ -347,6 +347,40 @@ final class Episciences_Paper_RepositoryVersionsServiceTest extends TestCase
         $this->assertSame([], $service->getAvailableVersions($paper));
     }
 
+    /**
+     * @dataProvider hookFailureProvider
+     */
+    public function testHookFailureOffersNoVersion(string $error, bool $expectedUnavailable): void
+    {
+        $paper = $this->mockPaper([
+            'repoid' => (int)Episciences_Repositories::CRYPTOLOGY_EPRINT,
+            'identifier' => '2026/2892/20261114:064825',
+            'concept' => '2026/2892',
+        ]);
+        $service = new RepositoryVersionsService(null, null, static fn(): never => throw new Ccsd_Error($error));
+
+        set_error_handler(static fn(): bool => true);
+        try {
+            $versions = $service->getAvailableVersions($paper);
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([], $versions);
+        self::assertSame($expectedUnavailable, $service->isRepositoryUnavailable());
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function hookFailureProvider(): array
+    {
+        return [
+            'withdrawn document' => [Ccsd_Error::RECORD_WITHDRAWN_CODE, false],
+            'repository that does not answer' => [Ccsd_Error::REPOSITORY_UNAVAILABLE_CODE, true],
+        ];
+    }
+
     public function testUnknownRepoWithoutApiReturnsEmpty(): void
     {
         $paper = $this->mockPaper(['repoid' => 42, 'identifier' => 'whatever']);
