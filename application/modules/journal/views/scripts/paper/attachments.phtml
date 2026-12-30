@@ -7,6 +7,7 @@ $description = Episciences_Tools::buildAttachedFilesDescription();
 /** @var Ccsd_Form $selfElement */
 $selfElement = $this->element;
 $attribsForm = $selfElement->getAttribs();
+$isFileRequired = isset($attribsForm['data-file-required']);
 ?>
 <form data-library="ccsd" role="form"<?php foreach ($attribsForm as $name => $value) {
     echo ' ' . $name . '="' . $value . '"';
@@ -31,12 +32,23 @@ $attribsForm = $selfElement->getAttribs();
     <div id="attachments-<?= $pcId; ?>" class="form-group row">
         <div class="col-md-9 col-md-offset-3" style="padding-left: 10px">
             <div id="upload_widget_<?= $pcId; ?>" class="upload_widget" data-upload-container="test">
+                <?php if ($isFileRequired): ?>
+                    <p id="file-required-<?= $pcId; ?>">
+                        <strong><?= $this->escape($this->translate('Fichier obligatoire :')) ?></strong>
+                        <?= $this->escape($this->translate('joignez le manuscrit révisé et, si besoin, d\'autres fichiers (réponse aux relecteurs, figures…).')) ?>
+                    </p>
+                <?php endif; ?>
                 <span id="help-block-<?= $pcId; ?>" class="help-block text-info"><?= $description; ?></span>
-                <div id="upload_button_<?= $pcId; ?>" class="upload_button btn btn-default btn-xs select-files">
-                    <span class="glyphicon glyphicon-folder-open"></span>
+                <button type="button" id="upload_button_<?= $pcId; ?>" class="upload_button btn btn-default btn-xs select-files"
+                        aria-describedby="<?= $isFileRequired ? "file-required-$pcId file-required-error-$pcId " : '' ?>help-block-<?= $pcId; ?>">
+                    <span class="fa-solid fa-folder-open" aria-hidden="true"></span>
                     <?= $this->translate('Ajouter des fichiers') . '...'; ?>
-                </div>
+                </button>
                 <input id="upload_input_<?= $pcId; ?>" class="upload_input" type="file" multiple/>
+                <?php if ($isFileRequired): ?>
+                    <p id="file-required-error-<?= $pcId; ?>" class="file-required-error text-danger" role="alert"
+                       data-message="<?= $this->escape($this->translate(PaperController::TMP_VERSION_FILE_REQUIRED_MESSAGE)) ?>"></p>
+                <?php endif; ?>
                 <div class="uploads_container"></div>
             </div>
         </div>

@@ -51,6 +51,7 @@ class PaperController extends PaperDefaultController
      */
     public const AUTHORS_CHANGED_MESSAGE = "La liste des auteurs a changé entre-temps : merci de recharger la page puis de recommencer.";
     public const EXPIRED_TOKEN_ANSWER_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre réponse n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de saisir à nouveau votre réponse.";
+    public const TMP_VERSION_FILE_REQUIRED_MESSAGE = "Joignez au moins un fichier : une version temporaire ne peut pas être envoyée sans fichier.";
     public const EXPIRED_TOKEN_NEW_VERSION_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre nouvelle version n'a pas été enregistrée. Merci de recharger cette page puis de soumettre à nouveau votre nouvelle version.";
     public const EXPIRED_TOKEN_PASSWORD_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mot de passe n'a pas été enregistré. Merci de le saisir à nouveau.";
     public const EXPIRED_TOKEN_COMMENT_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre commentaire n'a pas été envoyé. Merci de saisir à nouveau votre commentaire.";
@@ -1773,6 +1774,13 @@ class PaperController extends PaperDefaultController
 
         if (!empty($checkedAttachments['rejected'])) {
             $this->redirectOnTmpVersionUploadFailure($paperDocId, $checkedAttachments['rejected']);
+            return;
+        }
+
+        // A temporary version is made of its files: without any, nothing is recorded and the previous version stays current
+        if (empty($checkedAttachments['accepted'])) {
+            $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($this->view->translate(self::TMP_VERSION_FILE_REQUIRED_MESSAGE));
+            $this->_helper->redirector->gotoUrl(self::PAPER_URL_STR . $paperDocId);
             return;
         }
 
