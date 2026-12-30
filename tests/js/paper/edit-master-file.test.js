@@ -1,487 +1,128 @@
 'use strict';
 
-// public/js/paper/edit_master_file.js is a plain global script (no
-// module.exports) that depends on getCommonForm() (public/js/common/utils.js)
-// and jQuery. As with tests/js/common/utils.test.js and
-// tests/js/readableBytes.test.js, we eval() the repo's own source at test
-// time to get real, unmodified functions under test rather than reimplementing
-// their logic in the test file.
-const fs = require('fs');
-const path = require('path');
+const { chooseMainFile } = require('../../../public/js/paper/edit_master_file');
 
-const utilsJsSource = fs.readFileSync(
-    path.join(__dirname, '../../../public/js/common/utils.js'),
-    'utf8'
-);
-const { createDeferred } = require('../helpers/jquery-dom-stub');
-const {
-    loadGetLoadingErrorAlert,
-    findLoadingErrorAlert,
-} = require('../helpers/loading-error-alert');
-
-const getLoadingErrorAlert = loadGetLoadingErrorAlert();
-
-const editMasterFileJsSource = fs.readFileSync(
-    path.join(__dirname, '../../../public/js/paper/edit_master_file.js'),
-    'utf8'
-);
-
-/**
- * A tiny jQuery-alike backed by real jsdom nodes — just enough of the API
- * surface (find/first/closest/remove/after/css/attr/popover/off/on/serialize)
- * for edit_master_file.js and utils.js to run against real DOM state.
- */
-function makeRealDomJQuery({ popoverMock, submitHandlers } = {}) {
-    function wrap(el) {
-        const self = {
-            el,
-            get length() {
-                return el ? 1 : 0;
-            },
-            find(selector) {
-                return wrap(el ? el.querySelector(selector) : null);
-            },
-            first() {
-                return self;
-            },
-            closest(selector) {
-                return wrap(el && el.closest ? el.closest(selector) : null);
-            },
-            remove() {
-                if (el && el.parentNode) el.parentNode.removeChild(el);
-                return self;
-            },
-            after(other) {
-                if (el && el.parentNode) el.parentNode.insertBefore(other.el, el.nextSibling);
-                return self;
-            },
-            css(props) {
-                if (el) Object.assign(el.style, props);
-                return self;
-            },
-            attr(name, value) {
-                if (el) el.setAttribute(name, value);
-                return self;
-            },
-            html(value) {
-                if (el) el.innerHTML = value;
-                return self;
-            },
-            popover: popoverMock || jest.fn(() => self),
-            // No popover data: getMasterFileForm() destroys the loading popover
-            data() {
-                return undefined;
-            },
-            off() {
-                return self;
-            },
-            on(event, handler) {
-                if (submitHandlers && event === 'submit') submitHandlers.push(handler);
-                return self;
-            },
-            serialize() {
-                return 'master-file=99';
-            },
-        };
-        return self;
-    }
-
-    const $ = jest.fn((selector) => {
-        if (typeof selector === 'string' && selector.trim().startsWith('<')) {
-            // Safe: `selector` here is always a fixed markup literal written
-            // by the source under test (e.g. '<i class="fa-solid ...">'),
-            // never external/user input — mirrors how jQuery's own $('<tag>')
-            // constructor works.
-            const holder = document.createElement('div');
-            holder.innerHTML = selector.trim();
-            return wrap(holder.firstElementChild);
-        }
-        if (typeof selector === 'string') {
-            return wrap(document.querySelector(selector));
-        }
-        return wrap(selector);
-    });
-
-    return $;
+function buildPanel() {
+    document.head.innerHTML = '<meta name="csrf-token" content="token">';
+    document.body.innerHTML = `
+        <a class="btn main-file-download hidden">Télécharger</a>
+        <div id="paper-files" data-docid="42" data-success-message="« %s » est maintenant le manuscrit.">
+            <table><tbody>
+                <tr class="paper-file"><td><span class="main-file-label" tabindex="-1">Manuscrit</span>
+                    <button class="main-file-choice hidden" data-file="a.pdf" data-name="a.pdf" data-url="/tmp_files/1/a.pdf">Définir</button></td></tr>
+                <tr class="paper-file"><td><span class="main-file-label hidden" tabindex="-1">Manuscrit</span>
+                    <button class="main-file-choice" data-file="$&amp;.pdf" data-name="$&amp;.pdf" data-url="/tmp_files/1/b.pdf"><span>Définir</span></button></td></tr>
+                <tr class="paper-file"><td>readme.zip</td></tr>
+            </tbody></table>
+            <p class="main-file-missing">Aucun</p>
+            <p class="main-file-status" role="status"></p>
+            <p class="main-file-error" role="alert"></p>
+        </div>`;
+    return document.getElementById('paper-files');
 }
 
-beforeEach(() => {
-    document.body.innerHTML = '';
-    global.getLoader = jest.fn(() => '<div class="loader"></div>');
-    global.console.error = jest.fn();
-});
+function answer(body, ok = true) {
+    return { ok, json: () => Promise.resolve(body) };
+}
 
-// -----------------------------------------------------------------------
-// refreshMasterFileIcon()
-// -----------------------------------------------------------------------
-
-describe('refreshMasterFileIcon', () => {
-    beforeEach(() => {
-        global.$ = makeRealDomJQuery();
-        // Indirect eval: runs in global scope so refreshMasterFileIcon() is
-        // reachable from every test() below, not just this beforeEach.
-        (0, eval)(utilsJsSource);
-        (0, eval)(editMasterFileJsSource);
-    });
-
-    function buildFileRow(id) {
-        const td = document.createElement('td');
-        td.id = `td-${id}`;
-        const small = document.createElement('small');
-        small.textContent = 'checksum info';
-        td.appendChild(small);
-        document.body.appendChild(td);
-        return td;
-    }
-
-    test('returns false and adds nothing when the target row has no <small>', () => {
-        const td = document.createElement('td');
-        td.id = 'td-1';
-        document.body.appendChild(td);
-
-        const result = refreshMasterFileIcon(1);
-
-        expect(result).toBe(false);
-        expect(td.querySelector('.fa-user-check')).toBeNull();
-    });
-
-    test('returns false when the target row does not exist', () => {
-        expect(refreshMasterFileIcon(999)).toBe(false);
-    });
-
-    test('creates and places a new icon right after <small> when none exists yet', () => {
-        const td = buildFileRow(1);
-
-        const result = refreshMasterFileIcon(1);
-
-        expect(result).toBe(true);
-        const icon = td.querySelector('.fa-user-check');
-        expect(icon).not.toBeNull();
-        expect(icon.previousElementSibling.tagName).toBe('SMALL');
-    });
-
-    test('moves an existing icon from its previous row to the new one', () => {
-        const oldTd = buildFileRow(1);
-        const newTd = buildFileRow(2);
-
-        refreshMasterFileIcon(1); // icon now lives under td-1
-        expect(oldTd.querySelector('.fa-user-check')).not.toBeNull();
-
-        const result = refreshMasterFileIcon(2);
-
-        expect(result).toBe(true);
-        expect(oldTd.querySelector('.fa-user-check')).toBeNull();
-        expect(newTd.querySelector('.fa-user-check')).not.toBeNull();
-    });
-
-    test('does not duplicate the icon when called twice for the same row', () => {
-        const td = buildFileRow(1);
-
-        refreshMasterFileIcon(1);
-        refreshMasterFileIcon(1);
-
-        expect(td.querySelectorAll('.fa-user-check')).toHaveLength(1);
-    });
-});
-
-// -----------------------------------------------------------------------
-// getMasterFileForm() — parameter validation
-// -----------------------------------------------------------------------
-
-describe('getMasterFileForm parameter validation', () => {
-    beforeEach(() => {
-        global.$ = makeRealDomJQuery();
-        (0, eval)(utilsJsSource);
-        (0, eval)(editMasterFileJsSource);
-    });
-
-    test('rejects and logs when docId is missing', async () => {
-        const button = document.createElement('button');
-
-        await expect(getMasterFileForm(button, '')).rejects.toThrow('Invalid parameters');
-        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('EPMTY docId'));
-    });
-
-    // NOTE: `$button = $(button)` always yields a (possibly empty) jQuery
-    // object, which is truthy even when `button` is null/undefined — jQuery
-    // itself behaves this way ($(null) is an empty set, not falsy). So
-    // `!$button` in the source's `if (!$button || !docId)` guard can never
-    // be true: the "EMPTY SELECTOR" branch is effectively dead code, and a
-    // missing button with a valid docId is *not* rejected. This test
-    // documents that actual (surprising) behaviour rather than the
-    // seemingly-intended one.
-    test('does not reject when the button is missing but docId is present (dead validation branch)', () => {
-        global.ajaxRequest = jest.fn(() => ({ done: () => ({ fail: () => {} }), fail: () => {} }));
-
-        expect(() => getMasterFileForm(null, '42')).not.toThrow();
-        expect(console.error).not.toHaveBeenCalled();
-    });
-});
-
-// -----------------------------------------------------------------------
-// getMasterFileForm() — success path wiring
-// -----------------------------------------------------------------------
-
-describe('getMasterFileForm success path', () => {
-    let popoverMock;
-    let submitHandlers;
-    let ajaxRequestMock;
+describe('chooseMainFile', () => {
+    let panel;
+    let buttons;
+    let labels;
 
     beforeEach(() => {
-        popoverMock = jest.fn(function () {
-            return this;
-        });
-        submitHandlers = [];
-        global.$ = makeRealDomJQuery({ popoverMock, submitHandlers });
-
-        // getCommonForm's ajax call (fetching the form) resolves with a
-        // marker string; the save-file ajax call resolves with a JSON result.
-        const getFormDeferred = { done: (cb) => { cb('<form></form>'); return getFormDeferred; }, fail: () => getFormDeferred };
-        ajaxRequestMock = jest.fn()
-            .mockReturnValueOnce(getFormDeferred)
-            .mockReturnValueOnce({
-                done: (cb) => { cb({ success: true, targetId: 7 }); return { fail: () => {} }; },
-            });
-        global.ajaxRequest = ajaxRequestMock;
-
-        const popoverContent = document.createElement('div');
-        popoverContent.className = 'popover-content';
-        const form = document.createElement('form');
-        form.setAttribute('action', '/paper/savemasterfile');
-        popoverContent.appendChild(form);
-        document.body.appendChild(popoverContent);
-
-        const td = document.createElement('td');
-        td.id = 'td-7';
-        const small = document.createElement('small');
-        td.appendChild(small);
-        document.body.appendChild(td);
-
-        (0, eval)(utilsJsSource);
-        (0, eval)(editMasterFileJsSource);
-    });
-
-    test('fetches the form for the given docId via getCommonForm', () => {
-        const button = document.createElement('button');
-        getMasterFileForm(button, '42');
-
-        expect(ajaxRequestMock).toHaveBeenCalledWith('/paper/getmasterfileform', { docid: '42' });
-    });
-
-    test('submitting the popover form posts to savemasterfile with the serialized data and docid', () => {
-        const button = document.createElement('button');
-        getMasterFileForm(button, '42');
-
-        expect(submitHandlers).toHaveLength(1);
-        const fakeEvent = { preventDefault: jest.fn() };
-        submitHandlers[0].call({}, fakeEvent);
-
-        expect(fakeEvent.preventDefault).toHaveBeenCalled();
-        expect(ajaxRequestMock).toHaveBeenNthCalledWith(
-            2,
-            '/paper/savemasterfile',
-            'master-file=99&docid=42',
-            'POST',
-            'json'
-        );
-    });
-
-    test('refreshes the master file icon once the save succeeds', () => {
-        const button = document.createElement('button');
-        getMasterFileForm(button, '42');
-
-        const fakeEvent = { preventDefault: jest.fn() };
-        submitHandlers[0].call({}, fakeEvent);
-
-        expect(document.getElementById('td-7').querySelector('.fa-user-check')).not.toBeNull();
-    });
-});
-
-// -----------------------------------------------------------------------
-// getMasterFileForm() — refused save
-// -----------------------------------------------------------------------
-
-describe('getMasterFileForm refused save', () => {
-    let submitHandlers;
-    let alertMock;
-
-    function submitWithAnswer(saveDeferred) {
-        submitHandlers = [];
-        global.$ = makeRealDomJQuery({ submitHandlers });
-        const getFormDeferred = { done: (cb) => { cb('<form></form>'); return getFormDeferred; }, fail: () => getFormDeferred };
-        global.ajaxRequest = jest.fn()
-            .mockReturnValueOnce(getFormDeferred)
-            .mockReturnValueOnce(saveDeferred);
-        (0, eval)(utilsJsSource);
-        (0, eval)(editMasterFileJsSource);
-
-        getMasterFileForm(document.createElement('button'), '42');
-        submitHandlers[0].call({}, { preventDefault: jest.fn() });
-    }
-
-    beforeEach(() => {
-        alertMock = jest.spyOn(window, 'alert').mockImplementation(() => {});
-        jest.spyOn(console, 'error').mockImplementation(() => {});
+        global.translate = jest.fn(text => text);
+        global.fetch = jest.fn(() => Promise.resolve(answer({ success: true })));
+        panel = buildPanel();
+        buttons = panel.querySelectorAll('.main-file-choice');
+        labels = panel.querySelectorAll('.main-file-label');
     });
 
     afterEach(() => {
-        jest.restoreAllMocks();
+        delete global.fetch;
+        delete global.translate;
     });
 
-    test('alerts the message of the server when the request is refused', () => {
-        submitWithAnswer({
-            done: () => ({
-                fail: (cb) => cb({ responseJSON: { success: false, message: 'Page expired' } }, 'error', 'Forbidden'),
-            }),
-        });
+    const isHidden = element => element.classList.contains('hidden');
+    const error = () => panel.querySelector('.main-file-error').textContent;
+    const status = () => panel.querySelector('.main-file-status').textContent;
 
-        expect(alertMock).toHaveBeenCalledWith('Page expired');
+    test('posts the file with the request token', async () => {
+        await chooseMainFile(panel, buttons[1]);
+
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(url).toBe('/paper/savemasterfile');
+        expect(options.method).toBe('POST');
+        expect(options.headers['X-CSRF-Token']).toBe('token');
+        expect(options.headers['X-Requested-With']).toBe('XMLHttpRequest');
+        expect(options.body.get('docid')).toBe('42');
+        expect(options.body.get('master-file')).toBe('$&.pdf');
     });
 
-    test('alerts a generic message when the failed request gives none', () => {
-        submitWithAnswer({
-            done: () => ({
-                fail: (cb) => cb({}, 'error', 'Internal Server Error'),
-            }),
-        });
+    test('moves the label, the buttons and the focus, then confirms', async () => {
+        await chooseMainFile(panel, buttons[1]);
 
-        expect(alertMock).toHaveBeenCalledWith('Une erreur est survenue.');
+        expect([...labels].map(isHidden)).toEqual([true, false]);
+        expect([...buttons].map(isHidden)).toEqual([false, true]);
+        expect(document.activeElement).toBe(labels[1]);
+        expect(panel.querySelector('.main-file-missing')).toBeNull();
+        expect(status()).toBe('« $&.pdf » est maintenant le manuscrit.');
+        expect(error()).toBe('');
+        expect(panel.hasAttribute('aria-busy')).toBe(false);
     });
 
-    test('alerts the message of an unsuccessful answer', () => {
-        submitWithAnswer({
-            done: (cb) => { cb({ success: false, message: 'Not saved' }); return { fail: () => {} }; },
-        });
+    test('shows the download button of the header, leading to the chosen file', async () => {
+        const link = document.querySelector('.main-file-download');
 
-        expect(alertMock).toHaveBeenCalledWith('Not saved');
+        await chooseMainFile(panel, buttons[1]);
+
+        expect(isHidden(link)).toBe(false);
+        expect(link.getAttribute('href')).toBe('/tmp_files/1/b.pdf');
     });
 
-    test('stays silent when an unsuccessful answer has no message (file already the master file)', () => {
-        submitWithAnswer({
-            done: (cb) => { cb({ success: false }); return { fail: () => {} }; },
-        });
+    test('does without a download button in the header', async () => {
+        document.querySelector('.main-file-download').remove();
 
-        expect(alertMock).not.toHaveBeenCalled();
-    });
-});
+        await chooseMainFile(panel, buttons[1]);
 
-// -----------------------------------------------------------------------
-// getMasterFileForm() — a second click on the same button closes the form
-// -----------------------------------------------------------------------
-
-describe('getMasterFileForm closed by a second click', () => {
-    let getMasterFileForm;
-
-    beforeEach(() => {
-        global.$ = makeRealDomJQuery();
-        global.ajaxRequest = jest.fn(() => createDeferred());
-        // getCommonForm() returns false when the click closes the form
-        global.getCommonForm = jest.fn(() => false);
-        jest.isolateModules(() => {
-            ({ getMasterFileForm } = require('../../../public/js/paper/edit_master_file'));
-        });
+        expect(error()).toBe('');
+        expect(isHidden(labels[1])).toBe(false);
     });
 
-    afterEach(() => {
-        delete global.getCommonForm;
-        delete global.ajaxRequest;
+    test.each([
+        ['the message of the server', () => Promise.resolve(answer({ success: false, message: 'Page expirée' }, false)), 'Page expirée'],
+        ['a generic message without one', () => Promise.resolve(answer({ success: false }, false)), 'Une erreur est survenue.'],
+        ['a generic message for an answer that is not JSON', () => Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError()) }), 'Une erreur est survenue.'],
+        ['a generic message when the network fails', () => Promise.reject(new TypeError('Failed to fetch')), 'Une erreur est survenue.'],
+    ])('shows %s and changes nothing', async (_, respond, message) => {
+        global.fetch.mockImplementation(respond);
+
+        await chooseMainFile(panel, buttons[1]);
+
+        expect(error()).toBe(message);
+        expect(status()).toBe('');
+        expect([...labels].map(isHidden)).toEqual([false, true]);
+        expect(isHidden(document.querySelector('.main-file-download'))).toBe(true);
+        expect(panel.hasAttribute('aria-busy')).toBe(false);
     });
 
-    test('resolves without requesting the form', async () => {
-        const button = document.createElement('button');
+    test('ignores a second click while the first one is being saved', async () => {
+        const first = chooseMainFile(panel, buttons[1]);
+        await chooseMainFile(panel, buttons[1]);
+        await first;
 
-        await expect(getMasterFileForm(button, '42')).resolves.toBeUndefined();
-        expect(global.ajaxRequest).not.toHaveBeenCalled();
-    });
-});
-
-// -----------------------------------------------------------------------
-// getMasterFileForm() — popover state shared with utils.js, as in the page
-// -----------------------------------------------------------------------
-
-describe('getMasterFileForm with the popover state of the page', () => {
-    let requests;
-
-    beforeEach(() => {
-        global.$ = makeRealDomJQuery();
-        requests = [];
-        global.ajaxRequest = jest.fn(() => {
-            const request = createDeferred();
-            requests.push(request);
-            return request;
-        });
-        // Global scope: both scripts share `openedPopover`, as in the browser
-        (0, eval)(utilsJsSource);
-        (0, eval)(editMasterFileJsSource);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
-    afterEach(() => {
-        delete global.ajaxRequest;
-    });
+    test('is started by a click anywhere in the button, once the page is loaded', async () => {
+        document.dispatchEvent(new Event('DOMContentLoaded'));
 
-    test('closes a loaded form on the second click', async () => {
-        const button = document.createElement('button');
-        getMasterFileForm(button, '42');
-        requests[0].resolve('<form></form>');
+        panel.querySelector('td').click();
+        expect(global.fetch).not.toHaveBeenCalled();
 
-        await expect(getMasterFileForm(button, '42')).resolves.toBeUndefined();
-        expect(global.ajaxRequest).toHaveBeenCalledTimes(1);
-    });
-
-    test('opens the form again on a third click', () => {
-        const button = document.createElement('button');
-        getMasterFileForm(button, '42');
-        requests[0].resolve('<form></form>');
-        getMasterFileForm(button, '42');
-
-        getMasterFileForm(button, '42');
-
-        expect(global.ajaxRequest).toHaveBeenCalledTimes(2);
-    });
-});
-
-// -----------------------------------------------------------------------
-// getMasterFileForm() — form that cannot be loaded
-// -----------------------------------------------------------------------
-
-describe('getMasterFileForm when the form cannot be loaded', () => {
-    let popoverMock;
-    let getFormRequest;
-
-    beforeEach(() => {
-        popoverMock = jest.fn(function () {
-            return this;
-        });
-        global.$ = makeRealDomJQuery({ popoverMock });
-        global.getLoadingErrorAlert = getLoadingErrorAlert;
-        getFormRequest = createDeferred();
-        global.ajaxRequest = jest.fn(() => getFormRequest);
-        (0, eval)(utilsJsSource);
-        (0, eval)(editMasterFileJsSource);
-    });
-
-    afterEach(() => {
-        delete global.getLoadingErrorAlert;
-    });
-
-    function shownPopoverContent() {
-        const params = popoverMock.mock.calls
-            .map(([arg]) => arg)
-            .filter(arg => arg && typeof arg === 'object');
-        const holder = document.createElement('div');
-        holder.innerHTML = params[params.length - 1].content;
-        return holder;
-    }
-
-    test('opens a popover with an error alert', () => {
-        const button = document.createElement('button');
-
-        getMasterFileForm(button, '42');
-        getFormRequest.reject({ status: 403 }, 'error');
-
-        const alert = findLoadingErrorAlert(shownPopoverContent());
-        expect(alert).not.toBeNull();
-        expect(alert.textContent).toContain("vous n'avez pas l'autorisation");
-        expect(popoverMock).toHaveBeenLastCalledWith('show');
+        buttons[1].querySelector('span').click();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(isHidden(labels[1])).toBe(false);
     });
 });

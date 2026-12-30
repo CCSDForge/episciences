@@ -1559,10 +1559,11 @@ another file of the paper or a previous version. For a dataset or software, the
 repository holds the data or the code: the file checked is the latest data
 descriptor uploaded to Episciences (`data/{rvcode}/files/{docid}/dd/`). A temporary
 version is uploaded to Episciences too: its file is read from
-`data/{rvcode}/files/{paperid}/tmp/`. Nothing designates the manuscript among
-several attached files (the article and the answer to the reviewers, for
-instance), so only a temporary version with a single file is checked. Temporary
-versions with several files, datasets and software without data descriptor,
+`data/{rvcode}/files/{paperid}/tmp/`. Its only file is the manuscript; among
+several files (the article and the answer to the reviewers, for instance), it is
+the one designated in the *Files* panel of the paper (see the
+[user guide](user-guide-main-file.en.md)). Temporary versions with several files
+and no designated manuscript, datasets and software without data descriptor,
 missing, removed or restricted files and files not downloaded within 15 minutes
 give no manuscript: run with `-v` to print the reason. Run the command as the
 web server user (`www-data`), which can write the log. The log is written to

@@ -158,7 +158,8 @@ class Mysql implements AdapterInterface
             empty(trim($params['username'])) || empty(trim($params['password']))) {
             // Display login form with user icon (not envelope)
             $form = new \Ccsd_User_Form_Login();
-            $form->setAction($controller->view->url());
+            // Posted to the current page: the login form replaces the page asked for, whose route may not build URLs
+            $form->setAction('');
             $form->setActions(true)->createSubmitButton("Connexion");
             $controller->view->form = $form;
             $controller->renderScript('user/login.phtml');
