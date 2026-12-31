@@ -173,7 +173,7 @@ class UpdatePapersDocumentCommand extends Command
                 }
 
                 if ($shouldUpdateRec) {
-                    $this->processUpdateRecord($paper, $logger);
+                    $paper = $this->processUpdateRecord($paper, $logger);
                 }
 
                 if ($shouldNotify) {
@@ -423,8 +423,10 @@ class UpdatePapersDocumentCommand extends Command
      * Handle --update-record logic for one paper.
      * For tmp papers (update-only type): propagates the type from the latest non-tmp version.
      * For regular papers: refreshes RECORD from the repository via updateRecordData().
+     *
+     * @return \Episciences_Paper the paper to build DOCUMENT from: read again when its RECORD was refreshed
      */
-    private function processUpdateRecord(\Episciences_Paper $paper, Logger $logger): void
+    private function processUpdateRecord(\Episciences_Paper $paper, Logger $logger): \Episciences_Paper
     {
         $docId = (int) $paper->getDocid();
 
@@ -434,7 +436,7 @@ class UpdatePapersDocumentCommand extends Command
 
                 if (empty($previousVersions)) {
                     $logger->warning(sprintf('[DOCID %d] isTmp but no previous versions found — skipped.', $docId));
-                    return;
+                    return $paper;
                 }
 
                 /** @var \Episciences_Paper $latestRepoVersion */
@@ -457,7 +459,7 @@ class UpdatePapersDocumentCommand extends Command
                 $logger->error(sprintf('[DOCID %d] isTmp save failed: %s', $docId, $e->getMessage()));
             }
 
-            return;
+            return $paper;
         }
 
         try {
@@ -472,13 +474,17 @@ class UpdatePapersDocumentCommand extends Command
                     $affected,
                     implode(', ', $failedSteps)
                 ));
-                return;
+            } else {
+                $logger->info(sprintf('[DOCID %d] RECORD refreshed (%d row(s) affected).', $docId, $affected));
             }
 
-            $logger->info(sprintf('[DOCID %d] RECORD refreshed (%d row(s) affected).', $docId, $affected));
+            // updateRecordData() writes to the database: this object still holds the previous record
+            return \Episciences_PapersManager::get($docId, false) ?: $paper;
         } catch (\Exception $e) {
             $logger->error(sprintf('[DOCID %d] updateRecordData failed: %s', $docId, $e->getMessage()));
         }
+
+        return $paper;
     }
 
     private function bootstrap(): void

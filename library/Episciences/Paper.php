@@ -1101,7 +1101,7 @@ class Episciences_Paper
     public function getOALink()
     {
         if ($this->_repoId && $this->_identifier) {
-            return Episciences_Repositories::getDocUrl($this->_repoId, $this->getIdentifier());
+            return Episciences_Repositories::getDocUrl($this->_repoId, $this->getIdentifier(), record: (string)$this->getRecord());
         }
 
         return false;
@@ -1120,7 +1120,12 @@ class Episciences_Paper
             $paper = $this->isTmp() ? $this->findLatestRepositoryVersion() : $this;
 
             if ($paper) {
-                $this->setDocUrl(Episciences_Repositories::getDocUrl($paper->getRepoid(), $paper->getIdentifier(), $paper->getVersion()));
+                $this->setDocUrl(Episciences_Repositories::getDocUrl(
+                    $paper->getRepoid(),
+                    $paper->getIdentifier(),
+                    $paper->getVersion(),
+                    record: (string)$paper->getRecord()
+                ));
             } else {
                 trigger_error('The original version no longer exists!?');
             }
@@ -1681,8 +1686,14 @@ class Episciences_Paper
     {
         $repository = Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null;
 
-        if ($repository !== null && $this->isTmp()) {
-            $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+        if ($repository === null) {
+            return null;
+        }
+
+        // Not left to the replacement of the placeholders: the page of a paper may not follow the URL template
+        $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+
+        if ($this->isTmp()) {
             $repository[Episciences_Repositories::REPO_PAPERURL] = null;
         }
 

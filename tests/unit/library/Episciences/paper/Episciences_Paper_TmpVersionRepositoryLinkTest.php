@@ -26,6 +26,7 @@ final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
 {
     private const PAPER_ID = 999005;
     private const JOURNAL_ID = 999005;
+    private const EPRINT_REPO_ID = 19;
     private const RECORD = '<record xmlns="http://www.openarchives.org/OAI/2.0/"><metadata>'
         . '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
         . '<dc:title>Title</dc:title><dc:creator>Doe, Jane</dc:creator><dc:language>en</dc:language>'
@@ -62,6 +63,7 @@ final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
                 'https://hal.science/%%IDv%%VERSION/document'
             ),
             (int)Episciences_Repositories::ZENODO_REPO_ID => $source('Zenodo', 'https://zenodo.org/record/%%ID', ''),
+            self::EPRINT_REPO_ID => $source('Cryptology ePrint', 'https://eprint.iacr.org/archive/%%ID', ''),
         ]);
         $this->resetRepositoriesCache();
 
@@ -196,6 +198,16 @@ final class Episciences_Paper_TmpVersionRepositoryLinkTest extends TestCase
 
         self::assertSame('https://hal.science/hal-1v1', $repository['doc_url']);
         self::assertSame('https://hal.science/hal-1v1/document', $repository['paper_url']);
+    }
+
+    public function testJsonDocumentUsesTheGeneralPageOfAnEprintPaper(): void
+    {
+        $paper = $this->insertVersion(1, '2026/1614/20260910:123652', self::EPRINT_REPO_ID, '2020-01-01');
+
+        self::assertSame(
+            'https://eprint.iacr.org/2026/1614',
+            $this->currentVersionOfJsonDocument($paper)['repository']['doc_url']
+        );
     }
 
     private function insertVersion(float $version, string $identifier, int|string $repoId, string $date): Episciences_Paper
