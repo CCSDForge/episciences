@@ -172,4 +172,54 @@ class Episciences_Repositories_CryptologyePrint_HooksTest extends TestCase
 
         self::assertSame('2024/192/', $result);
     }
+
+    // =========================================================================
+    // getDocumentPageUrl()
+    // =========================================================================
+
+    /**
+     * @dataProvider documentPageProvider
+     * @param list<string> $dates
+     */
+    public function testGetDocumentPageUrl(string $identifier, array $dates, string $expected): void
+    {
+        $record = '<record>' . implode("\n", array_map(
+            static fn(string $date): string => '<dc:date>' . $date . '</dc:date>',
+            $dates
+        )) . '</record>';
+
+        self::assertSame(
+            'https://eprint.iacr.org/' . $expected,
+            Episciences_Repositories_CryptologyePrint_Hooks::getDocumentPageUrl($identifier, $record)
+        );
+    }
+
+    /**
+     * @return array<string, array{string, list<string>, string}>
+     */
+    public static function documentPageProvider(): array
+    {
+        $received = '2026-08-11T01:18:04Z';
+        $modified = '2026-10-26T07:41:26Z';
+
+        return [
+            'revision replaced since' => ['2026/1654/20260916:083329', [$received, $modified], 'archive/2026/1654/20260916:083329'],
+            'revision replaced since, dates in another order' => ['2026/1654/20260916:083329', [$modified, $received], 'archive/2026/1654/20260916:083329'],
+            'current revision' => ['2026/1654/20261026:074126', [$received, $modified], '2026/1654'],
+            'revision more recent than the record' => ['2026/1654/20261101:000000', [$received, $modified], '2026/1654'],
+            'first version, not revised' => ['2026/1654/20260811:011804', [$received, $received], '2026/1654'],
+            'first version, revised since' => ['2026/1654/20260811:011804', [$received, $modified], '2026/1654'],
+            'record without date (withdrawn paper)' => ['2026/1654/20260916:083329', [], '2026/1654'],
+            'identifier without date' => ['2026/1654', [$received, $modified], '2026/1654'],
+            'trailing slash' => ['2026/1654/', [$received, $modified], '2026/1654'],
+        ];
+    }
+
+    public function testGetDocumentPageUrlWithoutRecordLeadsToTheGeneralPage(): void
+    {
+        self::assertSame(
+            'https://eprint.iacr.org/2026/1654',
+            Episciences_Repositories_CryptologyePrint_Hooks::getDocumentPageUrl('2026/1654/20260916:083329')
+        );
+    }
 }
