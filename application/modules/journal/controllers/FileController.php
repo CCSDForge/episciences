@@ -187,8 +187,8 @@ class FileController extends DefaultController
                 $paper->isPublished(),
                 $isOwnerOrCoAuthor,
                 static::isConflictDetected($paper, $review),
-                // As on the administration page (findManagementRefusal()), the author never handles their own paper
-                !$paper->isOwner() && static::isEditorialStaff($paper, $review->getSettings()),
+                // As on the administration page (findManagementRefusal()), the authors never handle their own paper
+                !$paper->isOwnerOrCoAuthorOfAnyVersion() && static::isEditorialStaff($paper, $review->getSettings()),
                 $isReviewer,
                 $commentTypes
             );

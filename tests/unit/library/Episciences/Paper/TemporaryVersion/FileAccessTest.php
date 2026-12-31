@@ -23,13 +23,15 @@ final class FileAccessTest extends TestCase
     public static function accessProvider(): iterable
     {
         yield 'unrelated user' => [[], false, false, false];
-        yield 'author' => [['isOwner' => true, 'isOwnerOrCoAuthor' => true], false, true, true];
+        yield 'author' => [['isOwnerOrCoAuthor' => true, 'isOwnerOrCoAuthorOfAnyVersion' => true], false, true, true];
         yield 'co-author in conflict of interest' => [['isOwnerOrCoAuthor' => true], true, true, true];
-        yield 'author of a removed version' => [['isOwner' => true, 'isOwnerOrCoAuthor' => true, 'isRemoved' => true], false, false, true];
+        yield 'author of a removed version' => [['isOwnerOrCoAuthor' => true, 'isOwnerOrCoAuthorOfAnyVersion' => true, 'isRemoved' => true], false, false, true];
         yield 'active reviewer' => [['isReviewer' => true], false, true, false];
         yield 'reviewer of a deleted version' => [['isReviewer' => true, 'isDeleted' => true], false, false, false];
         yield 'assigned editor' => [['getEditor' => true], false, true, true];
         yield 'assigned editor in conflict of interest' => [['getEditor' => true], true, false, false];
+        yield 'assigned editor, co-author of a removed version' => [['getEditor' => true, 'isOwnerOrCoAuthor' => true, 'isOwnerOrCoAuthorOfAnyVersion' => true, 'isRemoved' => true], false, false, true];
+        yield 'assigned editor, co-author of another version' => [['getEditor' => true, 'isOwnerOrCoAuthorOfAnyVersion' => true], false, false, false];
         yield 'assigned copy editor of a removed version' => [['getCopyEditor' => true, 'isRemoved' => true], false, true, true];
     }
 
@@ -64,7 +66,7 @@ final class FileAccessTest extends TestCase
     private function version(array $answers): Episciences_Paper
     {
         $paper = $this->createMock(Episciences_Paper::class);
-        foreach (['isOwner', 'isOwnerOrCoAuthor', 'isRemoved', 'isDeleted', 'getEditor', 'getCopyEditor'] as $method) {
+        foreach (['isOwnerOrCoAuthor', 'isOwnerOrCoAuthorOfAnyVersion', 'isRemoved', 'isDeleted', 'getEditor', 'getCopyEditor'] as $method) {
             $paper->method($method)->willReturn($answers[$method] ?? false);
         }
         $paper->method('getReviewers')->willReturn(

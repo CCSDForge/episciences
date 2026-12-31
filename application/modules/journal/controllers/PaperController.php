@@ -51,6 +51,7 @@ class PaperController extends PaperDefaultController
      */
     public const AUTHORS_CHANGED_MESSAGE = "La liste des auteurs a changé entre-temps : merci de recharger la page puis de recommencer.";
     public const EXPIRED_TOKEN_ANSWER_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre réponse n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de saisir à nouveau votre réponse.";
+    public const TMP_VERSION_FILE_REQUIRED_MESSAGE = "Joignez au moins un fichier : une version temporaire ne peut pas être envoyée sans fichier.";
     public const EXPIRED_TOKEN_NEW_VERSION_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre nouvelle version n'a pas été enregistrée. Merci de recharger cette page puis de soumettre à nouveau votre nouvelle version.";
     public const EXPIRED_TOKEN_PASSWORD_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mot de passe n'a pas été enregistré. Merci de le saisir à nouveau.";
     public const EXPIRED_TOKEN_COMMENT_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre commentaire n'a pas été envoyé. Merci de saisir à nouveau votre commentaire.";
@@ -209,16 +210,22 @@ class PaperController extends PaperDefaultController
 
         $this->view->versions = array_reverse($versions, true);
 
+        // Computed once: for a non-owner, each call queries the co-authors (not for an anonymous visitor)
+        $isOwnerOrCoAuthor = Episciences_Auth::isLogged() && $paper->isOwnerOrCoAuthor();
+        // Of any version: only withdraws what the editorial staff sees
+        $isCoAuthor = Episciences_Auth::isLogged() && !$paper->isOwner() && $paper->isCoAuthorOfAnyVersion();
+
         // ratings **************************************************
         //[#169]: https://github.com/CCSDForge/episciences/issues/169
-        $isVisibleRatings = (Episciences_Auth::isSecretary() || $paper->isAssignedEditorOrCopyEditor($loggedUid)) ||
+        // A co-author never sees the reports as editorial staff, whatever their roles
+        $isVisibleRatings = (!$isCoAuthor && (Episciences_Auth::isSecretary() || $paper->isAssignedEditorOrCopyEditor($loggedUid))) ||
             $paper->isReportsVisibleToAuthor() ||
             ($review->getSetting(Episciences_Review::SETTING_SHOW_RATINGS) && $paper->isPublished());
 
         if ($isVisibleRatings) {
             $paper->loadRatings();
             $this->view->reports = $paper->getRatings(null, Episciences_Rating_Report::STATUS_COMPLETED, Episciences_Auth::getUser());
-            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
+            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && !$isCoAuthor && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
 
         }
 
@@ -246,10 +253,6 @@ class PaperController extends PaperDefaultController
 
 
         $this->view->isAllowedToSeeNoPublicDetails = $isAllowedToSeeNoPublicDetails;
-
-        // Computed once: for a non-owner, each call queries the co-authors (not for an anonymous visitor)
-        $isOwnerOrCoAuthor = Episciences_Auth::isLogged() && $paper->isOwnerOrCoAuthor();
-
 
         $isAllowedToAnswerNewVersion =
             Episciences_Auth::isLogged() &&
@@ -302,7 +305,7 @@ class PaperController extends PaperDefaultController
 
         // reviewers comments **************************************************
         $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwner());
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $isCoAuthor || $paper->isOwner());
         $this->view->comments = $comments;
 
 
@@ -504,17 +507,20 @@ class PaperController extends PaperDefaultController
     /**
      * For an unpublished version on which a conflict of interest applies to the logged user: the editorial staff
      * answers the declaration first, then sees what the declaration page shows (see coi/report.phtml).
+     * A co-author of another version only has nothing to declare: the management pages send them here.
      *
      * @return bool true when the request is answered (declaration form or summary page)
      * @throws Zend_Db_Statement_Exception
      */
     private function showConflictViewIfRequired(Episciences_Paper $paper, Episciences_Review $review, int $loggedUid): bool
     {
+        $isDeclarationPending = $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
+            || self::isOriginalAccountDeclarationPending();
+
         $mode = PaperViewPolicy::decide(new PaperViewContext(
             $paper->isOwnerOrCoAuthor() || array_key_exists($loggedUid, $paper->getReviewers()),
             self::isEditorialStaff($paper, $review->getSettings()),
-            $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
-            || self::isOriginalAccountDeclarationPending()
+            $isDeclarationPending && !$paper->isCoAuthorOfAnyVersion()
         ));
 
         return match ($mode) {
@@ -1763,6 +1769,13 @@ class PaperController extends PaperDefaultController
 
         if (!empty($checkedAttachments['rejected'])) {
             $this->redirectOnTmpVersionUploadFailure($paperDocId, $checkedAttachments['rejected']);
+            return;
+        }
+
+        // A temporary version is made of its files: without any, nothing is recorded and the previous version stays current
+        if (empty($checkedAttachments['accepted'])) {
+            $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($this->view->translate(self::TMP_VERSION_FILE_REQUIRED_MESSAGE));
+            $this->_helper->redirector->gotoUrl(self::PAPER_URL_STR . $paperDocId);
             return;
         }
 
@@ -3511,7 +3524,7 @@ class PaperController extends PaperDefaultController
     {
         // fetch reviewers comments
         $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwner());
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwnerOrCoAuthorOfAnyVersion());
 
         $this->view->comments = $comments;
 
@@ -5275,9 +5288,11 @@ class PaperController extends PaperDefaultController
 
             } catch (Exception $e) {
                 // The repository and its fallback source do not answer: nothing changed, to try again later
-                $message = $e instanceof Ccsd_Error && Ccsd_Oai_Client::isTransientFailure($e)
-                    ? Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE
-                    : "Une erreur interne s'est produite, veuillez recommencer.";
+                $message = match (true) {
+                    $e instanceof Ccsd_Error && $e->getMessage() === Ccsd_Error::RECORD_WITHDRAWN_CODE => Episciences_PapersManager::RECORD_WITHDRAWN_MESSAGE,
+                    $e instanceof Ccsd_Error && Ccsd_Oai_Client::isTransientFailure($e) => Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE,
+                    default => "Une erreur interne s'est produite, veuillez recommencer.",
+                };
                 $jsonResult['error'] = true;
                 AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE]);
             }
@@ -5463,7 +5478,7 @@ class PaperController extends PaperDefaultController
                 $formName .= ' : ' . $this->view->translate('vous');
             } elseif (Episciences_Auth::isSecretary() || Episciences_Auth::isEditor()) {
 
-                if (!$isOwner) { // Never show Screen Name for the paper's submitter
+                if (!$isOwner) { // Never show Screen Name to the paper's submitter and co-authors
                     $formName .= ' : ' . $this->view->escape($comment['SCREEN_NAME']);
                 }
             }

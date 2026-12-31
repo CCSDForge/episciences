@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\library\Episciences\Paper;
 
+use Episciences\Paper\ManagementRefusal;
 use Episciences\Security\AccessLog;
 use Episciences\User\SuLogger;
 use Episciences_Acl;
@@ -139,6 +140,16 @@ final class AccessControlHarness
         return $this->checkPermissions($review, $paper);
     }
 
+    public function callFindManagementRefusal(Episciences_Review $review, Episciences_Paper $paper): ?ManagementRefusal
+    {
+        return $this->findManagementRefusal($review, $paper);
+    }
+
+    public function callRefuseManagement(ManagementRefusal $refusal, Episciences_Paper $paper): string
+    {
+        return $this->refuseManagement($refusal, $paper, false);
+    }
+
     public function callRedirectIfConflict(Episciences_Paper $paper, Episciences_Review $review): void
     {
         $this->redirectWithFlashMessageIfConflictDetected($paper, $review);
@@ -262,7 +273,8 @@ final class Episciences_Paper_AccessControlControllerTraitTest extends TestCase
         bool $isApprovedByAuthor = false,
         bool $isOwner = false,
         int $docId = 123,
-        string $conflictResponse = Episciences_Paper_Conflict::AVAILABLE_ANSWER['no']
+        string $conflictResponse = Episciences_Paper_Conflict::AVAILABLE_ANSWER['no'],
+        bool $isCoAuthor = false
     ): Episciences_Paper {
         $paper = $this->createMock(Episciences_Paper::class);
         $paper->method('getEditor')->willReturnCallback(
@@ -276,6 +288,11 @@ final class Episciences_Paper_AccessControlControllerTraitTest extends TestCase
         );
         $paper->method('isApprovedByAuthor')->willReturn($isApprovedByAuthor);
         $paper->method('isOwner')->willReturn($isOwner);
+        $paper->method('isCoauthor')->willReturn($isCoAuthor);
+        $paper->method('isCoAuthorOfAnyVersion')->willReturn($isCoAuthor);
+        $paper->method('isOwnerOrCoAuthor')->willReturn($isOwner || $isCoAuthor);
+        $paper->method('isOwnerOrCoAuthorOfAnyVersion')->willReturn($isOwner || $isCoAuthor);
+        $paper->method('getRvid')->willReturn(RVID);
         $paper->method('getDocid')->willReturn($docId);
         $paper->method('checkConflictResponse')->willReturn($conflictResponse);
         return $paper;
@@ -560,6 +577,43 @@ final class Episciences_Paper_AccessControlControllerTraitTest extends TestCase
         self::assertCount(1, $this->harness->_helper->messages);
         self::assertStringContainsString('vous-même déposé', $this->harness->_helper->messages[0]);
         self::assertContains('warning', $this->harness->_helper->namespaces);
+    }
+
+    /** Even without conflicts of interest enabled in the journal */
+    public function testCoAuthorIsRedirectedToThePaperPublicView(): void
+    {
+        $this->loginUser(42, [Episciences_Acl::ROLE_CHIEF_EDITOR]);
+
+        $this->harness->callRedirectIfConflict($this->createPaper(isCoAuthor: true), $this->createReview());
+
+        self::assertSame('/paper/view?id=123', $this->harness->_helper->redirectedTo);
+        self::assertSame([[AccessLog::ACCESS_REDIRECTED, 'co_author', 123]], $this->loggedEvents('reason', 'docid'));
+        self::assertSame(
+            ['Vous avez été redirigé, car vous ne pouvez pas gérer un article dont vous êtes co-auteur'],
+            $this->harness->_helper->messages
+        );
+    }
+
+    public function testCoAuthorIsRefusedTheManagementActions(): void
+    {
+        $this->loginUser(42, [Episciences_Acl::ROLE_SECRETARY]);
+        $paper = $this->createPaper(isCoAuthor: true);
+
+        $refusal = $this->harness->callFindManagementRefusal($this->createReview(), $paper);
+
+        self::assertSame(ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT, $refusal);
+        self::assertSame(
+            'Vous ne pouvez pas modifier un article dont vous êtes co-auteur.',
+            $this->harness->callRefuseManagement($refusal, $paper)
+        );
+        self::assertSame([[AccessLog::HTTP_FORBIDDEN, 'co_author', 123]], $this->loggedEvents('reason', 'docid'));
+    }
+
+    public function testStaffWhoIsNotAnAuthorIsNotRefused(): void
+    {
+        $this->loginUser(42, [Episciences_Acl::ROLE_SECRETARY]);
+
+        self::assertNull($this->harness->callFindManagementRefusal($this->createReview(), $this->createPaper()));
     }
 
     public function testOwnerRedirectionMentionsTheOriginalIdentityWhenSwitched(): void

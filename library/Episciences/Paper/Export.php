@@ -719,7 +719,12 @@ class Export
         $result['repositoryName'] = Episciences_Repositories::getLabel($paper->getRepoid());
         $result['repositoryIdentifier'] = $paper->getIdentifier();
         $result['repositoryVersion'] = $paper->getVersion();
-        $result['repositoryLink'] = Episciences_Repositories::getDocUrl($paper->getRepoid(), $paper->getIdentifier(), $paper->getVersion());
+        $result['repositoryLink'] = Episciences_Repositories::getDocUrl(
+            $paper->getRepoid(),
+            $paper->getIdentifier(),
+            $paper->getVersion(),
+            record: (string)$paper->getRecord()
+        );
         $result['dateSubmitted'] = $paper->getSubmission_date();
         $result['dateAccepted'] = $paper->getAcceptanceDate();
         $result['datePublished'] = $paper->getPublication_date();

@@ -3,6 +3,7 @@
 use Episciences\AppRegistry;
 use Episciences\Classification\jel;
 use Episciences\Classification\msc2020;
+use Episciences\Paper\CoAuthoredPapers;
 use Episciences\Paper\DataDescriptorManager;
 use Episciences\Paper\Export;
 use Episciences\Paper\Funding\FundingReference;
@@ -1100,7 +1101,7 @@ class Episciences_Paper
     public function getOALink()
     {
         if ($this->_repoId && $this->_identifier) {
-            return Episciences_Repositories::getDocUrl($this->_repoId, $this->getIdentifier());
+            return Episciences_Repositories::getDocUrl($this->_repoId, $this->getIdentifier(), record: (string)$this->getRecord());
         }
 
         return false;
@@ -1119,7 +1120,12 @@ class Episciences_Paper
             $paper = $this->isTmp() ? $this->findLatestRepositoryVersion() : $this;
 
             if ($paper) {
-                $this->setDocUrl(Episciences_Repositories::getDocUrl($paper->getRepoid(), $paper->getIdentifier(), $paper->getVersion()));
+                $this->setDocUrl(Episciences_Repositories::getDocUrl(
+                    $paper->getRepoid(),
+                    $paper->getIdentifier(),
+                    $paper->getVersion(),
+                    record: (string)$paper->getRecord()
+                ));
             } else {
                 trigger_error('The original version no longer exists!?');
             }
@@ -1680,8 +1686,14 @@ class Episciences_Paper
     {
         $repository = Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null;
 
-        if ($repository !== null && $this->isTmp()) {
-            $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+        if ($repository === null) {
+            return null;
+        }
+
+        // Not left to the replacement of the placeholders: the page of a paper may not follow the URL template
+        $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+
+        if ($this->isTmp()) {
             $repository[Episciences_Repositories::REPO_PAPERURL] = null;
         }
 
@@ -2770,15 +2782,18 @@ class Episciences_Paper
                     Episciences_Rating_Criterion::VISIBILITY_CONTRIBUTOR
                 ];
             } elseif (
-                Episciences_Auth::isChiefEditor() ||
-                Episciences_Auth::isSecretary() ||
-                // last, as it may query the assignments
-                $this->isEditorForReportVisibility(
-                    $user,
-                    $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS) == 1
-                )
+                (
+                    Episciences_Auth::isChiefEditor() ||
+                    Episciences_Auth::isSecretary() ||
+                    // last, as it may query the assignments
+                    $this->isEditorForReportVisibility(
+                        $user,
+                        $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS) == 1
+                    )
+                ) &&
+                !$this->isCoAuthorOfAnyVersion()
             ) {
-                // user is an editor
+                // user is an editor, and not a co-author of the paper
                 $visibility = [
                     Episciences_Rating_Criterion::VISIBILITY_PUBLIC,
                     Episciences_Rating_Criterion::VISIBILITY_CONTRIBUTOR,
@@ -5608,6 +5623,23 @@ class Episciences_Paper
     public function isOwnerOrCoAuthor(): bool
     {
         return $this->isOwner() || $this->isCoauthor();
+    }
+
+    /**
+     * The logged user is a co-author of this version or of another one of the paper: they never handle it as editorial
+     * staff, whatever their roles. Not a right of the author on this version (see isCoauthor()).
+     */
+    public function isCoAuthorOfAnyVersion(): bool
+    {
+        return CoAuthoredPapers::among([(int)$this->getDocid()]) !== [];
+    }
+
+    /**
+     * See isCoAuthorOfAnyVersion(); the versions of a paper all have the same submitter.
+     */
+    public function isOwnerOrCoAuthorOfAnyVersion(): bool
+    {
+        return $this->isOwner() || $this->isCoAuthorOfAnyVersion();
     }
 
     /**

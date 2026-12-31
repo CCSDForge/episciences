@@ -79,6 +79,7 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
         $paper->method('isPublished')->willReturn($state['published'] ?? false);
         // The owner is an author; the other authors are co-authors
         $paper->method('isOwnerOrCoAuthor')->willReturn(($state['author'] ?? false) || ($state['owner'] ?? false));
+        $paper->method('isOwnerOrCoAuthorOfAnyVersion')->willReturn(($state['author'] ?? false) || ($state['owner'] ?? false));
         $paper->method('isOwner')->willReturn($state['owner'] ?? false);
         $paper->method('isDeleted')->willReturn($state['deleted'] ?? false);
         $paper->method('isRemoved')->willReturn($state['removed'] ?? false);
@@ -309,12 +310,19 @@ final class FileControllerDocumentFileAccessTest extends ControllerTestCase
         self::assertTrue($this->isAllowed($this->controller($this->paper(['owner' => true])), 'copy_editing_sources'));
     }
 
-    public function testEditorialStaffCoAuthorReadsEveryFile(): void
+    /** As for the paper management page, a co-author reads the files of an author, whatever their roles */
+    public function testEditorialStaffCoAuthorReadsTheFilesOfAnAuthorOnly(): void
     {
         $this->logInAs([Episciences_Acl::ROLE_SECRETARY]);
-        $controller = $this->controller($this->paper(['author' => true]), [], [Episciences_CommentsManager::TYPE_EDITOR_COMMENT]);
 
-        self::assertTrue($this->isAllowed($controller, 'comments'));
+        self::assertFalse($this->isAllowed(
+            $this->controller($this->paper(['author' => true]), [], [Episciences_CommentsManager::TYPE_EDITOR_COMMENT]),
+            'comments'
+        ));
+        self::assertTrue($this->isAllowed(
+            $this->controller($this->paper(['author' => true]), [], [Episciences_CommentsManager::TYPE_AUTHOR_COMMENT]),
+            'comments'
+        ));
     }
 
     // deleted or removed paper
