@@ -952,7 +952,7 @@ class Episciences_Submit
                 $paper->setVersion(null);
             }
 
-            $docId = $paper->findExistingDocId();
+            $docId = self::findComparedDocId($paper, $isNewVersionOf ? $oldPaper : null, $result);
 
             if ($docId) {
                 $oldPaper = Episciences_PapersManager::partialGet($docId, $rvId);
@@ -995,6 +995,24 @@ class Episciences_Submit
         }
 
         return $result;
+    }
+
+    /**
+     * Docid of the paper the requested document is compared with, 0 when there is none.
+     *
+     * The form gives no version number for the repositories that version by date-time: looking for that number would
+     * always find the first version. The new version is compared with the one it answers.
+     *
+     * @param Episciences_Paper|null $answeredPaper version answered by a new version, null for a first submission
+     * @param array<string, mixed> $result
+     */
+    private static function findComparedDocId(Episciences_Paper $paper, ?Episciences_Paper $answeredPaper, array $result): int
+    {
+        if ($answeredPaper !== null && !empty($result[Episciences_Repositories_CryptologyePrint_Hooks::UPDATE_DATETIME])) {
+            return (int)$answeredPaper->getDocid();
+        }
+
+        return $paper->findExistingDocId();
     }
 
     /**
