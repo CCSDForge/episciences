@@ -807,6 +807,8 @@ php scripts/console.php papers:update-document [options]
 | `--json` | | Output each paper JSON to stdout (one per line, compatible with jq) |
 | `--dry-run` | | Build SQL queries without executing |
 
+The papers to process are listed once, at the start: a filter on a column that the command updates (e.g. `--sqlwhere "DOCUMENT IS NULL"`) is safe. Papers added during the run are not processed.
+
 ---
 
 ### `papers:clean-hal-descriptions`
