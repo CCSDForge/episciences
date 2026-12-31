@@ -191,7 +191,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#1636](https://github.com/CCSDForge/episciences/issues/1636): Automatic reminders: harden the escaping of the recipient's name and username in the mail body
 - [#1671](https://github.com/CCSDForge/episciences/issues/1671): Mails: harden the escaping of the names, usernames, e-mail addresses, article titles and free texts in the body of every mail, in the text prefilled in the mail editor of the paper management windows and in the text sent from these windows
 - [#1671](https://github.com/CCSDForge/episciences/issues/1671): Account: harden the escaping of the usernames listed on the e-mail address change page
-- [#1727](https://github.com/CCSDForge/episciences/issues/1727): Paper management pages, lists of volumes and of sections: harden the escaping of the names of the volumes and sections; they are shown as typed, no longer as Markdown in the two lists
+- [#1727](https://github.com/CCSDForge/episciences/issues/1727): Paper management pages, page of a section, lists of volumes and of sections: harden the escaping of the names of the volumes and sections; they are shown as typed, no longer as Markdown in the two lists. The names of the sections are no longer translated when they are also a word of the interface
 
 ### Performances
 

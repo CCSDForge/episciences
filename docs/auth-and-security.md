@@ -208,6 +208,7 @@ The names are stored in the JSON columns `VOLUME.titles` and `SECTION.titles`, o
 
 - **No Markdown:** do not call `Episciences_Tools::convertMarkdownToHtml()` on a name in these pages. It changes the text (`A\_B` becomes `A_B`), so the page would no longer show the stored name.
 - **No `translate()`:** the name is already in the right language. A section named "Rubrique" would be displayed as "Section" in English, because this word is also a key of the translation catalogue.
+- **Form lists:** `Zend_Form_Element_Multiselect` and `Zend_Form_Element_Select` escape their options, but also translate them. Give them the raw name, set `disableTranslator` before `multiOptions`, and translate the label yourself (see the section field of `Episciences_View_Helper_PaperFilter`).
 - **Tooltips:** escape the name twice, as explained above.
 
 The volumes page of the PHP site (`partials/volume.phtml`) still interprets Markdown in the names.

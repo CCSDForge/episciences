@@ -115,18 +115,10 @@ final class VolumeSectionNamesEscapingTest extends TestCase
         }
     }
 
-    /**
-     * "Rubrique" is also a key of the catalogue of the application
-     */
     public function testTheNameOfTheSectionIsNotTranslated(): void
     {
         $view = $this->view();
-        $view->registerHelper(new Zend_View_Helper_Translate(new Zend_Translate([
-            'adapter' => 'array',
-            'content' => ['Rubrique' => 'Section'],
-            'locale' => 'en',
-            'disableNotices' => true,
-        ])), 'translate');
+        $view->registerHelper($this->englishTranslateHelper(), 'translate');
         $view->article = $this->paper();
         $view->sections = [self::SID => $this->section('Rubrique')];
         $view->isAllowed = true;
@@ -202,6 +194,56 @@ final class VolumeSectionNamesEscapingTest extends TestCase
 
         self::assertSame($name, trim($this->element($html, '//tr[@id="section_4"]/td[3]')->textContent));
         $this->assertNamedControls($name, $html, '//tr[@id="section_4"]');
+    }
+
+    #[DataProvider('names')]
+    public function testThePageOfASectionShowsTheNameAsTyped(string $name): void
+    {
+        [$html, $documentTitle] = $this->renderSectionPage($name, $this->view());
+
+        $heading = $this->element($html, '//h1');
+        self::assertSame($name, $heading->textContent);
+        self::assertSame(0, $heading->getElementsByTagName('b')->length, 'no element injected by the name');
+        // raw: escaped by the layout
+        self::assertSame($name, $documentTitle);
+    }
+
+    public function testThePageOfASectionDoesNotTranslateTheName(): void
+    {
+        $view = $this->view();
+        $view->registerHelper($this->englishTranslateHelper(), 'translate');
+
+        [$html, $documentTitle] = $this->renderSectionPage('Rubrique', $view);
+
+        self::assertSame('Rubrique', $this->element($html, '//h1')->textContent);
+        self::assertSame('Rubrique', $documentTitle);
+    }
+
+    /**
+     * @return array{string, mixed} HTML and title of the document
+     */
+    private function renderSectionPage(string $name, Zend_View $view): array
+    {
+        $layout = new Zend_Layout();
+        $helper = new Zend_View_Helper_Layout();
+        $helper->setLayout($layout);
+        $view->registerHelper($helper, 'layout');
+        $view->section = $this->section($name);
+
+        return [$view->render('section/view.phtml'), $layout->documentTitle];
+    }
+
+    /**
+     * "Rubrique" is also a key of the catalogue of the application
+     */
+    private function englishTranslateHelper(): Zend_View_Helper_Translate
+    {
+        return new Zend_View_Helper_Translate(new Zend_Translate([
+            'adapter' => 'array',
+            'content' => ['Rubrique' => 'Section'],
+            'locale' => 'en',
+            'disableNotices' => true,
+        ]));
     }
 
     /**
