@@ -6,6 +6,7 @@ use Ccsd_Error;
 use Ccsd_Oai_Client;
 use DOMDocument;
 use DOMXPath;
+use Episciences\AppRegistry;
 use Episciences\Repositories\OaiAccess;
 use Episciences_Paper;
 use Episciences_Repositories;
@@ -31,6 +32,9 @@ class RepositoryVersionsService
     /** Shown by the version editing form when no version could be read because the repository is unavailable */
     public const string REPOSITORY_UNAVAILABLE_MESSAGE = "L'archive ouverte ne répond pas pour le moment : ses versions n'ont pas pu être lues. Veuillez réessayer plus tard.";
 
+    /** Shown by the version editing form when the document was withdrawn from the repository */
+    public const string RECORD_WITHDRAWN_MESSAGE = "Ce document a été retiré de l'archive ouverte : aucune nouvelle version n'est disponible.";
+
     /** @var callable(string, array): mixed */
     private $apiCaller;
 
@@ -48,6 +52,9 @@ class RepositoryVersionsService
 
     /** The last getAvailableVersions() found no version because the repository and its fallback source were unavailable */
     private bool $repositoryUnavailable = false;
+
+    /** The last getAvailableVersions() found that the document was withdrawn from the repository */
+    private bool $recordWithdrawn = false;
 
     /**
      * The collaborators are injectable for testability, but default to the real
@@ -77,6 +84,7 @@ class RepositoryVersionsService
     public function getAvailableVersions(Episciences_Paper $paper): array
     {
         $this->repositoryUnavailable = false;
+        $this->recordWithdrawn = false;
         $repoId = $paper->getRepoid();
         $api = Episciences_Repositories::getApiUrl($repoId);
 
@@ -95,12 +103,20 @@ class RepositoryVersionsService
     }
 
     /**
-     * True when the last getAvailableVersions() returned no version because the repository did not answer
-     * (transient failure) and no fallback source did: an empty list then does not mean "no newer version".
+     * True when the last getAvailableVersions() returned no version because the repository did not answer, or not with
+     * a record, and no fallback source did: an empty list then does not mean "no newer version".
      */
     public function isRepositoryUnavailable(): bool
     {
         return $this->repositoryUnavailable;
+    }
+
+    /**
+     * True when the last getAvailableVersions() returned no version because the document was withdrawn
+     */
+    public function isRecordWithdrawn(): bool
+    {
+        return $this->recordWithdrawn;
     }
 
     /**
@@ -318,6 +334,7 @@ class RepositoryVersionsService
             if ($fallback !== null) {
                 return array_map('strval', $fallback['versions']);
             }
+            $this->recordWithdrawn = self::isWithdrawal($oaiError);
             $this->repositoryUnavailable = Ccsd_Oai_Client::isTransientFailure($oaiError);
             trigger_error($oaiError->getMessage());
             return [];
@@ -327,12 +344,26 @@ class RepositoryVersionsService
         }
     }
 
+    private static function isWithdrawal(Ccsd_Error $e): bool
+    {
+        return $e->getMessage() === Ccsd_Error::RECORD_WITHDRAWN_CODE;
+    }
+
     private function getVersionsFromHook(Episciences_Paper $paper, int $repoId): array
     {
-        $hookApiRecord = ($this->hookCaller)('hookApiRecords', [
-            'identifier' => $paper->getConcept_identifier(),
-            'repoId' => $paper->getRepoid()
-        ]);
+        try {
+            $hookApiRecord = ($this->hookCaller)('hookApiRecords', [
+                'identifier' => $paper->getConcept_identifier(),
+                'repoId' => $paper->getRepoid()
+            ]);
+        } catch (Ccsd_Error $e) {
+            // Only an unknown or a withdrawn document has no version to read: after any other answer, one may exist
+            $this->recordWithdrawn = self::isWithdrawal($e);
+            $this->repositoryUnavailable = !$this->recordWithdrawn
+                && !str_starts_with($e->getMessage(), Ccsd_Error::ID_DOES_NOT_EXIST_CODE);
+            AppRegistry::getMonoLogger()?->warning('Versions not read: ' . $e->getMessage(), ['docid' => $paper->getDocid()]);
+            return [];
+        }
 
         if ((int)Episciences_Repositories::CRYPTOLOGY_EPRINT !== $repoId) {
             return [];

@@ -6585,6 +6585,7 @@ class AdministratepaperController extends PaperDefaultController
         $this->view->isPublished = $paper->isPublished();
         // No version read: told apart from "no newer version", the repository may have one
         $this->view->repositoryUnavailable = $versionsService->isRepositoryUnavailable();
+        $this->view->recordWithdrawn = $versionsService->isRecordWithdrawn();
 
         $this->_helper->layout->disableLayout();
         $this->renderScript(self::ADMINISTRATE_PAPER_CONTROLLER . '/edit-version-numbers-form.phtml');

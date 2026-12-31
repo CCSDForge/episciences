@@ -1083,6 +1083,18 @@ class SubmitTest extends TestCase
         self::assertStringNotContainsString('%s', $result['error']);
     }
 
+    public function testWithdrawnDocumentHasItsOwnMessage(): void
+    {
+        $method = new ReflectionMethod(Episciences_Submit::class, 'buildCcsdErrorResult');
+
+        $this->seedArxivRepository();
+        $result = $method->invoke(null, new Ccsd_Error(Ccsd_Error::RECORD_WITHDRAWN_CODE), 2);
+
+        self::assertSame(0, $result['status']);
+        self::assertStringContainsString('withdrawn from the open archive arXiv', $result['error']);
+        self::assertStringNotContainsString('%s', $result['error']);
+    }
+
     protected function tearDown(): void
     {
         Episciences_Submit::setOaiClientFactory(null);

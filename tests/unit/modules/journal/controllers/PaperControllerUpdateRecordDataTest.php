@@ -154,6 +154,21 @@ final class PaperControllerUpdateRecordDataTest extends ControllerTestCase
         self::assertSame(200, $result->statusCode());
     }
 
+    /**
+     * The repository has no metadata anymore: those of the paper are kept
+     */
+    public function testWithdrawnDocumentIsToldAndNothingChanges(): void
+    {
+        Episciences_Repositories_NewVersionSpy_Hooks::$exceptions['hookApiRecords'] = new Ccsd_Error(Ccsd_Error::RECORD_WITHDRAWN_CODE);
+
+        [$result, $json] = $this->updateRecordData();
+
+        self::assertTrue($json['error'] ?? false);
+        self::assertSame(Episciences_PapersManager::RECORD_WITHDRAWN_MESSAGE, $json['message']);
+        self::assertSame([], $this->recordUpdates(), 'the record is not changed');
+        self::assertSame(200, $result->statusCode());
+    }
+
     public function testNoWarningWhenEveryStepSucceeds(): void
     {
         [, $json] = $this->updateRecordData();

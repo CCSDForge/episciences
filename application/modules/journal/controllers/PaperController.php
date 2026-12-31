@@ -5293,9 +5293,11 @@ class PaperController extends PaperDefaultController
 
             } catch (Exception $e) {
                 // The repository and its fallback source do not answer: nothing changed, to try again later
-                $message = $e instanceof Ccsd_Error && Ccsd_Oai_Client::isTransientFailure($e)
-                    ? Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE
-                    : "Une erreur interne s'est produite, veuillez recommencer.";
+                $message = match (true) {
+                    $e instanceof Ccsd_Error && $e->getMessage() === Ccsd_Error::RECORD_WITHDRAWN_CODE => Episciences_PapersManager::RECORD_WITHDRAWN_MESSAGE,
+                    $e instanceof Ccsd_Error && Ccsd_Oai_Client::isTransientFailure($e) => Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE,
+                    default => "Une erreur interne s'est produite, veuillez recommencer.",
+                };
                 $jsonResult['error'] = true;
                 AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE]);
             }

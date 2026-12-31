@@ -1625,6 +1625,7 @@ class Episciences_Submit
                 Episciences_Repositories::getIdentifierExemple($repoId)
             );
         } elseif (
+            str_contains($e->getMessage(), Ccsd_Error::RECORD_WITHDRAWN_CODE) ||
             str_contains($e->getMessage(), Ccsd_Error::REPOSITORY_TIMEOUT_CODE) ||
             str_contains($e->getMessage(), Ccsd_Error::REPOSITORY_UNAVAILABLE_CODE)
         ) {
