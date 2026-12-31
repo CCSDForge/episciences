@@ -41,7 +41,7 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
             <tbody class="sortable">
             <?php foreach ($this->sections as $section) :
                 $sIdEscaped = $this->escape($section->getSid());
-                $sectionTitle = strip_tags(Episciences_Tools::convertMarkdownToHtml($section->getNameKey()));
+                $sectionTitle = $this->escape($section->getNameKey());
             ?>
                 <tr id="section_<?php echo $sIdEscaped; ?>">
                     <td class="reorder-col-position">
@@ -50,14 +50,14 @@ $this->jQuery()->addStylesheet(VENDOR_DATATABLES_CSS);
                                value="<?php echo $this->escape($section->getPosition()); ?>"
                                min="1"
                                max="<?php echo count($this->sections); ?>"
-                               aria-label="<?php echo $this->escape($this->translate('Position') . ' — ' . $sectionTitle); ?>"
+                               aria-label="<?php echo $this->escape($this->translate('Position')) . ' — ' . $sectionTitle; ?>"
                                title="<?php echo $this->translate('Saisissez une position et appuyez sur Entrée'); ?>">
                     </td>
                     <td class="sortable-handle">
                         <span class="glyphicon glyphicon-move" aria-hidden="true"></span>
                         <span class="sr-only"><?php echo $this->translate('Déplacer la rubrique'); ?></span>
                     </td>
-                    <td><?= Episciences_Tools::convertMarkdownToHtml($section->getNameKey()) ?></td>
+                    <td><?= $sectionTitle ?></td>
                     <td>
                         <button id="popover-link-<?php echo $sIdEscaped ?>"
                                 style="float: right; font-size: 10px"

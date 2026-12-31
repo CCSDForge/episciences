@@ -77,12 +77,14 @@ class Episciences_View_Helper_PaperFilter extends Zend_View_Helper_Abstract
         // sections
         $options = array(''	=>	$this->view->translate('Toutes'));
         foreach($review->getSections() as $oSection) {
-            $options[$oSection->getSid()] = $this->view->translate($oSection->getNameKey());
+            $options[$oSection->getSid()] = $oSection->getNameKey();
         }
 
         $form->addElement(new Zend_Form_Element_Multiselect(array(
                 'name'			=> 'sid',
-                'label'			=> 'Rubrique',
+                // the element would translate the names too: only its label and "Toutes" are translated, here
+                'disableTranslator' => true,
+                'label'			=> $this->view->translate('Rubrique'),
                 'class'			=> 'form-control',
                 'multiOptions'	=> $options,
                 'value'			=>	'',

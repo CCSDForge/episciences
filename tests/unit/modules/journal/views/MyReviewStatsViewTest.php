@@ -10,6 +10,7 @@ use Episciences_Acl;
 use Episciences_Paper;
 use Episciences_Reviewer;
 use Episciences_Reviewer_Reviewing;
+use Episciences_Section;
 use Episciences_User_Assignment;
 use Episciences_User_Invitation;
 use MyreviewstatsController;
@@ -19,6 +20,7 @@ use Zend_Controller_Front;
 use Zend_Controller_Router_Rewrite;
 use Zend_Locale;
 use Zend_Registry;
+use Zend_Translate;
 use Zend_View;
 
 /**
@@ -149,6 +151,24 @@ final class MyReviewStatsViewTest extends ControllerTestCase
         self::assertTrue(@$document->loadHTML('<?xml encoding="UTF-8"><table>' . $view->render('partials/datatable_ratings.phtml') . '</table>'));
 
         return new DOMXPath($document);
+    }
+
+    public function testListShowsTheNameOfTheSectionAsTyped(): void
+    {
+        // "Rubrique" is also a key of the catalogue of the application
+        Zend_Registry::set('Zend_Translate', new Zend_Translate([
+            'adapter' => 'array', 'content' => ['Rubrique' => 'Section'], 'locale' => 'en', 'disableNotices' => true,
+        ]));
+
+        foreach (['Rubrique', '<b>1</b> & Co'] as $name) {
+            $section = $this->createStub(Episciences_Section::class);
+            $section->method('getNameKey')->willReturn($name);
+
+            // the paper of the row has 0 as section id
+            $xpath = $this->renderReviewRow(Episciences_Reviewer_Reviewing::STATUS_PENDING, null, ['sections' => [0 => $section]]);
+
+            self::assertStringEndsWith(' - ' . $name, $this->text($xpath, '//span[@class="my-reviews-detail"]'));
+        }
     }
 
     /**

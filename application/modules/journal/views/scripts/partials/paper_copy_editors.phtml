@@ -44,7 +44,7 @@ $editors = $this->editors;
                     $sectionNames = [];
                     /** @var Episciences_Section $section */
                     foreach ($sections as $section) {
-                        $sectionNames[] = '"' . $section->getNameKey() . '"';
+                        $sectionNames[] = '"' . $this->escape($section->getNameKey()) . '"';
                     }
                     $msg .= implode(', ', $sectionNames);
                 } else {

@@ -52,7 +52,7 @@ $deadlineOf = function (?Episciences_User_Assignment $assignment): ?string {
     $details = array_filter([
         sprintf($this->translate('Tour %d'), count($paper->getPreviousVersions() ?: []) + 1),
         $volume?->getNameKey(),
-        $section === null ? null : $this->translate($section->getNameKey()),
+        $section?->getNameKey(),
     ]);
     ?>
     <tr id="paper_<?= $docId ?>">

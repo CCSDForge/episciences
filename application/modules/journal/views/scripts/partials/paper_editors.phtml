@@ -70,7 +70,7 @@ $alertMsg = "Vous ne souhaitez plus gérer cet article, sa gestion vous sera bie
                     $sectionNames = [];
                     /** @var Episciences_Section $section */
                     foreach ($sections as $section) {
-                        $sectionNames[] = '"' . $section->getNameKey() . '"';
+                        $sectionNames[] = '"' . $this->escape($section->getNameKey()) . '"';
                     }
                     $msg .= implode(', ', $sectionNames);
                 } else {
