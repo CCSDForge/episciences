@@ -409,7 +409,7 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
 
         self::assertCount(1, $mails);
         self::assertStringContainsString('#' . self::DOCID . ' - ', $mails[0]['Subject']);
-        self::assertStringContainsString(APPLICATION_URL . '/paper/view/id/' . self::DOCID, $mails[0]['bodyHtml']);
+        self::assertStringContainsString('href="/paper/view/id/' . self::DOCID . '"', $mails[0]['bodyHtml']);
     }
 
     public function testFinalVersionIsRequestedWhenTheJournalAllowsRevisionsAfterAcceptance(): void

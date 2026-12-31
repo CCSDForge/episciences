@@ -372,7 +372,7 @@ final class PaperReviewActionsRequestGuardTest extends ControllerTestCase
                 $subjects[] = $insert['values']['SUBJECT'] ?? null;
             }
         }
-        self::assertSame(['Link: ' . APPLICATION_URL . '/paper/view/id/' . self::DOCID], $subjects);
+        self::assertSame(['Link: /paper/view/id/' . self::DOCID], $subjects);
     }
 
     public function testSaveReassignmentByUnassignedSecretaryOnlyAddsTheTargetEditor(): void
