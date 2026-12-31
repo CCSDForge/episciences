@@ -2,10 +2,11 @@
 
 use Episciences\Repositories\CommonHooksInterface;
 use Episciences\Repositories\ConceptIdentifierInterface;
+use Episciences\Repositories\DocumentPageInterface;
 use Episciences\Repositories\FilesEnrichmentInterface;
 use Episciences\Repositories\InputSanitizerInterface;
 
-class Episciences_Repositories_CryptologyePrint_Hooks implements CommonHooksInterface, InputSanitizerInterface, FilesEnrichmentInterface, ConceptIdentifierInterface
+class Episciences_Repositories_CryptologyePrint_Hooks implements CommonHooksInterface, InputSanitizerInterface, FilesEnrichmentInterface, ConceptIdentifierInterface, DocumentPageInterface
 {
     public const SELF_URL = 'https://eprint.iacr.org/';
     public const SHORT_URL = 'https://ia.cr/';
@@ -121,5 +122,46 @@ class Episciences_Repositories_CryptologyePrint_Hooks implements CommonHooksInte
     public static function hookIsIdentifierCommonToAllVersions(): array
     {
         return ['result' => true];
+    }
+
+    /**
+     * Page of the submitted version (/archive/<id>/<date>) when a later revision replaced it, else the general page of
+     * the paper, which shows its latest version. ePrint has no reliable page for the first version of a paper, nor
+     * for its current one.
+     */
+    #[\Override]
+    public static function getDocumentPageUrl(string $identifier, string $record = ''): string
+    {
+        $identifier = rtrim($identifier, '/');
+
+        if (self::isReplacedRevision(Episciences_Repositories_Common::getDateTimePattern($identifier), $record)) {
+            return self::SELF_URL . 'archive/' . $identifier;
+        }
+
+        return self::SELF_URL . rtrim(Episciences_Repositories_Common::removeDateTimePattern($identifier), '/');
+    }
+
+    /**
+     * The record holds the dates of the reception of the paper and of its last modification. A revision submitted
+     * after the record was loaded is not known until the metadata are updated.
+     *
+     * @param string $versionDate date of the version, in the format of the identifiers (YYYYMMDD:HHMMSS)
+     */
+    private static function isReplacedRevision(string $versionDate, string $record): bool
+    {
+        // Read as text: a record that is not well-formed must not prevent the page of the paper from being displayed
+        preg_match_all('#<dc:date>\s*([0-9T:-]+)Z\s*</dc:date>#', $record, $matches);
+
+        if ($versionDate === '' || $matches[1] === []) {
+            return false;
+        }
+
+        // 2026-09-16T08:33:29 => 20260916:083329, comparable as text
+        $dates = array_map(
+            static fn(string $date): string => str_replace(['-', ':', 'T'], ['', '', ':'], $date),
+            $matches[1]
+        );
+
+        return $versionDate > min($dates) && $versionDate < max($dates);
     }
 }
