@@ -21,10 +21,12 @@ use Zend_Controller_Front;
 use Zend_Controller_Request_Abstract;
 use Zend_Controller_Request_HttpTestCase;
 use Zend_Layout;
+use Zend_Translate;
 use Zend_View;
 use Zend_View_Helper_Abstract;
 use Zend_View_Helper_Layout;
 use Zend_View_Helper_Placeholder_Registry;
+use Zend_View_Helper_Translate;
 
 /**
  * Names of the volumes and sections on the management pages (page of a paper, lists of papers, of volumes and of
@@ -111,6 +113,28 @@ final class VolumeSectionNamesEscapingTest extends TestCase
 
             $this->assertShown($name, $view->render('partials/paper_section.phtml'), '//*[@id="section_block_12"]');
         }
+    }
+
+    /**
+     * "Rubrique" is also a key of the catalogue of the application
+     */
+    public function testTheNameOfTheSectionIsNotTranslated(): void
+    {
+        $view = $this->view();
+        $view->registerHelper(new Zend_View_Helper_Translate(new Zend_Translate([
+            'adapter' => 'array',
+            'content' => ['Rubrique' => 'Section'],
+            'locale' => 'en',
+            'disableNotices' => true,
+        ])), 'translate');
+        $view->article = $this->paper();
+        $view->sections = [self::SID => $this->section('Rubrique')];
+        $view->isAllowed = true;
+        $view->isPartial = true;
+
+        $block = $this->element($view->render('partials/paper_section.phtml'), '//*[@id="section_block_12"]');
+
+        self::assertSame('Rubrique', trim($block->textContent));
     }
 
     #[DataProvider('names')]

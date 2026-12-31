@@ -198,6 +198,22 @@ title="<?= $this->escape($this->escape($title)) ?>"
 
 `tests/unit/modules/journal/views/AdminViewsOutputEscapingTest.php` renders the views with markup in these values: add a case there for each new view that displays them.
 
+### Names of Volumes and Sections
+
+The names are stored in the JSON columns `VOLUME.titles` and `SECTION.titles`, one per language, as they were typed: `{"en": "Special issue", "fr": "Numéro spécial"}`. `getNameKey()` returns the name in the current language. The management pages (page of a paper, lists of papers, of volumes and of sections) show it as typed:
+
+```php
+<?= $this->escape($volume->getNameKey()) ?>
+```
+
+- **No Markdown:** do not call `Episciences_Tools::convertMarkdownToHtml()` on a name in these pages. It changes the text (`A\_B` becomes `A_B`), so the page would no longer show the stored name.
+- **No `translate()`:** the name is already in the right language. A section named "Rubrique" would be displayed as "Section" in English, because this word is also a key of the translation catalogue.
+- **Tooltips:** escape the name twice, as explained above.
+
+The volumes page of the PHP site (`partials/volume.phtml`) still interprets Markdown in the names.
+
+`tests/unit/modules/journal/views/VolumeSectionNamesEscapingTest.php` renders these views with markup, entities, quotes and accents in the names: add a case there for each new management view that displays them.
+
 ---
 
 ## 8. Escaping in Mails
