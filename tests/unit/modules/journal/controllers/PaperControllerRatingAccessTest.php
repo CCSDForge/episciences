@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Ccsd_User_Models_UserMapper;
+use DOMDocument;
+use DOMElement;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_CommentsManager;
@@ -18,6 +21,7 @@ use Episciences_User_Invitation;
 use Episciences_User_AssignmentsManager;
 use PaperController;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
 use RuntimeException;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
@@ -29,6 +33,9 @@ use Zend_Controller_Request_HttpTestCase;
 use Zend_Controller_Response_HttpTestCase;
 use Zend_Db_Table_Abstract;
 use Zend_Form;
+use Zend_Locale;
+use Zend_Registry;
+use Zend_Session_Namespace;
 
 require_once APPLICATION_PATH . '/modules/journal/controllers/PaperController.php';
 
@@ -43,6 +50,10 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
     private const int OWNER_UID = 1111;
     private const int REVIEWER_UID = 7777;
     private const int OTHER_UID = 8888;
+    private const string MAIL_DOMAIN = '@rating-report.example.org';
+
+    /** @var list<string>|null mails waiting to be sent before the test, null when it sends none */
+    private ?array $unsentMailsBefore = null;
 
     /** @var array<int, string> assignment status of the reviewers of the paper, by uid */
     private array $reviewers = [];
@@ -79,6 +90,9 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
 
     protected function tearDown(): void
     {
+        $_FILES = [];
+        $this->removeMailsOfTheTest();
+        self::accountCache([]);
         $this->clearFlashMessages();
         Episciences_User_AssignmentsManager::getCachePool()->clear();
         RatingTestReport::reset();
@@ -749,8 +763,147 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
     }
 
     // ------------------------------------------------------------------
+    // File and comment of the reviewer
+    // ------------------------------------------------------------------
+
+    public function testFileNameOfTheReportIsNotReadFromThePostedFields(): void
+    {
+        $this->givenFileFieldLeftEmpty();
+        $this->givenRatingPage();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_REVIEWER], self::REVIEWER_UID);
+        RatingTestReport::store(self::REVIEWER_UID, Episciences_Rating_Report::STATUS_PENDING, true);
+
+        $this->rate(['id' => (string)self::DOCID], $this->draft() + ['file_item_0' => ['name' => 'posted-name.pdf']]);
+
+        self::assertSame(1, RatingTestReport::$saved);
+        self::assertSame([], RatingTestReport::stored(self::REVIEWER_UID)?->getAttachments());
+    }
+
+    public function testEditorsReadTheTextOfTheReviewerAsWritten(): void
+    {
+        $markup = '<a href="https://reviewer.example.org">Open</a>';
+        $this->givenFileFieldLeftEmpty();
+        $this->givenRatingPage();
+        $this->givenMailsToTheEditor();
+        $reviewer = $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_REVIEWER], self::REVIEWER_UID);
+        $reviewer->setLangueid('en');
+        $reviewer->setEmail('reviewer' . self::MAIL_DOMAIN);
+        // a report saved earlier, whose file name holds markup
+        RatingTestReport::store(self::REVIEWER_UID, Episciences_Rating_Report::STATUS_WIP, true);
+        foreach (RatingTestReport::stored(self::REVIEWER_UID)?->getCriteria() ?? [] as $criterion) {
+            $criterion->setAttachment('">' . $markup);
+        }
+
+        $this->rate(['id' => (string)self::DOCID], [
+            'validateRating' => '1',
+            // the editor of the page sends the typed text encoded, here twice
+            'comment_item_0' => '<p><strong>Fine</strong> ' . htmlspecialchars(htmlspecialchars($markup)) . '</p>',
+        ]);
+
+        $report = $this->reportMail();
+        self::assertStringContainsString($markup, $report->textContent);
+        self::assertSame('Fine', $report->getElementsByTagName('strong')->item(1)?->textContent);
+        $links = [];
+        foreach ($report->getElementsByTagName('a') as $link) {
+            $links[] = $link->getAttribute('href');
+        }
+        self::assertNotContains('https://reviewer.example.org', $links);
+        self::assertContains(rtrim(APPLICATION_URL, '/') . '/' . self::DOCID . '/report//">' . $markup, $links);
+    }
+
+    // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    /**
+     * The criterion accepts a file; the browser sends its field without file
+     */
+    private function givenFileFieldLeftEmpty(): void
+    {
+        RatingTestController::$withAttachment = true;
+        $_FILES = ['file_item_0' => ['name' => '', 'type' => '', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0]];
+    }
+
+    /**
+     * One editor to notify, and the default mail templates
+     */
+    private function givenMailsToTheEditor(): void
+    {
+        $this->editors = [self::OTHER_UID];
+        $this->unsentMailsBefore = self::unsentMails();
+        // Existing folder: none is created for the files of the mail, the test sends none
+        $session = new Zend_Session_Namespace(SESSION_NAMESPACE);
+        $session->currentAttachmentsPath = sys_get_temp_dir() . '/';
+        // The account is only found in the account cache, never in a real CAS database
+        self::accountCache([self::OTHER_UID => [
+            'UID' => self::OTHER_UID,
+            'USERNAME' => 'editor',
+            'EMAIL' => 'editor' . self::MAIL_DOMAIN,
+            'CIV' => '',
+            'FIRSTNAME' => 'Ada',
+            'MIDDLENAME' => '',
+            'LASTNAME' => 'Lovelace',
+            'TIME_REGISTERED' => '2026-01-01 00:00:00',
+            'TIME_MODIFIED' => '2026-01-01 00:00:00',
+            'VALID' => 1,
+        ]]);
+        Zend_Registry::set('languages', ['en', 'fr']);
+        Zend_Registry::set('Zend_Locale', new Zend_Locale('en_US'));
+        $this->db->respondTo('/FROM `' . T_MAIL_TEMPLATES . '`/', static fn(string $sql): array => preg_match("/`KEY` = '(paper_\\w+)'/", $sql, $matches) === 1
+            ? [['ID' => 1, 'PARENTID' => null, 'RVID' => null, 'RVCODE' => null, 'KEY' => $matches[1], 'TYPE' => 'paper']]
+            : []);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $accounts accounts of the CAS database, by UID
+     */
+    private static function accountCache(array $accounts): void
+    {
+        (new ReflectionProperty(Ccsd_User_Models_UserMapper::class, '_cache'))->setValue(null, $accounts);
+    }
+
+    /**
+     * @return list<string> folders of the mails waiting to be sent
+     */
+    private static function unsentMails(): array
+    {
+        $spool = EPISCIENCES_MAIL_PATH . 'unsent/';
+
+        return is_dir($spool) ? array_values(array_diff(scandir($spool) ?: [], ['.', '..'])) : [];
+    }
+
+    /**
+     * The mails written by the test are removed from the spool, other mails stay where they are
+     */
+    private function removeMailsOfTheTest(): void
+    {
+        $spool = EPISCIENCES_MAIL_PATH . 'unsent/';
+        foreach (array_diff(self::unsentMails(), $this->unsentMailsBefore ?? self::unsentMails()) as $folder) {
+            $mailFile = $spool . $folder . '/mail.xml';
+            if (is_file($mailFile) && str_contains((string)file_get_contents($mailFile), self::MAIL_DOMAIN)) {
+                unlink($mailFile);
+                rmdir($spool . $folder);
+            }
+        }
+    }
+
+    /**
+     * Mail with the report, decoded as Episciences_Mail_Sender::send() does
+     */
+    private function reportMail(): DOMElement
+    {
+        foreach ($this->db->inserts() as $insert) {
+            $body = (string)($insert['values']['CONTENT'] ?? '');
+            if ($insert['table'] === T_MAIL_LOG && str_contains($body, 'Here is the review')) {
+                $dom = new DOMDocument();
+                $dom->loadHTML('<?xml encoding="UTF-8"><body>' . htmlspecialchars_decode($body) . '</body>', LIBXML_NOERROR);
+                self::assertInstanceOf(DOMElement::class, $dom->documentElement);
+
+                return $dom->documentElement;
+            }
+        }
+        self::fail('no mail with the report');
+    }
 
     /**
      * @param array<string, mixed> $settings
@@ -820,6 +973,8 @@ final class PaperControllerRatingAccessTest extends ControllerTestCase
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+            'RECORD' => '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                . '<dc:title>Paper title</dc:title><dc:creator>Lovelace, Ada</dc:creator></oai_dc:dc></metadata></record>',
         ]];
     }
 
@@ -1047,6 +1202,9 @@ final class RatingTestController extends PaperController
 
     public static bool $withNoteCriterion = false;
 
+    /** the first criterion accepts a file */
+    public static bool $withAttachment = false;
+
     /** @var array<int|string, list<array<string, mixed>>>|null invitations of the paper, null for the stored ones */
     public static ?array $invitations = null;
 
@@ -1054,13 +1212,14 @@ final class RatingTestController extends PaperController
     {
         self::$storedOnlyUnderLock = false;
         self::$withNoteCriterion = false;
+        self::$withAttachment = false;
         self::$invitations = null;
     }
 
     #[\Override]
     protected function newRatingReport(Episciences_Paper $paper, int $reviewerUid): Episciences_Rating_Report
     {
-        return RatingTestReport::build((int)$paper->getDocid(), $reviewerUid, self::$withNoteCriterion);
+        return RatingTestReport::build((int)$paper->getDocid(), $reviewerUid, self::$withNoteCriterion, self::$withAttachment);
     }
 
     #[\Override]
@@ -1122,7 +1281,7 @@ final class RatingTestReport extends Episciences_Rating_Report
         self::$stored = [];
     }
 
-    public static function build(int $docId, int $uid, bool $withNoteCriterion = false): self
+    public static function build(int $docId, int $uid, bool $withNoteCriterion = false, bool $withAttachment = false): self
     {
         $report = new self();
         $report->setDocid($docId);
@@ -1133,6 +1292,7 @@ final class RatingTestReport extends Episciences_Rating_Report
                 'type' => 'criterion',
                 'visibility' => 'editors',
                 'comment_setting' => 1,
+                'attachment_setting' => $withAttachment,
             ]),
         ];
         if ($withNoteCriterion) {
@@ -1152,9 +1312,9 @@ final class RatingTestReport extends Episciences_Rating_Report
     /**
      * Report of the reviewer saved before the request
      */
-    public static function store(int $uid, int $status): void
+    public static function store(int $uid, int $status, bool $withAttachment = false): void
     {
-        $report = self::build(1234, $uid);
+        $report = self::build(1234, $uid, withAttachment: $withAttachment);
         $report->setStatus($status);
         $report->setCreation_date('2026-01-01 00:00:00');
         self::$stored[$uid] = $report;

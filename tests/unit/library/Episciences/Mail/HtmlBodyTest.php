@@ -144,6 +144,13 @@ final class HtmlBodyTest extends TestCase
         self::assertSame('&amp;quot; onclick=&amp;#039;x&amp;#039;', HtmlBody::escapeForDecodedHtmlBody('" onclick=\'x\''));
     }
 
+    public function testRenderedHtmlIsGivenBackByTheDecodingOfTheSentMail(): void
+    {
+        $html = '<p title="a &quot;b&quot;">&lt;a href=&#039;x&#039;&gt; &amp;amp; caf&eacute;</p>';
+
+        self::assertSame($html, htmlspecialchars_decode(HtmlBody::keepEntitiesInDecodedHtmlBody($html)));
+    }
+
     public function testEscapeForEditorEscapesOnce(): void
     {
         self::assertSame('&lt;b&gt;O&#039;Brien &amp;amp; &quot;Co&quot;&lt;/b&gt;', HtmlBody::escapeForEditor('<b>O\'Brien &amp; "Co"</b>'));

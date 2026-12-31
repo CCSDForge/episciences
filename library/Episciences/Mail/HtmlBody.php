@@ -75,7 +75,17 @@ final class HtmlBody
      */
     public static function fromEditor(string $html): string
     {
-        return str_replace('&', '&amp;', self::toOneLine($html));
+        return self::keepEntitiesInDecodedHtmlBody(self::toOneLine($html));
+    }
+
+    /**
+     * HTML whose texts are already escaped (a rendered view), for the HTML body of a mail: each "&" is escaped again,
+     * so that the decoding of Episciences_Mail_Sender::send() gives back this HTML, and never turns an escaped text
+     * into live HTML.
+     */
+    public static function keepEntitiesInDecodedHtmlBody(string $html): string
+    {
+        return str_replace('&', '&amp;', $html);
     }
 
     public static function isHtml(string $text): bool

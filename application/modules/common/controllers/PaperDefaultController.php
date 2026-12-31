@@ -943,7 +943,10 @@ class PaperDefaultController extends DefaultController
                 self::CONTROLLER => self::ADMINISTRATE_PAPER_CONTROLLER,
                 self::ACTION => 'view',
                 'id' => $docId
-            ]);
+            ],
+            null,
+            true // without the parameters of the current request
+        );
 
         // SECURITY FIX: Use trusted APPLICATION_URL instead of $_SERVER['SERVER_NAME']
         return APPLICATION_URL . $adminPaperUrl;
@@ -960,7 +963,10 @@ class PaperDefaultController extends DefaultController
                 self::CONTROLLER => self::PUBLIC_PAPER_CONTROLLER,
                 self::ACTION => 'view',
                 'id' => $docId
-            ]);
+            ],
+            null,
+            true // without the parameters of the current request
+        );
 
         // SECURITY FIX: Use trusted APPLICATION_URL instead of $_SERVER['SERVER_NAME']
         return APPLICATION_URL . $paperUrl;

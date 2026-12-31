@@ -203,6 +203,23 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
     }
 
     /**
+     * HTML bodies of the mails written to the spool by the test, decoded as Episciences_Mail_Sender::send() does
+     *
+     * @return list<string>
+     */
+    private function sentMailBodies(): array
+    {
+        $bodies = [];
+        foreach (array_diff(self::unsentMails(), $this->unsentMailsBefore) as $folder) {
+            $xml = simplexml_load_file(EPISCIENCES_MAIL_PATH . 'unsent/' . $folder . '/mail.xml');
+            self::assertNotFalse($xml);
+            $bodies[] = htmlspecialchars_decode((string)$xml->bodyHtml);
+        }
+
+        return $bodies;
+    }
+
+    /**
      * Mails logged on the paper
      *
      * @return list<array<string, mixed>>
@@ -574,14 +591,39 @@ final class AdministratepaperReviewerInvitationTest extends ControllerTestCase
             }
         }
 
-        $mails = $this->loggedMails();
-        self::assertCount(1, $mails);
+        $sentBodies = $this->sentMailBodies();
+        self::assertCount(1, $sentBodies);
         $site = preg_quote(rtrim(APPLICATION_URL, '/'), '~');
         self::assertMatchesRegularExpression(
             "~^<p>$site/reviewer/invitation/id/\\d+(?:/lang/en)?/token/[0-9a-f]{64}</p>"
             . "<p>$site/paper/view/id/" . self::DOCID . '</p>'
             . "<p>$site/user/lostlogin</p><p>$site/user/lostlogin</p>$~",
-            (string)($mails[0]['bodyHtml'] ?? '')
+            $sentBodies[0]
         );
+    }
+
+    /**
+     * The history of the paper is read by its editors: the link that opens the invitation is only in the mail sent
+     */
+    public function testInvitationLinkIsNotInTheHistoryOfThePaper(): void
+    {
+        $this->invite(
+            json_encode(['id' => self::REVIEWER_UID, 'invitation_type' => 1, 'email' => self::ACCOUNT_EMAIL, 'full_name' => 'Ada Lovelace', 'locale' => 'en'], JSON_THROW_ON_ERROR),
+            '<p>Your invitation: %%INVITATION_URL%%</p><p>%%PAPER_URL%%</p>'
+        );
+
+        $sentBodies = $this->sentMailBodies();
+        self::assertCount(1, $sentBodies);
+        self::assertStringContainsString('/reviewer/invitation/id/', $sentBodies[0]);
+
+        $mails = $this->loggedMails();
+        self::assertCount(1, $mails);
+        foreach (['bodyHtml', 'bodyText'] as $part) {
+            // the text version is wrapped
+            $body = str_replace("\n", ' ', (string)($mails[0][$part] ?? ''));
+            self::assertStringContainsString('Your invitation: [not stored in the log]', $body);
+            self::assertStringContainsString('/paper/view/id/' . self::DOCID, $body);
+        }
+        self::assertStringNotContainsString('reviewer/invitation', (string)json_encode($mails, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 }

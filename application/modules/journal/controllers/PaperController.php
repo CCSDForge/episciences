@@ -6,6 +6,7 @@ use Episciences\Files\UploadedFileToken;
 use Episciences\Files\Uploader;
 use Episciences\Http\MutationRequestGuard;
 use Episciences\Http\PositiveId;
+use Episciences\Mail\HtmlBody;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Paper\GraphicalAbstract\GraphicalAbstractRepository;
 use Episciences\Paper\NewVersionPolicy;
@@ -4036,7 +4037,13 @@ class PaperController extends PaperDefaultController
         ]);
 
         // process rating form and update rating grid
-        $report->populate(array_merge($request->getPost(), $uploads));
+        // the file names come from the uploads only, never from the posted fields
+        $answers = array_filter(
+            $request->getPost(),
+            static fn(int|string $field): bool => !str_starts_with((string)$field, 'file_'),
+            ARRAY_FILTER_USE_KEY
+        );
+        $report->populate(array_merge($answers, $uploads));
 
         return $report->save();
     }
@@ -4215,7 +4222,7 @@ class PaperController extends PaperDefaultController
 
                 $editorTags = $commonTags + [
                         Episciences_Mail_Tags::TAG_REVIEWER_FULLNAME => $user->getScreenName(),
-                        Episciences_Mail_Tags::TAG_PAPER_RATING => $ratingDisplay,
+                        Episciences_Mail_Tags::TAG_PAPER_RATING => HtmlBody::keepEntitiesInDecodedHtmlBody($ratingDisplay),
                         Episciences_Mail_Tags::TAG_RECIPIENT_USERNAME => $recipient->getUsername(),
                         Episciences_Mail_Tags::TAG_RECIPIENT_SCREEN_NAME => $recipient->getScreenName(),
                         Episciences_Mail_Tags::TAG_RECIPIENT_FULL_NAME => $recipient->getFullName(),

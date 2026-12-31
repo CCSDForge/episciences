@@ -8,7 +8,7 @@ class Episciences_Mail extends Zend_Mail
     /** Placeholder stored in the mail log instead of account credentials or identifiers */
     private const LOG_REDACTED_VALUE = '[not stored in the log]';
 
-    /** Tags whose values must never be stored in the mail log (readable by journal staff) */
+    /** Tags whose values must never be stored in the mail log nor in the history of the paper (readable by journal staff) */
     private const LOG_REDACTED_TAGS = [
         Episciences_Mail_Tags::TAG_TOKEN_VALIDATION_LINK,
         Episciences_Mail_Tags::TAG_CANCEL_LINK,
@@ -664,15 +664,23 @@ class Episciences_Mail extends Zend_Mail
     }
 
     /**
-     * Body stored in the mail log: credential-bearing links and account identifiers are masked,
-     * since the log is readable by journal staff. The mail actually sent is unaffected.
+     * Body stored in the mail log (see maskedForLog())
      */
     private function getLoggableBody(): string
+    {
+        return (string)$this->maskedForLog()->getDecodedBody();
+    }
+
+    /**
+     * Mail to write in a log: credential-bearing links and account identifiers are masked in its body,
+     * since the logs are readable by journal staff. The mail actually sent is unaffected.
+     */
+    private function maskedForLog(): self
     {
         $sensitiveTags = array_intersect(self::LOG_REDACTED_TAGS, array_keys($this->tags));
 
         if ($sensitiveTags === []) {
-            return (string)$this->getDecodedBody();
+            return $this;
         }
 
         $copy = clone $this;
@@ -680,7 +688,7 @@ class Episciences_Mail extends Zend_Mail
             $copy->tags[$tag] = self::LOG_REDACTED_VALUE;
         }
 
-        return (string)$copy->getDecodedBody();
+        return $copy;
     }
 
     public function getAttachments()
@@ -799,6 +807,7 @@ class Episciences_Mail extends Zend_Mail
     }
 
     /**
+     * Saved in DB (history of the paper), the body is masked like in the mail log (see maskedForLog())
      * @param bool $viewOnly if the returned array is used for display not saving in DB
      * @return array
      */
@@ -825,7 +834,8 @@ class Episciences_Mail extends Zend_Mail
             }
         }
 
-        $html = new \Html2Text\Html2Text($this->getBody());
+        $body = $viewOnly ? $this->getBody() : $this->maskedForLog()->getBody();
+        $html = new \Html2Text\Html2Text($body);
 
         $result['bodyText'] = $html->getText();
         if ($viewOnly) {
@@ -833,7 +843,7 @@ class Episciences_Mail extends Zend_Mail
             $part = $this->getBodyHtml();
             $result['bodyHtml'] = $part instanceof Zend_Mime_Part ? htmlspecialchars_decode((string)$part->getRawContent()) : '';
         } else {
-            $result['bodyHtml'] = htmlspecialchars_decode($this->getBody());
+            $result['bodyHtml'] = htmlspecialchars_decode($body);
         }
         $result[Episciences_Mail_Send::ATTACHMENTS] = $this->getAttachments();
         $result['sendDate'] = $this->getSendDate();

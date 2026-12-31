@@ -30,6 +30,9 @@ use unit\modules\support\DispatchResult;
 use unit\modules\support\RecordingDbAdapter;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
+use Zend_Controller_Request_HttpTestCase;
+use Zend_Controller_Router_Interface;
+use Zend_Controller_Router_Rewrite;
 use Zend_Db_Adapter_Abstract;
 use Zend_Locale;
 use Zend_Registry;
@@ -54,6 +57,8 @@ final class AdministratepaperMailLinksTest extends ControllerTestCase
     private const string MAIL_DOMAIN = '@mail-links.example.org';
 
     private ?string $previousHost = null;
+
+    private ?Zend_Controller_Router_Interface $previousRouter = null;
 
     private mixed $previousLocale = null;
 
@@ -96,10 +101,12 @@ final class AdministratepaperMailLinksTest extends ControllerTestCase
         // Restored by the base class; without languages, no mail template is found
         $registry->set('languages', ['en', 'fr']);
         Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->view?->clearVars();
-        $router = Zend_Controller_Front::getInstance()->getRouter();
-        if (!$router->hasRoute('default')) {
-            $router->addDefaultRoutes();
-        }
+        // Own router: a routed request leaves its parameters in it
+        $front = Zend_Controller_Front::getInstance();
+        $this->previousRouter = $front->getRouter();
+        $router = new Zend_Controller_Router_Rewrite();
+        $front->setRouter($router);
+        $router->addDefaultRoutes();
 
         $this->givenAccounts();
         $this->givenPaper();
@@ -115,6 +122,9 @@ final class AdministratepaperMailLinksTest extends ControllerTestCase
             unset($_SERVER['HTTP_HOST']);
         } else {
             $_SERVER['HTTP_HOST'] = $this->previousHost;
+        }
+        if ($this->previousRouter !== null) {
+            Zend_Controller_Front::getInstance()->setRouter($this->previousRouter);
         }
         self::writeStaticQueuePort(RevalidationService::class, $this->previousRevalidationPort);
         Episciences_User::clearStaticCache();
@@ -179,7 +189,10 @@ final class AdministratepaperMailLinksTest extends ControllerTestCase
     {
         $this->paperVid = self::VID;
 
-        $result = $this->dispatch(AdministratepaperController::class, 'reassign', $this->xhrPostRequest([], false, ['docid' => (string)self::DOCID]));
+        $result = $this->dispatch(AdministratepaperController::class, 'reassign', $this->routed(
+            $this->xhrPostRequest(),
+            '/administratepaper/reassign/docid/' . self::DOCID
+        ));
 
         $paper = json_decode((string)$result->view?->js_paper, true);
         self::assertIsArray($paper);
@@ -215,6 +228,17 @@ final class AdministratepaperMailLinksTest extends ControllerTestCase
     private static function managementUrl(): string
     {
         return self::journalUrl('/administratepaper/view/id/' . self::DOCID);
+    }
+
+    /**
+     * Request matched by the router on $path, as in a real dispatch: the router keeps the parameters of the path
+     */
+    private function routed(Zend_Controller_Request_HttpTestCase $request, string $path): Zend_Controller_Request_HttpTestCase
+    {
+        $request->setPathInfo($path);
+        Zend_Controller_Front::getInstance()->getRouter()->route($request);
+
+        return $request;
     }
 
     /**
