@@ -1775,7 +1775,7 @@ class PaperController extends PaperDefaultController
         // A temporary version is made of its files: without any, nothing is recorded and the previous version stays current
         if (empty($checkedAttachments['accepted'])) {
             $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($this->view->translate(self::TMP_VERSION_FILE_REQUIRED_MESSAGE));
-            $this->_helper->redirector->gotoUrl(self::PAPER_URL_STR . $paperDocId);
+            $this->_helper->redirector->gotoUrl($this->url(['controller' => 'paper', 'action' => 'view', 'id' => $paperDocId]));
             return;
         }
 
