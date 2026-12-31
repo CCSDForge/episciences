@@ -1197,6 +1197,8 @@ php scripts/console.php stats:process [options]
 
 Recommended cron schedule: daily (e.g. every day at 02:00).
 
+Each visit is counted and removed from `STAT_TEMP` in the same transaction. A visit that cannot be saved stays in `STAT_TEMP`, the next ones are processed, and the command ends with exit code `1`; the log gives its `VISITID`. The next daily run only reads the previous day: once the cause is fixed, run the command with `--date-s`.
+
 > **Performance note:** By default, the command performs a reverse-DNS lookup (`gethostbyaddr`) for each unique IP to populate the `DOMAIN` column. This call is blocking and can take 5–30 seconds per IP with no timeout. On datasets with many unique IPs (> a few hundred), this makes the command appear frozen. **Use `--no-dns` for large backfills or when domain data is not required.**
 >
 > ```bash
