@@ -1515,6 +1515,13 @@ class PaperDefaultController extends DefaultController
         try {
             $unansweredInvitations = $paper->getInvitations([Episciences_User_Assignment::STATUS_PENDING], true)[Episciences_User_Assignment::STATUS_PENDING];
 
+            $docId = (int)$paper->getDocid();
+            $tags = [
+                Episciences_Mail_Tags::TAG_ARTICLE_ID => $docId,
+                Episciences_Mail_Tags::TAG_PERMANENT_ARTICLE_ID => $paper->getPaperid(),
+                Episciences_Mail_Tags::TAG_PAPER_URL => $this->buildPublicPaperUrl($docId)
+            ];
+
             foreach ($unansweredInvitations as $uInvitation) {
 
                 $oAssignment = Episciences_User_AssignmentsManager::findById($uInvitation['ASSIGNMENT_ID']);

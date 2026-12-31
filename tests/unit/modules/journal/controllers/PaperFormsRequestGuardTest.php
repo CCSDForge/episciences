@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace unit\modules\journal\controllers;
 
+use Episciences\Files\UploadedFileToken;
 use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_CommentsManager;
@@ -141,6 +142,75 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         self::assertStringContainsString('name="csrf_token"', $html);
         self::assertStringContainsString('id="attachments-' . self::PCID . '"', $html);
         self::assertStringContainsString('paperCommentId = ' . self::PCID . ';', $html);
+
+        // The required file is announced on the button adding the files
+        self::assertStringContainsString('data-file-required="1"', $html);
+        self::assertStringContainsString(
+            'aria-describedby="file-required-' . self::PCID . ' file-required-error-' . self::PCID . ' help-block-' . self::PCID . '"',
+            $html
+        );
+        self::assertStringContainsString('id="file-required-' . self::PCID . '"', $html);
+        self::assertStringContainsString('id="file-required-error-' . self::PCID . '"', $html);
+        self::assertStringContainsString('data-message="' . PaperController::TMP_VERSION_FILE_REQUIRED_MESSAGE . '"', $html);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}> posted attachments
+     */
+    public static function missingTmpVersionFiles(): iterable
+    {
+        yield 'no attachments' => [[]];
+        yield 'empty list' => [['attachments' => []]];
+        yield 'not a list' => [['attachments' => 'article.pdf']];
+    }
+
+    /**
+     * @dataProvider missingTmpVersionFiles
+     * @param array<string, mixed> $attachments
+     */
+    public function testTmpVersionWithoutFileIsNotRecorded(array $attachments): void
+    {
+        $this->givenRevisionRequestOfOwnPaper();
+
+        $request = $this->postRequest(['comment' => 'My answer'] + $attachments, true)->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
+
+        $result = $this->dispatch(PaperController::class, 'savetmpversion', $request);
+
+        self::assertSame('/paper/view?id=' . self::DOCID, $result->redirectUrl());
+        self::assertSame([PaperController::TMP_VERSION_FILE_REQUIRED_MESSAGE], $this->flashMessages(PaperController::ERROR));
+        self::assertSame([], $this->db->inserts(), 'no answer nor version is inserted');
+        self::assertSame([], $this->db->updates(), 'the previous version stays current');
+    }
+
+    public function testTmpVersionWithAnUploadedFileIsRecorded(): void
+    {
+        // The confirmation mail gives the authors of the paper
+        $this->givenRevisionRequestOfOwnPaper(
+            '<record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            . '<dc:title>A paper</dc:title><dc:creator>Lovelace, Ada</dc:creator></oai_dc:dc></metadata></record>'
+        );
+        $folder = REVIEW_FILES_PATH . self::DOCID . '/tmp/';
+        self::assertDirectoryDoesNotExist(REVIEW_FILES_PATH . self::DOCID);
+        mkdir($folder, 0777, true);
+        $this->createdReportDocDir = REVIEW_FILES_PATH . self::DOCID;
+        file_put_contents($folder . 'article.pdf', '%PDF-1.4');
+
+        $request = $this->postRequest([
+            'comment' => 'My answer',
+            'attachments' => ['article.pdf'],
+            UploadedFileToken::POST_KEY => [(new UploadedFileToken(self::OWNER_UID))->sign($folder, 'article.pdf')],
+        ], true)->setQuery(['docid' => self::DOCID, 'pcid' => self::PCID]);
+
+        $this->dispatch(PaperController::class, 'savetmpversion', $request);
+
+        self::assertSame([], $this->flashMessages(PaperController::ERROR));
+        $answers = array_values(array_filter(
+            $this->db->inserts(),
+            static fn(array $insert): bool => $insert['table'] === T_PAPER_COMMENTS
+        ));
+        self::assertCount(1, $answers);
+        self::assertSame(Episciences_CommentsManager::TYPE_REVISION_ANSWER_TMP_VERSION, $answers[0]['values']['TYPE']);
+        self::assertSame('["article.pdf"]', $answers[0]['values']['FILE']);
     }
 
     public function testCopyEditingReplyFormIncludesTokenWithoutBreakingAttachmentIds(): void
@@ -514,11 +584,11 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         Zend_Registry::set('reviewSettings', $decoded);
     }
 
-    private function givenRevisionRequestOfOwnPaper(): void
+    private function givenRevisionRequestOfOwnPaper(?string $record = null): void
     {
         $this->givenJournal();
         $this->givenComment(Episciences_CommentsManager::TYPE_REVISION_REQUEST);
-        $this->givenPaper(Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION, (int)Episciences_Repositories::ARXIV_REPO_ID, self::OWNER_UID);
+        $this->givenPaper(Episciences_Paper::STATUS_WAITING_FOR_MINOR_REVISION, (int)Episciences_Repositories::ARXIV_REPO_ID, self::OWNER_UID, $record);
         $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_AUTHOR], self::OWNER_UID);
     }
 
@@ -533,7 +603,7 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
         $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_REVIEWER]);
     }
 
-    private function givenPaper(int $status, int $repoid, int $ownerUid): void
+    private function givenPaper(int $status, int $repoid, int $ownerUid, ?string $record = null): void
     {
         $this->db->respondTo('/FROM `PAPERS`/', [[
             'DOCID' => self::DOCID,
@@ -551,6 +621,7 @@ final class PaperFormsRequestGuardTest extends ControllerTestCase
             'WHEN' => '2026-01-01 00:00:00',
             'SUBMISSION_DATE' => '2026-01-01 00:00:00',
             'MODIFICATION_DATE' => '2026-01-01 00:00:00',
+            'RECORD' => $record,
         ]]);
     }
 

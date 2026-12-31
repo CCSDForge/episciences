@@ -30,6 +30,7 @@ use unit\library\Episciences\Messenger\Enqueue\SpyEnqueueFailureStore;
 use unit\library\Episciences\Messenger\Enqueue\SpyMessageBus;
 use unit\library\Episciences\Security\SecurityLogCaptureTrait;
 use unit\modules\ControllerTestCase;
+use unit\modules\support\DispatchResult;
 use Zend_Controller_Action_Helper_ViewRenderer;
 use Zend_Controller_Action_HelperBroker;
 use Zend_Controller_Front;
@@ -247,75 +248,8 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
     }
 
     // ==================================================================
-    // getmasterfileformAction & savemasterfileAction
+    // savemasterfileAction
     // ==================================================================
-
-    public function testGetMasterFileFormRequiresXhrPostAndValidDocId(): void
-    {
-        $this->givenJournal();
-        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
-
-        $nonXhr = $this->dispatch(PaperController::class, 'getmasterfileform', $this->postRequest(['docid' => (string)self::DOCID]));
-        self::assertSame(404, $nonXhr->statusCode());
-
-        $getReq = $this->getRequest(['docid' => (string)self::DOCID]);
-        $getReq->setHeader('X-Requested-With', 'XMLHttpRequest');
-        $nonPost = $this->dispatch(PaperController::class, 'getmasterfileform', $getReq);
-        self::assertSame(405, $nonPost->statusCode());
-
-        $badId = $this->dispatch(PaperController::class, 'getmasterfileform', $this->xhrPostRequest(['docid' => 'invalid']));
-        self::assertSame(400, $badId->statusCode());
-        self::assertSame([], $this->db->selects());
-    }
-
-    public function testGetMasterFileFormMasksOtherJournalPaper(): void
-    {
-        $this->givenJournal();
-        $this->givenZenodoPaperWithFiles(rvid: RVID + 1);
-        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
-
-        $otherJournal = $this->dispatch(
-            PaperController::class,
-            'getmasterfileform',
-            $this->xhrPostRequest(['docid' => (string)self::DOCID])
-        );
-        self::assertSame(404, $otherJournal->statusCode());
-        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
-    }
-
-    public function testGetMasterFileFormRefusesSecretaryWithConflictOfInterest(): void
-    {
-        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
-        $this->conflicts[] = ['by' => self::UID, 'answer' => Episciences_Paper_Conflict::AVAILABLE_ANSWER['yes']];
-        $this->givenZenodoPaperWithFiles();
-        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
-
-        $coi = $this->dispatch(
-            PaperController::class,
-            'getmasterfileform',
-            $this->xhrPostRequest(['docid' => (string)self::DOCID])
-        );
-        self::assertSame(403, $coi->statusCode());
-        self::assertSame([[AccessLog::HTTP_FORBIDDEN, PaperEditRefusal::CONFLICT_OF_INTEREST->value]], $this->loggedEvents());
-    }
-
-    public function testGetMasterFileFormRendersDocIdAndMainFileForOwner(): void
-    {
-        $this->givenJournal();
-        $this->givenZenodoPaperWithFiles();
-        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_AUTHOR], self::OWNER_UID);
-
-        $result = $this->dispatch(
-            PaperController::class,
-            'getmasterfileform',
-            $this->xhrPostRequest(['docid' => (string)self::DOCID])
-        );
-
-        self::assertSame(200, $result->statusCode());
-        self::assertNotNull($result->view);
-        self::assertSame(self::DOCID, $result->view->docId);
-        self::assertNotNull($result->view->masterFile);
-    }
 
     public function testSaveMasterFileEnforcesMethodXhrValidIdsRvidConflictAndTargetFileOwnership(): void
     {
@@ -444,6 +378,137 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
         self::assertTrue($json['success'] ?? false);
         self::assertFalse($json['isJsonDocumentUpdated'] ?? true);
         self::assertNotEmpty($warnings);
+    }
+
+    public function testSaveMasterFileMasksOtherJournalPaper(): void
+    {
+        $this->givenJournal();
+        $this->givenZenodoPaperWithFiles(rvid: RVID + 1);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+
+        $result = $this->saveMasterFile('2');
+
+        self::assertSame(404, $result->statusCode());
+        self::assertSame([[AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal']], $this->loggedEvents());
+        $this->assertNothingWritten();
+    }
+
+    public function testSaveMasterFileSucceedsWithoutWritingWhenTheFileIsAlreadyTheMainOne(): void
+    {
+        $this->givenJournal();
+        $this->givenZenodoPaperWithFiles();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_AUTHOR], self::OWNER_UID);
+
+        $result = $this->saveMasterFile('1');
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['success' => true, 'targetId' => 1], $result->json());
+        $this->assertNothingWritten();
+    }
+
+    public function testTheManuscriptOfATemporaryVersionIsRecordedInPlaceOfThePreviousOne(): void
+    {
+        $this->givenJournal();
+        $this->givenTemporaryVersion();
+        $this->db->respondTo('/^INSERT INTO `' . preg_quote(T_PAPER_FILES, '/') . '`/i', [['affected' => 1]]);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+        $path = $this->writeTemporaryVersionFile('answer.pdf');
+
+        try {
+            $result = $this->saveMasterFile('answer.pdf');
+        } finally {
+            unlink($path);
+        }
+
+        self::assertSame(200, $result->statusCode());
+        self::assertSame(['success' => true, 'targetId' => 'answer.pdf'], $result->json());
+        $writes = array_values(array_filter(
+            $this->db->queries(),
+            static fn(array $q): bool => str_contains($q['sql'], 'INSERT INTO `' . T_PAPER_FILES . '`')
+                || str_contains($q['sql'], 'JSON_SET')
+        ));
+        // The JSON document is left alone: a temporary version has no main PDF URL
+        self::assertCount(1, $writes);
+        self::assertStringContainsString("'answer.pdf'", $writes[0]['sql']);
+        self::assertStringContainsString("'1')", $writes[0]['sql']);
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function unusableManuscriptProvider(): iterable
+    {
+        yield 'no name' => ['', 400];
+        yield 'not a file of the version' => ['other.pdf', 404];
+        yield 'directory part' => ['../answer.pdf', 404];
+        yield 'file missing on the disk' => ['main.pdf', 404];
+    }
+
+    #[DataProvider('unusableManuscriptProvider')]
+    public function testAnUnusableManuscriptIsRefused(string $name, int $expectedStatus): void
+    {
+        $this->givenJournal();
+        $this->givenTemporaryVersion();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+
+        $result = $this->saveMasterFile($name);
+
+        self::assertSame($expectedStatus, $result->statusCode());
+        self::assertFalse($result->json()['success'] ?? true);
+        $this->assertNothingWritten();
+    }
+
+    public function testAManuscriptThatCannotBeRecordedIsAServerError(): void
+    {
+        $this->givenJournal();
+        $this->givenTemporaryVersion();
+        // No row affected by the insertion
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY]);
+        $path = $this->writeTemporaryVersionFile('answer.pdf');
+
+        try {
+            $result = $this->saveMasterFile('answer.pdf');
+        } finally {
+            unlink($path);
+        }
+
+        self::assertSame(500, $result->statusCode());
+        self::assertFalse($result->json()['success'] ?? true);
+    }
+
+    public function testAReviewerMayNotDesignateTheManuscript(): void
+    {
+        $this->givenJournal();
+        $this->givenTemporaryVersion();
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_REVIEWER], self::REVIEWER_UID);
+
+        self::assertSame(403, $this->saveMasterFile('answer.pdf')->statusCode());
+        $this->assertNothingWritten();
+    }
+
+    private function saveMasterFile(string $file): DispatchResult
+    {
+        return $this->dispatch(
+            PaperController::class,
+            'savemasterfile',
+            $this->xhrPostRequest(['docid' => (string)self::DOCID, 'master-file' => $file], true)
+        );
+    }
+
+    private function givenTemporaryVersion(): void
+    {
+        $this->givenPaper(identifier: self::PAPERID . '/["main.pdf","answer.pdf"]', repoId: 0);
+    }
+
+    private function writeTemporaryVersionFile(string $name): string
+    {
+        $directory = Episciences_PapersManager::buildDocumentPath(self::PAPERID) . '/tmp';
+        if (!is_dir($directory)) {
+            mkdir($directory, 0775, true);
+        }
+        file_put_contents($directory . '/' . $name, 'content');
+
+        return $directory . '/' . $name;
     }
 
     // ==================================================================
@@ -935,6 +1000,23 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
         $this->assertNothingWritten();
     }
 
+    public function testViewShowsTheSummaryToStaffCoAuthorOfAnotherVersionWithoutConflictAnswer(): void
+    {
+        $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
+        $this->coAuthoredDocIds = [self::DOCID]; // no co-author assignment on this version
+        $this->givenZenodoPaperWithFiles(status: Episciences_Paper::STATUS_BEING_REVIEWED);
+        $this->logInAs([Episciences_Acl::ROLE_MEMBER, Episciences_Acl::ROLE_SECRETARY], self::UID);
+
+        $result = $this->dispatch(PaperController::class, 'view', $this->getRequest([], ['id' => (string)self::DOCID]));
+
+        self::assertNull($result->redirectUrl());
+        self::assertStringContainsString('id="paper-files"', $result->body());
+        self::assertNull($result->view?->versions);
+        self::assertNull($result->view?->reports);
+        self::assertNull($result->view?->author_comments);
+        $this->assertNothingWritten();
+    }
+
     public function testViewSwitchesBackToTheOriginalAccountExpectedToAnswerTheDeclaration(): void
     {
         $this->givenJournal([Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED => '1']);
@@ -1042,6 +1124,8 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
         ?int $rvid = null,
         int $status = Episciences_Paper::STATUS_BEING_REVIEWED,
         int $ownerUid = self::OWNER_UID,
+        string $identifier = '42',
+        int $repoId = 1,
     ): void {
         $rvid ??= RVID;
         $row = [
@@ -1053,8 +1137,8 @@ final class PaperControllerEditAndViewAccessTest extends ControllerTestCase
             'UID' => $ownerUid,
             'STATUS' => $status,
             'VERSION' => 1,
-            'IDENTIFIER' => '42',
-            'REPOID' => 1,
+            'IDENTIFIER' => $identifier,
+            'REPOID' => $repoId,
             'DOI' => '',
             'FLAG' => 'submitted',
             'WHEN' => '2026-01-01 00:00:00',

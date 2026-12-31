@@ -11,6 +11,7 @@ use Episciences\Security\AccessLog;
 use Episciences_Acl;
 use Episciences_CommentsManager;
 use Episciences_Mail_Template;
+use Episciences_Mail_TemplatesManager;
 use Episciences_Paper;
 use Episciences_Paper_Logger;
 use Episciences_PapersManager;
@@ -381,6 +382,34 @@ final class AdministratepaperEditorialDecisionsTest extends ControllerTestCase
         $this->sendDisplayedForm('accept', [], 'csrf_accept_12', ['acceptancesubject' => 'Accepted', 'acceptancemessage' => 'Congratulations']);
 
         $this->assertPendingReviewerInvitationCancelled(self::DOCID);
+    }
+
+    public function testMailToAPendingReviewerOfAnAcceptedPaperGivesItsNumberAndLink(): void
+    {
+        $this->paperRow['RECORD'] = self::RECORD_WITH_AUTHOR;
+        $this->givenPendingReviewerInvitation(self::DOCID);
+        $key = Episciences_Mail_TemplatesManager::TYPE_REVIEWER_PAPER_ACCEPTED_STOP_PENDING_REVIEWING;
+        // The default template of the application, in English
+        Zend_Registry::set('languages', ['en']);
+        $this->db->respondTo("/FROM `MAIL_TEMPLATE` WHERE \\(`KEY` = '" . $key . "'/", [
+            ['ID' => 1, 'PARENTID' => null, 'RVID' => null, 'RVCODE' => null, 'KEY' => $key, 'TYPE' => 'paper_reviewer'],
+        ]);
+
+        $this->sendDisplayedForm('accept', [], 'csrf_accept_12', ['acceptancesubject' => 'Accepted', 'acceptancemessage' => 'Congratulations']);
+
+        $mails = [];
+        foreach ($this->insertsInto(T_LOGS) as [, $log]) {
+            if ($log['ACTION'] === Episciences_Paper_Logger::CODE_MAIL_SENT) {
+                $detail = json_decode((string)$log['DETAIL'], true, 512, JSON_THROW_ON_ERROR);
+                self::assertIsArray($detail);
+                $mails[] = $detail['mail'];
+            }
+        }
+        $mails = array_values(array_filter($mails, static fn(array $mail): bool => str_contains((string)json_encode($mail['To'] ?? ''), 'reviewer@example.org')));
+
+        self::assertCount(1, $mails);
+        self::assertStringContainsString('#' . self::DOCID . ' - ', $mails[0]['Subject']);
+        self::assertStringContainsString('href="/paper/view/id/' . self::DOCID . '"', $mails[0]['bodyHtml']);
     }
 
     public function testFinalVersionIsRequestedWhenTheJournalAllowsRevisionsAfterAcceptance(): void

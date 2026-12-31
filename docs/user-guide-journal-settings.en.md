@@ -84,7 +84,7 @@ Used in the footer of the website, the exports and the published metadata (OAI-P
 
 | Setting | Effect when enabled |
 |---|---|
-| Answer a revision request with a temporary version | The author can upload a file directly to the journal, pending the new version in the repository. |
+| Answer a revision request with a temporary version | The author can upload one or more files directly to the journal, pending the new version in the repository. At least one file is required. |
 | Abandon the publication process | The author can withdraw their article from the process. |
 | Resubmit an already rejected article | The author can submit a new version of a rejected article. |
 | Communication between authors and editors | Authors and assigned editors exchange messages directly. |

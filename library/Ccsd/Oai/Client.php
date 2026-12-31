@@ -212,6 +212,11 @@ class Ccsd_Oai_Client {
 
 			$record = $xpath->query('//xmlns:GetRecord/xmlns:record');
 			if ( $record->length ) {
+				// Header only, no metadata: returned as is, it would replace the metadata already stored
+				if ($xpath->query('xmlns:header[@status="deleted"]', $record->item(0))->length > 0) {
+					throw new Ccsd_Error(Ccsd_Error::RECORD_WITHDRAWN_CODE);
+				}
+
 				return ( $this->_outputFormat === 'array') ? Ccsd_Tools::dom2array($record->item(0)) : $dom->saveXML($record->item(0));
 			}
 

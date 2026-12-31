@@ -4,6 +4,7 @@ const {
     openPaperManagement,
     statusPanel,
 } = require('../../helpers/editorial-workflow');
+const { waitForModalOpened } = require('../../helpers/modal');
 
 const AUTHOR_EMAIL = 'e2e_author@example.org';
 
@@ -67,6 +68,7 @@ test.describe('Variants of the refusal template', () => {
                 .getByRole('button', { name: /^Add a variant/ })
                 .click();
             await expect(modal.getByLabel('Rejection type')).toBeVisible();
+            await waitForModalOpened(modal);
             await modal.locator('#submit-modal').click();
 
             await expect(modal.getByLabel('Rejection type')).toBeFocused();
@@ -206,6 +208,7 @@ test.describe('Variants of the refusal template', () => {
             .locator('#templates [data-edit-url*="/edittemplate"]')
             .first()
             .click();
+        await waitForModalOpened(modal);
         const name = modal.locator('.tab-pane.active input[id$="-name"]');
         const body = modal.locator('.tab-pane.active textarea');
         const bodyId = await body.getAttribute('id');

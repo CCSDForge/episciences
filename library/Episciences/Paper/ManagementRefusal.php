@@ -16,7 +16,7 @@ enum ManagementRefusal
     /** The paper was deleted by its author or removed by the journal */
     case DELETED_OR_REMOVED;
 
-    /** The user submitted the paper, or declared a conflict of interest with it */
+    /** The user submitted or co-authors the paper, or declared a conflict of interest with it */
     case OWN_SUBMISSION_OR_CONFLICT;
 
     /** The user's roles do not give access to the paper */

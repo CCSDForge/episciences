@@ -217,6 +217,33 @@ class Episciences_PageTest extends TestCase
         self::assertNotEmpty($decoded['en']);
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function headingLineBreakProvider(): array
+    {
+        return [
+            'line break' => ['<h2>Appel à<br>articles</h2><p>Texte.</p>', "## Appel à articles\n\nTexte."],
+            'several line breaks, with attributes' => ["<h3 class=\"x\">A <br />\n<br class=\"y\">B</h3>", '### A B'],
+            'inside bold text' => ['<h2><strong>A<br>B</strong></h2>', '## **A B**'],
+            'two headings' => ['<h2>A<br>B</h2><p>C<br>D</p><h2>E<br>F</h2>', "## A B\n\nC  \nD\n\n## E F"],
+            'at the end' => ['<h2>A<br></h2><p>B</p>', "## A\n\nB"],
+        ];
+    }
+
+    /**
+     * @dataProvider headingLineBreakProvider
+     */
+    public function testSetContentKeepsEachHeadingOnOneLine(string $html, string $markdown): void
+    {
+        $this->page->setContent(['fr' => $html]);
+
+        $content = $this->page->getContent(true);
+        self::assertIsArray($content);
+        // the spaces left at the end of a heading are not displayed
+        self::assertSame($markdown, preg_replace('/^(#.*?) +$/m', '$1', $content['fr']));
+    }
+
     // =========================================================================
     // setOptions via constructor
     // =========================================================================

@@ -47,12 +47,14 @@ $contributor = $this->contributor;
                 <!-- Checkbox: add old contributor as co-author -->
                 <div class="checkbox">
                     <label>
-                        <input type="checkbox" id="addAsCoauthorCheckbox" name="add_as_coauthor" value="1" checked>
+                        <input type="checkbox" id="addAsCoauthorCheckbox" name="add_as_coauthor" value="1" checked
+                               aria-describedby="addAsCoauthorHelp">
                         <?= $this->translate("Ajouter l'ancien contributeur / l'ancienne contributrice comme co-auteur / co-autrice") ?>
-                        <p class="help-block small">
-                            <?= $this->translate('Il/Elle continuera à recevoir les notifications') ?>
-                        </p>
                     </label>
+                    <p id="addAsCoauthorHelp" class="help-block small">
+                        <?= $this->translate('Il/Elle continuera à recevoir les notifications') ?>.
+                        <?= $this->escape($this->translate("S'il/elle a un rôle éditorial dans la revue, il/elle ne pourra plus gérer cet article, dans aucune de ses versions.")) ?>
+                    </p>
                 </div>
 
                 <!-- Hidden fields -->

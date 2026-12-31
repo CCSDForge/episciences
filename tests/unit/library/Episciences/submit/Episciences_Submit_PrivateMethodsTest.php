@@ -230,6 +230,22 @@ final class Episciences_Submit_PrivateMethodsTest extends TestCase
 
         self::assertNull($docId);
         self::assertSame(2.0, $result['hookVersion']);
+        self::assertArrayNotHasKey('status', $result, 'The new version is not reported as already submitted');
+    }
+
+    /**
+     * Same document found with the form meant for first submissions: reported as already submitted.
+     */
+    public function testAssertDateTimeVersionReportsTheDocumentAsSubmittedOutsideANewVersion(): void
+    {
+        $docId = 42;
+        $result = ['update' => '20250101:000000', 'hookVersion' => 1.0];
+        $paper = $this->mockPaper(1.0, 'paper/20240101:000000');
+
+        $this->invoke('assertDateTimeVersion', [&$docId, $paper, &$result, false]);
+
+        self::assertSame(42, $docId);
+        self::assertSame(2.0, $result['hookVersion']);
         self::assertSame(2, $result['status']);
     }
 

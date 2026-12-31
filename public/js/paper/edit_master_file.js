@@ -1,172 +1,122 @@
-document.addEventListener('DOMContentLoaded', function () {
-    const button = document.getElementById('btn-edit-master-file');
-    if (button) {
-        button.addEventListener('click', function () {
-            const docId = button.dataset.docid;
-            getMasterFileForm(button, docId);
-        });
-    }
-});
-
-function getMasterFileForm(button, docId) {
-    const $button = $(button);
-    const masterFileEp = {
-        ENDPOINTS: {
-            GET_FORM:  JS_PREFIX_URL + 'paper/getmasterfileform',
-            SAVE_FILE: JS_PREFIX_URL + 'paper/savemasterfile'
-        }
-    };
-
-    // Parameters Validation
-    if (!$button || !docId) {
-        let errorMsg = '[getMasterFileForm] Invalid parameters:';
-
-        if (!docId) {
-            errorMsg += 'EPMTY docId';
-        } else {
-            errorMsg += 'EMPTY SELECTOR';
-        }
-        console.error(errorMsg);
-        return Promise.reject(new Error('Invalid parameters'));
-    }
-
-    const $commonForm = getCommonForm(button, docId, masterFileEp.ENDPOINTS.GET_FORM);
-    // false: the click closed the form opened by the same button
-    if ($commonForm === false) {
-        return Promise.resolve();
-    }
-
-    // Destroy any existing popovers to avoid conflicts
-    $button.popover('destroy');
-    openedPopover = null;
-
-    // Show loading spinner in popover
-    let popoverParams = {
-        placement: 'bottom',
-        container: 'body',
-        html: true,
-        content: getLoader()
-    };
-
-    return $commonForm.done(function (result) {
-        // Update popover with form content
-        popoverParams.content = result;
-        $button.popover(popoverParams).popover('show');
-
-        // Store reference to close later
-        openedPopover = docId;
-
-        const actionStr = masterFileEp.ENDPOINTS.SAVE_FILE;
-
-        // Find the form INSIDE the popover only
-        const $formInPopover = $('.popover-content').find('form[action^="' + actionStr + '"]');
-
-        // Unbind previous handlers before adding new ones
-        $formInPopover.off('submit');
-
-        $formInPopover.on('submit', function (e) {
-            e.preventDefault();  // Prevent default form submission
-
-
-            const $loaderContainer = $('#in-progress');
-
-            // Show loader
-            popoverParams.content = getLoader();
-            $button.popover(popoverParams);
-            if ($loaderContainer.length) {
-                $loaderContainer.html(getLoader());
-            }
-
-            // Make AJAX request
-            return ajaxRequest(
-                actionStr,
-                $(this).serialize() + '&docid=' + encodeURIComponent(docId),
-                'POST',
-                'json'
-            )
-                .done(function (response) {
-
-                    let result;
-
-                    try {
-                        // Handle already-parsed response or raw string
-                        result = typeof response === 'string' ? JSON.parse(response) : response;
-                    } catch (err) {
-                        console.error('[getMasterFileForm] Parse error:', err);
-                        return false;
-                    }
-
-                    // Close popover and cleanup
-                    $button.popover('hide');
-                    $button.popover('destroy');
-                    openedPopover = null;
-
-                    // refresh master file icon
-                    if (result.success && result.targetId) {
-                        refreshMasterFileIcon(result.targetId);
-                    } else if (result.message) {
-                        alert(result.message);
-                    }
-
-                    return result;
-                })
-                .fail(function (xhr, status, error) {
-                    console.error('[getMasterFileForm] Request failed:', error);
-                    $button.popover('hide');
-                    $button.popover('destroy');
-                    openedPopover = null;
-                    // The popover is closed: say that nothing was saved
-                    alert(
-                        (xhr.responseJSON && xhr.responseJSON.message) ||
-                            translate('Une erreur est survenue.')
-                    );
-
-                    return false;
-                });
-        });
-
-        return $formInPopover;
-    }).fail(function (error) {
-        console.error('[getMasterFileForm] Get form failed:', error);
-        // The loading popover was destroyed above: open one with the error
-        popoverParams.content = getLoadingErrorAlert(error ? error.status : undefined);
-        $button.popover(popoverParams).popover('show');
-    });
-}
-
+/**
+ * Files panel of a paper (paper/paper_files.phtml): designate the main file, or the manuscript of a
+ * temporary version, in one click.
+ */
 
 /**
- * places icon after <small> in target TD
- * @param {number|string} targetId
- * @returns {boolean}
+ * @param {string} docId
+ * @param {string} file key of the file
+ * @returns {Promise<void>} rejected with the message to display when nothing was saved
  */
-function refreshMasterFileIcon(targetId) {
-    const $td = $(`#td-${targetId}`);
-    const $small = $td.find('small');
+async function saveMainFile(docId, file) {
+    const genericMessage = translate('Une erreur est survenue.');
+    let response;
 
-    if (!$small.length) return false;
-
-    // Existing or new icon
-    let $icon = $('.fa-user-check').first();
-
-    if (!$icon.length) {
-        $icon = $('<i class="fa-solid fa-user-check"></i>')
-            .css({'margin-left': '5px', 'cursor': 'help'})
-            .attr('title', 'Primary file');
+    try {
+        response = await fetch(JS_PREFIX_URL + 'paper/savemasterfile', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token':
+                    document.querySelector('meta[name="csrf-token"]')
+                        ?.content || '',
+            },
+            body: new URLSearchParams({ docid: docId, 'master-file': file }),
+        });
+    } catch (error) {
+        throw new Error(genericMessage);
     }
 
-    // Remove old position (if any)
-    $icon.closest('td').find('.fa-user-check').remove();
+    const result = await response.json().catch(() => ({}));
 
-    // Clear any existing icon in destination
-    $td.find('.fa-user-check').remove();
-
-    // Place after <small>
-    $small.after($icon);
-
-    return true;
+    if (!response.ok || !result.success) {
+        throw new Error(result.message || genericMessage);
+    }
 }
 
+/**
+ * Move the label to the chosen file, and give the other files their button back
+ * @param {HTMLElement} panel
+ * @param {HTMLButtonElement} chosenButton
+ */
+function showMainFile(panel, chosenButton) {
+    const chosenRow = chosenButton.closest('.paper-file');
+
+    panel.querySelectorAll('.paper-file').forEach(row => {
+        const isChosen = row === chosenRow;
+        row.querySelector('.main-file-label')?.classList.toggle(
+            'hidden',
+            !isChosen
+        );
+        row.querySelector('.main-file-choice')?.classList.toggle(
+            'hidden',
+            isChosen
+        );
+    });
+
+    panel.querySelector('.main-file-missing')?.remove();
+    // The clicked button is gone: keep the keyboard focus on its row
+    chosenRow.querySelector('.main-file-label').focus();
+}
+
+/**
+ * The download button of the paper header leads to the chosen file
+ * @param {string} url
+ */
+function updateDownloadButton(url) {
+    const link = document.querySelector('a.main-file-download');
+
+    if (link) {
+        link.href = url;
+        link.classList.remove('hidden');
+    }
+}
+
+/**
+ * @param {HTMLElement} panel
+ * @param {HTMLButtonElement} button
+ * @returns {Promise<void>}
+ */
+async function chooseMainFile(panel, button) {
+    if (panel.getAttribute('aria-busy') === 'true') {
+        return;
+    }
+
+    const status = panel.querySelector('.main-file-status');
+    const error = panel.querySelector('.main-file-error');
+    status.textContent = '';
+    error.textContent = '';
+    panel.setAttribute('aria-busy', 'true');
+
+    try {
+        await saveMainFile(panel.dataset.docid, button.dataset.file);
+        showMainFile(panel, button);
+        updateDownloadButton(button.dataset.url);
+        // Before the message: a live region is not announced while its container is busy
+        panel.removeAttribute('aria-busy');
+        status.textContent = panel.dataset.successMessage.replace(
+            '%s',
+            () => button.dataset.name
+        );
+    } catch (e) {
+        panel.removeAttribute('aria-busy');
+        error.textContent = e.message;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const panel = document.getElementById('paper-files');
+
+    panel?.addEventListener('click', event => {
+        const button = event.target.closest('.main-file-choice');
+
+        if (button) {
+            chooseMainFile(panel, button);
+        }
+    });
+});
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { getMasterFileForm, refreshMasterFileIcon };
+    module.exports = { chooseMainFile };
 }

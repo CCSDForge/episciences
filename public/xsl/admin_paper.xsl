@@ -167,6 +167,9 @@
                             </xsl:when>
                             <xsl:otherwise>
                                 <a target="_blank">
+                                    <xsl:if test="not(episciences/status = 16)">
+                                        <xsl:attribute name="class">main-file-download</xsl:attribute>
+                                    </xsl:if>
                                     <xsl:attribute name="href">
                                         <xsl:choose>
                                             <xsl:when test="episciences/status = 16">
