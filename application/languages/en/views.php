@@ -479,6 +479,7 @@ return array(
     "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article ont été lues chez DataCite. La prochaine mise à jour les relira dans l'archive ouverte." => "The open archive is not responding at the moment: the metadata of this article were read from DataCite. The next update will read them from the open archive again.",
     "Ce document a été retiré de l'archive ouverte : les métadonnées de cet article n'ont pas été modifiées." => "This document has been withdrawn from the open archive: the metadata of this article have not been changed.",
     "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article n'ont pas été modifiées. Veuillez réessayer plus tard." => "The open archive is not responding at the moment: the metadata of this article have not been changed. Please try again later.",
+    "Ce document a été retiré de l'archive ouverte : aucune nouvelle version n'est disponible." => "This document has been withdrawn from the open archive: no new version is available.",
     "L'archive ouverte ne répond pas pour le moment : ses versions n'ont pas pu être lues. Veuillez réessayer plus tard." => "The open archive is not responding at the moment: its versions could not be read. Please try again later.",
     "Identifiant permanent" => "Permanent identifier",
     "Identifiant du document" => "Document identifier",

@@ -350,7 +350,7 @@ final class Episciences_Paper_RepositoryVersionsServiceTest extends TestCase
     /**
      * @dataProvider hookFailureProvider
      */
-    public function testHookFailureOffersNoVersion(string $error, bool $expectedUnavailable): void
+    public function testHookFailureOffersNoVersion(string $error, bool $expectedUnavailable, bool $expectedWithdrawn): void
     {
         $paper = $this->mockPaper([
             'repoid' => (int)Episciences_Repositories::CRYPTOLOGY_EPRINT,
@@ -359,7 +359,11 @@ final class Episciences_Paper_RepositoryVersionsServiceTest extends TestCase
         ]);
         $service = new RepositoryVersionsService(null, null, static fn(): never => throw new Ccsd_Error($error));
 
-        set_error_handler(static fn(): bool => true);
+        $displayed = [];
+        set_error_handler(static function (int $level, string $message) use (&$displayed): bool {
+            $displayed[] = $message;
+            return true;
+        });
         try {
             $versions = $service->getAvailableVersions($paper);
         } finally {
@@ -367,17 +371,21 @@ final class Episciences_Paper_RepositoryVersionsServiceTest extends TestCase
         }
 
         self::assertSame([], $versions);
+        self::assertSame([], $displayed, 'nothing is displayed with the form');
         self::assertSame($expectedUnavailable, $service->isRepositoryUnavailable());
+        self::assertSame($expectedWithdrawn, $service->isRecordWithdrawn());
     }
 
     /**
-     * @return array<string, array{string, bool}>
+     * @return array<string, array{string, bool, bool}>
      */
     public static function hookFailureProvider(): array
     {
         return [
-            'withdrawn document' => [Ccsd_Error::RECORD_WITHDRAWN_CODE, false],
-            'repository that does not answer' => [Ccsd_Error::REPOSITORY_UNAVAILABLE_CODE, true],
+            'withdrawn document' => [Ccsd_Error::RECORD_WITHDRAWN_CODE, false, true],
+            'repository that does not answer' => [Ccsd_Error::REPOSITORY_UNAVAILABLE_CODE, true, false],
+            'answer that is not a record' => ['Invalid OAI-PMH response', true, false],
+            'unknown document' => [Ccsd_Error::ID_DOES_NOT_EXIST_CODE . ': no such document', false, false],
         ];
     }
 
@@ -393,6 +401,26 @@ final class Episciences_Paper_RepositoryVersionsServiceTest extends TestCase
     // =========================================================================
     // arXiv (OAI path)
     // =========================================================================
+
+    public function testDocumentWithdrawnFromArxivIsNotAnUnavailableRepository(): void
+    {
+        $paper = $this->mockPaper(['repoid' => (int)Episciences_Repositories::ARXIV_REPO_ID, 'identifier' => '0123.45678']);
+        $service = new RepositoryVersionsService(
+            oaiFetcher: static fn(): never => throw new Ccsd_Error(Ccsd_Error::RECORD_WITHDRAWN_CODE),
+            fallbackLoader: static fn(): ?array => null
+        );
+
+        set_error_handler(static fn(): bool => true);
+        try {
+            $versions = $service->getAvailableVersions($paper);
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([], $versions);
+        self::assertTrue($service->isRecordWithdrawn());
+        self::assertFalse($service->isRepositoryUnavailable());
+    }
 
     public function testArxivUsesInjectedFetcher(): void
     {
