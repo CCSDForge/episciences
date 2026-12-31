@@ -1,3 +1,6 @@
+@use "sass:color";
+@use "sass:math";
+
 $status-colors: (
         // submitted
         0:  $light-grey,
@@ -75,15 +78,40 @@ $status-colors: (
   }
 }
 
+// relative luminance (WCAG 2.1)
+@function status-luminance($background) {
+  $luminance: 0;
+
+  @each $channel, $weight in ("red": 0.2126, "green": 0.7152, "blue": 0.0722) {
+    $value: math.div(color.channel($background, $channel, $space: rgb), 255);
+    $linear: math.div($value, 12.92);
+
+    @if $value > 0.04045 {
+      $linear: math.pow(math.div($value + 0.055, 1.055), 2.4);
+    }
+
+    $luminance: $luminance + $weight * $linear;
+  }
+
+  @return $luminance;
+}
+
+// white text, or black when white has a contrast below 4.5:1 (WCAG 2.1 AA); same rule in
+// Episciences_View_Helper_GetAvatar::getPaperStatusTextColor() for the icons of the paper lists
+@function status-text-color($background) {
+  @if math.div(1.05, status-luminance($background) + 0.05) < 4.5 {
+    @return #000000;
+  }
+
+  @return #ffffff;
+}
+
 @each $status-code, $status-color in $status-colors {
   .status-#{$status-code} {
     color: $status-color;
   }
   .label-status-#{$status-code} {
-    @if $status-color == $yellow or $status-color == $green {
-      color: #000000;
-      // need more contrast on bright colors
-    }
+    color: status-text-color($status-color);
     background-color: $status-color;
   }
 }

@@ -115,6 +115,20 @@ class Episciences_CommentsManager
         self::TYPE_ACCEPTED_ASK_AUTHOR_VALIDATION
     ];
 
+    /**
+     * Status of the paper once a copy editing comment is saved: its badge has the colour of this status.
+     * The comment types and the paper statuses are numbered separately.
+     */
+    public const array COPY_EDITING_PAPER_STATUS = [
+        self::TYPE_AUTHOR_SOURCES_DEPOSED_ANSWER => Episciences_Paper::STATUS_CE_AUTHOR_SOURCES_DEPOSED,
+        self::TYPE_WAITING_FOR_AUTHOR_FORMATTING_REQUEST => Episciences_Paper::STATUS_CE_WAITING_AUTHOR_FINAL_VERSION,
+        self::TYPE_AUTHOR_FORMATTING_ANSWER => Episciences_Paper::STATUS_CE_AUTHOR_FINAL_VERSION_DEPOSED,
+        self::TYPE_AUTHOR_FORMATTING_VALIDATED_REQUEST => Episciences_Paper::STATUS_CE_AUTHOR_FORMATTING_DEPOSED,
+        self::TYPE_REVIEW_FORMATTING_DEPOSED_REQUEST => Episciences_Paper::STATUS_CE_REVIEW_FORMATTING_DEPOSED,
+        self::TYPE_WAITING_FOR_AUTHOR_SOURCES_REQUEST => Episciences_Paper::STATUS_CE_WAITING_FOR_AUTHOR_SOURCES,
+        self::TYPE_ACCEPTED_ASK_AUTHOR_VALIDATION => Episciences_Paper::STATUS_ACCEPTED_WAITING_FOR_AUTHOR_VALIDATION,
+    ];
+
     public static array $_UploadFilesRequest = [
         Episciences_CommentsManager::TYPE_WAITING_FOR_AUTHOR_FORMATTING_REQUEST,
         Episciences_CommentsManager::TYPE_WAITING_FOR_AUTHOR_SOURCES_REQUEST

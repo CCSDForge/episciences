@@ -265,7 +265,7 @@ class GetAvatarTest extends TestCase
         $this->assertStringStartsWith('/public/paper-status/4.', $result);
 
         // Cleanup any written file
-        $writtenFile = $paperStatusDir . '/4.en.svg';
+        $writtenFile = $paperStatusDir . '/' . basename($result);
         if (file_exists($writtenFile)) {
             unlink($writtenFile);
         }
@@ -282,21 +282,56 @@ class GetAvatarTest extends TestCase
             mkdir($paperStatusDir, 0755, true);
         }
 
-        $writtenFile = $paperStatusDir . '/4.en.svg';
-        // Ensure the file does not already exist so asPaperStatusSvg creates it
-        if (file_exists($writtenFile)) {
-            unlink($writtenFile);
-        }
+        // Label of this test only: its file does not exist yet, so asPaperStatusSvg creates it
+        $result = Episciences_View_Helper_GetAvatar::asPaperStatusSvg('ACC ' . bin2hex(random_bytes(4)), 4);
 
-        $result = Episciences_View_Helper_GetAvatar::asPaperStatusSvg('ACC', 4);
-
-        $this->assertSame('/public/paper-status/4.en.svg', $result);
+        $this->assertMatchesRegularExpression('#^/public/paper-status/4\.en\.[0-9a-f]{8}\.svg$#', $result);
+        $writtenFile = $paperStatusDir . '/' . basename($result);
 
         $this->assertFileExists($writtenFile);
         $this->assertStringContainsStringIgnoringCase('<svg', file_get_contents($writtenFile));
 
+        // Accepted: light green, the initials are black
+        $this->assertStringContainsString('fill="#000000"', (string)file_get_contents($writtenFile));
+
         // Cleanup
         unlink($writtenFile);
+    }
+
+    /**
+     * A file already written is not reused when the label of the status changes
+     */
+    public function testAsPaperStatusSvgFileDependsOnTheLabel(): void
+    {
+        $first = Episciences_View_Helper_GetAvatar::asPaperStatusSvg('Label one', 5);
+        $second = Episciences_View_Helper_GetAvatar::asPaperStatusSvg('Another label', 5);
+        $again = Episciences_View_Helper_GetAvatar::asPaperStatusSvg('Label one', 5);
+
+        foreach ([$first, $second] as $path) {
+            unlink(REVIEW_PUBLIC_PATH . 'paper-status/' . basename($path));
+        }
+
+        $this->assertNotSame($first, $second);
+        $this->assertSame($first, $again);
+    }
+
+    /**
+     * White is kept on the dark colours only (contrast of 4.5:1 at least)
+     */
+    public function testPaperStatusTextColor(): void
+    {
+        $white = [];
+
+        foreach (array_keys(Episciences_View_Helper_GetAvatar::getPaperStatusColors()) as $status) {
+            $color = Episciences_View_Helper_GetAvatar::getPaperStatusTextColor($status);
+            $this->assertContains($color, ['#FFFFFF', '#000000']);
+
+            if ($color === '#FFFFFF') {
+                $white[] = $status;
+            }
+        }
+
+        $this->assertSame([1, 2, 3, 6, 12, 20, 32], $white);
     }
 
     public function testAsSvgStripsControlCharactersFromInitials(): void
