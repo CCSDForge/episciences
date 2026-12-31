@@ -23,6 +23,7 @@ use Episciences\Paper\Review\RatingAccessPolicy;
 use Episciences\Paper\Review\RatingAccessRefusal;
 use Episciences\Paper\RevisionAnswerContext;
 use Episciences\Paper\RevisionRequests;
+use Episciences\Paper\TemporaryVersion\ManuscriptDesignation;
 use Episciences\Reviewer\InvitationToken;
 use Episciences\Reviewer\ReviewingProgress;
 use Episciences\Reviewer\StatsQuery;
@@ -50,6 +51,7 @@ class PaperController extends PaperDefaultController
      */
     public const AUTHORS_CHANGED_MESSAGE = "La liste des auteurs a changé entre-temps : merci de recharger la page puis de recommencer.";
     public const EXPIRED_TOKEN_ANSWER_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre réponse n'a pas été enregistrée et aucun courriel n'a été envoyé. Merci de saisir à nouveau votre réponse.";
+    public const TMP_VERSION_FILE_REQUIRED_MESSAGE = "Joignez au moins un fichier : une version temporaire ne peut pas être envoyée sans fichier.";
     public const EXPIRED_TOKEN_NEW_VERSION_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre nouvelle version n'a pas été enregistrée. Merci de recharger cette page puis de soumettre à nouveau votre nouvelle version.";
     public const EXPIRED_TOKEN_PASSWORD_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, le mot de passe n'a pas été enregistré. Merci de le saisir à nouveau.";
     public const EXPIRED_TOKEN_COMMENT_MESSAGE = "Votre session a expiré ou la page est restée ouverte trop longtemps : par sécurité, votre commentaire n'a pas été envoyé. Merci de saisir à nouveau votre commentaire.";
@@ -208,16 +210,22 @@ class PaperController extends PaperDefaultController
 
         $this->view->versions = array_reverse($versions, true);
 
+        // Computed once: for a non-owner, each call queries the co-authors (not for an anonymous visitor)
+        $isOwnerOrCoAuthor = Episciences_Auth::isLogged() && $paper->isOwnerOrCoAuthor();
+        // Of any version: only withdraws what the editorial staff sees
+        $isCoAuthor = Episciences_Auth::isLogged() && !$paper->isOwner() && $paper->isCoAuthorOfAnyVersion();
+
         // ratings **************************************************
         //[#169]: https://github.com/CCSDForge/episciences/issues/169
-        $isVisibleRatings = (Episciences_Auth::isSecretary() || $paper->isAssignedEditorOrCopyEditor($loggedUid)) ||
+        // A co-author never sees the reports as editorial staff, whatever their roles
+        $isVisibleRatings = (!$isCoAuthor && (Episciences_Auth::isSecretary() || $paper->isAssignedEditorOrCopyEditor($loggedUid))) ||
             $paper->isReportsVisibleToAuthor() ||
             ($review->getSetting(Episciences_Review::SETTING_SHOW_RATINGS) && $paper->isPublished());
 
         if ($isVisibleRatings) {
             $paper->loadRatings();
             $this->view->reports = $paper->getRatings(null, Episciences_Rating_Report::STATUS_COMPLETED, Episciences_Auth::getUser());
-            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
+            $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && !$isCoAuthor && (Episciences_Auth::isSecretary() || $paper->isAssignedEditor((int)$loggedUid));
 
         }
 
@@ -245,10 +253,6 @@ class PaperController extends PaperDefaultController
 
 
         $this->view->isAllowedToSeeNoPublicDetails = $isAllowedToSeeNoPublicDetails;
-
-        // Computed once: for a non-owner, each call queries the co-authors (not for an anonymous visitor)
-        $isOwnerOrCoAuthor = Episciences_Auth::isLogged() && $paper->isOwnerOrCoAuthor();
-
 
         $isAllowedToAnswerNewVersion =
             Episciences_Auth::isLogged() &&
@@ -301,7 +305,7 @@ class PaperController extends PaperDefaultController
 
         // reviewers comments **************************************************
         $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwner());
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $isCoAuthor || $paper->isOwner());
         $this->view->comments = $comments;
 
 
@@ -503,17 +507,20 @@ class PaperController extends PaperDefaultController
     /**
      * For an unpublished version on which a conflict of interest applies to the logged user: the editorial staff
      * answers the declaration first, then sees what the declaration page shows (see coi/report.phtml).
+     * A co-author of another version only has nothing to declare: the management pages send them here.
      *
      * @return bool true when the request is answered (declaration form or summary page)
      * @throws Zend_Db_Statement_Exception
      */
     private function showConflictViewIfRequired(Episciences_Paper $paper, Episciences_Review $review, int $loggedUid): bool
     {
+        $isDeclarationPending = $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
+            || self::isOriginalAccountDeclarationPending();
+
         $mode = PaperViewPolicy::decide(new PaperViewContext(
             $paper->isOwnerOrCoAuthor() || array_key_exists($loggedUid, $paper->getReviewers()),
             self::isEditorialStaff($paper, $review->getSettings()),
-            $paper->checkConflictResponse($loggedUid) === Episciences_Paper_Conflict::AVAILABLE_ANSWER['later']
-            || self::isOriginalAccountDeclarationPending()
+            $isDeclarationPending && !$paper->isCoAuthorOfAnyVersion()
         ));
 
         return match ($mode) {
@@ -1772,6 +1779,13 @@ class PaperController extends PaperDefaultController
 
         if (!empty($checkedAttachments['rejected'])) {
             $this->redirectOnTmpVersionUploadFailure($paperDocId, $checkedAttachments['rejected']);
+            return;
+        }
+
+        // A temporary version is made of its files: without any, nothing is recorded and the previous version stays current
+        if (empty($checkedAttachments['accepted'])) {
+            $this->_helper->FlashMessenger->setNamespace(self::ERROR)->addMessage($this->view->translate(self::TMP_VERSION_FILE_REQUIRED_MESSAGE));
+            $this->_helper->redirector->gotoUrl(self::PAPER_URL_STR . $paperDocId);
             return;
         }
 
@@ -3516,7 +3530,7 @@ class PaperController extends PaperDefaultController
     {
         // fetch reviewers comments
         $comments = Episciences_CommentsManager::fetchReviewerAuthorCommentsByDocId($paper->getDocid());
-        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwner());
+        $this->anonymiseIfNecessaryAndFormatScreeName($comments, $paper->isOwnerOrCoAuthorOfAnyVersion());
 
         $this->view->comments = $comments;
 
@@ -5279,9 +5293,11 @@ class PaperController extends PaperDefaultController
 
             } catch (Exception $e) {
                 // The repository and its fallback source do not answer: nothing changed, to try again later
-                $message = $e instanceof Ccsd_Error && Ccsd_Oai_Client::isTransientFailure($e)
-                    ? Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE
-                    : "Une erreur interne s'est produite, veuillez recommencer.";
+                $message = match (true) {
+                    $e instanceof Ccsd_Error && $e->getMessage() === Ccsd_Error::RECORD_WITHDRAWN_CODE => Episciences_PapersManager::RECORD_WITHDRAWN_MESSAGE,
+                    $e instanceof Ccsd_Error && Ccsd_Oai_Client::isTransientFailure($e) => Episciences_PapersManager::REPOSITORY_UNAVAILABLE_MESSAGE,
+                    default => "Une erreur interne s'est produite, veuillez recommencer.",
+                };
                 $jsonResult['error'] = true;
                 AppRegistry::getMonoLogger()?->warning($e->getMessage(), ['rvcode' => RVCODE]);
             }
@@ -5467,7 +5483,7 @@ class PaperController extends PaperDefaultController
                 $formName .= ' : ' . $this->view->translate('vous');
             } elseif (Episciences_Auth::isSecretary() || Episciences_Auth::isEditor()) {
 
-                if (!$isOwner) { // Never show Screen Name for the paper's submitter
+                if (!$isOwner) { // Never show Screen Name to the paper's submitter and co-authors
                     $formName .= ' : ' . $this->view->escape($comment['SCREEN_NAME']);
                 }
             }
@@ -5563,64 +5579,6 @@ class PaperController extends PaperDefaultController
     }
 
 
-    /**
-     * @return void
-     * @throws Zend_Controller_Response_Exception
-     * @throws Zend_Db_Statement_Exception
-     */
-
-    public function getmasterfileformAction(): void
-    {
-        $this->_helper->layout->disableLayout();
-        /** @var Zend_Controller_Request_Http $request */
-        $request = $this->getRequest();
-
-        if (!$request->isXmlHttpRequest()) {
-            $this->getResponse()->setHttpResponseCode(404);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        if (!$request->isPost()) {
-            $this->getResponse()->setHttpResponseCode(405);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        $docId = PositiveId::from($request->getPost('docid'));
-
-        if ($docId === null) {
-            $this->getResponse()->setHttpResponseCode(400);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        $paper = Episciences_PapersManager::get($docId, false, RVID);
-
-        if (!$paper instanceof Episciences_Paper || $paper->getRvid() !== RVID) {
-            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'paper_not_in_journal', ['docid' => $docId]);
-            $this->getResponse()->setHttpResponseCode(404);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        $refusal = PaperEditAccessPolicy::checkMasterFileEdit($this->buildPaperEditContext($paper));
-        if ($refusal !== null || !$paper->isEligibleForMasterFileChoice()) {
-            AccessLog::denied(
-                AccessLog::HTTP_FORBIDDEN,
-                $refusal !== null ? $refusal->value : 'master_file_not_eligible',
-                static::paperLogContext($paper)
-            );
-            $this->getResponse()->setHttpResponseCode(403);
-            $this->_helper->viewRenderer->setNoRender();
-            return;
-        }
-
-        $this->view->docId = $paper->getDocid();
-        $this->view->masterFile = Episciences_Paper_FilesManager::getMainFile($paper->getDocid());
-        $this->renderScript('paper/edit-master-file-form.phtml');
-    }
-
     public function savemasterfileAction(): void
     {
         // Disable layout & view rendering
@@ -5693,6 +5651,11 @@ class PaperController extends PaperDefaultController
             return;
         }
 
+        if ($paper->isTmp()) {
+            $this->jsonEncodedResult($this->saveTemporaryVersionManuscript($paper, $request->getPost('master-file')));
+            return;
+        }
+
         // Retrieve the requested new master file ID
         $currentMasterFileId = PositiveId::from($request->getPost('master-file'));
 
@@ -5719,6 +5682,9 @@ class PaperController extends PaperDefaultController
         $previousMasterFile = Episciences_Paper_FilesManager::getMainFile($paper->getDocid(), true);
 
         if ($previousMasterFile && $previousMasterFile->getId() === $targetFile->getId()) {
+            // Page opened before the choice was made: nothing to change, the request is satisfied
+            $result['success'] = true;
+            $result['targetId'] = $targetFile->getId();
             $this->jsonEncodedResult($result);
             return;
         }
@@ -5743,6 +5709,37 @@ class PaperController extends PaperDefaultController
         $this->jsonEncodedResult($result);
     }
 
+    /**
+     * The main PDF URL of the JSON document is left alone: a temporary version has none (see getMainPaperUrl())
+     *
+     * @param mixed $fileName posted name of the file
+     * @return array{success: bool, targetId?: string}
+     */
+    private function saveTemporaryVersionManuscript(Episciences_Paper $paper, mixed $fileName): array
+    {
+        if (!is_string($fileName) || $fileName === '') {
+            $this->getResponse()->setHttpResponseCode(400);
+            return ['success' => false];
+        }
+
+        $directory = Episciences_PapersManager::buildDocumentPath((int)$paper->getPaperid()) . '/tmp';
+
+        try {
+            $isDesignated = (new ManuscriptDesignation())->designate($paper, $fileName, $directory);
+        } catch (RuntimeException $e) {
+            AppRegistry::getMonoLogger()?->error($e->getMessage(), ['docid' => $paper->getDocid(), 'exception' => $e]);
+            $this->getResponse()->setHttpResponseCode(500);
+            return ['success' => false];
+        }
+
+        if (!$isDesignated) {
+            AccessLog::denied(AccessLog::NOT_FOUND_MASKED, 'file_not_in_paper', static::paperLogContext($paper));
+            $this->getResponse()->setHttpResponseCode(404);
+            return ['success' => false];
+        }
+
+        return ['success' => true, 'targetId' => $fileName];
+    }
 
     private function jsonEncodedResult(array $result): void
     {

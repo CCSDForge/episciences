@@ -29,6 +29,9 @@ class UpdatePapersDocumentCommand extends Command
     private const TABLE        = 'PAPERS';
     private const DOCUMENT_COL = 'DOCUMENT';
 
+    /** By journal; a version comes before the temporary versions made from it */
+    private const array PAPERS_ORDER = ['RVID ASC', 'DOCID ASC'];
+
     protected function configure(): void
     {
         $this
@@ -96,9 +99,9 @@ class UpdatePapersDocumentCommand extends Command
             'sqlwhere' => $input->getOption('sqlwhere'),
         ];
 
-        [$countQuery, $dataQuery, $filterMsg] = $this->buildPaperQueries($db, $params);
-
-        $count = (int) $db->fetchOne($countQuery);
+        $filterMsg = $params['docid'] !== null ? sprintf(' for DOCID %d', (int) $params['docid']) : '';
+        $docIds    = $this->findDocIds($db, $params);
+        $count     = count($docIds);
 
         if ($count === 0) {
             $logger->info(sprintf('No papers to process%s.', $filterMsg));
@@ -107,15 +110,7 @@ class UpdatePapersDocumentCommand extends Command
 
         $logger->info(sprintf('Papers to process: %d%s. Buffer: %d', $count, $filterMsg, $buffer));
 
-        try {
-            $paginator = \Zend_Paginator::factory($dataQuery);
-            $paginator->setItemCountPerPage($buffer);
-        } catch (\Zend_Paginator_Exception $e) {
-            $io->error($e->getMessage());
-            return Command::FAILURE;
-        }
-
-        $totalPages     = $paginator->count();
+        $totalPages     = (int) ceil($count / $buffer);
         $processedCount = 0;
         $failureCount   = 0;
         $totalBibRefs   = 0;
@@ -129,16 +124,14 @@ class UpdatePapersDocumentCommand extends Command
             $progressBar->start();
         }
 
-        for ($page = 1; $page <= $totalPages; $page++) {
+        foreach ($this->readPages($db, $docIds, $buffer) as $page => $papers) {
             $logger->info(sprintf('Processing page %d/%d', $page, $totalPages));
-            $paginator->setCurrentPageNumber($page);
 
             $pageStatements = [];
             $currentRvId    = 0;
             $currentJournal = null;
 
-            foreach ($paginator->getCurrentItems() as $values) {
-                /** @var array<string, mixed> $values */
+            foreach ($papers as $values) {
                 $rvId = (int) $values['RVID'];
 
                 if ($rvId !== $currentRvId) {
@@ -173,7 +166,7 @@ class UpdatePapersDocumentCommand extends Command
                 }
 
                 if ($shouldUpdateRec) {
-                    $this->processUpdateRecord($paper, $logger);
+                    $paper = $this->processUpdateRecord($paper, $logger);
                 }
 
                 if ($shouldNotify) {
@@ -360,6 +353,48 @@ class UpdatePapersDocumentCommand extends Command
         );
     }
 
+    /**
+     * Docids of the papers to process, by journal.
+     * Read once, before any update: the filter may use a column that the command updates (e.g. 'DOCUMENT IS NULL').
+     *
+     * @param array{docid: mixed, sqlwhere: mixed} $params
+     * @return list<int>
+     */
+    public function findDocIds(\Zend_Db_Adapter_Abstract $db, array $params): array
+    {
+        $select   = $db->select()->from(T_PAPERS, ['DOCID'])->order(self::PAPERS_ORDER);
+        $sqlwhere = $params['sqlwhere'];
+
+        if ($params['docid'] !== null) {
+            $select->where('DOCID = ?', (int) $params['docid']);
+        } elseif ($sqlwhere !== null && $sqlwhere !== '') {
+            $select->where((string) $sqlwhere);
+        }
+
+        return array_map('intval', array_values($db->fetchCol($select)));
+    }
+
+    /**
+     * Reads the papers page by page, without the filter they were selected with. A page is read when it is processed.
+     *
+     * @param list<int> $docIds
+     * @return \Generator<int, list<array<string, mixed>>> rows by page number, from 1
+     */
+    public function readPages(\Zend_Db_Adapter_Abstract $db, array $docIds, int $buffer): \Generator
+    {
+        foreach (array_chunk($docIds, max(1, $buffer)) as $index => $pageDocIds) {
+            $select = $db->select()
+                ->from(T_PAPERS, $this->buildColumns())
+                ->where('DOCID IN (?)', $pageDocIds)
+                ->order(self::PAPERS_ORDER);
+
+            /** @var list<array<string, mixed>> $papers */
+            $papers = $db->fetchAll($select);
+
+            yield $index + 1 => $papers;
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
@@ -391,40 +426,13 @@ class UpdatePapersDocumentCommand extends Command
     }
 
     /**
-     * @param array{docid: mixed, sqlwhere: mixed} $params
-     * @return array{0: \Zend_Db_Select, 1: \Zend_Db_Select, 2: string}
-     */
-    private function buildPaperQueries(\Zend_Db_Adapter_Abstract $db, array $params): array
-    {
-        $cols      = $this->buildColumns();
-        $filterMsg = '';
-
-        $countQuery = $db->select()->from(T_PAPERS, [new \Zend_Db_Expr('COUNT(*)')]);
-        $dataQuery  = $db->select()->from(T_PAPERS, $cols);
-
-        $docId    = $params['docid'];
-        $sqlwhere = $params['sqlwhere'];
-
-        if ($docId !== null) {
-            $filterMsg = sprintf(' for DOCID %d', (int) $docId);
-            $countQuery->where('DOCID = ?', (int) $docId);
-            $dataQuery->where('DOCID = ?', (int) $docId);
-        } elseif ($sqlwhere !== null && $sqlwhere !== '') {
-            $countQuery->where((string) $sqlwhere);
-            $dataQuery->where((string) $sqlwhere);
-        }
-
-        $dataQuery->order('RVID ASC');
-
-        return [$countQuery, $dataQuery, $filterMsg];
-    }
-
-    /**
      * Handle --update-record logic for one paper.
      * For tmp papers (update-only type): propagates the type from the latest non-tmp version.
      * For regular papers: refreshes RECORD from the repository via updateRecordData().
+     *
+     * @return \Episciences_Paper the paper to build DOCUMENT from: read again when its RECORD was refreshed
      */
-    private function processUpdateRecord(\Episciences_Paper $paper, Logger $logger): void
+    private function processUpdateRecord(\Episciences_Paper $paper, Logger $logger): \Episciences_Paper
     {
         $docId = (int) $paper->getDocid();
 
@@ -434,7 +442,7 @@ class UpdatePapersDocumentCommand extends Command
 
                 if (empty($previousVersions)) {
                     $logger->warning(sprintf('[DOCID %d] isTmp but no previous versions found — skipped.', $docId));
-                    return;
+                    return $paper;
                 }
 
                 /** @var \Episciences_Paper $latestRepoVersion */
@@ -457,7 +465,7 @@ class UpdatePapersDocumentCommand extends Command
                 $logger->error(sprintf('[DOCID %d] isTmp save failed: %s', $docId, $e->getMessage()));
             }
 
-            return;
+            return $paper;
         }
 
         try {
@@ -472,13 +480,17 @@ class UpdatePapersDocumentCommand extends Command
                     $affected,
                     implode(', ', $failedSteps)
                 ));
-                return;
+            } else {
+                $logger->info(sprintf('[DOCID %d] RECORD refreshed (%d row(s) affected).', $docId, $affected));
             }
 
-            $logger->info(sprintf('[DOCID %d] RECORD refreshed (%d row(s) affected).', $docId, $affected));
+            // updateRecordData() writes to the database: this object still holds the previous record
+            return \Episciences_PapersManager::get($docId, false) ?: $paper;
         } catch (\Exception $e) {
             $logger->error(sprintf('[DOCID %d] updateRecordData failed: %s', $docId, $e->getMessage()));
         }
+
+        return $paper;
     }
 
     private function bootstrap(): void

@@ -10,6 +10,7 @@ use Episciences\Paper\ManagementRefusal;
 use Episciences\Paper\PaperAccess;
 use Episciences\Paper\Files\DocumentFilePolicy;
 use Episciences\Paper\Files\DocumentFileWriteContext;
+use Episciences\Paper\TemporaryVersion\FileAccess;
 use Episciences\Security\AccessLog;
 use Episciences\Upload\SafeFileName;
 
@@ -186,8 +187,8 @@ class FileController extends DefaultController
                 $paper->isPublished(),
                 $isOwnerOrCoAuthor,
                 static::isConflictDetected($paper, $review),
-                // As on the administration page (findManagementRefusal()), the author never handles their own paper
-                !$paper->isOwner() && static::isEditorialStaff($paper, $review->getSettings()),
+                // As on the administration page (findManagementRefusal()), the authors never handle their own paper
+                !$paper->isOwnerOrCoAuthorOfAnyVersion() && static::isEditorialStaff($paper, $review->getSettings()),
                 $isReviewer,
                 $commentTypes
             );
@@ -229,40 +230,19 @@ class FileController extends DefaultController
     {
         try {
             $review = $this->findJournal();
-            $uid = (int)Episciences_Auth::getUid();
-            $hasConflict = null;
             $hasVersion = false;
-            // Only the assignment to the paper depends on the version
-            $isStaffOfEveryPaper = static::isEditorialStaffOfEveryPaper($review->getSettings());
+            $access = new FileAccess(
+                (int)Episciences_Auth::getUid(),
+                // Only the assignment to the paper depends on the version
+                static::isEditorialStaffOfEveryPaper($review->getSettings()),
+                static fn(Episciences_Paper $paper): bool => static::isConflictDetected($paper, $review)
+            );
 
             // The versions are loaded one at a time, the latest first: the first one granting access ends the check
             foreach ($this->findPaperVersions($paperId) as $paper) {
                 $hasVersion = true;
-                // Reading follows the paper pages: a deleted or removed version is closed to its author, co-authors
-                // and reviewers (see isAllowedToReadDocumentFile())
-                $isClosed = !$toWrite && self::isDeletedOrRemoved($paper);
-                $isOwnerOrCoAuthor = !$isClosed && $paper->isOwnerOrCoAuthor();
-                // Not isAssignedEditorOrCopyEditor(), which loads the latest version again: it is one of the versions.
-                // The author never handles their own paper (findManagementRefusal()).
-                $isEditorialStaff = !$paper->isOwner()
-                    && ($isStaffOfEveryPaper || $paper->getEditor($uid) || $paper->getCopyEditor($uid));
 
-                // Only withdraws the access of the editorial staff: not looked up for the others. Declared for the
-                // paper, not for a version: looked up once.
-                if ($isEditorialStaff) {
-                    $hasConflict ??= static::isConflictDetected($paper, $review);
-                }
-
-                $isAllowed = $toWrite
-                    ? DocumentFilePolicy::isTemporaryVersionFileWritable($isOwnerOrCoAuthor, (bool)$hasConflict, $isEditorialStaff)
-                    : DocumentFilePolicy::isTemporaryVersionFileAllowed(
-                        $isOwnerOrCoAuthor,
-                        (bool)$hasConflict,
-                        $isEditorialStaff,
-                        !$isClosed && array_key_exists($uid, $paper->getReviewers())
-                    );
-
-                if ($isAllowed) {
+                if ($access->isGrantedBy($paper, $toWrite)) {
                     return true;
                 }
             }

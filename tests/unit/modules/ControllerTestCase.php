@@ -51,6 +51,12 @@ abstract class ControllerTestCase extends TestCase
 
     protected RecordingDbAdapter $db;
 
+    /**
+     * Versions of the papers the logged user is a co-author of, in any version (see CoAuthoredPapers)
+     * @var list<int>
+     */
+    protected array $coAuthoredDocIds = [];
+
     private ?Zend_Db_Adapter_Abstract $previousAdapter = null;
 
     /** @var array{get: array<mixed>, post: array<mixed>, cookie: array<mixed>, session: array<mixed>|null} */
@@ -94,6 +100,15 @@ abstract class ControllerTestCase extends TestCase
         unset($_SESSION['FlashMessenger']);
 
         $this->db = new RecordingDbAdapter();
+        // First rule: those of the tests on the assignments do not tell this query from the others
+        $this->db->respondTo('/ AS `co_author`/', function (string $sql): array {
+            $docIds = $this->coAuthoredDocIds;
+            if (preg_match('/paper\.DOCID IN \(([\d, ]+)\)/', $sql, $match) === 1) {
+                $docIds = array_intersect($docIds, array_map(intval(...), explode(',', $match[1])));
+            }
+
+            return array_map(static fn(int $docId): array => ['DOCID' => $docId], array_values($docIds));
+        });
         Zend_Db_Table_Abstract::setDefaultAdapter($this->db);
 
         $this->replaceHelper('Redirector', new StoppingRedirector());
