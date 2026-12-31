@@ -8,6 +8,8 @@ class Ccsd_Error extends Exception
     public const ID_DOES_NOT_EXIST_CODE = 'idDoesNotExist';
     public const DEFAULT_PREFIX_CODE = 'The operation ended with this error: <strong><small>[%s]</small></strong>.';
     public const ARXIV_VERSION_DOES_NOT_EXIST_CODE = 'arXivVersionDoesNotExist';
+    /** The repository answers that the document was withdrawn: it has no metadata anymore */
+    public const RECORD_WITHDRAWN_CODE = 'recordWithdrawn';
     public const REPOSITORY_TIMEOUT_CODE = 'repositoryTimeout';
     public const REPOSITORY_UNAVAILABLE_CODE = 'repositoryUnavailable';
     /** Type of the errors raised by Ccsd_Tools::curlSourceGetContents() */
@@ -86,6 +88,9 @@ class Ccsd_Error extends Exception
                 break;
             case self::ARXIV_VERSION_DOES_NOT_EXIST_CODE :
                 $message = "This version of the document does not exist or is not online in the open archive. In the event of difficulties, please contact the support at %s by indicating the document identifier (for example %3\$s for a document submitted in %2\$s).";
+                break;
+            case self::RECORD_WITHDRAWN_CODE :
+                $message = "This document has been withdrawn from the open archive %s. In the event of difficulties, please contact the support at %s.";
                 break;
             case self::REPOSITORY_TIMEOUT_CODE :
                 $message = "The open archive %s did not respond in time. Please try again in a few moments. If the problem persists, please contact the support at %s.";

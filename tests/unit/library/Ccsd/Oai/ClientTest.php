@@ -139,6 +139,22 @@ class ClientTest extends TestCase
         );
     }
 
+    /**
+     * A withdrawn document has a header and no metadata: its record must not be stored
+     */
+    public function testGetRecordRefusesAWithdrawnDocument(): void
+    {
+        $oai = $this->getClientReturning(
+            '<?xml version="1.0"?><OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><GetRecord>'
+            . '<record><header status="deleted"><identifier>oai:eprint.iacr.org:2026/1</identifier></header></record>'
+            . '</GetRecord></OAI-PMH>'
+        );
+
+        $this->expectException(Ccsd_Error::class);
+        $this->expectExceptionMessage(Ccsd_Error::RECORD_WITHDRAWN_CODE);
+        $oai->getRecord('oai:eprint.iacr.org:2026/1');
+    }
+
     public function testGetRecordReturnsRecordFromAnAnswerWithANamedPrefix(): void
     {
         $oai = $this->getClientReturning(

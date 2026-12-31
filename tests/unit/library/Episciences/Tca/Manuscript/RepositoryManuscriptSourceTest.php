@@ -7,6 +7,7 @@ namespace unit\library\Episciences\Tca\Manuscript;
 use Episciences\Files\File;
 use Episciences\Http\PublicAddressGuard;
 use Episciences\Paper\DataDescriptor;
+use Episciences\Paper\TemporaryVersion\ManuscriptDesignation;
 use Episciences\Tca\Contract\ManuscriptFile;
 use Episciences\Tca\Contract\ManuscriptTemporarilyUnavailableException;
 use Episciences\Tca\Contract\ManuscriptTooLargeException;
@@ -188,6 +189,23 @@ final class RepositoryManuscriptSourceTest extends TestCase
             'name with a directory part' => ['18780/["../../config/pwd.json"]'],
             'malformed identifier' => ['2401.01234'],
         ];
+    }
+
+    public function testReadsTheDesignatedManuscriptAmongSeveralFiles(): void
+    {
+        $this->writeTempFile('18780/tmp/answer.pdf', self::PDF);
+        $this->writeTempFile('18780/tmp/manuscript.txt', 'The revised manuscript, as plain text.');
+        $paper = $this->makePaper(0, '18780/["answer.pdf","manuscript.txt"]', 2.01);
+
+        $file = $this->makeSource(
+            [],
+            $paper,
+            journalFilesDirectory: $this->tempDir(),
+            designatedFile: $this->makeMainFile('/tmp_files/18780/manuscript.txt', 'manuscript.txt', 'txt')
+        )->fetch(self::DOCID);
+
+        self::assertSame('manuscript.txt', $file?->fileName);
+        self::assertSame([], $this->history);
     }
 
     public function testRefusesATemporaryVersionFileLargerThanTheLimit(): void
@@ -1195,7 +1213,8 @@ final class RepositoryManuscriptSourceTest extends TestCase
         ?string $dataDescriptorPath = null,
         ?\Closure $clock = null,
         ?string $journalFilesDirectory = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?Episciences_Paper_File $designatedFile = null
     ): RepositoryManuscriptSource {
         $stack = HandlerStack::create($handler ?? new MockHandler($responses));
         $stack->push(Middleware::history($this->history));
@@ -1210,7 +1229,8 @@ final class RepositoryManuscriptSourceTest extends TestCase
             new PublicAddressGuard($hostResolver ?? static fn(string $host): array => [self::PUBLIC_IP]),
             static fn(Episciences_Paper $p): ?string => $dataDescriptorPath,
             $clock,
-            static fn(Episciences_Paper $p): ?string => $journalFilesDirectory
+            static fn(Episciences_Paper $p): ?string => $journalFilesDirectory,
+            new ManuscriptDesignation(static fn(int $docId): ?Episciences_Paper_File => $designatedFile)
         );
     }
 

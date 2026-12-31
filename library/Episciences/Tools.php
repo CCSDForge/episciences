@@ -4,6 +4,7 @@ use Defuse\Crypto\Crypto;
 use Defuse\Crypto\Exception\EnvironmentIsBrokenException;
 use Defuse\Crypto\Exception\WrongKeyOrModifiedCiphertextException;
 use Defuse\Crypto\Key;
+use Episciences\Paper\TemporaryVersion\ManuscriptDownloadButton;
 use Episciences\Security\AccessLog;
 use Episciences\Tools\Http\Exceptions\FileGetContentsException;
 use GuzzleHttp\Client;
@@ -1430,63 +1431,23 @@ class Episciences_Tools
     }
 
     /**
-     * Construit les liens vers les fichiers joints à une réponse avec une version temporaire
-     * @param array $domElements
+     * Download button of the manuscript of a temporary version, called by the stylesheets of the paper header
+     * @param array $domElements docid of the version
      * @return string
      */
     public static function buildHtmlTmpDocUrls(array $domElements): string
     {
-        $text = '';
         /** @var DOMElement $firstElement */
         $firstElement = $domElements[0];
+
         try {
             $paper = Episciences_PapersManager::get($firstElement->nodeValue, false);
-
         } catch (Zend_Db_Statement_Exception $e) {
             trigger_error('(Zend_Db_Statement_Exception: ' . $e->getMessage());
-            return $text;
+            return '';
         }
 
-        if (!$paper->isTmp()) { //  reverification
-            return $text;
-        }
-
-        try {
-            $translator = Zend_Registry::get('Zend_Translate');
-            $fileExp = $translator->translate('Fichier');
-        } catch (Zend_Exception $e) {
-            $fileExp = 'Fichier';
-            trigger_error(sprintf('Expression "%s" was not translated: %s', $fileExp, $e->getMessage()));
-        }
-
-        $paperId = (string)$paper->getPaperid();
-
-        $identifier = $paper->getIdentifier();
-        // Extract file(s) name
-        $subStr = substr($identifier, (strlen($paperId) + 1));
-
-        try {
-            $result = !self::isJson($subStr) ? (array)$subStr : json_decode($subStr, true, 512, JSON_THROW_ON_ERROR);
-            $result = self::arrayFilterEmptyValues($result);
-        } catch (JsonException $e) {
-            $result = [];
-            trigger_error($e->getMessage());
-        }
-
-        // Answering a revision request with a tmp version may be done without any file
-        if (empty($result)) {
-            return $text;
-        }
-
-        foreach ($result as $index => $fileName) {
-            $href = self::buildTmpFileUrl((int)$paperId, (string)$fileName);
-            $text .= '<a target="_blank" href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '">';
-            $text .= $fileExp . ' ' . ($index + 1) . ' > ' . htmlspecialchars($fileName, ENT_QUOTES, 'UTF-8');
-            $text .= '</a>';
-            $text .= '</br>';
-        }
-
-        return $text;
+        return $paper instanceof Episciences_Paper ? (new ManuscriptDownloadButton())->render($paper) : '';
     }
 
     /**

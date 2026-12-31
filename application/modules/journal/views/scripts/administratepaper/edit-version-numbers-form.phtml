@@ -1,4 +1,7 @@
 <?php
+
+use Episciences\Paper\RepositoryVersionsService;
+
 $label = $this->label ?? 'Your label';
 $type = $this->type ?? 'text';
 $options = ($type === 'select' && isset($this->options)) ? $this->options : [];
@@ -8,9 +11,11 @@ $prefix = $this->prefix ?? 'prefix';
 $min = $this->min ?? '';
 $max = $this->max ?? '';
 // No version to offer: the repository may have a newer one when it did not answer
-$emptyMessage = ($this->repositoryUnavailable ?? false)
-    ? \Episciences\Paper\RepositoryVersionsService::REPOSITORY_UNAVAILABLE_MESSAGE
-    : 'La version actuelle est la version la plus récente.';
+$emptyMessage = match (true) {
+    $this->recordWithdrawn ?? false => RepositoryVersionsService::RECORD_WITHDRAWN_MESSAGE,
+    $this->repositoryUnavailable ?? false => RepositoryVersionsService::REPOSITORY_UNAVAILABLE_MESSAGE,
+    default => 'La version actuelle est la version la plus récente.',
+};
 ?>
 <div id="<?= $prefix ?>">
 

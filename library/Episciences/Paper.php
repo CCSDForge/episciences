@@ -3,6 +3,7 @@
 use Episciences\AppRegistry;
 use Episciences\Classification\jel;
 use Episciences\Classification\msc2020;
+use Episciences\Paper\CoAuthoredPapers;
 use Episciences\Paper\DataDescriptorManager;
 use Episciences\Paper\Export;
 use Episciences\Paper\Funding\FundingReference;
@@ -15,6 +16,7 @@ use Episciences\Paper\Spdx\LicenseCodeManager;
 use Episciences\Paper\Spdx\LicenseManager;
 use Episciences\Paper\Spdx\LicenseSpdxResolver;
 use Episciences\Paper\Spdx\NewVersionLicense;
+use Episciences\Paper\TemporaryVersion\FileList;
 use Episciences\QueueMessage;
 use Episciences\QueueMessageManager;
 use Episciences\Search\Solr\JsonResponse;
@@ -471,7 +473,8 @@ class Episciences_Paper
      * @var array
      */
     private $_versionsIds;
-    private $_previousVersions;
+    /** @var array<int, array<int, Episciences_Paper>> previous versions, by filter: 1 with the temporary versions, 0 without */
+    private array $_previousVersions = [];
     private $_metadata;
     /** @var Episciences_User */
     private $_submitter;
@@ -1098,13 +1101,15 @@ class Episciences_Paper
     public function getOALink()
     {
         if ($this->_repoId && $this->_identifier) {
-            return Episciences_Repositories::getDocUrl($this->_repoId, $this->getIdentifier());
+            return Episciences_Repositories::getDocUrl($this->_repoId, $this->getIdentifier(), record: (string)$this->getRecord());
         }
 
         return false;
     }
 
     /**
+     * URL of the document page in its repository. A temporary version has no page of its own: the link leads
+     * to the repository version it was made from (e.g. 2.01 => version 2).
      * @return mixed
      * @throws Zend_Db_Statement_Exception
      */
@@ -1112,28 +1117,54 @@ class Episciences_Paper
     {
         if (!$this->_docUrl) {
 
-            if (!$this->isTmp()) {
-                $this->setDocUrl(Episciences_Repositories::getDocUrl($this->getRepoid(), $this->getIdentifier(), $this->getVersion()));
+            $paper = $this->isTmp() ? $this->findLatestRepositoryVersion() : $this;
+
+            if ($paper) {
+                $this->setDocUrl(Episciences_Repositories::getDocUrl(
+                    $paper->getRepoid(),
+                    $paper->getIdentifier(),
+                    $paper->getVersion(),
+                    record: (string)$paper->getRecord()
+                ));
             } else {
-
-                $paper = Episciences_PapersManager::get($this->getPaperid(), false);
-
-                if ($paper) {
-                    $this->setDocUrl(Episciences_Repositories::getDocUrl(
-                        $paper->getRepoid(),
-                        $paper->getIdentifier(),
-                        (int)$this->getVersion()
-                    ));
-
-                } else {
-                    trigger_error('The original version no longer exists!?');
-                }
-
+                trigger_error('The original version no longer exists!?');
             }
 
         }
 
         return $this->_docUrl;
+    }
+
+    /**
+     * Latest version of this paper submitted from a repository, up to this version.
+     * Not based on getPreviousVersions(), which builds every version and excludes the ones with the same date.
+     * @return Episciences_Paper|null
+     * @throws Zend_Db_Statement_Exception
+     */
+    protected function findLatestRepositoryVersion(): ?Episciences_Paper
+    {
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $select = $db->select()
+            ->from(T_PAPERS)
+            ->where('PAPERID = ?', $this->getPaperid())
+            ->where('REPOID != 0')
+            ->order(['WHEN DESC', 'DOCID DESC'])
+            ->limit(1);
+
+        // Inclusive: a temporary version not saved yet still has the date of the version it was copied from
+        if ($this->getWhen()) {
+            $select->where('`WHEN` <= ?', $this->getWhen());
+        }
+
+        // `WHEN` is precise to the second: a later version may have the same date
+        if ($this->getDocid()) {
+            $select->where('DOCID < ?', $this->getDocid());
+        }
+
+        $row = $db->fetchRow($select);
+
+        // Only the repository, the identifier and the version are read: no need to build the XML
+        return $row ? new Episciences_Paper(['withxsl' => false] + $row) : null;
     }
 
     /**
@@ -1581,7 +1612,7 @@ class Episciences_Paper
                         'url' => $journal->getUrl(),
                     ],
 
-                    'repository' => Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null,
+                    'repository' => $this->getRepositoryToJson(),
                     'cited_by' => $citedBy,
                     'classifications' => $classifications,
                     'graphical_abstract_file' => $this->getGraphicalAbstractFileToJson(),
@@ -1641,6 +1672,32 @@ class Episciences_Paper
         $identifier = str_replace('"', '\"', $this->getIdentifier());
         $xmlToArray = null;
         return str_replace(array('"#"', '%%ID', '%%VERSION'), array('"value"', $identifier, $this->getVersion()), $result);
+    }
+
+    /**
+     * Repository of the paper, exposed under database.current.repository. The "%%ID" and "%%VERSION" placeholders
+     * of its URLs are replaced by toJson(). The identifier of a temporary version holds the names of its files, it
+     * cannot be part of a URL: the document link is the one of the repository version, and there is no PDF link
+     * (see database.current.files).
+     * @return array<string, mixed>|null
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function getRepositoryToJson(): ?array
+    {
+        $repository = Episciences_Repositories::getRepositories()[$this->getRepoid()] ?? null;
+
+        if ($repository === null) {
+            return null;
+        }
+
+        // Not left to the replacement of the placeholders: the page of a paper may not follow the URL template
+        $repository[Episciences_Repositories::REPO_DOCURL] = $this->getDocUrl();
+
+        if ($this->isTmp()) {
+            $repository[Episciences_Repositories::REPO_PAPERURL] = null;
+        }
+
+        return $repository;
     }
 
     /**
@@ -1930,16 +1987,10 @@ class Episciences_Paper
         $tmp = null;
         $sPreviousVersions = null;
 
-        $aOPreviousVersions = $this->getPreviousVersions() ?? [];
-        if ($aOPreviousVersions === null) {
-            return null;
-        }
+        // Only the versions submitted from a repository: a temporary version has no repository identifier
+        $aOPreviousVersions = $this->getPreviousVersions(false, false) ?? [];
         /** @var Episciences_Paper $oPaper */
         foreach ($aOPreviousVersions as $oPaper) {
-
-            if ($oPaper->isTmp()) {
-                $this->processTmpVersion($oPaper);
-            }
 
             $tmp = [
                 'identifiers' => [
@@ -1981,39 +2032,52 @@ class Episciences_Paper
      */
     public function getPreviousVersions(bool $isCurrentVersionIncluded = false, bool $includeTempVersions = true): ?array
     {
-        if (($isCurrentVersionIncluded || !isset($this->_previousVersions)) && $this->getPaperid() !== $this->getDocid()) {
-
-            $this->_previousVersions = null;
-            $parentId = $this->getPaperid();
-
-            if ($parentId) {
-
-                $db = Zend_Db_Table_Abstract::getDefaultAdapter();
-                $sql = $db->select()
-                    ->from(T_PAPERS)
-                    ->where('PAPERID = ?', $parentId);
-
-                if (!$includeTempVersions) {
-                    $sql->where('REPOID != 0');
-                }
-
-                !$isCurrentVersionIncluded ? $sql->where('`WHEN` < ?', $this->getWhen()) : $sql->where('`WHEN` <= ?', $this->getWhen());
-
-                $sql->order('WHEN DESC');
-
-                $results = $db->fetchAssoc($sql);
-                $papers = [];
-
-                if ($results) {
-                    foreach ($results as $paperId => $result) {
-                        $papers[$paperId] = new Episciences_Paper($result);
-                    }
-                    $this->_previousVersions = $papers;
-                }
-            }
+        if ($this->getPaperid() === $this->getDocid()) {
+            return null;
         }
 
-        return $this->_previousVersions;
+        $filter = (int)$includeTempVersions;
+
+        // The list with the current version is never kept: it is not the list of the previous versions
+        if (!$isCurrentVersionIncluded && isset($this->_previousVersions[$filter])) {
+            return $this->_previousVersions[$filter];
+        }
+
+        $papers = $this->fetchVersions($isCurrentVersionIncluded, $includeTempVersions);
+
+        if (empty($papers)) {
+            return null;
+        }
+
+        if (!$isCurrentVersionIncluded) {
+            $this->_previousVersions[$filter] = $papers;
+        }
+
+        return $papers;
+    }
+
+    /**
+     * @return array<int, Episciences_Paper> versions of this paper by docid, up to this one, latest first
+     * @throws Zend_Db_Statement_Exception
+     */
+    private function fetchVersions(bool $isCurrentVersionIncluded, bool $includeTempVersions): array
+    {
+        if (!$this->getPaperid()) {
+            return [];
+        }
+
+        $db = Zend_Db_Table_Abstract::getDefaultAdapter();
+        $sql = $db->select()
+            ->from(T_PAPERS)
+            ->where('PAPERID = ?', $this->getPaperid())
+            ->where($isCurrentVersionIncluded ? '`WHEN` <= ?' : '`WHEN` < ?', $this->getWhen())
+            ->order('WHEN DESC');
+
+        if (!$includeTempVersions) {
+            $sql->where('REPOID != 0');
+        }
+
+        return array_map(static fn(array $row): Episciences_Paper => new Episciences_Paper($row), $db->fetchAssoc($sql));
     }
 
     /**
@@ -2718,15 +2782,18 @@ class Episciences_Paper
                     Episciences_Rating_Criterion::VISIBILITY_CONTRIBUTOR
                 ];
             } elseif (
-                Episciences_Auth::isChiefEditor() ||
-                Episciences_Auth::isSecretary() ||
-                // last, as it may query the assignments
-                $this->isEditorForReportVisibility(
-                    $user,
-                    $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS) == 1
-                )
+                (
+                    Episciences_Auth::isChiefEditor() ||
+                    Episciences_Auth::isSecretary() ||
+                    // last, as it may query the assignments
+                    $this->isEditorForReportVisibility(
+                        $user,
+                        $review->getSetting(Episciences_Review::SETTING_ENCAPSULATE_EDITORS) == 1
+                    )
+                ) &&
+                !$this->isCoAuthorOfAnyVersion()
             ) {
-                // user is an editor
+                // user is an editor, and not a co-author of the paper
                 $visibility = [
                     Episciences_Rating_Criterion::VISIBILITY_PUBLIC,
                     Episciences_Rating_Criterion::VISIBILITY_CONTRIBUTOR,
@@ -5558,6 +5625,23 @@ class Episciences_Paper
     }
 
     /**
+     * The logged user is a co-author of this version or of another one of the paper: they never handle it as editorial
+     * staff, whatever their roles. Not a right of the author on this version (see isCoauthor()).
+     */
+    public function isCoAuthorOfAnyVersion(): bool
+    {
+        return CoAuthoredPapers::among([(int)$this->getDocid()]) !== [];
+    }
+
+    /**
+     * See isCoAuthorOfAnyVersion(); the versions of a paper all have the same submitter.
+     */
+    public function isOwnerOrCoAuthorOfAnyVersion(): bool
+    {
+        return $this->isOwner() || $this->isCoAuthorOfAnyVersion();
+    }
+
+    /**
      * Check if a user is assigned as editor or copy editor to this paper.
      * Editors and copy editors are unassigned from a version when a new one is submitted:
      * for a previous version, the assignment is checked on the latest version.
@@ -6514,10 +6598,18 @@ class Episciences_Paper
         return PaperConflictChecker::isDetected($this);
     }
 
+    /**
+     * Files mirrored from the repository, or several files attached to a temporary version
+     */
     public function isEligibleForMasterFileChoice(): bool
     {
+        if (!$this->hasFilesEnrichment()) {
+            return $this->isTmp()
+                && FileList::fromIdentifier((string)$this->getIdentifier())?->hasSeveralFiles() === true
+                && $this->isAllowedToEditMasterFile();
+        }
+
         return
-            $this->hasFilesEnrichment() &&
             !$this->isDataSetOrSoftware() &&
             count($this->getFiles()) > 0 &&
             $this->isAllowedToEditMasterFile();

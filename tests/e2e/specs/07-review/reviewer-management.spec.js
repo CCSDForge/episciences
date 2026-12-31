@@ -16,6 +16,7 @@ const {
     assignMasterVolume,
     fillRatingComments,
 } = require('../../helpers/editorial-workflow');
+const { waitForModalOpened } = require('../../helpers/modal');
 
 const REVIEWER_EMAIL = 'e2e_reviewer@example.org';
 const REVIEWER_NAME = /E2E Reviewer/i;
@@ -113,6 +114,7 @@ test.describe('Reviewer management by the editorial team', () => {
             const modal = adminPage.locator('#modal-box');
             const deadlineInput = modal.locator('#deadline-id');
             await expect(deadlineInput).toBeVisible();
+            await waitForModalOpened(modal);
 
             // Wait for TinyMCE inside the deadline modal to initialize before submitting
             await adminPage.waitForFunction(() => Boolean(window.tinymce?.get('body')?.initialized));

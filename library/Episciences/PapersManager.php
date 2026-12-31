@@ -3,6 +3,7 @@
 use Episciences\Crossref\Enqueue\CrossrefDeposit;
 use Episciences\Hal\HalTeiSource;
 use Episciences\Mail\RecipientFieldDecorator;
+use Episciences\Paper\CoAuthoredPapers;
 use Episciences\Paper\Record\TitleNormalizer;
 use Episciences\Repositories\OaiAccess;
 use Episciences\Solr\Indexing\Enqueue\SolrIndexing;
@@ -64,6 +65,8 @@ class Episciences_PapersManager
     public const RECORD_UPDATE_FAILURE_MESSAGE = "La mise à jour des métadonnées de cet article est incomplète : une partie de ses données (fichiers, données liées, auteurs ou enrichissements) n'a pas pu être enregistrée. Veuillez réessayer plus tard.";
     // updateRecordData() read the record from the fallback source: the OAI-PMH server of the repository is unavailable
     public const RECORD_FROM_FALLBACK_MESSAGE = "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article ont été lues chez DataCite. La prochaine mise à jour les relira dans l'archive ouverte.";
+    // updateRecordData() found that the document was withdrawn from the repository: it has no metadata anymore
+    public const RECORD_WITHDRAWN_MESSAGE = "Ce document a été retiré de l'archive ouverte : les métadonnées de cet article n'ont pas été modifiées.";
     // updateRecordData() could read the record neither from the repository nor from its fallback source
     public const REPOSITORY_UNAVAILABLE_MESSAGE = "L'archive ouverte ne répond pas pour le moment : les métadonnées de cet article n'ont pas été modifiées. Veuillez réessayer plus tard.";
 
@@ -356,6 +359,11 @@ class Episciences_PapersManager
             ->where("DOCID IN (?)", $subQuery)
             ->where("DOCID NOT IN (?)", Episciences_UserManager::getSubmittedPapersQuery(Episciences_Auth::getUid())); //git #148 : L'auteur peut deviner les rédcateurs en charge de son article
 
+        $coAuthoredPapers = CoAuthoredPapers::docIdsQuery($select->getAdapter());
+
+        if ($coAuthoredPapers !== null) {
+            $select->where('DOCID NOT IN (?)', $coAuthoredPapers); // nor a co-author
+        }
 
         if ($roleId === Episciences_User_Assignment::ROLE_REVIEWER) {
 

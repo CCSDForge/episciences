@@ -12,7 +12,7 @@ use Zend_View;
 
 /**
  * Version editing form (administratepaper/edit-version-numbers-form.phtml) without any version to offer:
- * an unavailable repository is told apart from "the current version is the most recent one".
+ * an unavailable repository and a withdrawn document are told apart from "the current version is the most recent one".
  */
 final class EditVersionNumbersFormViewTest extends TestCase
 {
@@ -57,6 +57,15 @@ final class EditVersionNumbersFormViewTest extends TestCase
             (new Zend_View())->escape(RepositoryVersionsService::REPOSITORY_UNAVAILABLE_MESSAGE),
             $html
         );
+        self::assertStringNotContainsString('La version actuelle est la version la plus récente.', $html);
+        self::assertStringNotContainsString('<form', $html);
+    }
+
+    public function testWithdrawnDocumentIsToldToTheUser(): void
+    {
+        $html = $this->render(['repositoryUnavailable' => false, 'recordWithdrawn' => true]);
+
+        self::assertStringContainsString((new Zend_View())->escape(RepositoryVersionsService::RECORD_WITHDRAWN_MESSAGE), $html);
         self::assertStringNotContainsString('La version actuelle est la version la plus récente.', $html);
         self::assertStringNotContainsString('<form', $html);
     }

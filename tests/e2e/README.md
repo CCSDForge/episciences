@@ -111,6 +111,7 @@ tests/e2e/
 │   ├── app-cli.js             runs the PHP scripts (seed and reset, mail queue)
 │   ├── app-url.js             base URL of both URL modes, toAppPath() for links read in emails or pages
 │   ├── datatables.js          sorts a server-side DataTables table and reads its cells from the server answer
+│   ├── modal.js               waits for the shared modal to be fully opened, before typing in it
 │   └── login.js               logs in through the login form
 ├── mock-repositories/
 │   ├── repositories.js        simulated repositories, documents and metadata formats to record

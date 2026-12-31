@@ -27,6 +27,7 @@ use Episciences\Paper\Review\ReviewerCandidateSearch;
 use Episciences\Paper\Review\ReviewerCandidateSearchResult;
 use Episciences\Security\AccessLog;
 use Episciences\Mail\RecipientSuggestions;
+use Episciences\Paper\CoAuthoredPapers;
 use Episciences\Paper\ManagementRefusal;
 use Episciences\Paper\PaperAccess;
 use Episciences\Paper\ReassignmentPolicy;
@@ -262,6 +263,7 @@ class AdministratepaperController extends PaperDefaultController
                     'list' => $papers,
                     'volumes' => $volumes,
                     'sections' => $sections,
+                    'coAuthoredDocIds' => CoAuthoredPapers::among(array_map(static fn(Episciences_Paper $listed): int => (int)$listed->getDocid(), array_values($papers))),
                     'isCoiEnabled' => $review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED)
                 ]) :
                 '';
@@ -522,6 +524,7 @@ class AdministratepaperController extends PaperDefaultController
                     'list' => $papers,
                     'volumes' => $volumes,
                     'sections' => $sections,
+                    'coAuthoredDocIds' => CoAuthoredPapers::among(array_map(static fn(Episciences_Paper $listed): int => (int)$listed->getDocid(), array_values($papers))),
                     'isCoiEnabled' => $review->getSetting(Episciences_Review::SETTING_SYSTEM_IS_COI_ENABLED)
                 ]) :
                 '';
@@ -880,7 +883,7 @@ class AdministratepaperController extends PaperDefaultController
 
         $isRequiredReviewersOk = (int)$review->getSetting('requiredReviewers') <= count($paper->getRatings(null, Episciences_Rating_Report::STATUS_COMPLETED));
         $this->view->isRequiredReviewersOk = $isRequiredReviewersOk;
-        $this->view->isAllowedToSeeReportDetails = !$paper->isOwner() && (
+        $this->view->isAllowedToSeeReportDetails = !$paper->isOwnerOrCoAuthorOfAnyVersion() && (
                 Episciences_Auth::isSecretary() ||
                 Episciences_Auth::isEditor() ||
                 Episciences_Auth::isGuestEditor() ||
@@ -4460,22 +4463,8 @@ class AdministratepaperController extends PaperDefaultController
 
         $uid = $reviewer->getUid();
 
-        if (!$isUninvited) {
-            //invitation update (cancel)
-            $oInvitation->setStatus($oInvitation::STATUS_CANCELLED);
-            $oInvitation->save();
-        }
-
-        //update assignment  (cancel)
-        $params = [
-            'itemid' => $oAssignment->getItemid(),
-            'item' => Episciences_User_Assignment::ITEM_PAPER,
-            'roleid' => Episciences_User_Assignment::ROLE_REVIEWER,
-            'status' => Episciences_User_Assignment::STATUS_CANCELLED,
-            'tmp_user' => $oAssignment->isTmp_user()
-        ];
-        /** @var Episciences_User_Assignment $newAssignment */
-        $newAssignment = Episciences_UsersManager::unassign($oAssignment->getUid(), $params)[0];
+        // cancel the invitation, if any, and the assignment
+        Episciences_User_AssignmentsManager::cancelReviewerAssignment($oAssignment, $isUninvited ? null : $oInvitation);
 
         $logOptions = [
             'aid' => $oAssignment->getId(),
@@ -4485,13 +4474,9 @@ class AdministratepaperController extends PaperDefaultController
             'user' => $reviewer->toArray()
         ];
 
-        if (!$isUninvited) {
-            $newAssignment->setInvitation_id($oInvitation->getId());
-        } else {
+        if ($isUninvited) {
             $logOptions = array_merge($logOptions, [Episciences_Reviewer::STATUS_UNINVITED => Episciences_Reviewer::STATUS_UNINVITED]);
         }
-
-        $newAssignment->save();
 
         // log de la suppression
         $log = $paper->log(Episciences_Paper_Logger::CODE_REVIEWER_UNASSIGNMENT, Episciences_Auth::getUid(), $logOptions);
@@ -5119,7 +5104,8 @@ class AdministratepaperController extends PaperDefaultController
         $mail->addTag(Episciences_Mail_Tags::TAG_ARTICLE_TITLE, $oPaper->getTitle($locale, true));
         $mail->addTag(Episciences_Mail_Tags::TAG_AUTHORS_NAMES, $oPaper->formatAuthorsMetadata());
         $mail->addTag(Episciences_Mail_Tags::TAG_SUBMISSION_DATE, $this->view->Date($oPaper->getSubmission_date(), $locale));
-        $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, SERVER_PROTOCOL . '://' . $this->getRequest()->getHttpHost() . '/' . self::ADMINISTRATE_PAPER_CONTROLLER . 'view/id/' . $oPaper->getDocid());
+        // The public page: the management page may be closed to an editor who is no longer assigned to the paper
+        $mail->addTag(Episciences_Mail_Tags::TAG_PAPER_URL, $this->buildPublicPaperUrl($docId));
         $mail->addTag(Episciences_Mail_Tags::TAG_SENDER_EMAIL, Episciences_Auth::getEmail());
         $mail->addTag(Episciences_Mail_Tags::TAG_SENDER_FULL_NAME, Episciences_Auth::getFullName());
         $mail->setFromReview();
@@ -6599,6 +6585,7 @@ class AdministratepaperController extends PaperDefaultController
         $this->view->isPublished = $paper->isPublished();
         // No version read: told apart from "no newer version", the repository may have one
         $this->view->repositoryUnavailable = $versionsService->isRepositoryUnavailable();
+        $this->view->recordWithdrawn = $versionsService->isRecordWithdrawn();
 
         $this->_helper->layout->disableLayout();
         $this->renderScript(self::ADMINISTRATE_PAPER_CONTROLLER . '/edit-version-numbers-form.phtml');

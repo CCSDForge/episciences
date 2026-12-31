@@ -473,6 +473,9 @@ class Episciences_Submit
 
         }
 
+        // A temporary version is made of its files: see js/paper/tmp-version-file-required.js
+        $form->setAttrib('data-file-required', '1');
+
         // attachments
         $form->setDecorators([[
             'ViewScript', [
@@ -949,7 +952,7 @@ class Episciences_Submit
                 $paper->setVersion(null);
             }
 
-            $docId = $paper->findExistingDocId();
+            $docId = self::findComparedDocId($paper, $isNewVersionOf ? $oldPaper : null, $result);
 
             if ($docId) {
                 $oldPaper = Episciences_PapersManager::partialGet($docId, $rvId);
@@ -995,6 +998,24 @@ class Episciences_Submit
     }
 
     /**
+     * Docid of the paper the requested document is compared with, 0 when there is none.
+     *
+     * The form gives no version number for the repositories that version by date-time: looking for that number would
+     * always find the first version. The new version is compared with the one it answers.
+     *
+     * @param Episciences_Paper|null $answeredPaper version answered by a new version, null for a first submission
+     * @param array<string, mixed> $result
+     */
+    private static function findComparedDocId(Episciences_Paper $paper, ?Episciences_Paper $answeredPaper, array $result): int
+    {
+        if ($answeredPaper !== null && !empty($result[Episciences_Repositories_CryptologyePrint_Hooks::UPDATE_DATETIME])) {
+            return (int)$answeredPaper->getDocid();
+        }
+
+        return $paper->findExistingDocId();
+    }
+
+    /**
      * Define the version based on the date/time and validation of the new submission
      *
      * Only applies to repositories that version by date-time rather than by an
@@ -1027,9 +1048,11 @@ class Episciences_Submit
 
             if ($isNewVersion) {
                 $docId = null; // validation
+            } else {
+                // Already submitted: the author may replace it. A new version requested by the journal is not a duplicate
+                $result['status'] = 2;
             }
 
-            $result['status'] = 2;
             $result['hookVersion'] = $previousPaper->getVersion() + 1;
         }
     }
@@ -1602,6 +1625,7 @@ class Episciences_Submit
                 Episciences_Repositories::getIdentifierExemple($repoId)
             );
         } elseif (
+            str_contains($e->getMessage(), Ccsd_Error::RECORD_WITHDRAWN_CODE) ||
             str_contains($e->getMessage(), Ccsd_Error::REPOSITORY_TIMEOUT_CODE) ||
             str_contains($e->getMessage(), Ccsd_Error::REPOSITORY_UNAVAILABLE_CODE)
         ) {
@@ -1976,11 +2000,13 @@ class Episciences_Submit
     /**
      * PAPERS.DOCUMENT is built when the paper is inserted, before the data stored since then
      * (files, linked data, authors, enrichment, license): rebuilt so that the API serves them.
+     * A new version also gets its own docid, date and previous versions: until its insertion, it is a clone of
+     * the previous version.
      * A failure is only reported: the author cannot act on it, and the next save of the paper rebuilds the document.
      *
      * @param Episciences_Paper|DataSet $paper
      */
-    private static function refreshJsonDocument(Episciences_Paper|DataSet $paper): void
+    public static function refreshJsonDocument(Episciences_Paper|DataSet $paper): void
     {
         $refresher = self::$jsonDocumentRefresher ?? Episciences_PapersManager::updateJsonDocumentData(...);
 

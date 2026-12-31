@@ -54,7 +54,7 @@ trait Episciences_Paper_AccessControlControllerTrait
 
     /**
      * Why the logged user may not change a paper, null when they may: paper of the current journal,
-     * neither deleted nor removed, not their own submission, no conflict of interest, editor permissions.
+     * neither deleted nor removed, not a paper they submitted or co-author, no conflict of interest, editor permissions.
      * The paper management page (viewAction) itself still shows a deleted or removed paper.
      * @param Episciences_Review $review
      * @param Episciences_Paper $paper
@@ -72,13 +72,13 @@ trait Episciences_Paper_AccessControlControllerTrait
 
     /**
      * Why the logged user may not read nor change a paper of the current journal, whatever its status:
-     * their own submission, a conflict of interest, or editor permissions. Null when they may.
+     * a paper they submitted or co-author, a conflict of interest, or editor permissions. Null when they may.
      * @throws Zend_Db_Statement_Exception
      */
     private function findEditorialRefusal(Episciences_Review $review, Episciences_Paper $paper): ?ManagementRefusal
     {
         return match (true) {
-            $paper->isOwner() || self::isConflictDetected($paper, $review) => ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT,
+            $paper->isOwnerOrCoAuthorOfAnyVersion() || self::isConflictDetected($paper, $review) => ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT,
             $this->buildPermissionRedirection($review, $paper) !== [] => ManagementRefusal::PERMISSIONS,
             default => null,
         };
@@ -379,7 +379,11 @@ trait Episciences_Paper_AccessControlControllerTrait
 
         if ($paper->isOwner()) {
             $this->logPaperRedirection('own_submission', $paper);
-            $message = $this->buildOwnSubmissionRedirectMessage();
+            $message = $this->buildOwnSubmissionRedirectMessage('Vous avez été redirigé, car vous ne pouvez pas gérer un article que vous avez vous-même déposé');
+            $url = '/paper/view?id=' . $docId;
+        } elseif ($paper->isCoAuthorOfAnyVersion()) {
+            $this->logPaperRedirection('co_author', $paper);
+            $message = $this->buildOwnSubmissionRedirectMessage('Vous avez été redirigé, car vous ne pouvez pas gérer un article dont vous êtes co-auteur');
             $url = '/paper/view?id=' . $docId;
         } elseif (self::isConflictDetected($paper, $review)) {
             // logged before a possible switch back to the original identity
@@ -402,6 +406,8 @@ trait Episciences_Paper_AccessControlControllerTrait
      */
     protected function refuseManagement(ManagementRefusal $refusal, Episciences_Paper $paper, bool $redirected): string
     {
+        $isOwner = $paper->isOwner();
+        $isCoAuthor = $refusal === ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT && !$isOwner && $paper->isCoAuthorOfAnyVersion();
         $event = match (true) {
             $redirected => AccessLog::ACCESS_REDIRECTED,
             $refusal === ManagementRefusal::OTHER_JOURNAL => AccessLog::NOT_FOUND_MASKED,
@@ -410,7 +416,11 @@ trait Episciences_Paper_AccessControlControllerTrait
         $reason = match ($refusal) {
             ManagementRefusal::OTHER_JOURNAL => 'other_journal',
             ManagementRefusal::DELETED_OR_REMOVED => 'deleted_or_removed',
-            ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT => $paper->isOwner() ? 'own_submission' : 'conflict_of_interest',
+            ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT => match (true) {
+                $isOwner => 'own_submission',
+                $isCoAuthor => 'co_author',
+                default => 'conflict_of_interest',
+            },
             ManagementRefusal::PERMISSIONS => 'paper_permissions',
         };
         AccessLog::denied($event, $reason, static::paperLogContext($paper));
@@ -420,9 +430,11 @@ trait Episciences_Paper_AccessControlControllerTrait
             ManagementRefusal::DELETED_OR_REMOVED => $paper->isDeleted()
                 ? 'Le document demandé a été supprimé par son auteur.'
                 : 'Le document demandé a été supprimé par la revue.',
-            ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT => $paper->isOwner()
-                ? 'Vous ne pouvez pas modifier un article que vous avez vous-même déposé.'
-                : "Vous ne pouvez pas modifier cet article, car vous avez déclaré un conflit d'intérêts avec cette soumission.",
+            ManagementRefusal::OWN_SUBMISSION_OR_CONFLICT => match (true) {
+                $isOwner => 'Vous ne pouvez pas modifier un article que vous avez vous-même déposé.',
+                $isCoAuthor => 'Vous ne pouvez pas modifier un article dont vous êtes co-auteur.',
+                default => "Vous ne pouvez pas modifier cet article, car vous avez déclaré un conflit d'intérêts avec cette soumission.",
+            },
             ManagementRefusal::PERMISSIONS => "Vous n'avez pas les droits suffisants pour modifier cet article",
         };
     }
@@ -440,11 +452,12 @@ trait Episciences_Paper_AccessControlControllerTrait
     abstract protected static function paperLogContext(Episciences_Paper $paper): array;
 
     /**
-     * Message shown when a user tries to manage their own submission,
+     * Message shown when a user tries to manage a paper they submitted or co-author,
      * prefixed with the original identity when the user is switched (su).
+     * @param string $reason untranslated reason of the redirection
      * @return string
      */
-    private function buildOwnSubmissionRedirectMessage(): string
+    private function buildOwnSubmissionRedirectMessage(string $reason): string
     {
         $message = '';
         $suUser = Episciences_Auth::getOriginalIdentity();
@@ -458,7 +471,7 @@ trait Episciences_Paper_AccessControlControllerTrait
             $message .= '<br>';
         }
 
-        $message .= $this->view->translate('Vous avez été redirigé, car vous ne pouvez pas gérer un article que vous avez vous-même déposé');
+        $message .= $this->view->translate($reason);
 
         return $message;
     }

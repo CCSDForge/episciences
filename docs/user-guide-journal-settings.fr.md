@@ -84,7 +84,7 @@ Reprise dans le pied de page du site, les exports et les métadonnées diffusée
 
 | Réglage | Effet quand il est activé |
 |---|---|
-| Répondre à une demande de modifications par une version temporaire | L'auteur peut déposer un fichier directement sur la revue, en attendant la nouvelle version dans l'archive. |
+| Répondre à une demande de modifications par une version temporaire | L'auteur peut déposer un ou plusieurs fichiers directement sur la revue, en attendant la nouvelle version dans l'archive. Au moins un fichier est obligatoire. |
 | Abandonner le processus de publication | L'auteur peut retirer son article du processus. |
 | Resoumettre un article déjà refusé | L'auteur peut proposer une nouvelle version d'un article refusé. |
 | Communication entre auteurs et rédacteurs | Auteurs et rédacteurs assignés échangent des messages directement. |
