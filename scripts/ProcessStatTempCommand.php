@@ -32,7 +32,10 @@ use geertw\IpAnonymizer\IpAnonymizer;
  *   4. Bot detection via BotDetector (UA-based, COUNTER Robots list)
  *   5. Anonymize IP (255.255.0.0 mask)
  *   6. Insert into PAPER_STAT (or skip if bot)
- *   7. Delete processed rows from STAT_TEMP
+ *   7. Delete the row from STAT_TEMP, in the same transaction as the insert
+ *
+ * Rows are read by VISITID, each one once per run: a row that cannot be saved stays in STAT_TEMP
+ * and the command goes on with the next ones, then ends with an error code.
  */
 #[AsCommand(name: 'stats:process', description: 'Process visits from STAT_TEMP into PAPER_STAT')]
 class ProcessStatTempCommand extends Command
@@ -128,6 +131,12 @@ class ProcessStatTempCommand extends Command
         $giReader->close();
 
         $summary = $this->buildSummary($counters['processed'], $counters['ignored'], $counters['robots'], $counters['errors']);
+        if ($counters['errors'] > 0) {
+            $logger->error($summary);
+            $io->error($summary . '. The visits in error stay in STAT_TEMP: run the command again with --date-s once the cause is fixed.');
+            return Command::FAILURE;
+        }
+
         $logger->info($summary);
         $io->success($summary);
 
@@ -363,11 +372,16 @@ class ProcessStatTempCommand extends Command
     }
 
     /**
+     * Rows following $afterVisitId. No OFFSET and no sort by date: visits of the same second have no
+     * stable order, and rows are deleted between two batches.
+     *
      * @return array<int, array<string, mixed>>
      */
-    private function fetchBatch(Zend_Db_Adapter_Abstract $db, bool $all, ?string $date, bool $upTo, int $offset = 0): array
+    private function fetchBatch(Zend_Db_Adapter_Abstract $db, bool $all, ?string $date, bool $upTo, int $afterVisitId, int $batchSize): array
     {
-        $select = $db->select()->from('STAT_TEMP', new Zend_Db_Expr('*, INET_NTOA(IP) as TIP'));
+        $select = $db->select()
+            ->from('STAT_TEMP', new Zend_Db_Expr('*, INET_NTOA(IP) as TIP'))
+            ->where('VISITID > ?', $afterVisitId);
         if (!$all && $date !== null) {
             if ($upTo) {
                 $select->where("DATE(DHIT) <= ?", $date);
@@ -375,7 +389,7 @@ class ProcessStatTempCommand extends Command
                 $select->where("DATE(DHIT) = ?", $date);
             }
         }
-        $select->order('DHIT ASC')->limit(self::STEP_OF_LINES, $offset);
+        $select->order('VISITID ASC')->limit($batchSize);
         return $db->fetchAll($select);
     }
 
@@ -406,8 +420,7 @@ class ProcessStatTempCommand extends Command
     /**
      * Iterate batches in dry-run mode: output one line per row, no DB writes.
      *
-     * Uses an offset counter so each fetchBatch page advances through the result
-     * set without deleting rows (deletion is skipped in dry-run mode).
+     * Each batch starts after the last VISITID read, as in insert mode.
      */
     private function runDryRunBatches(
         Zend_Db_Adapter_Abstract $db,
@@ -417,16 +430,16 @@ class ProcessStatTempCommand extends Command
         BotDetector $botDetector,
         SymfonyStyle $io
     ): void {
-        $offset = 0;
+        $lastVisitId = 0;
         while (true) {
-            $rows = $this->fetchBatch($db, $all, $date, $upTo, $offset);
+            $rows = $this->fetchBatch($db, $all, $date, $upTo, $lastVisitId, self::STEP_OF_LINES);
             if (empty($rows)) {
                 break;
             }
             foreach ($rows as $row) {
                 $io->writeln($this->formatRowOutput($row, $botDetector));
             }
-            $offset += count($rows);
+            $lastVisitId = $this->lastVisitId($rows);
         }
     }
 
@@ -455,9 +468,10 @@ class ProcessStatTempCommand extends Command
      * -v  → batch progress line after each batch
      * -vv → per-row classification output
      *
+     * @param int<1, max> $batchSize
      * @return array{processed: int, ignored: int, robots: int, errors: int}
      */
-    private function runInsertBatches(
+    public function runInsertBatches(
         Zend_Db_Adapter_Abstract $db,
         bool $all,
         ?string $date,
@@ -465,27 +479,23 @@ class ProcessStatTempCommand extends Command
         Reader $giReader,
         BotDetector $botDetector,
         Logger $logger,
-        SymfonyStyle $io
+        SymfonyStyle $io,
+        int $batchSize = self::STEP_OF_LINES
     ): array {
         $counters = ['processed' => 0, 'ignored' => 0, 'robots' => 0, 'errors' => 0];
 
-        $insertPrepared = $db->prepare($this->buildInsertSql());
-
-        $dateOp     = $upTo ? '<=' : '=';
-        $deleteSql  = $all
-            ? 'DELETE FROM `STAT_TEMP` ORDER BY DHIT LIMIT ' . self::STEP_OF_LINES
-            : "DELETE FROM `STAT_TEMP` WHERE DATE(DHIT) $dateOp :DATE_TO_DEL ORDER BY DHIT LIMIT " . self::STEP_OF_LINES;
-        $deletePrepared = $db->prepare($deleteSql);
-
+        $lastVisitId = 0;
         $batchNumber = 0;
         while (true) {
-            $rows = $this->fetchBatch($db, $all, $date, $upTo);
+            $rows = $this->fetchBatch($db, $all, $date, $upTo, $lastVisitId, $batchSize);
             if (empty($rows)) {
                 break;
             }
+            // Always move forward: a row in error is not read again during this run
+            $lastVisitId = $this->lastVisitId($rows);
 
             $batchNumber++;
-            $batch = $this->processBatchRows($rows, $giReader, $botDetector, $insertPrepared, $logger, $io);
+            $batch = $this->processBatchRows($db, $rows, $giReader, $botDetector, $logger, $io);
             foreach ($batch as $key => $delta) {
                 $counters[$key] += $delta;
             }
@@ -501,15 +511,21 @@ class ProcessStatTempCommand extends Command
             );
             $logger->info($progress);
             $io->writeln($progress, OutputInterface::VERBOSITY_VERBOSE);
-
-            $this->deleteBatch($deletePrepared, $all, $date, $logger, $batch['errors']);
         }
 
         return $counters;
     }
 
     /**
-     * Process one batch of rows: classify, geo-lookup, and insert human visits.
+     * @param non-empty-array<int, array<string, mixed>> $rows sorted by VISITID
+     */
+    private function lastVisitId(array $rows): int
+    {
+        return (int) $rows[array_key_last($rows)]['VISITID'];
+    }
+
+    /**
+     * Process one batch of rows: classify, geo-lookup, save human visits and delete the others.
      *
      * With -vv, outputs one line per row (same format as dry-run).
      *
@@ -517,16 +533,18 @@ class ProcessStatTempCommand extends Command
      * @return array{processed: int, ignored: int, robots: int, errors: int}
      */
     private function processBatchRows(
+        Zend_Db_Adapter_Abstract $db,
         array $rows,
         Reader $giReader,
         BotDetector $botDetector,
-        mixed $insertPrepared,
         Logger $logger,
         SymfonyStyle $io
     ): array {
         $counters = ['processed' => 0, 'ignored' => 0, 'robots' => 0, 'errors' => 0];
+        $uncountedIds = [];
 
         foreach ($rows as $row) {
+            $visitId   = (int) $row['VISITID'];
             $ip        = (string) ($row['TIP'] ?? '');
             $userAgent = (string) ($row['HTTP_USER_AGENT'] ?? '');
             $outcome   = $this->classifyRow($ip, $userAgent, $botDetector);
@@ -534,13 +552,9 @@ class ProcessStatTempCommand extends Command
             // -vv: show per-row classification
             $io->writeln($this->formatRowOutput($row, $botDetector), OutputInterface::VERBOSITY_VERY_VERBOSE);
 
-            if ($outcome === 'invalid_ip') {
-                $counters['ignored']++;
-                continue;
-            }
-
-            if ($outcome === 'bot') {
-                $counters['robots']++;
+            if ($outcome !== 'human') {
+                $counters[$outcome === 'bot' ? 'robots' : 'ignored']++;
+                $uncountedIds[] = $visitId;
                 continue;
             }
 
@@ -552,42 +566,43 @@ class ProcessStatTempCommand extends Command
             );
 
             try {
-                $insertPrepared->execute($bind);
-                $counters['processed']++;
-            } catch (Zend_Db_Statement_Exception $e) {
-                $logger->error('DB insert error: ' . $e->getMessage());
+                $counters['processed'] += $this->saveVisit($db, $visitId, $bind) ? 1 : 0;
+            } catch (Zend_Db_Exception $e) {
+                $logger->error(sprintf('Visit %d not saved, kept in STAT_TEMP: %s', $visitId, $e->getMessage()));
                 $counters['errors']++;
             }
+        }
+
+        if ($uncountedIds !== []) {
+            $db->delete('STAT_TEMP', ['VISITID IN (?)' => $uncountedIds]);
         }
 
         return $counters;
     }
 
     /**
-     * Execute the DELETE batch statement, logging any failure.
+     * Move one visit from STAT_TEMP to PAPER_STAT: both writes are kept, or none.
      *
-     * When $errorCount > 0, the delete is intentionally skipped: rows that
-     * failed to INSERT must remain in STAT_TEMP so they are retried on the
-     * next cron run. Retrying is safe because the INSERT uses ON DUPLICATE KEY
-     * UPDATE, so successfully inserted rows simply increment their counter.
+     * @param array<string, mixed> $bind
+     * @return bool false when the row is already gone (handled by another run)
+     * @throws Zend_Db_Exception
      */
-    private function deleteBatch(mixed $deletePrepared, bool $all, ?string $date, Logger $logger, int $errorCount = 0): void
+    private function saveVisit(Zend_Db_Adapter_Abstract $db, int $visitId, array $bind): bool
     {
-        if ($errorCount > 0) {
-            $logger->warning(sprintf(
-                'Skipping batch delete — %d insert error(s) occurred. Rows will be retried on the next run.',
-                $errorCount
-            ));
-            return;
-        }
+        $db->beginTransaction();
 
         try {
-            $all
-                ? $deletePrepared->execute()
-                : $deletePrepared->execute([':DATE_TO_DEL' => $date]);
-        } catch (Zend_Db_Statement_Exception $e) {
-            $logger->error('DB delete error: ' . $e->getMessage());
+            $isPending = $db->delete('STAT_TEMP', ['VISITID = ?' => $visitId]) === 1;
+            if ($isPending) {
+                $db->query($this->buildInsertSql(), $bind);
+            }
+            $db->commit();
+        } catch (\Throwable $e) {
+            $db->rollBack();
+            throw $e;
         }
+
+        return $isPending;
     }
 
     /**
